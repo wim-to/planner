@@ -1096,9 +1096,9 @@
     <string name="notify_routine_supply">Running low: %1$s left</string>
     <string name="routine_no_calendar">This category has no calendar yet. Choose one in Settings › Routines.</string>
     <string name="routine_toast_open">%1$s to do again</string>
-    <string name="routine_cat_cal">Calendar</string>
-    <string name="routine_cat_cal_default">Default</string>
-    <string name="routine_duration">Duration (minutes)</string>
+    <string name="routine_default_duration">Default duration (minutes)</string>
+    <string name="routine_cat_color_project">Project color</string>
+    <string name="routine_sources_none">No routine databases yet.</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
         <item quantity="one">%1$d task · %2$s</item>

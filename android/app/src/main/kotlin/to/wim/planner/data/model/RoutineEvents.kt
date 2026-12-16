@@ -119,7 +119,8 @@ object RoutineEvents {
             return RoutinePlace(
                 cal = p.slotCal ?: c.cal ?: def.cal,
                 free = if (p.slotCal != null) p.slotFree else if (c.cal != null) c.free else def.free,
-                color = p.color,
+                // The category's own colour wins over the project's (Wim, 2026-12-16).
+                color = c.color ?: p.color,
                 minutes = minutes,
             )
         }

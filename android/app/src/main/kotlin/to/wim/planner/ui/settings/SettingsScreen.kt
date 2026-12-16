@@ -262,7 +262,8 @@ fun SettingsScreen(
     // page a part was opened from: the project's page or the Kalender, Taken or Tijd page.
     var projectId by rememberSaveable { mutableStateOf<String?>(null) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    // The routines' order opened from a project's Routines page (Wim, 2026-12-16): Back returns there.
+    // A routine opened from a project's Routines page (Wim, 2026-12-16): its own screen over Settings.
+    var openRoutine by rememberSaveable { mutableStateOf<String?>(null) }
     val project = settings.projects.firstOrNull { it.id == projectId }
     val projectPages = setOf(SettingsPage.PROJECT, SettingsPage.PROJECT_SLOTS, SettingsPage.PROJECT_SOURCES, SettingsPage.PROJECT_TIME, SettingsPage.PROJECT_NOTES, SettingsPage.PROJECT_ROUTINES)
     val openPart = { p: Project, part: SettingsPage, from: SettingsPage -> projectId = p.id; partFrom = from; page = part }
@@ -392,9 +393,9 @@ fun SettingsScreen(
                         if (to.wim.planner.data.model.WeekGoal.has(p.copy(weekGoal = 1.0))) WeekGoalField(vm, p)
                     }
                     SettingsPage.PROJECT_ROUTINES -> project?.let { p ->
-                        ProjectHeading(p)
-                        to.wim.planner.ui.routines.ProjectRoutinesPage(vm, settings, p, onSignIn)
-                        RoutinesOrder(vm, settings, p)
+                        // Built like Takenbronnen (Wim, 2026-12-16): the heading carries Toevoegen.
+                        to.wim.planner.ui.routines.ProjectRoutinesPage(vm, settings, p, onSignIn, heading = { ProjectHeading(p) })
+                        RoutinesOrder(vm, settings, p, onOpen = { openRoutine = it })
                     }
                     SettingsPage.PROJECT_NOTES -> project?.let { p ->
                         ProjectHeading(p)
@@ -413,6 +414,7 @@ fun SettingsScreen(
         }
     }
 
+    openRoutine?.let { id -> to.wim.planner.ui.routines.RoutineDialog(vm, settings, id, onDismiss = { openRoutine = null }) }
     if (deleteProject && project != null) {
         ConfirmDialog(stringResource(R.string.project_delete_title), project.name, stringResource(R.string.action_delete), onConfirm = {
             deleteProject = false
@@ -768,35 +770,28 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
 }
 
 /**
- * The order of a project's routine categories and routines, under its routine databases on Project ›
- * Routines (Wim, 2026-12-16): arrows on each row, no order page. Grouped per category when the
+ * The order of a project's routines, under its routine databases and categories on Project ›
+ * Routines (Wim, 2026-12-16): arrows on each row, no order page; a tap opens the routine. Grouped per category when the
  * Routines tab is, so a routine moves within its category. The project's rows keep their places
- * among every project's in the synced `routineCatOrder` / `routineOrder`.
+ * among every project's in the synced `routineOrder`.
  */
 @Composable
-private fun RoutinesOrder(vm: PlannerViewModel, settings: PlannerSettings, project: Project) {
+private fun RoutinesOrder(vm: PlannerViewModel, settings: PlannerSettings, project: Project, onOpen: (String) -> Unit) {
     val state by vm.routines.collectAsState()
     val view by vm.view.collectAsState()
     val order = to.wim.planner.data.model.RoutineOrder.of(settings)
     val rs = to.wim.planner.data.model.Routines
     val own = state.list.filter { it.projectId == project.id }
     if (own.size < 2) return
-    val allCats = rs.categories(state.list, order)
-    val cats = rs.categories(own, order)
     val allIds = rs.orderIds(rs.orderGroups(state.list, order, false).flatMap { it.routines })
     val groups = rs.orderGroups(own, order, view.routinesByCategory)
     val noCategory = stringResource(R.string.routine_no_category)
-    if (cats.size > 1) {
-        SectionTitle(stringResource(R.string.routine_categories))
-        OrderList(cats.map { OrderItem(it, it, null) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(settings.routines?.cats?.get(it)?.color), size = 20) } } }) { from, to ->
-            vm.updateSettings { s -> s.copy(routineCatOrder = ListReorder.within(allCats, ListReorder.move(cats, from, to))) }
-        }
-    }
     groups.forEachIndexed { g, group ->
         SectionTitle(group.category?.ifEmpty { noCategory } ?: stringResource(R.string.main_routines))
         OrderList(
             group.routines.map { r ->
-                OrderItem(r.id ?: r.name, r.name, r.category.takeIf { group.category == null && it.isNotEmpty() }) {
+                // A tap opens the routine (Wim, 2026-12-16), as on the Routines tab.
+                OrderItem(r.id ?: r.name, r.name, r.category.takeIf { group.category == null && it.isNotEmpty() }, onClick = r.id?.let { id -> { onOpen(id) } }) {
                     Icon(to.wim.planner.watch.RoutineIcons.of(r.icon), null, Modifier.size(24.dp), tint = to.wim.planner.ui.calendar.routineTint(r))
                 }
             },

@@ -1,17 +1,21 @@
 package to.wim.planner.ui.routines
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,7 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,20 +41,26 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.RoutineSources
 import to.wim.planner.data.model.RoutineCat
 import to.wim.planner.data.model.RoutineEvents
+import to.wim.planner.data.model.ListReorder
+import to.wim.planner.data.model.RoutineOrder
+import to.wim.planner.data.model.Routines
 import to.wim.planner.data.repo.Notice
-import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.ConnectedRow
+import to.wim.planner.ui.components.IconTooltip
+import to.wim.planner.ui.components.MoveArrows
 import to.wim.planner.ui.components.MultiChoiceField
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
-import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.settings.CardField
+import to.wim.planner.ui.settings.ColorPicker
 import to.wim.planner.ui.settings.DatabasePicker
+import to.wim.planner.ui.settings.SourceCard
+import to.wim.planner.ui.settings.SourcesAddMenu
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /** Routines need Notion: a line and a button to connect it. */
@@ -67,8 +79,8 @@ private fun NeedNotion(onSignIn: (Service) -> Unit) {
 
 /**
  * Instellingen › Routines (docs/planner-spec.md, "Routines"): every project with its routine
- * databases (opens the project's Routines page), then the categories' settings. Without Notion it
- * asks to connect Notion first.
+ * databases (opens the project's Routines page). Without Notion it asks to connect Notion first.
+ * A category's colour and default length are on the Routines page of its project (2026-12-16).
  */
 @Composable
 fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSignIn: (Service) -> Unit, onOpenProject: (Project) -> Unit) {
@@ -88,20 +100,18 @@ fun RoutinesSettingsPage(vm: PlannerViewModel, settings: PlannerSettings, onSign
             )
         }
     }
-    if (RoutineSources.any(settings)) {
-        Spacer(Modifier.padding(top = 16.dp))
-        RoutineCategories(vm, settings)
-    }
 }
 
 /**
- * Project › Routines (Wim, 2026-12-16): the project's routine databases, as its task databases:
- * several, each with the categories it takes (all by default) and Disconnect. New ones are made in
- * Notion by Planner (the default); linking an existing pair comes second.
+ * Project › Routines (Wim, 2026-12-16): the project's routine databases built like its task
+ * databases on Takenbronnen: the heading with Toevoegen (make new databases in Notion, or link an
+ * existing pair), then one card per database with its arrows, Bron verwijderen and the categories it
+ * takes (all by default). Under them a card per category with its arrows, colour and default length.
  */
 @Composable
-fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project: Project, onSignIn: (Service) -> Unit) {
+fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project: Project, onSignIn: (Service) -> Unit, heading: @Composable () -> Unit) {
     if (!vm.routinesNotionConnected()) {
+        heading()
         NeedNotion(onSignIn)
         return
     }
@@ -117,14 +127,27 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
     var linking by remember { mutableStateOf<Pair<DatabaseHit, String>?>(null) }
     val noCategory = stringResource(R.string.routine_no_category)
     val allCats = stringResource(R.string.routine_source_all)
+    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { heading() }
+        SourcesAddMenu(
+            listOf(
+                Triple(R.string.routine_create, !busy) { picker = "page" },
+                Triple(R.string.routine_link_existing, true) { picker = "routines" },
+            ),
+        )
+    }
+    if (own.isEmpty()) Text(stringResource(R.string.routine_sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     own.forEachIndexed { i, src ->
-        TileGroup {
-            SettingRow(
-                title = src.dbTitle.ifBlank { stringResource(R.string.routine_db_label) },
-                subtitle = src.logTitle.ifBlank { null },
-                leading = { PlaceIcon(Place.NOTION, glyph = 20.dp) },
-                trailing = { to.wim.planner.ui.components.MoveArrows(i, own.size) { from, to -> vm.moveRoutineSource(project.id, from, to) } },
-            )
+        val remove = stringResource(R.string.source_remove)
+        SourceCard(
+            Place.NOTION,
+            src.dbTitle.ifBlank { stringResource(R.string.routine_db_label) },
+            src.logTitle.ifBlank { null },
+            actions = {
+                MoveArrows(i, own.size) { from, to -> vm.moveRoutineSource(project.id, from, to) }
+                IconTooltip(remove) { IconButton(onClick = { vm.removeRoutineSource(project.id, i) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = remove) } }
+            },
+        ) {
             if (src.ready) {
                 val found = state.list.filter { it.source == src.key }.map { it.category }
                 val options = (found + src.cats.orEmpty()).distinct().sortedWith(compareBy({ it.isEmpty() }, { it.lowercase() }))
@@ -137,17 +160,13 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
                         options = options.map(label),
                         chosen = chosen.map(label),
                         onChange = { picked -> vm.setRoutineSourceCats(project.id, i, options.filter { label(it) in picked }) },
+                        contentPadding = CardField,
                     )
                 }
             }
-            SettingRow(title = stringResource(R.string.action_disconnect), icon = Icons.Outlined.LinkOff, onClick = { vm.removeRoutineSource(project.id, i) })
         }
     }
-    Spacer(Modifier.padding(top = 16.dp))
-    TileGroup {
-        SettingRow(title = stringResource(R.string.routine_create), icon = Icons.Rounded.Add, enabled = !busy, onClick = { picker = "page" })
-        SettingRow(title = stringResource(R.string.routine_link_existing), icon = Icons.Outlined.Link, onClick = { picker = "routines" })
-    }
+    ProjectRoutineCategories(vm, settings, project)
     val title = stringResource(R.string.routine_created_title)
     val logTitle = stringResource(R.string.routine_created_log_title)
     target?.let { (hit, acct) ->
@@ -201,58 +220,59 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
 }
 
 /**
- * Instellingen › Routines › Categorieën (Wim, 2026-12-14): the calendar a category's planned
- * routines go in when their project has no Projecttijd calendar, busy or free, and how long a
- * moment lasts. "Geen categorie" holds the default. The colour is the project's (2026-12-16).
+ * The categories of a project's routines, one card each (Wim, 2026-12-16): the arrows set their
+ * order (kept among every project's in the synced `routineCatOrder`), Kleur its own colour
+ * (`routines.cats.<name>.color`, else the project's) and Standaardduur how long a planned moment lasts
+ * when the routine has no length of its own.
  */
 @Composable
-private fun RoutineCategories(vm: PlannerViewModel, settings: PlannerSettings) {
+private fun ProjectRoutineCategories(vm: PlannerViewModel, settings: PlannerSettings, project: Project) {
     val state by vm.routines.collectAsState()
+    val order = RoutineOrder.of(settings)
+    val own = state.list.filter { it.projectId == project.id }
+    val names = Routines.categories(own, order)
+    if (names.isEmpty()) return
+    val allNames = Routines.categories(state.list, order)
     val cats = settings.routines?.cats.orEmpty()
-    val calendars = to.wim.planner.data.model.CalendarOrder.sort(
-        vm.state.collectAsState().value.data.calendars.filter { it.writable && !it.birthdays && !to.wim.planner.data.model.DeviceCalendars.isDevice(it.id) },
-        settings,
-    )
-    val names = remember(state.list, settings.routineCatOrder) { to.wim.planner.data.model.Routines.categories(state.list, to.wim.planner.data.model.RoutineOrder.of(settings)).filter { it.isNotEmpty() } + "" }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
     SectionTitle(stringResource(R.string.routine_categories))
-    names.forEach { name ->
+    names.forEachIndexed { i, name ->
         val c = cats[name] ?: RoutineCat()
-        val none = stringResource(if (name.isEmpty()) R.string.none else R.string.routine_cat_cal_default)
-        TileGroup(Modifier.padding(bottom = 8.dp)) {
-            SettingRow(title = name.ifEmpty { stringResource(R.string.routine_no_category) })
-            run {
-                val chosen = calendars.firstOrNull { it.id == c.cal }
-                ChoiceRow(
-                    title = stringResource(R.string.routine_cat_cal),
-                    value = chosen?.name ?: c.cal ?: none,
-                    options = listOf<to.wim.planner.data.model.CalendarInfo?>(null) + calendars,
-                    optionLabel = { it?.name ?: none },
-                    onChoose = { vm.setRoutineCat(name, c.copy(cal = it?.id)) },
-                    selected = chosen,
-                )
-                ConnectedRow(
-                    title = stringResource(R.string.slot_show_as),
-                    options = listOf(false, true),
-                    optionLabel = { stringResource(if (it) R.string.availability_free else R.string.availability_busy) },
-                    onChoose = { vm.setRoutineCat(name, c.copy(free = it)) },
-                    selected = c.free,
-                )
-            }
-            Tile {
-                var text by remember(name, c.minutes) { mutableStateOf(c.minutes?.toString().orEmpty()) }
-                OutlinedTextField(
-                    text,
-                    { v ->
-                        text = v.filter(Char::isDigit).take(4)
-                        vm.setRoutineCat(name, c.copy(minutes = text.toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440)))
-                    },
-                    label = { Text(stringResource(R.string.routine_duration)) },
-                    placeholder = { Text(((if (name.isEmpty()) null else cats[""]?.minutes) ?: RoutineEvents.DEFAULT_MIN).toString()) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+        val color = c.color ?: project.color
+        SourceCard(
+            place = null,
+            title = name,
+            subtitle = null,
+            leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(color), size = 20) } },
+            actions = { MoveArrows(i, names.size) { from, to -> vm.updateSettings { s -> s.copy(routineCatOrder = ListReorder.within(allNames, ListReorder.move(names, from, to))) } } },
+        ) {
+            SettingRow(
+                title = stringResource(R.string.color),
+                subtitle = if (c.color == null) stringResource(R.string.routine_cat_color_project) else null,
+                onClick = { picking = name },
+            ) { ColorDot(hexColor(color), size = 24) }
+            var text by remember(name, c.minutes) { mutableStateOf(c.minutes?.toString().orEmpty()) }
+            OutlinedTextField(
+                text,
+                { v ->
+                    text = v.filter(Char::isDigit).take(4)
+                    vm.setRoutineCat(name, c.copy(minutes = text.toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440)))
+                },
+                label = { Text(stringResource(R.string.routine_default_duration)) },
+                placeholder = { Text((cats[""]?.minutes ?: RoutineEvents.DEFAULT_MIN).toString()) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().padding(CardField),
+            )
         }
+    }
+    picking?.let { name ->
+        val c = cats[name] ?: RoutineCat()
+        ColorPicker(
+            c.color,
+            onPick = { picked -> vm.setRoutineCat(name, c.copy(color = picked)); picking = null },
+            onDismiss = { picking = null },
+            defaultLabel = stringResource(R.string.routine_cat_color_project),
+        )
     }
 }

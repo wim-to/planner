@@ -1094,9 +1094,9 @@
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
     <string name="routine_no_calendar">Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.</string>
     <string name="routine_toast_open">%1$s weer te doen</string>
-    <string name="routine_cat_cal">Agenda</string>
-    <string name="routine_cat_cal_default">Standaard</string>
-    <string name="routine_duration">Duur (minuten)</string>
+    <string name="routine_default_duration">Standaardduur (minuten)</string>
+    <string name="routine_cat_color_project">Kleur van het project</string>
+    <string name="routine_sources_none">Nog geen routinedatabases.</string>
     <!-- Reminders of the same moment, combined per project or routine category. -->
     <plurals name="notify_group_tasks">
         <item quantity="one">%1$d taak · %2$s</item>
