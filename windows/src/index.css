@@ -415,10 +415,12 @@ select.input {
     flex: none;
     background: var(--c, var(--accent));
 }
+/* A project's (or calendar's) colour: a dot, as everywhere on the phone (ColorDot) and in
+   docs/design.md ("the project's dot"); one shape for one meaning. */
 .sq {
-    width: 12px;
-    height: 12px;
-    border-radius: 3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
     flex: none;
     background: var(--c, var(--accent));
 }
@@ -490,6 +492,12 @@ select.input {
 .extra-row > :first-child {
     flex: 1 1 160px;
     min-width: 0;
+}
+/* A time beside a choice ("Op de dag zelf om 09:00") keeps its own width on the same line instead
+   of taking a line of its own under a dangling "om". */
+.extra-row > .input.time-beside {
+    flex: 0 0 96px;
+    width: 96px;
 }
 .project-name {
     display: flex;
@@ -1279,9 +1287,15 @@ body.dragging-task .allday .cell {
 .block .bt svg {
     flex: none;
 }
-/* Secondary text on a tinted block: darker than --text-2, which drops under 4.5:1 on the darkest tints. */
+/* Secondary text on a tinted block: darker than --text-2, which drops under 4.5:1 on the darkest tints.
+   One line: when the end time doesn't fit beside the start, it wraps onto a second row that is never
+   shown, so a block never shows half a line ("– 10:30" cut through the middle). */
 .block .bm {
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.3em;
+    height: 1.3em;
+    overflow: hidden;
     color: color-mix(in srgb, var(--text) 85%, var(--surface));
     font-variant-numeric: tabular-nums;
 }
@@ -3043,9 +3057,8 @@ kbd {
         padding: 6px 8px;
         gap: 4px;
     }
-    .topbar > .top-grow {
-        display: none;
-    }
+    /* The search, refresh and account buttons stay at the end of the bar, as on the phone and in a
+       wide window (the grow space keeps them there). */
     .topbar > .brand {
         display: none;
     }
@@ -4649,19 +4662,6 @@ fieldset > legend.section-title {
     flex-basis: 100%;
     max-width: 360px;
     padding: 2px 0 4px;
-}
-/* Tijd as a page of its own: back to the calendar and its name. */
-.time-head {
-    gap: 8px;
-    padding-left: 6px;
-}
-.time-head-title {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-}
-.time-page {
-    flex: 1;
 }
 /* A project's weekly goal under its heading in Taken per project. */
 .bucket-goal {

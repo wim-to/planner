@@ -3,6 +3,7 @@
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { TimeStats } from './StatsStrip.jsx';
 import { TabBar, useListDiffers } from './TabTop.jsx';
+import { FormCard } from './FormParts.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
@@ -780,7 +781,10 @@ export function TimerForm({ onDone, task = null, projectId: askedProject = null,
             <Select value={opdracht} onChange={setOpdracht} disabled={!options} options={[['', options ? t('time.opdrachtLater') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}
-        <TimeFields value={shown} onChange={changeRange} allowAllDay={false} optionalEnd maxDay={today} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
+        {/* The day and times in a card without a heading, as on a running timer (TimePanel). */}
+        <FormCard>
+          <TimeFields value={shown} onChange={changeRange} allowAllDay={false} optionalEnd maxDay={today} fromLabel={t('timer.startedAt')} toLabel={t('timer.stopAt')} />
+        </FormCard>
         {!toggl && <ExtraFields info={info} values={extra} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
         <PanelActions>
           <button type="submit" form="timer-form" className="btn primary" disabled={busy || !projectId || !!problem || (!toggl && (!info || needTask))} aria-busy={busy || undefined}>

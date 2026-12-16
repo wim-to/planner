@@ -193,6 +193,11 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Next to the calendar (Wim, 2026-12-16): one list of tasks and routines under the project chips
   (Te laat, Vandaag, Deze week …), no switch between them. A row opens its item on a click or tap;
   dragging plans it. No right-click or long-press menu on a task or routine.
+- A new item's form has the shape of the open item (visual audit, 2026-12-16): the title, then the
+  date and time in a card without a heading, the calendar and how it shows in a second card, then
+  Details (Afspraak); Deadline and Planning cards and Eigenschappen (Taak); the times in a card
+  (Timer). A project's or calendar's colour is a dot on every screen, never a square. A calendar
+  block's time is one line: the end time goes when it doesn't fit beside the start.
 - One tick circle for tasks and routines everywhere (`TickCircle.jsx`, Android
   `ui/components/TickCircle.kt`, widgets and watch): a ring in the item's colour, a routine's icon
   inside, filling per moment or per +1, a check when done. A task still asks first; a routine
