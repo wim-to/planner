@@ -1022,12 +1022,15 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                 duration: p.minutes,
                 target: null,
             };
-        if (p.type === "routine")
+        // A planned routine keeps its own length; one from the list lands as long as it plans.
+        if (p.type === "routine") {
+            const duration = p.duration || useStore.getState().routinePlace(p.routine).minutes || ROUTINE_MINUTES;
             return {
-                start: startFor(pt, el, p, ROUTINE_MINUTES),
-                duration: ROUTINE_MINUTES,
+                start: startFor(pt, el, p, duration),
+                duration,
                 target: null,
             };
+        }
         if (p.type === "event")
             return {
                 start: startFor(pt, el, p, p.duration),
