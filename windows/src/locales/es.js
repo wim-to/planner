@@ -662,7 +662,6 @@ export default {
   'settings.hoursTo': 'El día termina a las',
   'settings.windows': 'Windows',
   'settings.autostart': 'Iniciar al iniciar sesión',
-  'settings.trayHelp': 'Al cerrar la ventana, Planner sigue en el área de notificación junto al reloj, con el temporizador.',
 
   'theme.system': 'Sistema',
   'theme.light': 'Claro',
@@ -712,7 +711,6 @@ export default {
   'notifySet.unsupported': 'Este navegador no puede mostrar notificaciones.',
 
   'backup.title': 'Copia de seguridad',
-  'backup.body': 'Útil como copia adicional.',
   'backup.export': 'Exportar',
   'backup.import': 'Importar',
   'backup.bad': 'Este no es un archivo de ajustes de Planner.',
@@ -1227,6 +1225,5 @@ export default {
   'settings.taskColPlanning': 'Planificación',
   'settings.taskColDeadline': 'Fecha límite',
   'settings.languageTime': 'Idioma y hora',
-  'settings.onThisDevice': 'En este dispositivo',
   'routines.sourceAll': 'Todas',
 };

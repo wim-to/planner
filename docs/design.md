@@ -175,7 +175,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Instellingen opens in that side panel from the avatar (Wim, 2026-12-16, as the phone): Projecten
   first (each project a row with up/down arrows, then "Project toevoegen", which opens the new
   project's page with its name selected), then a card per page: Agenda's (after Google sign-in),
-  Accounts (with "Op dit toestel" and Back-up at the end), AI-assistenten, Meldingen and Weergave,
+  Accounts, AI-assistenten, Meldingen, Weergave, Windows (start at sign-in, mini timer on top; PC
+  only) and Back-up, as in 1.53.3 (Wim, 2026-12-16: these don't belong under Accounts),
   each with an icon, its name, what is set there now (`lib/settingsOverview.js`, the same lines as
   on the phone) and a chevron. A project's page holds its name and colour, then a row per part
   (Projecttijd, Takenbronnen, Routines, Tijdregistratie, Vergaderverslagen), each its own page. A
@@ -196,6 +197,12 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Next to the calendar (Wim, 2026-12-16): one list of tasks and routines under the project chips
   (Te laat, Vandaag, Deze week …), no switch between them. A row opens its item on a click or tap;
   dragging plans it. No right-click or long-press menu on a task or routine.
+- A task's and a routine's card in the list beside the calendar are built the same (Wim,
+  2026-12-16): the 4px side line in the project's or category's colour, the handle, the tick
+  circle, the name, then ONE meta line (a task: project, deadline label, planning label; a
+  routine: how often and its category) and the buttons. PC/web keep the meta line on one line
+  (the project name and the planning label are cut off first); the phone's tiles have no side line
+  and wrap the labels only when the line is too narrow.
 - One tick circle for tasks and routines everywhere (`TickCircle.jsx`, Android
   `ui/components/TickCircle.kt`, widgets and watch): a ring in the item's colour, a routine's icon
   inside, filling per moment or per +1, a check when done. A task still asks first; a routine

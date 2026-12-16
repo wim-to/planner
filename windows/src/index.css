@@ -2036,10 +2036,39 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 }
 .card .meta {
     display: flex;
-    gap: 8px;
+    gap: 4px 8px;
     font-size: 12px;
     color: var(--text-2);
     flex-wrap: wrap;
+    align-items: center;
+    /* As tall as a deadline label, so a task's and a routine's card are equally high. */
+    min-height: 20px;
+}
+/* One line: a long project or repeat text is cut off, the labels after it stay whole. */
+.card .body .meta {
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+.card .body .meta > span:not(.chip-label) {
+    min-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.card .body .meta > .chip-label {
+    flex: none;
+}
+/* The planning label gives way last but one: its time is cut off before the deadline is. */
+.card .body .meta > .chip-label.plan {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+}
+.card .body .meta > .chip-label.plan svg {
+    vertical-align: -3px;
+    margin-right: 3px;
 }
 .card .meta .late {
     color: var(--danger);

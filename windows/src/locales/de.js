@@ -662,7 +662,6 @@ export default {
   'settings.hoursTo': 'Tag endet um',
   'settings.windows': 'Windows',
   'settings.autostart': 'Bei der Anmeldung starten',
-  'settings.trayHelp': 'Wenn du das Fenster schließt, bleibt Planner mit dem Timer im Infobereich neben der Uhr.',
 
   'theme.system': 'System',
   'theme.light': 'Hell',
@@ -712,7 +711,6 @@ export default {
   'notifySet.unsupported': 'Dieser Browser kann keine Benachrichtigungen anzeigen.',
 
   'backup.title': 'Sicherung',
-  'backup.body': 'Praktisch als zusätzliche Kopie.',
   'backup.export': 'Exportieren',
   'backup.import': 'Importieren',
   'backup.bad': 'Das ist keine Einstellungsdatei von Planner.',
@@ -1227,6 +1225,5 @@ export default {
   'settings.taskColPlanning': 'Planung',
   'settings.taskColDeadline': 'Frist',
   'settings.languageTime': 'Sprache und Zeit',
-  'settings.onThisDevice': 'Auf diesem Gerät',
   'routines.sourceAll': 'Alle',
 };

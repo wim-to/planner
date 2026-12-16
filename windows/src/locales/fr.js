@@ -662,7 +662,6 @@ export default {
   'settings.hoursTo': 'La journée finit à',
   'settings.windows': 'Windows',
   'settings.autostart': 'Lancer à l’ouverture de session',
-  'settings.trayHelp': 'Quand vous fermez la fenêtre, Planner reste dans la zone de notification près de l’horloge, avec le minuteur.',
 
   'theme.system': 'Système',
   'theme.light': 'Clair',
@@ -712,7 +711,6 @@ export default {
   'notifySet.unsupported': 'Ce navigateur ne peut pas afficher de notifications.',
 
   'backup.title': 'Sauvegarde',
-  'backup.body': 'Pratique comme copie supplémentaire.',
   'backup.export': 'Exporter',
   'backup.import': 'Importer',
   'backup.bad': 'Ce n’est pas un fichier de paramètres Planner.',
@@ -1227,6 +1225,5 @@ export default {
   'settings.taskColPlanning': 'Planification',
   'settings.taskColDeadline': 'Échéance',
   'settings.languageTime': 'Langue et heure',
-  'settings.onThisDevice': 'Sur cet appareil',
   'routines.sourceAll': 'Toutes',
 };

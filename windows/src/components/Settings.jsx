@@ -26,6 +26,8 @@ import {
   PaintBrush20Regular,
   Person20Regular,
   Add20Regular,
+  Desktop20Regular,
+  Save20Regular,
 } from '@fluentui/react-icons';
 import { busyOnly, calendarsByAccount, orderCalendars, withCalOrder } from '../lib/calendars.js';
 import { calIcon, compactEntries, compactPreview, compactOn, entryRank, hasTypes, typeCalendars, typeOn, withCompact, withIcon, withOrder, withType } from '../lib/dayLabels.js';
@@ -132,6 +134,8 @@ export function Settings({ onClose, start = null }) {
     { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
     { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
     { id: 'display', title: t('settings.display'), icon: <PaintBrush20Regular />, summary: s.lang && s.lang !== 'system' && LANGUAGE_NAMES[s.lang] ? `${theme} · ${LANGUAGE_NAMES[s.lang]}` : theme, body: <Display /> },
+    platform.kind === 'windows' && { id: 'windows', title: t('settings.windows'), icon: <Desktop20Regular />, summary: '', body: <WindowsStart /> },
+    { id: 'backup', title: t('backup.title'), icon: <Save20Regular />, summary: '', body: <Backup /> },
     { id: 'routines', hidden: true, title: t('main.routines'), body: <RoutinesSetupPage onOpenProject={(p, from) => openSub({ kind: 'part', id: p.id, part: 'routines', title: t(PART_TITLES.routines) }, from)} /> },
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
@@ -514,8 +518,6 @@ function Accounts() {
         );
       })}
       {togglKey && <TogglKeyPanel onClose={() => setTogglKey(false)} />}
-      <WindowsStart />
-      <Backup />
     </Section>
   );
 }
@@ -2481,9 +2483,8 @@ function WindowsStart() {
   }, [platform]);
   if (platform.kind !== 'windows' || on === null) return null;
   return (
-    // Under the accounts, as the phone's "On this device" (Wim, 2026-12-16).
-    <section id="s-windows" className="stack" style={{ gap: 0 }} aria-labelledby="s-windows-t">
-      <h3 id="s-windows-t" className="section-title">{t('settings.onThisDevice')}</h3>
+    // Its own page, as in 1.53.3: not under Accounts (Wim, 2026-12-16).
+    <Section id="s-windows" title={t('settings.windows')}>
       <Toggle
         label={t('settings.autostart')}
         checked={on}
@@ -2502,8 +2503,7 @@ function WindowsStart() {
           }}
         />
       )}
-      <p className="muted small" style={{ margin: 0 }}>{t('settings.trayHelp')}</p>
-    </section>
+    </Section>
   );
 }
 
@@ -2571,10 +2571,8 @@ function Backup() {
     toast(t('backup.done'));
   };
   return (
-    // Under the accounts, as on the phone (Wim, 2026-12-16).
-    <section id="s-backup" className="stack" aria-labelledby="s-backup-t">
-      <h3 id="s-backup-t" className="section-title">{t('backup.title')}</h3>
-      <p className="muted small" style={{ margin: 0 }}>{t('backup.body')}</p>
+    // Its own page, as in 1.53.3: not under Accounts (Wim, 2026-12-16).
+    <Section id="s-backup" title={t('backup.title')}>
       <div className="row wrap">
         <button type="button" className="btn small" onClick={doExport}>
           {t('backup.export')}
@@ -2584,6 +2582,6 @@ function Backup() {
         </button>
         <input ref={file} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={doImport} />
       </div>
-    </section>
+    </Section>
   );
 }

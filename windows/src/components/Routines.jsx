@@ -247,6 +247,7 @@ export function RoutineCard({ routine: r, sub }) {
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => openRoutine(r), source: e.currentTarget.closest('.card') });
   return (
     <li className={`card routine-card${tick.done && !tick.count ? ' is-done' : ''}`} style={{ '--c': color }}>
+      <span className="bar" aria-hidden="true" />
       <span className="grip" aria-hidden="true" onPointerDown={drag}>
         <ReOrderDotsVertical16Regular />
       </span>

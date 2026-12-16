@@ -662,7 +662,6 @@ export default {
   'settings.hoursTo': 'Dag eindigt om',
   'settings.windows': 'Windows',
   'settings.autostart': 'Start bij aanmelden',
-  'settings.trayHelp': 'Sluit je het venster, dan blijft Planner in het systeemvak naast de klok, met de timer.',
 
   'theme.system': 'Systeem',
   'theme.light': 'Licht',
@@ -712,7 +711,6 @@ export default {
   'notifySet.unsupported': 'Deze browser kan geen meldingen tonen.',
 
   'backup.title': 'Back-up',
-  'backup.body': 'Handig als extra kopie.',
   'backup.export': 'Exporteren',
   'backup.import': 'Importeren',
   'backup.bad': 'Dit is geen instellingenbestand van Planner.',
@@ -1227,6 +1225,5 @@ export default {
   'settings.taskColPlanning': 'Planning',
   'settings.taskColDeadline': 'Deadline',
   'settings.languageTime': 'Taal en tijd',
-  'settings.onThisDevice': 'Op dit toestel',
   'routines.sourceAll': 'Alle',
 };
