@@ -372,6 +372,7 @@
     <string name="notify_lead">Before</string>
     <string name="notify_all_day_at">All-day items at</string>
     <string name="notify_long_running">Long-running timer after</string>
+    <string name="notify_off_for">Off for</string>
     <string name="calendar_birthdays">Birthdays</string>
     <string name="notify_birthdays">Notify on birthdays</string>
     <string name="birthday_on_the_day">On the day</string>

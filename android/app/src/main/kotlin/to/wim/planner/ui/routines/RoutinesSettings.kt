@@ -54,6 +54,7 @@ import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
+import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.settings.CardField
@@ -263,6 +264,12 @@ private fun ProjectRoutineCategories(vm: PlannerViewModel, settings: PlannerSett
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth().padding(CardField),
+            )
+            // This category's notifications (Wim, 2026-12-16): the synced `notify.routinesMuted`.
+            SwitchRow(
+                title = stringResource(R.string.settings_notifications),
+                checked = name !in settings.notify.routinesMuted,
+                onChange = { on -> vm.updateSettings { s -> s.copy(notify = s.notify.copy(routinesMuted = if (on) s.notify.routinesMuted - name else (s.notify.routinesMuted + name).distinct())) } },
             )
         }
     }

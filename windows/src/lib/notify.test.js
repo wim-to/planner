@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify } from './notify.js';
+import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify, sourceNotifyOn, mutedTaskKeys, notifyExceptions } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -237,4 +237,30 @@ test('Blijven herinneren: a new reminder of the same routine moment replaces the
   assert.deepEqual(replacedNotifications(new Map([[a0, [a0]]]), a0, [a0]), []);
   assert.deepEqual(notificationParts({ id: 'grp:r:1:x', parts: [{ id: a0 }, { id: b0 }] }), [a0, b0]);
   assert.deepEqual(notificationParts({ id: a0 }), [a0]);
+});
+
+test('per source: a task source switched off on its card mutes its tasks; Meldingen lists what is off', () => {
+  const projects = [
+    { id: 'p1', name: 'Werk', color: '#111111', sources: [{ type: 'notion', db: 'a', title: 'Taken' }, { type: 'clickup', id: 'b', title: 'Sprint', notify: false }] },
+    { id: 'p2', name: 'Thuis', color: '#222222', notify: false, sources: [] },
+  ];
+  assert.equal(sourceNotifyOn(projects[0].sources[0]), true);
+  assert.equal(sourceNotifyOn(projects[0].sources[1]), false);
+  assert.deepEqual(withNotify(projects[0].sources[1], true), { type: 'clickup', id: 'b', title: 'Sprint' });
+  const tasks = { 'p1#0': { list: [{ key: 'k1' }] }, 'p1#1': { list: [{ key: 'k2' }, { key: 'k3' }] } };
+  assert.deepEqual([...mutedTaskKeys(projects, tasks)], ['k2', 'k3']);
+  assert.equal(mutedTaskKeys(projects, {}).size, 0);
+  const settings = { projects, cal: { c2: { on: true, notify: false } }, notify: { routinesMuted: ['Medicatie', 'Weg'] } };
+  const off = notifyExceptions(settings, [{ id: 'c1', name: 'Werk' }, { id: 'c2', name: 'Gezin', color: '#333333' }], [{ name: 'Medicatie', projectId: 'p1' }, { name: 'Sport', projectId: 'p1' }]);
+  assert.deepEqual(
+    off.map((x) => [x.kind, x.id, x.name]),
+    [
+      ['calendar', 'c2', 'Gezin'],
+      ['project', 'p2', 'Thuis'],
+      ['source', 'p1#1', 'Sprint'],
+      ['category', 'rc:Medicatie', 'Medicatie'],
+    ],
+  );
+  // Nothing off: no list.
+  assert.deepEqual(notifyExceptions({ projects: [] }, [{ id: 'c1', name: 'Werk' }], []), []);
 });

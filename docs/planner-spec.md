@@ -111,7 +111,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                  dateIs: "deadline"|"planning", openOnly: bool, acct?},
                 {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?} ],
                                          // every source may hold color?: "#hex" (2026-12-15), only written
-                                         // once set: see "Colour per source"
+                                         // once set: see "Colour per source"; and notify?: false
+                                         // (2026-12-16), only written when off: see "Per source"
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: null,
@@ -1538,8 +1539,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Notion and Bestaande database koppelen; a card per pair of databases with its arrows, delete and
   the categories it takes; a card per category with its arrows, Kleur (default: the project's) and
   Standaardduur; then the order of its routines, where a tap opens the routine),
-  Tijdregistratie (with the weekly goal) and Vergaderverslagen; then its Meldingen switch (the same
-  synced `notify` as the project's switch on Meldingen) and delete. Changes are saved at once.
+  Tijdregistratie (with the weekly goal) and Vergaderverslagen; then its Meldingen switch (the
+  project's synced `notify`) and delete. Each task source card and each routine category card ends
+  with its own Meldingen switch, and a calendar's page has one too (see Notifications, "Per source"). Changes are saved at once.
   A new project on the phone is still
   made in the full form with Opslaan. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
@@ -1696,8 +1698,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
   - **Routines** (Wim, 2026-12-14; only once routines are set up; between Taken and Timer):
     switch "Melding bij routines" (all routine reminders, the low supply included), switch
-    "Melding bij bijna op" (the daily low-supply reminder) and, with two or more categories, one
-    switch per category ("Geen categorie" for routines without one), as projects have. A routine's
+    "Melding bij bijna op" (the daily low-supply reminder); a category's own switch is on its card
+    under the project's Routines ("Per source", below). A routine's
     own "Herinneren" still decides whether it reminds at all. Keys in `notify`: `routines`,
     `routineSupply` (both default true) and `routinesMuted` (category names that stay quiet, `""`
     for none). Synced like the rest of `notify`. `notify.js` routineNotifyOn, Android `Reminders.routines`.
@@ -1755,12 +1757,20 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds
     (push, section 5).
-  - **Per calendar and per project** (Wim, 2026-12-07, #176, synced): with more than one, a
-    switch per calendar that is on in Settings under Afspraken (and per birthdays calendar under
-    Verjaardagen), and a switch per project under Taken. A calendar switched off gives no event or
-    birthday notifications; a project switched off gives none for its tasks (planning, deadline) or
-    its long-running timer. Stored as `notify: false` on `cal.<id>` and on the project, written only
-    when off (a missing key means on, so older apps and documents are unaffected).
+  - **Per source** (Wim, 2026-12-07, #176; moved to the sources' own pages 2026-12-16, synced):
+    the switch "Meldingen" sits on the page of what it is about: a calendar's page, a project's page,
+    each task source's card (Takenbronnen) and each routine category's card (a project's Routines).
+    A calendar switched off gives no event or birthday notifications; a project switched off gives
+    none for its tasks (planning, deadline) or its long-running timer; a task source switched off
+    gives none for its tasks; a routine category switched off gives none for its routines. Stored as
+    `notify: false` on `cal.<id>`, on the project and on the source, written only when off (a
+    missing key means on, so older apps and documents are unaffected), and as the category's name in
+    `notify.routinesMuted`. Meldingen itself keeps only what holds for everything (the kinds, the
+    lead and all-day time, birthdays, routines and their low supply, the long-running timer) and, at
+    the end, **Uit voor**: every shown calendar, project, task source and routine category that is
+    switched off, with where it lives under its name (Agenda's, Projecten, "<project> · Takenbronnen",
+    "<project> · Routines"); a tap opens that page, back returns to Meldingen. Nothing off: no list.
+    `notify.js` sourceNotifyOn / mutedTaskKeys / notifyExceptions, Android `NotifySources`.
   - Android keeps the calendar and tasks in their own bundles (Wim, 2026-12-07, #175): events and
     birthdays share the calendar bundle, tasks (planning and deadline) and the long-running timer
     the tasks bundle, each with its own group and summary, so the shade never stacks events and

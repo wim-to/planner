@@ -3160,3 +3160,14 @@ bin beside them (Wim's choice in the audit, 2026-12-16), so the bin per moment i
 moment's picker (PC/web: clearing its day) takes it away, with several rows its row goes, the only
 row becomes Niet ingepland (`clearPlanRow` / Android `Routines.clearPlanRow`). Opslaan then shows
 the toast with Ongedaan maken.
+
+## 2026-12-16: Notification switches live on the page of their source
+
+Wim agreed to move what is about one source to that source's page: the Meldingen switch is on a
+calendar's page (the phone now has it too), a project's page, each task source's card and each
+routine category's card. The general Meldingen page keeps the settings that hold for everything
+and lists, under "Uit voor", what is switched off, each row opening its page. New: a task source
+can be switched off on its own (`notify: false` on the source, only written when off, so older
+apps simply keep notifying). The calendar, project and category keys are unchanged. A lead time
+per source was left out: events follow Google's own reminders and routines their own times, so only
+tasks could use one, and one lead for all tasks stays simpler.

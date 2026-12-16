@@ -46,7 +46,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
+import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -1442,7 +1442,9 @@ export const useStore = create((set, get) => {
       const routineItems = s.routines.loaded && s.settings.routines
         ? routineReminders(s.routines.list, s.routineLogs(), new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
         : [];
-      const items = buildSchedule({ events: s.events, tasks: allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
+      // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
+      const muted = mutedTaskKeys(s.settings.projects, s.tasks);
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
       notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },

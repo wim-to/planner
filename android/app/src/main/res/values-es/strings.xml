@@ -376,6 +376,7 @@
     <string name="notify_lead">Antes</string>
     <string name="notify_all_day_at">Todo el día: aviso a las</string>
     <string name="notify_long_running">Temporizador largo tras</string>
+    <string name="notify_off_for">Desactivadas para</string>
     <string name="calendar_birthdays">Cumpleaños</string>
     <string name="notify_birthdays">Aviso de cumpleaños</string>
     <string name="birthday_on_the_day">El mismo día</string>

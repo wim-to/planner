@@ -704,6 +704,7 @@ export default {
   'notifySet.allDay': 'All-day items at',
   'notifySet.time': 'Time tracking',
   'notifySet.longRunning': 'Long-running timer after',
+  'notifySet.offFor': 'Off for',
   'notifySet.off': 'Off',
   'notifySet.hours': '{n} hours',
   'notifySet.webOnly': 'On the website, notifications only appear while Planner is open in your browser.',

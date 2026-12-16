@@ -376,6 +376,7 @@
     <string name="notify_lead">Prima</string>
     <string name="notify_all_day_at">Tutto il giorno: avviso alle</string>
     <string name="notify_long_running">Timer lungo dopo</string>
+    <string name="notify_off_for">Disattivate per</string>
     <string name="calendar_birthdays">Compleanni</string>
     <string name="notify_birthdays">Notifica per i compleanni</string>
     <string name="birthday_on_the_day">Il giorno stesso</string>

@@ -290,7 +290,9 @@ fun SourcesEditor(
             up = if (i > 0) ({ onChange(ListReorder.move(sources, i, i - 1)) }) else null,
             down = if (i < sources.lastIndex) ({ onChange(ListReorder.move(sources, i, i + 1)) }) else null,
         ) else null
-        CompositionLocalProvider(LocalSourceMove provides move) {
+        // This source's own notifications (Wim, 2026-12-16): a switch at the end of its card.
+        val notify = SourceNotify(to.wim.planner.data.model.NotifySources.on(src)) { on -> set(i, to.wim.planner.data.model.NotifySources.with(src, on)) }
+        CompositionLocalProvider(LocalSourceMove provides move, LocalSourceNotify provides notify) {
         when (src) {
             is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
             is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
@@ -577,6 +579,7 @@ internal fun SourceCard(place: Place?, title: String, subtitle: String?, actions
                 actions()
             }
             content()
+            LocalSourceNotify.current?.let { n -> SwitchRow(title = stringResource(R.string.settings_notifications), checked = n.on, onChange = n.onChange) }
         }
     }
 }
@@ -586,6 +589,12 @@ private class SourceMove(val up: (() -> Unit)?, val down: (() -> Unit)?)
 
 /** Set by [SourcesEditor] around each card, so [SourceCard] shows the arrows. */
 private val LocalSourceMove = compositionLocalOf<SourceMove?> { null }
+
+/** A task source's notifications switch: [on] and how to change it. */
+private class SourceNotify(val on: Boolean, val onChange: (Boolean) -> Unit)
+
+/** Set by [SourcesEditor] around each card, so [SourceCard] ends with its notifications switch. */
+private val LocalSourceNotify = compositionLocalOf<SourceNotify?> { null }
 
 /** One Add button with a menu of the kinds of task source; a kind whose service isn't connected is greyed out. */
 @Composable

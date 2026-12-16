@@ -704,6 +704,7 @@ export default {
   'notifySet.allDay': 'Ganztägig: Meldung um',
   'notifySet.time': 'Zeiterfassung',
   'notifySet.longRunning': 'Lang laufender Timer nach',
+  'notifySet.offFor': 'Aus für',
   'notifySet.off': 'Aus',
   'notifySet.hours': '{n} Stunden',
   'notifySet.webOnly': 'Auf der Website erscheinen Benachrichtigungen nur, solange Planner in deinem Browser geöffnet ist.',

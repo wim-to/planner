@@ -372,6 +372,7 @@
     <string name="notify_lead">Vooraf</string>
     <string name="notify_all_day_at">Hele dag: melding om</string>
     <string name="notify_long_running">Lang lopende timer na</string>
+    <string name="notify_off_for">Uit voor</string>
     <string name="calendar_birthdays">Verjaardagen</string>
     <string name="notify_birthdays">Melding bij verjaardagen</string>
     <string name="birthday_on_the_day">Op de dag zelf</string>

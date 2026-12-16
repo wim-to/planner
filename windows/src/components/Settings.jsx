@@ -48,7 +48,7 @@ import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
-import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, withNotify } from '../lib/notify.js';
+import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, notifyExceptions, sourceNotifyOn, withNotify } from '../lib/notify.js';
 import { calendarsShown, connectedServices, notifyParts, routineCategories } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
@@ -366,7 +366,7 @@ function Check({ label, checked, onChange, disabled }) {
  * A setting that is on or off: its name, what it does under it when the name does not say, and a
  * switch at the end of the row (a checkbox stays for picking items in a list).
  */
-function Toggle({ label, hint, checked, onChange, disabled }) {
+export function Toggle({ label, hint, checked, onChange, disabled }) {
   return (
     <label className="setting-row">
       <span className="setting-row-text">
@@ -968,7 +968,14 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
             ))}
           </div>
           {/* The same switch as on Meldingen (#176): this project's tasks and running timers. */}
-          <Toggle label={t('notifySet.title')} checked={p.notify !== false} onChange={(v) => updateProject(p.id, (x) => ({ ...x, notify: v }))} />
+          <Toggle
+            label={t('notifySet.title')}
+            checked={p.notify !== false}
+            onChange={(v) => {
+              updateProject(p.id, (x) => withNotify(x, v));
+              useStore.getState().scheduleNotifications();
+            }}
+          />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
               <Delete16Regular /> {t('settings.deleteProject')}
@@ -1101,6 +1108,15 @@ function SourceRow({ project, index, src, count, onMove }) {
       }
     >
       {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
+      {/* This source's own notifications (Wim, 2026-12-16): its tasks' planning and deadline. */}
+      <Toggle
+        label={t('notifySet.title')}
+        checked={sourceNotifyOn(src)}
+        onChange={(v) => {
+          updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((y, i) => (i === index ? withNotify(y, v) : y)) }));
+          useStore.getState().scheduleNotifications();
+        }}
+      />
     </SourceCard>
   );
 }
@@ -1983,17 +1999,18 @@ function Notifications() {
   // The birthday settings only while a birthdays calendar is shown (Wim, 2026-12-05).
   const settings = useStore((s) => s.settings);
   const allCalendars = useStore((s) => s.calendars);
-  // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
+  // Calendars on in Settings (and the projects' time slot calendars).
   const slotCals = plannerCalendars(settings);
   const shownCals = allCalendars.filter((c) => settings.cal?.[c.id]?.on !== false || slotCals.has(c.id));
-  const eventCals = shownCals.filter((c) => !c.birthdays);
-  const birthdayCals = shownCals.filter((c) => c.birthdays);
-  const birthdaysShown = birthdayCals.length > 0;
-  // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
+  const birthdaysShown = shownCals.some((c) => c.birthdays);
+  // Routines (Wim, 2026-12-14): all of them and the low supply.
   const routinesOn = anyRoutines(settings);
   const routineList = useStore((s) => s.routines.list);
   const routineOrder = useRoutineOrder();
-  const categories = routineCategories(routineList, routineOrder);
+  // A calendar, project, task source or routine category switched off on its own page (Wim, 2026-12-16).
+  const categories = routineCategories(routineList, routineOrder).map((name) => ({ name, projectId: (routineList.find((r) => (r.category || '') === name) || {}).projectId }));
+  const offList = notifyExceptions(settings, shownCals, routinesOn ? categories : []);
+  const openSub = useContext(OpenSub);
   const { updateSettings, scheduleNotifications } = useStore.getState();
   const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);
@@ -2004,15 +2021,6 @@ function Notifications() {
     updateSettings((s) => ({ ...s, notify: { ...normalizeNotify(s.notify), ...patch } }));
     scheduleNotifications();
   };
-  const setCal = (id, on) => {
-    updateSettings((s) => ({ ...s, cal: { ...s.cal, [id]: withNotify(s.cal?.[id] || { on: true, color: null }, on) } }));
-    scheduleNotifications();
-  };
-  const setProject = (id, on) => {
-    updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? withNotify(p, on) : p)) }));
-    scheduleNotifications();
-  };
-  const calToggles = (list) => list.map((c) => <Toggle key={c.id} label={c.name} checked={calNotifyOn(settings, c.id)} onChange={(v) => setCal(c.id, v)} />);
   const daysLabel = (d) => (d === 0 ? t('notifySet.onTheDay') : d === 7 ? t('notifySet.weekBefore') : t(d === 1 ? 'notifySet.dayBefore' : 'notifySet.daysBefore', { n: d }));
   const leadLabel = (m) => (m === 0 ? t('notifySet.atTime') : m === 60 ? t('notifySet.hour') : m === 1440 ? t('notifySet.day') : t('settings.minutes', { n: m }));
   return (
@@ -2031,7 +2039,6 @@ function Notifications() {
       )}
       <h3>{t('notifySet.events')}</h3>
       <Toggle label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
-      {n.events && eventCals.length > 1 && <div className="sub">{calToggles(eventCals)}</div>}
       <div>
         <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
           <Open16Regular /> {t('notifySet.googleLink')}
@@ -2065,7 +2072,6 @@ function Notifications() {
               )}
             </div>
           )}
-          {n.birthdays && birthdayCals.length > 1 && <div className="sub">{calToggles(birthdayCals)}</div>}
         </>
       )}
       <h3>{t('notifySet.tasks')}</h3>
@@ -2079,25 +2085,11 @@ function Notifications() {
           <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
         </Field>
       </div>
-      {settings.projects.length > 1 && (
-        <div className="sub">
-          {settings.projects.map((p) => (
-            <Toggle key={p.id} label={p.name} checked={p.notify !== false} onChange={(v) => setProject(p.id, v)} />
-          ))}
-        </div>
-      )}
       {routinesOn && (
         <>
           <h3>{t('main.routines')}</h3>
           <Toggle label={t('notifySet.routinesSwitch')} checked={n.routines} onChange={(v) => set({ routines: v })} />
           {n.routines && <Toggle label={t('notifySet.routineSupply')} checked={n.routineSupply} onChange={(v) => set({ routineSupply: v })} />}
-          {n.routines && categories.length > 1 && (
-            <div className="sub">
-              {categories.map((c) => (
-                <Toggle key={c || '-'} label={c || t('routines.noCategory')} checked={!n.routinesMuted.includes(c)} onChange={(v) => set({ routinesMuted: v ? n.routinesMuted.filter((x) => x !== c) : [...n.routinesMuted, c] })} />
-              ))}
-            </div>
-          )}
         </>
       )}
       <h3>{t('kind.timer')}</h3>
@@ -2106,8 +2098,37 @@ function Notifications() {
           <Select value={String(n.longRunningHours)} onChange={(v) => set({ longRunningHours: Number(v) })} options={LONG_RUNNING.map((h) => [String(h), h ? t('notifySet.hours', { n: h }) : t('notifySet.off')])} />
         </Field>
       </div>
+      {offList.length > 0 && (
+        <>
+          <h3>{t('notifySet.offFor')}</h3>
+          <div className="list">
+            {offList.map((x) => (
+              <NotifyOffRow key={`${x.kind}:${x.id}`} item={x} projects={settings.projects} openSub={openSub} />
+            ))}
+          </div>
+        </>
+      )}
     </Section>
   );
+}
+
+/**
+ * One row of "Uit voor" on Meldingen: what is switched off and where it lives; a click opens that
+ * page, where its switch is (Wim, 2026-12-16). Android: NotifyOffRow in SettingsScreen.kt.
+ */
+function NotifyOffRow({ item: x, projects, openSub }) {
+  const t = useT();
+  const p = projects.find((y) => y.id === x.projectId);
+  const id = `noff-${x.kind}-${x.id}`.replace(/[^\w-]/g, '_');
+  const name = x.kind === 'category' && !x.name ? t('routines.noCategory') : x.name;
+  const sub = x.kind === 'calendar' ? t('settings.calendars') : x.kind === 'project' ? t('settings.projects') : [p && p.name, t(x.kind === 'source' ? 'settings.sources' : 'main.routines')].filter(Boolean).join(' · ');
+  const open = (from) => {
+    if (x.kind === 'calendar') openSub({ kind: 'calendar', calId: x.id, title: x.name }, from);
+    else if (x.kind === 'project') openSub({ kind: 'project', id: x.id, title: x.name }, from);
+    else if (p) openSub({ kind: 'part', id: p.id, part: x.kind === 'source' ? 'sources' : 'routines', title: t(PART_TITLES[x.kind === 'source' ? 'sources' : 'routines']) }, from);
+  };
+  const lead = x.kind === 'source' ? <PlaceIcon place={x.place} /> : <span className="sq" style={{ '--c': x.color || (p && p.color) || 'var(--muted)' }} aria-hidden="true" />;
+  return <PartRow id={id} title={name} sub={sub} lead={lead} onOpen={open} />;
 }
 
 /**

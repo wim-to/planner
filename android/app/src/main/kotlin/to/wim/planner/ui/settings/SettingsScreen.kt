@@ -154,6 +154,7 @@ import to.wim.planner.data.model.BirthdayAlert
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.CalendarPref
+import to.wim.planner.data.model.NotifySources
 import to.wim.planner.data.model.ClaudeConnector
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.DeviceCalendars
@@ -262,6 +263,9 @@ fun SettingsScreen(
     // page a part was opened from: the project's page or the Kalender, Taken or Tijd page.
     var projectId by rememberSaveable { mutableStateOf<String?>(null) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // The page a calendar's or project's own page was opened from when not its list (Meldingen's "Uit voor").
+    var calFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var projectFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // A routine opened from a project's Routines page (Wim, 2026-12-16): its own screen over Settings.
     var openRoutine by rememberSaveable { mutableStateOf<String?>(null) }
     val project = settings.projects.firstOrNull { it.id == projectId }
@@ -307,9 +311,9 @@ fun SettingsScreen(
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
-                page == SettingsPage.CALENDAR -> page = SettingsPage.CALENDARS
+                page == SettingsPage.CALENDAR -> page = calFrom ?: SettingsPage.CALENDARS
                 page == SettingsPage.HEALTH -> page = SettingsPage.ACCOUNTS
-                page == SettingsPage.PROJECT -> page = null
+                page == SettingsPage.PROJECT -> page = projectFrom
                 page in projectPages -> page = partFrom
                 page != null -> page = null
                 else -> onDismiss()
@@ -355,7 +359,7 @@ fun SettingsScreen(
                         calendars = calendars,
                         accounts = accounts,
                         accountLists = accountLists,
-                        onProject = { projectId = it.id; partFrom = null; page = SettingsPage.PROJECT },
+                        onProject = { projectId = it.id; partFrom = null; projectFrom = null; page = SettingsPage.PROJECT },
                         onAdd = { editing = it },
                         onOpen = { googleAcct = null; page = it },
                         onMove = { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } },
@@ -371,7 +375,7 @@ fun SettingsScreen(
                     }
                     SettingsPage.CALENDARS -> {
                         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; page = SettingsPage.CALENDAR })
+                        OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; calFrom = null; page = SettingsPage.CALENDAR })
                     }
                     SettingsPage.CALENDAR_VIEW -> CalendarViewPage(vm, settings)
                     SettingsPage.SLOTS -> ProjectList(settings, SettingsPage.PROJECT_SLOTS, calendars) { openPart(it, SettingsPage.PROJECT_SLOTS, SettingsPage.SLOTS) }
@@ -403,10 +407,19 @@ fun SettingsScreen(
                         NotesEditor(p.notes, vm, connected(Service.NOTION)) { n -> vm.updateProject(p.id) { it.copy(notes = n) } }
                     }
                     SettingsPage.CALENDAR -> Unit
-                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onOpen = { projectId = it.id; page = SettingsPage.PROJECT }, onAdd = { editing = it })
+                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onOpen = { projectId = it.id; projectFrom = SettingsPage.PROJECTS; page = SettingsPage.PROJECT }, onAdd = { editing = it })
                     SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenProject = { openPart(it, SettingsPage.PROJECT_ROUTINES, SettingsPage.ROUTINES) })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
-                    SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm)
+                    SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm) { off ->
+                        // "Uit voor": open the page the switch is on; back returns here.
+                        val p = settings.projects.firstOrNull { it.id == off.projectId }
+                        when (off.kind) {
+                            NotifySources.Kind.CALENDAR -> { calPage = off.id; calFrom = SettingsPage.NOTIFICATIONS; page = SettingsPage.CALENDAR }
+                            NotifySources.Kind.PROJECT -> if (p != null) { projectId = p.id; partFrom = null; projectFrom = SettingsPage.NOTIFICATIONS; page = SettingsPage.PROJECT }
+                            NotifySources.Kind.SOURCE -> if (p != null) openPart(p, SettingsPage.PROJECT_SOURCES, SettingsPage.NOTIFICATIONS)
+                            NotifySources.Kind.CATEGORY -> if (p != null) openPart(p, SettingsPage.PROJECT_ROUTINES, SettingsPage.NOTIFICATIONS)
+                        }
+                    }
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                     SettingsPage.CLAUDE -> ClaudePage()
                 }
@@ -864,6 +877,8 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
             checked = compact,
             onChange = { on -> update { DayLabels.withCompact(it, calId, on) } },
         )
+        // This calendar's notifications (#176; Wim, 2026-12-16: on its own page, as on the PC).
+        SwitchRow(title = stringResource(R.string.settings_notifications), checked = pref.notify, onChange = { on -> update { it.copy(notify = on) } })
     }
     if (compact) {
         val chosen = DayLabels.calIcon(settings, calId)
@@ -1180,13 +1195,11 @@ private fun themeLabel(t: String) = when (t) {
 
 /** Meldingen: events follow Google's reminders; tasks at planning and deadline; long timers. */
 @Composable
-private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel) {
+private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel, onOpenOff: (NotifySources.Off) -> Unit) {
     val n = settings.notify
-    // Calendars on in Settings (and the projects' time slot calendars), each with its own switch (#176, synced).
+    // Calendars on in Settings (and the projects' time slot calendars).
     val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.plannerCalendars }
-    val birthdayCals = shown.filter { it.birthdays }
-    val eventCals = shown.filter { !it.birthdays }
-    val birthdaysShown = birthdayCals.isNotEmpty()
+    val birthdaysShown = shown.any { it.birthdays }
     val context = LocalContext.current
     fun set(t: (NotifySettings) -> NotifySettings) = vm.updateSettings { it.copy(notify = t(it.notify)) }
     val notificationsOff = !NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -1205,10 +1218,6 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
     SectionTitle(stringResource(R.string.events))
     MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
     Spacer(Modifier.size(8.dp))
-    if (n.events && eventCals.size > 1) {
-        TileGroup { eventCals.forEach { CalendarNotifyRow(it, settings, vm) } }
-        Spacer(Modifier.size(8.dp))
-    }
     TileGroup {
         SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
             context.openWeb("https://calendar.google.com/calendar/r/settings")
@@ -1235,10 +1244,6 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
                 }
             }
         }
-        if (n.birthdays && birthdayCals.size > 1) {
-            Spacer(Modifier.size(8.dp))
-            TileGroup { birthdayCals.forEach { CalendarNotifyRow(it, settings, vm) } }
-        }
         Spacer(Modifier.size(8.dp))
     }
     SectionTitle(stringResource(R.string.tasks))
@@ -1259,41 +1264,15 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
             TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
         }
     }
-    // One switch per project: its tasks and its running timers (#176, synced).
-    if (settings.projects.size > 1) {
-        Spacer(Modifier.size(8.dp))
-        TileGroup {
-            settings.projects.forEach { p ->
-                SwitchRow(
-                    title = p.name,
-                    checked = p.notify,
-                    onChange = { on -> vm.updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == p.id) it.copy(notify = on) else it }) } },
-                    leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
-                )
-            }
-        }
-    }
-    // Routines (Wim, 2026-12-14): all of them, the low supply, and a switch per category.
-    if (to.wim.planner.data.model.RoutineSources.any(settings)) {
-        val routines by vm.routines.collectAsState()
-        val categories = SettingsOverview.routineCategories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings))
+    // Routines (Wim, 2026-12-14): all of them and the low supply.
+    val routinesOn = to.wim.planner.data.model.RoutineSources.any(settings)
+    val routines by vm.routines.collectAsState()
+    if (routinesOn) {
         SectionTitle(stringResource(R.string.main_routines))
         TileGroup {
             SwitchRow(title = stringResource(R.string.notify_routines), checked = n.routines, onChange = { v -> set { it.copy(routines = v) } })
             if (n.routines) {
                 SwitchRow(title = stringResource(R.string.notify_routines_supply), checked = n.routineSupply, onChange = { v -> set { it.copy(routineSupply = v) } })
-            }
-        }
-        if (n.routines && categories.size > 1) {
-            Spacer(Modifier.size(8.dp))
-            TileGroup {
-                categories.forEach { c ->
-                    SwitchRow(
-                        title = c.ifEmpty { stringResource(R.string.routine_no_category) },
-                        checked = c !in n.routinesMuted,
-                        onChange = { on -> set { it.copy(routinesMuted = if (on) it.routinesMuted - c else (it.routinesMuted + c).distinct()) } },
-                    )
-                }
             }
         }
     }
@@ -1308,17 +1287,39 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
             selected = n.longRunningHours,
         )
     }
+    // What is switched off on its own page (Wim, 2026-12-16): a tap opens that page.
+    val categories = if (routinesOn) {
+        SettingsOverview.routineCategories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings)).map { c -> c to routines.list.firstOrNull { it.category == c }?.projectId }
+    } else emptyList()
+    val off = NotifySources.offList(settings, shown, categories)
+    if (off.isNotEmpty()) {
+        SectionTitle(stringResource(R.string.notify_off_for))
+        TileGroup { off.forEach { NotifyOffRow(it, settings, onOpenOff) } }
+    }
+    Spacer(Modifier.size(16.dp))
 }
 
-/** A calendar's own notification switch under Settings › Notifications (spec section 3, `cal.<id>.notify`). */
+/** One row of "Uit voor" on Meldingen: what is off and where it lives; a tap opens that page. Windows: NotifyOffRow. */
 @Composable
-private fun CalendarNotifyRow(c: CalendarInfo, settings: PlannerSettings, vm: PlannerViewModel) {
-    val pref = settings.cal[c.id] ?: CalendarPref()
-    SwitchRow(
-        title = c.name,
-        checked = pref.notify,
-        onChange = { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to (s.cal[c.id] ?: CalendarPref()).copy(notify = on))) } },
-        leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(pref.color ?: c.color), size = 20) } },
+private fun NotifyOffRow(off: NotifySources.Off, settings: PlannerSettings, onOpen: (NotifySources.Off) -> Unit) {
+    val p = settings.projects.firstOrNull { it.id == off.projectId }
+    val sub = when (off.kind) {
+        NotifySources.Kind.CALENDAR -> stringResource(R.string.settings_calendars)
+        NotifySources.Kind.PROJECT -> stringResource(R.string.settings_projects)
+        NotifySources.Kind.SOURCE -> listOfNotNull(p?.name, stringResource(R.string.sources)).joinToString(" · ")
+        NotifySources.Kind.CATEGORY -> listOfNotNull(p?.name, stringResource(R.string.main_routines)).joinToString(" · ")
+    }
+    val title = if (off.kind == NotifySources.Kind.CATEGORY && off.name.isEmpty()) stringResource(R.string.routine_no_category) else off.name
+    SettingRow(
+        title = title,
+        subtitle = sub,
+        onClick = { onOpen(off) },
+        leading = {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                val src = off.source
+                if (src != null) PlaceIcon(when (src) { is to.wim.planner.data.model.NotionSource -> Place.NOTION; is to.wim.planner.data.model.ClickUpSource -> Place.CLICKUP; is to.wim.planner.data.model.GoogleTasksSource -> Place.GTASKS }) else ColorDot(hexColor(off.color ?: p?.color), size = 20)
+            }
+        },
     )
 }
 
