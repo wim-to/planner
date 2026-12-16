@@ -853,6 +853,8 @@
     <string name="routine_toast_done">%1$s fatto</string>
     <string name="routine_toast_skipped">%1$s saltato</string>
     <string name="routine_deleted">%1$s e la sua cronologia eliminate</string>
+    <string name="routine_toast_created">Routine %1$s creata</string>
+    <string name="routine_toast_saved">Routine salvata</string>
     <string name="routine_delete_q">Eliminare %1$s?</string>
     <string name="routine_delete_body">Si elimina anche tutta la cronologia, anche in Notion. Per tenerla, metti in pausa la routine.</string>
     <string name="routine_name">Nome</string>

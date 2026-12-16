@@ -27,7 +27,7 @@ import to.wim.planner.ui.components.IconTooltip
 
 /**
  * The optional time of a deadline (Notion and ClickUp keep one, Google Tasks does not): "none"
- * until a time is picked, then the time and a button to clear it. Only [enabled] once the
+ * until a time is picked, then the time; Wissen in its picker clears it. Only [enabled] once the
  * deadline has a day.
  */
 @Composable
@@ -36,8 +36,7 @@ fun DeadlineTimeButton(minute: Int?, enabled: Boolean, onChange: (Int?) -> Unit,
     var open by remember { mutableStateOf(false) }
     val none = stringResource(R.string.none)
     if (minute != null && enabled) {
-        TimeText(label, minute, { onChange(it) }, modifier)
-        IconTooltip(stringResource(R.string.action_clear)) { IconButton(onClick = { onChange(null) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear)) } }
+        TimeText(label, minute, { onChange(it) }, modifier, onClear = { onChange(null) })
     } else {
         // The value as text at the end of the row, as every time in a form (docs/ui-rules.md).
         Box(

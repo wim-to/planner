@@ -831,6 +831,8 @@
     <string name="routine_toast_done">%1$s erledigt</string>
     <string name="routine_toast_skipped">%1$s übersprungen</string>
     <string name="routine_deleted">%1$s und ihr Verlauf gelöscht</string>
+    <string name="routine_toast_created">Routine %1$s erstellt</string>
+    <string name="routine_toast_saved">Routine gespeichert</string>
     <string name="routine_delete_q">%1$s löschen?</string>
     <string name="routine_delete_body">Der ganze Verlauf wird auch gelöscht, auch in Notion. Willst du ihn behalten, pausiere die Routine stattdessen.</string>
     <string name="routine_name">Name</string>

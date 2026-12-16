@@ -534,8 +534,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                                 val day = if (withTime) Dates.localDay(v, zone) else Dates.parseDay(v)
                                 FormRow(fieldIcon(p.type)) {
                                     Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    DateText(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() }, end = true)
-                                    if (v != null) IconTooltip(stringResource(R.string.action_clear)) { IconButton(onClick = { values[p.name] = null }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear)) } }
+                                    DateText(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() }, end = true, onClear = { values[p.name] = null })
                                 }
                                 if (withTime) FormRow(null) {
                                     Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

@@ -1,9 +1,8 @@
 import { useId } from "react";
-import { Dismiss12Regular } from "@fluentui/react-icons";
 import { addMinutes, hm, shiftEnd, ymd } from "../lib/dates.js";
 import { isMultiDay, lastDay, onDay, rangeProblem } from "../lib/formState.js";
 import { FIELD_ICON } from "./fieldIcons.jsx";
-import { DateInput, Field, IconButton, TimeInput, useT } from "./ui.jsx";
+import { DateInput, Field, TimeInput, useT } from "./ui.jsx";
 
 const join = (date, time) => {
     const [y, m, d] = date.split("-").map(Number);
@@ -77,17 +76,11 @@ export function TimeFields({
                                         aria-invalid={!!problem || undefined}
                                         aria-describedby={described}
                                         onChange={(v) =>
-                                            v &&
-                                            set({
-                                                end: join(ymd(multi ? end : start), v),
-                                            })
+                                            v
+                                                ? set({ end: join(ymd(multi ? end : start), v) })
+                                                : optionalEnd && set({ end: null })
                                         }
                                     />
-                                    {optionalEnd && end && (
-                                        <IconButton label={t("task.noEnd")} onClick={() => set({ end: null })}>
-                                            <Dismiss12Regular />
-                                        </IconButton>
-                                    )}
                                 </span>
                             </Field>
                         )}

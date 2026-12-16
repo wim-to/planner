@@ -773,7 +773,7 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
     run(async () => {
       const saved = await useStore.getState().saveRoutine({ ...r, name: title, ...(chosen ? { source: chosen.key, projectId: chosen.project.id } : {}) });
       if (saved) {
-        useStore.getState().toast(t('routines.created', { name: saved.name }));
+        useStore.getState().pushUndo(t('routines.created', { name: saved.name }), () => useStore.getState().deleteRoutine(saved));
         if (start) {
           const at = new Date(start);
           await useStore.getState().planRoutine(saved, at, allDay ? null : `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`);
@@ -958,7 +958,10 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     if (!dirty || planInvalid) return;
     run(async () => {
       const st = useStore.getState();
-      if (draft.title.trim() && draft.title !== start.title && !(await st.saveRoutine({ ...routine, name: draft.title.trim() }))) return;
+      const renamed = draft.title.trim() && draft.title !== start.title;
+      if (renamed && !(await st.saveRoutine({ ...routine, name: draft.title.trim() }))) return;
+      // A new name alone still confirms itself, with Ongedaan maken (spec 4.4); a later step's toast replaces it.
+      if (renamed) st.pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(routine));
       if (draft.state !== start.state && !(await st.setRoutineState(routine, start.m, draft.state))) return;
       for (const c of changes) {
         if (c.op === 'unplan') {
@@ -980,7 +983,8 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     run(async () => {
       const saved = await useStore.getState().saveRoutine({ ...r, name });
       if (!saved) return;
-      useStore.getState().toast(t('routines.saved'));
+      // Ongedaan maken writes the fields back as they were (spec 4.4; Android: saveRoutine).
+      useStore.getState().pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(routine));
       setEditing(false);
     });
   };

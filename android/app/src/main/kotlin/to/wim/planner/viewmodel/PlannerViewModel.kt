@@ -815,8 +815,17 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [saveRoutine], waited for: the routine as saved, null when it failed ([done] hears it first). */
     private suspend fun saveRoutineNow(r: Routine, done: (Routine?) -> Unit = {}): Routine? {
+        val before = r.id?.let { id -> routineStore.state.value.list.firstOrNull { it.id == id } }
         val saved = routineWrite { routineStore.save(r) }
         done(saved)
+        // Saved or made, with Ongedaan maken (spec 4.4, as the PC): the fields go back, a new one goes.
+        if (saved != null) {
+            _notices.emit(
+                Notice.RoutineSaved(saved.name, created = before == null) {
+                    if (before != null) routineWrite { routineStore.save(before) } else routineWrite { routineStore.delete(saved) }
+                },
+            )
+        }
         if (saved?.hc != null) {
             HealthSync.run(container)
             HealthSync.backfill(container)
@@ -1423,7 +1432,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unplan(task: Task) = planTask(task, null)
 
-    fun leaveMeeting(task: Task) = repo.leaveMeeting(task)
+    fun leaveMeeting(task: Task) {
+        viewModelScope.launch { repo.leaveMeeting(task) }
+    }
 
     /** Links a meeting note to [e], or unlinks it (null); [done] runs when the write is over. */
     fun setMeetingNote(e: CalEvent, note: Pair<String, String>?, done: () -> Unit = {}) {

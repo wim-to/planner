@@ -186,3 +186,15 @@ test("a store read never returns a new {} or [] as its fallback (it loops React 
     }
     assert.deepEqual(bad, []);
 });
+
+test("a field value is cleared in its own picker, never with a ✕ beside it (Wim, 2026-12-16)", async () => {
+    const { readdirSync } = await import("node:fs");
+    const bad = [];
+    for (const f of readdirSync(new URL("./", import.meta.url))) {
+        if (!/\.jsx$/.test(f) || f.includes(".test.")) continue;
+        const src = read("./" + f);
+        // An icon button whose label is a "no value" word and whose click empties a field.
+        for (const m of src.matchAll(/<IconButton[^>]*label=\{t\("task\.(noEnd|allDay|unplan)"\)\}/g)) bad.push(`${f}: ${m[1]}`);
+    }
+    assert.deepEqual(bad, []);
+});

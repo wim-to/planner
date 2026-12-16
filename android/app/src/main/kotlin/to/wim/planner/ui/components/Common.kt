@@ -968,7 +968,7 @@ internal val FIRST_WEEKDAY = listOf("mon", "tue", "wed", "thu", "fri", "sat", "s
 /** Material's date picker in a dialog, the dates as UTC midnight as the picker expects. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit, onClear: (() -> Unit)? = null) {
     // The picker takes its first weekday from the locale; the "fw" keyword sets Planner's own.
     val base = LocalConfiguration.current.locales[0]
     val weekStart = LocalWeekStart.current
@@ -989,7 +989,7 @@ fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss:
                 onDismiss()
             }) { Text(stringResource(R.string.action_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { ClearAndCancel(onClear, onDismiss) },
     ) { DatePicker(state) }
 }
 
@@ -1032,7 +1032,7 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
 /** Material's time picker in a dialog (24 hours, or AM/PM with the 12h time format). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, onClear: (() -> Unit)? = null) {
     val state = rememberTimePickerState(minute / 60, minute % 60, is24Hour = Format.timeFormat != "12h")
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1045,8 +1045,20 @@ fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDis
                 onDismiss()
             }) { Text(stringResource(R.string.action_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { ClearAndCancel(onClear, onDismiss) },
     )
+}
+
+/**
+ * Cancel, and Wissen before it when the field may be empty: a value is cleared only in its own
+ * picker, never with a ✕ beside it, so it can't happen by accident (Wim, 2026-12-16).
+ */
+@Composable
+private fun ClearAndCancel(onClear: (() -> Unit)?, onDismiss: () -> Unit) {
+    Row {
+        if (onClear != null) TextButton(onClick = { onClear(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_clear)) }
+        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) }
+    }
 }
 
 /**
@@ -1175,25 +1187,25 @@ fun PlainTextField(
 
 /** A date as text that opens the date picker (a form row's date; [end]: at the end of the row after its label). Every date in a form looks like this, never a button. */
 @Composable
-fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false) {
+fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     Box(
         modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
         contentAlignment = if (end) Alignment.CenterEnd else Alignment.CenterStart,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge, color = if (day == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
-    if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false })
+    if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false }, onClear = if (day != null) onClear else null)
 }
 
 /** A time as text that opens the time picker (a form row's time). */
 @Composable
-fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val text = Format.minuteLabel(minute)
     Box(
         modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
         contentAlignment = Alignment.CenterEnd,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
-    if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false })
+    if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false }, onClear = onClear)
 }
 
 /** A list row of a label and a trailing control in settings (ListItem paddings). */
