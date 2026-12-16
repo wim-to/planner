@@ -40,7 +40,6 @@ import {
     dropStart,
     chipLayout,
     insertIndex,
-    isSlot,
     minutesAt,
     moveItem,
     noEnd as startOnlyTask,
@@ -88,11 +87,12 @@ import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { BlockMenu } from "./BlockMenu.jsx";
 import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
-import { routineShown } from "../lib/filterReset.js";
+import { filterHidden } from "../lib/drawerFilter.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
 import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { linesIn, rowLines, stackLines } from "../lib/headerLines.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
 import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
 import {
@@ -157,8 +157,8 @@ export function useVisibleData() {
     const events = useStore((s) => s.events);
     const tasksMap = useStore((s) => s.tasks);
     const settings = useStore((s) => s.settings);
-    const calOn = useStore((s) => s.calOn);
-    const calHidden = useStore((s) => s.device.calHidden);
+    const calFilter = useStore((s) => s.device.calFilter);
+    const calendars = useStore((s) => s.calendars);
     const planning = useStore((s) => s.planning);
     const loadedRange = useStore((s) =>
         s.accounts.google.connected ? s.loadedRange : undefined,
@@ -172,14 +172,14 @@ export function useVisibleData() {
         if (!routines.loaded && !routines.loading) loadRoutines();
     }, [routines.loaded, routines.loading, loadRoutines]);
     return useMemo(() => {
-        const out = new Set(calHidden || []);
+        // The calendar's filter (lib/drawerFilter.js): this device's choice, else the calendars on in
+        // Settings. Only calendars count: the side panel's keys stay in the side panel.
+        const out = new Set(filterHidden(calFilter, settings, calendars.map((c) => c.id)));
         const tasks = Object.values(tasksMap).flatMap((v) => v.list);
         const seen = new Set();
         const unique = tasks.filter((t) => !seen.has(t.key) && seen.add(t.key));
         const shown = events.filter(
             (e) =>
-                // A calendar off in Settings still shows its time slots when a project keeps them there.
-                (calOn(e.calId) || isSlot(e, settings.projects)) &&
                 !out.has(e.calId) &&
                 eventShown(e),
         );
@@ -198,10 +198,9 @@ export function useVisibleData() {
             // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
             // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
             routineMoments: (day) =>
-                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()).filter((m) => routineShown(calHidden, m.routine.category)),
+                calendarMoments(routines.list, useStore.getState().routineLogs(), day, new Date(), useStore.getState().routineSeries()),
         };
-        // calOn reads settings.cal; calHidden is the filter of this device (#171).
-    }, [events, tasksMap, settings, calOn, calHidden, planning, loadedRange, todayKey, routines]);
+    }, [events, tasksMap, settings, calendars, calFilter, planning, loadedRange, todayKey, routines]);
 }
 
 export function useColors() {
@@ -507,6 +506,19 @@ function TimeGrid({ days }) {
         () => allDayRow(blocks.map((b) => b.allDay), narrow && !allDayOpen, (b) => b.id),
         [blocks, narrow, allDayOpen],
     );
+    // Everything under the dates stacks per day (lib/headerLines.js, as the phone): the day line
+    // first, then the all-day bars, each on the first free line of its day(s), so a day without a
+    // day line lets its bars start at the top and the row is only as high as the busiest day needs.
+    const stacked = useMemo(
+        () =>
+            stackLines(
+                blocks.map((b, i) => (b.labels && b.labels.length ? [{ dayLine: true, id: `dl:${i}`, labels: b.labels }] : [])),
+                allDayBars.bars,
+            ),
+        [blocks, allDayBars],
+    );
+    const moreLine = allDayBars.hidden.map((n, col) => (n ? linesIn(stacked, col) : 0));
+    const lines = Math.max(rowLines(stacked), ...moreLine.map((l, col) => (allDayBars.hidden[col] ? l + 1 : 0)));
     const today = new Date(now);
 
     // Opens at the start of the day range; a zoom keeps the time under the pointer instead.
@@ -536,32 +548,30 @@ function TimeGrid({ days }) {
                 style={{ gridTemplateColumns: cols }}
             >
                 <div />
-                {days.map((d, i) => (
+                {days.map((d) => (
                     <DayHead
                         key={ymd(d)}
                         day={d}
                         today={sameDay(d, today)}
-                        past={pastDay(d, today)}
                         total={totals[ymd(d)]}
-                        labels={blocks[i].labels}
                         onOpen={() => openDay(d)}
                     />
                 ))}
             </div>
-            {/* Always there, low when empty: the one place to drop a task for a whole day (the date above is no drop target). */}
-            {/* An item on several of the days is one bar across them (weekLayout, as the month and Google Calendar). */}
+            {/* Only as high as the days on screen need and gone when nothing is there (as the phone): the
+                dates then take a whole-day drop. An item on several days is one bar (weekLayout). */}
+            {lines > 0 && (
             <div
-                className={`allday ${allDayBars.lines ? "" : "is-empty"}`}
+                className="allday"
                 style={{
                     gridTemplateColumns: cols,
-                    "--lines": allDayBars.lines,
+                    "--lines": lines,
                 }}
             >
                 <div
                     className="gutter-label"
                     onClick={() => openAllDay(openPanel, days[0])}
                 >
-                    {t("cal.allDay")}
                     {narrow && allDayOpen && allDayBars.foldable && (
                         <IconButton
                             className="icon-btn allday-fold"
@@ -579,23 +589,33 @@ function TimeGrid({ days }) {
                     <AllDayCell key={ymd(d)} day={d} column={i + 2} />
                 ))}
                 <div className="allday-bars">
-                    {allDayBars.bars.map((bar) => (
+                    {stacked.map((bar) => (
                         <div
                             key={bar.item.id}
-                            className="mbar"
+                            className={bar.item.dayLine ? "mbar head-line" : "mbar"}
                             style={{
                                 left: `calc(${(bar.first / days.length) * 100}% + 2px)`,
                                 width: `calc(${((bar.last - bar.first + 1) / days.length) * 100}% - 4px)`,
                                 top: 2 + bar.line * 22,
                             }}
                         >
-                            {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
-                    <BlockChip
-                        block={bar.item}
-                        past={blockPast(bar.item, now)}
-                        firstDay={days[bar.first]}
-                        span={bar.last - bar.first + 1}
-                    />
+                            {bar.item.dayLine ? (
+                                <DayLine
+                                    labels={bar.item.labels}
+                                    past={pastDay(days[bar.first], today)}
+                                    max={5}
+                                    onOpenDay={() => openDay(days[bar.first])}
+                                    className="one-line"
+                                />
+                            ) : (
+                                /* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */
+                                <BlockChip
+                                    block={bar.item}
+                                    past={blockPast(bar.item, now)}
+                                    firstDay={days[bar.first]}
+                                    span={bar.last - bar.first + 1}
+                                />
+                            )}
                         </div>
                     ))}
                     {allDayBars.hidden.map((n, col) =>
@@ -608,7 +628,7 @@ function TimeGrid({ days }) {
                                 style={{
                                     left: `calc(${(col / days.length) * 100}% + 2px)`,
                                     width: `calc(${100 / days.length}% - 4px)`,
-                                    top: 2 + allDayBars.moreLine[col] * 22,
+                                    top: 2 + moreLine[col] * 22,
                                 }}
                                 onClick={() => setAllDayOpen(true)}
                             >
@@ -618,6 +638,7 @@ function TimeGrid({ days }) {
                     )}
                 </div>
             </div>
+            )}
             <div className="scroller" ref={scroller}>
                 <div
                     className="grid-body"
@@ -655,13 +676,27 @@ function TimeGrid({ days }) {
     );
 }
 
-/** A day's date above the grid; it opens that day (a whole-day drop goes in the all-day row below). */
-function DayHead({ day, today, past, total, labels, onOpen }) {
+/**
+ * A day's date above the grid, with the time logged that day under it (as the phone); it opens that
+ * day. A whole-day drop on it plans for the whole day (when the all-day row is not there, it is the
+ * only place for one); a right-click makes something for the whole day.
+ */
+function DayHead({ day, today, total, onOpen }) {
     const t = useT();
     const locale = useLocale();
     const dur = useDuration();
+    const planAt = useStore((s) => s.planAt);
+    const openPanel = useStore((s) => s.openPanel);
+    const ref = useDropTarget(dayDrop(day, planAt));
     return (
-        <div className={`day-head ${today ? "today" : ""}`}>
+        <div
+            ref={ref}
+            className={`day-head ${today ? "today" : ""}`}
+            onContextMenu={(e) => {
+                e.preventDefault();
+                openAllDay(openPanel, day);
+            }}
+        >
             <button
                 type="button"
                 aria-label={day.toLocaleDateString(locale, {
@@ -681,7 +716,6 @@ function DayHead({ day, today, past, total, labels, onOpen }) {
                     {dur(total)}
                 </span>
             ) : null}
-            <DayLine labels={labels} past={past} max={5} onOpenDay={onOpen} />
         </div>
     );
 }

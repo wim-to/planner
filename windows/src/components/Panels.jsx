@@ -109,12 +109,12 @@ import {
 } from "./Time.jsx";
 import {
     DeadlineInputs,
-    FilterPanel,
     PlanInputs,
     TabFilterPanel,
     TaskForm,
 } from "./Tasks.jsx";
 import { Settings } from "./Settings.jsx";
+import { CalendarFilterPanel, DrawerFilterPanel } from "./CalendarFilter.jsx";
 import {
     canTrackTime,
     deadlineHasTime,
@@ -162,7 +162,7 @@ import {
 import { mergeGuestLists } from "../lib/contacts.js";
 import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
 import { slotCalOf } from "../lib/slotCal.js";
-import { goalAfterSlot } from "../lib/weekGoal.js";
+import { slotBar } from "../lib/weekGoal.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { togglEditProblem } from "../lib/toggl.js";
 import { mergeClean, rangeProblem } from "../lib/formState.js";
@@ -181,10 +181,12 @@ import { startOnly } from "../lib/gtasktimes.js";
 // One empty list for selectors: a new [] on every call would make React render again and again.
 const NO_ACCOUNTS = [];
 /**
- * Under a time slot's times: what is left to plan of the project's weekly goal once this slot is
- * saved (lib/weekGoal.js, goalAfterSlot). Nothing without a goal or outside a week that is loaded.
+ * The weekly goal in the form of a new project time (Wim, 2026-12-16, instead of a line of text; as
+ * the phone's SlotGoalBar): one bar split in what is tracked, planned in other slots, added by this
+ * one and still to go, with a legend of the same parts. Nothing without a goal or outside a week
+ * that is loaded (lib/weekGoal.js slotBar).
  */
-function SlotGoalLine({ projectName, when }) {
+function SlotGoalBar({ projectName, when }) {
     const t = useT();
     const dur = useDuration();
     const projects = useStore((s) => s.settings.projects);
@@ -201,12 +203,39 @@ function SlotGoalLine({ projectName, when }) {
         timeColumns({ entries: [...entries, ...toggl], projects, from, to, now }).columns.find(
             (c) => c.projectId === project.id,
         )?.minutes || 0;
-    const row = goalAfterSlot({ project, projects, tracked, events, start: when.start, end: when.end, from, to, now, loaded });
-    if (!row || row.state === "done") return null;
+    const g = slotBar({ project, projects, tracked, events, start: when.start, end: when.end, from, to, now, loaded });
+    if (!g || g.goal <= 0) return null;
+    const parts = [
+        ["tracked", g.tracked, "shell.goalTracked"],
+        ["planned", g.planned, "shell.goalPlanned"],
+        ["now", g.now, "shell.goalNow"],
+        ["rest", g.rest, "shell.goalRest"],
+    ].filter(([, m]) => m > 0);
+    const legend = [
+        ...parts.map(([kind, m, key]) => [kind, t(key, { d: dur(m) })]),
+        ...(g.over > 0 ? [[null, t("goal.extra", { d: dur(g.over) })]] : []),
+    ];
+    const read = `${t("goal.label")}, ${dur(g.goal)}: ${legend.map((l) => l[1]).join(", ")}`;
     return (
-        <p className="muted small">
-            {row.toPlan > 0 ? t("goal.afterSlot", { d: dur(row.toPlan) }) : t("goal.afterSlotAll")}
-        </p>
+        <div className="slot-goal" style={{ "--c": project.color }} role="img" aria-label={read}>
+            <div className="slot-goal-head" aria-hidden="true">
+                <span className="grow">{t("goal.label")}</span>
+                <span className="slot-goal-total">{dur(g.goal)}</span>
+            </div>
+            <div className="slot-goal-bar" aria-hidden="true">
+                {parts.map(([kind, m]) => (
+                    <span key={kind} className={`part ${kind}`} style={{ flexGrow: m }} />
+                ))}
+            </div>
+            <div className="slot-goal-legend" aria-hidden="true">
+                {legend.map(([kind, text]) => (
+                    <span key={text} className="legend-item">
+                        {kind && <span className={`part ${kind}`} />}
+                        {text}
+                    </span>
+                ))}
+            </div>
+        </div>
     );
 }
 
@@ -2709,6 +2738,12 @@ function NewPanel({
     // Routine too: at a time picked in the calendar the new routine is planned there.
     const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
+    // The kind shown now, on the open panel: a timer started from this form leaves its details shut
+    // (lib/timeTracking.js panelAfterStart).
+    useEffect(() => {
+        const p = useStore.getState().panel;
+        if (p && p.type === "new" && p.shown !== kind) useStore.setState({ panel: { ...p, shown: kind } });
+    }, [kind]);
     // The title (or a timer's description) is typed once: it stays when another kind is chosen.
     const [text, setText] = useState(
         task
@@ -3049,7 +3084,7 @@ function TimeForm({
                 allowAllDay={kind === "event"}
             />
             {kind === "slot" && !when.allDay && (
-                <SlotGoalLine projectName={projectName} when={when} />
+                <SlotGoalBar projectName={projectName} when={when} />
             )}
             {recurrence.length > 0 && (
                 <p className="muted small">{t("event.repeats")}</p>
@@ -3570,7 +3605,8 @@ export function Panel() {
                 onClose={close}
             />
         );
-    if (panel.type === "filter") return <FilterPanel onClose={close} />;
+    if (panel.type === "filter") return <CalendarFilterPanel onClose={close} />;
+    if (panel.type === "drawerFilter") return <DrawerFilterPanel onClose={close} />;
     if (panel.type === "routinesFilter") return <RoutinesFilterPanel onClose={close} />;
     // Taken's filter belongs to the tasks sidebar next to the calendar: it opens on top of it (Wim, 2026-12-04).
     if (panel.type === "tasksFilter")
