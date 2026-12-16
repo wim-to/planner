@@ -391,7 +391,7 @@ fun SettingsScreen(
                     )
                     SettingsPage.ACCOUNTS -> {
                         AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                        AccountsExtras(vm, settings, onOpen = { page = it })
+                        AccountsExtras(vm, onOpen = { page = it })
                     }
                     SettingsPage.CALENDARS -> {
                         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -408,8 +408,7 @@ fun SettingsScreen(
                         SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.updateProject(p.id) { it.copy(slotCal = c) } }, onFree = { f -> vm.updateProject(p.id) { it.copy(slotFree = f) } })
                     }
                     SettingsPage.PROJECT_SOURCES -> project?.let { p ->
-                        ProjectHeading(p)
-                        SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE), projectColor = p.color) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
+                        SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE), heading = { ProjectHeading(p) }) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
                     }
                     SettingsPage.PROJECT_TIME -> project?.let { p ->
                         ProjectHeading(p)
@@ -522,14 +521,19 @@ private fun ProjectsHub(
     }
 }
 
-/** Under the accounts: the routines' Notion databases, Health Connect, the phone's own calendars and the AI assistants. */
+/**
+ * Under the accounts (Wim, 2026-12-16): what lives on this phone (Health Connect, its own calendars)
+ * under a heading of its own, then the AI assistants' address and steps right on this page.
+ */
 @Composable
-private fun AccountsExtras(vm: PlannerViewModel, settings: PlannerSettings, onOpen: (SettingsPage) -> Unit) {
+private fun AccountsExtras(vm: PlannerViewModel, onOpen: (SettingsPage) -> Unit) {
+    SectionTitle(stringResource(R.string.on_this_device))
     TileGroup {
         to.wim.planner.ui.routines.HealthSettingsRow { onOpen(SettingsPage.HEALTH) }
         DeviceCalendarsSwitch(vm)
-        SettingRow(title = stringResource(R.string.claude_title), icon = Icons.Outlined.AutoAwesome, onClick = { onOpen(SettingsPage.CLAUDE) })
     }
+    SectionTitle(stringResource(R.string.claude_title))
+    ClaudePage()
 }
 
 /** Settings (Wim, 2026-12-16): Appearance, Notifications, then the backup and the app's version. */
@@ -772,7 +776,7 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
     val away = stringResource(R.string.kind_away)
     val location = stringResource(R.string.kind_location)
     if (plain.isNotEmpty()) {
-        SectionTitle(stringResource(R.string.settings_calendars))
+        // No "Calendars" heading under the page's own title "Calendars" (Wim, 2026-12-16: spacing).
         OrderList(
             plain.map { c -> OrderItem(c.id, c.name, accountOf(c), onClick = { onOpen(c.id) }) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) } } },
         ) { from, to -> vm.updateSettings { s -> s.copy(calOrder = ListReorder.move(plain.map { it.id }, from, to)) } }
@@ -1193,11 +1197,7 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
             )
         }
     }
-
-    // Overzicht bovenaan: the summary on top of Routines, Taken and Tijd (as on the PC).
-    TileGroup {
-        SwitchRow(title = stringResource(R.string.settings_show_stats), checked = settings.showStats, onChange = { v -> vm.updateSettings { it.copy(showStats = v) } })
-    }
+    // No "Overzicht bovenaan" switch on the phone: the summary is always there (Wim, 2026-12-16).
 
 }
 
@@ -1273,12 +1273,8 @@ private fun DeviceCalendarsSwitch(vm: PlannerViewModel) {
                 else -> ask.launch(Manifest.permission.READ_CALENDAR)
             }
         },
-        leading = {
-            // As wide as the colour buttons above, so the names line up.
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Smartphone, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
+        // The same 24dp icon as the rows around it, so the names line up (Wim, 2026-12-16: spacing).
+        leading = { Icon(Icons.Outlined.Smartphone, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
     )
 }
 

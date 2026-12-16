@@ -37,7 +37,6 @@ import to.wim.planner.viewmodel.PlannerViewModel
 @Composable
 fun TaskOverview(model: CalendarModel, vm: PlannerViewModel) {
     val settings = model.settings
-    if (!settings.showStats) return
     val view by vm.view.collectAsState()
     val done by vm.doneTasks.collectAsState()
     val dates = view.tasksDates

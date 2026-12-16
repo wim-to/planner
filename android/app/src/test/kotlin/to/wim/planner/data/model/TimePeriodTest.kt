@@ -44,6 +44,18 @@ class TimePeriodTest {
     }
 
     @Test
+    fun lastMonthIsTheWholeMonthBefore() {
+        val today = LocalDate.of(2026, 1, 16)
+        assertEquals(LocalDate.of(2025, 12, 1) to LocalDate.of(2026, 1, 1), TimePeriods.range(TimePeriod(TimePeriod.Kind.LAST_MONTH), today, 1))
+        assertEquals(LocalDate.of(2025, 12, 1) to LocalDate.of(2026, 1, 1), TaskRange.rangeDays(TaskDateRange.LAST_MONTH, today, 1))
+        assertEquals(TaskDateRange.LAST_MONTH, TaskDateRange.of(TimePeriod.Kind.LAST_MONTH))
+        // Compared with the month before it, as a whole (it is over).
+        val w = Stats.window(TimePeriod(TimePeriod.Kind.LAST_MONTH), today.atTime(10, 0), 1)
+        assertEquals(LocalDate.of(2025, 11, 1).atStartOfDay(), w.prevFrom)
+        assertEquals(LocalDate.of(2025, 12, 1).atStartOfDay(), w.prevTo)
+    }
+
+    @Test
     fun theNotionQueryCoversThePeriodWithADayOnEachSideNewestFirst() {
         val f = TimePeriods.filter(time, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 8))
         val and = f["and"]!!.jsonArray

@@ -2970,6 +2970,15 @@ Android the photo) are kept on the device only (`planner.me`, `planner_profile.j
 `planner_profile_photo` in the no-backup folder), so the button shows them at the next start and
 offline, and are forgotten when signing out of the main account. No new dependency.
 
+## 2026-12-16: Drawer filter apart from the calendar filter (Android first)
+
+Wim's feedback on PR 343: projects, task sources and routine categories belong to the drawer's list,
+not to the calendar. The calendar filter keeps calendars only and saves its default in `cal.on`; the
+drawer gets its own filter and default (`listDefaults.drawer`). The drawer filter no longer hides
+planned items in the grid. Task-source order uses up/down arrows on the cards (no own order page) and
+the per-source colour row is gone from the phone (the synced `color` stays). Older `listDefaults.calendar`
+values are ignored.
+
 ## 2026-12-16: Four places in a bottom bar, defaults for lists (Android first)
 
 Wim, after exploring Upcoming / Plan / Review tabs: the version with separate places was better.

@@ -260,6 +260,7 @@ fun TimePeriodChoice(period: TimePeriod, weekStart: Int, today: java.time.LocalD
 /** The name of a period kind, as the Tijd tab shows it. */
 fun periodLabel(k: TimePeriod.Kind): Int = when (k) {
     TimePeriod.Kind.DAY -> R.string.period_day
+    TimePeriod.Kind.LAST_MONTH -> R.string.period_last_month
     TimePeriod.Kind.LAST_WEEK -> R.string.period_last_week
     TimePeriod.Kind.WEEK -> R.string.period_week
     TimePeriod.Kind.NEXT_WEEK -> R.string.period_next_week

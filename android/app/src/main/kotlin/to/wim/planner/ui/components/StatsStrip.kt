@@ -88,7 +88,7 @@ fun StatsCompare(value: Long, prev: Long?, kind: TimePeriod.Kind, fmt: (Long) ->
         when (kind) {
             TimePeriod.Kind.DAY -> R.string.stats_prev_day
             TimePeriod.Kind.WEEK -> R.string.stats_prev_week
-            TimePeriod.Kind.MONTH -> R.string.stats_prev_month
+            TimePeriod.Kind.MONTH, TimePeriod.Kind.LAST_MONTH -> R.string.stats_prev_month
             else -> R.string.stats_prev_custom
         },
     )
@@ -193,31 +193,34 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
                 val can = p.key != Stats.OTHER
                 val on = picked == p.key
                 // The part shown alone is a secondaryContainer row with a check, so it reads without colour
-                // alone (the old surfaceContainerHighest tint was almost invisible; audit A-3).
-                Row(
+                // alone (the old surfaceContainerHighest tint was almost invisible; audit A-3). The row and
+                // what sits under it (Tijd's goal bar) are one tile: picked and tapped together (Wim, 2026-12-16).
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .then(if (can) Modifier.clickable(role = Role.Button) { onPick(p.key) }.semantics { selected = on } else Modifier)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .then(if (can) Modifier.clickable(role = Role.Button) { onPick(p.key) }.semantics(mergeDescendants = true) { selected = on } else Modifier),
                 ) {
-                    ColorDot(color(p.key), size = 10)
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (on) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ColorDot(color(p.key), size = 10)
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (on) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    below(p)
                 }
-                below(p)
             }
         }
     }

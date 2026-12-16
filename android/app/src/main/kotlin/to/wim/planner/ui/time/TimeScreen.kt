@@ -101,7 +101,6 @@ import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.LoadFailed
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
-import to.wim.planner.ui.components.ScrollAwayHeader
 import to.wim.planner.ui.components.StatsCompare
 import to.wim.planner.ui.components.StatsParts
 import to.wim.planner.ui.components.StatsSide
@@ -175,8 +174,8 @@ fun TimeBoard(
         result.columns.any { it.entries.isNotEmpty() }, board.loading, view.timeHidden, view.timeFilter, view.timeInvoiced, settings.projects.map { it.id },
     )
     // The period, the summary and the list's row on top, sliding away with the list as on Taken and Routines.
-    ScrollAwayHeader(
-        header = {
+    Column(modifier) {
+        run {
             // The same top on every list (Wim, 2026-12-15): the period with the filter at its end, then the summary.
             TabTop(
                 view.timePeriod.kind,
@@ -185,8 +184,14 @@ fun TimeBoard(
                 groups = listOf(TabGroup(TimeGrouping.DATE, R.string.group_by_day), TabGroup(TimeGrouping.PROJECT, R.string.group_by_project)),
                 group = view.timeGroup,
                 onGroup = vm::setTimeGroup,
-                strip = {
-                    if (settings.showStats) TimeOverview(model, vm, view, pool, hour, time.goals.rows)
+                filter = { FilterButton(true, view, settings, onFilter) },
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+            // The summary is the list's first row, scrolling with it (Wim, 2026-12-16).
+            item(key = "strip") {
+                Column {
+                    TimeOverview(model, vm, view, pool, hour, time.goals.rows)
                     // Only with several goals: one project's own line already says it.
                     val total = time.goals.total
                     if (total != null && time.goals.rows.size > 1 && total.left > 0) {
@@ -197,13 +202,8 @@ fun TimeBoard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                },
-                filter = { FilterButton(true, view, settings, onFilter) },
-            )
-        },
-        modifier = modifier,
-    ) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+                }
+            }
             val errors = board.errors.values.toList()
             if (errors.isNotEmpty()) {
                 item(key = "errors") {

@@ -643,9 +643,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         setTimeInvoiced(true)
     }
 
-    /** The calendar filter's Clear: back to the default. */
-    fun resetCalendarFilter() {
-        setCalHidden(null)
+    /** Clear on the calendar's filter ([drawer] false) or the drawer's: that one back to its default ([PanelFilter.clear]). */
+    fun resetCalendarFilter(calendarIds: List<String>, hidden: Set<String>, drawer: Boolean = false) {
+        setCalHidden(PanelFilter.clear(repo.settings.value, calendarIds, hidden, drawer))
     }
 
     /** Save as default on Tasks, Routines or Time: what [tab] shows now becomes every device's default ([ListDefaults]). */
@@ -675,9 +675,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The calendar filter's choice saved as the default for every device ([PanelFilter.saveCalendarDefault]). */
-    fun saveCalendarDefault(calendarIds: List<String>, hidden: Set<String>) {
-        updateSettings { PanelFilter.saveCalendarDefault(it, calendarIds, hidden) }
-        setCalHidden(null)
+    fun saveCalendarDefault(calendarIds: List<String>, hidden: Set<String>, drawer: Boolean = false) {
+        val next = if (drawer) PanelFilter.saveDrawerDefault(repo.settings.value, hidden) else PanelFilter.saveCalendarDefault(repo.settings.value, calendarIds, hidden)
+        updateSettings { if (drawer) PanelFilter.saveDrawerDefault(it, hidden) else PanelFilter.saveCalendarDefault(it, calendarIds, hidden) }
+        // The other filter's own choice on this device stays.
+        setCalHidden(hidden.takeUnless { it == PanelFilter.calendarDefault(next, calendarIds) })
     }
 
     /** What the drawer's one list shows: tasks, routines or both (one stays on). */

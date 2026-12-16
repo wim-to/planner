@@ -98,7 +98,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
   routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
-  listDefaults?: {tasks?|routines?|time?|calendar?: {<key>: "<text>"}}, // "Save as default" of a list: period, grouping, filter; calendar.hidden = the calendar filter's default projects ("p:<id>"), task sources ("s:<key>") and routine categories ("rc:<name>"), one per line (2026-12-16, Android first)
+  listDefaults?: {tasks?|routines?|time?|drawer?: {<key>: "<text>"}}, // "Save as default" of a list: period, grouping, filter; drawer.hidden = the calendar drawer filter's default projects ("p:<id>"), task sources ("s:<key>") and routine categories ("rc:<name>"), one per line (2026-12-16, Android first; the calendar filter's default is cal.on)
   routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
   projects: [ { id, name, color: "#hex", notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
@@ -180,10 +180,20 @@ database in a chosen page with the columns Name (title), Status (Notion's Not st
 / Done), Planning and Deadline (dates), in the app's language, and adds it as a source with those
 dates chosen. Made with Notion-Version 2026-03-11, the only version that can make a Status column.
 **Colour per source** (Wim, 2026-12-15): a task source can have its own colour (`color` on the
-source, set on the project's Takenbronnen page, "Kleur", default "Zoals het project"). The tasks of
+source; the phone no longer shows the "Kleur" row since 2026-12-16, Wim). The tasks of
 that source show in it everywhere a task shows its colour (calendar, Taken, search); a source
 without one uses the project's colour. Events keep their calendar's colour. Logic:
 `windows/src/lib/sourceColor.js`, Android `SourceColors`.
+**Phone round 3** (Wim, 2026-12-16, Android first): the calendar filter holds calendars only
+(Save as default = `cal.on`); the drawer under the calendar has its own filter button (projects, task
+sources, routine categories; Clear and Save as default = `listDefaults.drawer`), which filters the
+drawer and its project chips, not the calendar grid. Period menus and filters offer "Last month"
+(the whole previous month, compared with the month before). The summary card is the first row of the
+Taken, Routines and Tijd lists and scrolls away with it; routine categories with nothing done show at
+0. A project's task sources: one "Add" button beside the heading (menu: Notion database, new Notion
+database, ClickUp, Google Tasks) and up/down arrows on each card to order them. Accounts shows "On this
+device" (Health Connect, phone calendars) and the AI assistants inline. The timer bar floats above the
+drawer next to the + button.
 **Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
 The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
@@ -206,7 +216,7 @@ the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
 entries (the panel, Recent and Lopende timers). `showStats` (Wim, 2026-12-14, default true; older
 apps ignore it): Weergave › **Overzicht bovenaan**, the summary on top of Routines, Taken and Tijd
-(section 6). Device-only, not synced: Android's "Dynamische
+(section 6); the phone dropped the switch on 2026-12-16 (Wim) and always shows the summary. Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
 **Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
 uses exactly the `planning` and `deadline` properties chosen in Settings (`manual: true`; either

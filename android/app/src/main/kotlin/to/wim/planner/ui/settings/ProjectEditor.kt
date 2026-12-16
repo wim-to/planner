@@ -2,6 +2,13 @@ package to.wim.planner.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenuItem
+import to.wim.planner.data.model.ListReorder
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import to.wim.planner.ui.components.OptionsMenu
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,8 +42,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -86,7 +91,6 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.TaskCompletion
 import to.wim.planner.data.model.TaskDates
-import to.wim.planner.data.model.SourceColors
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeFields
@@ -165,8 +169,7 @@ fun ProjectEditor(
         SectionTitle(stringResource(R.string.slots_section))
         SlotFields(slotCal, slotFree, vm, onCal = { slotCal = it }, onFree = { slotFree = it })
 
-        SectionTitle(stringResource(R.string.sources))
-        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected, projectColor = color) { sources = it }
+        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected, heading = { SectionTitle(stringResource(R.string.sources)) }) { sources = it }
 
         // The heading names the section only; the card shows where the entries are kept, as a task source does.
         SectionTitle(stringResource(R.string.time_tracking))
@@ -250,8 +253,8 @@ fun SourcesEditor(
     notionConnected: Boolean,
     clickUpConnected: Boolean,
     googleConnected: Boolean,
-    /** The project's colour: a source without its own colour shows in it. */
-    projectColor: String? = null,
+    /** The heading above the cards; the Add button sits on its right (Wim, 2026-12-16). */
+    heading: @Composable () -> Unit,
     onChange: (List<TaskSource>) -> Unit,
 ) {
     var addNotion by rememberSaveable { mutableStateOf(false) }
@@ -270,22 +273,31 @@ fun SourcesEditor(
     }
     val set = { i: Int, src: TaskSource -> onChange(sources.toMutableList().also { it[i] = src }) }
     val remove = { i: Int -> onChange(sources.filterIndexed { j, _ -> j != i }) }
+    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { heading() }
+        SourcesAddMenu(
+            listOf(
+                Triple(R.string.source_add_notion, notionConnected) { addNotion = true },
+                Triple(R.string.source_new_notion, notionConnected && !making) { newNotion = true },
+                Triple(R.string.source_add_clickup, clickUpConnected) { addClickUp = true },
+                Triple(R.string.source_add_gtasks, googleConnected) { addGoogleTasks = true },
+            ),
+        )
+    }
     if (sources.isEmpty()) Text(stringResource(R.string.sources_none), Modifier.padding(horizontal = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     sources.forEachIndexed { i, src ->
-        val colorRow = SourceColorRow(SourceColors.color(src), projectColor) { c -> set(i, SourceColors.withColor(src, c)) }
-        CompositionLocalProvider(LocalSourceColor provides colorRow) {
+        // Up and down arrows on each card once a project has several (Wim, 2026-12-16): no own order page.
+        val move = if (sources.size > 1) SourceMove(
+            up = if (i > 0) ({ onChange(ListReorder.move(sources, i, i - 1)) }) else null,
+            down = if (i < sources.lastIndex) ({ onChange(ListReorder.move(sources, i, i + 1)) }) else null,
+        ) else null
+        CompositionLocalProvider(LocalSourceMove provides move) {
         when (src) {
             is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
             is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
             is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
         }
         }
-    }
-    FlowRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        AddButton(stringResource(R.string.source_add_notion), enabled = notionConnected) { addNotion = true }
-        AddButton(stringResource(R.string.source_new_notion), enabled = notionConnected && !making) { newNotion = true }
-        AddButton(stringResource(R.string.source_add_clickup), enabled = clickUpConnected) { addClickUp = true }
-        AddButton(stringResource(R.string.source_add_gtasks), enabled = googleConnected) { addGoogleTasks = true }
     }
     if (!notionConnected || !clickUpConnected) {
         Text(stringResource(R.string.sources_connect_first), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -559,28 +571,36 @@ private fun SourceCard(place: Place, title: String, subtitle: String?, actions: 
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                LocalSourceMove.current?.let { m ->
+                    IconButton(onClick = { m.up?.invoke() }, enabled = m.up != null) { Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.move_up)) }
+                    IconButton(onClick = { m.down?.invoke() }, enabled = m.down != null) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.move_down)) }
+                }
                 actions()
             }
             content()
-            LocalSourceColor.current?.let { SourceColorField(it) }
         }
     }
 }
 
-/** A task source's own colour (spec "Colour per source"): null = the project's colour. */
-private class SourceColorRow(val color: String?, val projectColor: String?, val onPick: (String?) -> Unit)
+/** Moving a task source one place up or down; null where it can't go further. */
+private class SourceMove(val up: (() -> Unit)?, val down: (() -> Unit)?)
 
-/** Set by [SourcesEditor] around each task source's card, so [SourceCard] adds the colour row. */
-private val LocalSourceColor = compositionLocalOf<SourceColorRow?> { null }
+/** Set by [SourcesEditor] around each card, so [SourceCard] shows the arrows. */
+private val LocalSourceMove = compositionLocalOf<SourceMove?> { null }
 
+/** One Add button with a menu of the kinds of task source; a kind whose service isn't connected is greyed out. */
 @Composable
-private fun SourceColorField(row: SourceColorRow) {
-    var pick by remember { mutableStateOf(false) }
-    val sameAsProject = stringResource(R.string.source_color_project)
-    SettingRow(title = stringResource(R.string.color), subtitle = if (row.color == null) sameAsProject else null, onClick = { pick = true }) {
-        ColorDot(hexColor(row.color ?: row.projectColor), size = 24)
+private fun SourcesAddMenu(entries: List<Triple<Int, Boolean, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AddButton(stringResource(R.string.action_add), enabled = true) { open = true }
+        val labels = entries.map { stringResource(it.first) }
+        OptionsMenu(open, onDismissRequest = { open = false }, options = entries, labels = labels) { shown ->
+            shown.forEach { e ->
+                DropdownMenuItem(text = { Text(stringResource(e.first)) }, enabled = e.second, onClick = { open = false; e.third() })
+            }
+        }
     }
-    if (pick) ColorPicker(row.color, onPick = { c -> row.onPick(c); pick = false }, onDismiss = { pick = false }, allowDefault = true, defaultLabel = sameAsProject)
 }
 
 private val CardField = PaddingValues(horizontal = 12.dp, vertical = 4.dp)

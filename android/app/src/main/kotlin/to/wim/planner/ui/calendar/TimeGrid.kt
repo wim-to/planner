@@ -167,7 +167,6 @@ data class CalendarModel(
     fun routineMoments(day: LocalDate): List<CalMoment> =
         if (routines.isEmpty()) emptyList()
         else Routines.calendarMoments(routines, routineLogs, day, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), routineSeries)
-            .filter { to.wim.planner.viewmodel.PanelFilter.routineShown(calHidden, it.routine.category) }
 
     /** Where timed moment [m] starts, in ms. */
     fun momentStart(m: CalMoment): Long? = m.time?.let { Dates.at(LocalDate.parse(m.day), Routines.minutes(it), zone) }
@@ -175,7 +174,7 @@ data class CalendarModel(
     /** [settings] as the calendar views see them, with the filter's calendars off. */
     val viewSettings: PlannerSettings by lazy { PanelFilter.calendarView(settings, calHidden) }
 
-    fun visible(e: CalEvent) = PanelFilter.calendarShown(settings, calHidden, e) && !e.declined
+    fun visible(e: CalEvent) = PanelFilter.calendarShown(calHidden, e) && !e.declined
 
     /** A time slot ([Slots.isSlot]). */
     fun isSlot(e: CalEvent) = Slots.isSlot(e, settings)
@@ -237,7 +236,7 @@ data class CalendarModel(
     fun taskVisible(t: Task) = !t.done
 
     /** Whether the calendar draws open task [t]: its project and task database not left out by the filter. */
-    fun taskDrawn(t: Task) = taskVisible(t) && PanelFilter.itemShown(calHidden, t.projectId, t.sourceKey)
+    fun taskDrawn(t: Task) = taskVisible(t)
 
     /** Whether [day]'s events are loaded; planned tasks wait for them (no loose block flashing up first). */
     fun eventsLoaded(day: LocalDate) = Agenda.eventsLoaded(data.rangeFrom, data.rangeTo, Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone))
@@ -298,8 +297,12 @@ private val FLING = 400.dp
 private val SLOT_ROW = 22.dp
 /** The title line of an event block (with its top padding): [ChipLayout] counts the lines under it. */
 private val SLOT_TITLE = 20.dp
-// The all-day row when a day has nothing on it: low, but easy to drop a task on.
-private val ALL_DAY_EMPTY = 20.dp
+// The all-day row when a day has nothing on it: a thin line (Wim, 2026-12-16: no wasted space on top).
+// A drop still finds it: the date line above it counts as the all-day row too (ALL_DAY_REACH).
+private val ALL_DAY_EMPTY = 8.dp
+
+/** How far above the all-day row a drop still lands on it: the date line over it. */
+private val ALL_DAY_REACH = 32.dp
 
 /** One line of the all-day row: a 20 dp chip and the 2 dp gap below it. */
 private val ALL_DAY_LINE = 22.dp
@@ -374,6 +377,7 @@ fun TimeGrid(
     val hour = HOUR * liveZoom
     val hourPx = with(density) { hour.toPx() }
     val gutterPx = with(density) { GUTTER.toPx() }
+    val reachPx = with(density) { ALL_DAY_REACH.toPx() }
     val titlePx = with(density) { SLOT_TITLE.toPx() }
     val rowPx = with(density) { SLOT_ROW.toPx() }
     val lane = BlockText.lane(days.size).dp
@@ -413,7 +417,7 @@ fun TimeGrid(
             // lie under the dates and the all-day row, which take the drop there.
             if (!c.boundsInWindow().contains(p)) return@register null
             val local = c.windowToLocal(p)
-            if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
+            if (local.x < gutterPx || local.x > c.size.width || local.y < -reachPx || local.y > c.size.height) return@register null
             val dayW = (c.size.width - gutterPx) / days.size
             val col = ((local.x - gutterPx) / dayW).toInt().coerceIn(0, days.size - 1)
             val day = days[col]
@@ -476,7 +480,7 @@ fun TimeGrid(
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
             val local = c.windowToLocal(p)
-            if (local.x < gutterPx || local.x > c.size.width || local.y < 0 || local.y > c.size.height) return@register null
+            if (local.x < gutterPx || local.x > c.size.width || local.y < -reachPx || local.y > c.size.height) return@register null
             val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
             val allDayEvent = (drag.item as? DragItem.EventItem)?.event?.allDay == true
             DropHit.AllDay(if (allDayEvent) EventMove.startDay(days[col], drag.grabMinutes) else days[col])
@@ -541,7 +545,8 @@ fun TimeGrid(
             )
         }
         Column(swipeInput) {
-            val hitAllDay = (drag.hit as? DropHit.AllDay)?.day
+            // Only a change of the all-day day recomposes the grid, not every step of a drag over the hours.
+            val hitAllDay by remember(drag) { androidx.compose.runtime.derivedStateOf { (drag.hit as? DropHit.AllDay)?.day } }
             val draggingTask = drag.item is DragItem.TaskItem || drag.item is DragItem.RoutineItem || drag.item is DragItem.ProjectItem
             // Weekday, date (today in a filled circle) and logged time on one line per day.
             Row(Modifier.fillMaxWidth()) {
@@ -1037,8 +1042,9 @@ private fun DayColumn(
     val placement = remember(blocks) { Overlap.place(blocks.map { Overlap.Item(it.key, it.start, it.end) }) }
     val dayStart = Dates.startOfDay(day, zone)
     val dayEnd = Dates.startOfDay(day.plusDays(1), zone)
-    val hit = drag.hit as? DropHit.Time
-    val hitHere = hit?.takeIf { it.start in dayStart until dayEnd }
+    // Only the day under the finger recomposes while a drag moves, not every day column.
+    val hitHereState = remember(drag, dayStart, dayEnd) { androidx.compose.runtime.derivedStateOf { (drag.hit as? DropHit.Time)?.takeIf { it.start in dayStart until dayEnd } } }
+    val hitHere = hitHereState.value
     fun dp(px: Float): Dp = with(density) { px.toDp() }
 
     val haptic = LocalHapticFeedback.current

@@ -49,7 +49,7 @@ object Stats {
         if (n.kind == TimePeriod.Kind.ALL || n.kind == TimePeriod.Kind.NEXT_WEEK) return StatsWindow(from, to, null, null)
         val prevFrom = when (n.kind) {
             TimePeriod.Kind.DAY -> from.minusDays(1)
-            TimePeriod.Kind.MONTH -> from.minusMonths(1)
+            TimePeriod.Kind.MONTH, TimePeriod.Kind.LAST_MONTH -> from.minusMonths(1)
             TimePeriod.Kind.CUSTOM -> from.minusDays(Duration.between(from, to).toDays())
             else -> from.minusDays(7)
         }
@@ -200,11 +200,12 @@ object Stats {
             sum(pf.toLocalDate(), end)
         }
         // A bar per category like Taken's and Tijd's (Wim, 2026-12-14): its size = moments done; the
-        // legend shows "done of total". More than five fold the smallest into Overig.
+        // legend shows "done of total". More than five fold the smallest into Overig. A category with
+        // nothing due in the period still shows, at 0, so it can be picked (Wim, 2026-12-16: Sport).
         val parts = active.groupBy { it.category }.map { (cat, list) ->
             val (d, t) = sum(start, w.to.toLocalDate(), list)
             Triple(cat, d, t)
-        }.filter { it.third > 0 }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenByDescending { it.third }.thenBy { it.first })
+        }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenByDescending { it.third }.thenBy { it.first })
         val rest = if (parts.size > MAX) parts.drop(MAX - 1) else emptyList()
         val shown = (if (rest.isEmpty()) parts else parts.take(MAX - 1)).map { (k, d, t) -> StatsPart(k, d.toLong(), t) }
         val other = if (rest.isEmpty()) emptyList() else listOf(StatsPart(OTHER, rest.sumOf { it.second }.toLong(), rest.sumOf { it.third }, rest.map { it.first }))

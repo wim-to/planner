@@ -78,40 +78,63 @@ object PanelFilter {
         !anyEntries && !loading && (hidden.any { it in projects } || Facets.on(filter) || !invoicedShown)
 
     /**
-     * The calendar's filter (Wim, 2026-12-16): one set of keys left out, over every calendar of
-     * every account (all of them load), the projects ("p:<id>"), the task databases ("s:<key>") and
-     * the routine categories ("rc:<category>"). This device keeps its current choice until Clear
-     * ([DeviceKeys.CAL_HIDDEN]; null = the default). The default is synced: a calendar switched off
-     * (`cal.<id>.on`, which the rest of the app follows: forms, widgets, reminders) and the other
-     * keys under `listDefaults.calendar.hidden`.
+     * Two filters kept in one set of keys left out on this device ([DeviceKeys.CAL_HIDDEN]; null =
+     * the defaults), until each one's Clear. The calendar's filter (Wim, 2026-12-16): the calendars
+     * of every account (all of them load); its default is `cal.<id>.on`, which the rest of the app
+     * follows (forms, widgets, reminders). The drawer's filter under the calendar (Wim, 2026-12-16,
+     * second round): the projects ("p:<id>"), the task databases ("s:<key>") and the routine
+     * categories ("rc:<category>"), only in the drawer; its default is `listDefaults.drawer.hidden`.
      */
     const val PROJECT = "p:"
     const val SOURCE = "s:"
-    const val CALENDAR_DEFAULT = "calendar"
+    const val DRAWER_DEFAULT = "drawer"
 
     fun projectKey(id: String): String = PROJECT + id
 
     fun sourceKey(key: String): String = SOURCE + key
 
-    /** The default the filter starts from and Clear returns to. */
-    fun calendarDefault(settings: PlannerSettings, calendarIds: Collection<String>): Set<String> =
-        calendarIds.filter { settings.cal[it]?.on == false }.toSet() + decode(settings.listDefaults[CALENDAR_DEFAULT]?.get("hidden"))
+    /** Whether [key] belongs to the drawer's filter (a project, task database or routine category), not a calendar. */
+    fun drawerKey(key: String): Boolean = key.startsWith(PROJECT) || key.startsWith(SOURCE) || key.startsWith(ROUTINE_CATEGORY)
 
-    /** What the filter leaves out now: this device's own choice ([device]), else the default. */
+    fun calendarPart(hidden: Set<String>): Set<String> = hidden.filterNot(::drawerKey).toSet()
+
+    fun drawerPart(hidden: Set<String>): Set<String> = hidden.filter(::drawerKey).toSet()
+
+    /** Both defaults together: the calendars switched off and the drawer's saved keys. */
+    fun calendarDefault(settings: PlannerSettings, calendarIds: Collection<String>): Set<String> =
+        calendarIds.filter { settings.cal[it]?.on == false }.toSet() + decode(settings.listDefaults[DRAWER_DEFAULT]?.get("hidden")).filter(::drawerKey)
+
+    /** What the filters leave out now: this device's own choice ([device]), else the defaults. */
     fun calendarHidden(device: Set<String>?, settings: PlannerSettings, calendarIds: Collection<String>): Set<String> =
         device ?: calendarDefault(settings, calendarIds)
 
-    /** Whether the filter differs from its default (the dot on its button, Clear and Save as default). */
+    /** Whether the calendar's filter differs from its default (the dot on its button, Clear and Save as default). */
     fun calendarChanged(settings: PlannerSettings, calendarIds: Collection<String>, hidden: Set<String>): Boolean =
-        hidden != calendarDefault(settings, calendarIds)
+        calendarPart(hidden) != calendarPart(calendarDefault(settings, calendarIds))
 
-    /** "Save as default": [hidden] becomes every device's default ([calendarDefault]). */
+    /** Whether the drawer's filter differs from its default. */
+    fun drawerChanged(settings: PlannerSettings, calendarIds: Collection<String>, hidden: Set<String>): Boolean =
+        drawerPart(hidden) != drawerPart(calendarDefault(settings, calendarIds))
+
+    /** Clear on one filter: its part back to the default, the other's kept; null when both are the default again. */
+    fun clear(settings: PlannerSettings, calendarIds: Collection<String>, hidden: Set<String>, drawer: Boolean): Set<String>? {
+        val def = calendarDefault(settings, calendarIds)
+        val next = if (drawer) calendarPart(hidden) + drawerPart(def) else calendarPart(def) + drawerPart(hidden)
+        return if (next == def) null else next
+    }
+
+    /** The calendar's "Save as default": its calendars become every device's (`cal.<id>.on`). */
     fun saveCalendarDefault(settings: PlannerSettings, calendarIds: Collection<String>, hidden: Set<String>): PlannerSettings {
         val changed = calendarIds.filter { (settings.cal[it]?.on != false) == (it in hidden) }
         val cal = settings.cal + changed.associateWith { id -> (settings.cal[id] ?: to.wim.planner.data.model.CalendarPref()).copy(on = id !in hidden) }
-        val rest = encode(hidden - calendarIds.toSet())
-        val defaults = if (rest == null) settings.listDefaults - CALENDAR_DEFAULT else settings.listDefaults + (CALENDAR_DEFAULT to mapOf("hidden" to rest))
-        return settings.copy(cal = cal, listDefaults = defaults)
+        return settings.copy(cal = cal)
+    }
+
+    /** The drawer's "Save as default": its keys become every device's (`listDefaults.drawer.hidden`). */
+    fun saveDrawerDefault(settings: PlannerSettings, hidden: Set<String>): PlannerSettings {
+        val rest = encode(drawerPart(hidden))
+        val defaults = if (rest == null) settings.listDefaults - DRAWER_DEFAULT else settings.listDefaults + (DRAWER_DEFAULT to mapOf("hidden" to rest))
+        return settings.copy(listDefaults = defaults)
     }
 
     /** A device value of the filter: marked, so an empty choice differs from "follow the default". */
@@ -121,25 +144,20 @@ object PanelFilter {
 
     private const val CHOICE = "*"
 
-    /** Whether the calendar draws something of project [projectId] or task database [source]. */
+    /** Whether the drawer lists something of project [projectId] or task database [source]. */
     fun itemShown(hidden: Set<String>, projectId: String?, source: String? = null): Boolean =
         (projectId == null || projectKey(projectId) !in hidden) && (source == null || sourceKey(source) !in hidden)
 
-    /**
-     * A routine category left out of the calendar is kept in the same set as the calendars, as
-     * "rc:<category>" ("rc:" for routines without a category). Its routines stay in the drawer and
-     * in reminders (Wim, 2026-12-15: e.g. Medicatie out of the calendar).
-     */
+    /** A routine category left out of the drawer: "rc:<category>" ("rc:" for routines without a category). */
     const val ROUTINE_CATEGORY = "rc:"
 
     fun routineCategoryKey(category: String): String = ROUTINE_CATEGORY + category.trim()
 
-    /** Whether the calendar shows the moments of a routine in [category]. */
+    /** Whether the drawer lists the routines in [category]. */
     fun routineShown(hidden: Set<String>, category: String): Boolean = routineCategoryKey(category) !in hidden
 
-    /** Whether the calendar shows [e]: its calendar and its project (a time slot's by [WeekGoal.slotProjectId]) not left out. */
-    fun calendarShown(settings: PlannerSettings, hidden: Set<String>, e: CalEvent): Boolean =
-        e.calendarId !in hidden && itemShown(hidden, to.wim.planner.data.model.WeekGoal.slotProjectId(e, settings) ?: e.projectId)
+    /** Whether the calendar shows [e]: only its calendar counts (the drawer's keys stay in the drawer). */
+    fun calendarShown(hidden: Set<String>, e: CalEvent): Boolean = e.calendarId !in hidden
 
     /**
      * [settings] as the calendar views see them: a calendar is on exactly when the filter shows it,
@@ -147,7 +165,7 @@ object PanelFilter {
      */
     fun calendarView(settings: PlannerSettings, hidden: Set<String>): PlannerSettings {
         val on = settings.cal.mapValues { (id, c) -> c.copy(on = id !in hidden) }
-        val off = hidden.filter { it !in settings.cal && !it.startsWith(PROJECT) && !it.startsWith(SOURCE) && !it.startsWith(ROUTINE_CATEGORY) }
+        val off = hidden.filter { it !in settings.cal && !drawerKey(it) }
         return settings.copy(
             cal = on + off.map { id -> id to to.wim.planner.data.model.CalendarPref(on = false) },
             projects = settings.projects.map { if (it.slotCal != null && it.slotCal in hidden) it.copy(slotCal = null) else it },

@@ -1,5 +1,7 @@
 package to.wim.planner.ui.tasks
 
+import to.wim.planner.viewmodel.PanelFilter
+
 import to.wim.planner.ui.calendar.RoutineRow
 import to.wim.planner.data.model.TodoList
 import to.wim.planner.data.model.Routines
@@ -155,15 +157,17 @@ fun TasksPanel(
     routines: TodoRoutines? = null,
     /** False when the list shows only routines. */
     showTasks: Boolean = true,
+    /** The drawer's filter: projects ("p:"), task databases ("s:") and routine categories ("rc:") left out ([PanelFilter]). */
+    drawerHidden: Set<String> = emptySet(),
 ) {
     val res = LocalResources.current
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) }
+    val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) && PanelFilter.itemShown(drawerHidden, it.projectId, it.sourceKey) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
     // The routines in the same list: by their period, or under the project that holds their category.
-    val routineList = routines?.list?.filter { !it.paused }.orEmpty()
+    val routineList = routines?.list?.filter { !it.paused && PanelFilter.routineShown(drawerHidden, it.category) && PanelFilter.itemShown(drawerHidden, it.projectId) }.orEmpty()
     val whenGroups = remember(groups, routineList, routines?.logs, routines?.now, routines?.order) {
         TodoList.byWhen(groups, if (routines == null || routineList.isEmpty()) emptyList() else Routines.planSections(routineList, routines.logs, false, routines.now, model.settings.weekStart, routines.order))
     }
@@ -192,7 +196,7 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                whenGroups.isEmpty() -> EmptyTasks(model, onSetup, onRetry, filter.unplanned)
+                whenGroups.isEmpty() -> Column { top?.invoke(); EmptyTasks(model, onSetup, onRetry, filter.unplanned) }
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->
@@ -234,7 +238,7 @@ fun TasksPanel(
         }
         // Drop zone shown over the list while a planned task is dragged.
         if (draggingPlanned) {
-            val over = drag.hit == DropHit.Taken || drag.hit == DropHit.Routines
+            val over by remember(drag) { androidx.compose.runtime.derivedStateOf { drag.hit == DropHit.Taken || drag.hit == DropHit.Routines } }
             Box(
                 Modifier.matchParentSize().padding(8.dp)
                     .background(if (over) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f), RoundedCornerShape(16.dp)),
