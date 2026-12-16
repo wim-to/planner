@@ -12,8 +12,17 @@ enum class QuickAction { JOIN, ROUTE, SNOOZE, START, COMPLETE, TOMORROW, PLAN, S
  * three buttons at most, so each kind keeps its three most useful ones.
  */
 object QuickActions {
-    /** Snooze shows the reminder again this much later (Wim, 2026-12-09: 15 minutes). */
-    const val SNOOZE_MS = 15 * Dates.MINUTE
+    /** Snooze on an event or birthday shows it again this much later (Wim, 2026-12-09: 15 minutes). */
+    const val SNOOZE_EVENT_MS = 15 * Dates.MINUTE
+
+    /** Snooze on a task or routine (Wim, 2026-12-16: 30 minutes). */
+    const val SNOOZE_MS = 30 * Dates.MINUTE
+
+    /** How much later Snooze shows a reminder of [kind] again: 15 minutes for events and birthdays, else 30. */
+    fun snoozeMs(kind: ReminderKind): Long = if (snoozesShort(kind)) SNOOZE_EVENT_MS else SNOOZE_MS
+
+    /** Events and birthdays keep the short snooze ("Snooze 15 min"), the rest says 30. */
+    fun snoozesShort(kind: ReminderKind): Boolean = kind == ReminderKind.EVENT || kind == ReminderKind.BIRTHDAY
 
     /** How long "Taak voltooid" / "Gepland voor morgen" with Ongedaan maken stays. */
     const val UNDO_MS = 10_000L
@@ -35,7 +44,7 @@ object QuickActions {
             ReminderKind.PLANNING -> listOfNotNull(QuickAction.START.takeIf { canStart }, QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
             ReminderKind.DEADLINE, ReminderKind.OVERDUE -> listOfNotNull(QuickAction.COMPLETE.takeIf { canComplete }, QuickAction.TOMORROW, QuickAction.PLAN)
             ReminderKind.LONG_RUNNING -> listOf(QuickAction.STOP)
-            // A routine: Gedaan, Later (15 min) and Overslaan, without asking (docs/planner-spec.md, "Routines").
+            // A routine: Gedaan, Later (30 min) and Overslaan, without asking (docs/planner-spec.md, "Routines").
             ReminderKind.ROUTINE -> if (count) listOf(QuickAction.ADD, QuickAction.SNOOZE) else listOf(QuickAction.DONE, QuickAction.SNOOZE, QuickAction.SKIP)
         }
         return list.take(3)

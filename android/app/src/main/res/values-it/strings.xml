@@ -348,6 +348,7 @@
     <string name="field_notes">Note</string>
     <string name="action_complete">Completa</string>
     <string name="action_snooze">Posticipa 15 min</string>
+    <string name="action_snooze_long">Posticipa 30 min</string>
     <string name="action_route">Indicazioni</string>
     <string name="action_plan">Pianifica</string>
     <string name="notify_action_failed">Non è riuscito. Riprova.</string>

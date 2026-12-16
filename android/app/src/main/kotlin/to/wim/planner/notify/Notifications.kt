@@ -48,11 +48,18 @@ object Notifications {
     /** A reminder notification's extra: the reminder ids it is about ([to.wim.planner.data.model.Reminders.partIds]). */
     const val EXTRA_PARTS = "to.wim.planner.parts"
 
-    /** Opens the app at [target] ("event:<key>", "task:<id>", "time:<id>", "new:…"); [cancel]: a notification it clears. */
-    fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null): PendingIntent {
+    /** A reminder notification's tap: the notification [Reminder.id]'s hash, which then doesn't come back after a restart. */
+    const val EXTRA_TAPPED = "tapped"
+
+    /**
+     * Opens the app at [target] ("event:<key>", "task:<id>", "time:<id>", "new:…"); [cancel]: a
+     * notification it clears; [tapped]: the reminder notification this is the tap of.
+     */
+    fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null, tapped: Int? = null): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (target != null) i.putExtra(EXTRA_OPEN, target).setAction(if (cancel != null) "plan:$target" else "open:$target")
         if (cancel != null) i.putExtra(EXTRA_CANCEL, cancel)
+        if (tapped != null) i.putExtra(EXTRA_TAPPED, tapped)
         return PendingIntent.getActivity(ctx, request, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -151,8 +158,10 @@ object Notifications {
             .setWhen(r.whenMs)
             .setShowWhen(r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY)
             .setCategory(if (r.kind == ReminderKind.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
-            .setContentIntent(openIntent(ctx, r.target, r.id.hashCode()))
+            .setContentIntent(openIntent(ctx, r.target, r.id.hashCode(), tapped = r.id.hashCode()))
             .setAutoCancel(true)
+            // Swiped away: it stays away after a restart ([Alarms.showing]).
+            .setDeleteIntent(QuickActionReceiver.pending(ctx, QuickActionReceiver.ACTION_DISMISSED, r))
             // Without the watch app's own copy, Android copies this one to the watch ("Open on phone").
             .setLocalOnly(onWatch)
             // With it, swiping one away clears both.
@@ -163,12 +172,18 @@ object Notifications {
             .apply {
                 for (a in actions.actions) {
                     val pi = QuickActionReceiver.intentFor(ctx, a, r, actions.location, actions.joinUrl) ?: continue
-                    addAction(0, ctx.getString(label(a, r.combined)), pi)
+                    addAction(0, ctx.getString(label(a, r.combined, r.kind)), pi)
                 }
             }
             .build()
         return NotifyGroups.post({ postSummary(ctx, r.kind, bundle, onWatch) }) { post(ctx, r.id.hashCode(), n) }
-            .also { if (it) clearReplaced(ctx, r.id.hashCode(), to.wim.planner.data.model.Reminders.partIds(r)) }
+            .also {
+                if (it) {
+                    // Kept until it is taken away, so it comes back after a restart, a stop or a crash.
+                    Alarms.showing(ctx, r)
+                    clearReplaced(ctx, r.id.hashCode(), to.wim.planner.data.model.Reminders.partIds(r))
+                }
+            }
     }
 
     /**
@@ -184,7 +199,10 @@ object Notifications {
             nm.activeNotifications
                 .filter { it.id != id && it.tag == null }
                 .filter { ReminderRules.replaces(parts, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
-                .forEach { NotificationManagerCompat.from(ctx).cancel(it.id) }
+                .forEach {
+                    NotificationManagerCompat.from(ctx).cancel(it.id)
+                    Alarms.gone(ctx, it.id)
+                }
         }
     }
 
@@ -248,6 +266,7 @@ object Notifications {
         val nm = NotificationManagerCompat.from(ctx)
         NotifyGroups.summariesLeft(shown(ctx), id).forEach { nm.cancel(it.tag, it.id) }
         nm.cancel(id)
+        Alarms.gone(ctx, id)
     }
 
     private fun isShowing(ctx: Context, tag: String, id: Int): Boolean {
@@ -255,14 +274,17 @@ object Notifications {
         return runCatching { nm.activeNotifications.any { it.id == id && it.tag == tag } }.getOrDefault(false)
     }
 
-    /** A button's label; on a combined reminder ([all]) Voltooien, Gedaan and Overslaan are for all of them. */
-    private fun label(a: QuickAction, all: Boolean = false): Int = when (a) {
+    /**
+     * A button's label; on a combined reminder ([all]) Voltooien, Gedaan and Overslaan are for all of
+     * them. Snooze says how long: 15 minutes for an event or birthday, 30 for the rest ([kind]).
+     */
+    private fun label(a: QuickAction, all: Boolean = false, kind: ReminderKind = ReminderKind.EVENT): Int = when (a) {
         QuickAction.COMPLETE if all -> R.string.action_complete_all
         QuickAction.DONE if all -> R.string.action_done_all
         QuickAction.SKIP if all -> R.string.action_skip_all
         QuickAction.JOIN -> R.string.join_call
         QuickAction.ROUTE -> R.string.action_route
-        QuickAction.SNOOZE -> R.string.action_snooze
+        QuickAction.SNOOZE -> if (to.wim.planner.data.model.QuickActions.snoozesShort(kind)) R.string.action_snooze else R.string.action_snooze_long
         QuickAction.START -> R.string.timer_start
         QuickAction.COMPLETE -> R.string.action_complete
         QuickAction.TOMORROW -> R.string.group_tomorrow

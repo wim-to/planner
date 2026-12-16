@@ -3120,3 +3120,23 @@ Device keys only (phone `time_stats_period`, `tasks_stats_period`; PC `timeStats
 `tasksStatsPeriod`). The synced list defaults keep their keys: Tijd's `period` now defaults to
 `all`, Routines' `period` is no longer written or read. No new dependency, no network change.
 
+## 2026-12-16 Snooze 30 minutes for tasks and routines; notifications survive a restart
+
+Wim: "Can you make snoozing for tasks & routines in the notification 30 minutes instead of 15? For
+events keep 15. Make sure notifications are restored after app closure, crash or reboot."
+
+- Snooze on a task's or routine's reminder (also a combined one) shows it again after 30 minutes
+  ("Snooze 30 min"); events and birthdays keep 15 minutes ("Snooze 15 min"). Android only: Windows
+  and the website have no notification buttons.
+- Snoozes are kept in the phone's device-only `planner_alarms` file and set again with every
+  reschedule, so a restart or a stopped Planner no longer loses them; one whose time passed while
+  the phone was off comes at once.
+- The reminder notifications that show are kept there too and forgotten when swiped away (delete
+  intent), tapped or answered. When Planner's process starts, the ones Android took away come back
+  quietly (a task's or routine's for a day unless it was done, an event's until it starts).
+- A routine's reminder whose time passed while the phone was off comes once, while its moment is
+  still open, as tasks and events already did.
+
+Rejected: telling a reboot from a swipe by comparing with what shows (a stopped Planner also clears
+its notifications, so the app can't tell them apart without the delete intent). No new synced keys,
+no new permission (`RECEIVE_BOOT_COMPLETED` was there), no new dependency, no network change.

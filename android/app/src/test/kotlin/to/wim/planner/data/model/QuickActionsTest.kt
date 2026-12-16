@@ -26,6 +26,15 @@ class QuickActionsTest {
     }
 
     @Test
+    fun snoozeIsFifteenMinutesForEventsAndThirtyForTasksAndRoutines() {
+        assertEquals(15 * Dates.MINUTE, QuickActions.snoozeMs(ReminderKind.EVENT))
+        assertEquals(15 * Dates.MINUTE, QuickActions.snoozeMs(ReminderKind.BIRTHDAY))
+        for (k in listOf(ReminderKind.PLANNING, ReminderKind.DEADLINE, ReminderKind.OVERDUE, ReminderKind.ROUTINE)) {
+            assertEquals(k.name, 30 * Dates.MINUTE, QuickActions.snoozeMs(k))
+        }
+    }
+
+    @Test
     fun eventWithATimeProjectGetsStartAfterJoin() {
         assertEquals(listOf(QuickAction.START, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, canStart = true))
         assertEquals(listOf(QuickAction.JOIN, QuickAction.START, QuickAction.SNOOZE), QuickActions.of(ReminderKind.EVENT, hasJoin = true, canStart = true))
