@@ -115,13 +115,16 @@ Glance widgets, refreshed by `Background.update`:
 | Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines | A day opens it in the day view |
 | Tijd (`TimerWidgetReceiver`) | Time worked today per project, the running timer; wide, a bar per day of the week | ■ stops; ▶ opens the new-timer form |
 | Maand (`MonthWidgetReceiver`) | This month, today, deadline rings, dots or first titles | A day opens it |
-| Routines (`RoutinesWidgetReceiver`) | Today's routines and the counted ones, the icon drawn from the app's own icons (`IconBitmaps`) | Gedaan or +1 ticks it off; a row or the title opens the Routines tab; + a new routine |
+| Routines (`RoutinesWidgetReceiver`) | Today's routines and the counted ones, the icon drawn from the app's own icons (`IconBitmaps`) | The tick circle ticks the next moment off (or +1); a row opens the routine, the title Routines; + a new routine |
 
 The receivers keep the class names of the first widgets so widgets already on a home screen keep
 working. What the widgets compute (timeline blocks and lanes, hours shown, worked time, week and
 month days, week numbers) is in `data/model/WidgetData.kt`, unit tested.
 
-A tap on a widget's title opens the app.
+A tap on a widget's title opens the app at the matching place (Kalender, Taken, Routines or Tijd;
+`PlaceTargets`). Task and routine rows start with the app's tick circle (`TickBitmaps`,
+`TickMarks`); a routine's ticks at once, a task opens in the app. The calendar widgets show the time
+logged today beside the date (a tap opens Tijd).
 
 Each widget has its own calendars and projects (`widget/WidgetConfigActivity.kt`, the
 `android:configure` page of every widget, reconfigurable with a long press): stored per widget id
@@ -184,7 +187,7 @@ does every call and the watch only shows what the phone sent and asks the phone 
 - `WatchStore` keeps the last snapshot in memory and in a file, so the app, tiles and
   complications show it at once; `PhoneListener` receives snapshots and answers, also while the
   app is closed. Opening the app asks the phone for a fresh snapshot.
-- The app: Kalender, Taken, Routines and Tijd as four pages to swipe, in the order of the phone's tabs (Routines: a tap is Gedaan or +1, sent to the phone as `WatchAction.ROUTINE`). A task opens
+- The app: Kalender, Taken, Routines and Tijd as four pages to swipe, in the order of the phone's four places (`WatchView.PAGES`). Tasks and routines show the phone's tick circle (`WatchView.taskTick` / `routineTick`; Routines: a tap is Gedaan or +1, sent to the phone as `WatchAction.ROUTINE`). A task opens
   with its project, planning, deadline and status; **Voltooien** asks "Taak voltooien?" first,
   **Starten** (edge button) starts a timer and asks "Timer wisselen?" when one runs. An
   appointment or time slot opens with its time, place and tasks. The timer screen shows the time

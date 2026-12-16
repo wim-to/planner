@@ -3028,3 +3028,34 @@ composed and only lays out the chosen one (`KeepTabs` in `MainScreen.kt`); the w
 day's blocks per data version and keys its columns by day, so after a swipe only the new days are
 built. Costs a little memory; no new dependency. A baseline profile (androidx.profileinstaller) would
 help the release build further but is a new dependency, so not added without asking.
+
+## 2026-12-16: PC, website, watch and widgets follow the phone's layout
+
+Wim: the phone's layout is right; the other devices follow it. Same behaviour, words and order;
+only the look fits a big screen and a mouse.
+
+- **Four places** in a rail on the left (a bar at the bottom on a phone-width window): Kalender,
+  Taken, Routines and Tijd. The top bar has no "+" and no chart icon any more; a round "+" with the
+  running timer beside it sits at the bottom right of every place. The avatar opens Instellingen.
+- **Side panel next to the calendar** = the phone's drawer: project chips on top (drag one onto the
+  grid for an hour of project time, click one for a new project time), then tasks and routines in
+  one list, with its own filter (projects, task sources, routine categories, Clear, Save as default
+  in `listDefaults.drawer`). It filters only the list, not the grid.
+- **Calendar filter**: calendars only; Save as default switches hidden calendars off in `cal.on`.
+- **Taken, Routines and Tijd**: a period chip and a grouping chip, the filter at the end, Save as
+  default (`listDefaults`, the phone's keys and encodings); the summary is the list's first row
+  and folds.
+- **One tick circle** for tasks and routines everywhere (PC, website, widgets, watch).
+- **Instellingen**: projects first (arrows to order, Project toevoegen), then Agenda's, Accounts
+  (with Windows start-up and Back-up), AI-assistenten, Meldingen and Weergave. No order pages:
+  every sortable list has up/down arrows on its rows. A project's parts are pages of the project.
+- **Routine databases per project** (`projects[].routineSources`, written by the phone) are read on
+  PC and web and by the server's assistant tools (MCP).
+- **Private mode** is removed everywhere. Time entries always show Open in Notion and delete (the
+  two switches are gone).
+- **Watch**: pages Kalender, Taken, Routines and Tijd, with tick circles.
+- **Widgets**: the title opens the matching place, tasks and routines have tick circles (a routine
+  ticks at once, in its project's colour), the calendar widgets show the time logged.
+
+No new synced keys beyond the ones the phone already writes (`listDefaults`, `routineSources`), no
+new dependency, no network change.

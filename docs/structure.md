@@ -33,8 +33,9 @@ planner/
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
 │                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks (advanced)
 │                                     test: unofficial Android sign-in and Tasks sync), places.js (Google Maps place
-│                                     suggestions for an event's location), mcp.js + mcptools.js + mcpauth.js
-│                                     (MCP server for Claude, its tools and its sign-in, docs/mcp.md), page.js
+│                                     suggestions for an event's location), mcp.js + mcptools.js + mcproutines.js + mcpauth.js
+│                                     (MCP server for Claude, its tools, its routine tools and its sign-in, docs/mcp.md), routinesources.js
+│                                     (every project's routine databases, as the phone's RoutineSources), page.js
 │                                     (browser pages), tests
 ├── windows/                          The Electron app, and the React UI shared with the website
 │   ├── .nvmrc                        Node.js version (24), used by CI and for development
@@ -62,14 +63,14 @@ planner/
 │   │   └── openArgs.cjs              .ics files and webcal links Windows opens Planner with (command line)
 │   └── src/
 │       ├── main.jsx                  React root
-│       ├── App.jsx                   Theme, first-run gate, top bar, views, sidebar/dock, shortcuts, shortcuts help
+│       ├── App.jsx                   Theme, first-run gate, top bar, rail of four places, "+" and timer, views, the calendar's side panel/sheet, shortcuts, shortcuts help
 │       ├── index.css                 Fluent 2 tokens (light and dark, contrast-checked) and all component styles
 │       ├── i18n.js, i18n.test.js     translate(), the six locale tables; the test checks every language has the same keys
 │       ├── dnd.js                    Pointer drag and drop (mouse, pen, touch)
 │       ├── platform/                 The only place the UI touches the system: electron.js (window.plannerAPI),
 │       │                             web.js (redirect sign-in, localStorage), storage.js
 │       ├── store/useStore.js         All state and actions (Zustand): load, plan, save, undo, timers, sync
-│       ├── components/               Calendar, Tasks, Time (with Lopende timers, Recent, the Windows mini timer), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, BlockMenu (a calendar block's right-click menu), FormParts (an item form's cards, status button, read-only field), DateChips (deadline and planning labels), ui (SidePanel: the one panel shell), Onboarding, ui
+│       ├── components/               Calendar, Tasks, Routines, Time (with Lopende timers, Recent, the Windows mini timer), TabTop (period and grouping chips, filter), TickCircle, ProjectChips, CalendarFilter, MoveArrows (up/down arrows on sortable rows), RoutineSettings (a project's routine databases and order), Panels (event, slot, task, time, "+", Tonen, Zoeken, stop, Settings), Settings, BlockMenu (a calendar block's right-click menu), FormParts (an item form's cards, status button, read-only field), DateChips (deadline and planning labels), ui (SidePanel: the one panel shell), Onboarding, ui
 │       ├── lib/                      Plain modules, each with a *.test.js where it has logic
 │       │   ├── google.js, notion.js, clickup.js   The Calendar, Notion and ClickUp clients (through the platform's request door)
 │       │   ├── gtasks.js             Google Tasks client and task mapping (with the Google sign-in)
@@ -80,6 +81,13 @@ planner/
 │       │   ├── timeTracking.js       Timer rules shared with Time Tracker for Notion (also Recent, running timers, start again)
 │       │   ├── format.js             Date and time formats of Settings (as Time Tracker), also for the date and time fields
 │       │   ├── settingsOverview.js   The line under each page in the list of settings pages
+│       │   ├── listDefaults.js       "Save as default" of Taken, Routines, Tijd and the drawer (synced `listDefaults`, the phone's texts)
+│       │   ├── drawerFilter.js       The calendar's filter (calendars) and the side panel's filter (projects, sources, categories)
+│       │   ├── tickState.js          The tick circle of tasks and routines: how full, done, what a click does
+│       │   ├── routineSources.js     A project's routine databases (`projects[].routineSources`), or the shared pair
+│       │   ├── listReorder.js        Moving rows with the up and down arrows
+│       │   ├── taskTemplate.js       Planner's own Notion task database (New Notion database)
+│       │   ├── headerLines.js        The lines under the weekday and date, only as many as the days need
 │       │   ├── language.js           The language setting: System and the six languages, which one is used, the date locale
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── outbox.js             Offline writes: the queue at the request door, made-up answers, sending again, conflicts

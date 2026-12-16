@@ -157,11 +157,25 @@ async function press(key) {
   await evaluate(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
 }
 
-/** Settings: opens one of its pages from the list (going back to the list first when a page is open). */
-async function settingsPage(page, section) {
-  await evaluate("document.querySelector('.panel-back')?.click()");
-  await waitFor(`the settings row ${page}`, () => evaluate(`(() => { const el = document.getElementById(${JSON.stringify(`set-${page}`)}); if (!el) return false; el.click(); return true; })()`));
+/** Settings: goes back to the start page (Projects and the cards), from however deep a page is open. */
+async function settingsList() {
+  for (let i = 0; i < 5 && (await evaluate("document.querySelector('.panel-back') !== null")); i++) {
+    await evaluate("document.querySelector('.panel-back')?.click()");
+    await sleep(150);
+  }
+  await waitFor('the settings start page', () => evaluate("document.getElementById('s-projects') !== null"));
+}
+
+/** Settings: clicks the row or card with this id and waits for the page `section` it opens. */
+async function settingsOpen(id, section) {
+  await waitFor(`the settings row ${id}`, () => evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)}); if (!el) return false; el.click(); return true; })()`));
   await waitFor(`the settings page ${section}`, () => evaluate(`document.getElementById(${JSON.stringify(section)}) !== null`));
+}
+
+/** Settings: opens one of the cards of the start page (going back to the start page first). */
+async function settingsPage(page, section) {
+  await settingsList();
+  await settingsOpen(`set-${page}`, section);
 }
 const attribute = (name) => evaluate(`document.documentElement.getAttribute(${JSON.stringify(name)})`);
 
@@ -249,52 +263,75 @@ async function walk() {
     await click('Sluiten');
     await waitNoText('Sneltoetsen');
   });
-  await step(flow, 'Settings', 'Settings open on the list of their pages, Accounts to Back-up (Calendars appear after Google sign-in)', async () => {
+  await step(flow, 'Settings', 'The avatar button opens Instellingen: Projecten with "Project toevoegen" on top, then the cards Accounts, AI-assistenten, Meldingen and Weergave (Agenda\u2019s comes after Google sign-in)', async () => {
     await click('Instellingen');
-    await waitText('Weergave');
-    for (const id of ['set-accounts', 'set-projects', 'set-notify', 'set-display', 'set-windows', 'set-backup']) {
+    await waitText('Projecten');
+    await waitText('Project toevoegen');
+    for (const id of ['s-projects', 'set-project-add', 'set-accounts', 'set-claude', 'set-notify', 'set-display']) {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The settings row ${id} is missing`);
     }
+    if (await evaluate("document.getElementById('set-calendars') !== null")) throw new Error('Agenda\u2019s shows without a Google account');
   });
-  for (const [page, id, name] of [['accounts', 's-accounts', 'Accounts'], ['projects', 's-projects', 'Projects'], ['display', 's-display', 'Appearance'], ['notify', 's-notify', 'Notifications'], ['windows', 's-windows', 'Windows start-up'], ['backup', 's-backup', 'Back-up']]) {
-    await step(flow, `Settings: ${name}`, 'The page is on screen, with an arrow back to the list', async () => {
+  for (const [page, id, name] of [['accounts', 's-accounts', 'Accounts'], ['claude', 's-claude', 'AI assistants'], ['notify', 's-notify', 'Notifications'], ['display', 's-display', 'Appearance']]) {
+    await step(flow, `Settings: ${name}`, 'The page is on screen, with an arrow back to the start page', async () => {
       await settingsPage(page, id);
+      if (!(await evaluate("document.querySelector('.panel-back') !== null"))) throw new Error('The page has no arrow back');
     });
   }
+  await step(flow, 'Accounts: this PC and back-up', 'Accounts ends with "Op dit toestel" (Windows start-up) and "Back-up"', async () => {
+    await settingsPage('accounts', 's-accounts');
+    await waitFor('Windows start-up and back-up on Accounts', () => evaluate("!!document.querySelector('#s-accounts #s-windows') && !!document.querySelector('#s-accounts #s-backup')"));
+  });
   await step(flow, 'Notification order', 'Meldingen starts with "Afspraken", then "Taken" and "Timer" (Verjaardagen comes second once a birthdays calendar is on)', async () => {
     await settingsPage('notify', 's-notify');
     const heads = await evaluate("[...document.querySelectorAll('#s-notify h3')].map((h) => h.textContent.trim())");
     if (heads.join('|') !== 'Afspraken|Taken|Timer') throw new Error(`The headings are ${heads.join(', ')}`);
   });
-  await step(flow, 'Back to the list', 'The arrow in the header returns to the list of pages', async () => {
+  await step(flow, 'Back to the start page', 'The arrow in the header returns to Projecten and the cards', async () => {
     await evaluate("document.querySelector('.panel-back')?.click()");
-    await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-accounts') !== null"));
+    await waitFor('the settings start page', () => evaluate("document.getElementById('set-accounts') !== null && document.getElementById('s-projects') !== null"));
   });
-  await step(flow, 'Add a project', 'The name box has the label "Nieuw project"; a project "Demo" appears in the list and opens', async () => {
-    await settingsPage('projects', 's-projects');
-    await waitFor('the label "Nieuw project"', () => evaluate("(document.querySelector('#s-projects form label')?.innerText || '').includes('Nieuw project')"));
-    await type('#s-projects input', 'Demo');
-    await click('Project toevoegen');
-    await waitFor('the project in the list', async () => (await evaluate("document.querySelector('#s-projects .list-row')?.innerText || ''")).includes('Demo'));
+  await step(flow, 'Add a project', '"Project toevoegen" opens the new project\u2019s page with the name "Nieuw project"; typing "Demo" in its place and going back shows "Demo" under Projecten', async () => {
+    await settingsOpen('set-project-add', 'pp-slots');
+    await waitFor('the name box with "Nieuw project"', () => evaluate("(() => { const el = document.querySelector('.settings-panel .sub input'); if (!el || el.value !== 'Nieuw project') return false; el.value = ''; return true; })()"));
+    await type('.settings-panel .sub input', 'Demo');
+    // Leaving the box saves the name, as a click on the arrow back does.
+    await evaluate('document.activeElement?.blur()');
+    await settingsList();
+    await waitFor('the project in the list', async () => (await evaluate("[...document.querySelectorAll('#s-projects .list-row')].map((r) => r.innerText).join('|')")).includes('Demo'));
   });
-  await step(flow, 'Sources need an account', 'Under the greyed-out buttons: "Nog niet verbonden: Notion, ClickUp, Google."', async () => {
+  await step(flow, 'Project page', 'The project opens on its own page: name, colour and the rows Projecttijd, Takenbronnen, Routines, Tijdregistratie and Vergaderverslagen, with an arrow back', async () => {
+    await waitFor('the row of the project Demo', () => evaluate("(() => { const el = [...document.querySelectorAll('#s-projects .list-row-open')].find((b) => b.innerText.trim() === 'Demo'); if (!el) return false; el.click(); return true; })()"));
+    for (const id of ['pp-slots', 'pp-sources', 'pp-routines', 'pp-time', 'pp-notes']) {
+      await waitFor(`the project row ${id}`, () => evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`));
+    }
+    if (!(await evaluate("document.querySelector('.panel-back') !== null"))) throw new Error('The project page has no arrow back');
+  });
+  await step(flow, 'Sources need an account', 'Takenbronnen: the "Toevoegen" button is greyed out, with "Nog niet verbonden: Notion, ClickUp, Google." under it', async () => {
+    await settingsOpen('pp-sources', 's-part-sources');
     await waitText('Nog niet verbonden: Notion, ClickUp, Google.');
+    if (!(await evaluate("[...document.querySelectorAll('#s-part-sources button')].some((b) => b.innerText.trim() === 'Toevoegen' && b.disabled)"))) throw new Error('The button "Toevoegen" can be clicked without an account');
   });
-  await step(flow, 'Meeting notes per project', 'Under the time tracking: the heading "Vergaderverslagen" with the button "Database voor verslagen kiezen" (greyed out without Notion)', async () => {
-    await waitFor('the meeting notes button', () => evaluate("[...document.querySelectorAll('#s-projects .sub h3')].some((h) => h.innerText.trim() === 'Vergaderverslagen') && [...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Database voor verslagen kiezen' && b.disabled)"));
+  await step(flow, 'Meeting notes per project', 'Vergaderverslagen: the button "Database voor verslagen kiezen" is greyed out without Notion', async () => {
+    await evaluate("document.querySelector('.panel-back')?.click()");
+    await settingsOpen('pp-notes', 's-part-notes');
+    await waitFor('the meeting notes button', () => evaluate("[...document.querySelectorAll('#s-part-notes button')].some((b) => b.innerText.trim() === 'Database voor verslagen kiezen' && b.disabled)"));
   });
-  await step(flow, 'Toggl for time tracking', 'One way to add a Toggl account: the button "Toggl-account toevoegen", no second key box', async () => {
+  await step(flow, 'Toggl for time tracking', 'Tijdregistratie, Toggl Track: one way to add a Toggl account, the button "Toggl-account toevoegen", no second key box', async () => {
+    await evaluate("document.querySelector('.panel-back')?.click()");
+    await settingsOpen('pp-time', 's-part-time');
     await click('Toggl Track');
-    await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-projects .sub button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));
-    if (await evaluate("document.querySelector('#s-projects .sub input[type=password]') !== null")) throw new Error('The project still has its own box for the Toggl key');
+    await waitFor('the button "Toggl-account toevoegen"', () => evaluate("[...document.querySelectorAll('#s-part-time button')].some((b) => b.innerText.trim() === 'Toggl-account toevoegen')"));
+    if (await evaluate("document.querySelector('#s-part-time input[type=password]') !== null")) throw new Error('The project still has its own box for the Toggl key');
   });
-  await step(flow, 'Question above the settings', 'The question "Demo verwijderen?" is in front of the settings, not behind them', async () => {
+  await step(flow, 'Question above the settings', 'On the project page, "Project verwijderen" asks "Demo verwijderen?" in front of the settings, not behind them', async () => {
+    await evaluate("document.querySelector('.panel-back')?.click()");
     await click('Project verwijderen');
     await waitText('Demo verwijderen?');
     const onTop = await evaluate("(() => { const d = document.querySelector('.dialog'); if (!d) return false; const r = d.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + 12); return !!el && d.contains(el); })()");
     if (!onTop) throw new Error('The question is covered by the settings panel');
   });
-  await step(flow, 'Escape closes the question only', 'After Esc the question is gone and the settings are still open, with the project', async () => {
+  await step(flow, 'Escape closes the question only', 'After Esc the question is gone and the project page is still open', async () => {
     await press('Escape');
     await waitNoText('Demo verwijderen?');
     await waitText('Project verwijderen');
@@ -306,9 +343,9 @@ async function walk() {
     await click('Donker');
     await waitFor('the dark theme', async () => (await attribute('data-theme')) === 'dark');
   });
-  await step(flow, 'Sign-in card in dark', 'Esc goes back to the list, Esc again closes the settings; the sign-in card is readable in dark', async () => {
+  await step(flow, 'Sign-in card in dark', 'Esc goes back to the start page, Esc again closes the settings; the sign-in card is readable in dark', async () => {
     await press('Escape');
-    await waitFor('the list of settings pages', () => evaluate("document.getElementById('set-display') !== null"));
+    await waitFor('the settings start page', () => evaluate("document.getElementById('set-display') !== null"));
     await press('Escape');
     await waitText('Meld je aan bij Google');
   });
@@ -362,9 +399,9 @@ async function walk() {
     await waitText('Appearance');
     await settingsPage('display', 's-display');
   });
-  await step(flow, 'Projects in a narrow window', 'The project row shows its name and "0 sources" in full, nothing is wider than the window', async () => {
-    await settingsPage('projects', 's-projects');
-    await waitText('0 sources');
+  await step(flow, 'Projects in a narrow window', 'The start page shows the project "Demo" with its arrows in full, nothing is wider than the window', async () => {
+    await settingsList();
+    await waitFor('the project in the list', async () => (await evaluate("document.querySelector('#s-projects .list-row')?.innerText || ''")).includes('Demo'));
     const overflow = await evaluate("(() => { const b = document.querySelector('.panel-body'); return b ? b.scrollWidth - b.clientWidth : 0; })()");
     if (overflow > 0) throw new Error(`The settings are ${overflow} px wider than the window`);
   });

@@ -45,9 +45,9 @@ ask you to sign in again too.
 | `get_running_timers` | The timers running in the projects' Notion time databases |
 | `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`) |
 | `stop_timer` | Stops the running timer, rounded as the project rounds, optionally with a description and an end time |
-| `list_routines` | The routines (medication, habits) with today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply |
+| `list_routines` | The routines (medication, habits) of every project's routine databases, each with its project, today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply |
 | `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine; uses up or gives back supply as the apps do |
-| `plan_routine` | Plans a routine on a day and time as an event in its category's Google Calendar, or takes it out again |
+| `plan_routine` | Plans a routine on a day and time as an event in its project's Projecttijd calendar (else its category's), or takes it out again |
 | `restock_routine` | Adds one pack (Aangevuld) or a specific amount to a routine's stock |
 | `routine_history` | A routine's log of the last days with its streak and rate |
 
@@ -61,7 +61,9 @@ times. They can be added as tools later.
 
 - `worker/src/mcp.js`: the MCP endpoint (Streamable HTTP, JSON answers, no sessions; the 2025
   protocol versions and 2026-07-28).
-- `worker/src/mcptools.js`: the tools. They follow `docs/planner-spec.md` (task sources, the time
+- `worker/src/mcptools.js`: the tools; the routine tools are in `mcproutines.js`, which reads every
+  project's routine databases (`projects[].routineSources`, else the one shared pair) through
+  `routinesources.js`, the phone's `RoutineSources` rules. They follow `docs/planner-spec.md` (task sources, the time
   database, rounding) and the Windows app's `lib/`.
 - `worker/src/mcpauth.js`: the sign-in. The worker is the OAuth server Claude registers with
   (Dynamic Client Registration) and signs you in with Google's main sign-in, through the redirect
