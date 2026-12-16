@@ -6,6 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
@@ -250,12 +251,15 @@ class PlannerApp : Application() {
         // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).
         appScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
-            routines.state.debounce(1000).collect { routines.snapshot()?.let { routinesCache.write(it) } }
+            // Months of log as JSON: not on the thread that draws the screen.
+            routines.state.debounce(1000).collect { kotlinx.coroutines.withContext(Dispatchers.Default) { routines.snapshot() }?.let { routinesCache.write(it) } }
         }
         // The routines see the planned moments the calendar loaded, write missing series once and turn old pages Ingepland into events.
         appScope.launch {
             repository.state.map { st -> st.data.eventsAhead.filter { it.routineId != null } }
                 .distinctUntilChanged()
+                // Going through every event on each change of the state: off the thread that draws the screen.
+                .flowOn(Dispatchers.Default)
                 .collect { evs ->
                     routines.setEvents(evs)
                     routines.ensureSeries()

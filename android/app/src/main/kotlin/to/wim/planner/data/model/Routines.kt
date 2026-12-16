@@ -108,6 +108,11 @@ data class RoutinesCache(
     val minutes: Boolean = false,
     /** Per pair of databases ("<db>|<log>", several since 2026-12-16) the same as the fields above. */
     val dbs: Map<String, RoutinesCacheDb> = emptyMap(),
+    /** When the log in this copy was last read whole and last brought up to date (ms): the next load reads only what changed since. */
+    val logFullAt: Long = 0,
+    val logReadAt: Long = 0,
+    /** The first day of the log in this copy. */
+    val logFrom: String? = null,
 )
 
 /** One pair of databases in [RoutinesCache]: its column languages and optional columns. */
@@ -270,6 +275,13 @@ object Routines {
 
     /** How far back the log is read. */
     const val LOG_DAYS = 120L
+
+    /**
+     * The first day of the log the app loads at first: the previous month and a week before it,
+     * enough for the calendar around today, the drawer's ticks and the tabs' periods up to Vorige
+     * maand. The [LOG_DAYS] only for a routine's stats (streak, 30 days, 4 weeks) or days far back.
+     */
+    fun recentFrom(today: LocalDate): LocalDate = today.withDayOfMonth(1).minusMonths(1).minusDays(7)
 
     private val TIME = Regex("(\\d{1,2})[:.h](\\d{2})")
     private val YMD = Regex("^\\d{4}-\\d{2}-\\d{2}$")
@@ -588,13 +600,57 @@ object Routines {
     /** The log query's filter from [fromDay] on. */
     fun logFilter(fromDay: String, v: RoutineVocab = NL): JsonElement = jsonOf("property" to v.log.moment, "date" to mapOf("on_or_after" to fromDay))
 
+    /**
+     * [logFilter] narrowed to the log pages changed since [sinceIso] (an ISO time): the next loads
+     * read only what changed instead of the whole log ([RoutineStore.load]).
+     */
+    fun logChangedFilter(fromDay: String, sinceIso: String, v: RoutineVocab = NL): JsonElement = jsonOf(
+        "and" to listOf(
+            logFilter(fromDay, v),
+            jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to sinceIso)),
+        ),
+    )
+
+    /**
+     * The log after loading only its changed pages: [changed] replaces the rows with the same id in
+     * [old] and is added otherwise; rows before [fromDay] fall off. Archived pages ([gone]) leave.
+     */
+    fun mergeLog(old: List<RoutineLog>, changed: List<RoutineLog>, gone: Set<String>, fromDay: String): List<RoutineLog> {
+        if (changed.isEmpty() && gone.isEmpty()) return old.filter { it.day >= fromDay }.let { if (it.size == old.size) old else it }
+        val byId = changed.associateBy { it.id }
+        val kept = old.filter { it.id !in byId && it.id !in gone && it.day >= fromDay }
+        return (changed.filter { it.day >= fromDay } + kept).sortedWith(compareByDescending<RoutineLog> { it.day }.thenByDescending { it.time.orEmpty() })
+    }
+
     /** The log query's order: newest first. */
     fun logSorts(v: RoutineVocab = NL): JsonElement = JsonArray(listOf(jsonOf("property" to v.log.moment, "direction" to "descending")))
 
     /** The filter for every log page of one routine (to delete its history). */
     fun routineLogFilter(routineId: String, v: RoutineVocab = NL): JsonElement = jsonOf("property" to v.log.routine, "relation" to mapOf("contains" to routineId))
 
-    private fun sameId(a: String?, b: String?) = a.orEmpty().replace("-", "") == b.orEmpty().replace("-", "")
+    /** Whether two Notion ids are the same page, with or without dashes (no new strings: it runs for every log row). */
+    internal fun sameId(a: String?, b: String?): Boolean {
+        val x = a.orEmpty()
+        val y = b.orEmpty()
+        var i = 0
+        var j = 0
+        while (true) {
+            while (i < x.length && x[i] == '-') i++
+            while (j < y.length && y[j] == '-') j++
+            if (i == x.length || j == y.length) return i == x.length && j == y.length
+            if (x[i] != y[j]) return false
+            i++
+            j++
+        }
+    }
+
+    /** [r]'s rows of [logs]: from the index when [logs] is a [RoutineLogList], else by looking through them all. */
+    fun logsOf(r: Routine, logs: List<RoutineLog>): List<RoutineLog> =
+        (logs as? RoutineLogList)?.of(r.id) ?: logs.filter { sameId(it.routine, r.id) }
+
+    /** The rows of [logs] on [day] ("yyyy-MM-dd"). */
+    fun logsOn(day: String, logs: List<RoutineLog>): List<RoutineLog> =
+        (logs as? RoutineLogList)?.on(day) ?: logs.filter { it.day == day }
 
     /** Whether a fixed-moment routine is due on [day]. Count routines and paused ones never are. */
     fun isDue(r: Routine, day: LocalDate): Boolean {
@@ -633,7 +689,7 @@ object Routines {
     fun momentStates(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): List<MomentState> {
         val key = day.toString()
         val moments = momentsOn(r, day)
-        val left = logs.filter { sameId(it.routine, r.id) && it.day == key }.toMutableList()
+        val left = logsOf(r, logs).filter { it.day == key }.toMutableList()
         fun take(time: String?): RoutineLog? {
             val i = left.indexOfFirst { it.time == time }
             return if (i >= 0) left.removeAt(i) else null
@@ -675,13 +731,13 @@ object Routines {
     /** A count routine's progress in the period that holds [day]. */
     fun countProgress(r: Routine, day: LocalDate, logs: List<RoutineLog>, weekStart: Int = 1): CountProgress {
         val (from, to) = periodRange(r.period, day, weekStart)
-        val done = logs.filter { sameId(it.routine, r.id) && it.state == "done" && it.day >= from && it.day < to }.sumOf { it.count }
+        val done = logsOf(r, logs).filter { it.state == "done" && it.day >= from && it.day < to }.sumOf { it.count }
         return CountProgress(done, r.count, from, to)
     }
 
     /** The log entry a +1 adds to (the day's own page of a count routine), or null when there is none yet. */
     fun dayEntry(r: Routine, day: LocalDate, logs: List<RoutineLog>): RoutineLog? =
-        logs.firstOrNull { sameId(it.routine, r.id) && it.day == day.toString() && it.state == "done" }
+        logsOf(r, logs).firstOrNull { it.day == day.toString() && it.state == "done" }
 
     /** How a day went for a fixed-moment routine: none (not due), future, done, partial, skipped, missed or open. */
     fun dayState(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): String {
@@ -763,7 +819,7 @@ object Routines {
         return (27 downTo 0).map { i ->
             val day = today.minusDays(i.toLong())
             if (r.isCount) {
-                val n = logs.filter { sameId(it.routine, r.id) && it.state == "done" && it.day == day.toString() }.sumOf { it.count }
+                val n = logsOf(r, logs).filter { it.state == "done" && it.day == day.toString() }.sumOf { it.count }
                 GridDay(day.toString(), if (n > 0) "done" else "none")
             } else {
                 GridDay(day.toString(), dayState(r, day, logs, now))
@@ -873,7 +929,7 @@ object Routines {
     fun plannedNow(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): Boolean {
         if (r.isCount) {
             val (from, to) = periodRange(r.period, now.toLocalDate(), weekStart)
-            return logs.any { sameId(it.routine, r.id) && it.state == "planned" && it.day >= from && it.day < to }
+            return logsOf(r, logs).any { it.state == "planned" && it.day >= from && it.day < to }
         }
         return calendarMoments(listOf(r), logs, now.toLocalDate(), now).isNotEmpty()
     }
@@ -914,13 +970,15 @@ object Routines {
         val key = day.toString()
         val today = now.toLocalDate().toString()
         val out = mutableListOf<CalMoment>()
+        // Only the day's rows matter here: the same answer, without going through the whole log per routine.
+        val dayLogs = RoutineLogList.of(logsOn(key, logs))
         for (r in routines) {
             if (r.paused) continue
             val used = mutableSetOf<String>()
             // "Altijd inplannen" in Google ([RoutineEvents]): its repeating events are the moments.
             val always = r.always && r.key !in series
             if (!r.isCount) {
-                momentStates(r, day, logs, now).forEachIndexed { i, m ->
+                momentStates(r, day, dayLogs, now).forEachIndexed { i, m ->
                     m.log?.let { used += it.id }
                     val own = m.log?.time != null && m.log.time !in r.times
                     if (!(always || m.log?.state == "planned" || m.log?.event != null || own)) return@forEachIndexed
@@ -928,8 +986,8 @@ object Routines {
                 }
             }
             // Planned on a day the routine is not due, or a counted routine planned at a time.
-            for (l in logs) {
-                if (!sameId(l.routine, r.id) || l.day != key || l.id in used) continue
+            for (l in logsOf(r, dayLogs)) {
+                if (l.day != key || l.id in used) continue
                 if (l.state != "planned" && l.time == null && l.event == null) continue
                 if (r.isCount && r.period == "day" && l.state != "planned" && l.event == null) continue
                 val state = if (l.state == "planned" && key < today) "missed" else l.state
@@ -967,7 +1025,7 @@ object Routines {
      */
     fun plannedAhead(r: Routine, logs: List<RoutineLog>, today: LocalDate, max: Int = 5): List<CalMoment> {
         val from = today.toString()
-        return logs.filter { sameId(it.routine, r.id) && it.state == "planned" && it.day >= from }
+        return logsOf(r, logs).filter { it.state == "planned" && it.day >= from }
             .sortedWith(compareBy<RoutineLog> { it.day }.thenBy { it.time.orEmpty() })
             .take(max)
             .map { CalMoment("rt:${it.id}", it.day, r, it.time, "planned", it) }
@@ -1130,4 +1188,30 @@ object Routines {
             "cats" to RoutineEvents.encodeCats(c.cats),
         ),
     )
+}
+
+/**
+ * A routine log with an index per routine and per day, built once: the rules ([Routines.logsOf],
+ * [Routines.logsOn]) look up a routine's or a day's rows instead of going through the whole log
+ * (thousands of rows) for every routine, row and day. Equal to any list with the same rows.
+ */
+class RoutineLogList private constructor(private val items: List<RoutineLog>) : List<RoutineLog> by items {
+    private val byRoutine: Map<String, List<RoutineLog>> by lazy { items.groupBy { key(it.routine) } }
+    private val byDay: Map<String, List<RoutineLog>> by lazy { items.groupBy { it.day } }
+
+    /** The rows of the routine with id [routineId]. */
+    fun of(routineId: String?): List<RoutineLog> = byRoutine[key(routineId)].orEmpty()
+
+    /** The rows on [day]. */
+    fun on(day: String): List<RoutineLog> = byDay[day].orEmpty()
+
+    override fun equals(other: Any?): Boolean = other === this || items == other
+    override fun hashCode(): Int = items.hashCode()
+    override fun toString(): String = items.toString()
+
+    companion object {
+        fun of(items: List<RoutineLog>): RoutineLogList = items as? RoutineLogList ?: RoutineLogList(items)
+
+        private fun key(id: String?): String = id.orEmpty().replace("-", "")
+    }
 }

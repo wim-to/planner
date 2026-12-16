@@ -1,13 +1,16 @@
 package to.wim.planner.notify
 
 import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import to.wim.planner.health.HealthSync
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
@@ -47,11 +50,15 @@ object Background {
             combine(app.repository.state, app.repository.settings) { s, set -> s.data to set }
                 // The loading and error flags change the state too, twice or more per refresh,
                 // with nothing new to show: only a change of the data or the settings redraws
-                // every widget, reschedules the reminders and builds the watch's snapshot.
-                .distinctUntilChanged()
+                // every widget, reschedules the reminders and builds the watch's snapshot. The
+                // times a load stamps on the data are no change (a load every minute that found
+                // nothing new did all of that again).
+                .distinctUntilChanged { a, b -> a.second == b.second && to.wim.planner.data.repo.DataChange.sameData(a.first, b.first) }
+                // Comparing thousands of events and building the reminders: not on the thread that draws the screen.
+                .flowOn(Dispatchers.Default)
                 .collectLatest {
                     delay(1000)
-                    update(app)
+                    withContext(Dispatchers.Default) { update(app) }
                 }
         }
         // Routines live apart from the calendar data: a change of a routine or its log reschedules too.
@@ -59,10 +66,11 @@ object Background {
             app.ensureStarted()
             app.routines.state.map { it.list to it.all }
                 .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
                 .drop(1)
                 .collectLatest {
                     delay(1000)
-                    update(app)
+                    withContext(Dispatchers.Default) { update(app) }
                 }
         }
     }

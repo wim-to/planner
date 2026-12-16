@@ -620,7 +620,10 @@ private fun periodName(k: String) = stringResource(
 private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Routine) {
     val state by vm.routines.collectAsState()
     val now = remember { vm.routineNow() }
-    val logs = state.logs
+    // The stats look back up to 120 days: the app loads only a few weeks until they are shown.
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.needRoutineHistory() }
+    // This routine's rows, indexed once: the streak looks at up to 120 days.
+    val logs = remember(state.logs, r.id) { to.wim.planner.data.model.RoutineLogList.of(Routines.logsOf(r, state.logs)) }
     val streak = Routines.streak(r, logs, now, settings.weekStart)
     val (done, total) = Routines.rate(r, logs, now, 30, settings.weekStart)
     val cells = Routines.grid(r, logs, now)

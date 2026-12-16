@@ -162,6 +162,16 @@ data class CalendarModel(
     /** The routines whose "Altijd inplannen" moments are repeating events in Google ([RoutineEvents.seriesRoutines]). */
     val routineSeries: Set<String> = emptySet(),
 ) {
+    /**
+     * What the drawing depends on: everything but a load's status (loading, errors) and the times it
+     * stamps. Work kept per model (each day's blocks) is kept per [content], so a load that found
+     * nothing new, or only flips the loading flag, makes nothing be worked out again.
+     */
+    val content: List<Any?> by lazy {
+        val d = state.data
+        listOf(d.calendars, d.events, d.tasks, d.entries, d.ahead, d.rangeFrom, d.rangeTo, d.activeTimerId, state.membership, state.toggl, settings, now, zone, calHidden, routines, routineLogs, routineSeries)
+    }
+
     /** What the calendar draws; a planned routine's event is drawn as the routine ([routineMoments]), not as an event. */
     val data: PlannerData by lazy {
         if (routines.isEmpty()) state.data else state.data.copy(events = state.data.events.filter { it.routineId == null }, ahead = state.data.ahead.filter { it.routineId == null })
@@ -405,8 +415,8 @@ fun TimeGrid(
     val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
     // Worked out once per day and per change of the data, not on every frame of a scroll or drag: after
     // a swipe the days still shown keep their very same lists, so their columns are not drawn again.
-    val blockCache = remember(model) { HashMap<LocalDate, List<Block>>() }
-    val blocksByDay = remember(model, shown, days) { (shown + days).distinct().associateWith { day -> blockCache.getOrPut(day) { blocks(day, model) } } }
+    val blockCache = remember(model.content) { HashMap<LocalDate, List<Block>>() }
+    val blocksByDay = remember(model.content, shown, days) { (shown + days).distinct().associateWith { day -> blockCache.getOrPut(day) { blocks(day, model) } } }
     // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
     // its end. A tap elsewhere, Back or a finished resize lets it go.
     var selectedKey by remember { mutableStateOf<String?>(null) }
@@ -582,13 +592,13 @@ fun TimeGrid(
             // (HeaderLines.AllDay.DROP), so the hours never move under the finger.
             // An item on several of the days is one bar across them, as in the month view and
             // Google Calendar (Wim, 2026-12-05); each takes the lowest free line.
-            val allDay = remember(model, shown) { shown.map { day -> allDayItems(day, model) } }
+            val allDay = remember(model.content, shown) { shown.map { day -> allDayItems(day, model) } }
             // Each page (the one shown and the ones a swipe slides in) on its own, and the row only as
             // high as the shown page needs: no empty line for an item on a page that isn't shown.
             val bars = remember(allDay, n) { MonthLayout.pages(allDay, n) { (e, t) -> e?.key ?: "task:${t?.id}" } }
             // Routine moments planned for the whole day go under the bars, one line each.
-            val dayRoutines = remember(model, shown) { shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() } }
-            val lineEvents = remember(model, shown) { shown.map { day -> lineEvents(day, model) } }
+            val dayRoutines = remember(model.content, shown) { shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() } }
+            val lineEvents = remember(model.content, shown) { shown.map { day -> lineEvents(day, model) } }
             val lineLabels = lineEvents.map { list -> list.map { (e, k) -> model.lineLabel(e, k) } }
             // Everything under the dates on one stack per day: logged time and day line first, then the
             // all-day bars, then routine moments, each on the first free line of its day(s) (Wim, 2026-12-16:

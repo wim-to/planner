@@ -20,7 +20,7 @@ class BatteryRuleTest {
         val background = source("notify/Background.kt")
         assertTrue(
             "Background.watch reacts to every state change (loading, errors); add distinctUntilChanged() before collectLatest",
-            Regex("""s\.data to set \}\s*(//[^\n]*\s*)*\.distinctUntilChanged\(\)\s*\.collectLatest""").containsMatchIn(background),
+            Regex("""s\.data to set \}\s*(//[^\n]*\s*)*\.distinctUntilChanged(\(\)|\s*\{[^\n]*sameData[^\n]*\})\s*(//[^\n]*\s*)*(\.flowOn\([^)]*\)\s*)?\.collectLatest""").containsMatchIn(background),
         )
     }
 
