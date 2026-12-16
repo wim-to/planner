@@ -79,6 +79,7 @@ export default {
   'cal.loading': 'Agenda laden…',
   'cal.loadError': 'Agenda kon niet geladen worden: {error}',
   'error.offline': 'Geen verbinding. Controleer je internet.',
+  'error.crashed': 'Er ging iets mis met dit scherm. Je gegevens zijn bewaard.',
   'offline.label': 'Offline',
   'offline.title': 'Offline. Laatst bijgewerkt {when}.',
   'offline.titleNever': 'Offline.',

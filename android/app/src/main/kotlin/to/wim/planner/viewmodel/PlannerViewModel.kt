@@ -866,11 +866,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Gedaan ([state] "done") or Overslaan ("skipped") for the next moment of today, or the one at [time] when [pick]. */
     fun tickRoutine(r: Routine, state: String = "done", time: String? = null, pick: Boolean = false) {
+        val key = "routine:" + (r.id ?: r.name)
+        if (!oneAtATime.take(key)) return
         viewModelScope.launch {
-            val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
-            _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+            try {
+                val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
+                _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+            } finally {
+                oneAtATime.release(key)
+            }
         }
     }
+
+    /** Taps that must not run twice at once (▶, +1). */
+    private val oneAtATime = OneAtATime()
+    private val startKey = "timer-start"
 
     /** Where and how [r] is planned: its category's calendar, busy or free and length. */
     fun routinePlace(r: Routine) = routineStore.place(r)
@@ -1559,7 +1569,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues, opdrachtId = opdrachtId, open = open)
             return
         }
-        viewModelScope.launch { startNow(projectId, description, task, start, extraValues, opdrachtId, open) }
+        if (!oneAtATime.take(startKey)) return
+        viewModelScope.launch {
+            try {
+                startNow(projectId, description, task, start, extraValues, opdrachtId, open)
+            } finally {
+                oneAtATime.release(startKey)
+            }
+        }
     }
 
     /** The opdracht choices of a project for the new-timer form (empty without an opdracht relation). */

@@ -18,6 +18,9 @@ import { missingProps, moveInGroups, orderGroups, routineCategories, withCategor
 import { routineSourcesOf, sourceKey, sourceReady } from '../lib/routineSources.js';
 import { move, within } from '../lib/listReorder.js';
 
+/** One fallback object for store reads: a new `{}` per read loops React until the screen goes blank. */
+const NO_CATS = {};
+
 /** Routines need Notion: a line and a button to connect it. */
 function NeedNotion() {
   const t = useT();
@@ -256,7 +259,7 @@ export function ProjectRoutines({ project: p, head = null, NotionPicker }) {
 function ProjectRoutineCats({ project: p }) {
   const t = useT();
   const list = useStore((s) => s.routines.list);
-  const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
+  const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || NO_CATS);
   const order = useRoutineOrder();
   const own = list.filter((r) => r.projectId === p.id);
   const names = routineCategories(own, order);
