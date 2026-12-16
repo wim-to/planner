@@ -4,7 +4,7 @@
 // scrolls with it. The list's filter panel holds the same choices (grouping and period first), the
 // other filters, Wissen (back to the list's default) and Opslaan als standaard (lib/listDefaults.js).
 import { useRef, useState } from 'react';
-import { CaretDown12Filled, Checkmark16Regular } from '@fluentui/react-icons';
+import { Checkmark16Regular, ChevronDown16Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { DateInput, Segmented, useMedia, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
@@ -71,7 +71,7 @@ export function useListDiffers(tab) {
   return useStore((s) => differs(tab, s.device, s.settings));
 }
 
-/** Material's dropdown chip: a chip with ▾ that opens a menu of [options] ([value, label]), the [selected] one ticked. */
+/** Fluent's menu button: a button with a chevron that opens a menu of [options] ([value, label]), the [selected] one ticked. */
 export function DropdownChip({ label, options, selected, onChoose, menuLabel }) {
   const ref = useRef(null);
   const [at, setAt] = useState(null);
@@ -83,7 +83,7 @@ export function DropdownChip({ label, options, selected, onChoose, menuLabel }) 
     <>
       <button ref={ref} type="button" className="chip-drop" aria-haspopup="menu" aria-expanded={!!at} aria-label={menuLabel ? `${menuLabel}: ${label}` : undefined} onClick={() => (at ? setAt(null) : open())}>
         <span className="ellipsis">{label}</span>
-        <CaretDown12Filled aria-hidden="true" />
+        <ChevronDown16Regular aria-hidden="true" />
       </button>
       {at && (
         <BlockMenu

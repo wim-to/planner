@@ -84,15 +84,18 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   Routines and Tijd (icon above its name; a bar at the bottom under 600 px). The top bar keeps
   search, refresh, the mini timer and the avatar, which opens Instellingen and shows the main
   Google account's photo in a 24 px circle (28 dp on the phone), else the first letter on the
-  strong accent colour. A round "+" sits at the bottom right of every place, with the running timer
-  floating beside it on the same line. Kalender has the side panel on the right (the phone's
+  strong accent colour. No FAB on the desktop or the website (Wim, 2026-12-16: "a FAB on
+  Windows?"): the top bar is Fluent's command bar with the running timer, search, "Nieuw" as its
+  one accent button (the icon alone under 1000 px), refresh, the mini timer and the avatar. The
+  rail is Fluent's app bar as in Teams and Outlook: icon above its name, the current place with a
+  filled accent icon and a short accent bar at its start (on top in the bottom bar under 600 px). Kalender has the side panel on the right (the phone's
   drawer): project chips on top, its own filter button with a dot when it differs from its default,
   a button to fold it to a narrow strip, then tasks and routines in one list. Under 900 px it is a
   sheet under the calendar that folds to its head. The view row runs Planning, Maand, Week,
   3 dagen, Dag, then Vandaag; under 600 px the period and the view list get shorter (ending in …)
   rather than wrapping.
-- Taken, Routines and Tijd fill the window with their list: one row with the period chip ("Deze
-  week ▾"), the grouping chip and the filter button at the end (a dot when the list differs from
+- Taken, Routines and Tijd fill the window with their list: one row with the period ("Deze
+  week ⌄") and the grouping as Fluent menu buttons, and the filter button at the end (a dot when the list differs from
   its default); the summary is the list's first row, scrolls away with it and folds.
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
@@ -202,6 +205,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   (done green with a tick, missed red, skipped struck through) or a progress bar with "1 van 3",
   and Overslaan as an icon button (Hervatten for a paused routine). The whole row except the action opens the routine's panel.
   Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.
+- The tick circle is Fluent's circular checkbox (as Microsoft To Do): a 20 px ring in the item's
+  colour, a faint check on hover, filled with a check when done. Phone-width views are buttons
+  with Fluent's small radius, no Material pills.
 - The desktop stays Fluent. What it shares with the phone is the structure (Settings as pages
   with the same summaries, switches for on and off, the same order of fields), not Material's
   shapes or colours.

@@ -6,7 +6,7 @@
 import { initialOf, sizedPhoto } from "./lib/profile.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-    Add24Regular,
+    Add20Regular,
     ArrowClockwise20Regular,
     ArrowRepeatAll20Filled,
     ArrowRepeatAll20Regular,
@@ -167,7 +167,6 @@ export function App() {
                 <NavRail />
                 <Main />
             </div>
-            <FabRow />
             <Panel />
             {help && <HelpDialog onClose={() => setHelp(false)} />}
             <Confirm />
@@ -652,8 +651,8 @@ function TopBar() {
     };
     // Narrow window: it scrolls away with the list and comes back on the first scroll up (useScrollAway).
     const away = useStore((s) => s.scrolledAway) && phone;
-    // As the phone's bar: the name, then search and the account (pc-shell, 2026-12-16). "+" and the
-    // running timer float at the bottom right (FabRow); refresh and the mini timer are the PC's own.
+    // Fluent command bar (Wim, 2026-12-16: no FAB on the desktop): the name, the running timer,
+    // search, "Nieuw" as the one accent button, refresh, the mini timer and the account.
     return (
         <header
             className={`topbar${away ? " away" : ""}`}
@@ -665,6 +664,7 @@ function TopBar() {
                 <span>Planner</span>
             </div>
             <span className="grow top-grow" />
+            <TimerChip />
             <IconButton
                 label={t("search.open")}
                 className="icon-btn"
@@ -672,6 +672,18 @@ function TopBar() {
             >
                 <Search20Regular />
             </IconButton>
+            {google && (
+                <button
+                    type="button"
+                    className="btn primary new-btn"
+                    aria-label={t("new.title")}
+                    title={t("new.title")}
+                    onClick={() => openNew(useStore.getState())}
+                >
+                    <Add20Regular />
+                    <span className="new-label">{t("new.title")}</span>
+                </button>
+            )}
             {google && (
                 <RefreshButton refresh={refresh} refreshing={refreshing} />
             )}
@@ -823,32 +835,6 @@ function NavRail() {
                 );
             })}
         </nav>
-    );
-}
-
-/**
- * "+" and the running timer at the bottom right of every place, on one line (Wim, 2026-12-16, as
- * the phone): the timer bar floats beside the round "+".
- */
-function FabRow() {
-    const t = useT();
-    const google = useStore((s) => s.accounts.google.connected);
-    if (!google) return null;
-    return (
-        <div className="fab-row">
-            <span className="fab-timer">
-                <TimerChip />
-            </span>
-            <button
-                type="button"
-                className="fab"
-                aria-label={t("new.title")}
-                title={t("new.title")}
-                onClick={() => openNew(useStore.getState())}
-            >
-                <Add24Regular />
-            </button>
-        </div>
     );
 }
 
