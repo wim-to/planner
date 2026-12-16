@@ -1062,7 +1062,6 @@
     <string name="routine_category">Categorie</string>
     <string name="routine_no_category">Geen categorie</string>
     <string name="routine_new_category">Nieuwe categorie</string>
-    <string name="routine_source_all">Alle</string>
     <string name="routine_categories">Categorieën</string>
     <string name="routine_show_paused">Gepauzeerde routines tonen</string>
     <string name="routine_filtered">Geen routines met deze filters.</string>

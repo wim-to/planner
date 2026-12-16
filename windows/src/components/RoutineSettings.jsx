@@ -8,14 +8,13 @@ import { useStore } from '../store/useStore.js';
 import { ColorPicker, Field, IconButton, PlaceIcon, SidePanel, useBusy, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
 import { SourceCard, Toggle } from './Settings.jsx';
-import { MultiSelect } from './ExtraFields.jsx';
 import { MoveArrows } from './MoveArrows.jsx';
 import { RoutineIcon, useRoutineOrder } from './Routines.jsx';
 import { DEFAULT_ROUTINE_MIN } from '../lib/routineEvents.js';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
 import { missingProps, moveInGroups, orderGroups, routineCategories, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
-import { routineSourcesOf, sourceKey, sourceReady } from '../lib/routineSources.js';
+import { routineSourcesOf, sourceReady } from '../lib/routineSources.js';
 import { normalizeNotify } from '../lib/notify.js';
 import { move, within } from '../lib/listReorder.js';
 
@@ -98,14 +97,13 @@ export { PagePicker };
 /**
  * Project › Routines (Wim, 2026-12-16), built like the project's task sources: the heading with Add
  * (make new databases in Notion, or link an existing pair), then a card per pair with its arrows,
- * Remove and the categories it takes (all by default). Under them a card per category (colour and
- * default length) and the order of the project's routines.
+ * Remove (a source takes every category: no filter per source, Wim, 2026-12-16). Under them a card per
+ * category (colour and default length) and the order of the project's routines.
  */
 export function ProjectRoutines({ project: p, head = null, NotionPicker }) {
   const t = useT();
   const notion = useRoutinesLoaded();
   const settings = useStore((s) => s.settings);
-  const list = useStore((s) => s.routines.list);
   // Which picker is open: "page" (where to make the databases), "routines" or "log" (to link).
   const [picker, setPicker] = useState(null);
   // The routines database picked to link, waiting for its log.
@@ -123,9 +121,7 @@ export function ProjectRoutines({ project: p, head = null, NotionPicker }) {
   const own = routineSourcesOf(settings)
     .filter((x) => x.project.id === p.id)
     .map((x) => x.source);
-  const noCategory = t('routines.noCategory');
-  const label = (c) => c || noCategory;
-  const { moveRoutineSourceAt, removeRoutineSourceAt, setRoutineSourceCats } = useStore.getState();
+  const { moveRoutineSourceAt, removeRoutineSourceAt } = useStore.getState();
   const create = async (page) => {
     setPicker(null);
     const { ask, createRoutineDbs, toast } = useStore.getState();
@@ -187,12 +183,7 @@ export function ProjectRoutines({ project: p, head = null, NotionPicker }) {
         </p>
       )}
       {own.map((src, i) => {
-        const key = sourceReady(src) ? sourceKey(src) : null;
-        const found = key ? list.filter((r) => r.source === key).map((r) => r.category || '') : [];
-        const chosen = Array.isArray(src.cats) ? src.cats : [];
-        const options = [...new Set([...found, ...chosen])].sort((a, b) => (a === '') - (b === '') || a.toLowerCase().localeCompare(b.toLowerCase()));
         const title = src.dbTitle || t('routines.dbLabel');
-        const id = `rs-${p.id}-${i}`;
         return (
           <SourceCard
             key={`${src.db}|${src.log}|${i}`}
@@ -208,19 +199,6 @@ export function ProjectRoutines({ project: p, head = null, NotionPicker }) {
               </>
             }
           >
-            {key && (options.length > 1 || Array.isArray(src.cats)) && (
-              <div className="field">
-                <span id={`${id}-l`}>{t('routines.categories')}</span>
-                <MultiSelect
-                  id={id}
-                  labelId={`${id}-l`}
-                  empty={t('routines.sourceAll')}
-                  options={options.map((c) => ({ name: label(c) }))}
-                  value={chosen.map(label)}
-                  onChange={(picked) => setRoutineSourceCats(p.id, i, options.filter((c) => picked.includes(label(c))))}
-                />
-              </div>
-            )}
           </SourceCard>
         );
       })}

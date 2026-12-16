@@ -3161,6 +3161,17 @@ moment's picker (PC/web: clearing its day) takes it away, with several rows its 
 row becomes Niet ingepland (`clearPlanRow` / Android `Routines.clearPlanRow`). Opslaan then shows
 the toast with Ongedaan maken.
 
+## 2026-12-16: Colour per task source back, no category filter per routine database
+
+Wim, after 3.5.0: now that a routine category can have its own colour over its project's, a task
+source (several per project) should be able to as well; time tracking needs none. The synced
+`color` on a source was kept when its row was hidden on 2026-12-16, so the "Kleur" row returns on
+every task source card (phone, PC, website), built like a routine category's (Project color by
+default). The Categories choice on a project's routine databases goes from every app ("not
+needed"); a stored `cats` stays and keeps applying, so nothing moves between projects. On the
+phone the summary's fold no longer jumps at its end: the gaps fold with the list and the size uses
+a spring without bounce (the expressive spatial spring overshot).
+
 ## 2026-12-16: Notification switches live on the page of their source
 
 Wim agreed to move what is about one source to that source's page: the Meldingen switch is on a

@@ -119,6 +119,7 @@ import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.data.model.SourceColors
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.theme.AppShapes
@@ -168,7 +169,7 @@ fun ProjectEditor(
         SectionTitle(stringResource(R.string.slots_section))
         SlotFields(slotCal, slotFree, vm, onCal = { slotCal = it }, onFree = { slotFree = it })
 
-        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected, heading = { SectionTitle(stringResource(R.string.sources)) }) { sources = it }
+        SourcesEditor(sources, vm, notionConnected, clickUpConnected, googleConnected, projectColor = color, heading = { SectionTitle(stringResource(R.string.sources)) }) { sources = it }
 
         // The heading names the section only; the card shows where the entries are kept, as a task source does.
         SectionTitle(stringResource(R.string.time_tracking))
@@ -252,6 +253,8 @@ fun SourcesEditor(
     notionConnected: Boolean,
     clickUpConnected: Boolean,
     googleConnected: Boolean,
+    /** The project's colour: a source without its own colour takes it. */
+    projectColor: String?,
     /** The heading above the cards; the Add button sits on its right (Wim, 2026-12-16). */
     heading: @Composable () -> Unit,
     onChange: (List<TaskSource>) -> Unit,
@@ -294,9 +297,9 @@ fun SourcesEditor(
         val notify = SourceNotify(to.wim.planner.data.model.NotifySources.on(src)) { on -> set(i, to.wim.planner.data.model.NotifySources.with(src, on)) }
         CompositionLocalProvider(LocalSourceMove provides move, LocalSourceNotify provides notify) {
         when (src) {
-            is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
-            is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
-            is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), onChange = { set(i, it) }, onRemove = { remove(i) })
+            is NotionSource -> NotionSourceRow(src, vm, accountLabel(Service.NOTION, src.acct), projectColor, onChange = { set(i, it) }, onRemove = { remove(i) })
+            is ClickUpSource -> ClickUpSourceRow(src, accountLabel(Service.CLICKUP, src.acct), projectColor, onChange = { set(i, it) }, onRemove = { remove(i) })
+            is GoogleTasksSource -> GoogleTasksSourceRow(src, accountLabel(Service.GOOGLE, src.acct), projectColor, onChange = { set(i, it) }, onRemove = { remove(i) })
         }
         }
     }
@@ -627,7 +630,7 @@ private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
  * "only tasks assigned to me". An older source with guessed properties is made explicit once.
  */
 @Composable
-private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: String?, onChange: (NotionSource) -> Unit, onRemove: () -> Unit) {
+private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: String?, projectColor: String?, onChange: (NotionSource) -> Unit, onRemove: () -> Unit) {
     var schema by remember(src.db) { mutableStateOf<NotionSchema?>(null) }
     var failed by remember(src.db) { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -650,6 +653,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
         account,
         actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
+        SourceColorRow(src, projectColor) { onChange(it as NotionSource) }
         if (sc != null && fields != null) {
             val none = stringResource(R.string.none)
             fun set(planning: String?, deadline: String?) = onChange(src.copy(manual = true, planning = planning, deadline = deadline))
@@ -739,13 +743,14 @@ private fun DateIsField(dateIs: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun ClickUpSourceRow(src: ClickUpSource, account: String?, onChange: (ClickUpSource) -> Unit, onRemove: () -> Unit) {
+private fun ClickUpSourceRow(src: ClickUpSource, account: String?, projectColor: String?, onChange: (ClickUpSource) -> Unit, onRemove: () -> Unit) {
     SourceCard(
         Place.CLICKUP,
         src.title,
         listOfNotNull(stringResource(levelLabel(src.level)), account).joinToString(" · "),
         actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
+        SourceColorRow(src, projectColor) { onChange(it as ClickUpSource) }
         DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
         SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
         OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
@@ -753,15 +758,41 @@ private fun ClickUpSourceRow(src: ClickUpSource, account: String?, onChange: (Cl
 }
 
 @Composable
-private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, onChange: (GoogleTasksSource) -> Unit, onRemove: () -> Unit) {
+private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, projectColor: String?, onChange: (GoogleTasksSource) -> Unit, onRemove: () -> Unit) {
     SourceCard(
         Place.GTASKS,
         src.title,
         account,
         actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
+        SourceColorRow(src, projectColor) { onChange(it as GoogleTasksSource) }
         // Google's date is always the planning (Wim, 2026-12-05): nothing to choose.
         OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
+    }
+}
+
+/**
+ * A task source's Kleur, first on its card (Wim, 2026-12-16): its own colour over the project's, as a
+ * routine category's on Project › Routines; "Project color" until one is picked ([SourceColors]).
+ */
+@Composable
+private fun SourceColorRow(src: TaskSource, projectColor: String?, onChange: (TaskSource) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    val own = SourceColors.color(src)
+    val shown = own ?: projectColor
+    val sameAsProject = stringResource(R.string.routine_cat_color_project)
+    SettingRow(
+        title = stringResource(R.string.color),
+        subtitle = if (own == null) sameAsProject else null,
+        onClick = { picking = true },
+    ) { ColorDot(hexColor(shown), size = 24) }
+    if (picking) {
+        ColorPicker(
+            own,
+            onPick = { picked -> onChange(SourceColors.withColor(src, picked)); picking = false },
+            onDismiss = { picking = false },
+            defaultLabel = sameAsProject,
+        )
     }
 }
 
