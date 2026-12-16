@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dragSlotMinutes, goalAfterSlot, goalPeriod, goalRow, normalizeWeekGoal,
+import { chipToPlan, slotBar, slotParts, dragSlotMinutes, goalAfterSlot, goalPeriod, goalRow, normalizeWeekGoal,
   weekGoalFromField, plannedSlotMinutes, slotProjectId, weekGoals } from './weekGoal.js';
 import { SLOT_HEADER } from './planning.js';
 
@@ -130,4 +130,35 @@ test('weekGoalFromField: blank clears, a number saves, anything else keeps the o
   assert.equal(weekGoalFromField('7.5h', 8), 8);
   assert.equal(weekGoalFromField('0', 8), 8);
   assert.equal(weekGoalFromField('abc', null), null);
+});
+
+test('a project chip shows what is still to plan this week, else nothing', () => {
+  assert.equal(chipToPlan(goalRow(600, 120, 180)), 300);
+  assert.equal(chipToPlan(goalRow(600, 120, 600)), null);
+  assert.equal(chipToPlan(goalRow(600, 700, 0)), null);
+  assert.equal(chipToPlan({ ...goalRow(600, 0, 0), past: true }), null);
+  assert.equal(chipToPlan(goalRow(600, 0)), null);
+  assert.equal(chipToPlan(null), null);
+  assert.equal(chipToPlan(undefined), null);
+});
+
+test('the slot bar splits the goal in tracked, planned, this slot and the rest', () => {
+  assert.deepEqual(slotParts(600, 120, 180, 60), { goal: 600, tracked: 120, planned: 180, now: 60, rest: 240, over: 0 });
+  // Each part capped at what the goal still holds; what goes beyond it is over.
+  assert.deepEqual(slotParts(600, 500, 180, 60), { goal: 600, tracked: 500, planned: 100, now: 0, rest: 0, over: 140 });
+  assert.deepEqual(slotParts(600, 700, 0, 60), { goal: 600, tracked: 600, planned: 0, now: 0, rest: 0, over: 160 });
+  assert.deepEqual(slotParts(600, -5, -1, -2), { goal: 600, tracked: 0, planned: 0, now: 0, rest: 600, over: 0 });
+});
+
+test('the slot bar of the project time form', () => {
+  const week = { from: at(14, 0), to: at(21, 0) };
+  const loaded = { from: at(7, 0), to: at(28, 0) };
+  const other = slot('Website', 'c1', at(17, 9), at(17, 11), { id: 'o' });
+  const base = { project: projects[0], projects, tracked: 390, events: [other], ...week, now: at(15, 9), loaded };
+  // 20 h goal, 6 h 30 tracked, 2 h planned elsewhere, this slot 3 h: 8 h 30 still to do.
+  assert.deepEqual(slotBar({ ...base, start: at(16, 9), end: at(16, 12) }), { goal: 1200, tracked: 390, planned: 120, now: 180, rest: 510, over: 0 });
+  assert.equal(slotBar({ ...base, start: at(17, 9), end: at(17, 11), skip: other }).planned, 0);
+  assert.equal(slotBar({ ...base, project: projects[2], start: at(16, 9), end: at(16, 12) }), null);
+  assert.equal(slotBar({ ...base, start: at(14, 9), end: at(14, 12) }), null);
+  assert.equal(slotBar({ ...base, loaded: null, start: at(16, 9), end: at(16, 12) }), null);
 });

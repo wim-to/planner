@@ -474,6 +474,10 @@ export function startedPanel(entry) {
 export function panelAfterStart(entry, current, dirty) {
   const next = startedPanel(entry);
   if (!next) return current || null;
+  // From the new-timer form its fields were just filled in: the form closes and the timer bar shows
+  // the timer, its details stay shut (Wim, 2026-12-16, as the phone's TimeTracking.openAfterStart).
+  // `shown`: the kind the form shows now (Nieuw opened on another kind, then Timer chosen).
+  if (current && current.type === 'new' && (current.shown || current.kind) === 'timer') return null;
   const startedHere = current && ((current.type === 'new' && current.kind === 'timer') || current.type === 'time');
   return dirty && current && !startedHere ? current : next;
 }
