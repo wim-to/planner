@@ -177,16 +177,14 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             } else {
                 opened.screen
             }
+            val pageIndex = WatchView.pageOf(screen)
             when {
-                screen == MainActivity.SCREEN_CALENDAR -> page.intValue = 0
-                screen == MainActivity.SCREEN_TASKS -> page.intValue = 1
-                screen == MainActivity.SCREEN_ROUTINES -> page.intValue = 3
-                screen == MainActivity.SCREEN_TIME -> page.intValue = 2
+                pageIndex != null -> page.intValue = pageIndex
                 screen == MainActivity.SCREEN_TIMER -> nav.navigate(Routes.TIMER)
                 screen == MainActivity.SCREEN_START -> nav.navigate(Routes.START)
                 screen == MainActivity.SCREEN_FILTER -> nav.navigate(Routes.FILTER)
-                screen.startsWith("task/") -> { page.intValue = 1; nav.navigate(Routes.task(screen.removePrefix("task/"))) }
-                screen.startsWith("item/") -> { page.intValue = 0; nav.navigate(Routes.item(screen.removePrefix("item/"))) }
+                screen.startsWith("task/") -> { page.intValue = WatchView.PAGES.indexOf(MainActivity.SCREEN_TASKS); nav.navigate(Routes.task(screen.removePrefix("task/"))) }
+                screen.startsWith("item/") -> { page.intValue = WatchView.PAGES.indexOf(MainActivity.SCREEN_CALENDAR); nav.navigate(Routes.item(screen.removePrefix("item/"))) }
             }
             val action = opened.action
             val snap = WatchStore.snapshot.value

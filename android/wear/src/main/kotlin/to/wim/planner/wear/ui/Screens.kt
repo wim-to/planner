@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +102,7 @@ import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
+import to.wim.planner.wear.MainActivity
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchView
 import to.wim.planner.watch.CompactIcons
@@ -180,9 +186,37 @@ private fun statusIcon(mark: WatchView.Mark): ImageVector = when (mark) {
     WatchView.Mark.OPEN -> Icons.Outlined.RadioButtonUnchecked
 }
 
+/** A task's mark: the phone's tick circle in its colour (half while in progress, checked when done). Ticking off stays on its page, after a question. */
 @Composable
 private fun TaskMark(task: WatchTask?, hex: String?) {
-    Icon(statusIcon(WatchView.mark(task?.statusGroup)), contentDescription = task?.status, tint = colorOf(hex), modifier = Modifier.size(ButtonDefaults.IconSize))
+    TickMark(colorOf(hex), WatchView.taskTick(task?.statusGroup), Modifier.semantics { task?.status?.let { contentDescription = it } })
+}
+
+/**
+ * The phone's tick circle (TickCircle) in a button's icon slot, so rows stay aligned: a ring in
+ * [color], a pie at 35% for the progress, filled with a check when done, [inner] (a routine's icon)
+ * in the ring while it isn't.
+ */
+@Composable
+private fun TickMark(color: Color, tick: WatchView.Tick, modifier: Modifier = Modifier, inner: ImageVector? = null) {
+    Box(modifier.size(ButtonDefaults.IconSize), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(ButtonDefaults.IconSize)) {
+            val r = size.minDimension / 2f
+            if (tick.done) {
+                drawCircle(color, r)
+            } else {
+                // The phone's 2dp ring on a 26dp circle.
+                val stroke = size.minDimension * 2f / 26f
+                if (tick.progress > 0f) drawArc(color.copy(alpha = 0.35f), -90f, 360f * tick.progress, useCenter = true, topLeft = Offset.Zero, size = Size(size.width, size.height))
+                drawCircle(color, r - stroke / 2f, style = Stroke(stroke))
+            }
+        }
+        if (tick.done) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = if (color.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(ButtonDefaults.IconSize * 18f / 26f))
+        } else if (inner != null) {
+            Icon(inner, contentDescription = null, tint = color, modifier = Modifier.size(ButtonDefaults.IconSize * 14f / 26f))
+        }
+    }
 }
 
 /** The list's scroll morph: items shrink and round off near the top and bottom edge of a round screen. */
@@ -373,19 +407,19 @@ private fun newButton(show: Boolean, description: Int, onClick: () -> Unit): (@C
         }
     }
 
-/** Kalender, Taken, Tijd and Routines as four pages, in the order of the phone's lists (Wim, 2026-12-15). */
+/** Calendar, Tasks, Routines and Time as four pages, in the order of the phone's four places ([WatchView.PAGES]). */
 @Composable
 fun HomePager(snapshot: WatchSnapshot?, page: MutableIntState, notifications: NotificationsPrompt, open: (String) -> Unit) {
-    val pager = rememberPagerState(initialPage = page.intValue) { 4 }
+    val pager = rememberPagerState(initialPage = page.intValue) { WatchView.PAGES.size }
     LaunchedEffect(page.intValue) { pager.scrollToPage(page.intValue) }
     LaunchedEffect(pager.currentPage) { page.intValue = pager.currentPage }
     HorizontalPagerScaffold(pagerState = pager) {
         HorizontalPager(state = pager) { index ->
-            when (index) {
-                0 -> CalendarPage(snapshot, notifications, open)
-                1 -> TasksPage(snapshot, open)
-                2 -> TimePage(snapshot, open)
-                else -> RoutinesPage(snapshot, open)
+            when (WatchView.PAGES.getOrNull(index)) {
+                MainActivity.SCREEN_TASKS -> TasksPage(snapshot, open)
+                MainActivity.SCREEN_ROUTINES -> RoutinesPage(snapshot, open)
+                MainActivity.SCREEN_TIME -> TimePage(snapshot, open)
+                else -> CalendarPage(snapshot, notifications, open)
             }
         }
     }
@@ -547,7 +581,8 @@ private fun RoutinesPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
                     transformation = morph(),
                     colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
                     border = if (r.finished) ButtonDefaults.outlinedButtonBorder(enabled = true) else null,
-                    icon = { Icon(RoutineIcons.of(r.icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize), tint = if (r.color != null && !r.finished) colorOf(r.color) else LocalContentColor.current) },
+                    // The phone's tick circle in the routine's colour with its icon inside; ticking is on its page, at once.
+                    icon = { TickMark(if (r.color != null) colorOf(r.color) else LocalContentColor.current, WatchView.routineTick(r), inner = RoutineIcons.of(r.icon)) },
                     secondaryLabel = r.detail.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.late) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
                     label = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )

@@ -28,7 +28,7 @@ const NOTION_VERSION = '2022-06-28';
 // Database views (the order of a database's columns) came to Notion's API in 2026, under a newer version.
 const NOTION_VIEWS_VERSION = '2026-03-11';
 /** The Notion-Version for a Notion path: the newer one for views, the usual one for everything else. */
-const notionVersion = (path) => (path === 'views' || path.startsWith('views/') ? NOTION_VIEWS_VERSION : NOTION_VERSION);
+const notionVersion = (path, newer = false) => (newer || path === 'views' || path.startsWith('views/') ? NOTION_VIEWS_VERSION : NOTION_VERSION);
 const METHODS = {
   google: ['GET', 'POST', 'PATCH', 'DELETE'],
   gtasks: ['GET', 'POST', 'PATCH', 'DELETE'],
@@ -110,6 +110,13 @@ function validate(service, req) {
   // (PATCH .../time_entries/<id>/stop), edit or delete (PUT/DELETE .../time_entries/<id>).
   if (service === 'toggl' && method !== 'GET' && !TOGGL_WRITES[method].test(path)) throw new Error('Invalid path');
   if (service === 'clickup' && method === 'DELETE' && !CLICKUP_DELETE.test(path)) throw new Error('Invalid path');
+  // A new database with a Status column needs Notion's newer version (2022-06-28 can't make one):
+  // only for making a database, and only that version.
+  let newer = false;
+  if (req.notionVersion !== undefined && req.notionVersion !== null) {
+    if (service !== 'notion' || method !== 'POST' || path !== 'databases' || req.notionVersion !== NOTION_VIEWS_VERSION) throw new Error('Invalid version');
+    newer = true;
+  }
   let acct;
   if (req.acct !== undefined && req.acct !== null) {
     const googleAccount = service === 'google' || service === 'gtasks' || service === 'contacts';
@@ -137,7 +144,7 @@ function validate(service, req) {
     body = JSON.stringify(req.body);
     if (body.length > MAX_BODY) throw new Error('Body too large');
   }
-  return { method, path, query, body, acct };
+  return { method, path, query, body, acct, ...(newer ? { newer } : {}) };
 }
 
 /** The address of a request; throws when it would leave the service's base (the token never goes elsewhere). */
@@ -161,7 +168,7 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     if (service === 'clickup') headers.Authorization = token;
     else if (service === 'toggl') headers.Authorization = `Basic ${Buffer.from(`${token}:api_token`).toString('base64')}`;
     else headers.Authorization = `Bearer ${token}`;
-    if (service === 'notion') headers['Notion-Version'] = notionVersion(clean.path);
+    if (service === 'notion') headers['Notion-Version'] = notionVersion(clean.path, clean.newer === true);
     const response = await fetchImpl(buildUrl(service, clean.path, clean.query), { method: clean.method, headers, body: clean.body });
     const text = await response.text();
     let data;

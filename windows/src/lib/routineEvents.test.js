@@ -136,5 +136,9 @@ test('a routine of a project is planned in the project time calendar, in the pro
   // A project without a Projecttijd calendar keeps the category's calendar, but gives its colour.
   assert.deepEqual(routinePlace(r({ category: 'Planten' }), conf, projects), { cal: 'def@x', free: false, color: '#0000aa', minutes: 20 });
   assert.equal(routineProject(r({ category: 'Huishouden' }), projects), null);
+  // A routine from a project's own databases (routineSources, 2026-12-16) belongs to that project.
+  assert.equal(routineProject(r({ category: 'Medicatie', projectId: 'p2' }), projects).id, 'p2');
+  assert.equal(routineProject(r({ category: 'Medicatie', projectId: 'gone' }), projects).id, 'p1');
+  assert.deepEqual([...routineCalendars(null, [{ id: 'x', slotCal: 'x@c', routineSources: [{ db: 'd', log: 'l' }] }])], ['x@c']);
   assert.deepEqual(Object.fromEntries(Object.entries(categoryProjects(projects)).map(([k, v]) => [k, v.id])), { Medicatie: 'p1', Planten: 'p2' });
 });

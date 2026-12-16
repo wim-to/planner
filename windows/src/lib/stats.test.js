@@ -200,3 +200,16 @@ test("the strip's period read-out: the period's days in the language's short for
   assert.equal(periodDays({ kind: 'custom', from: '2026-12-03' }, NOW, 1), null);
   for (const kind of ['all', 'overdue', 'none']) assert.equal(periodDaysText(periodDays({ kind }, NOW, 1), 'nl'), '');
 });
+
+test('Routines: a count routine counts in times, the week still running too; a category at 0 still shows', () => {
+  const sport = normalizeRoutine({ id: 's1', name: 'Sporten', repeat: 'count', count: 2, period: 'week', category: 'Sport' });
+  const read = normalizeRoutine({ id: 'r1', name: 'Lezen', times: ['08:00'], category: 'Boek' });
+  const logs = [{ routine: 'r1', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }];
+  const s = routineStats([sport, read], logs, statsWindow({ kind: 'week' }, NOW, 1), NOW, 1);
+  // "0 of 2" as the routine's own row says, not "0 of 0" while the week runs (Wim, 2026-12-16).
+  assert.deepEqual(s.parts.find((p) => p.key === 'Sport'), { key: 'Sport', value: 0, done: 0, total: 2 });
+  const one = routineStats([sport], [{ routine: 's1', day: '2026-12-14', time: null, state: 'done', count: 3 }], statsWindow({ kind: 'week' }, NOW, 1), NOW, 1);
+  // Three times done of two: the share stops at the target.
+  assert.equal(one.done, 2);
+  assert.equal(one.total, 2);
+});

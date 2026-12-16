@@ -2997,7 +2997,9 @@ so older apps keep it as an unknown key), and the calendar filter's Save as defa
 hidden calendars off in `cal`. The avatar opens Projects with Calendars, Accounts and Settings;
 Settings keeps Appearance (with week start), Notifications and Backup. The time entries always show
 Open and Delete. Built on Android only so Wim can try it in Planner Dev; PC and web follow once
-he approves the phone.
+he approves the phone. PC and web (2026-12-16): the same top row, filter panel (Group by, Period,
+Save as default, Clear) and `listDefaults` keys and encodings (`windows/src/lib/listDefaults.js`), the
+folding summary as the first row, and one tick circle (`TickCircle.jsx`) for tasks and routines.
 
 Wim's first round of feedback (same day): every calendar of every account now loads, and the
 calendar's filter is the one place to show or hide them: it lists all calendars, the projects, the
@@ -3027,6 +3029,36 @@ day's blocks per data version and keys its columns by day, so after a swipe only
 built. Costs a little memory; no new dependency. A baseline profile (androidx.profileinstaller) would
 help the release build further but is a new dependency, so not added without asking.
 
+## 2026-12-16: PC, website, watch and widgets follow the phone's layout
+
+Wim: the phone's layout is right; the other devices follow it. Same behaviour, words and order;
+only the look fits a big screen and a mouse.
+
+- **Four places** in a rail on the left (a bar at the bottom on a phone-width window): Kalender,
+  Taken, Routines and Tijd. The top bar has no "+" and no chart icon any more; a round "+" with the
+  running timer beside it sits at the bottom right of every place. The avatar opens Instellingen.
+- **Side panel next to the calendar** = the phone's drawer: project chips on top (drag one onto the
+  grid for an hour of project time, click one for a new project time), then tasks and routines in
+  one list, with its own filter (projects, task sources, routine categories, Clear, Save as default
+  in `listDefaults.drawer`). It filters only the list, not the grid.
+- **Calendar filter**: calendars only; Save as default switches hidden calendars off in `cal.on`.
+- **Taken, Routines and Tijd**: a period chip and a grouping chip, the filter at the end, Save as
+  default (`listDefaults`, the phone's keys and encodings); the summary is the list's first row
+  and folds.
+- **One tick circle** for tasks and routines everywhere (PC, website, widgets, watch).
+- **Instellingen**: projects first (arrows to order, Project toevoegen), then Agenda's, Accounts
+  (with Windows start-up and Back-up), AI-assistenten, Meldingen and Weergave. No order pages:
+  every sortable list has up/down arrows on its rows. A project's parts are pages of the project.
+- **Routine databases per project** (`projects[].routineSources`, written by the phone) are read on
+  PC and web and by the server's assistant tools (MCP).
+- **Private mode** is removed everywhere. Time entries always show Open in Notion and delete (the
+  two switches are gone).
+- **Watch**: pages Kalender, Taken, Routines and Tijd, with tick circles.
+- **Widgets**: the title opens the matching place, tasks and routines have tick circles (a routine
+  ticks at once, in its project's colour), the calendar widgets show the time logged.
+
+No new synced keys beyond the ones the phone already writes (`listDefaults`, `routineSources`), no
+new dependency, no network change.
 ## 2026-12-16: Phone loads off the drawing thread, less often, and routine logs by what changed
 
 Wim: the phone stutters (calendar, drawer, zoom) because of how data loads. Found in the code, not

@@ -207,4 +207,25 @@ class WatchViewTest {
         assertEquals("Offerte" to null, WatchView.timerLines(null, "Offerte", "Timer"))
         assertEquals("Timer" to null, WatchView.timerLines("", "", "Timer"))
     }
+
+    @Test
+    fun `the pages follow the phone's four places`() {
+        assertEquals(listOf("calendar", "tasks", "routines", "time"), WatchView.PAGES)
+        assertEquals(2, WatchView.pageOf(MainActivity.SCREEN_ROUTINES))
+        assertEquals(3, WatchView.pageOf(MainActivity.SCREEN_TIME))
+        assertNull(WatchView.pageOf(MainActivity.SCREEN_TIMER))
+    }
+
+    @Test
+    fun `tick circles as the phone's`() {
+        assertEquals(WatchView.Tick(0.5f, false), WatchView.taskTick("in_progress"))
+        assertEquals(WatchView.Tick(0f, true), WatchView.taskTick("complete"))
+        assertEquals(WatchView.Tick(0f, false), WatchView.taskTick(null))
+        val r = to.wim.planner.watch.WatchRoutine("k", "Pillen", progress = 0.5f)
+        assertEquals(WatchView.Tick(0.5f, false), WatchView.routineTick(r))
+        assertEquals(WatchView.Tick(1f, true), WatchView.routineTick(r.copy(finished = true)))
+        // A counted one never shows a check; an older phone sends no progress.
+        assertEquals(WatchView.Tick(1f, false), WatchView.routineTick(r.copy(count = true, finished = true, progress = null)))
+        assertEquals(WatchView.Tick(0f, false), WatchView.routineTick(r.copy(progress = null)))
+    }
 }

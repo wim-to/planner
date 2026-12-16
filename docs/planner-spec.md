@@ -93,7 +93,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true, showStats: true,
-  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false, private?: bool} },   // private: only written once set (2026-12-15)
+  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false, private?: bool} },   // private: written 2026-12-15 only, no longer used
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
@@ -128,8 +128,8 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
      notes?: null | { db: <meeting notes databaseId>, dbTitle, title: <title prop>,   // only written once set (2026-12-10)
                       date: <date prop>|null, people: <people prop>|null, acct? },
      routineCats?: [ <routine category> ],   // only written once set (2026-12-15); "" = Geen categorie
-     routineSources?: [ { acct, db, log, dbTitle, logTitle, cats?: [ <routine category> ] } ],  // only written once set (2026-12-16, Android first)
-     private?: bool } ],                     // only written once set (2026-12-15), see "Private mode"
+     routineSources?: [ { acct, db, log, dbTitle, logTitle, cats?: [ <routine category> ] } ],  // only written once set (2026-12-16)
+     private?: bool } ],                     // written 2026-12-15 only, no longer used ("Private mode")
   groupByProject: false }
 ```
 **Time slot calendar per project** (Wim, 2026-12-08): each project chooses the Google calendar its
@@ -163,7 +163,7 @@ routine of a project is planned in the project's Projecttijd calendar (`slotCal`
 its length still comes from the routine, else its category's `minutes`. A category in no project
 keeps its own `routines.cats` settings. Set in Instellingen › Routines › Categorieën (a Project
 choice per category) or on the project's own page › Routines.
-**Routine databases per project** (Wim, 2026-12-16, Android first): a project's `routineSources`
+**Routine databases per project** (Wim, 2026-12-16; phone, PC, website and the server's assistant tools): a project's `routineSources`
 lists its own pairs of routines and log databases, several allowed, as its task sources. `cats`
 limits a pair to those categories (`""` = Geen categorie); without it the pair gives the project
 every routine that no source of the same pair claims by category. Once any project has
@@ -174,17 +174,17 @@ working. On the project's page › Routines: "Make databases in Notion" (Planner
 default) and "Link existing database" (the routines database, then its log); each pair has a
 Categories choice (All by default) and Disconnect. A new routine picks the project (and pair) when
 there is more than one. A routine of a project uses its project as above.
-**Task database from a template** (Wim, 2026-12-16, Android first): next to "Add Notion database"
+**Task database from a template** (Wim, 2026-12-16; phone, PC and website): next to "Add Notion database"
 (linking, the default), a project's task sources offer "New Notion database": Planner makes a
 database in a chosen page with the columns Name (title), Status (Notion's Not started / In progress
 / Done), Planning and Deadline (dates), in the app's language, and adds it as a source with those
 dates chosen. Made with Notion-Version 2026-03-11, the only version that can make a Status column.
 **Colour per source** (Wim, 2026-12-15): a task source can have its own colour (`color` on the
-source; the phone no longer shows the "Kleur" row since 2026-12-16, Wim). The tasks of
+source; no app shows the "Kleur" row since 2026-12-16, Wim, but the key is kept). The tasks of
 that source show in it everywhere a task shows its colour (calendar, Taken, search); a source
 without one uses the project's colour. Events keep their calendar's colour. Logic:
 `windows/src/lib/sourceColor.js`, Android `SourceColors`.
-**Phone round 3** (Wim, 2026-12-16, Android first): the calendar filter holds calendars only
+**Phone round 3** (Wim, 2026-12-16; PC and web follow the same day): the calendar filter holds calendars only
 (Save as default = `cal.on`); the drawer under the calendar has its own filter button (projects, task
 sources, routine categories; Clear and Save as default = `listDefaults.drawer`), which filters the
 drawer and its project chips, not the calendar grid. Period menus and filters offer "Last month"
@@ -197,8 +197,8 @@ each row, right where the list is, no order page, no drag handle: calendars and 
 routine categories and routines (Project › Routines, under the databases; they keep their places
 among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, and the tasks of a
 time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
-follow their deadline and planning; PC and web keep their Volgorde pages until they follow. Accounts shows "On this
-device" (Health Connect, phone calendars) and, since the next round, the Backup (export, import). The timer bar floats above the
+follow their deadline and planning. PC and web have no Volgorde pages either. Accounts shows "On this
+device" (Health Connect, phone calendars; on Windows the start-up and mini-timer switches) and, since the next round, the Backup (export, import). The timer bar floats above the
 drawer next to the + button. **Phone polish round** (Wim, 2026-12-16, after looking at it on his phone):
 the timer bar is as high as + (56dp) with the same bottom, so their edges line up on every tab; with
 the drawer pulled up so far that they would reach the top bar, + and the timer bar fade away until it
@@ -211,7 +211,7 @@ in the period; with none, one line says so. A count routine counts in times in t
 its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
 built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
 only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
-One tick circle for tasks and routines on the phone (drawer, Taken, Routines): a ring in the item's
+One tick circle for tasks and routines on every device (drawer, Taken, Routines; PC and web `TickCircle.jsx`, widgets and watch too): a ring in the item's
 colour, a routine's icon inside it, filled with a check when done. A task's circle is half filled while in
 progress and asks before completing. A routine's circle fills per moment of its period, or per +1 for a
 count routine, and a tap marks the next moment (or +1) with an Undo toast; a routine that can be skipped
@@ -250,7 +250,7 @@ mindfulness, sleep, with background and history) in one request: from the Connec
 spinner while the project's fields load (as the new-task form) and "Loading…" for Toggl's projects;
 a timer it starts doesn't open its screen, since the timer bar shows it (▶ on a task or entry still
 does).
-**Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
+**Private mode** (2026-12-15) was removed from every app on 2026-12-16 (Wim).
 The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
 app writes these numbers; a reader takes 7 as Sunday (Android wrote Sunday that way before
@@ -269,10 +269,10 @@ Tracker's keys with its options and defaults; an unknown value reads as the defa
 ignore them): numeric dates (the empty-description title; Tijd's rows write the day out as "za 5 dec",
 the same as Taken, Wim 2026-12-05) and every clock time (24h `14:05`,
 12h `02:05 PM`; the calendar's hour lines `14:00` / `2 PM`) use the formats, written-out dates
-follow the language; the two switches show or hide "Openen in Notion" and delete/discard on time
-entries (the panel, Recent and Lopende timers). `showStats` (Wim, 2026-12-14, default true; older
+follow the language. The two switches showed or hid "Openen in Notion" and delete/discard on time
+entries; since 2026-12-16 (Wim) no app shows them and both are always shown (the keys are kept). `showStats` (Wim, 2026-12-14, default true; older
 apps ignore it): Weergave › **Overzicht bovenaan**, the summary on top of Routines, Taken and Tijd
-(section 6); the phone dropped the switch on 2026-12-16 (Wim) and always shows the summary. Device-only, not synced: Android's "Dynamische
+(section 6); the phone dropped the switch on 2026-12-16 (Wim) and always shows the summary; PC and web too (the summary folds with its chevron or a click on its top, remembered per device). Device-only, not synced: Android's "Dynamische
 kleuren" and Windows' "Mini-timer altijd bovenop".
 **Task sources, one model** (Wim, 2026-12-03). There is no "Automatisch" any more: a Notion source
 uses exactly the `planning` and `deadline` properties chosen in Settings (`manual: true`; either
@@ -763,18 +763,18 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Settings breaks a tie before the title. So Zonder deadline goes by planning (Wim, 2026-12-06):
   planned tasks first, then the unplanned ones. Card = title,
   project colour bar + name, deadline, and a drag handle (shown on hover or focus on a PC, always
-  on touch screens). Filter "Agenda" (calendars + projects; named "Tonen" until 2026-12-03, no help text) sits in the calendar's toolbar
-  next to the view switch with a dot while something is hidden (also on an Android phone, as its own top-bar icon; Wim, 2026-12-03); it filters the calendar only (Wim,
-  2026-12-02). Its calendars are only the ones switched on in Settings › Agenda's, and hiding one
-  there is this device's own choice (Windows/web `device.calHidden`, Android `cal_hidden`; Wim,
-  2026-12-07, #171): the switch in Settings decides which calendars are in Planner at all (synced,
-  `cal.<id>.on`), the filter only hides one for a while on this device. Its Wissen clears the
-  filter and never switches a calendar on in Settings. Since 2026-12-08 (Wim) it has no projects:
-  time slots are filtered by the calendar they are in, a project's time slot calendar is a filter
-  row also when it is off in Settings (its slots show, its other events don't), and planned tasks
-  of every project show. Taken, Routines and Tijd each have their own filter button at the end of the list's row under the summary (Wim, 2026-12-15; no longer in the top bar): a
-  checkbox per project, kept on this device only (not synced), with a dot while a project is left
-  out. Next to it Taken has a "Nieuwe taak" button and Tijd a "Timer starten" button.
+  on touch screens).
+  **Filters and defaults** (Wim, 2026-12-16, every platform alike). The calendar's filter (in its
+  toolbar, a dot while something is hidden) lists every calendar of every account (all of them
+  load) and filters the calendar only. Its **Opslaan als standaard** switches the hidden calendars
+  off in the synced `cal.<id>.on` (which forms and reminders follow) for every device. The drawer's
+  filter lists the projects (`p:`), the task sources (`s:`) and the routine categories (`rc:`) and
+  filters only the drawer's list and chips, never the grid; its default is `listDefaults.drawer`.
+  Taken, Routines and Tijd each have a filter button at the end of their top row with Groeperen
+  and the period too. What a list or filter shows now stays on this device until its **Wissen**;
+  **Opslaan als standaard** keeps it in the synced `listDefaults` (the same keys and texts on every
+  platform; Windows/web `lib/listDefaults.js`, Android `ListDefaults.kt`), which every device opens
+  with and Wissen returns to. A dot on the filter button means the list differs from its default.
   The filter panels of Taken and Tijd also filter on what the service tells (Wim, 2026-12-03, kept
   on the device only): the service, status, priority, assignee, tags (ClickUp, Toggl), billable
   (Toggl) and the select, multi-select, status, people and checkbox properties of Notion pages and
@@ -792,7 +792,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   and, the same as Taken, the status (there called **Taakstatus**) and properties
   of the Notion task each entry is logged on (Wim, 2026-12-04): from the tasks Taken loaded, else
   read from the task page itself (at most 60 pages a time, kept until a refresh). Notion
-  **relation** properties are no filters (Wim, 2026-12-05). **Scope is a filter** (Wim, 2026-12-15, replaces the scope row of 2026-12-14): the choice Niet ingepland / Alle (Taken, Routines) and Niet gefactureerd / Alle (Tijd) lives only in the filter panel; it counts as a filter (the dot on the filter button, and Wissen sets it back to Alle). The full list shows the period row with the filter button at its end, the summary, then the list. What follows describes the earlier two rows where it still names them. **Two rows of buttons on every tab** (Wim, 2026-12-14,
+  **relation** properties are no filters (Wim, 2026-12-05). **Scope is a filter** (Wim, 2026-12-15, replaces the scope row of 2026-12-14): the choice Niet ingepland / Alle (Taken, Routines) and Niet gefactureerd / Alle (Tijd) lives only in the filter panel; it counts as a filter (the dot on the filter button, and Wissen sets it back to Alle). Since 2026-12-16 each list place has one top row (period chip, grouping chip, filter; see "Four places") with the summary as the list's first row. What follows describes the earlier two rows where it still names them. **Two rows of buttons on every tab** (Wim, 2026-12-14,
   Taken, Routines and Tijd alike, phone and PC/web): the period **Deze week / Deze maand / Alle**
   and the scope, **Niet ingepland / Alle** (Taken, Routines) or **Niet gefactureerd / Alle** (Tijd,
   only when a project has an invoiced status); Alle is the default scope. Order on every tab (Wim, 2026-12-15): the period row, the summary, then the list's row with the scope and the filter button at its end, then the list. The scope narrows only the list, never the summary. On a phone and a narrow website the rows scroll away with the list and come back on the first scroll up. Each tab's filter holds
@@ -848,59 +848,42 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   shows instead of one per source, always with one "Opnieuw proberen"; a source that needs a new
   sign-in keeps its own line. Android shows what went wrong with a retry button where a list or
   form failed to load.
-- **One screen: the calendar and its drawer** (Wim, 2026-12-15; replaces the main tabs of 2026-12-03).
-  The calendar brings everything together; tasks and routines are its inbox. There are no main
-  tabs. The calendar always shows, with one list beside or under it (the drawer): **Taken |
-  Routines**. **Tijd** is a page of its own, opened with its icon in the top bar (Android: the
-  calendar's bar; PC/website: the top bar) and left with Back; it is for a quick look at the time
-  registered, Notion stays the place to invoice. "+" offers **Afspraak, Projecttijd, Taak, Routine,
-  Timer**, in this order. Settings open from the account icon at the end of the top bar. The icon shows the main Google
-  account's profile photo; without a photo, or when it can't load, the first letter of the name
-  (or e-mail address); signed out, the plain account icon. Only the main account, never an extra
-  one. The name and photo are read from Google (`people/me`) at every start and refresh and kept on
-  the device only, so they also show offline.
+- **Four places** (Wim, 2026-12-16; replaces the one screen with a drawer of 2026-12-15): Kalender,
+  Taken, Routines and Tijd, in this order everywhere: the phone's bottom bar (a rail on a tablet),
+  a rail on the left on the PC and website (a bar at the bottom under 600 px), the watch's pages.
+  The chosen place is kept on the device. Back on Taken, Routines or Tijd (phone) returns to
+  Kalender. Everything that opened a tab (widgets, launcher shortcuts, the watch, notifications,
+  the tray) opens the matching place. "+" is the same round button at the bottom right of every
+  place and offers **Afspraak, Projecttijd, Taak, Routine, Timer**, in this order; the running timer
+  floats beside it on the same line. Settings (Instellingen) open from the avatar at the end of the
+  top bar. The avatar shows the main Google account's profile photo; without a photo, or when it
+  can't load, the first letter of the name (or e-mail address); signed out, the plain account
+  icon. Only the main account, never an extra one. The name and photo are read from Google
+  (`people/me`) at every start and refresh and kept on the device only, so they also show offline.
   **Projecttijd** (formerly "Tijdslot"; Wim, 2026-12-15) is an appointment with a project, made
-  only with "+" › Projecttijd (which shows what of the week's goal is still to plan); it is not
-  dragged from a list. A task can still be planned into a block of projecttijd.
-  At the top of the drawer, half open and opened, a **quick switch** groups the list, remembered per
-  list on the device: Taken by **Deadline | Project** (per project, each project's heading carries
-  its weekly goal: the bar and "te presteren · in te plannen"), Routines by **Periode | Categorie**.
-  It is no longer in the lists' filters.
-  **One list of tasks and routines** (Wim, 2026-12-15: "both are for planning or ticking off"):
-  half open, the drawer's Taken and Routines are toggles (chips) of one list, at least one on,
-  kept on this device (Android `list_tasks`/`list_routines`, Windows `device.listTasks`/`listRoutines`).
-  With Taken on, the list holds the tasks and, with Routines on too, the routines (Routines' own
-  filter applies): by **Deadline** a routine sits in the group of its period (today and per day:
-  Vandaag; this week: Rest van deze week; this month: Rest van deze maand; the rest: Later), per
-  **Project** under the project that holds its category (else Geen project). A routine row opens,
-  plans and drags as on the Routines list, and a planned routine dropped on the list leaves the
-  calendar. Routines alone is the Routines list as before (Periode | Categorie). Opened, the drawer
-  still switches between the Taken and Routines pages. Logic: `windows/src/lib/todoList.js`,
-  Android `data/model/TodoList.kt`.
-  The calendar's filter also lists the **routine categories** (Wim, 2026-12-15, e.g. Medicatie): a
-  category left out leaves the calendar on this device (kept with the hidden calendars as
-  `rc:<category>`), its routines stay in the drawer, the widgets and reminders.
-  The drawer has three sizes, kept on the device together with the chosen list:
-  - **shut**: only the two buttons (phone: the sheet's peek; PC/website: a strip of icons; the
-    narrow website: the folded dock);
-  - **short**: the list to plan from, half the screen (phone) or the 360 px panel (PC/website from
-    900 px): task and routine rows;
-  - **full**: the board that was the tab: period row, summary, scope and filter, the whole foldable
-    list. On the phone it covers the calendar; on the PC and website the calendar folds to one
-    Planning column beside it (items still drop there) and gets its own view back afterwards.
-  A tap on another button changes the list; a tap on the chosen button raises it one size (so full
-  is two taps away); the arrow in the list's head does the same and, when full, lowers it. Back
-  (phone) goes one size down. Everything that opened a tab (widgets, launcher shortcuts, the watch,
-  notifications, the tray) opens that list full, or the Tijd page for Tijd. "+" stays in view in every size. A wide Android
-  screen (tablet) has two sizes: the panel beside the calendar and full.
-  Date navigation (Vandaag, arrows, the period title), the view switch and the Agenda filter belong
-  to the calendar's own toolbar (Windows/web, Wim 2026-12-03; search stays in the top bar). The
-  running timer chip shows in the top bar (Android: the timer bar) whatever list is open.
-  **One card** for both lists (Wim, 2026-12-15): the drag handle first, the plan button last;
-  a tap opens the item, the plan button plans without dragging, dragging onto an hour plans there.
-  While something is dragged from the phone's list the list folds shut
-  and **the cancel area is the folded list itself** (Wim, 2026-12-15), not the top bar; drags that
-  start in the calendar keep the top bar's area.
+  with "+" › Projecttijd (which shows what of the week's goal is still to plan) or with a project
+  chip (below). A task can still be planned into a block of projecttijd.
+  **The calendar's drawer** (the phone's sheet under the calendar; the side panel beside it on the
+  PC and website from 900 px, a sheet under it below that): the projects as chips on top (colour,
+  name, and the hours still to plan this week when the project has a weekly goal: goal − tracked −
+  planned from now to the week's end, `WeekGoal.chipToPlan` / `lib/weekGoal.js`). Dropping a chip
+  on the calendar makes projecttijd of the usual length (60 minutes) there; a tap or click on a chip
+  opens "+" › Projecttijd with that project. Under the chips, tasks and routines in **one list**
+  (Te laat, Vandaag, Deze week …; `lib/todoList.js`, Android `TodoList.kt`). A routine row ticks,
+  plans and drags as on Routines, and a planned routine dropped on the list leaves the calendar.
+  The drawer has its own filter button (see "Filters and defaults"). On the PC and website it folds
+  to a narrow strip; on the phone it is a sheet with a peek.
+  Date navigation (the arrows, the period title), the view row (Planning, Maand, Week, 3 dagen,
+  Dag, then Vandaag) and the calendar's filter belong to the calendar's own toolbar; search stays in
+  the top bar.
+  **Taken, Routines and Tijd** each fill the window with one list. One row on top: the period chip
+  ("Deze week ▾"), the grouping chip (Taken Op datum | Op project, Routines Op moment | Op
+  categorie, Tijd Per dag | Per project) and the filter button at the end (a dot while the list
+  differs from its default). The summary is the list's first row, scrolls away with it and folds.
+  **One card** for tasks and routines: the tick circle first; a tap opens the item, dragging onto an
+  hour plans there. While something is dragged from the phone's sheet the sheet folds shut and **the
+  cancel area is the folded sheet itself** (Wim, 2026-12-15), not the top bar; drags that start in
+  the calendar keep the top bar's area.
 - **Weekdoel** (Wim, 2026-12-15): a project that tracks time can have a goal in hours per week
   (`weekGoal` on the project, synced; empty or 0 = none), set on the project's Tijdregistratie page.
   Rules, the same on every platform (Windows `lib/weekGoal.js`, Android `WeekGoal`):
@@ -978,22 +961,16 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
   Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
   projects), and the watch's Filter has a Routinecategorieën group.
-  **Volgorde** (Wim, 2026-12-14, phone and PC/web): Instellingen › Routines has the same Volgorde
-  button as Agenda's and Projecten (top bar on the phone, top of the page on the PC and website;
-  shown with two or more routines). It opens **Categorieën** (with two or more; Geen categorie is
-  always last and not in the list) and then the routines, paused ones included: one list when the
-  Routines tab groups by Periode, one list per category (in category order) when it groups by
-  Categorie, so a routine moves within its category. Rows move with up/down buttons on the PC and
-  the website and by their drag handle (or TalkBack's up and down) on the phone; **Klaar** goes
-  back. The order is synced (`routineOrder`, `routineCatOrder`); routines and categories not in it
-  follow by name. It is the order everywhere routines are listed: the Routines tab (Vandaag stays
-  in time order, routines at the same time follow the order), the list beside the calendar, the
-  widget, the watch, the filter and notification switches, the category choice in the form and
-  Claude's `list_routines`. The phone's "+" on the Routines tab shows the Routines icon with a
-  small plus (as Taken's shows its own add-task icon).
-  **Overzicht bovenaan** (Wim, 2026-12-14, phone and PC/web; Weergave › Overzicht bovenaan, on by
-  default, `showStats`): the first row of the Routines, Taken and Tijd lists (it scrolls along),
-  between the period row and the list's row, sums up the tab's period with its project or category filters, not the scope (Niet ingepland / Niet gefactureerd narrow only the list; Wim, 2026-12-15). One
+  **Order** (Wim, 2026-12-14; arrows instead of order pages 2026-12-16, every platform): under
+  Instellingen › a project › Routines, after the databases, the categories (Geen categorie always
+  last, not in the list) and then the routines, paused ones included, each row with up/down
+  arrows. The order is synced (`routineOrder`, `routineCatOrder`; a project's rows keep their places
+  among other projects'); routines and categories not in it follow by name. It is the order
+  everywhere routines are listed: the Routines list (Vandaag stays in time order, routines at the
+  same time follow the order), the drawer, the widget, the watch, the filter and notification
+  switches, the category choice in the form and Claude's `list_routines`.
+  **Summary** (Wim, 2026-12-14; always shown since 2026-12-16, the `showStats` switch is gone): the
+  first row of the Routines, Taken and Tijd lists (it scrolls along and folds), sums up the tab's period with its project or category filters, not the scope (Niet ingepland / Niet gefactureerd narrow only the list; Wim, 2026-12-15). One
   design for all three: a calendar icon and the period's name and days ("Deze week · 14–20 dec", as Intl formatRange writes them; a read-out, not a control), a big number with a small unit, a line of detail (its red part for what went
   wrong), the comparison with the same point of the period before ("↑ 3 meer dan vorige week";
   none for Alle and Volgende week), one bar split per project or category with the legend as a list
@@ -1032,21 +1009,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   takes its project's; neutral without one) and the routine's icon in place of the task icon, one
   line with name and time, without a time in the all-day row (and in the month and the Planning
   list as a planned task is). A routine's **icon takes its category's colour** everywhere
-  (Routines tab, side list, calendar, widgets, watch, Volgorde; Wim, 2026-12-14); a symbol beside the name says done (check) or skipped (cross);
+  (Routines, the drawer, calendar, widgets, watch; Wim, 2026-12-14; since 2026-12-16 inside the tick circle, in its project's colour when its routine databases belong to a project); a symbol beside the name says done (check) or skipped (cross);
   a missed one has its name in the overdue colour, as an overdue task's date, without a symbol
   (Wim, 2026-12-14: no "!", also not in the widget, on the watch or in the 4-week grid, where a
   missed day has the error fill and border); done and skipped ones fade. A planned page on a past day
-  is missed. Planning: the panel next to the calendar (PC/web; the bottom sheet on the phone) has
-  a segmented button **Taken | Routines** once Routines is set up (Wim, 2026-12-14: no tabs). A
-  tap on either side opens the folded bottom sheet (phone) or dock (narrow website). The
-  Routines side lists every active routine as a card like a task's (drag handle, icon, name, how
-  often), in sections that follow the Routines grouping (Wim, 2026-12-14): per period (Vandaag,
-  Per dag, Deze week, Deze maand, Niet vandaag) or per category. The Routines tab's **Niet
-  ingepland / Alle** applies here (no buttons of its own, as Taken's beside the calendar): Niet ingepland hides a routine already planned in its current
-  period (a moment in the calendar today, "Altijd inplannen" included; for "X keer per …" a page
-  Ingepland in its day, week or month). On PC/web the Routines tab shows its sections as columns,
-  as Taken's deadline columns, and choosing another main tab closes the open side panel (a form
-  with unsaved changes asks first); a routine dragged from there onto the grid is planned at that time (a new event, see below), onto a day (the all-day row, a month day, a Planning day) for that day without a
+  is missed. Planning: the drawer lists the active routines with the tasks (see "Four places");
+  a routine dragged from there onto the grid is planned at that time (a new event, see below), onto a day (the all-day row, a month day, a Planning day) for that day without a
   time (a moment moved to another Planning day keeps its time). A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
   anywhere (calendar moment, side list, Routines tab, widget, watch), opens its details, never a
@@ -1390,7 +1358,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   counts once the date is complete, so a half-typed year is never saved or shown back. An end at or before the start is refused with an error under the fields.
   Without a Notion planning property only the deadline shows.
 - **One "+" to make anything** (Wim, 2026-11-29: "veel manieren om exact hetzelfde te doen"; as
-  Google Calendar): the "+" in the top bar (Windows/web) or the + button (Android) is the only
+  Google Calendar): the round + button at the bottom right of every place is the only
   place to create: **Afspraak · Tijdslot · Taak · Timer** (Timer only when Notion is connected and
   a project has time tracking; Taak without a Notion database or ClickUp list says to add one in
   Settings). On Android "+" first asks what to make, in a list with an icon each (the + button's
@@ -1402,7 +1370,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   (Android) opens the same at that time (Windows/web: on Afspraak with that time filled in). On
   Windows/web a right-click on a free time, a free part of the all-day row or a day in Maand opens
   it there too (every view but Planning; Wim, 2026-12-11), and Taken and Tijd have no "+" or ▶ of
-  their own in their bar: the top bar's "+" opens on Taak or Timer there. A
+  their own in their bar: "+" opens on Taak or Timer there. A
   click or tap on an hour in the hour column opens it at that hour on the
   first day shown; one on a free part of the all-day row (or its label beside it) opens it for
   that whole day, with only Afspraak (an all-day event) and Taak (planned for that day). In
@@ -1485,19 +1453,19 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   show above the open form or sheet; "Opslaan" on a task also saves a planning, time slot or
   meeting link changed in its Wanneer card (`data/model/PlanForm.kt`); a required extra field says "(verplicht)" in its label; a guest
   is removed only with the cross on its chip; each form has one filled button.
-- **Timer**: header chip with running time + stop (Notion or Toggl); start from task card/panel
+- **Timer**: the timer bar beside "+" with running time + stop (Notion or Toggl); start from task card/panel
   play button or with "+" → Timer. A Notion time entry runs only while its status is the
   project's running value (`time.running`); an entry with another status, or none, is a stopped
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
-- **Tijd** (Wim, 2026-12-03, every platform): a board with a column (Android: a block) per project
-  that tracks time, in the order of Settings, entries without a project last. Above it the tab's
-  period row, the summary and the list's row (Niet gefactureerd / Alle, filter button), see "Two rows of
-  buttons on every tab" and "Overzicht bovenaan"; the period is kept on the device (no separate
+- **Tijd** (Wim, 2026-12-03, every platform; top row 2026-12-16): one list of the entries per day
+  or per project (the grouping chip), projects in the order of Settings, entries without a project
+  last. Above it the place's top row (period chip, grouping chip, filter), see "Four places"; the
+  summary is the list's first row; the period is kept on the device (no separate
   total any more, Wim 2026-12-14). Toggl gives at most about three months back, so Alle shows Toggl entries of the last 89
   days. Each column shows the project colour, name and
   total, and its entries (running first, then newest first) with description, a Notion or Toggl
   mark, date, start–end ("nu" while running), duration and the actions: stop when running, else ▶
-  (start again), open (with the "Openen in Notion" switch) and delete (with the delete switch). Entries
+  (start again), open and delete (always shown since 2026-12-16; delete asks first). Entries
   are loaded for the period (Notion: each time database by its date property, asked one day wider
   on each side because Notion compares days in its own time zone, and only the entries inside the
   period are shown; Toggl: one call per
@@ -1528,23 +1496,24 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
   bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
-- **Settings**: accounts (Google, Notion, ClickUp: connect / disconnect / status), calendars
-  (on, colour; see "Shared calendars" below), projects (name, colour, order, time slot calendar and busy/free, task sources, time tracking),
-  display (theme, language, date and time format and "Overzicht bovenaan"; no sync status line; Android 12+ also "Dynamische kleuren", device-only, off by default),
-  Kalenderweergave (week start (any weekday), default view (synced; the phone too since
-  2026-12-09, it opens there until a view is picked on that device), hours), Tijdregistratie (the switches
-  'Knop "Openen in Notion" tonen' and "Verwijderknop tonen bij tijdregistraties", then each project's time tracking), Notion
-  "Pagina's kiezen" while connected (Notion's page picker again), export/import.
-  **Order** (Wim, 2026-12-14, mockup `settings-mockup/`): grouped like the main tabs, phone and
-  PC/web alike: Accounts; **Projecten** (each project opens its own page: name, colour, a row for
-  each of its parts, its Meldingen switch, delete); **Kalender** (Agenda's, Kalenderweergave,
-  Projecttijd, Vergaderverslagen); Takenbronnen; **Routines**; Tijdregistratie (its two switches,
-  then the projects); **Algemeen** (Meldingen, Weergave, …). A group with one page has no heading,
-  only space (2026-12-15). A project's four parts (Projecttijd, Takenbronnen, Tijdregistratie with
-  the weekly goal, Vergaderverslagen) are each one page with one editor, opened from the project's
-  page and from the project's row on Kalender › Projecttijd, Takenbronnen, Tijdregistratie or
-  Kalender › Vergaderverslagen (Wim, 2026-12-14 and 2026-12-15); changes are saved at once. The
-  project page's Meldingen switch is the same synced `notify` as the project's switch on Meldingen. A new project on the phone is still
+- **Settings** (Instellingen, from the avatar; Wim, 2026-12-16, every platform alike): **Projecten**
+  first (each project a row with up/down arrows, then New project / Project toevoegen, which makes
+  one and opens its page with the name selected), then **Agenda's** (every calendar of every
+  account on one page with arrows for the order, a **Compact** section with its own order; a
+  calendar opens its page: colour, compact, notifications), **Accounts** (Google, Notion, ClickUp,
+  Toggl: connect / disconnect / status; then "Op dit toestel": Health Connect and phone calendars
+  on the phone, start-up and "Mini-timer altijd bovenop" on Windows; then Backup: export/import),
+  **AI-assistenten**, **Meldingen** and **Weergave** (theme, language, week start (any weekday),
+  default view, hours, date and time format; no sync status line; Android 12+ also "Dynamische
+  kleuren", device-only, off by default). Each row shows its current state. No order pages
+  anywhere: a list with an order has up/down arrows on its rows.
+  A project's page holds its colour and name and a row per part, each its own page: Projecttijd
+  (the calendar for its project time, busy/free), Takenbronnen (one "Toevoegen" menu: a Notion
+  database, a new Notion database from Planner's template, a ClickUp list, a Google Tasks list),
+  Routines (its routine databases, categories per pair, the order of categories and routines),
+  Tijdregistratie (with the weekly goal) and Vergaderverslagen; then its Meldingen switch (the same
+  synced `notify` as the project's switch on Meldingen) and delete. Changes are saved at once.
+  A new project on the phone is still
   made in the full form with Opslaan. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
   the row; the PC/web settings panel keeps its own back stack, not the browser history.
@@ -1586,15 +1555,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   divider: first the ordinary calendars in the user's order, then the compact ones in the Compact
   order, each with its icon instead of the colour dot and "Compact" under its name; a calendar whose
   Afwezig or Werklocatie is compact shows their small icons before the switch. The phone's own
-  calendars follow under their own heading. **Volgorde** (a button at the top of the page; the
-  phone's top bar) opens one list over every account in two parts, each row naming its account
+  calendars follow under their own heading. The order (up/down arrows on the rows since 2026-12-16,
+  no Volgorde page) is one list over every account in two parts, each row naming its account
   when there are several: **Agenda's**, the ordinary calendars, in the order lists, the calendar
   filter and every calendar choice show them (`calOrder`; calendars not in it follow, your own
   before the shared ones); and **Compact**, the compact calendars with the switched-on Afwezig and
-  Werklocatie of every shown calendar (subtitle: the calendar they belong to). Rows move with up/down
-  buttons on the PC and the website, and by dragging their handle (or TalkBack's up and down) on
-  the phone; **Klaar** goes back. The Compact order is the order of the icons everywhere. Projecten
-  and Routines have the same Volgorde button and page (Wim, 2026-12-14: one way to sort). **One icon per entry of that list and day**:
+  Werklocatie of every shown calendar (subtitle: the calendar they belong to). The Compact order is
+  the order of the icons everywhere. Projecten and Routines are sorted the same way. **One icon per entry of that list and day**:
   two birthdays of one calendar share its cake, out of office of two calendars are two planes
   (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
   office and working location that of the calendar they belong to); on a day before today the
@@ -1817,13 +1784,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     show "Reset zoom" (Zoom herstellen) beside the view switch while zoomed until they get the new
     layout; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
-    menu (Wim, 2026-12-03): the Kalender top bar holds a gear for
-    Instellingen, which every tab's top bar has. On a phone (and the website under 600 px) the views
-    (Dag, 3 dagen, Week, Maand, Planning) are a row of connected buttons under the top bar, each as
+    menu (Wim, 2026-12-03): the avatar at the end of the top bar
+    opens Instellingen (since 2026-12-16). On a phone (and the website under 600 px) the views
+    (Planning, Maand, Week, 3 dagen, Dag, then Vandaag) are a row of connected buttons under the top bar, each as
     wide as its label; when the labels don't all fit, only the chosen view keeps its label and the
     others show their icon (Android `ConnectedFit.labelsFit`, Windows `lib/viewRow.js`). The row
     slides away while the Taken sheet (website: the dock) is open and comes back when it folds down
-    (Wim, 2026-12-14; it replaced the view menu). Vandaag and the Agenda filter stay icons in the top
+    (Wim, 2026-12-14; it replaced the view menu). The Agenda filter stays an icon in the top
     bar. A wide window keeps the segmented switch and a filter button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
     Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there. On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
@@ -1937,8 +1904,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      a dot per item; large enough (360×330dp), the first titles instead of dots.
   9. **Routines** (Wim, 2026-12-13/14): today's routines and the counted ones ("1 van 3"), with
      the routine's icon; the ones with something left first, with the count in the title. Each
-     row has one 48dp button: Gedaan (the next moment of today) or +1; a finished one shows a
-     check. A row or the title opens the Routines tab, "+" a new routine. Not set up: "Verbind
+     row starts with the app's tick circle (2026-12-16; in a 48dp touch area): it ticks the next
+     moment of today (or +1) at once; a finished one shows a check. A row opens the routine, the
+     title the Routines place, "+" a new routine. Not set up: "Verbind
      met Notion" text that opens the app. Its own categories, chosen when it is placed or with a
      long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`.
   Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken

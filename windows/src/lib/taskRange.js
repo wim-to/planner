@@ -6,10 +6,10 @@ import { taskTimes } from './planning.js';
 
 export const DATE_FIELDS = ['deadline', 'planning'];
 // The same periods as Tijd and Routines (Wim, 2026-12-14), plus Taken's own Achterstallig and Zonder datum.
-export const DATE_RANGES = ['today', 'lastWeek', 'thisWeek', 'nextWeek', 'thisMonth', 'overdue', 'none', 'custom', 'any'];
+export const DATE_RANGES = ['today', 'lastWeek', 'thisWeek', 'nextWeek', 'lastMonth', 'thisMonth', 'overdue', 'none', 'custom', 'any'];
 
 /** Taken's date range for a shared period kind (lib/timePeriod.js) and back; overdue and none stay. */
-export const RANGE_OF_KIND = { day: 'today', lastWeek: 'lastWeek', week: 'thisWeek', nextWeek: 'nextWeek', month: 'thisMonth', custom: 'custom', all: 'any' };
+export const RANGE_OF_KIND = { day: 'today', lastWeek: 'lastWeek', week: 'thisWeek', nextWeek: 'nextWeek', lastMonth: 'lastMonth', month: 'thisMonth', custom: 'custom', all: 'any' };
 export const kindOfRange = (range) => Object.keys(RANGE_OF_KIND).find((k) => RANGE_OF_KIND[k] === range) || range;
 /** The periods Taken's filter offers, in order: the shared list plus Achterstallig and Zonder datum. */
 export const TASK_PERIODS = DATE_RANGES.map(kindOfRange);
@@ -26,6 +26,24 @@ export function normalizeDates(x) {
     from: typeof o.from === 'string' && DAY_RE.test(o.from) ? o.from : '',
     to: typeof o.to === 'string' && DAY_RE.test(o.to) ? o.to : '',
   };
+}
+
+/**
+ * The date filter as the phone keeps it (TaskRange.encode): one JSON text with field, range, from
+ * and to in that order, so the synced list defaults read the same on every device.
+ */
+export function encodeDates(x) {
+  const d = normalizeDates(x);
+  return JSON.stringify({ field: d.field, range: d.range, from: d.from, to: d.to });
+}
+
+/** The date filter of a text written by encodeDates (any device); anything unreadable is "every date". */
+export function decodeDates(text) {
+  try {
+    return normalizeDates(text ? JSON.parse(text) : null);
+  } catch {
+    return normalizeDates(null);
+  }
 }
 
 /** True when the date filter leaves tasks out. */
@@ -56,6 +74,8 @@ export function rangeDays(range, today, weekStart = 1) {
       return [weekFrom, addDays(weekFrom, 7)];
     case 'nextWeek':
       return [addDays(weekFrom, 7), addDays(weekFrom, 14)];
+    case 'lastMonth':
+      return [new Date(t0.getFullYear(), t0.getMonth() - 1, 1), new Date(t0.getFullYear(), t0.getMonth(), 1)];
     case 'thisMonth':
       return [new Date(t0.getFullYear(), t0.getMonth(), 1), new Date(t0.getFullYear(), t0.getMonth() + 1, 1)];
     default:

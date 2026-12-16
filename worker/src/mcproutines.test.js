@@ -107,3 +107,66 @@ test('events are planned moments: listed, ticked off as a new page, removed in G
   assert.equal(b.writes[0].method, 'DELETE');
   assert.equal(b.writes[0].url.endsWith('/calendars/cal%40x/events/e9'), true);
 });
+
+/** Two projects, each with its own routine databases (projects[].routineSources). */
+function twoProjectsCtx() {
+  const writes = [];
+  const prop = (names) => Object.fromEntries(names.map((n) => [n, {}]));
+  const dbProps = prop(['Naam', 'Icoon', 'Tijden', 'Herhalen', 'Dagen', 'Om de', 'Vanaf', 'Aantal', 'Periode', 'Categorie', 'Voorraad', 'Eenheid', 'Per keer', 'Verpakking']);
+  const logProps = prop(['Naam', 'Routine', 'Moment', 'Status', 'Aantal']);
+  const walk = { id: 'bbbb-2222', properties: { Naam: title('Wandelen'), Tijden: text('18:00'), Herhalen: { select: { name: 'Elke dag' } }, Categorie: { select: { name: 'Sport' } } } };
+  const tokens = [];
+  const ctx = {
+    now: Date.UTC(2026, 11, 14, 7, 20),
+    settings: async () => ({
+      // The shared pair stays for the categories' settings (and older apps).
+      routines: { acct: '0', db: 'DB', log: 'LOG', cats: { '': { cal: 'cal@x' } } },
+      projects: [
+        { id: 'p1', name: 'Gezondheid', color: '#e67c73', slotCal: 'health@x', routineSources: [{ acct: '0', db: 'DB', log: 'LOG' }] },
+        { id: 'p2', name: 'Thuis', color: '#33b679', slotCal: 'home@x', routineSources: [{ acct: '1', db: 'DB2', log: 'LOG2' }] },
+      ],
+      weekStart: 1,
+    }),
+    calendars: async () => new Map(['cal@x', 'health@x', 'home@x'].map((id) => [id, { entry: { id }, account: { acct: 'main', token: async () => 'gtok' } }])),
+    serviceToken: async (service, acct) => {
+      tokens.push(acct);
+      return `tok${acct}`;
+    },
+    timeZone: async () => 'Europe/Brussels',
+    async call(service, url, init = {}) {
+      if (/databases\/DB2?$/.test(url)) return { properties: dbProps };
+      if (/databases\/LOG2?$/.test(url)) return { properties: logProps };
+      if (url.endsWith('databases/DB/query')) return { results: [pills], has_more: false };
+      if (url.endsWith('databases/DB2/query')) return { results: [walk], has_more: false };
+      if (url.includes('/query')) return { results: [], has_more: false };
+      if (url.includes('/events?')) return { items: [] };
+      writes.push({ url, token: init.token, body: init.body });
+      return { id: url.endsWith('/events') ? 'ev1' : 'new-page' };
+    },
+  };
+  return { ctx, writes, tokens };
+}
+
+test('routines of every project\'s databases, each with its project', async () => {
+  const { ctx, tokens } = twoProjectsCtx();
+  const out = await tools.list_routines.run({}, ctx);
+  assert.deepEqual(out.routines.map((r) => [r.name, r.project, r.project_id]).sort(), [['Sertraline', 'Gezondheid', 'p1'], ['Wandelen', 'Thuis', 'p2']]);
+  assert.deepEqual([...new Set(tokens)].sort(), ['0', '1']);
+  const only = await tools.list_routines.run({ project: 'thuis' }, ctx);
+  assert.deepEqual(only.routines.map((r) => r.name), ['Wandelen']);
+});
+
+test('a routine is written to its own databases and planned in its project\'s calendar', async () => {
+  const a = twoProjectsCtx();
+  await tools.mark_routine.run({ routine: 'Wandelen' }, a.ctx);
+  assert.equal(a.writes[0].url.endsWith('/pages'), true);
+  assert.equal(a.writes[0].body.parent.database_id, 'LOG2');
+  assert.equal(a.writes[0].token, 'tok1');
+  const b = twoProjectsCtx();
+  const planned = await tools.plan_routine.run({ routine: 'Wandelen', date: '2026-12-16', time: '18:00' }, b.ctx);
+  assert.equal(planned.calendar_id, 'home@x');
+  const c = twoProjectsCtx();
+  const restock = await tools.restock_routine.run({ routine: 'Sertraline', amount: 5 }, c.ctx);
+  assert.equal(restock.left, 15);
+  assert.equal(c.writes[0].token, 'tok0');
+});

@@ -2,16 +2,16 @@
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
 import { RoutinesOverview } from './StatsStrip.jsx';
-import { PeriodField, ScopeField, TabBar } from './TabTop.jsx';
+import { GroupField, PeriodField, SaveDefaultButton, ScopeField, TabBar, useListDiffers } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
   Add20Regular,
-  ArrowSwap16Regular,
+  CalendarAdd20Regular,
+  ReOrderDotsVertical16Regular,
   ArrowRepeatAll20Regular,
   ArrowRepeatAll24Regular,
   Checkmark16Regular,
-  CheckmarkCircle20Filled,
   Delete16Regular,
   Delete20Regular,
   Edit16Regular,
@@ -24,7 +24,7 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { ColorPicker, Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, PlaceIcon, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
 import { FormCard, StateButton } from './FormParts.jsx';
@@ -33,15 +33,14 @@ import { FIELD_ICON } from './fieldIcons.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { vocabFor } from '../lib/routineNames.js';
-import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { categorySections, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
+import { momentsTick, routineTick } from '../lib/tickState.js';
+import { TickCircle } from './TickCircle.jsx';
+import { startDrag } from '../dnd.js';
+import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { parseYMD, ymd } from '../lib/dates.js';
-import { periodChanged } from '../lib/timePeriod.js';
-import { calendarsByAccount, moveItem } from '../lib/calendars.js';
-import { OrderLists, WithOrder } from './OrderLists.jsx';
-import { DEFAULT_ROUTINE_MIN, catSettings, categoryProjects, routinePlace } from '../lib/routineEvents.js';
+import { catSettings, routinePlace } from '../lib/routineEvents.js';
 
 /** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
 export function useRoutineOrder() {
@@ -112,19 +111,48 @@ function Moment({ m }) {
   );
 }
 
-/** A routine with fixed moments in "Vandaag": its moments, and Gedaan / Overslaan for the next one. */
-function TodayRow({ item }) {
+/**
+ * A routine's tick circle (as a task's, TickCircle.jsx) in its category's colour with its icon
+ * inside: a click ticks the next moment off, or adds one to a count routine, at once; the toast
+ * offers Ongedaan maken (Wim, 2026-12-16).
+ */
+export function RoutineTick({ routine: r, tick }) {
   const t = useT();
-  const { routine: r, states } = item;
+  const color = useRoutineColor(r) || 'var(--accent)';
   const [busy, run] = useBusy();
-  const next = states.find((s) => s.state === 'open' || s.state === 'planned') || states.find((s) => s.state === 'missed');
-  const allDone = states.every((s) => s.state === 'done' || s.state === 'skipped');
   return (
-    <div className={`routine-row${allDone ? ' is-done' : ''}`}>
+    <TickCircle
+      color={color}
+      progress={tick.progress}
+      done={tick.done && !tick.count}
+      label={tick.count ? t('routines.plusOneLabel', { name: r.name }) : t('routines.doneFor', { name: r.name })}
+      state={t(tick.done ? 'routines.state.done' : 'routines.state.open')}
+      disabled={busy}
+      onClick={tick.canTick ? () => run(() => useStore.getState().tickRoutine(r)) : null}
+      inner={<RoutineIcon name={r.icon} size={16} routine={r} />}
+    />
+  );
+}
+
+/** Overslaan for a routine's next moment, the same icon button everywhere. */
+export function RoutineSkip({ routine: r }) {
+  const t = useT();
+  const [busy, run] = useBusy();
+  return (
+    <IconButton label={t('routines.skipFor', { name: r.name })} disabled={busy} onClick={() => run(() => useStore.getState().skipRoutine(r))}>
+      <NextFrame20Regular />
+    </IconButton>
+  );
+}
+
+/** A routine with fixed moments in "Vandaag": the tick circle, its moments, and Overslaan for the next one. */
+function TodayRow({ item }) {
+  const { routine: r, states } = item;
+  const tick = momentsTick(states);
+  return (
+    <div className={`routine-row${tick.done ? ' is-done' : ''}`}>
+      <RoutineTick routine={r} tick={tick} />
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} routine={r} />
-        </span>
         <span className="routine-text">
           <span className="routine-name">{r.name}</span>
           <span className="routine-moments">
@@ -135,20 +163,9 @@ function TodayRow({ item }) {
           <LowSupply routine={r} />
         </span>
       </button>
-      {next ? (
+      {tick.canSkip && (
         <span className="routine-acts">
-          <IconButton label={t('routines.skip')} disabled={busy} onClick={() => run(() => useStore.getState().skipRoutine(r))}>
-            <NextFrame20Regular />
-          </IconButton>
-          <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().tickRoutine(r))}>
-            <Checkmark16Regular />
-            {t('routines.done')}
-          </button>
-        </span>
-      ) : (
-        <span className="routine-acts routine-all-done" title={t('routines.allDone')}>
-          <CheckmarkCircle20Filled aria-hidden="true" />
-          <span className="sr-only">{t('routines.allDone')}</span>
+          <RoutineSkip routine={r} />
         </span>
       )}
     </div>
@@ -184,30 +201,23 @@ function CountStatus({ routine: r }) {
   );
 }
 
-/** A "X keer per dag/week/maand" routine: its progress ("1 van 3") and +1. */
+/** A "X keer per dag/week/maand" routine: the ring fills towards the target, a click adds one; its progress in words ("1 van 3"). */
 function CountRow({ item }) {
   const t = useT();
   const { routine: r, progress: p } = item;
-  const [busy, run] = useBusy();
   const full = p.done >= p.target;
   const logs = useStore((s) => s.routineLogs());
   const key = r.id.replace(/-/g, '');
   // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
   const auto = logs.find((l) => l.routine === key && l.hc?.length && l.label && l.day >= p.from && l.day <= p.to);
+  const tick = { progress: Math.min(1, p.done / Math.max(1, p.target)), done: full, canTick: true, canSkip: false, count: true };
   return (
     <div className={`routine-row${full ? ' is-done' : ''}`}>
+      <RoutineTick routine={r} tick={tick} />
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} routine={r} />
-        </span>
         <span className="routine-text">
           <span className="routine-name">{r.name}</span>
-          <span className="routine-progress">
-            <span className="routine-bar" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, Math.round((p.done / p.target) * 100))}%` }} />
-            </span>
-            <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
-          </span>
+          <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
           {auto && (
             <span className="log-source ellipsis">
               <Heart16Filled className="hc-heart" aria-label={t('routines.hc.fromHc')} />
@@ -217,13 +227,43 @@ function CountRow({ item }) {
           <LowSupply routine={r} />
         </span>
       </button>
-      <span className="routine-acts">
-        {full && <CheckmarkCircle20Filled className="routine-all-done" aria-hidden="true" />}
-        <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} aria-label={t('routines.plusOneLabel', { name: r.name })} onClick={() => run(() => useStore.getState().tickRoutine(r))}>
-          <Add16Regular />1
-        </button>
-      </span>
     </div>
+  );
+}
+
+/**
+ * A routine as a card in the list beside the calendar, with the tasks (Wim, 2026-12-16): the tick
+ * circle, its name and how often it comes back, Overslaan and Inplannen; dragged onto the calendar it is planned.
+ */
+export function RoutineCard({ routine: r, sub }) {
+  const t = useT();
+  const repeatText = useRepeatText();
+  const logs = useStore((s) => s.routineLogs());
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const minute = useStore((s) => Math.floor(s.now / 60000));
+  const tick = useMemo(() => routineTick(r, logs, new Date(minute * 60000), weekStart), [r, logs, minute, weekStart]);
+  const color = useRoutineColor(r) || 'var(--accent)';
+  sub = sub ?? (r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r));
+  const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => openRoutine(r), source: e.currentTarget.closest('.card') });
+  return (
+    <li className={`card routine-card${tick.done && !tick.count ? ' is-done' : ''}`} style={{ '--c': color }}>
+      <span className="grip" aria-hidden="true" onPointerDown={drag}>
+        <ReOrderDotsVertical16Regular />
+      </span>
+      <RoutineTick routine={r} tick={tick} />
+      <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && openRoutine(r)}>
+        <div className="ttl">{r.name}</div>
+        <div className="meta">
+          <span>{sub}</span>
+        </div>
+      </button>
+      <div className="acts">
+        {tick.canSkip && <RoutineSkip routine={r} />}
+        <IconButton label={t('plan.for', { title: r.name })} onClick={() => useStore.getState().openPanel({ type: 'routine', id: r.id, plan: true })}>
+          <CalendarAdd20Regular />
+        </IconButton>
+      </div>
+    </li>
   );
 }
 
@@ -320,7 +360,7 @@ export function RoutinesBoard() {
     kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
     <div className="board-view">
-      <TabBar tab="routines" period={ready}>{ready && !none && <RoutineActions />}</TabBar>
+      <TabBar tab="routines" chips={ready}>{ready && !none && <RoutineActions />}</TabBar>
       <div className="board-body">
         {!ready ? (
           <RoutinesSetup />
@@ -391,11 +431,10 @@ export function RoutinesBoard() {
   );
 }
 
-/** The Routines filter button, at the end of the list's row and beside the calendar (as Taken's). */
+/** The Routines filter button, at the end of the list's row: a dot while the list differs from its default. */
 export function RoutineActions() {
   const t = useT();
-  // Niet ingepland is a filter too (it left the list's top, Wim 2026-12-15).
-  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter) || periodChanged(s.device.routinesPeriod) || s.device.routinesScope === 'unplanned');
+  const on = useListDiffers('routines');
   const title = t('filter.routines');
   return (
     <IconButton label={on ? t('filter.activeLabel', { title }) : title} className={`icon-btn${on ? ' has-dot' : ''}`} onClick={() => useStore.getState().openPanel({ type: 'routinesFilter' })}>
@@ -405,8 +444,9 @@ export function RoutineActions() {
 }
 
 /**
- * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device:
- * Gepauzeerd tonen and a checkbox per category. Wissen puts the filters back; the grouping stays.
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device, as the
+ * phone's: Groeperen, Niet ingepland, the period, Gepauzeerd tonen and a checkbox per category.
+ * Wissen returns to the list's default; Opslaan als standaard makes this the default.
  */
 export function RoutinesFilterPanel({ onClose }) {
   const t = useT();
@@ -416,13 +456,13 @@ export function RoutinesFilterPanel({ onClose }) {
   const order = useRoutineOrder();
   const cats = routineCategories(list, order);
   const withNone = list.some((r) => !r.category);
-  const period = useStore((s) => s.device.routinesPeriod);
-  const unplanned = useStore((s) => s.device.routinesScope === 'unplanned');
+  const changed = useListDiffers('routines');
   const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
   return (
     <SidePanel title={t('filter.routines')} onClose={onClose}>
-      <PeriodField tab="routines" />
+      <GroupField tab="routines" />
       <ScopeField tab="routines" />
+      <PeriodField tab="routines" />
       <label className="check">
         <input type="checkbox" checked={filter.paused} onChange={(e) => setDevice({ routinesFilter: { ...filter, paused: e.target.checked } })} />
         {t('routines.showPaused')}
@@ -444,16 +484,12 @@ export function RoutinesFilterPanel({ onClose }) {
           )}
         </fieldset>
       )}
+      <SaveDefaultButton tab="routines" onClose={onClose} />
       <PanelActions>
         <button type="button" className="btn primary" onClick={onClose}>
           {t('common.done')}
         </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={!routinesFilterOn(filter) && !periodChanged(period) && !unplanned}
-          onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null), routinesScope: 'all', ...(periodChanged(period) ? { routinesPeriod: { kind: 'week' } } : {}) })}
-        >
+        <button type="button" className="btn" disabled={!changed} onClick={() => useStore.getState().resetList('routines')}>
           {t('filter.reset')}
         </button>
       </PanelActions>
@@ -719,7 +755,13 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
   const ready = useStore((s) => s.routinesReady());
   const [r, setR] = useState(() => normalizeRoutine({ times: ['08:00'] }));
   const [busy, run] = useBusy();
+  // A new routine goes into one of the projects' routine databases; a choice only when there are several.
+  useStore((s) => s.settings);
+  const choices = useStore.getState().routineSourceChoices();
+  const [place, setPlace] = useState(0);
   if (!ready) return <RoutinesSetup />;
+  const several = new Set(choices.map((c) => c.project.id).filter((id, i, all) => all.indexOf(id) !== i));
+  const chosen = choices[place] || choices[0] || null;
   const change = (next) => {
     if (dirtyRef) dirtyRef.current = true;
     setR(next);
@@ -728,7 +770,7 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
     e.preventDefault();
     if (!valid(r, title)) return;
     run(async () => {
-      const saved = await useStore.getState().saveRoutine({ ...r, name: title });
+      const saved = await useStore.getState().saveRoutine({ ...r, name: title, ...(chosen ? { source: chosen.key, projectId: chosen.project.id } : {}) });
       if (saved) {
         useStore.getState().toast(t('routines.created', { name: saved.name }));
         if (start) {
@@ -741,6 +783,15 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
   };
   return (
     <PanelForm id="routine-new" onSubmit={submit}>
+      {choices.length > 1 && (
+        <Field label={t('task.project')}>
+          <Select
+            value={String(place)}
+            onChange={(v) => setPlace(Number(v))}
+            options={choices.map((c, i) => [String(i), several.has(c.project.id) ? `${c.project.name} · ${c.source.dbTitle}` : c.project.name])}
+          />
+        </Field>
+      )}
       <RoutineFields value={r} onChange={change} name={title} onName={onTitle} />
       <PanelActions>
         <button type="submit" form="routine-new" className="btn primary" disabled={busy || !valid(r, title)} aria-busy={busy || undefined}>
@@ -1054,252 +1105,5 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         <SupplyCard routine={routine} />
       </PanelForm>
     </SidePanel>
-  );
-}
-
-/**
- * Instellingen › Routines › Categorieën (Wim, 2026-12-14): a category works like a light project:
- * the calendar its planned routines go in, busy or free, its colour and how long a moment lasts.
- * "Geen categorie" holds the default for routines without a category (and categories without a calendar).
- */
-function RoutineCats() {
-  const t = useT();
-  const list = useStore((s) => s.routines.list);
-  const order = useRoutineOrder();
-  const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || {});
-  const calendars = useStore((s) => s.calendars);
-  const googleAccounts = useStore((s) => s.accounts.list?.google);
-  const calOrder = useStore((s) => s.settings.calOrder);
-  const writable = calendars.filter((c) => c.writable && !c.birthdays);
-  const groups = calendarsByAccount(writable, googleAccounts || [], calOrder || []);
-  const options = (l) => l.map((c) => [c.id, c.name]);
-  const choices = groups.length < 2 ? options(groups[0]?.calendars || []) : groups.map((g) => ({ group: g.name || g.acct, options: options(g.calendars) }));
-  const names = [...routineCategories(list, order), ''];
-  const projects = useStore((s) => s.settings.projects);
-  const owner = categoryProjects(projects);
-  const set = (name, patch) => {
-    useStore.getState().setRoutineCat(name, patch);
-    if ('cal' in patch) useStore.getState().loadEvents({ quiet: true, fresh: true });
-  };
-  return (
-    <FormCard title={t('routines.categories')}>
-      {names.map((name) => {
-        const c = cats[name] || {};
-        const p = owner[name] || null;
-        return (
-          <div key={name || '-'} className="card-s stack" style={{ padding: 10, gap: 8 }}>
-            <div className="row">
-              {/* A category without a colour of its own is grey in the calendar (ROUTINE_COLOR): shown so. */}
-              {p ? (
-                <span className="sq" style={{ '--c': p.color }} aria-hidden="true" />
-              ) : name ? (
-                <ColorPicker value={c.color || null} label={t('settings.projectColorOf', { name })} fallback={{ label: t('common.none'), color: 'var(--text-2)' }} onChange={(color) => set(name, { color: color || null })} />
-              ) : null}
-              <strong className="grow ellipsis">{name || t('routines.noCategory')}</strong>
-            </div>
-            {/* A category in a project takes the project's Projecttijd calendar, busy or free and colour (Wim, 2026-12-15). */}
-            <div className="grid2">
-              <Field label={t('task.project')}>
-                <Select value={p ? p.id : ''} onChange={(v) => useStore.getState().setCategoryProject(name, v || null)} options={[['', t('common.none')], ...projects.map((x) => [x.id, x.name])]} />
-              </Field>
-              {!p && <Field label={t('routines.catCal')}>
-                <Select value={c.cal || ''} onChange={(v) => set(name, { cal: v || null })} options={[['', name ? t('routines.catCalDefault') : t('settings.slotCalNone')], ...choices]} />
-              </Field>}
-              {!p && <Field label={t('settings.slotShowAs')}>
-                <Segmented
-                  label={t('settings.slotShowAs')}
-                  value={c.free ? 'free' : 'busy'}
-                  onChange={(v) => set(name, { free: v === 'free' })}
-                  options={[
-                    ['busy', t('event.busy')],
-                    ['free', t('event.free')],
-                  ]}
-                />
-              </Field>}
-              <Field label={t('routines.duration')}>
-                <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(name ? (cats[''] && cats[''].minutes) || DEFAULT_ROUTINE_MIN : DEFAULT_ROUTINE_MIN)} defaultValue={c.minutes || ''} onBlur={(e) => set(name, { minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
-              </Field>
-            </div>
-          </div>
-        );
-      })}
-    </FormCard>
-  );
-}
-
-/** Pages of a Notion account to make the two databases in. */
-function PagePicker({ onClose, onPick }) {
-  const t = useT();
-  const accounts = useStore((s) => s.accounts);
-  const accts = ((accounts.list && accounts.list.notion) || []).filter((a) => !a.expired);
-  const key = accts.map((a) => a.acct).join(',');
-  const [q, setQ] = useState('');
-  const [groups, setGroups] = useState(null);
-  useEffect(() => {
-    let live = true;
-    const list = key ? key.split(',') : [];
-    const timer = setTimeout(() => {
-      Promise.all(list.map((acct) => useStore.getState().notionPages(q, acct).then((items) => ({ acct, items }), (e) => ({ acct, items: [], error: e.message || String(e) })))).then((r) => live && setGroups(r));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [q, key]);
-  const all = (groups || []).flatMap((g) => g.items.map((p) => ({ ...p, acct: g.acct, account: (accts.find((a) => a.acct === g.acct) || {}).name })));
-  const error = (groups || []).find((g) => g.error);
-  return (
-    <SidePanel title={t('routines.createIn')} onClose={onClose} className="over" autoFocus>
-      <Field label={t('routines.searchPages')}>
-        <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} />
-      </Field>
-      {error && !all.length && <p className="error-line">{error.error}</p>}
-      <div className="list">
-        {all.map((p) => (
-          <button key={`${p.acct}:${p.id}`} type="button" className="result" onClick={() => onPick(p)}>
-            <PlaceIcon place="notion" />
-            <span className="grow ellipsis">{p.title}</span>
-            {accts.length > 1 && <span className="muted small">{p.account}</span>}
-          </button>
-        ))}
-      </div>
-      {groups && !all.length && !error && <p className="empty">{t('routines.pagesNone')}</p>}
-      {!groups && <p className="empty">{t('common.loading')}</p>}
-    </SidePanel>
-  );
-}
-
-/** Instellingen › Routines: the two Notion databases (chosen, or made here). */
-export function RoutinesSettings({ NotionPicker }) {
-  const t = useT();
-  const conf = useStore((s) => s.settings.routines);
-  const list = useStore((s) => s.routines.list);
-  const notion = useStore((s) => s.accounts.notion.connected);
-  const [picker, setPicker] = useState(null);
-  const [busy, run] = useBusy();
-  // The categories and Volgorde need the routines, also when the Routines tab was not opened yet.
-  const loaded = useStore((s) => s.routines.loaded || s.routines.loading);
-  const ready = useStore((s) => s.routinesReady());
-  useEffect(() => {
-    if (notion && ready && !loaded) useStore.getState().loadRoutines();
-  }, [notion, ready, loaded]);
-  if (!notion) {
-    return (
-      <div className="stack">
-        <p className="muted" style={{ margin: 0 }}>
-          {t('routines.needNotion')}
-        </p>
-        <div className="row">
-          <button type="button" className="btn" onClick={() => useStore.getState().signIn('notion')}>
-            <PlaceIcon place="notion" />
-            {t('routines.connectNotion')}
-          </button>
-        </div>
-      </div>
-    );
-  }
-  const linked = !!(conf && conf.db && conf.log);
-  const partial = !!(conf && (conf.db || conf.log));
-  // Planner makes its own databases (Wim, 2026-12-14). Linking an existing one stays for recovery
-  // (re-point after something broke), and only when its columns are recognised in any language.
-  const pick = async (kind, db) => {
-    setPicker(null);
-    const { notionSchema, toast, setRoutinesDb } = useStore.getState();
-    try {
-      const schema = await notionSchema(db.id, db.acct);
-      const missing = missingProps(kind, schema, vocabFor(resolveLang(useStore.getState().settings.lang)));
-      if (missing.length) {
-        toast(t('routines.missing', { name: db.title, props: missing.join(', ') }), 'error');
-        return;
-      }
-      setRoutinesDb(kind, db);
-    } catch (e) {
-      toast(t('toast.saveFailed', { error: e.message || String(e) }), 'error');
-    }
-  };
-  const create = async (p) => {
-    setPicker(null);
-    const { ask, createRoutineDbs, toast } = useStore.getState();
-    const ok = await ask({ title: t('routines.createQ', { page: p.title }), options: [{ value: true, label: t('routines.createOk'), primary: true }], cancel: true });
-    if (!ok) return;
-    run(async () => {
-      if (await createRoutineDbs(p.acct, p.id)) toast(t('routines.createdDbs'));
-    });
-  };
-  const row = (kind, title, label) => (
-    <div className="card-s" style={{ padding: 10, gap: 8 }}>
-      <div className="row">
-        <PlaceIcon place="notion" />
-        <span className="grow stack" style={{ gap: 0 }}>
-          <span className="muted small">{label}</span>
-          <strong className="ellipsis">{title || t('routines.notChosen')}</strong>
-        </span>
-        <IconButton label={t(kind === 'log' ? 'routines.chooseLog' : 'routines.chooseDb')} onClick={() => setPicker(kind)}>
-          <ArrowSwap16Regular />
-        </IconButton>
-      </div>
-    </div>
-  );
-  const rows = linked || partial || picker === 'rows' || picker === 'routines' || picker === 'log';
-  return (
-    <WithOrder editor={(done) => <RoutinesOrder onDone={done} />} enabled={linked && list.length > 1}>
-    <div className="stack">
-      {rows && row('routines', conf && conf.db ? conf.dbTitle : '', t('routines.dbLabel'))}
-      {rows && row('log', conf && conf.log ? conf.logTitle : '', t('routines.logLabel'))}
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {!linked && (
-          <button type="button" className="btn primary small" disabled={busy} aria-busy={busy || undefined} onClick={() => setPicker('page')}>
-            <Add16Regular />
-            {t('routines.create')}
-          </button>
-        )}
-        {!rows && (
-          <button type="button" className="btn small" onClick={() => setPicker('rows')}>
-            {t('routines.linkExisting')}
-          </button>
-        )}
-        {partial && (
-          <button type="button" className="btn small" onClick={() => useStore.getState().updateSettings((s) => ({ ...s, routines: null }))}>
-            {t('account.disconnect')}
-          </button>
-        )}
-      </div>
-      {picker === 'routines' && <NotionPicker title={t('routines.chooseDb')} onClose={() => setPicker('rows')} onPick={(db) => pick('routines', db)} />}
-      {picker === 'log' && <NotionPicker title={t('routines.chooseLog')} onClose={() => setPicker('rows')} onPick={(db) => pick('log', db)} />}
-      {picker === 'page' && <PagePicker onClose={() => setPicker(null)} onPick={create} />}
-      {linked && <RoutineCats />}
-    </div>
-    </WithOrder>
-  );
-}
-
-/**
- * Instellingen › Routines › Volgorde (Wim, 2026-12-14), as Agenda's and Projecten: the categories,
- * then the routines; grouped per category when the Routines tab is (Groeperen › Per categorie), so
- * a routine moves within its category. Paused routines are in it too. Android: RoutinesOrderPage.
- */
-function RoutinesOrder({ onDone }) {
-  const t = useT();
-  const list = useStore((s) => s.routines.list);
-  const group = useStore((s) => s.device.routinesGroup);
-  const order = useRoutineOrder();
-  const { updateSettings } = useStore.getState();
-  const cats = routineCategories(list, order);
-  const groups = orderGroups(list, order, group);
-  const item = (r) => ({ key: r.id, name: r.name, hint: group === 'category' ? '' : r.category, lead: <span className="routine-icon"><RoutineIcon name={r.icon} routine={r} /></span> });
-  return (
-    <OrderLists
-      onDone={onDone}
-      sections={[
-        { key: '\u0000cats', title: t('routines.categories'), items: cats.length > 1 ? cats.map((c) => ({ key: c, name: c })) : [], onMove: (i, to) => updateSettings((s) => withCategoryOrder(s, moveItem(cats, i, to))) },
-        ...groups.map((g, gi) => ({
-          key: g.category ?? '\u0000all',
-          // One list without the categories above it needs no heading.
-          title: g.category === null ? (cats.length > 1 ? t('main.routines') : null) : g.category || t('routines.noCategory'),
-          items: g.routines.map(item),
-          onMove: (i, to) => updateSettings((s) => withRoutineOrder(s, moveInGroups(groups, gi, i, to))),
-        })),
-      ]}
-    />
   );
 }

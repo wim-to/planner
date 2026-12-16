@@ -3,7 +3,6 @@
 // (Notion, Google Calendar, Google Tasks, ClickUp) or to the synced Planner documents. A write that
 // gets no answer waits in the outbox (lib/outbox.js) and is sent once the connection is back.
 import { ME_KEY, loadMe as loadMeFrom, readMe } from '../lib/profile.js';
-import { panelPrivate } from '../lib/privateMode.js';
 import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
@@ -30,7 +29,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, plannerCalendars, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -59,6 +58,8 @@ import { normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { routinesSlice } from './routinesSlice.js';
+import { clearFilter, filterHidden, saveCalendarDefault, saveDrawerDefault } from '../lib/drawerFilter.js';
+import { applyDefault, defaultOf, withDefault } from '../lib/listDefaults.js';
 
 let docs = { settings: null, planning: null };
 let api = null;
@@ -184,8 +185,9 @@ function readDevice(storage) {
   // calHidden: the calendars the calendar's filter leaves out on this device (Wim, 2026-12-07, #171).
   const ids = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
-  // Planner always opens on Kalender, on today (Wim, 2026-12-04), whatever was shown when it closed.
-  return { main: 'calendar', side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), hidePrivate: d.hidePrivate === true, listTasks: d.listTasks !== false, listRoutines: d.listRoutines !== false || d.listTasks === false, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
+  // Planner opens on today, in the place (Kalender, Taken, Routines, Tijd) chosen last on this device (pc-shell, 2026-12-16).
+  // calFilter: the keys the calendar's and the side panel's filters leave out on this device; null: the defaults (lib/drawerFilter.js).
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod: normalizePeriod(d.timePeriod), tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates: normalizeDates(d.tasksDates), tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), gridZoom: clampZoom(d.gridZoom) };
 }
 
 export const useStore = create((set, get) => {
@@ -243,7 +245,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, hidePrivate: s.device.hidePrivate, listTasks: s.device.listTasks, listRoutines: s.device.listRoutines, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, calFilter: s.device.calFilter, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, listTasks: s.device.listTasks, listRoutines: s.device.listRoutines, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, gridZoom: s.device.gridZoom });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -391,7 +393,7 @@ export const useStore = create((set, get) => {
     planning: emptyPlanning(),
     syncStatus: 'saved',
     viewBefore: null,
-    device: { main: 'calendar', side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], hidePrivate: false, listTasks: true, listRoutines: true, timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
+    device: { main: 'calendar', calFilter: null, side: 'tasks', sideClosed: false, view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], listTasks: true, listRoutines: true, timeGroup: 'project', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, gridZoom: 1 },
     /** The main Google account's name and photo (lib/profile.js), for the account button; this device only. */
     me: null,
     accounts: { google: { connected: false }, notion: { connected: false }, clickup: { connected: false }, toggl: { connected: false }, list: { google: [], notion: [], clickup: [], toggl: [] } },
@@ -828,7 +830,7 @@ export const useStore = create((set, get) => {
       get().forgetLoaded();
       for (const key of [LAST_TIME_PROJECT_KEY, OPDRACHT_KEY, ME_KEY]) platform.storage.set(key, null);
       set({ me: null });
-      set((s) => ({ device: { ...s.device, tasksHidden: [], timeHidden: [], calHidden: [], tasksFilter: normalizeFilter(null), timeFilter: normalizeFilter(null), timeInvoiced: true } }));
+      set((s) => ({ device: { ...s.device, calFilter: null, tasksHidden: [], timeHidden: [], calHidden: [], tasksFilter: normalizeFilter(null), timeFilter: normalizeFilter(null), timeInvoiced: true } }));
       saveDevice();
     },
     /**
@@ -996,13 +998,6 @@ export const useStore = create((set, get) => {
     setScheduleToday: (v) => set((s) => (s.scheduleToday === v ? s : { scheduleToday: v })),
     // Another panel replaces the open one; one with unsaved changes asks first (lib/leaveGuard.js).
     openPanel: (panel) => {
-      // Private mode (Wim, 2026-12-15): a private item shows without details and doesn't open.
-      const s = get();
-      if (s.device.hidePrivate && panelPrivate(panel, s.settings, {
-        event: (calId, id) => s.events.find((e) => e.calId === calId && e.id === id),
-        task: (key) => Object.values(s.tasks).flatMap((v) => v.list).find((t) => t.key === key),
-        routine: (id) => s.routines.list.find((r) => r.id === id),
-      })) return;
       leaveWith(leaveGuard, askDiscard, () => set({ panel }));
     },
     closePanel: () => set({ panel: null }),
@@ -1087,7 +1082,7 @@ export const useStore = create((set, get) => {
     },
     /** Events of the stretch around what is shown; the weeks loaded before stay next to it unless `fresh`. */
     async loadEvents({ quiet = false, ahead = false, fresh = false } = {}) {
-      const { calendars, settings } = get();
+      const { calendars } = get();
       // No calendars to wait for (the list failed to load): show the planned tasks anyway.
       if (!calendars.length) {
         if (get().calError) set({ loadedRange: { from: new Date(-8.64e15), to: new Date(8.64e15) } });
@@ -1098,9 +1093,8 @@ export const useStore = create((set, get) => {
       const to = addDays(r.end, 1);
       if (!quiet) set({ loadingEvents: true });
       const ticket = eventsGuard.begin();
-      const slotCals = plannerCalendars(settings);
-      const wanted = calendars.filter((c) => get().calOn(c.id) || slotCals.has(c.id));
-      const results = await Promise.all(wanted.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
+      // Every calendar of every account loads (pc-shell, as the phone): the calendar's filter only chooses what shows.
+      const results = await Promise.all(calendars.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
       const verdict = eventsGuard.verdict(ticket);
       // A newer load answers instead; after a write here, this answer may miss it: load once more.
       if (verdict === 'superseded') return;
@@ -1956,6 +1950,8 @@ export const useStore = create((set, get) => {
     // For the pickers and panels: each takes the account (missing: account "0", Google Tasks the main account).
     clickupStatuses: (listId, acct) => CU(acct).statuses(listId),
     notionSearch: (q, acct) => N(acct).searchDatabases(q),
+    /** A task database from Planner's template (lib/taskTemplate.js) under page [parentId]: {id, title}; throws on failure. */
+    createTaskDb: (acct, parentId, title, props) => N(acct).createStatusDatabase(parentId, title, props),
     notionSchema: (db, acct) => get().schemaFor(db, true, acct || dbAcct(db)),
     notionOptions: (db, acct) => lastKnown(`active:${acct || dbAcct(db)}:${db}`, () => N(acct).activeOptions(db)),
     clickupApi: (acct) => CU(acct),
@@ -2786,6 +2782,15 @@ export const useStore = create((set, get) => {
       }
       set({ linkedTasks: { ...fetched, ...found } });
     },
+    /** Save as default on Taken, Routines or Tijd: what the list shows now becomes every device's default (lib/listDefaults.js). */
+    saveListDefault(tab) {
+      get().updateSettings((s) => withDefault(s, tab, get().device));
+    },
+    /** Wissen on Taken, Routines or Tijd: back to the list's default (the saved one, else the factory choice). */
+    resetList(tab) {
+      get().setDevice(applyDefault(tab, defaultOf(tab, get().settings)));
+      if (tab === 'time') get().loadTimeBoard();
+    },
     /** The Tijd tab's period (this week, this month, or two chosen days), then its entries. */
     setTimePeriod(period) {
       get().setDevice({ timePeriod: normalizePeriod(period) });
@@ -2799,7 +2804,7 @@ export const useStore = create((set, get) => {
     setMain(main) {
       if (!MAIN_TABS.includes(main)) return;
       const from = get().device.main;
-      // Another board closes the open side panel (Wim, 2026-12-14); unsaved changes ask first.
+      // Another place closes the open side panel (Wim, 2026-12-14); unsaved changes ask first.
       if (get().panel && main !== from) {
         leaveWith(leaveGuard, askDiscard, () => {
           set({ panel: null });
@@ -2807,20 +2812,26 @@ export const useStore = create((set, get) => {
         });
         return;
       }
-      if (main !== 'calendar' && from === 'calendar') {
-        // Not setView: folding is no choice of the user's, so where clicked days open (dayView) and
-        // an unset view (follow the default) stay as they were.
-        set((s) => ({ viewBefore: { view: s.device.view }, device: { ...s.device, main, ...(SIDE_TABS.includes(main) ? { side: main } : {}), view: 'schedule' }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
-        saveDevice();
-        loadShown();
-      } else if (main === 'calendar' && from !== 'calendar') {
-        const before = get().viewBefore;
-        set((s) => ({ viewBefore: null, device: { ...s.device, main, ...(before ? { view: before.view } : {}) }, scheduleLen: SCHEDULE_DAYS }));
-        saveDevice();
-        loadShown();
-      } else get().setDevice(SIDE_TABS.includes(main) ? { main, side: main } : { main });
+      // The four places Kalender, Taken, Routines and Tijd (pc-shell, as the phone's bar): each fills
+      // the window; the calendar keeps its own view.
+      get().setDevice({ main });
       if (main === 'time') get().loadTimeBoard();
       if (main === 'routines' && !get().routines.loading) get().loadRoutines();
+    },
+    /**
+     * The calendar's and the side panel's filter on this device (lib/drawerFilter.js): `hidden` the
+     * keys left out, null to follow the defaults again.
+     */
+    setCalFilter(hidden) {
+      get().setDevice({ calFilter: hidden == null ? null : [...hidden] });
+    },
+    /** "Save as default" of the calendar's filter (`drawer` false) or the side panel's: every device's from now on. */
+    saveFilterDefault(drawer) {
+      const ids = get().calendars.map((c) => c.id);
+      const hidden = filterHidden(get().device.calFilter, get().settings, ids);
+      get().updateSettings((s) => (drawer ? saveDrawerDefault(s, hidden) : saveCalendarDefault(s, ids, hidden)));
+      const left = clearFilter(get().settings, ids, hidden, drawer);
+      get().setCalFilter(left);
     },
     /** The list beside the calendar (Taken or Routines); opened wide, the board follows. */
     setSide(side) {

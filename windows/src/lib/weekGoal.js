@@ -132,3 +132,46 @@ export function goalAfterSlot({ project, projects, tracked = 0, events = [], sta
   const own = Math.max(0, Math.floor((Math.min(end.getTime(), to.getTime()) - Math.max(start.getTime(), since.getTime())) / 60000));
   return goalRow(goal * 60, tracked, planned + own);
 }
+
+/**
+ * A project chip in the calendar's side panel (Wim, 2026-12-16): the minutes still to plan this
+ * week, or null without a goal, when nothing is left or the week is over. Android: WeekGoal.chipToPlan.
+ */
+export function chipToPlan(row) {
+  if (!row || row.past || row.toPlan == null || row.toPlan <= 0) return null;
+  return row.toPlan;
+}
+
+/**
+ * The weekly goal split in its parts for the bar in the project time form (Wim, 2026-12-16), in
+ * this order, each capped at what the goal still holds: `tracked`, `planned` in other slots, `now`
+ * (this slot) and `rest`; together they are `goal`. `over`: what the three add up to beyond it.
+ * Android: WeekGoal.slotParts.
+ */
+export function slotParts(goal, tracked, planned, own) {
+  const g = Math.max(0, goal);
+  const t = Math.max(0, tracked);
+  const p = Math.max(0, planned);
+  const o = Math.max(0, own);
+  const done = Math.min(t, g);
+  const plan = Math.min(p, g - done);
+  const now = Math.min(o, g - done - plan);
+  return { goal: g, tracked: done, planned: plan, now, rest: g - done - plan - now, over: Math.max(0, t + p + o - g) };
+}
+
+/**
+ * The bar of the project time form: `project`'s weekly goal split in what is tracked, planned in
+ * other slots, added by this slot [start, end) and still left (slotParts). Null when goalAfterSlot
+ * is: no goal, a slot that is over or outside the week [from, to), or a week not all loaded.
+ * Android: WeekGoal.slotBar.
+ */
+export function slotBar({ project, projects, tracked = 0, events = [], start, end, from, to, now = new Date(), loaded = null, skip = null }) {
+  const goal = project && (project.time || project.toggl) ? normalizeWeekGoal(project.weekGoal) : null;
+  if (!goal || !(end > start) || end <= now || start < from || start >= to) return null;
+  if (!loaded || new Date(loaded.from) > from || new Date(loaded.to) < to) return null;
+  const since = new Date(Math.max(from.getTime(), now.getTime()));
+  const others = (events || []).filter((ev) => !(skip && ev.id === skip.id && ev.calId === skip.calId));
+  const planned = plannedSlotMinutes(others, projects, since, to)[project.id] || 0;
+  const own = Math.max(0, Math.floor((Math.min(end.getTime(), to.getTime()) - Math.max(start.getTime(), since.getTime())) / 60000));
+  return slotParts(Math.round(goal * 60), tracked, planned, own);
+}

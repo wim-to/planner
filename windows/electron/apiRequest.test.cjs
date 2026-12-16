@@ -256,6 +256,23 @@ test('Notion views are asked with the newer Notion-Version, the rest with the us
   ]);
 });
 
+test('a database with a Status column is made with the newer Notion-Version, and only that', async () => {
+  const seen = [];
+  const api = createApi({
+    auth: fakeAuth({ notion: 'n1' }),
+    fetchImpl: async (url, init) => {
+      seen.push(init.headers['Notion-Version']);
+      return { status: 200, text: async () => '{}' };
+    },
+  });
+  await api.request('notion', { method: 'POST', path: 'databases', body: { title: [] }, notionVersion: '2026-03-11' });
+  await api.request('notion', { method: 'POST', path: 'databases', body: { title: [] } });
+  assert.deepEqual(seen, ['2026-03-11', '2022-06-28']);
+  assert.throws(() => validate('notion', { method: 'POST', path: 'pages', body: {}, notionVersion: '2026-03-11' }));
+  assert.throws(() => validate('notion', { method: 'POST', path: 'databases', body: {}, notionVersion: '2030-01-01' }));
+  assert.throws(() => validate('google', { method: 'POST', path: 'databases', body: {}, notionVersion: '2026-03-11' }));
+});
+
 test('places: only the suggestions and the pick, POST, to the Planner server with the main Google sign-in', async () => {
   assert.equal(buildUrl('places', 'autocomplete', {}), 'https://planner.wim.to/places/autocomplete');
   assert.equal(validate('places', { method: 'POST', path: 'pick', body: { id: 'x', session: 's' } }).method, 'POST');

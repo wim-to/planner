@@ -8,7 +8,7 @@ import java.io.File
 
 /**
  * Every task row in a widget starts with the same mark, `TaskMark` (docs/ui-rules.md, "Lists and
- * rows"): the circle in the project's colour, for every task, and a colour bar is an event's, never
+ * rows"): the app's tick circle in the task's colour, for every task, and a colour bar is an event's, never
  * a task's (Wim, 2026-12-06: a task that couldn't be ticked off showed an event's bar, one that
  * could a circle that sat further in). The circle does nothing of its own, and no widget control
  * smaller than Material's 48dp touch target reacts to a tap (Wim: "enkel als de knop groot genoeg
@@ -38,12 +38,17 @@ class WidgetTaskRowRuleTest {
     @Test
     fun `the task mark looks the same for every task`() {
         assertTrue("Widgets.kt not found", file.isFile)
+        // The app's tick circle (Wim, 2026-12-16), drawn by TickMark: once, for every task.
         val mark = body("TaskMark")
-        assertEquals("TaskMark draws its circle once, for every task", 1, Regex("""Image\(""").findAll(mark).count())
-        assertTrue(mark.contains("R.drawable.ic_w_circle"))
+        assertEquals("TaskMark draws its tick circle once, for every task", 1, Regex("""TickMark\(""").findAll(mark).count())
         assertFalse("TaskMark has no colour bar", isBar(mark))
         assertFalse("TaskMark never hides the circle", Regex("""if \(|else""").containsMatchIn(mark))
         assertFalse("TaskMark does nothing of its own: it is too small to tap", mark.contains("clickable("))
+        val tick = body("TickMark")
+        assertEquals("TickMark draws one picture", 1, Regex("""Image\(""").findAll(tick).count())
+        assertTrue(tick.contains("TickBitmaps.of("))
+        assertFalse("TickMark never hides the circle", Regex("""if \(|else""").containsMatchIn(tick))
+        assertFalse("TickMark does nothing of its own: it is too small to tap", tick.contains("clickable("))
     }
 
     @Test

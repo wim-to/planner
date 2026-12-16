@@ -1,19 +1,17 @@
 // Taken: deadline buckets in time order (planned tasks inline, with a calendar icon) in the
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
-import { routinePrivate } from "../lib/privateMode.js";
 import { withRoutinesByProject, withRoutinesByWhen } from "../lib/todoList.js";
 import { filterRoutines, planSections } from "../lib/routines.js";
-import { RoutinePlanRow } from "./RoutineCalendar.jsx";
-import { useRoutineOrder } from "./Routines.jsx";
-import { privateProjects, taskPrivate } from "../lib/privateMode.js";
+import { RoutineCard, useRoutineOrder } from "./Routines.jsx";
+import { TickCircle } from "./TickCircle.jsx";
+import { taskTick } from "../lib/tickState.js";
 import { TaskStats } from "./StatsStrip.jsx";
-import { PeriodField, ScopeField, TabBar } from "./TabTop.jsx";
+import { GroupField, PeriodField, SaveDefaultButton, ScopeField, TabBar, useListDiffers } from "./TabTop.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
     CalendarCheckmark16Regular,
-    Circle20Regular,
     Dismiss12Regular,
     ErrorCircle16Regular,
     Filter20Filled,
@@ -46,10 +44,6 @@ import {
     calendarChanged,
     routineCategoryKey,
     filterCalendars,
-    datesChanged,
-    resetPatch,
-    tasksChanged,
-    timeChanged,
 } from "../lib/filterReset.js";
 import {
     DateInput,
@@ -118,8 +112,6 @@ export function useTakenTasks() {
     const dates = useStore((s) => s.device.tasksDates);
     const scope = useStore((s) => s.device.tasksScope);
     const weekStart = useStore((s) => s.settings.weekStart);
-    // Private mode leaves the private projects' tasks out (lib/privateMode.js).
-    const priv = usePrivateProjects();
     // Re-filter once an hour (today moves on), not on every clock tick.
     const hour = useStore((s) => Math.floor(s.now / 3600000));
     return useMemo(() => {
@@ -131,13 +123,12 @@ export function useTakenTasks() {
             hidden,
         )
             .filter((x) => !seen.has(x.key) && seen.add(x.key))
-            .filter((x) => !taskPrivate(x, priv))
             .filter((x) => !x.done || doneChosen(x, filter))
             .filter((x) => passes(x, filter, taskFacets))
             .filter((x) => passesDates(x, dates, now, weekStart));
         // The summary leaves out only the scope row; the list follows it too (owner, 2026-12-15).
         return taskScopeSplit(base, scope, now);
-    }, [tasksMap, hidden, filter, dates, scope, weekStart, hour, priv]);
+    }, [tasksMap, hidden, filter, dates, scope, weekStart, hour]);
 }
 
 /** The routines the one list shows with the tasks (its Routines chip on, Routines set up), else none. */
@@ -145,25 +136,43 @@ function useListRoutines() {
     const on = useStore((s) => s.device.listRoutines !== false && s.routinesReady());
     const list = useStore((s) => s.routines.list);
     const filter = useStore((s) => s.device.routinesFilter);
-    const hidePrivate = useStore((s) => s.device.hidePrivate);
-    const settings = useStore((s) => s.settings);
     return useMemo(
-        () => (on ? filterRoutines(list, filter).filter((r) => !r.paused && !(hidePrivate && routinePrivate(r, settings))) : []),
-        [on, list, filter, hidePrivate, settings],
+        () => (on ? filterRoutines(list, filter).filter((r) => !r.paused) : []),
+        [on, list, filter],
     );
 }
 
-function useBuckets() {
+/**
+ * The buckets of the list. `drawer` (the calendar's side panel, Wim 2026-12-16): every open task and
+ * active routine that the side panel's own filter keeps ({task(t), routine(r)}, lib/drawerFilter.js),
+ * by date; Taken's filters, period and grouping don't apply there.
+ */
+function useBuckets(withRoutines = true, drawer = null) {
     const all = useTakenTasks().list;
-    const showTasks = useStore((s) => s.device.listTasks !== false);
-    const tasks = showTasks ? all : NONE;
-    const routines = useListRoutines();
+    const tasksMap = useStore((s) => s.tasks);
+    const routineList = useStore((s) => s.routines.list);
+    const ready = useStore((s) => s.routinesReady());
+    const showTasks = useStore((s) => !withRoutines || s.device.listTasks !== false);
+    const listed = useListRoutines();
     const logs = useStore((s) => s.routineLogs());
     const order = useRoutineOrder();
-    const group = useStore((s) => s.device.tasksGroup);
+    const chosenGroup = useStore((s) => s.device.tasksGroup);
+    const group = drawer ? "deadline" : chosenGroup;
     const projects = useStore((s) => s.settings.projects);
     const weekStart = useStore((s) => s.settings.weekStart);
     const hour = useStore((s) => Math.floor(s.now / 3600000));
+    const tasks = useMemo(() => {
+        if (!drawer) return showTasks ? all : NONE;
+        const seen = new Set();
+        return bucketTasks(Object.values(tasksMap).flatMap((v) => v.list))
+            .filter((x) => !seen.has(x.key) && seen.add(x.key))
+            .filter((x) => !x.done && drawer.task(x));
+    }, [drawer, showTasks, all, tasksMap]);
+    const routines = useMemo(() => {
+        if (!withRoutines) return NONE;
+        if (!drawer) return listed;
+        return ready ? routineList.filter((r) => !r.paused && drawer.routine(r)) : NONE;
+    }, [withRoutines, drawer, listed, ready, routineList]);
     return useMemo(() => {
         // Per project: a column per project, its tasks in time order, then its routines (lib/todoList.js).
         if (group === "project")
@@ -186,13 +195,6 @@ function useBuckets() {
 }
 
 const NONE = [];
-
-/** The private projects while private mode is on (lib/privateMode.js), else none. */
-export function usePrivateProjects() {
-    const hide = useStore((s) => s.device.hidePrivate);
-    const settings = useStore((s) => s.settings);
-    return useMemo(() => (hide ? privateProjects(settings) : new Set()), [hide, settings]);
-}
 
 /** The loaded tasks Taken can filter on (before its own filters). */
 export function useAllTasks() {
@@ -264,17 +266,17 @@ export function TaskCard({ task, plan = false }) {
             <span className="grip" aria-hidden="true" onPointerDown={drag}>
                 <ReOrderDotsVertical16Regular />
             </span>
-            {canTick && (
-                <IconButton
-                    label={t("task.completeFor", {
-                        title: task.title || t("task.untitled"),
-                    })}
-                    className="icon-btn tick"
-                    onClick={() => tickOff(task)}
-                >
-                    <Circle20Regular />
-                </IconButton>
-            )}
+            {/* The one tick circle of tasks and routines (Wim, 2026-12-16): ring in the task's colour,
+                half full in progress, a check when done; a click still asks first ("Taak voltooien?"). */}
+            <TickCircle
+                color={colors.taskColor(task)}
+                {...taskTick(task)}
+                label={t("task.completeFor", {
+                    title: task.title || t("task.untitled"),
+                })}
+                state={task.status ? task.status.name : ""}
+                onClick={canTick && !task.done ? () => tickOff(task) : null}
+            />
             <button
                 type="button"
                 className="body"
@@ -380,7 +382,7 @@ function Bucket({ b, plan = false, goal = null }) {
             {!shut && b.routines && b.routines.length > 0 && (
                 <ul className="bucket-routines">
                     {b.routines.map((r) => (
-                        <RoutinePlanRow key={r.id} routine={r} />
+                        <RoutineCard key={r.id} routine={r} />
                     ))}
                 </ul>
             )}
@@ -564,8 +566,12 @@ function TasksEmpty({ state }) {
     );
 }
 
-export function TaskList({ board = false }) {
-    const buckets = useBuckets();
+/**
+ * The tasks as buckets: on the Taken board (`board`) its columns, tasks only; beside the calendar
+ * the one list of tasks and routines together (`routines`, Wim 2026-12-15).
+ */
+export function TaskList({ board = false, routines = !board, drawer = null }) {
+    const buckets = useBuckets(routines, drawer);
     const unplan = useStore((s) => s.unplan);
     const projects = useStore((s) => s.settings.projects);
     const loading = useStore((s) =>
@@ -616,36 +622,24 @@ export function TaskList({ board = false }) {
     );
 }
 
-/** Taken's buttons: new task (only on the Taken tab; the Kalender sidebar has none) and the filter. */
+/** Taken's filter button: a dot while the list differs from its default (lib/listDefaults.js). */
 export function TaskActions() {
     const t = useT();
     const openPanel = useStore((s) => s.openPanel);
-    const projects = useStore((s) => s.settings.projects);
-    const hidden = useStore((s) => s.device.tasksHidden);
-    const facetFilter = useStore((s) => s.device.tasksFilter);
-    const dates = useStore((s) => s.device.tasksDates);
-    // Niet ingepland is a filter too (it left the list's top, Wim 2026-12-15).
-    const unplanned = useStore((s) => s.device.tasksScope === "unplanned");
-    const active =
-        filterActive(hidden, projects) ||
-        filterOn(facetFilter) ||
-        datesChanged(dates) ||
-        unplanned;
+    const active = useListDiffers("tasks");
     const title = t("filter.tasks");
     return (
-        <>
-            <IconButton
-                label={active ? t("filter.activeLabel", { title }) : title}
-                className={`icon-btn${active ? " has-dot" : ""}`}
-                onClick={() => openPanel({ type: "tasksFilter" })}
-            >
-                {active ? <Filter20Filled /> : <Filter20Regular />}
-            </IconButton>
-        </>
+        <IconButton
+            label={active ? t("filter.activeLabel", { title }) : title}
+            className={`icon-btn${active ? " has-dot" : ""}`}
+            onClick={() => openPanel({ type: "tasksFilter" })}
+        >
+            {active ? <Filter20Filled /> : <Filter20Regular />}
+        </IconButton>
     );
 }
 
-/** The Taken board: the period with the filter button, the summary, then every deadline bucket as a column. */
+/** The Taken board: the row with its chips and filter button, then the summary as the list's first row and every bucket as a column (tasks only). */
 export function TasksBoard() {
     const { strip } = useTakenTasks();
     const stats = <TaskStats listed={strip} />;
@@ -677,34 +671,28 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
     // Tijd lists the projects that record time (a Notion time database or Toggl Track).
     const list =
         tab === "time" ? projects.filter((p) => p.time || p.toggl) : projects;
-    const device = useStore((s) => s.device);
+    const changed = useListDiffers(tab);
     return (
         <SidePanel
             title={t(tab === "time" ? "filter.time" : "filter.tasks")}
             onClose={onClose}
             className={className}
         >
-            {/* The same order on Taken, Routines and Tijd: Groeperen, Periode, Planning, then the lists
-                (audit 2026-12-14). The bar's two rows are here too (Wim, 2026-12-14: "quick filter = filter"). */}
-            {tab === "time" && (
-                <div className="field">
-                    <span>{t("filter.group")}</span>
-                    <div>
-                        <Segmented
-                            label={t("filter.group")}
-                            value={device.timeGroup || "project"}
-                            onChange={(v) => setDevice({ timeGroup: v })}
-                            options={[
-                                ["project", t("filter.groupProject")],
-                                ["date", t("filter.groupDate")],
-                            ]}
-                        />
-                    </div>
-                </div>
+            {/* The phone's order (Wim, 2026-12-16): Groeperen, then Taken's Niet ingepland and dates or
+                Tijd's period and Niet gefactureerd, the projects, the properties, Opslaan als standaard. */}
+            <GroupField tab={tab} />
+            {tab === "time" ? (
+                <>
+                    <PeriodField tab={tab} />
+                    <ScopeField tab={tab} />
+                </>
+            ) : (
+                <>
+                    <ScopeField tab={tab} />
+                    <DateFilter />
+                    <PeriodField tab={tab} />
+                </>
             )}
-            <PeriodField tab={tab} />
-            {tab !== "time" && <DateFilter />}
-            <ScopeField tab={tab} />
             {list.length > 0 && (
                 <fieldset
                     className="stack"
@@ -739,7 +727,8 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                 </fieldset>
             )}
             <FacetFilters tab={tab} />
-            {/* Every filter back at its start, only while one is on (Wim, 2026-12-05); the grouping stays. */}
+            <SaveDefaultButton tab={tab} onClose={onClose} />
+            {/* Wissen: back to the list's default, the saved one or the factory choice (Wim, 2026-12-16). */}
             <PanelActions>
                 <button type="button" className="btn primary" onClick={onClose}>
                     {t("common.done")}
@@ -747,14 +736,8 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                 <button
                     type="button"
                     className="btn"
-                    disabled={
-                        !(tab === "time"
-                            ? timeChanged(device, projects)
-                            : tasksChanged(device))
-                    }
-                    onClick={() =>
-                        setDevice(resetPatch(tab, tab === "time" ? device.timePeriod : device.tasksDates))
-                    }
+                    disabled={!changed}
+                    onClick={() => useStore.getState().resetList(tab)}
                 >
                     {t("filter.reset")}
                 </button>

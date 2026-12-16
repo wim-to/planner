@@ -402,7 +402,11 @@ test('a started timer does not replace another panel with unsaved changes (B1)',
   const timerForm = { type: 'new', kind: 'timer' };
   assert.deepEqual(panelAfterStart({ id: 'p' }, form, false), { type: 'time', id: 'p' });
   assert.equal(panelAfterStart({ id: 'p' }, form, true), form);
-  assert.deepEqual(panelAfterStart({ id: 'p' }, timerForm, true), { type: 'time', id: 'p' });
+  // The new-timer form closes; the timer's details stay shut (Wim, 2026-12-16).
+  assert.equal(panelAfterStart({ id: 'p' }, timerForm, true), null);
+  assert.equal(panelAfterStart({ id: 'p' }, timerForm, false), null);
+  assert.equal(panelAfterStart({ id: 'p' }, { type: 'new', kind: 'event', shown: 'timer' }, false), null);
+  assert.deepEqual(panelAfterStart({ id: 'p' }, { type: 'new', kind: 'timer', shown: 'task' }, false), { type: 'time', id: 'p' });
   assert.deepEqual(panelAfterStart({ id: 'p' }, { type: 'time', id: 'old' }, true), { type: 'time', id: 'p' });
   assert.equal(panelAfterStart(null, form, false), form);
 });

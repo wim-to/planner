@@ -1,7 +1,7 @@
 // The routines tools of Planner's MCP server (mcptools.js): the same Notion routines and log
-// databases as the apps (settings key `routines`: {acct, db, log}), read and written with the
-// apps' own rules (windows/src/lib/routines.js) and the column names of each database's language
-// (lib/routineNames.js). See docs/mcp.md, "Routines".
+// databases as the apps (every project's `routineSources`, else the shared `routines` pair:
+// routinesources.js), read and written with the apps' own rules (windows/src/lib/routines.js) and
+// the column names of each database's language (lib/routineNames.js). See docs/mcp.md, "Routines".
 
 import {
   LOG_DAYS,
@@ -25,6 +25,7 @@ import {
 import { detectVocab } from '../../windows/src/lib/routineNames.js';
 import { isEventLog, routineCalendars, routinePlace, withEventLogs } from '../../windows/src/lib/routineEvents.js';
 import { nearestEventColor } from '../../windows/src/lib/planning.js';
+import { projectOf, routinePairs, routineSources } from './routinesources.js';
 
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 /** How far ahead planned routines (Google events) are read. */
@@ -54,14 +55,56 @@ export function offsetOn(day, tz) {
   return `${off < 0 ? '-' : '+'}${p2(Math.floor(a / 60))}:${p2(a % 60)}`;
 }
 
-/** Everything a routines tool needs: the setup, the names, the routines and the recent log. */
+/**
+ * Everything a routines tool needs: the setup, the routines of every pair of databases (each with
+ * its pair and its project) and the recent log. [c] is the shared `routines` setting: the
+ * categories' calendars, colours and lengths.
+ */
 async function load(ctx, ToolError, { logs = true } = {}) {
   const settings = await ctx.settings();
-  const c = settings.routines;
-  if (!c || !c.db || !c.log) throw new ToolError("Routines aren't set up in Planner yet (Settings › Routines).");
-  const token = await ctx.serviceToken('notion', c.acct || '0');
+  const sources = routineSources(settings);
+  const pairs = routinePairs(sources);
+  if (!pairs.length) throw new ToolError("Routines aren't set up in Planner yet (Settings › a project › Routines).");
+  const c = settings.routines && typeof settings.routines === 'object' ? settings.routines : {};
+  const tz = await ctx.timeZone();
+  const now = wallNow(ctx.now, tz);
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - LOG_DAYS);
+  const projects = Array.isArray(settings.projects) ? settings.projects : [];
+  const loaded = await Promise.all(pairs.map((pair) => loadPair(ctx, pair, from, logs)));
+  const list = [];
+  for (const { pair, dbV, pages } of loaded) {
+    for (const page of pages) {
+      const r = routineFromPage(page, dbV);
+      if (!r.name) continue;
+      // A routine no source of its databases takes (another category) is left out, as in the apps.
+      const project = projectOf(sources, pair.key, r.category);
+      if (project) list.push({ ...r, pair: pair.key, project });
+    }
+  }
+  // The routines' calendars: the categories' and the Projecttijd calendar of every project that holds routines.
+  const owners = projects.filter((p) => sources.some((x) => x.project === p) || (Array.isArray(p.routineCats) && p.routineCats.length));
+  const calendars = new Set([...routineCalendars(c, projects), ...owners.map((p) => p.slotCal).filter(Boolean)]);
+  const events = logs ? await routineEvents(ctx, calendars, tz, from, new Date(now.getFullYear(), now.getMonth(), now.getDate() + AHEAD_DAYS)) : [];
+  return {
+    c,
+    projects,
+    pairs: new Map(loaded.map((x) => [x.pair.key, x])),
+    tz,
+    now,
+    weekStart: settings.weekStart ?? 1,
+    // The user's order of the routines (Instellingen › Routines › Volgorde).
+    order: { routineOrder: settings.routineOrder, routineCatOrder: settings.routineCatOrder },
+    list,
+    // Planned moments are Google events in the routines' calendars (as in the apps).
+    logs: withEventLogs(loaded.flatMap((x) => x.logPages.map((p) => logFromPage(p, x.logV))).filter(Boolean), events),
+  };
+}
+
+/** One pair of databases: its Notion calls, its column names, its routine pages and its recent log. */
+async function loadPair(ctx, pair, from, logs) {
+  const token = await ctx.serviceToken('notion', pair.acct || '0');
   const notion = (path, init = {}) => ctx.call('notion', NOTION_API + path, { token, ...init });
-  const [db, log] = await Promise.all([notion(`databases/${enc(c.db)}`), notion(`databases/${enc(c.log)}`)]);
+  const [db, log] = await Promise.all([notion(`databases/${enc(pair.db)}`), notion(`databases/${enc(pair.log)}`)]);
   const dbV = detectVocab('routines', Object.keys(db.properties || {}));
   const logV = detectVocab('log', Object.keys(log.properties || {}), dbV);
   const queryAll = async (id, body) => {
@@ -75,28 +118,18 @@ async function load(ctx, ToolError, { logs = true } = {}) {
     }
     return out.filter((p) => !p.archived && !p.in_trash);
   };
-  const tz = await ctx.timeZone();
-  const now = wallNow(ctx.now, tz);
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - LOG_DAYS);
-  const [pages, logPages, events] = await Promise.all([
-    queryAll(c.db, {}),
-    logs ? queryAll(c.log, logQuery(ymdOf(from), logV)) : [],
-    logs ? routineEvents(ctx, c, tz, from, new Date(now.getFullYear(), now.getMonth(), now.getDate() + AHEAD_DAYS), settings.projects) : [],
-  ]);
-  return {
-    c,
-    projects: Array.isArray(settings.projects) ? settings.projects : [],
-    notion,
-    tz,
-    now,
-    weekStart: settings.weekStart ?? 1,
-    // The user's order of the routines (Instellingen › Routines › Volgorde).
-    order: { routineOrder: settings.routineOrder, routineCatOrder: settings.routineCatOrder },
-    v: { db: dbV, log: logV },
-    list: pages.map((p) => routineFromPage(p, dbV)).filter((r) => r.name),
-    // Planned moments are Google events in the categories' calendars (as in the apps).
-    logs: withEventLogs(logPages.map((p) => logFromPage(p, logV)).filter(Boolean), events),
-  };
+  const [pages, logPages] = await Promise.all([queryAll(pair.db, {}), logs ? queryAll(pair.log, logQuery(ymdOf(from), logV)) : []]);
+  return { pair, notion, dbV, logV, v: { db: dbV, log: logV }, pages, logPages };
+}
+
+/**
+ * Where and how [r] is planned (lib/routineEvents.js routinePlace): in its own project's Projecttijd
+ * calendar and colour (the project whose routine databases hold it), as the phone's
+ * RoutineEvents.place; without one, by its category.
+ */
+export function placeOf(r, c, projects) {
+  const own = r.project && r.project.id ? [{ ...r.project, routineCats: [r.category || ''] }] : projects;
+  return routinePlace(r, c, own);
 }
 
 /** A Google event as the apps read it (lib/google.js), with dates in the person's wall time. */
@@ -124,16 +157,16 @@ export function eventIn(item, calId, tz) {
   };
 }
 
-/** The routines' events between [from] and [to] (wall dates) in the calendars of the categories. */
-async function routineEvents(ctx, c, tz, from, to, projects = null) {
-  const ids = [...routineCalendars(c, projects)];
+/** The routines' events between [from] and [to] (wall dates) in the calendars [calendars]. */
+async function routineEvents(ctx, calendars, tz, from, to) {
+  const ids = [...calendars];
   if (!ids.length || !ctx.calendars) return [];
-  const calendars = await ctx.calendars();
+  const known = await ctx.calendars();
   const iso = (d) => `${ymdOf(d)}T00:00:00${offsetOn(ymdOf(d), tz)}`;
   const query = new URLSearchParams({ singleEvents: 'true', timeMin: iso(from), timeMax: iso(to), maxResults: '2500' });
   const lists = await Promise.all(
     ids.map(async (id) => {
-      const cal = calendars.get(id);
+      const cal = known.get(id);
       if (!cal) return [];
       const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(id)}/events?${query}`, { token: await cal.account.token() });
       return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => eventIn(e, id, tz)).filter((e) => e.routineId);
@@ -188,6 +221,9 @@ function routineOut(r, d) {
   const out = {
     routine_id: r.id,
     name: r.name,
+    // The project whose routine databases hold it (null: no project yet).
+    project: r.project && r.project.id ? r.project.name || null : null,
+    project_id: r.project && r.project.id ? r.project.id : null,
     category: r.category || null,
     paused: !!r.paused,
     repeat: r.repeat,
@@ -211,14 +247,15 @@ function routineOut(r, d) {
 
 /** Writes one log change as the apps do ([before] null: a new page, [after] null: gone), then the stock. */
 async function writeLog(d, r, before0, after0) {
+  const pair = d.pairs.get(r.pair);
   // A planned moment held by a Google event is no Notion page: ticking it off makes a new page.
   const before = isEventLog(before0) ? null : before0;
   const after = after0 && isEventLog(after0) ? (({ id: _id, event: _ev, ...rest }) => rest)(after0) : after0;
   if (!before && !after) return { id: null, left: r.supply ? r.supply.stock : null };
   let id = before ? before.id : null;
-  if (before && after) await d.notion(`pages/${enc(id)}`, { method: 'PATCH', body: { properties: logProps(r, after, offsetOn(after.day, d.tz), d.v.log) } });
-  else if (after) id = (await d.notion('pages', { method: 'POST', body: { parent: { database_id: d.c.log }, properties: logProps(r, after, offsetOn(after.day, d.tz), d.v.log) } })).id;
-  else await d.notion(`pages/${enc(id)}`, { method: 'PATCH', body: { archived: true } });
+  if (before && after) await pair.notion(`pages/${enc(id)}`, { method: 'PATCH', body: { properties: logProps(r, after, offsetOn(after.day, d.tz), pair.v.log) } });
+  else if (after) id = (await pair.notion('pages', { method: 'POST', body: { parent: { database_id: pair.pair.log }, properties: logProps(r, after, offsetOn(after.day, d.tz), pair.v.log) } })).id;
+  else await pair.notion(`pages/${enc(id)}`, { method: 'PATCH', body: { archived: true } });
   const delta = stockDelta(r, before, after, ymdOf(d.now));
   if (delta) {
     const left = round2(r.supply.stock + delta);
@@ -228,15 +265,20 @@ async function writeLog(d, r, before0, after0) {
   return { id, left: r.supply ? r.supply.stock : null };
 }
 
-const writeStock = (d, r, stock) => d.notion(`pages/${enc(r.id)}`, { method: 'PATCH', body: { properties: { [d.v.db.props.stock]: { number: stock } } } });
+const writeStock = (d, r, stock) => {
+  const pair = d.pairs.get(r.pair);
+  return pair.notion(`pages/${enc(r.id)}`, { method: 'PATCH', body: { properties: { [pair.v.db.props.stock]: { number: stock } } } });
+};
 
 export function routineTools({ ToolError }) {
   async function listRoutines(args, ctx) {
     const d = await load(ctx, ToolError);
     const cat = args.category ? String(args.category).toLowerCase() : null;
+    const project = args.project ? String(args.project).trim().toLowerCase() : null;
     const list = d.list
       .filter((r) => args.include_paused || !r.paused)
       .filter((r) => !cat || (r.category || '').toLowerCase() === cat)
+      .filter((r) => !project || (r.project && (r.project.id === args.project || (r.project.name || '').toLowerCase() === project)))
       .sort(routineRank(d.order));
     return { today: ymdOf(d.now), routines: list.map((r) => routineOut(r, d)) };
   }
@@ -293,7 +335,7 @@ export function routineTools({ ToolError }) {
       else await writeLog(d, r, entry, null);
       return { removed: true, routine_id: r.id, date: day, time: entry.time };
     }
-    const place = routinePlace(r, d.c, d.projects);
+    const place = placeOf(r, d.c, d.projects);
     if (!place.cal) throw new ToolError(`There is no calendar for "${r.name}" yet. Choose one for its project or category in Planner (Settings).`);
     const created = await googleCal(ctx, place.cal, 'events', { method: 'POST', body: momentBody(r, place, day, time, d.tz) });
     return { planned: true, calendar_id: place.cal, event_id: created.id, routine_id: r.id, date: day, time, minutes: time ? place.minutes : null };
@@ -329,11 +371,12 @@ export function routineTools({ ToolError }) {
     {
       name: 'list_routines',
       title: 'List routines',
-      description: "Planner's routines (medication, habits, chores) with today's moments and their state (open, done, skipped, planned, missed), progress of the \"X times per day/week/month\" ones, whether each is planned in its current period, streak, 30-day rate and supply (stock left, days left, low).",
+      description: "Planner's routines (medication, habits, chores) of every project, each with its project, today's moments and their state (open, done, skipped, planned, missed), progress of the \"X times per day/week/month\" ones, whether each is planned in its current period, streak, 30-day rate and supply (stock left, days left, low).",
       inputSchema: {
         type: 'object',
         properties: {
           category: { type: 'string', description: 'Only routines in this category.' },
+          project: { type: 'string', description: 'Only routines of this project (a project_id or name from list_projects).' },
           include_paused: { type: 'boolean', description: 'Also paused routines.' },
         },
         additionalProperties: false,
