@@ -83,10 +83,10 @@ class CreatedNoticeTest {
         val draft = EventDraft("Overleg", ms(14), ms(15), false, null)
         assertNotNull(repo.createEvent("primary", draft))
         assertNotNull(repo.createEvent("primary", draft, quiet = true))
-        assertNotNull(repo.createEvent("primary", draft, created = Notice.SlotCreated))
+        assertNotNull(repo.createEvent("primary", draft, created = Notice.SlotCreated()))
         assertEquals(2, notices.size)
         assertTrue(notices[0] is Notice.EventCreated)
-        assertEquals(Notice.SlotCreated, notices[1])
+        assertTrue(notices[1] is Notice.SlotCreated)
         // Ongedaan maken deletes the new event again (spec 4.4: every save can be undone).
         assertNotNull((notices[0] as Notice.EventCreated).undo)
         (notices[0] as Notice.EventCreated).undo!!()

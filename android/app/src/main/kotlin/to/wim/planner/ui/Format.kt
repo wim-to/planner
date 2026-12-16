@@ -194,7 +194,7 @@ object Format {
             },
         )
         is Notice.EventCreated -> res.getString(R.string.notice_event_created)
-        Notice.SlotCreated -> res.getString(R.string.notice_slot_created)
+        is Notice.SlotCreated -> res.getString(R.string.notice_slot_created)
         is Notice.SlotMade -> res.getString(R.string.notice_slot_created)
         Notice.TimerCreated -> res.getString(R.string.notice_timer_created)
         is Notice.Merged -> res.getString(R.string.notice_merged)
@@ -272,6 +272,7 @@ object Format {
         is Notice.RoutineReopened -> res.getString(R.string.routine_toast_open, n.name)
         is Notice.RoutinePaused -> res.getString(if (n.paused) R.string.routine_paused_toast else R.string.routine_resumed_toast, n.name)
         is Notice.RoutineDeleted -> res.getString(R.string.routine_deleted, n.name)
+        is Notice.RoutineSaved -> if (n.created) res.getString(R.string.routine_toast_created, n.name) else res.getString(R.string.routine_toast_saved)
         is Notice.RoutineRestocked -> res.getString(R.string.routine_restocked_toast, n.name)
         is Notice.RoutinesMissing -> res.getString(R.string.routine_missing, n.name, n.props)
         Notice.RoutineDbsCreated -> res.getString(R.string.routine_created_dbs)

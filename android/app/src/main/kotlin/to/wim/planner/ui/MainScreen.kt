@@ -566,6 +566,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.EventSaved -> n.undo
                 is Notice.EventCreated -> n.undo
                 is Notice.SlotMade -> n.undo
+                is Notice.SlotCreated -> n.undo
+                is Notice.TaskCreated -> n.undo
                 is Notice.NoteChanged -> n.undo
                 is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
@@ -573,6 +575,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.RoutineAutoTicked -> n.undo
                 is Notice.RoutinePlanned -> n.undo
                 is Notice.RoutineReopened -> n.undo
+                is Notice.RoutineSaved -> n.undo
                 is Notice.RoutineRestocked -> n.undo
                 else -> null
             }

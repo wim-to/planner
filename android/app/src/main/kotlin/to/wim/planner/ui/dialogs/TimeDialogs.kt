@@ -560,12 +560,6 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (linkedTask != null) {
-                    IconButton(onClick = {
-                        if (description == linkedTask.title) description = ""
-                        taskId = null
-                    }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
-                }
             }
         }
         if (togglCfg != null) {
@@ -650,6 +644,13 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 pickingTask = false
             },
             onDismiss = { pickingTask = false },
+            onNone = if (linkedTask != null && !taskRequired) {
+                {
+                    if (description == linkedTask.title) description = ""
+                    taskId = null
+                    pickingTask = false
+                }
+            } else null,
         )
     }
 }

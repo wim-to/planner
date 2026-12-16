@@ -60,7 +60,7 @@ test('a new event, slot or timer entry is confirmed with its own toast; a task h
   assert.equal(createdToastKey('event'), 'new.createdEvent');
   assert.equal(createdToastKey('slot'), 'new.createdSlot');
   assert.equal(createdHasUndo('event'), true);
-  assert.equal(createdHasUndo('slot'), false);
+  assert.equal(createdHasUndo('slot'), true);
   assert.equal(createdToastKey('timer'), 'new.createdTimer');
   assert.equal(createdToastKey('task'), null);
 });

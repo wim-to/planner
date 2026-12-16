@@ -23,7 +23,7 @@ sealed interface Notice {
     /** Made with "+": the form closes and this confirms it (spec: create forms close after Maken); [undo] deletes it again. */
     data class EventCreated(val undo: (suspend () -> Unit)? = null) : Notice
 
-    data object SlotCreated : Notice
+    data class SlotCreated(val undo: (suspend () -> Unit)? = null) : Notice
 
     /** A time slot made by dropping a project's card on the calendar; [undo] deletes it again. */
     data class SlotMade(val undo: (suspend () -> Unit)? = null) : Notice
@@ -43,7 +43,7 @@ sealed interface Notice {
 
     data class TaskSaved(val undo: (suspend () -> Unit)? = null) : Notice
 
-    data class TaskCreated(val task: Task?) : Notice
+    data class TaskCreated(val task: Task?, val undo: (suspend () -> Unit)? = null) : Notice
 
     /** A Google Tasks task was completed; [undo] sets it back to open. */
     data class TaskCompleted(val undo: (suspend () -> Unit)? = null) : Notice
@@ -161,6 +161,9 @@ sealed interface Notice {
     data class RoutineReopened(val name: String, val undo: (suspend () -> Unit)? = null) : Notice
 
     data class RoutineDeleted(val name: String) : Notice
+
+    /** A routine saved, or made ([created]); [undo] puts its fields back or takes the new one away. */
+    data class RoutineSaved(val name: String, val created: Boolean, val undo: (suspend () -> Unit)? = null) : Notice
 
     /** Aangevuld: [name]'s supply got one pack more; [undo] takes it back. */
     data class RoutineRestocked(val name: String, val undo: (suspend () -> Unit)? = null) : Notice

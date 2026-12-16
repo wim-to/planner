@@ -1942,7 +1942,11 @@ export const useStore = create((set, get) => {
         }
         if (offlineTask) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []), offlineTask] } } }));
         else await get().loadTasks();
-        toast(t('quickAdd.done'));
+        // Ongedaan maken takes the new task away again (spec 4.4; Android: TaskCreated). A task still
+        // waiting to be sent (offline) has nothing to take away yet: only the toast.
+        const fresh = made && findTask(made);
+        if (fresh && !isTempId(fresh.id)) get().pushUndo(t('quickAdd.done'), () => { const now = findTask(made); return now ? get().deleteTask(now) : undefined; });
+        else toast(t('quickAdd.done'));
         return made || true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2071,6 +2075,12 @@ export const useStore = create((set, get) => {
       // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
       // + row or the new-slot form kept no planning and stayed under Niet ingepland). Android: planTask.
       if (saved) await get().setPlanning(task, offsetISO(saved.start), offsetISO(saved.end));
+    },
+    /** A task added to a slot from the slot's own panel, with Ongedaan maken (spec 4.4). */
+    async addToSlotUndoable(task, ev, index) {
+      const before = get().captureUndo([task.key]);
+      await get().addToSlot(task, ev, index);
+      get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);
@@ -2235,6 +2245,14 @@ export const useStore = create((set, get) => {
       if (!reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
     },
     /** Deletes an event Planner made itself (undo of a merge, a slot turned back into a task), without asking. */
+    /** Brings back an occurrence of a series that removeEventQuietly cancelled (its undo). */
+    async restoreOccurrence(ev) {
+      return get().eventWrite(async () => {
+        const saved = await api.google.patch(ev.calId, ev.id, { status: 'confirmed' }, 'none');
+        set((s) => ({ events: [...s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), saved] }));
+        return true;
+      });
+    },
     async removeEventQuietly(ev) {
       return get().eventWrite(async () => {
         await api.google.remove(ev.calId, ev.id, 'none');
@@ -2337,6 +2355,7 @@ export const useStore = create((set, get) => {
      * task of the meeting gets its order number; without it the link has none (old order).
      */
     async linkMeeting(task, ev, index) {
+      const before = get().captureUndo([task.key]);
       const cur = get().planning.meetings;
       const { meetings, plan } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
       const planning = { ...get().planning, meetings };
@@ -2344,6 +2363,13 @@ export const useStore = create((set, get) => {
       docs.planning.change(planning);
       await get().removeFromAllSlots(task);
       await get().setPlanning(task, plan.ps, plan.pe);
+      get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
+    },
+    /** A task taken out of a meeting in its panel (✕ on its row), with Ongedaan maken (spec 4.4). */
+    leaveMeeting(task) {
+      const before = get().captureUndo([task.key]);
+      get().unlinkMeeting(task.key);
+      get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
     },
     /** Reorders the tasks inside a meeting (keys in their new order): order numbers in the links. */
     reorderMeeting(ev, keys) {
