@@ -83,9 +83,20 @@ export function rangeDays(range, today, weekStart = 1) {
   }
 }
 
-/** True when a task passes the date filter: its deadline or planning (`ps`) day in the range. */
+/** An open task whose deadline is before today: Te laat. */
+export const isLate = (task, today = new Date()) => {
+  if (task.done) return false;
+  const d = dayOf(task.deadline);
+  return !!d && d < dayStart(today);
+};
+
+/**
+ * True when a task passes the date filter: its deadline or planning (`ps`) day in the range. Te laat
+ * is never hidden by the period (Wim, 2026-12-16), on every platform.
+ */
 export function passesDates(task, df, today = new Date(), weekStart = 1) {
   if (!datesOn(df)) return true;
+  if (isLate(task, today)) return true;
   const day = dayOf(df.field === 'planning' ? task.ps : task.deadline);
   if (df.range === 'none') return !day;
   if (!day) return false;

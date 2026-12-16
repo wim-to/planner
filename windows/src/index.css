@@ -763,6 +763,9 @@ select.input {
     cursor: pointer;
     border-radius: var(--r-s, 4px);
 }
+.bucket h3 .fold.static {
+    cursor: default;
+}
 .bucket h3 .fold:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -5200,6 +5203,9 @@ button.tick-circle:focus-visible .tick-hover {
 }
 .stats-head {
     cursor: pointer;
+}
+.stats-strip.fixed .stats-head {
+    cursor: default;
 }
 .stats-strip.folded {
     padding-top: 14px;

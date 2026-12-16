@@ -114,9 +114,17 @@ object TaskRange {
         return if (Dates.isDateOnly(value)) Dates.parseDay(value) else Dates.parse(value, zone)?.let { Dates.dayOf(it, zone) }
     }
 
-    /** True when [task] passes the date filter: its deadline or planning day in the range. */
+    /** An open task whose deadline is before [today]: Te laat. */
+    fun isLate(task: Task, today: LocalDate, zone: ZoneId): Boolean =
+        !task.done && dayOf(task.deadline, zone)?.let { it < today } == true
+
+    /**
+     * True when [task] passes the date filter: its deadline or planning day in the range. Te laat is
+     * never hidden by the period (Wim, 2026-12-16), on every platform.
+     */
     fun passes(task: Task, f: TaskDateFilter, today: LocalDate, weekStart: Int, zone: ZoneId): Boolean {
         if (!on(f)) return true
+        if (isLate(task, today, zone)) return true
         val day = dayOf(if (f.field == TaskDateField.PLANNING) task.ps else task.deadline, zone)
         if (f.range == TaskDateRange.NONE) return day == null
         if (day == null) return false
