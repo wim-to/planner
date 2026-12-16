@@ -18,6 +18,7 @@ import {
     People16Regular,
     ReOrderDotsVertical16Regular,
     TaskListLtr20Regular,
+    Timer12Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { slotCalOf } from "../lib/slotCal.js";
@@ -713,6 +714,8 @@ function DayHead({ day, today, total, onOpen }) {
             </button>
             {total ? (
                 <span className="total" title={t("time.loggedToday")}>
+                    {/* A timer icon in front, as on the phone, so the length doesn't read as a clock time. */}
+                    <Timer12Regular aria-hidden="true" />
                     {dur(total)}
                 </span>
             ) : null}

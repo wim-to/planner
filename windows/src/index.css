@@ -925,6 +925,10 @@ select.input {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.day-head .total svg {
+    vertical-align: -2px;
+    margin-right: 2px;
+}
 @container (max-width: 72px) {
     .day-head .total {
         display: none;
