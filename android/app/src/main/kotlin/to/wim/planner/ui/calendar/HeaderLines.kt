@@ -1,22 +1,32 @@
 package to.wim.planner.ui.calendar
 
 /**
- * Which lines the day, 3-day and week view put under the weekday and date (Wim, 2026-12-16): only
- * the ones the days on screen need, the same for every day so the columns line up. Plain, so it is
- * unit tested.
+ * What the day, 3-day and week view put under the weekday and date (Wim, 2026-12-16): only as many
+ * lines as the days on screen need. Plain, so it is unit tested.
  */
 object HeaderLines {
-    /** [logged]: the logged time's line; [labels]: the day line with holidays, birthdays and the like. */
-    data class Lines(val logged: Boolean, val labels: Boolean)
-
     /**
-     * The lines for the page on screen: [count] days from [first] in [totals] (logged time per day)
-     * and [labelCounts] (day line items per day), which also hold the pages a swipe slides in. Those
-     * pages get the same lines, so a busier page sliding in never makes the header jump mid-swipe.
+     * Everything under the dates stacked per day, each item on the first free line of its day(s), so
+     * there is no line per kind (Wim, 2026-12-16: "a fixed line per type leaves needless white space").
+     * [top]: per column the one-day items that go first (logged time, then the day line); [bars]: the
+     * all-day bars as [MonthLayout.pages] placed them, kept in that order; [after]: per column the
+     * one-day items that go last (routine moments). Columns come in pages of [page] days and nothing
+     * crosses a page, so a busier page beside the shown one never pushes its items down.
      */
-    fun of(totals: List<Long>, labelCounts: List<Int>, first: Int, count: Int): Lines {
-        val page = first until minOf(first + count, totals.size, labelCounts.size)
-        return Lines(logged = page.any { totals[it] > 0 }, labels = page.any { labelCounts[it] > 0 })
+    fun <T> stack(top: List<List<T>>, bars: List<MonthLayout.Bar<T>>, after: List<List<T>>, page: Int): List<MonthLayout.Bar<T>> {
+        val n = maxOf(top.size, after.size, (bars.maxOfOrNull { it.last } ?: -1) + 1)
+        val taken = Array(n) { HashSet<Int>() }
+        fun put(item: T, first: Int, last: Int): MonthLayout.Bar<T> {
+            var line = 0
+            while ((first..last).any { line in taken[it] }) line++
+            (first..last).forEach { taken[it] += line }
+            return MonthLayout.Bar(item, first, last, line)
+        }
+        val out = ArrayList<MonthLayout.Bar<T>>()
+        top.forEachIndexed { col, items -> items.forEach { out += put(it, col, col) } }
+        bars.sortedWith(compareBy({ it.first / page }, { it.line }, { it.first })).forEach { out += put(it.item, it.first, it.last) }
+        after.forEachIndexed { col, items -> items.forEach { out += put(it, col, col) } }
+        return out
     }
 
     /** The all-day row under the dates. */
