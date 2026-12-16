@@ -3120,6 +3120,16 @@ Device keys only (phone `time_stats_period`, `tasks_stats_period`; PC `timeStats
 `tasksStatsPeriod`). The synced list defaults keep their keys: Tijd's `period` now defaults to
 `all`, Routines' `period` is no longer written or read. No new dependency, no network change.
 
+
+## 2026-12-16: Clearing a field happens in its picker; more actions get Ongedaan maken
+
+Wim chose that a filled value is cleared only in its own picker (Wissen in the date and time
+pickers, Geen in a list, Geen taak in the task picker), on every platform, so it can't happen by
+accident; list rows keep their ✕ (`docs/ui-rules.md`, Fields). The audit of spec 4.4 also added
+Ongedaan maken where it was missing: a task linked to or taken out of a meeting, a task added to a
+slot from its panel (PC/web), a new task, a new slot, a routine saved or made, and a removed moment
+of an "Altijd inplannen" series (PC/web). A new time entry still has only its toast.
+
 ## 2026-12-16 Snooze 30 minutes for tasks and routines; notifications survive a restart
 
 Wim: "Can you make snoozing for tasks & routines in the notification 30 minutes instead of 15? For

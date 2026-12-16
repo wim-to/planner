@@ -1417,8 +1417,9 @@ private fun NotePicker(choices: suspend () -> List<NoteChoice>, zone: java.time.
 
 /** Choose a task (for a slot or an event), in the order [tasks] come (deadline, then planning: TaskOrder); each with its project and planning, as in Taken. */
 @Composable
-fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit) {
+fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit, onNone: (() -> Unit)? = null) {
     var query by rememberSaveable { mutableStateOf("") }
+    val noneLabel = stringResource(R.string.toggl_no_task)
     InputSheet(
         title = stringResource(R.string.slot_add_task),
         onDismiss = onDismiss,
@@ -1427,6 +1428,14 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
         val list = remember(tasks, query) { tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) } }
         if (list.isEmpty()) Text(stringResource(if (query.isBlank()) R.string.tasks_empty else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            // Unlinking happens here, in the picker, never with a ✕ beside the task (Wim, 2026-12-16).
+            if (onNone != null && query.isBlank()) item(key = "none") {
+                ListItem(
+                    headlineContent = { Text(noneLabel) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.selectable(false, onClick = onNone, role = Role.Button),
+                )
+            }
             items(list, key = { it.id }) { t ->
                 val project = model.settings.project(t.projectId)
                 val planned = Planning.planOf(t, model.zone)?.let { Format.planned(t, it) } ?: stringResource(R.string.not_planned)

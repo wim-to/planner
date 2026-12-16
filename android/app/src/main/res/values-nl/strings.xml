@@ -832,6 +832,8 @@
     <string name="routine_toast_done">%1$s gedaan</string>
     <string name="routine_toast_skipped">%1$s overgeslagen</string>
     <string name="routine_deleted">%1$s en de geschiedenis ervan verwijderd</string>
+    <string name="routine_toast_created">Routine %1$s gemaakt</string>
+    <string name="routine_toast_saved">Routine opgeslagen</string>
     <string name="routine_delete_q">%1$s verwijderen?</string>
     <string name="routine_delete_body">De hele geschiedenis gaat ook weg, ook in Notion. Wil je ze bewaren, pauzeer de routine dan.</string>
     <string name="routine_name">Naam</string>

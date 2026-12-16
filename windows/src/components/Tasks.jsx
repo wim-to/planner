@@ -12,7 +12,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
     CalendarCheckmark16Regular,
-    Dismiss12Regular,
     ErrorCircle16Regular,
     Filter20Filled,
     Filter20Regular,
@@ -1357,14 +1356,6 @@ export function PlanInputs({
                         style={{ gap: 4, flexWrap: "nowrap" }}
                     >
                         <DateInput value={when.day} onChange={onDay} />
-                        {when.day && (
-                            <IconButton
-                                label={t("task.unplan")}
-                                onClick={() => onDay("")}
-                            >
-                                <Dismiss12Regular />
-                            </IconButton>
-                        )}
                         {place}
                     </span>
                 </Field>
@@ -1378,18 +1369,9 @@ export function PlanInputs({
                         >
                             <TimeInput
                                 value={when.start}
-                                onChange={(v) =>
-                                    v && onWhen(withStart(when, v))
-                                }
+                                placeholder={t("common.none")}
+                                onChange={(v) => onWhen(withStart(when, v))}
                             />
-                            {when.start && (
-                                <IconButton
-                                    label={t("task.allDay")}
-                                    onClick={() => onWhen(withStart(when, ""))}
-                                >
-                                    <Dismiss12Regular />
-                                </IconButton>
-                            )}
                         </span>
                     </Field>
                     {when.start && !noEnd && (
@@ -1404,20 +1386,8 @@ export function PlanInputs({
                                     aria-invalid={
                                         plan.endBeforeStart || undefined
                                     }
-                                    onChange={(v) =>
-                                        v && onWhen({ ...when, end: v })
-                                    }
+                                    onChange={(v) => onWhen({ ...when, end: v })}
                                 />
-                                {when.end && (
-                                    <IconButton
-                                        label={t("task.noEnd")}
-                                        onClick={() =>
-                                            onWhen({ ...when, end: "" })
-                                        }
-                                    >
-                                        <Dismiss12Regular />
-                                    </IconButton>
-                                )}
                             </span>
                         </Field>
                     )}

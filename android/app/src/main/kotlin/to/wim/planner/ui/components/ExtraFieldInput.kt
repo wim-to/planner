@@ -108,11 +108,8 @@ fun ExtraFieldInputs(
                     val minute = if (value.length >= 16) runCatching { LocalDateTime.parse(value.take(16)).let { it.hour * 60 + it.minute } }.getOrNull() else null
                     Row(Modifier.fillMaxWidth().padding(contentPadding).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (bad) labelColor else MaterialTheme.colorScheme.onSurface)
-                        DateText(label, day, day?.let(Format::dayMedium) ?: stringResource(R.string.none), { d2 -> onChange(d.name, joinDate(d2, minute ?: 9 * 60)) }, end = true)
-                        if (day != null) {
-                            TimeText(label, minute ?: 9 * 60, { m -> onChange(d.name, joinDate(day, m)) })
-                            IconTooltip(stringResource(R.string.action_clear)) { IconButton(onClick = { onChange(d.name, "") }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear)) } }
-                        }
+                        DateText(label, day, day?.let(Format::dayMedium) ?: stringResource(R.string.none), { d2 -> onChange(d.name, joinDate(d2, minute ?: 9 * 60)) }, end = true, onClear = { onChange(d.name, "") })
+                        if (day != null) TimeText(label, minute ?: 9 * 60, { m -> onChange(d.name, joinDate(day, m)) })
                     }
                 }
                 // Free text as in every form: no box, the name as the placeholder and, once there is a value, small above it.

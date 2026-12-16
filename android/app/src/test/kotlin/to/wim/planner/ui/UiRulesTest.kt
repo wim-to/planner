@@ -60,6 +60,14 @@ class UiRulesTest {
     }
 
     @Test
+    fun `a field value is cleared in its own picker, never with a cross beside it`() {
+        // Wim, 2026-12-16: clearing must not happen by accident. Date and time: Wissen in the picker
+        // (DateText / TimeText onClear); a linked task: Geen taak in the TaskPicker. Search boxes keep their ✕.
+        val found = hits(kt(listOf(ui)), Regex("""action_clear\)\)\s*\{\s*IconButton\(onClick = \{ (values\[|onChange\()"""))
+        assertNone("A ✕ beside a field value clears it; clear it in the picker instead", found)
+    }
+
+    @Test
     fun `forms have no boxed text fields`() {
         // Title = PlainField as the heading; other text = PlainField in a FormRow or SheetRow.
         assertNone("A form uses an outlined or filled text field", hits(kt(forms), Regex("""\b(Outlined)?TextField\(""")))

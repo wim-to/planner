@@ -30,16 +30,19 @@ class TickMarksTest {
         val all = TickMarks.routine(WidgetRoutine(pills, listOf(MomentState("08:00", "done"), MomentState("20:00", "skipped")), finished = true))
         assertTrue(all.done)
         assertFalse(all.canTick)
-        assertFalse(TickMarks.routine(WidgetRoutine(pills.copy(paused = true), listOf(MomentState("08:00", "open")))).canTick)
+        val paused = TickMarks.routine(WidgetRoutine(pills.copy(paused = true), listOf(MomentState("08:00", "done"), MomentState("20:00", "open"))))
+        assertFalse(paused.canTick)
+        // As the phone's Routines.tickState: a paused routine is an empty ring.
+        assertEquals(0f, paused.progress)
     }
 
-    @Test fun `a counted routine fills per +1, never shows a check and can always go up`() {
+    @Test fun `a counted routine fills per +1, shows the check at its target and can still go up`() {
         val t = TickMarks.routine(WidgetRoutine(water, count = CountProgress(2, 8, "2026-12-16", "2026-12-17")))
         assertEquals(0.25f, t.progress)
         assertTrue(t.count)
         val full = TickMarks.routine(WidgetRoutine(water, count = CountProgress(9, 8, "2026-12-16", "2026-12-17"), finished = true))
         assertEquals(1f, full.progress)
-        assertFalse(full.done)
+        assertTrue(full.done)
         assertTrue(full.canTick)
     }
 

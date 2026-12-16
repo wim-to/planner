@@ -246,7 +246,8 @@ export function Calendar() {
     );
     const anchor = useStore((s) => s.device.anchor);
     const weekStart = useStore((s) => s.settings.weekStart);
-    const range = viewRange(view, parseYMD(anchor), weekStart);
+    // Kept per view, day and week start: new day arrays each render made every month week rebuild its blocks (audit 2026-12-16).
+    const range = useMemo(() => viewRange(view, parseYMD(anchor), weekStart), [view, anchor, weekStart]);
     return (
         <>
             <MiniMonth />
@@ -1727,6 +1728,7 @@ function MonthGrid({ days, anchor }) {
     const now = useStore((s) => s.now);
     const data = useVisibleData();
     const heads = days.slice(0, 7);
+    const weeks = useMemo(() => Array.from({ length: Math.ceil(days.length / 7) }, (_, w) => days.slice(w * 7, w * 7 + 7)), [days]);
     // As many items per day as fit (as Google Calendar): measured from the height of a cell.
     const grid = useRef(null);
     const [fit, setFit] = useState(3);
@@ -1763,9 +1765,7 @@ function MonthGrid({ days, anchor }) {
                 ))}
             </div>
             <div className="month" ref={grid}>
-                {Array.from({ length: Math.ceil(days.length / 7) }, (_, w) =>
-                    days.slice(w * 7, w * 7 + 7),
-                ).map((week) => (
+                {weeks.map((week) => (
                     <MonthWeek
                         key={ymd(week[0])}
                         week={week}

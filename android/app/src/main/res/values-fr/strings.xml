@@ -854,6 +854,8 @@
     <string name="routine_toast_done">%1$s fait</string>
     <string name="routine_toast_skipped">%1$s passé</string>
     <string name="routine_deleted">%1$s et son historique supprimés</string>
+    <string name="routine_toast_created">Routine %1$s créée</string>
+    <string name="routine_toast_saved">Routine enregistrée</string>
     <string name="routine_delete_q">Supprimer %1$s ?</string>
     <string name="routine_delete_body">Tout l’historique est supprimé aussi, y compris dans Notion. Pour le garder, mettez plutôt la routine en pause.</string>
     <string name="routine_name">Nom</string>

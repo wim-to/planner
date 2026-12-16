@@ -29,6 +29,13 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 
 ## Fields
 
+- **A value is cleared in its own picker, never with a ✕ beside it** (Wim, 2026-12-16: clearing
+  must not happen by accident). A date or time: Wissen in its picker (phone: the date and time
+  dialogs; PC/web: Clear in the calendar, or empty the text). A choice: Geen in its list. A linked
+  task: Geen taak in the task picker. Rows of a list (reminders, guests, tasks in a slot or
+  meeting, routine moments) keep their ✕, and so do search boxes. Guarded by `uiRules.test.js` and
+  `UiRulesTest`.
+
 - **The title is the heading**, edited in place (Windows/web `TitleInput`, Android `PlainField`
   in headline style). Never a boxed field labelled "Titel". An empty title shows "Titel
   toevoegen" in the placeholder colour.

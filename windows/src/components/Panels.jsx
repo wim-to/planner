@@ -665,10 +665,10 @@ function EventPanel({ calId, id, onClose }) {
         slotItems,
         reorderSlot,
         removeFromSlot,
-        addToSlot,
+        addToSlotUndoable,
         writeSlot,
         linkMeeting,
-        unlinkMeeting,
+        leaveMeeting,
         reorderMeeting,
         openPanel,
         ownAddresses,
@@ -1207,7 +1207,7 @@ function EventPanel({ calId, id, onClose }) {
                                     (p) => p.name === form.project,
                                 ) || {}).id || null
                             }
-                            onPick={(task) => addToSlot(task, ev, items.length)}
+                            onPick={(task) => addToSlotUndoable(task, ev, items.length)}
                             label={t("slot.add")}
                         />
                     }
@@ -1257,7 +1257,7 @@ function EventPanel({ calId, id, onClose }) {
                                 list.map((x) => x.key),
                             )
                         }
-                        onRemove={(task) => unlinkMeeting(task.key)}
+                        onRemove={(task) => leaveMeeting(task)}
                     />
                 </LinkedSection>
             )}
@@ -3000,6 +3000,11 @@ function TimeForm({
                 },
             });
         }
+        // A new slot's Ongedaan maken also gives its tasks their planning back.
+        const before =
+            kind === "slot"
+                ? useStore.getState().captureUndo(slotTasks.map((x) => x.key))
+                : null;
         if (kind === "slot") {
             made = await createSlot({
                 start: when.start,
@@ -3021,12 +3026,14 @@ function TimeForm({
         // Made: the form closes and a toast confirms it (as a new task does). A failure keeps the form open.
         if (!made) return;
         onClose();
-        // Every save can be undone (spec 4.4): a new event's Ongedaan maken takes it away again.
+        // Every save can be undone (spec 4.4): a new event's or slot's Ongedaan maken takes it away again.
         if (createdHasUndo(kind))
             useStore
                 .getState()
                 .pushUndo(t(createdToastKey(kind)), () =>
-                    useStore.getState().removeCreated(made, invited),
+                    before
+                        ? useStore.getState().restoreUndo(before, [made])
+                        : useStore.getState().removeCreated(made, invited),
                 );
         else toast(t(createdToastKey(kind)));
     };

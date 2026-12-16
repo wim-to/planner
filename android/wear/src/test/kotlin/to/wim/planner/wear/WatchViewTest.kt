@@ -224,8 +224,9 @@ class WatchViewTest {
         val r = to.wim.planner.watch.WatchRoutine("k", "Pillen", progress = 0.5f)
         assertEquals(WatchView.Tick(0.5f, false), WatchView.routineTick(r))
         assertEquals(WatchView.Tick(1f, true), WatchView.routineTick(r.copy(finished = true)))
-        // A counted one never shows a check; an older phone sends no progress.
-        assertEquals(WatchView.Tick(1f, false), WatchView.routineTick(r.copy(count = true, finished = true, progress = null)))
+        // A counted one shows the check at its target, as on the phone; an older phone sends no progress.
+        assertEquals(WatchView.Tick(1f, true), WatchView.routineTick(r.copy(count = true, finished = true, progress = null)))
+        assertEquals(WatchView.Tick(0.25f, false), WatchView.routineTick(r.copy(count = true, progress = 0.25f)))
         assertEquals(WatchView.Tick(0f, false), WatchView.routineTick(r.copy(progress = null)))
     }
 }

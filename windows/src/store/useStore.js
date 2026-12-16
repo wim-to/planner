@@ -7,6 +7,7 @@ import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
+import { oneAtATime } from '../lib/oneAtATime.js';
 import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { FOLD_LISTS, setFolded } from '../lib/fold.js';
@@ -53,7 +54,7 @@ import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
-import { POLL_MS, pollTick } from '../lib/poll.js';
+import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { TIME_BACK_STEP, loadRange, normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
 import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
@@ -66,6 +67,8 @@ let api = null;
 let pollTimer = null;
 // Minimized, closed to the tray or a background tab (platform onAway until onFocus).
 let away = false;
+// When poll or refreshAll last loaded everything (lib/poll.js focusRefresh).
+let lastFullLoadAt = null;
 const undo = createUndo();
 const leaveGuard = createLeaveGuard();
 let notifier = null;
@@ -636,7 +639,7 @@ export const useStore = create((set, get) => {
         }
         awayAt = null;
         away = false;
-        get().refreshAll({ quiet: true });
+        if (focusRefresh({ lastAt: lastFullLoadAt, now: Date.now() })) get().refreshAll({ quiet: true });
       });
       if (typeof window !== 'undefined') {
         window.addEventListener('online', () => get().refreshAll({ quiet: true }));
@@ -679,7 +682,10 @@ export const useStore = create((set, get) => {
         if (!tick.run) return;
         lastPollAt = Date.now();
         get().poll();
-        if (tick.tasks && get().accounts.google.connected) get().loadTasks({ quiet: true });
+        if (tick.tasks && get().accounts.google.connected) {
+          lastFullLoadAt = lastPollAt;
+          get().loadTasks({ quiet: true });
+        }
       }, POLL_MS);
       setInterval(() => {
         // Travelling: all-day events back on their own dates, the notifications planned again and
@@ -732,6 +738,7 @@ export const useStore = create((set, get) => {
 
     async refreshAll({ quiet = false } = {}) {
       if (!get().accounts.google.connected) return;
+      lastFullLoadAt = Date.now();
       await get().flushOutbox();
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       // The calendar list too: a colour or name changed in Google shows without a restart.
@@ -1935,7 +1942,11 @@ export const useStore = create((set, get) => {
         }
         if (offlineTask) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []), offlineTask] } } }));
         else await get().loadTasks();
-        toast(t('quickAdd.done'));
+        // Ongedaan maken takes the new task away again (spec 4.4; Android: TaskCreated). A task still
+        // waiting to be sent (offline) has nothing to take away yet: only the toast.
+        const fresh = made && findTask(made);
+        if (fresh && !isTempId(fresh.id)) get().pushUndo(t('quickAdd.done'), () => { const now = findTask(made); return now ? get().deleteTask(now) : undefined; });
+        else toast(t('quickAdd.done'));
         return made || true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2064,6 +2075,12 @@ export const useStore = create((set, get) => {
       // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
       // + row or the new-slot form kept no planning and stayed under Niet ingepland). Android: planTask.
       if (saved) await get().setPlanning(task, offsetISO(saved.start), offsetISO(saved.end));
+    },
+    /** A task added to a slot from the slot's own panel, with Ongedaan maken (spec 4.4). */
+    async addToSlotUndoable(task, ev, index) {
+      const before = get().captureUndo([task.key]);
+      await get().addToSlot(task, ev, index);
+      get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);
@@ -2228,6 +2245,14 @@ export const useStore = create((set, get) => {
       if (!reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
     },
     /** Deletes an event Planner made itself (undo of a merge, a slot turned back into a task), without asking. */
+    /** Brings back an occurrence of a series that removeEventQuietly cancelled (its undo). */
+    async restoreOccurrence(ev) {
+      return get().eventWrite(async () => {
+        const saved = await api.google.patch(ev.calId, ev.id, { status: 'confirmed' }, 'none');
+        set((s) => ({ events: [...s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), saved] }));
+        return true;
+      });
+    },
     async removeEventQuietly(ev) {
       return get().eventWrite(async () => {
         await api.google.remove(ev.calId, ev.id, 'none');
@@ -2330,6 +2355,7 @@ export const useStore = create((set, get) => {
      * task of the meeting gets its order number; without it the link has none (old order).
      */
     async linkMeeting(task, ev, index) {
+      const before = get().captureUndo([task.key]);
       const cur = get().planning.meetings;
       const { meetings, plan } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
       const planning = { ...get().planning, meetings };
@@ -2337,6 +2363,13 @@ export const useStore = create((set, get) => {
       docs.planning.change(planning);
       await get().removeFromAllSlots(task);
       await get().setPlanning(task, plan.ps, plan.pe);
+      get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
+    },
+    /** A task taken out of a meeting in its panel (✕ on its row), with Ongedaan maken (spec 4.4). */
+    leaveMeeting(task) {
+      const before = get().captureUndo([task.key]);
+      get().unlinkMeeting(task.key);
+      get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
     },
     /** Reorders the tasks inside a meeting (keys in their new order): order numbers in the links. */
     reorderMeeting(ev, keys) {
@@ -2897,7 +2930,8 @@ export const useStore = create((set, get) => {
     },
 
     /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
-    async startTimer({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null }) {
+    // One start at a time: a double click on ▶ makes one time entry, not two (audit 2026-12-16).
+    startTimer: oneAtATime(async ({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null }) => {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) {
         toast(t('timer.noConfig'), 'error');
@@ -2949,7 +2983,7 @@ export const useStore = create((set, get) => {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
       }
-    },
+    }),
     /**
      * Stops a timer. Returns false when the stop needs input (the stop dialog opens: a required
      * description, an opdracht or a required extra field). `extraValues` are written with the stop.

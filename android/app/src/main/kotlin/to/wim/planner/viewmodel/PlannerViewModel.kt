@@ -815,8 +815,17 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [saveRoutine], waited for: the routine as saved, null when it failed ([done] hears it first). */
     private suspend fun saveRoutineNow(r: Routine, done: (Routine?) -> Unit = {}): Routine? {
+        val before = r.id?.let { id -> routineStore.state.value.list.firstOrNull { it.id == id } }
         val saved = routineWrite { routineStore.save(r) }
         done(saved)
+        // Saved or made, with Ongedaan maken (spec 4.4, as the PC): the fields go back, a new one goes.
+        if (saved != null) {
+            _notices.emit(
+                Notice.RoutineSaved(saved.name, created = before == null) {
+                    if (before != null) routineWrite { routineStore.save(before) } else routineWrite { routineStore.delete(saved) }
+                },
+            )
+        }
         if (saved?.hc != null) {
             HealthSync.run(container)
             HealthSync.backfill(container)
@@ -866,11 +875,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Gedaan ([state] "done") or Overslaan ("skipped") for the next moment of today, or the one at [time] when [pick]. */
     fun tickRoutine(r: Routine, state: String = "done", time: String? = null, pick: Boolean = false) {
+        val key = "routine:" + (r.id ?: r.name)
+        if (!oneAtATime.take(key)) return
         viewModelScope.launch {
-            val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
-            _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+            try {
+                val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
+                _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+            } finally {
+                oneAtATime.release(key)
+            }
         }
     }
+
+    /** Taps that must not run twice at once (▶, +1). */
+    private val oneAtATime = OneAtATime()
+    private val startKey = "timer-start"
 
     /** Where and how [r] is planned: its category's calendar, busy or free and length. */
     fun routinePlace(r: Routine) = routineStore.place(r)
@@ -1413,7 +1432,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unplan(task: Task) = planTask(task, null)
 
-    fun leaveMeeting(task: Task) = repo.leaveMeeting(task)
+    fun leaveMeeting(task: Task) {
+        viewModelScope.launch { repo.leaveMeeting(task) }
+    }
 
     /** Links a meeting note to [e], or unlinks it (null); [done] runs when the write is over. */
     fun setMeetingNote(e: CalEvent, note: Pair<String, String>?, done: () -> Unit = {}) {
@@ -1559,7 +1580,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues, opdrachtId = opdrachtId, open = open)
             return
         }
-        viewModelScope.launch { startNow(projectId, description, task, start, extraValues, opdrachtId, open) }
+        if (!oneAtATime.take(startKey)) return
+        viewModelScope.launch {
+            try {
+                startNow(projectId, description, task, start, extraValues, opdrachtId, open)
+            } finally {
+                oneAtATime.release(startKey)
+            }
+        }
     }
 
     /** The opdracht choices of a project for the new-timer form (empty without an opdracht relation). */
