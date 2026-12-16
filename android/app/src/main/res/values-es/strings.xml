@@ -1201,4 +1201,10 @@
     <string name="private_show">Mostrar lo privado</string>
     <string name="private_summary">Oculto mientras lo privado esté oculto</string>
     <string name="source_color_project">Como el proyecto</string>
+    <string name="period_custom_more">Personalizado…</string>
+    <string name="group_by_date">Por fecha</string>
+    <string name="group_by_project">Por proyecto</string>
+    <string name="group_by_moment">Por momento</string>
+    <string name="group_by_category">Por categoría</string>
+    <string name="group_by_day">Por día</string>
 </resources>

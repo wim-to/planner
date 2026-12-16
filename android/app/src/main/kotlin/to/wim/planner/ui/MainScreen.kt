@@ -42,6 +42,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.filled.CalendarMonth as FilledCalendarMonth
+import androidx.compose.material.icons.filled.TaskAlt as FilledTaskAlt
+import androidx.compose.material.icons.filled.Repeat as FilledRepeat
+import androidx.compose.material.icons.filled.Timer as FilledTimer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.outlined.Visibility
@@ -287,45 +296,53 @@ private val FAB_SPACE = 88.dp
  */
 private val SHEET_PEEK = 112.dp
 
+/** The height of Material's bottom navigation bar (without the system's navigation area). */
+private val NAV_BAR = 80.dp
+
 /** How much of the screen's height the half open list under the calendar takes. */
 private const val SHEET_HALF = 0.55f
 
-/** The row with Taken | Tijd | Routines, under and beside the calendar and on top of an opened list. */
-private val LIST_HEAD = 64.dp
+/** The four places in the bottom navigation (Wim, 2026-12-16): their name, icon and the filled icon when selected. */
+private data class NavPlace(val tab: MainTab, val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
 
-/** The name of a list (Taken, Routines) or of the Tijd page. */
-private fun listLabel(tab: MainTab): Int = when (tab) {
-    MainTab.TIME -> R.string.time
-    MainTab.ROUTINES -> R.string.main_routines
-    else -> R.string.tasks
-}
+private val NAV_PLACES = listOf(
+    NavPlace(MainTab.CALENDAR, R.string.main_calendar, Icons.Outlined.CalendarMonth, Icons.Filled.FilledCalendarMonth),
+    NavPlace(MainTab.TASKS, R.string.tasks, Icons.Outlined.TaskAlt, Icons.Filled.FilledTaskAlt),
+    NavPlace(MainTab.ROUTINES, R.string.main_routines, Icons.Outlined.Repeat, Icons.Filled.FilledRepeat),
+    NavPlace(MainTab.TIME, R.string.time, Icons.Outlined.Timer, Icons.Filled.FilledTimer),
+)
 
-/**
- * The quick switch at the top of a list, half open and opened (Wim, 2026-12-15): Taken by deadline
- * or per project (per project shows each project's weekly goal), Routines by period or by category.
- * Remembered per list on this device.
- */
+/** The bottom navigation on a phone: Calendar, Tasks, Routines, Time. */
 @Composable
-private fun ListSwitch(side: MainTab, view: ViewState, vm: PlannerViewModel, modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.filter_group)
-    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-        if (side == MainTab.ROUTINES) {
-            ConnectedChoice(
-                options = listOf(false, true),
-                selected = view.routinesByCategory,
-                optionLabel = { stringResource(if (it) R.string.filter_group_category else R.string.filter_group_period) },
-                onChoose = vm::setRoutinesByCategory,
-                modifier = Modifier.widthIn(max = 420.dp).semantics { contentDescription = label },
-            )
-        } else {
-            ConnectedChoice(
-                options = listOf(TasksGroup.DEADLINE, TasksGroup.PROJECT),
-                selected = view.tasksGroup,
-                optionLabel = { stringResource(if (it == TasksGroup.PROJECT) R.string.filter_group_project else R.string.filter_group_deadline) },
-                onChoose = vm::setTasksGroup,
-                modifier = Modifier.widthIn(max = 420.dp).semantics { contentDescription = label },
+private fun PlannerNavBar(main: MainTab, onChoose: (MainTab) -> Unit) {
+    NavigationBar {
+        NAV_PLACES.forEach { p ->
+            val on = p.tab == main
+            NavigationBarItem(
+                selected = on,
+                onClick = { onChoose(p.tab) },
+                icon = { Icon(if (on) p.selectedIcon else p.icon, null) },
+                label = { Text(stringResource(p.label)) },
             )
         }
+    }
+}
+
+/** The same four places as a rail at the side of a wide screen. */
+@Composable
+private fun PlannerNavRail(main: MainTab, onChoose: (MainTab) -> Unit) {
+    NavigationRail {
+        Spacer(Modifier.weight(1f))
+        NAV_PLACES.forEach { p ->
+            val on = p.tab == main
+            NavigationRailItem(
+                selected = on,
+                onClick = { onChoose(p.tab) },
+                icon = { Icon(if (on) p.selectedIcon else p.icon, null) },
+                label = { Text(stringResource(p.label)) },
+            )
+        }
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -408,10 +425,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // A routine opened from its moment in the calendar, or with a row's calendar button.
     var routineMoment by remember { mutableStateOf<CalMoment?>(null) }
     var routinePlan by remember { mutableStateOf(false) }
-    // The list under or beside the calendar: Taken, Tijd or Routines (this device, remembered).
-    // One list of tasks and routines (Wim, 2026-12-15): its chips choose what it shows; routines alone
-    // is the Routines list (by period or category), anything with tasks the combined list.
-    val side = if (!view.listTasks) MainTab.ROUTINES else MainTab.TASKS
     var search by rememberSaveable { mutableStateOf(false) }
     val main = view.main
     // The filter sheet open for Taken (0), Tijd (1), the calendar (2) or Routines (3), or none.
@@ -686,44 +699,17 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // A list opened over the whole screen: Taken | Tijd | Routines to change it, offline, search and
             // the button that brings the calendar back with the list half open under it. A list's own
             // filter sits at the end of its period row (Wim, 2026-12-15).
-            val lower = { vm.setSheetOpen(true); vm.setMain(MainTab.CALENDAR) }
             val offlineShown = offline || waiting > 0
+            // Tasks, Routines and Time: the place's name, then offline, search and settings (as the calendar's bar).
             val listBar: @Composable () -> Unit = {
-                val label = stringResource(R.string.side_label)
-                // Tijd is a page of its own, opened from the calendar's top bar: Back returns to the calendar.
-                if (main == MainTab.TIME) {
-                    TopAppBar(
-                        title = { Text(stringResource(R.string.time)) },
-                        navigationIcon = {
-                            IconTooltip(stringResource(R.string.action_back)) { IconButton(onClick = { vm.setMain(MainTab.CALENDAR) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back)) } }
-                        },
-                        actions = {
-                            if (offlineShown) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
-                        },
-                    )
-                } else Surface(color = MaterialTheme.colorScheme.surface) { Column(Modifier.statusBarsPadding()) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.weight(1f).padding(end = 4.dp)) {
-                            ConnectedChoice(
-                                options = MainTab.LISTS,
-                                selected = main,
-                                optionLabel = { stringResource(listLabel(it)) },
-                                onChoose = { vm.setMain(it) },
-                                modifier = Modifier.widthIn(max = 420.dp).semantics { contentDescription = label },
-                            )
-                        }
+                TopAppBar(
+                    title = { Text(stringResource(NAV_PLACES.first { it.tab == main }.label)) },
+                    actions = {
                         if (offlineShown) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
-                        // A narrow phone has no room for both next to the three lists.
-                        if (!(narrow && offlineShown)) IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
-                        // A phone has Instellingen with the calendar, one step down.
-                        if (wide) SettingsButton { showSettings = true }
-                        IconTooltip(stringResource(R.string.side_narrow)) { IconButton(onClick = lower, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ExpandMore, contentDescription = stringResource(R.string.side_narrow)) } }
-                    }
-                    ListSwitch(main, view, vm)
-                } }
+                        IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
+                        SettingsButton { showSettings = true }
+                    },
+                )
             }
             // The month is cut short when the buttons beside it leave no room for it in full
             // (a phone shows four, five with the offline sign; a wide window has its own layout).
@@ -778,8 +764,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             }
                         }
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
-                        // Tijd: a page of its own for a quick look at the registered time (Notion stays the place to invoice).
-                        IconTooltip(stringResource(R.string.time)) { IconButton(onClick = { vm.setMain(MainTab.TIME) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.BarChart, contentDescription = stringResource(R.string.time)) } }
                         SettingsButton { showSettings = true }
                     },
                 )
@@ -869,11 +853,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // to drag into the calendar. Its first row chooses the list, holds that list's filter and opens
             // it one step further. A planned task or routine dragged back onto its list leaves the calendar.
             val sheetOpen = !wide && sheet.bottomSheetState.targetValue == SheetValue.Expanded
-            val raise: () -> Unit = {
-                if (wide || sheet.bottomSheetState.currentValue == SheetValue.Expanded) vm.setMain(side) else { scope.launch { sheet.bottomSheetState.expand() } }
-            }
             // The routines in the one list with the tasks (when its Routines chip is on and they are set up).
-            val todoRoutines = if (view.listRoutines && routinesReady) {
+            val todoRoutines = if (routinesReady) {
                 val shown = if (view.hidePrivate) routinesNow.list.filterNot(model::masked) else routinesNow.list
                 to.wim.planner.ui.tasks.TodoRoutines(
                     to.wim.planner.data.model.Routines.filter(shown, view.routinesFilter), routinesNow.all,
@@ -885,85 +866,23 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             } else null
             // Taken per project shows each project's weekly goal under its heading.
             val taskGoals = if (view.tasksGroup == TasksGroup.PROJECT) to.wim.planner.ui.time.rememberTimeData(model, vm, view).goals.rows else emptyMap()
+            // The calendar's drawer (Wim, 2026-12-16): the projects as chips to drag into the calendar, then
+            // the tasks and routines in one list by Late / Today / This week. No switches or filters: the
+            // tabs Tasks and Routines are where lists are sorted and filtered.
+            val weekGoals = to.wim.planner.ui.time.rememberTimeData(model, vm, view.copy(timePeriod = to.wim.planner.data.model.TimePeriod())).goals.rows
+            val drawerProjects = settings.projects.filterNot { view.hidePrivate && it.private }
             val lists: @Composable (Modifier) -> Unit = { mod ->
-                val head: @Composable () -> Unit = { Column {
-                    val label = stringResource(R.string.side_label)
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = LIST_HEAD).padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // Taken and Routines are filter chips of the one list; at least one stays on.
-                        Row(
-                            Modifier.weight(1f).padding(end = 4.dp).semantics { contentDescription = label },
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val open: () -> Unit = { if (!wide && !sheetOpen) scope.launch { sheet.bottomSheetState.expand() } }
-                            FilterChip(
-                                selected = view.listTasks,
-                                onClick = { vm.setListKinds(!view.listTasks, view.listRoutines || view.listTasks); open() },
-                                label = { Text(stringResource(R.string.tasks)) },
-                                leadingIcon = if (view.listTasks) { { Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
-                            )
-                            FilterChip(
-                                selected = view.listRoutines,
-                                onClick = { vm.setListKinds(view.listTasks || view.listRoutines, !view.listRoutines); open() },
-                                label = { Text(stringResource(R.string.main_routines)) },
-                                leadingIcon = if (view.listRoutines) { { Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
-                            )
-                        }
-                        when (side) {
-                            MainTab.ROUTINES -> if (routinesReady) to.wim.planner.ui.routines.RoutinesFilterButton(view.routinesFilter, { panelFilter = 3 }, view.routinesUnplanned)
-                            else -> FilterButton(false, view, settings) { panelFilter = 0 }
-                        }
-                        IconButton(onClick = raise) {
-                            Icon(
-                                if (wide) Icons.Rounded.OpenInFull else Icons.Rounded.ExpandLess,
-                                stringResource(if (wide || sheetOpen) R.string.side_wide else R.string.side_open),
-                            )
-                        }
-                    }
-                    ListSwitch(side, view, vm)
-                } }
-                when (side) {
-                    MainTab.ROUTINES -> if (!routinesReady) {
-                        Column(mod) {
-                            head()
-                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                to.wim.planner.ui.theme.EmptyState(
-                                    Icons.Outlined.Repeat,
-                                    stringResource(R.string.routine_connect_notion),
-                                    body = stringResource(if (vm.routinesNotionConnected()) R.string.routine_no_dbs else R.string.routine_no_notion),
-                                ) {
-                                    Button(onClick = { settingsStart = SettingsPage.ROUTINES; showSettings = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.time_open_settings)) }
-                                }
-                            }
-                        }
-                    } else {
-                        RoutinePlanList(
-                            if (view.hidePrivate) routinesNow.list.filterNot(model::masked) else routinesNow.list, routinesNow.loaded, routinesNow.error?.let { it.detail ?: it.label }, drag,
-                            onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },
-                            onPlan = { r -> routineMoment = null; routinePlan = true; routineOpen = r.id },
-                            onNew = { routineMoment = null; routinePlan = false; routineOpen = "" },
-                            onRetry = vm::loadRoutines,
-                            modifier = mod,
-                            filter = view.routinesFilter,
-                            onClearFilter = { vm.setRoutinesFilter(to.wim.planner.data.model.RoutinesFilter()) },
-                            logs = routinesNow.all,
-                            byCategory = view.routinesByCategory,
-                            now = remember(model.now / 3_600_000) { vm.routineNow() },
-                            weekStart = settings.weekStart,
-                            unplanned = view.routinesUnplanned,
-                            order = remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
-                            folded = view.routinesCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.ROUTINES, k, shut) },
-                            header = head,
-                        )
-                    }
-                    else -> TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = view.tasksPanelFilter, group = view.tasksGroup, goals = taskGoals, modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
-                        routines = todoRoutines,
-                        onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
-                        folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
+                val head: @Composable () -> Unit = {
+                    to.wim.planner.ui.tasks.ProjectChips(
+                        drawerProjects, weekGoals, drag,
+                        onTap = { p -> eventTarget = EventTarget.New(Dates.at(today, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone), true, project = p.id) },
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    )
                 }
+                TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = to.wim.planner.data.model.PanelTaskFilter(), group = TasksGroup.DEADLINE, goals = emptyMap(), modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
+                    routines = todoRoutines,
+                    onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
+                    folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
             }
             // Taken opened over the whole screen: the task list, with its own filter (on the list's row) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
@@ -977,6 +896,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 to.wim.planner.ui.tasks.TabTop(
                                     view.tasksDates.range.kind,
                                     { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
+                                    onCustom = { panelFilter = 0 },
+                                    groups = listOf(to.wim.planner.ui.tasks.TabGroup(TasksGroup.DEADLINE, R.string.group_by_date), to.wim.planner.ui.tasks.TabGroup(TasksGroup.PROJECT, R.string.group_by_project)),
+                                    group = view.tasksGroup,
+                                    onGroup = vm::setTasksGroup,
                                     strip = { to.wim.planner.ui.tasks.TaskOverview(model, vm) },
                                     filter = { FilterButton(false, view, settings) { panelFilter = 0 } },
                                 )
@@ -993,7 +916,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 bottomSpace = FAB_SPACE,
                                 onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                                 folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) },
-                                listState = tasksList, routines = todoRoutines,
+                                listState = tasksList,
                             )
                         }
                     }
@@ -1033,7 +956,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
             }
             // Back on a list opened over the whole screen brings the calendar back, the list half open under it.
-            BackHandler(main != MainTab.CALENDAR) { lower() }
+            BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
             // A day opened from the week or month: Back returns there (as Google Calendar).
             BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
             // Back with the list half open folds it shut first.
@@ -1048,8 +971,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
 
             if (wide) {
-                // A tablet: the calendar with the list beside it, or the list over the whole screen (no rail).
-                Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }) { pad ->
+                // A tablet: the four places as a rail, the calendar with the drawer's list beside it.
+                Row(Modifier.fillMaxSize()) {
+                PlannerNavRail(main, vm::setMain)
+                Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }, modifier = Modifier.weight(1f)) { pad ->
                     if (main == MainTab.CALENDAR) {
                         Row(Modifier.padding(pad).fillMaxSize()) {
                             calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
@@ -1059,6 +984,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     } else {
                         full(Modifier.padding(pad).fillMaxSize())
                     }
+                }
                 }
             } else if (main == MainTab.CALENDAR) {
                 // While something is dragged the half open list folds shut, so the calendar is free (and the
@@ -1102,11 +1028,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             calendar(Modifier.fillMaxSize(), (maxHeight - SHEET_PEEK).coerceAtLeast(96.dp))
                         }
                     }
-                    // The system's navigation area, in the sheet's own colour: the sheet stands on it.
-                    Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(MaterialTheme.colorScheme.surfaceContainerLow))
+                    // The drawer stands on the bottom navigation.
+                    PlannerNavBar(main, vm::setMain)
                 }
             } else {
-                Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.systemBars) { pad ->
+                Scaffold(topBar = topBar, bottomBar = { PlannerNavBar(main, vm::setMain) }, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.systemBars) { pad ->
                     full(Modifier.padding(pad).fillMaxSize())
                 }
             }
@@ -1122,7 +1048,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // bar's line beside it (or above it on Kalender on a tablet). The same timer the bar shows, a running Toggl timer too.
             val timerBoard by vm.timeBoard.collectAsState()
             val timerShown = Toggl.barTimer(running, timerBoard.entries) != null
-            val fabBase = if (!wide && onCalendar) SHEET_PEEK else 0.dp
+            // On a phone above the bottom navigation (and on Kalender above the shut drawer).
+            val fabBase = if (wide) 0.dp else NAV_BAR + if (onCalendar) SHEET_PEEK else 0.dp
             val fabBottom = FabPlacement.bottom(fabBase.value.toInt(), timerShown, fabBesideBar).dp
             SideEffect { snackLift = FabPlacement.snackbarLift(fabVisible, fabBottom.value.toInt()) }
             FabScrim(fabOpen && fabVisible) { fabOpen = false }
@@ -1380,7 +1307,7 @@ private fun CancelZone(drag: DragController, modifier: Modifier = Modifier, onSh
         modifier = modifier.fillMaxWidth().onGloballyPositioned { coords[0] = it },
     ) {
         Row(
-            (if (onSheet) Modifier.navigationBarsPadding().height(SHEET_PEEK) else Modifier.statusBarsPadding().heightIn(min = 64.dp)).padding(horizontal = 16.dp),
+            (if (onSheet) Modifier.navigationBarsPadding().padding(bottom = NAV_BAR).height(SHEET_PEEK) else Modifier.statusBarsPadding().heightIn(min = 64.dp)).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {

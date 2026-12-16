@@ -1173,4 +1173,10 @@
     <string name="private_show">Privé tonen</string>
     <string name="private_summary">Verborgen zolang privé verborgen is</string>
     <string name="source_color_project">Zoals het project</string>
+    <string name="period_custom_more">Aangepast…</string>
+    <string name="group_by_date">Op datum</string>
+    <string name="group_by_project">Op project</string>
+    <string name="group_by_moment">Op moment</string>
+    <string name="group_by_category">Op categorie</string>
+    <string name="group_by_day">Per dag</string>
 </resources>

@@ -1176,4 +1176,10 @@
     <string name="private_show">Show private items</string>
     <string name="private_summary">Hidden while private items are hidden</string>
     <string name="source_color_project">Same as project</string>
+    <string name="period_custom_more">Custom…</string>
+    <string name="group_by_date">By date</string>
+    <string name="group_by_project">By project</string>
+    <string name="group_by_moment">By moment</string>
+    <string name="group_by_category">By category</string>
+    <string name="group_by_day">By day</string>
 </resources>

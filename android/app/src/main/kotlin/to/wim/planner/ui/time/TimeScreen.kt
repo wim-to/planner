@@ -118,6 +118,7 @@ import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.dragSource
 import to.wim.planner.ui.tasks.TabTop
+import to.wim.planner.ui.tasks.TabGroup
 import to.wim.planner.ui.tasks.periodLabel
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.EmptyState
@@ -180,6 +181,10 @@ fun TimeBoard(
             TabTop(
                 view.timePeriod.kind,
                 { vm.setTimePeriod(TimePeriod(it)) },
+                onCustom = onFilter,
+                groups = listOf(TabGroup(to.wim.planner.data.model.TimeGrouping.DATE, R.string.group_by_day), TabGroup(to.wim.planner.data.model.TimeGrouping.PROJECT, R.string.group_by_project)),
+                group = view.timeGroup,
+                onGroup = vm::setTimeGroup,
                 strip = {
                     if (settings.showStats) TimeOverview(model, vm, view, pool, hour)
                     // Only with several goals: one project's own line already says it.

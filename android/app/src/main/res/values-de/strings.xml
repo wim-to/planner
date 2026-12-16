@@ -1173,4 +1173,10 @@
     <string name="private_show">Private Einträge anzeigen</string>
     <string name="private_summary">Ausgeblendet, solange Privates ausgeblendet ist</string>
     <string name="source_color_project">Wie das Projekt</string>
+    <string name="period_custom_more">Benutzerdefiniert…</string>
+    <string name="group_by_date">Nach Datum</string>
+    <string name="group_by_project">Nach Projekt</string>
+    <string name="group_by_moment">Nach Zeitpunkt</string>
+    <string name="group_by_category">Nach Kategorie</string>
+    <string name="group_by_day">Nach Tag</string>
 </resources>

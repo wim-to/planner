@@ -199,6 +199,10 @@ fun RoutinesBoard(
                 to.wim.planner.ui.tasks.TabTop(
                     view.routinesPeriod.kind,
                     { vm.setRoutinesPeriod(to.wim.planner.data.model.TimePeriod(it)) },
+                    onCustom = onFilter,
+                    groups = listOf(to.wim.planner.ui.tasks.TabGroup(false, R.string.group_by_moment), to.wim.planner.ui.tasks.TabGroup(true, R.string.group_by_category)),
+                    group = view.routinesByCategory,
+                    onGroup = vm::setRoutinesByCategory,
                     strip = { RoutinesOverview(vm, settings, stripList, state.all, now) },
                     filter = { RoutinesFilterButton(view.routinesFilter, onFilter, view.routinesUnplanned) },
                 )
