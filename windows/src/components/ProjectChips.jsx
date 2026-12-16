@@ -1,8 +1,8 @@
 // The projects on top of the calendar's side panel (Wim, 2026-12-16, as the phone's drawer,
-// android ui/tasks/ProjectChips.kt): one chip per project in its own colour, with the hours still
+// android ui/tasks/ProjectChips.kt): one card per project in its own colour, with the hours still
 // to plan this week when it has a weekly goal. Dragging a chip onto the grid makes project time of
 // an hour there (dnd.js, the grid's "project" drop); a click opens a new project time for it.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useStore } from "../store/useStore.js";
 import { startDrag } from "../dnd.js";
 import { useDuration, useT } from "./ui.jsx";
@@ -62,66 +62,38 @@ export function ProjectChips() {
         const hidden = filterHidden(calFilter, settings, calendars.map((c) => c.id));
         return settings.projects.filter((p) => !hidden.includes(projectKey(p.id)));
     }, [calFilter, settings, calendars]);
-    const ref = useRef(null);
-    // The row fades out at an edge where more chips are hidden (no hard cut at the filter button).
-    const [edges, setEdges] = useState({ start: false, end: false });
-    useLayoutEffect(() => {
-        const el = ref.current;
-        if (!el) return undefined;
-        const measure = () => {
-            const start = el.scrollLeft > 1;
-            const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-            setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
-        };
-        measure();
-        el.addEventListener("scroll", measure, { passive: true });
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => {
-            el.removeEventListener("scroll", measure);
-            ro.disconnect();
-        };
-    }, [projects.length]);
-    if (!projects.length) return <span className="grow" />;
-    // A mouse wheel scrolls the row sideways.
-    const onWheel = (e) => {
-        const el = ref.current;
-        if (!el || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-        el.scrollLeft += e.deltaY;
-    };
+    if (!projects.length) return null;
+    // Desktop (Wim, 2026-12-16: "give them proper cards"): a group of small cards that wrap, as the
+    // task cards under it (the project's colour on the left), never a row that runs out of view.
     return (
-        <div
-            ref={ref}
-            className={`project-chips${edges.start ? " fade-start" : ""}${edges.end ? " fade-end" : ""}`}
-            role="list"
-            aria-label={t("shell.projects")}
-            onWheel={onWheel}
-        >
-            {projects.map((p) => {
-                const left = chipToPlan(rows[p.id]);
-                const label = left != null ? `${p.name} · ${dur(left)}` : p.name;
-                return (
-                    <span role="listitem" key={p.id}>
-                        <button
-                            type="button"
-                            className="project-chip"
-                            style={{ "--c": p.color }}
-                            title={left != null ? `${p.name}: ${t("goal.toPlan", { d: dur(left) })}` : p.name}
-                            onPointerDown={(e) =>
-                                startDrag(
-                                    e,
-                                    { type: "project", projectId: p.id, minutes: CHIP_MINUTES, color: p.color, offset: 0 },
-                                    { label: p.name, source: e.currentTarget },
-                                )
-                            }
-                            onClick={() => openSlot(p)}
-                        >
-                            <span className="dot" aria-hidden="true" />
-                            <span className="ellipsis">{label}</span>
-                        </button>
-                    </span>
-                );
-            })}
-        </div>
+        <section className="bucket project-cards" aria-label={t("shell.projects")}>
+            <h3>{t("shell.projects")}</h3>
+            <div className="project-grid" role="list">
+                {projects.map((p) => {
+                    const left = chipToPlan(rows[p.id]);
+                    return (
+                        <span role="listitem" key={p.id}>
+                            <button
+                                type="button"
+                                className="project-card"
+                                style={{ "--c": p.color }}
+                                title={left != null ? `${p.name}: ${t("goal.toPlan", { d: dur(left) })}` : p.name}
+                                onPointerDown={(e) =>
+                                    startDrag(
+                                        e,
+                                        { type: "project", projectId: p.id, minutes: CHIP_MINUTES, color: p.color, offset: 0 },
+                                        { label: p.name, source: e.currentTarget },
+                                    )
+                                }
+                                onClick={() => openSlot(p)}
+                            >
+                                <span className="ttl ellipsis">{p.name}</span>
+                                {left != null && <span className="muted small ellipsis">{t("goal.toPlan", { d: dur(left) })}</span>}
+                            </button>
+                        </span>
+                    );
+                })}
+            </div>
+        </section>
     );
 }

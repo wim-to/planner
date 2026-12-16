@@ -80,20 +80,20 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - Google's status events look as in Google Calendar (Wim, 2026-12-07): out of office striped
   with a plane, focus time with headphones, a working location an outlined label above the day
   with a house, building or pin. The phone draws the same (`ui/calendar/StatusLook.kt`).
-- Layout (Wim, 2026-12-16, as the phone): four places in a rail on the left, Kalender, Taken,
-  Routines and Tijd (icon above its name; a bar at the bottom under 600 px). The top bar keeps
-  search, refresh, the mini timer and the avatar, which opens Instellingen and shows the main
-  Google account's photo in a 24 px circle (28 dp on the phone), else the first letter on the
-  strong accent colour. No FAB on the desktop or the website (Wim, 2026-12-16: "a FAB on
-  Windows?"): the top bar is Fluent's command bar with the running timer, search, "Nieuw" as its
-  one accent button (the icon alone under 1000 px), refresh, the mini timer and the avatar. The
-  rail is Fluent's app bar as in Teams and Outlook: icon above its name, the current place with a
-  filled accent icon and a short accent bar at its start (on top in the bottom bar under 600 px). Kalender has the side panel on the right (the phone's
-  drawer): project chips on top, its own filter button with a dot when it differs from its default,
-  a button to fold it to a narrow strip, then tasks and routines in one list. Under 900 px it is a
-  sheet under the calendar that folds to its head. The view row runs Planning, Maand, Week,
-  3 dagen, Dag, then Vandaag; under 600 px the period and the view list get shorter (ending in …)
-  rather than wrapping.
+- Layout (Wim, 2026-12-16): the Fluent look of 1.53.3 with the phone's structure. The top bar
+  holds the name, the four places as Fluent tabs (Kalender, Taken, Routines, Tijd: icon and text,
+  accent underline; icons only under 900 px), then the running timer, search, +, refresh, the mini
+  timer and the avatar, which opens Instellingen and shows the main Google account's photo in a
+  24 px circle, else the first letter on the strong accent colour. No FAB and no floating timer on
+  the desktop or the website. Under 600 px the places move to a bar at the bottom (icon above its
+  name, a short accent bar over the current one). The calendar's toolbar runs Vandaag, the arrows,
+  the period, then the view list (a drop-down) and the filter. Kalender has the side panel on the
+  right, 420 px wide like an item's panel so the calendar keeps its width when one opens: its head
+  "Taken" with its own filter (a dot when it differs from its default) and a button to fold it to a
+  narrow strip; then the projects as small cards that wrap (the project's colour on the left, the
+  hours still to plan under the name; drag one onto the calendar or click it for new project time),
+  then tasks and routines in one list. Under 900 px it is a sheet under the calendar that folds to
+  its head. On the desktop the summary and the groups never fold; only a phone-width window folds them.
 - Taken, Routines and Tijd fill the window with their list: one row with the period ("Deze
   week ⌄") and the grouping as Fluent menu buttons, and the filter button at the end (a dot when the list differs from
   its default); the summary is the list's first row, scrolls away with it and folds.
