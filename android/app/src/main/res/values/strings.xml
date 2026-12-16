@@ -623,9 +623,6 @@
     <string name="time_open_settings">Open settings</string>
     <string name="filter_projects">Projects</string>
     <string name="filter_group">Group</string>
-    <string name="filter_group_deadline">Deadline</string>
-    <string name="filter_group_project">Project</string>
-    <string name="filter_group_date">Date</string>
     <string name="time_bucket_today">Today</string>
     <string name="time_bucket_yesterday">Yesterday</string>
     <string name="time_bucket_earlier_this_week">Earlier this week</string>

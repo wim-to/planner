@@ -29,7 +29,7 @@ import to.wim.planner.R
 import to.wim.planner.data.model.TimePeriod
 
 /** The periods the period chip's menu offers on Taken, Routines and Tijd (Wim, 2026-12-16); the rest is in the filter. */
-val TAB_PERIODS: List<TimePeriod.Kind> = listOf(TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.WEEK, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.CUSTOM)
+val TAB_PERIODS: List<TimePeriod.Kind> = listOf(TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.WEEK, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.MONTH, TimePeriod.Kind.CUSTOM)
 
 /** One grouping of a list tab: its value and the chip's label ("By date"). */
 data class TabGroup<G>(val value: G, val label: Int)

@@ -49,9 +49,10 @@ object RoutineSources {
         }
         val c = settings.routines?.takeIf { it.ready } ?: return emptyList()
         val shared = RoutineSource(c.acct, c.db, c.log, c.dbTitle, c.logTitle)
-        val byCats = settings.projects.filter { !it.routineCats.isNullOrEmpty() }.map { ProjectRoutines(it, shared.copy(cats = it.routineCats)) }
         // Without projects the routines still load, under no project.
         val rest = ProjectRoutines(settings.projects.firstOrNull() ?: NO_PROJECT, shared)
+        // The first project takes the rest, its own categories included: one pair, not the same databases twice.
+        val byCats = settings.projects.filter { !it.routineCats.isNullOrEmpty() && it.id != rest.project.id }.map { ProjectRoutines(it, shared.copy(cats = it.routineCats)) }
         return byCats + rest
     }
 

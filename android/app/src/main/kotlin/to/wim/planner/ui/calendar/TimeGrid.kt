@@ -698,7 +698,8 @@ fun TimeGrid(
                     if (GridZoom.unsaved(liveZoom, savedZoom)) saveZoom(liveZoom)
                 }
             }
-            Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll)) {
+            // The last hours scroll clear of the timer bar and "+" that float over the grid's bottom.
+            Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll).padding(bottom = 88.dp)) {
                 Row(
                     Modifier.fillMaxWidth().height(hour * (to - from)).onGloballyPositioned { grid[0] = it }
                         .onPlaced {
@@ -882,12 +883,16 @@ private fun DayHeader(
             )
         }
         // A timer icon with the length ("1 u 42"), so the logged time doesn't read as a clock time.
+        // In a narrow column (a week with large text) the icon goes and the length closes up ("4u11"), so it isn't cut off.
+        val tight = maxWidth < 64.dp
         val logged = @Composable {
             if (total > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Timer, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(2.dp))
-                    Text(hours, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                    if (!tight) {
+                        Icon(Icons.Outlined.Timer, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(2.dp))
+                    }
+                    Text(if (tight) hours.replace(" ", "") else hours, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1163,7 +1168,7 @@ private fun DayColumn(
                     previewEnd = if (selected) resizeEnd else null,
                 )
                 b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, startAt = if (b.noEnd) b.start else null, narrow = narrow, height = h) { onOpenTask(b.task) }
-                b.moment != null -> RoutineChip(b.moment, drag, box, grab = grab, showTime = true)
+                b.moment != null -> RoutineChip(b.moment, drag, box, grab = grab, showTime = true, narrow = narrow)
             }
             }
         }

@@ -633,9 +633,6 @@
     <string name="time_open_settings">Apri impostazioni</string>
     <string name="filter_projects">Progetti</string>
     <string name="filter_group">Raggruppa</string>
-    <string name="filter_group_deadline">Scadenza</string>
-    <string name="filter_group_project">Progetto</string>
-    <string name="filter_group_date">Data</string>
     <string name="time_bucket_today">Oggi</string>
     <string name="time_bucket_yesterday">Ieri</string>
     <string name="time_bucket_earlier_this_week">Prima questa settimana</string>

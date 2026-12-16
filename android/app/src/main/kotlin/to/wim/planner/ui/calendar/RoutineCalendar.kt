@@ -113,7 +113,7 @@ fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfac
  * place of the task icon; one line with the time after the name.
  */
 @Composable
-fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifier, grab: ((Offset) -> Double)? = null, showTime: Boolean = false) {
+fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifier, grab: ((Offset) -> Double)? = null, showTime: Boolean = false, narrow: Boolean = false) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val faded = m.state == "done" || m.state == "skipped"
@@ -130,13 +130,14 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
             .clickable(role = Role.Button) { open(m) }
             .dragSource(drag, grab) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = if (narrow) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(12.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(m.routine.name, style = MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (showTime && m.time != null) {
+        Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
+        // In a narrow column (every day of Week on a phone) the name gets all the room: no time after it.
+        Text(m.routine.name, style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (showTime && !narrow && m.time != null) {
             Spacer(Modifier.width(4.dp))
             Text(m.time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }

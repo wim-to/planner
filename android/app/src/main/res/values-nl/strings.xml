@@ -623,9 +623,6 @@
     <string name="time_open_settings">Naar instellingen</string>
     <string name="filter_projects">Projecten</string>
     <string name="filter_group">Groeperen</string>
-    <string name="filter_group_deadline">Deadline</string>
-    <string name="filter_group_project">Project</string>
-    <string name="filter_group_date">Datum</string>
     <string name="time_bucket_today">Vandaag</string>
     <string name="time_bucket_yesterday">Gisteren</string>
     <string name="time_bucket_earlier_this_week">Eerder deze week</string>

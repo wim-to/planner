@@ -208,6 +208,12 @@ in the period; with none, one line says so. A count routine counts in times in t
 its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
 built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
 only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
+The week grid's last hours scroll clear of the timer bar and +. In a narrow week column the logged
+time drops its icon ("4u11") and a routine moment shows only its icon and name. Every period list
+reads Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand (Taken adds
+Achterstallig and Zonder datum), then Aangepast and Alle; a filter's Groeperen uses the same words as
+the grouping chip. A project whose routine categories came from the shared routines databases, and
+that is also the first project, gets those databases once (all categories), not twice.
 **Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
 The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every

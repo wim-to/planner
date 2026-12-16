@@ -633,9 +633,6 @@
     <string name="time_open_settings">Ouvrir les paramètres</string>
     <string name="filter_projects">Projets</string>
     <string name="filter_group">Grouper</string>
-    <string name="filter_group_deadline">Échéance</string>
-    <string name="filter_group_project">Projet</string>
-    <string name="filter_group_date">Date</string>
     <string name="time_bucket_today">Aujourd’hui</string>
     <string name="time_bucket_yesterday">Hier</string>
     <string name="time_bucket_earlier_this_week">Plus tôt cette semaine</string>
