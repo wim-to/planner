@@ -395,8 +395,10 @@ fun TimeGrid(
     // another day than its first (Wim, 2026-12-10).
     val swipe = rememberGridSwipe(days.first(), n, byDay)
     val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
-    // Worked out once per change of the data or the days, not on every frame of a scroll or drag.
-    val blocksByDay = remember(model, shown, days) { (shown + days).distinct().associateWith { day -> blocks(day, model) } }
+    // Worked out once per day and per change of the data, not on every frame of a scroll or drag: after
+    // a swipe the days still shown keep their very same lists, so their columns are not drawn again.
+    val blockCache = remember(model) { HashMap<LocalDate, List<Block>>() }
+    val blocksByDay = remember(model, shown, days) { (shown + days).distinct().associateWith { day -> blockCache.getOrPut(day) { blocks(day, model) } } }
     // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
     // its end. A tap elsewhere, Back or a finished resize lets it go.
     var selectedKey by remember { mutableStateOf<String?>(null) }
@@ -558,7 +560,9 @@ fun TimeGrid(
                 val lineEvents = remember(model, shown) { shown.map { day -> lineEvents(day, model) } }
                 SlidingDays(shift, colW * shown.size) {
                     shown.forEachIndexed { i, day ->
+                        key(day) {
                         DayHeader(day, day == today, day < today, totals[i], lineEvents[i].map { (e, k) -> model.lineLabel(e, k) }, model.labelRank, onOpenEvent, Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
+                        }
                     }
                 }
             }
@@ -731,6 +735,7 @@ fun TimeGrid(
                     }
                     SlidingDays(shift, colW * shown.size, Modifier.fillMaxHeight()) {
                         shown.forEach { day ->
+                            key(day) {
                             DayColumn(
                                 day = day,
                                 blocks = blocksByDay[day].orEmpty(),
@@ -748,6 +753,7 @@ fun TimeGrid(
                                 lane = lane,
                                 modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
                             )
+                            }
                         }
                     }
                 }

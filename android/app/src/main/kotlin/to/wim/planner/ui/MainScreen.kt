@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -164,6 +166,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -386,7 +389,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val model = remember(state, settings, now, zone, calHidden, routineList, routinesNow.all, routinesNow.series) {
         CalendarModel(state, settings, now, zone, calHidden, routineList, routinesNow.all, routinesNow.series)
     }
-    val days = CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks)
+    // The same list while the days stay the same, so the calendar is not drawn again for any other change of the view.
+    val days = remember(view.view, view.anchor, settings.weekStart, view.scheduleWeeks) { CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks) }
     val today = Dates.dayOf(now, zone)
     // Vandaag shows only while today is out of view (Wim, 2026-12-15); Planning's list tells whether today's row is on screen.
     var scheduleToday by remember { mutableStateOf(true) }
@@ -681,13 +685,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     run {
         // Shut or half open is remembered on this device (Wim, 2026-12-15), also after a list was opened
         // over the whole screen: lowering it from there leaves the sheet half open.
-        val sheet = key(main) {
-            rememberBottomSheetScaffoldState(
-                rememberStandardBottomSheetState(initialValue = if (view.sheetOpen) SheetValue.Expanded else SheetValue.PartiallyExpanded, skipHiddenState = true),
-            )
-        }
+        // The calendar stays built while another tab shows (KeepTabs), so the sheet keeps its own state.
+        val sheet = rememberBottomSheetScaffoldState(
+            rememberStandardBottomSheetState(initialValue = if (view.sheetOpen) SheetValue.Expanded else SheetValue.PartiallyExpanded, skipHiddenState = true),
+        )
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
+            // The list tab last chosen: on a phone it stays built under the calendar (KeepTabs).
+            val lastList = remember { arrayOf(MainTab.TASKS) }
+            if (main != MainTab.CALENDAR) lastList[0] = main
             val narrow = maxWidth < 400.dp
             // The timer bar leaves room at its right end for "+" on the same line (Wim, 2026-12-08).
             val fabBesideBar = FabPlacement.besideTimerBar(wide, main == MainTab.CALENDAR) && (main != MainTab.TIME || canTime)
@@ -698,7 +704,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Tasks, Routines and Time: the place's name, then offline, search and settings (as the calendar's bar).
             val listBar: @Composable () -> Unit = {
                 TopAppBar(
-                    title = { Text(stringResource(NAV_PLACES.first { it.tab == main }.label)) },
+                    title = { Text(stringResource(NAV_PLACES.first { it.tab == lastList[0] }.label)) },
                     actions = {
                         if (offlineShown) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
@@ -947,7 +953,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             BackHandler(!wide && main == MainTab.CALENDAR && sheetOpen) { scope.launch { sheet.bottomSheetState.partialExpand() } }
             var sheetAreaHeight by remember { mutableIntStateOf(0) }
             val full: @Composable (Modifier) -> Unit = { mod ->
-                when (main) {
+                when (lastList[0]) {
                     MainTab.TIME -> timeTab(mod)
                     MainTab.ROUTINES -> routinesTab(mod)
                     else -> tasksTab(mod)
@@ -970,56 +976,60 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     }
                 }
                 }
-            } else if (main == MainTab.CALENDAR) {
-                // While something is dragged the half open list folds shut, so the calendar is free (and the
-                // list is where a planned item goes back); after the drop it opens again for the next one.
-                var foldedForDrag by remember { mutableStateOf(false) }
-                LaunchedEffect(drag.dragging) {
-                    if (drag.dragging) {
-                        if (sheet.bottomSheetState.currentValue == SheetValue.Expanded) {
-                            foldedForDrag = true
-                            sheet.bottomSheetState.partialExpand()
-                        }
-                    } else if (foldedForDrag) {
-                        // Also when the opening is interrupted (a swipe, Back): the fold is over.
-                        try { sheet.bottomSheetState.expand() } finally { foldedForDrag = false }
-                    }
-                }
-                // Shut or half open is kept for the next time, once the sheet has settled.
-                val settled = sheet.bottomSheetState.currentValue
-                LaunchedEffect(settled, drag.dragging, foldedForDrag) {
-                    if (!drag.dragging && !foldedForDrag) vm.setSheetOpen(settled == SheetValue.Expanded)
-                }
-                // The month folded out under the title and the half open list don't fit together:
-                // opening the month folds the list shut, opening the list folds the month back.
-                LaunchedEffect(monthOpen) {
-                    if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
-                }
-                LaunchedEffect(sheet.bottomSheetState.targetValue) {
-                    if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
-                }
-                Column(Modifier.fillMaxSize()) {
-                    BottomSheetScaffold(
-                        scaffoldState = sheet,
-                        topBar = topBar,
-                        snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = FabPlacement.overSheet(snackLift, SHEET_PEEK.value.toInt()).dp)) },
-                        sheetPeekHeight = SHEET_PEEK,
-                        sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        sheetContent = { lists(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(SHEET_HALF)) },
-                        modifier = Modifier.weight(1f).onSizeChanged { sheetAreaHeight = it.height },
-                    ) { pad ->
-                        // The calendar ends on the shut drawer: the scaffold's padding already holds the drawer's
-                        // peek (Wim, 2026-12-16: no white band between the hours and the drawer).
-                        BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
-                            calendar(Modifier.fillMaxSize(), maxHeight.coerceAtLeast(96.dp))
-                        }
-                    }
-                    // The drawer stands on the bottom navigation.
-                    PlannerNavBar(main, vm::setMain)
-                }
             } else {
-                Scaffold(topBar = topBar, bottomBar = { PlannerNavBar(main, vm::setMain) }, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.systemBars) { pad ->
-                    full(Modifier.padding(pad).fillMaxSize())
+                // A phone: the calendar and the list tabs both stay built, only the one chosen is laid out
+                // and drawn (KeepTabs), so going back to the calendar is instant instead of building the
+                // whole week again (Wim, 2026-12-16: 1.25 s on every switch). The navigation stays put below.
+                Column(Modifier.fillMaxSize()) {
+                    KeepTabs(main == MainTab.CALENDAR, Modifier.weight(1f), first = {
+                        // While something is dragged the half open list folds shut, so the calendar is free (and the
+                        // list is where a planned item goes back); after the drop it opens again for the next one.
+                        var foldedForDrag by remember { mutableStateOf(false) }
+                        LaunchedEffect(drag.dragging) {
+                            if (drag.dragging) {
+                                if (sheet.bottomSheetState.currentValue == SheetValue.Expanded) {
+                                    foldedForDrag = true
+                                    sheet.bottomSheetState.partialExpand()
+                                }
+                            } else if (foldedForDrag) {
+                                // Also when the opening is interrupted (a swipe, Back): the fold is over.
+                                try { sheet.bottomSheetState.expand() } finally { foldedForDrag = false }
+                            }
+                        }
+                        // Shut or half open is kept for the next time, once the sheet has settled.
+                        val settled = sheet.bottomSheetState.currentValue
+                        LaunchedEffect(settled, drag.dragging, foldedForDrag) {
+                            if (!drag.dragging && !foldedForDrag) vm.setSheetOpen(settled == SheetValue.Expanded)
+                        }
+                        // The month folded out under the title and the half open list don't fit together:
+                        // opening the month folds the list shut, opening the list folds the month back.
+                        LaunchedEffect(monthOpen) {
+                            if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
+                        }
+                        LaunchedEffect(sheet.bottomSheetState.targetValue) {
+                            if (sheet.bottomSheetState.targetValue == SheetValue.Expanded) monthOpen = false
+                        }
+                            BottomSheetScaffold(
+                                scaffoldState = sheet,
+                                topBar = calendarTop,
+                                snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = FabPlacement.overSheet(snackLift, SHEET_PEEK.value.toInt()).dp)) },
+                                sheetPeekHeight = SHEET_PEEK,
+                                sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                sheetContent = { lists(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(SHEET_HALF)) },
+                                modifier = Modifier.fillMaxSize().onSizeChanged { sheetAreaHeight = it.height },
+                            ) { pad ->
+                                // The calendar ends on the shut drawer: the scaffold's padding already holds the drawer's
+                                // peek (Wim, 2026-12-16: no white band between the hours and the drawer).
+                                BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+                                    calendar(Modifier.fillMaxSize(), maxHeight.coerceAtLeast(96.dp))
+                                }
+                            }
+                    }) {
+                        Scaffold(topBar = listBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) { pad ->
+                            full(Modifier.padding(pad).fillMaxSize())
+                        }
+                    }
+                    PlannerNavBar(main, vm::setMain)
                 }
             }
 
@@ -1797,5 +1807,22 @@ private fun OfflineIndicator(offline: Boolean, waiting: Int, updatedAt: Long?, o
                 Icon(Icons.Rounded.CloudOff, description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/**
+ * Two screens that both stay built: only the [showFirst] one is measured, placed and drawn, the
+ * other keeps its state and its work (the calendar's week, a list's scroll) for when it comes back.
+ */
+@Composable
+private fun KeepTabs(showFirst: Boolean, modifier: Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    // Each is built the first time it shows, not at the start (the app opens quicker).
+    val seen = remember { booleanArrayOf(false, false) }
+    seen[if (showFirst) 0 else 1] = true
+    val firstSeen = seen[0]
+    val secondSeen = seen[1]
+    Layout(contents = listOf({ if (firstSeen) first() }, { if (secondSeen) second() }), modifier = modifier) { (a, b), constraints ->
+        val shown = (if (showFirst) a else b).map { it.measure(constraints) }
+        layout(constraints.maxWidth, constraints.maxHeight) { shown.forEach { it.place(0, 0) } }
     }
 }

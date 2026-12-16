@@ -712,7 +712,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** The list under or beside the calendar: Taken or Routines (this device, remembered). */
     fun setSide(tab: MainTab) {
         val list = if (tab in MainTab.LISTS) tab else MainTab.TASKS
-        if (list == MainTab.ROUTINES) loadRoutines()
+        if (list == MainTab.ROUTINES) refreshRoutines()
         if (_view.value.side == list) return
         _view.value = _view.value.copy(side = list)
         viewModelScope.launch { device.set(KEY_SIDE, list.id) }
@@ -738,7 +738,19 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether any Notion account is signed in (otherwise the setup asks to connect Notion first). */
     fun routinesNotionConnected(): Boolean = accounts.isConnected(Service.NOTION)
 
+    /**
+     * Opening Routines again reloads them only when the last load is a while ago ([RoutineReload]):
+     * every tab switch used to ask Notion again and spin the refresh sign (Wim, 2026-12-16: slow).
+     * Pull to refresh still always reloads.
+     */
+    fun refreshRoutines() {
+        if (RoutineReload.due(lastRoutinesLoad, System.currentTimeMillis())) loadRoutines()
+    }
+
+    private var lastRoutinesLoad = 0L
+
     fun loadRoutines() {
+        lastRoutinesLoad = System.currentTimeMillis()
         viewModelScope.launch {
             routineStore.load()
             runCatching { routineStore.ensureSeries() }

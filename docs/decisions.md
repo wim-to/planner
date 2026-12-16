@@ -3016,3 +3016,13 @@ website and the server keep reading it until they follow). Planner's template st
 for routines and linking is second; task sources keep linking as the default and gain an optional
 "New Notion database" from Planner's template. That database is made with Notion-Version
 2026-03-11 (as the views calls), because the version the rest uses can't make a Status column.
+
+## 2026-12-16: Keep the phone's tabs built instead of rebuilding them
+
+Measured on Wim's Pixel 9a (debug build): every switch back to Kalender cost one frame of about
+1.25 s, because the calendar (week grid, drawer) was built from scratch each time, and a week swipe
+recomputed every day's blocks on each step. The phone now keeps the calendar and the last list tab
+composed and only lays out the chosen one (`KeepTabs` in `MainScreen.kt`); the week grid keeps each
+day's blocks per data version and keys its columns by day, so after a swipe only the new days are
+built. Costs a little memory; no new dependency. A baseline profile (androidx.profileinstaller) would
+help the release build further but is a new dependency, so not added without asking.

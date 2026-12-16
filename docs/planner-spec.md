@@ -199,7 +199,15 @@ among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, a
 time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
 follow their deadline and planning; PC and web keep their Volgorde pages until they follow. Accounts shows "On this
 device" (Health Connect, phone calendars) and the AI assistants inline. The timer bar floats above the
-drawer next to the + button.
+drawer next to the + button. **Phone polish round** (Wim, 2026-12-16, after looking at it on his phone):
+the timer bar is as high as + (56dp) with the same bottom, so their edges line up on every tab; with
+the drawer pulled up so far that they would reach the top bar, + and the timer bar fade away until it
+comes down again. A week column's event title wraps only between words; a word that doesn't fit gives
+one clipped line instead of letters broken over lines. Tijd lists only projects (or days) with time
+in the period; with none, one line says so. A count routine counts in times in the Routines summary,
+its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
+built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
+only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
 **Private mode** (2026-12-15) was removed from the phone on 2026-12-16 (Wim); PC and web follow.
 The `private` keys stay in the synced settings as they are (unknown keys are kept).
 `weekStart` is the first day of the week: 0 = Sunday, 1 = Monday (the default) … 6 = Saturday. Every
