@@ -2046,7 +2046,7 @@ function Notifications() {
                   <div key={i} className="row wrap extra-row">
                     <Select label={t('notifySet.birthdayWhen')} value={String(a.days)} onChange={(v) => edit({ days: Number(v) })} options={BIRTHDAY_DAYS.map((d) => [String(d), daysLabel(d)])} />
                     <span>{t('notifySet.at')}</span>
-                    <TimeInput aria-label={t('notifySet.birthdayTime')} value={a.time} onChange={(v) => v && edit({ time: v })} />
+                    <TimeInput className="input time-beside" aria-label={t('notifySet.birthdayTime')} value={a.time} onChange={(v) => v && edit({ time: v })} />
                     {n.birthdayAlerts.length > 1 && (
                       <IconButton label={t('notifySet.birthdayRemove')} onClick={() => set({ birthdayAlerts: n.birthdayAlerts.filter((_, j) => j !== i) })}>
                         <Delete16Regular />

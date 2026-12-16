@@ -68,6 +68,7 @@ import {
 import { projectFoldKey, sectionFoldKey } from "../lib/fold.js";
 import { Select } from "./Select.jsx";
 import { FIELD_ICON } from "./fieldIcons.jsx";
+import { FormCard } from "./FormParts.jsx";
 import {
     fieldsOf,
     newTaskPlan,
@@ -1186,21 +1187,23 @@ export function TaskForm({
                     ])}
                 />
             </Field>
-            <section
-                className="stack"
-                style={{ gap: 8 }}
-            >
-                {withTime && (
+            {/* Deadline and planning each in their own card, as on an open task (TaskPanel). */}
+            {hasDeadline && (
+                <FormCard title={t("task.deadline")}>
                     <DeadlineInputs
-                        withTime
+                        withTime={withTime}
+                        dayLabel={t("task.day")}
                         day={deadline}
                         time={deadlineTime}
                         onDay={setDeadline}
                         onTime={setDeadlineTime}
                     />
-                )}
+                </FormCard>
+            )}
+            <FormCard title={t("task.planning")}>
                 <PlanInputs
                     when={whenShown}
+                    dayLabel={t("task.day")}
                     noEnd={startOnlyTarget}
                     onDay={pickDay}
                     onWhen={setWhen}
@@ -1208,30 +1211,18 @@ export function TaskForm({
                     slotId={slotId}
                     onSlot={pickSlot}
                     access={planAccess}
-                    beside={
-                        hasDeadline &&
-                        !withTime && (
-                            <Field
-                                label={t("task.deadline")}
-                                icon={<Flag16Regular />}
-                            >
-                                <DateInput
-                                    value={deadline}
-                                    onChange={setDeadline}
-                                />
-                            </Field>
-                        )
-                    }
                 />
-            </section>
-            {db && (
-                <ExtraFields
-                    info={fields}
-                    values={values}
-                    onChange={(name, v) =>
-                        setValues((x) => ({ ...x, [name]: v }))
-                    }
-                />
+            </FormCard>
+            {db && (!fields || fields.defs.length > 0) && (
+                <FormCard title={t("task.properties")}>
+                    <ExtraFields
+                        info={fields}
+                        values={values}
+                        onChange={(name, v) =>
+                            setValues((x) => ({ ...x, [name]: v }))
+                        }
+                    />
+                </FormCard>
             )}
             <PanelActions>
                 <button

@@ -22,6 +22,11 @@ class RoutinesTest {
     private fun done(routine: String, d: Int, time: String? = null, count: Int = 1, state: String = "done") =
         RoutineLog("$routine$d$time", routine, "2026-12-%02d".format(d), time, state, count)
 
+    @Test fun `endTime - where a planned moment of a given length ends`() {
+        assertEquals("11:30", Routines.endTime("10:00", 90))
+        assertEquals("00:15", Routines.endTime("23:45", 30))
+    }
+
     @Test fun `times - valid ones only, sorted, without doubles`() {
         assertEquals(listOf("07:30", "08:00", "20:00"), Routines.parseTimes("20:00, 8:00 8.00 25:00 07h30"))
         assertEquals(emptyList<String>(), Routines.parseTimes(""))

@@ -85,7 +85,6 @@ data class ViewState(
     /** Where a tapped day opens: Dag or Planning, whichever was used last ([DayOpen], this device). */
     val dayView: CalView = CalView.DAY,
     /** The view and day a tapped day was opened from, for Back; null when Back has nothing to return to. */
-    val backTo: Pair<CalView, LocalDate>? = null,
     /** Counts the taps on Vandaag, so the Planning list scrolls back to today even when it already starts there. */
     val todayRequest: Int = 0,
     /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
@@ -497,7 +496,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun setView(v: CalView) {
         // A view chosen in the menu: Back no longer returns, and Dag or Planning is where tapped days open.
         val detail = if (DayOpen.isDetail(v)) v else _view.value.dayView
-        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, dayView = detail, backTo = null)
+        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, dayView = detail)
         viewModelScope.launch {
             device.set(KEY_VIEW, v.id)
             if (DayOpen.isDetail(v)) device.set(KEY_DAY_VIEW, v.id)
@@ -1225,12 +1224,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_NOTIFY_ASKED, "1") }
     }
 
-    /** A day tapped in another view: it opens in Dag or Planning ([DayOpen]); Back returns ([back]). */
+    /** A day tapped in another view: it opens in Dag or Planning ([DayOpen]). Back doesn't return to the view: the view buttons on top do (Wim, 2026-12-16). */
     fun openDay(day: LocalDate) {
         val v = _view.value
         val target = DayOpen.target(v.view, v.dayView)
-        val back = if (v.view != target) v.view to v.anchor else v.backTo
-        _view.value = v.copy(anchor = day, view = target, backTo = back, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        _view.value = v.copy(anchor = day, view = target, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
         viewModelScope.launch {
             device.set(KEY_ANCHOR, day.toString())
             device.set(KEY_VIEW, target.id)
@@ -1240,17 +1238,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         reloadIfNeeded()
     }
 
-    /** Back after a tapped day: the view and day it was opened from. */
-    fun back() {
-        val v = _view.value
-        val (view, anchor) = v.backTo ?: return
-        _view.value = v.copy(view = view, anchor = anchor, backTo = null, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
-        viewModelScope.launch {
-            device.set(KEY_ANCHOR, anchor.toString())
-            device.set(KEY_VIEW, view.id)
-        }
-        reloadIfNeeded()
-    }
 
     // ------------------------------------------------------------ accounts and onboarding
 

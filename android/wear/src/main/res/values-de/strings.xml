@@ -76,13 +76,13 @@
     <string name="hour_short">Std.</string>
     <string name="next">Als Nächstes</string>
     <string name="video_call">Videoanruf</string>
-    <string name="slot_tasks">Aufgaben in diesem Zeitfenster</string>
+    <string name="slot_tasks">Aufgaben in dieser Projektzeit</string>
     <string name="meeting_tasks">Aufgaben für diesen Termin</string>
     <string name="field_deadline">Fälligkeit</string>
     <string name="task_planned">Eingeplant</string>
     <string name="field_status">Status</string>
     <string name="no_title">(kein Titel)</string>
-    <string name="kind_slot">Zeitfenster</string>
+    <string name="kind_slot">Projektzeit</string>
     <string name="field_calendar">Kalender</string>
     <string name="invitation">Einladung</string>
     <string name="availability_free">Verfügbar</string>

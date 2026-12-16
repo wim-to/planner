@@ -2,7 +2,7 @@
 // one-row block (with a time) or a chip (the whole day). As a task: a click opens the routine (with
 // the moment in its Planning card) and a drag moves it. The side panel's Routines tab lists the
 // routines as cards, to drag on or to plan with the calendar button.
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Add20Regular,
   ArrowRepeatAll24Regular,
@@ -20,6 +20,8 @@ import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
 import { FoldHeading, IconButton, fmtTime, useBusy, useFolded, useT } from './ui.jsx';
 import { categoryFoldKey } from '../lib/fold.js';
 import { routinePlace } from '../lib/routineEvents.js';
+import { parseYMD } from '../lib/dates.js';
+import { resizeEnd } from '../lib/planning.js';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
 export const ROUTINE_COLOR = 'var(--text-2)';
@@ -58,36 +60,81 @@ function momentLabel(m, t) {
   return `${m.routine.name}, ${m.time || t('routines.planAllDay')}, ${t(`routines.state.${m.state}`)}`;
 }
 
-/** A routine moment in the time grid of the Week and Dag views: a click opens the routine, a drag moves it. */
+/**
+ * A routine moment in the time grid of the Week and Dag views: a click opens the routine, a drag moves
+ * it. Planned in Google Calendar it is as long as its event (dayBlocks), with a bottom edge to drag to
+ * change where it ends, as a task or an event; without a length it is one row, as a task without an end.
+ */
 export function RoutineBlock({ block, hourH, rowH }) {
   const t = useT();
   const m = block.moment;
   const color = useStore((s) => routineColor(m.routine, s.settings.routines, s.settings.projects));
+  const moveRoutineMoment = useStore((s) => s.moveRoutineMoment);
+  const ref = useRef(null);
+  // The end while its bottom edge is dragged (minutes of the day), shown before it is saved.
+  const [resizeTo, setResizeTo] = useState(null);
   const width = 100 / block.cols;
+  const long = !block.noEnd;
+  const end = resizeTo ?? block.end;
+  const height = long ? Math.max(rowH, ((end - block.start) / 60) * hourH - 2) : rowH;
+  const short = !long || end - block.start <= 35;
   const onPointerDown = (e) => {
     e.stopPropagation();
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const rect = e.currentTarget.getBoundingClientRect();
     startDrag(
       e,
-      { type: 'routine', routine: m.routine, moment: m, offset: ((e.clientY - rect.top) / hourH) * 60 },
+      { type: 'routine', routine: m.routine, moment: m, offset: ((e.clientY - rect.top) / hourH) * 60, duration: long ? block.end - block.start : null },
       { label: m.routine.name, onClick: () => openMoment(m), source: e.currentTarget },
     );
   };
+  const onResizeDown = (e) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const top = ref.current.getBoundingClientRect().top;
+    let to = block.end;
+    const move = (p) => {
+      to = resizeEnd(block.start, block.start + ((p.clientY - top) / hourH) * 60);
+      setResizeTo(to);
+    };
+    const done = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', done);
+      setResizeTo(null);
+    };
+    const up = () => {
+      done();
+      if (to !== block.end) moveRoutineMoment(m, parseYMD(m.day), m.time, { minutes: to - block.start });
+    };
+    setResizeTo(to);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    // A cancelled pointer changes nothing.
+    window.addEventListener('pointercancel', done);
+  };
+  const endText = long ? fmtTime(new Date(2000, 0, 1, 0, end)) : null;
   return (
     <div
-      // Drawn as a planned task without an end (Wim, 2026-12-14): dashed, one line with the time.
-      className={`block task short routine-block ${DONE.has(m.state) ? 'past' : ''} ${m.state === 'missed' ? 'missed' : ''}`}
+      ref={ref}
+      // Drawn as a planned task (Wim, 2026-12-14): dashed, with the time.
+      className={`block task routine-block ${short ? 'short' : ''} ${DONE.has(m.state) ? 'past' : ''} ${m.state === 'missed' ? 'missed' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
-        height: rowH,
+        height,
         left: `calc(${block.col * width}% + 2px)`,
         width: `calc(${width}% - 10px)`,
         '--c': color,
       }}
       onPointerDown={onPointerDown}
     >
-      <button type="button" className="block-open" aria-label={momentLabel(m, t)} onClick={(e) => isKeyboardClick(e) && openMoment(m)}>
+      <button
+        type="button"
+        className="block-open"
+        aria-label={`${momentLabel(m, t)}${endText ? ` – ${endText}` : ''}`}
+        onClick={(e) => isKeyboardClick(e) && openMoment(m)}
+      >
         <span className="bt">
           <span className="rt-icon" aria-hidden="true">
             <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
@@ -95,8 +142,27 @@ export function RoutineBlock({ block, hourH, rowH }) {
           <span className="ellipsis">{m.routine.name}</span>
           <StateMark state={m.state} />
         </span>
-        {m.time && <span className="bm">{timeText(m.time)}</span>}
+        {m.time && (
+          <span className="bm">
+            {timeText(m.time)}
+            {!short && endText && (
+              <>
+                {' '}
+                <span className="bm-end">– {endText}</span>
+              </>
+            )}
+          </span>
+        )}
       </button>
+      {long && (
+        <div
+          className={`resize-edge${resizeTo !== null ? ' active' : ''}`}
+          title={t('menu.resize')}
+          aria-hidden="true"
+          onPointerDown={onResizeDown}
+          onClick={(e) => e.stopPropagation()}
+        />
+      )}
     </div>
   );
 }

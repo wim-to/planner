@@ -18,6 +18,7 @@ import {
     People16Regular,
     ReOrderDotsVertical16Regular,
     TaskListLtr20Regular,
+    Timer12Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { slotCalOf } from "../lib/slotCal.js";
@@ -713,6 +714,8 @@ function DayHead({ day, today, total, onOpen }) {
             </button>
             {total ? (
                 <span className="total" title={t("time.loggedToday")}>
+                    {/* A timer icon in front, as on the phone, so the length doesn't read as a clock time. */}
+                    <Timer12Regular aria-hidden="true" />
                     {dur(total)}
                 </span>
             ) : null}
@@ -1022,12 +1025,15 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                 duration: p.minutes,
                 target: null,
             };
-        if (p.type === "routine")
+        // A planned routine keeps its own length; one from the list lands as long as it plans.
+        if (p.type === "routine") {
+            const duration = p.duration || useStore.getState().routinePlace(p.routine).minutes || ROUTINE_MINUTES;
             return {
-                start: startFor(pt, el, p, ROUTINE_MINUTES),
-                duration: ROUTINE_MINUTES,
+                start: startFor(pt, el, p, duration),
+                duration,
                 target: null,
             };
+        }
         if (p.type === "event")
             return {
                 start: startFor(pt, el, p, p.duration),

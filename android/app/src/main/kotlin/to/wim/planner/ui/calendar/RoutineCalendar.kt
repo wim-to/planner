@@ -114,7 +114,18 @@ fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfac
  * place of the task icon; one line with the time after the name.
  */
 @Composable
-fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifier, grab: ((Offset) -> Double)? = null, showTime: Boolean = false, narrow: Boolean = false) {
+fun RoutineChip(
+    m: CalMoment,
+    drag: DragController,
+    modifier: Modifier = Modifier,
+    grab: ((Offset) -> Double)? = null,
+    showTime: Boolean = false,
+    narrow: Boolean = false,
+    /** A block in the time grid as long as its event: the name at the top, as a task's block. */
+    tall: Boolean = false,
+    /** A long press let go: the time grid selects the block (a handle to change its end). */
+    onHold: (() -> Unit)? = null,
+) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val faded = m.state == "done" || m.state == "skipped"
@@ -129,10 +140,10 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
     Row(
         modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.5.dp, color, shape)
             .clickable(role = Role.Button) { open(m) }
-            .dragSource(drag, grab) { DragItem.RoutineItem(m.routine, m) }
+            .dragSource(drag, grab, onHold = onHold) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
-            .padding(horizontal = if (narrow) 2.dp else 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (tall) 4.dp else 0.dp),
+        verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically,
     ) {
         Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
@@ -140,7 +151,10 @@ fun RoutineChip(m: CalMoment, drag: DragController, modifier: Modifier = Modifie
         Text(m.routine.name, style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (showTime && !narrow && m.time != null) {
             Spacer(Modifier.width(4.dp))
-            Text(m.time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            // A tall block says where it ends too, as an event's block.
+            val len = m.log?.event?.minutes
+            val shown = if (tall && len != null) m.time + "–" + Routines.endTime(m.time, len) else m.time
+            Text(shown, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         StateMark(m.state)
     }

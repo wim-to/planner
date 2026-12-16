@@ -76,13 +76,13 @@
     <string name="hour_short">h</string>
     <string name="next">Ensuite</string>
     <string name="video_call">Visio</string>
-    <string name="slot_tasks">Tâches de ce créneau</string>
+    <string name="slot_tasks">Tâches de ce temps de projet</string>
     <string name="meeting_tasks">Tâches de cet événement</string>
     <string name="field_deadline">Échéance</string>
     <string name="task_planned">Planifiée</string>
     <string name="field_status">Statut</string>
     <string name="no_title">(sans titre)</string>
-    <string name="kind_slot">Créneau</string>
+    <string name="kind_slot">Temps de projet</string>
     <string name="field_calendar">Agenda</string>
     <string name="invitation">Invitation</string>
     <string name="availability_free">Disponible</string>

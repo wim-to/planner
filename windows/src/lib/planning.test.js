@@ -754,6 +754,17 @@ test('a moved time slot re-plans only its open tasks, never a completed one (B2)
   );
 });
 
+test('dayBlocks: a routine planned in Google Calendar is as long as its event (Wim, 2026-12-16: 10:00-11:30 drawn as a thin bar)', () => {
+  const day = new Date(2026, 11, 17);
+  const r = { id: 'r1', name: 'Fitness' };
+  const m = { id: 'rt:ev', time: '10:00', routine: r, state: 'planned', log: { event: { minutes: 90 } } };
+  const { timed } = dayBlocks({ day, events: [], tasks: [], meetings: {}, routineMoments: () => [m] });
+  assert.equal(timed.length, 1);
+  assert.equal(timed[0].noEnd, undefined);
+  assert.equal(timed[0].start, 600);
+  assert.equal(timed[0].end, 690);
+});
+
 test('dayBlocks: planned routines are one-row blocks at their time, without a time in the all-day row', () => {
   const day = new Date(2026, 11, 14);
   const r = { id: 'r1', name: 'Pillen' };

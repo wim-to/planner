@@ -446,7 +446,6 @@ export const useStore = create((set, get) => {
     /** Days the Planning list shows from the chosen day; grows as it is scrolled (moreSchedule). */
     scheduleLen: SCHEDULE_DAYS,
     /** The view and day a clicked day was opened from, for Back (lib/dayOpen.js); null when none. */
-    backTo: null,
     confirm: null,
     toasts: [],
     updateReady: null,
@@ -923,11 +922,11 @@ export const useStore = create((set, get) => {
         return;
       }
       // A view chosen by hand: Back no longer returns, and Dag or Planning is where clicked days open.
-      set((s) => ({ device: { ...s.device, view, ...(isDetail(view) ? { dayView: view } : {}) }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
+      set((s) => ({ device: { ...s.device, view, ...(isDetail(view) ? { dayView: view } : {}) }, scheduleLen: SCHEDULE_DAYS }));
       saveDevice();
       loadShown();
     },
-    /** A day clicked in another view: Dag or Planning (lib/dayOpen.js); Back returns ([back]). */
+    /** A day clicked in another view: Dag or Planning (lib/dayOpen.js). No back to the view it came from: the view buttons on top do that (Wim, 2026-12-16). */
     openDay(date) {
       const s = get();
       // Beside a board the folded calendar stays Planning: the day only becomes the first one shown.
@@ -939,19 +938,9 @@ export const useStore = create((set, get) => {
       }
       const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
       const view = dayOpenTarget(from, s.device.dayView);
-      const backTo = from !== view ? { view: from, anchor: s.device.anchor } : s.backTo;
-      set((st) => ({ device: { ...st.device, view, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS, backTo }));
+      set((st) => ({ device: { ...st.device, view, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
       saveDevice();
       loadShown();
-    },
-    /** Back after a clicked day: the view and day it was opened from; false when there is none. */
-    back() {
-      const to = get().backTo;
-      if (!to) return false;
-      set((s) => ({ device: { ...s.device, view: to.view, anchor: to.anchor }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
-      saveDevice();
-      loadShown();
-      return true;
     },
     setAnchor(date) {
       set((s) => ({ device: { ...s.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));

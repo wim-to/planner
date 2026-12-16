@@ -227,7 +227,8 @@ weekly goal shows the goal as a bar in its form: tracked (solid), planned in oth
 this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
 under it (what goes past the goal as "… extra").
 The week grid's last hours scroll clear of the timer bar and +. In a narrow week column the logged
-time drops its icon ("4u11") and a routine moment shows only its icon and name. Every period list
+time is closed up ("4u11") but keeps its timer icon, also on PC, the website and the widgets (Wim,
+2026-12-16; only a column under 40 dp drops the icon), and a routine moment shows only its icon and name. Every period list
 reads Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand (Taken adds
 Achterstallig and Zonder datum), then Aangepast and Alle; a filter's Groeperen uses the same words as
 the grouping chip. A project whose routine categories came from the shared routines databases, and
@@ -684,8 +685,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
   item: Windows/web too since 2026-12-10, Wim) opens in Dag or Planning,
   whichever was chosen last (device-only, Android `day_view`, Windows/web `dayView`); a date in
-  Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to
-  the view and day it came from; choosing a view in the menu ends that.
+  Planning opens Dag. Back (Android) or the mouse's back button or Alt+Left (Windows/web) no longer
+  returns to the view it came from: the view buttons on top do that (Wim, 2026-12-16).
 - **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
   day, 3 dagen and Week without today, Maand on another month, Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
@@ -1010,8 +1011,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   in state Ingepland (from before 2026-12-14), a Google Calendar event of a routine, and every
   moment of an "Altijd inplannen" routine. They look exactly like planned tasks (Wim, 2026-12-14:
   "just make it look like scheduled tasks"): a task's block with the category's colour (as a task
-  takes its project's; neutral without one) and the routine's icon in place of the task icon, one
-  line with name and time, without a time in the all-day row (and in the month and the Planning
+  takes its project's; neutral without one) and the routine's icon in place of the task icon. A
+  moment planned in Google Calendar is as long as its event in Dag, 3 dagen and Week (Wim,
+  2026-12-16: "Fitness" 10:00–11:30 showed as a thin bar), with the time range when it fits; its end
+  is dragged as an event's (PC/web: the bottom edge; phone: hold, then the handle), and a dragged
+  moment keeps its length (one from the list lands as long as it plans). A moment without an event
+  (an old page Ingepland, "Altijd inplannen" without a calendar) is one line with name and time,
+  as a task without an end; without a time it is in the all-day row (and in the month and the Planning
   list as a planned task is). A routine's **icon takes its category's colour** everywhere
   (Routines, the drawer, calendar, widgets, watch; Wim, 2026-12-14; since 2026-12-16 inside the tick circle, in its project's colour when its routine databases belong to a project); a symbol beside the name says done (check) or skipped (cross);
   a missed one has its name in the overdue colour, as an overdue task's date, without a symbol
