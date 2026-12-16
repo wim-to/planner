@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
@@ -337,30 +336,20 @@ private fun RoutinePanel(
                                 stringResource(R.string.task_day),
                                 row.plan,
                                 empty = stringResource(R.string.not_planned),
-                                clearLabel = stringResource(R.string.action_delete),
+                                clearLabel = stringResource(R.string.action_clear),
                                 withStart = true,
                                 withEnd = true,
                                 noStart = stringResource(R.string.all_day),
                                 onPick = { p -> rows = rows.mapIndexed { j, x -> if (j == i) x.copy(plan = p) else x } },
-                                onClear = { rows = rows.mapIndexed { j, x -> if (j == i) x.copy(plan = PlanFields(null, null, null)) else x } },
+                                // Wissen in the picker takes the moment away; with several its row goes (clearPlanRow).
+                                onClear = { rows = Routines.clearPlanRow(rows, i) },
                                 modifier = Modifier.weight(1f),
                                 today = now.toLocalDate(),
                                 startOpen = planFirst && i == rows.lastIndex && row.m == null,
                             )
-                            if (rows.size > 1) {
-                                IconButton(onClick = { rows = rows.filterIndexed { j, _ -> j != i } }) {
-                                    Icon(Icons.Outlined.Delete, stringResource(R.string.routine_remove_moment))
-                                }
-                            }
                         }
                         if (!PlanForm.valid(row.plan)) {
                             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
-                        }
-                        if (row.plan.day != null && row.plan.start != null && place.cal != null) {
-                            // Busy or free as on an appointment: the connected buttons (docs/ui-rules.md).
-                            to.wim.planner.ui.dialogs.AvailabilityRow(row.free, canEdit = true) { f ->
-                                rows = rows.mapIndexed { j, x -> if (j == i) x.copy(free = f) else x }
-                            }
                         }
                     }
                     if (rows.any { it.plan.day != null } && place.cal == null) {

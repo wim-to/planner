@@ -882,7 +882,6 @@
     <string name="routine_add_time">Ajouter une heure</string>
     <string name="routine_remove_time">Retirer l’heure</string>
     <string name="routine_add_moment">Ajouter un moment</string>
-    <string name="routine_remove_moment">Retirer le moment</string>
     <string name="routine_no_times">Sans heure : une fois dans la journée.</string>
     <string name="routine_always">Toujours planifier</string>
     <string name="routine_always_hint">Apparaît à son heure dans votre calendrier à chaque fois.</string>

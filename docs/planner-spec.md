@@ -960,8 +960,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   and Verwijderen there asks first (red) and archives the routine and every log page. Unlike a
   task, whose panel is its form, a routine's panel is for planning it. A routine can be planned
   any number of times: every drag onto the calendar adds a moment, and the Planning card lists
-  every moment planned from today, each with its own day, time and Bezet/Vrij, a remove button
-  when there are several, and **Moment toevoegen** for one more (Wim, 2026-12-14: "I can't
+  every moment planned from today, each with its own day and time, no bin or cross beside it (Wim,
+  2026-12-16): Wissen in its picker takes the moment away (with several its row goes, the only one
+  becomes Niet ingepland), and **Moment toevoegen** for one more (Wim, 2026-12-14: "I can't
   schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`). "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
   all-day row (Wim, 2026-12-14): the new routine is then planned there once made; on the Routines
   tab "+" opens on it. The PC and website show it as a fifth tab in Nieuw. Rules: Windows/web
@@ -1045,7 +1046,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   in the task panel's order (Wim, 2026-12-14: "experience should be exactly the same"): the
   name, the status (**Gedaan** / **Overgeslagen**, also for a routine that is not planned, at the
   current time; Overslaan not for a per-day count routine), the **Planning** card as a task's
-  (day, time, duration, Bezet/Vrij, one block per planned moment; opened from a calendar moment
+  (day, time, duration, one block per planned moment, no Bezet/Vrij; opened from a calendar moment
   that moment comes first, clearing a day or removing a block takes it out of the calendar as for
   a task, so there is no Uit de kalender button),
   then the history, then Voorraad. The day and time are saved with Opslaan. Every task card and routine card next to the
@@ -1058,8 +1059,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   planning a routine (drag, the Planning card, "+" Nieuw at a picked time, the MCP server) creates
   an event in its project's Projecttijd calendar when its category is in a project (2026-12-15),
   else in its category's calendar (`routines.cats`, falling back to the `""` defaults), busy
-  or free as the project or category says (changeable per moment, as for a task; nothing is stored per
-  routine), coloured with the nearest Google event colour to the category's colour, without
+  or free as the project or category says (set in Settings, not in the routine's form, Wim
+  2026-12-16; a moment that already has an event keeps its own; nothing is stored per routine), coloured with the nearest Google event colour to the category's colour, without
   reminders (Planner reminds itself). Its length is the routine's own **Duur** (an optional Notion
   number column in the app's language, added on first need), else the category's, else 15
   minutes. The event carries the routine's id in its private extended properties

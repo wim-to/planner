@@ -1026,6 +1026,16 @@ object Routines {
     }
 
     /**
+     * Wissen on row [i] of a routine's Planning card (Wim, 2026-12-16: fields are cleared in their
+     * picker, no cross or bin beside them): with several rows the row goes, the only row is
+     * emptied (Niet ingepland). Either way Opslaan takes its moment out of the calendar. Windows: clearPlanRow.
+     */
+    fun clearPlanRow(rows: List<RoutinePlanRow>, i: Int): List<RoutinePlanRow> =
+        if (rows.size > 1) rows.filterIndexed { j, _ -> j != i }
+        else rows.mapIndexed { j, r -> if (j == i) r.copy(plan = PlanFields(null, null, null)) else r }
+
+
+    /**
      * The moments of [r] planned from [today] on (log pages Ingepland), soonest first, at most [max]:
      * the list in a routine's planning card, each with Uit de kalender. Windows: plannedAhead.
      */

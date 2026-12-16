@@ -1012,7 +1012,6 @@ export default {
   'routines.addTime': 'Tijd toevoegen',
   'routines.removeTime': 'Tijd verwijderen',
   'routines.addMoment': 'Moment toevoegen',
-  'routines.removeMoment': 'Moment verwijderen',
   'routines.noTimes': 'Zonder tijd: één keer op de dag.',
   'routines.always': 'Altijd inplannen',
   'routines.alwaysHint': 'Staat elke keer op zijn tijd in je kalender.',

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead,
+  rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
   packRoutinesCache, unpackRoutinesCache, keepWaitingLogs,
 } from './routines.js';
@@ -427,6 +427,17 @@ test('the Planning card holds several moments: removed or cleared ones leave, ch
   ]);
   // Only busy/free changed on a timed moment: it moves to the same time with the new choice.
   assert.deepEqual(planChanges([start[0]], [{ ...start[0], free: true }]), [{ op: 'move', m: m1, when: start[0].when, free: true }]);
+});
+
+test('Wissen on a Planning row: several rows lose that row, the only row is emptied and leaves the calendar on Opslaan', () => {
+  const m1 = { id: 'rt:a', day: '2026-12-16', time: '11:00' };
+  const m2 = { id: 'rt:b', day: '2026-12-18', time: null };
+  const a = { key: 'a', m: m1, when: { day: '2026-12-16', start: '11:00', end: '12:30' }, free: false };
+  const b = { key: 'b', m: m2, when: { day: '2026-12-18', start: '', end: '' }, free: true };
+  assert.deepEqual(clearPlanRow([a, b], 0), [b]);
+  const only = clearPlanRow([a], 0);
+  assert.deepEqual(only, [{ ...a, when: { day: '', start: '', end: '' } }]);
+  assert.deepEqual(planChanges([a], only), [{ op: 'unplan', m: m1 }]);
 });
 
 test('offline copy: the loaded routines of the same databases, without moments still being written', () => {

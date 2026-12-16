@@ -29,11 +29,10 @@ import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
 import { FormCard, StateButton } from './FormParts.jsx';
 import { PlanInputs } from './Tasks.jsx';
-import { FIELD_ICON } from './fieldIcons.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { categorySections, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
+import { categorySections, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
@@ -1060,35 +1059,10 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
                   <PlanInputs
                     dayLabel={t('task.day')}
                     when={row.when}
-                    onDay={(day) => editRow(i, { when: withDay(row.when, day) })}
+                    // Clearing the day takes the moment away: its row goes when there are several (clearPlanRow).
+                    onDay={(day) => (day ? editRow(i, { when: withDay(row.when, day) }) : setDraft((d) => ({ ...d, rows: clearPlanRow(d.rows, i) })))}
                     onWhen={(next) => editRow(i, { when: next })}
-                    place={
-                      draft.rows.length > 1 && (
-                        <IconButton label={t('routines.removeMoment')} onClick={() => setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }))}>
-                          <Delete16Regular />
-                        </IconButton>
-                      )
-                    }
                   />
-                  {row.when.day && row.when.start && place.cal && (
-                    <div className="field">
-                      <span className="field-label row">
-                        <span className="field-icon" aria-hidden="true">
-                          {FIELD_ICON.availability}
-                        </span>
-                        {t('event.showAs')}
-                      </span>
-                      <Segmented
-                        label={t('event.showAs')}
-                        value={row.free ? 'transparent' : 'opaque'}
-                        options={[
-                          ['opaque', t('event.busy')],
-                          ['transparent', t('event.free')],
-                        ]}
-                        onChange={(v) => editRow(i, { free: v === 'transparent' })}
-                      />
-                    </div>
-                  )}
                 </div>
               ))}
               {draft.rows.some((x) => x.when.day) && !place.cal && (
