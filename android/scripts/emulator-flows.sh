@@ -1012,8 +1012,10 @@ else
   result OK offline "no offline notice"
 fi
 adb logcat -d > "$OUT/logcat.txt"
-if cat "$OUT/logcat-before-reboot.txt" "$OUT/logcat.txt" 2> /dev/null | grep -E "FATAL EXCEPTION|ANR in $PKG" > "$OUT/crashes.txt"; then
+# With the lines after each match, so crashes.txt (and the run's log) holds the stack trace.
+if cat "$OUT/logcat-before-reboot.txt" "$OUT/logcat.txt" 2> /dev/null | grep -E -A 30 "FATAL EXCEPTION|ANR in $PKG" > "$OUT/crashes.txt"; then
   result FAIL crashes "the app crashed or froze: see crashes.txt"
+  head -n 80 "$OUT/crashes.txt"
 else
   result OK crashes "no crash or freeze in logcat"
 fi
