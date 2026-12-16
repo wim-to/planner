@@ -2997,7 +2997,9 @@ so older apps keep it as an unknown key), and the calendar filter's Save as defa
 hidden calendars off in `cal`. The avatar opens Projects with Calendars, Accounts and Settings;
 Settings keeps Appearance (with week start), Notifications and Backup. The time entries always show
 Open and Delete. Built on Android only so Wim can try it in Planner Dev; PC and web follow once
-he approves the phone.
+he approves the phone. PC and web (2026-12-16): the same top row, filter panel (Group by, Period,
+Save as default, Clear) and `listDefaults` keys and encodings (`windows/src/lib/listDefaults.js`), the
+folding summary as the first row, and one tick circle (`TickCircle.jsx`) for tasks and routines.
 
 Wim's first round of feedback (same day): every calendar of every account now loads, and the
 calendar's filter is the one place to show or hide them: it lists all calendars, the projects, the

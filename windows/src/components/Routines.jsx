@@ -2,16 +2,17 @@
 // in its own panel) and Instellingen › Routines. The rules are in lib/routines.js, the reads and
 // writes in store/routinesSlice.js.
 import { RoutinesOverview } from './StatsStrip.jsx';
-import { PeriodField, ScopeField, TabBar } from './TabTop.jsx';
+import { GroupField, PeriodField, SaveDefaultButton, ScopeField, TabBar, useListDiffers } from './TabTop.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Add16Regular,
   Add20Regular,
+  CalendarAdd20Regular,
+  ReOrderDotsVertical16Regular,
   ArrowSwap16Regular,
   ArrowRepeatAll20Regular,
   ArrowRepeatAll24Regular,
   Checkmark16Regular,
-  CheckmarkCircle20Filled,
   Delete16Regular,
   Delete20Regular,
   Edit16Regular,
@@ -35,10 +36,13 @@ import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
 import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
-import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, rate, routineCategories, routinesFilterOn, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
+import { COUNT_REMIND_AT, DAY_NAMES, PERIODS, REPEATS, categorySections, daysLeft, formatStock, restocked, supplyLow, filterRoutines, grid, missingProps, momentStates, normalizeRoutine, normalizeRoutinesFilter, moveInGroups, orderGroups, overview, planChanges, plannedAhead, rate, routineCategories, streak, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
+import { momentsTick, routineTick } from '../lib/tickState.js';
+import { TickCircle } from './TickCircle.jsx';
+import { startDrag } from '../dnd.js';
+import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { parseYMD, ymd } from '../lib/dates.js';
-import { periodChanged } from '../lib/timePeriod.js';
 import { calendarsByAccount, moveItem } from '../lib/calendars.js';
 import { OrderLists, WithOrder } from './OrderLists.jsx';
 import { DEFAULT_ROUTINE_MIN, catSettings, categoryProjects, routinePlace } from '../lib/routineEvents.js';
@@ -112,19 +116,48 @@ function Moment({ m }) {
   );
 }
 
-/** A routine with fixed moments in "Vandaag": its moments, and Gedaan / Overslaan for the next one. */
-function TodayRow({ item }) {
+/**
+ * A routine's tick circle (as a task's, TickCircle.jsx) in its category's colour with its icon
+ * inside: a click ticks the next moment off, or adds one to a count routine, at once; the toast
+ * offers Ongedaan maken (Wim, 2026-12-16).
+ */
+export function RoutineTick({ routine: r, tick }) {
   const t = useT();
-  const { routine: r, states } = item;
+  const color = useRoutineColor(r) || 'var(--accent)';
   const [busy, run] = useBusy();
-  const next = states.find((s) => s.state === 'open' || s.state === 'planned') || states.find((s) => s.state === 'missed');
-  const allDone = states.every((s) => s.state === 'done' || s.state === 'skipped');
   return (
-    <div className={`routine-row${allDone ? ' is-done' : ''}`}>
+    <TickCircle
+      color={color}
+      progress={tick.progress}
+      done={tick.done && !tick.count}
+      label={tick.count ? t('routines.plusOneLabel', { name: r.name }) : t('routines.doneFor', { name: r.name })}
+      state={t(tick.done ? 'routines.state.done' : 'routines.state.open')}
+      disabled={busy}
+      onClick={tick.canTick ? () => run(() => useStore.getState().tickRoutine(r)) : null}
+      inner={<RoutineIcon name={r.icon} size={16} routine={r} />}
+    />
+  );
+}
+
+/** Overslaan for a routine's next moment, the same icon button everywhere. */
+export function RoutineSkip({ routine: r }) {
+  const t = useT();
+  const [busy, run] = useBusy();
+  return (
+    <IconButton label={t('routines.skipFor', { name: r.name })} disabled={busy} onClick={() => run(() => useStore.getState().skipRoutine(r))}>
+      <NextFrame20Regular />
+    </IconButton>
+  );
+}
+
+/** A routine with fixed moments in "Vandaag": the tick circle, its moments, and Overslaan for the next one. */
+function TodayRow({ item }) {
+  const { routine: r, states } = item;
+  const tick = momentsTick(states);
+  return (
+    <div className={`routine-row${tick.done ? ' is-done' : ''}`}>
+      <RoutineTick routine={r} tick={tick} />
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} routine={r} />
-        </span>
         <span className="routine-text">
           <span className="routine-name">{r.name}</span>
           <span className="routine-moments">
@@ -135,20 +168,9 @@ function TodayRow({ item }) {
           <LowSupply routine={r} />
         </span>
       </button>
-      {next ? (
+      {tick.canSkip && (
         <span className="routine-acts">
-          <IconButton label={t('routines.skip')} disabled={busy} onClick={() => run(() => useStore.getState().skipRoutine(r))}>
-            <NextFrame20Regular />
-          </IconButton>
-          <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().tickRoutine(r))}>
-            <Checkmark16Regular />
-            {t('routines.done')}
-          </button>
-        </span>
-      ) : (
-        <span className="routine-acts routine-all-done" title={t('routines.allDone')}>
-          <CheckmarkCircle20Filled aria-hidden="true" />
-          <span className="sr-only">{t('routines.allDone')}</span>
+          <RoutineSkip routine={r} />
         </span>
       )}
     </div>
@@ -184,30 +206,23 @@ function CountStatus({ routine: r }) {
   );
 }
 
-/** A "X keer per dag/week/maand" routine: its progress ("1 van 3") and +1. */
+/** A "X keer per dag/week/maand" routine: the ring fills towards the target, a click adds one; its progress in words ("1 van 3"). */
 function CountRow({ item }) {
   const t = useT();
   const { routine: r, progress: p } = item;
-  const [busy, run] = useBusy();
   const full = p.done >= p.target;
   const logs = useStore((s) => s.routineLogs());
   const key = r.id.replace(/-/g, '');
   // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
   const auto = logs.find((l) => l.routine === key && l.hc?.length && l.label && l.day >= p.from && l.day <= p.to);
+  const tick = { progress: Math.min(1, p.done / Math.max(1, p.target)), done: full, canTick: true, canSkip: false, count: true };
   return (
     <div className={`routine-row${full ? ' is-done' : ''}`}>
+      <RoutineTick routine={r} tick={tick} />
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
-        <span className="routine-icon">
-          <RoutineIcon name={r.icon} routine={r} />
-        </span>
         <span className="routine-text">
           <span className="routine-name">{r.name}</span>
-          <span className="routine-progress">
-            <span className="routine-bar" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, Math.round((p.done / p.target) * 100))}%` }} />
-            </span>
-            <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
-          </span>
+          <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
           {auto && (
             <span className="log-source ellipsis">
               <Heart16Filled className="hc-heart" aria-label={t('routines.hc.fromHc')} />
@@ -217,13 +232,43 @@ function CountRow({ item }) {
           <LowSupply routine={r} />
         </span>
       </button>
-      <span className="routine-acts">
-        {full && <CheckmarkCircle20Filled className="routine-all-done" aria-hidden="true" />}
-        <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} aria-label={t('routines.plusOneLabel', { name: r.name })} onClick={() => run(() => useStore.getState().tickRoutine(r))}>
-          <Add16Regular />1
-        </button>
-      </span>
     </div>
+  );
+}
+
+/**
+ * A routine as a card in the list beside the calendar, with the tasks (Wim, 2026-12-16): the tick
+ * circle, its name and how often it comes back, Overslaan and Inplannen; dragged onto the calendar it is planned.
+ */
+export function RoutineCard({ routine: r, sub }) {
+  const t = useT();
+  const repeatText = useRepeatText();
+  const logs = useStore((s) => s.routineLogs());
+  const weekStart = useStore((s) => s.settings.weekStart);
+  const minute = useStore((s) => Math.floor(s.now / 60000));
+  const tick = useMemo(() => routineTick(r, logs, new Date(minute * 60000), weekStart), [r, logs, minute, weekStart]);
+  const color = useRoutineColor(r) || 'var(--accent)';
+  sub = sub ?? (r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r));
+  const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => openRoutine(r), source: e.currentTarget.closest('.card') });
+  return (
+    <li className={`card routine-card${tick.done && !tick.count ? ' is-done' : ''}`} style={{ '--c': color }}>
+      <span className="grip" aria-hidden="true" onPointerDown={drag}>
+        <ReOrderDotsVertical16Regular />
+      </span>
+      <RoutineTick routine={r} tick={tick} />
+      <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && openRoutine(r)}>
+        <div className="ttl">{r.name}</div>
+        <div className="meta">
+          <span>{sub}</span>
+        </div>
+      </button>
+      <div className="acts">
+        {tick.canSkip && <RoutineSkip routine={r} />}
+        <IconButton label={t('plan.for', { title: r.name })} onClick={() => useStore.getState().openPanel({ type: 'routine', id: r.id, plan: true })}>
+          <CalendarAdd20Regular />
+        </IconButton>
+      </div>
+    </li>
   );
 }
 
@@ -320,7 +365,7 @@ export function RoutinesBoard() {
     kind === 'today' ? <TodayRow key={item.routine.id} item={item} /> : kind === 'count' ? <CountRow key={item.routine.id} item={item} /> : <PausedRow key={item.id} routine={item} />;
   return (
     <div className="board-view">
-      <TabBar tab="routines" period={ready}>{ready && !none && <RoutineActions />}</TabBar>
+      <TabBar tab="routines" chips={ready}>{ready && !none && <RoutineActions />}</TabBar>
       <div className="board-body">
         {!ready ? (
           <RoutinesSetup />
@@ -391,11 +436,10 @@ export function RoutinesBoard() {
   );
 }
 
-/** The Routines filter button, at the end of the list's row and beside the calendar (as Taken's). */
+/** The Routines filter button, at the end of the list's row: a dot while the list differs from its default. */
 export function RoutineActions() {
   const t = useT();
-  // Niet ingepland is a filter too (it left the list's top, Wim 2026-12-15).
-  const on = useStore((s) => routinesFilterOn(s.device.routinesFilter) || periodChanged(s.device.routinesPeriod) || s.device.routinesScope === 'unplanned');
+  const on = useListDiffers('routines');
   const title = t('filter.routines');
   return (
     <IconButton label={on ? t('filter.activeLabel', { title }) : title} className={`icon-btn${on ? ' has-dot' : ''}`} onClick={() => useStore.getState().openPanel({ type: 'routinesFilter' })}>
@@ -405,8 +449,9 @@ export function RoutineActions() {
 }
 
 /**
- * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device:
- * Gepauzeerd tonen and a checkbox per category. Wissen puts the filters back; the grouping stays.
+ * The Routines filter (docs/planner-spec.md, "Routines", "Filter"), kept on this device, as the
+ * phone's: Groeperen, Niet ingepland, the period, Gepauzeerd tonen and a checkbox per category.
+ * Wissen returns to the list's default; Opslaan als standaard makes this the default.
  */
 export function RoutinesFilterPanel({ onClose }) {
   const t = useT();
@@ -416,13 +461,13 @@ export function RoutinesFilterPanel({ onClose }) {
   const order = useRoutineOrder();
   const cats = routineCategories(list, order);
   const withNone = list.some((r) => !r.category);
-  const period = useStore((s) => s.device.routinesPeriod);
-  const unplanned = useStore((s) => s.device.routinesScope === 'unplanned');
+  const changed = useListDiffers('routines');
   const toggle = (cat, show) => setDevice({ routinesFilter: { ...filter, hidden: show ? filter.hidden.filter((x) => x !== cat) : [...filter.hidden, cat] } });
   return (
     <SidePanel title={t('filter.routines')} onClose={onClose}>
-      <PeriodField tab="routines" />
+      <GroupField tab="routines" />
       <ScopeField tab="routines" />
+      <PeriodField tab="routines" />
       <label className="check">
         <input type="checkbox" checked={filter.paused} onChange={(e) => setDevice({ routinesFilter: { ...filter, paused: e.target.checked } })} />
         {t('routines.showPaused')}
@@ -444,16 +489,12 @@ export function RoutinesFilterPanel({ onClose }) {
           )}
         </fieldset>
       )}
+      <SaveDefaultButton tab="routines" onClose={onClose} />
       <PanelActions>
         <button type="button" className="btn primary" onClick={onClose}>
           {t('common.done')}
         </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={!routinesFilterOn(filter) && !periodChanged(period) && !unplanned}
-          onClick={() => setDevice({ routinesFilter: normalizeRoutinesFilter(null), routinesScope: 'all', ...(periodChanged(period) ? { routinesPeriod: { kind: 'week' } } : {}) })}
-        >
+        <button type="button" className="btn" disabled={!changed} onClick={() => useStore.getState().resetList('routines')}>
           {t('filter.reset')}
         </button>
       </PanelActions>

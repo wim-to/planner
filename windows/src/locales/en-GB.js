@@ -1194,4 +1194,15 @@ export default {
   'time.planNone': 'No projects with time tracking or project time yet.',
   'settings.sourceColorOf': 'Color of {name}',
   'settings.sourceColorProject': 'Same as project',
+  // pc-lists
+  'period.lastMonth': 'Last month',
+  'period.customMore': 'Custom…',
+  'group.byDate': 'By date',
+  'group.byProject': 'By project',
+  'group.byMoment': 'By moment',
+  'group.byCategory': 'By category',
+  'group.byDay': 'By day',
+  'filter.saveDefault': 'Save as default',
+  'routines.doneFor': 'Done: {name}',
+  'routines.skipFor': 'Skip {name}',
 };

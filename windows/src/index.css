@@ -4697,3 +4697,155 @@ fieldset > legend.section-title {
     font-weight: 600;
     line-height: 1;
 }
+
+/* pc-lists */
+/* The row of Taken, Routines and Tijd: the period and grouping as dropdown chips (Material's
+   filter chip with ▾), the filter button at its end (components/TabTop.jsx). */
+.board-bar.tab-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+}
+.chip-drop {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 220px;
+    height: 32px;
+    padding: 0 10px 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-s);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.chip-drop:hover {
+    background: var(--surface-2);
+}
+.chip-drop[aria-expanded="true"] {
+    background: var(--surface-3);
+}
+.chip-drop > svg {
+    flex: none;
+    color: var(--text-2);
+}
+.chip-drop-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+.chip-drop-item > svg {
+    color: var(--accent);
+    flex: none;
+}
+
+/* The one tick circle of tasks and routines (components/TickCircle.jsx): a ring in the item's
+   colour, a pie for its progress, filled with a check when done; a routine's icon inside. */
+.tick-circle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    align-self: center;
+}
+button.tick-circle {
+    cursor: pointer;
+}
+button.tick-circle:hover:not(:disabled) {
+    background: var(--surface-2);
+}
+.tick-ring {
+    position: relative;
+    display: inline-flex;
+    width: 26px;
+    height: 26px;
+    align-items: center;
+    justify-content: center;
+}
+.tick-ring > svg {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+}
+.tick-line {
+    fill: none;
+    stroke: var(--c, var(--accent));
+    stroke-width: 2;
+}
+.tick-part {
+    fill: var(--c, var(--accent));
+    opacity: 0.35;
+}
+.tick-fill {
+    fill: var(--c, var(--accent));
+}
+.tick-check,
+.tick-inner {
+    position: relative;
+    display: inline-flex;
+}
+.tick-inner svg {
+    width: 14px;
+    height: 14px;
+}
+.card > .tick-circle {
+    margin-left: -2px;
+}
+/* A routine's row on the Routines board: the tick circle before the part that opens it. */
+.routine-row > .tick-circle {
+    margin-left: 6px;
+}
+.routine-row > .tick-circle + .routine-open {
+    padding-left: 4px;
+}
+.card.routine-card.is-done .ttl {
+    color: var(--text-2);
+}
+
+/* The summary folds (StatsStrip.jsx): a chevron in its corner, its top clickable; folded, only
+   the number and the bar stay. */
+.stats-strip {
+    position: relative;
+    /* Room for the fold button: the bar and legend stop before it. */
+    padding-right: 56px;
+}
+.stats-fold {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    color: var(--text-2);
+}
+.stats-head {
+    cursor: pointer;
+}
+.stats-strip.folded {
+    padding-top: 14px;
+    padding-bottom: 14px;
+}
+.stats-strip.folded .stats-big strong {
+    font-size: 28px;
+}
+.stats-legend.with-below > li {
+    display: flex;
+    flex-direction: column;
+}
+.stats-below {
+    padding: 0 6px 6px 24px;
+}
+.stats-below .goal-line {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 200px;
+}

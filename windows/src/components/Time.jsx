@@ -2,7 +2,7 @@
 // mini timer's list (running timers and recent entries), the new-timer form (shown by "+" and the
 // Tijd tab) and the stop panel when Notion needs an opdracht or a description first.
 import { TimeStats } from './StatsStrip.jsx';
-import { TabBar } from './TabTop.jsx';
+import { TabBar, useListDiffers } from './TabTop.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
@@ -16,8 +16,7 @@ import { groupByProject } from '../lib/timeGroups.js';
 import { canTrackTime, timerLinkable } from '../lib/newKinds.js';
 import { filterActive } from '../lib/projectFilter.js';
 import { entryFacets, filterOn, passes } from '../lib/facets.js';
-import { columnKey, periodChanged, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
-import { invoiceScopeOn } from '../lib/filterReset.js';
+import { columnKey, periodRange, timeColumns, timeDateColumns } from '../lib/timePeriod.js';
 import { weekGoals } from '../lib/weekGoal.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
@@ -278,17 +277,11 @@ function RecentEntries() {
   );
 }
 
-/** Tijd's filter button, at the end of the list's row (as Taken's and Routines'). */
+/** Tijd's filter button, at the end of the list's row: a dot while the list differs from its default (as Taken's and Routines'). */
 export function TimeFilterButton() {
   const t = useT();
-  const period = useStore((s) => s.device.timePeriod);
   const openPanel = useStore((s) => s.openPanel);
-  const projects = useStore((s) => s.settings.projects);
-  const hidden = useStore((s) => s.device.timeHidden);
-  const facetFilter = useStore((s) => s.device.timeFilter);
-  // Niet gefactureerd is a filter too (it left the list's top, Wim 2026-12-15).
-  const uninvoiced = useStore((s) => invoiceScopeOn(s.device, s.settings.projects));
-  const active = filterActive(hidden, projects) || filterOn(facetFilter) || periodChanged(period) || uninvoiced;
+  const active = useListDiffers('time');
   const title = t('filter.time');
   return (
     <IconButton label={active ? t('filter.activeLabel', { title }) : title} className={`icon-btn${active ? ' has-dot' : ''}`} onClick={() => openPanel({ type: 'timeFilter' })}>
@@ -445,7 +438,20 @@ export function TimeBoard() {
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
   // Only when no column has an entry: why there is nothing to see.
   const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
-  const stats = state !== 'setup' ? <TimeStats entries={strip} /> : null;
+  // A project's weekly goal sits on its row of the summary (Wim, 2026-12-16), not on its heading.
+  const goalLine = (id) => {
+    const g = goals.rows[id];
+    const p = g && projects.find((x) => x.id === id);
+    return p ? (
+      <span className="goal-line">
+        <GoalBar row={g} color={p.color} />
+        <span className="muted small">{goalText(t, dur, g)}</span>
+      </span>
+    ) : null;
+  };
+  const stats = state !== 'setup' ? <TimeStats entries={strip} goals={goals.rows} below={goalLine} /> : null;
+  // Only blocks with time in the period (Wim, 2026-12-16: no row of empty projects).
+  const shown = columns.filter((c) => c.entries.length);
   return (
     <div className="board-view">
       {/* No start button of its own: the top bar's "+" opens Nieuw on Timer here (Wim, 2026-12-11).
@@ -474,11 +480,11 @@ export function TimeBoard() {
           </div>
         ) : (
           <div className="cols">
-            {columns.map((c) => {
+            {!shown.length && <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('period.none')}</p>}
+            {shown.map((c) => {
               const name = c.bucket ? t(`timeBucket.${c.bucket}`) : c.project ? c.project.name : t('slot.noProject');
               const key = columnKey(c);
               const shut = collapsed.includes(key);
-              const goal = c.projectId && !c.bucket ? goals.rows[c.projectId] : null;
               // By date a block mixes projects: each entry keeps its own project's colour.
               const colorOf = (e) => (c.bucket ? projects.find((p) => p.id === e.projectId)?.color : c.project ? c.project.color : undefined);
               return (
@@ -487,23 +493,14 @@ export function TimeBoard() {
                   <FoldHeading list="time" foldKey={key} shut={shut}>
                     {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
                     <span className="grow ellipsis">{name}</span>
-                    {c.entries.length > 0 && (
-                      <span className="count" aria-hidden="true">
-                        {c.entries.length}
-                      </span>
-                    )}
-                    <span className="col-total">{goal ? t('goal.of', { a: dur(c.minutes), b: dur(goal.goal) }) : dur(c.minutes)}</span>
+                    <span className="count" aria-hidden="true">
+                      {c.entries.length}
+                    </span>
+                    <span className="col-total">{dur(c.minutes)}</span>
                   </FoldHeading>
-                  {goal && (
-                    <div className="goal-line">
-                      <GoalBar row={goal} color={c.project.color} />
-                      <span className="muted small">{goalText(t, dur, goal)}</span>
-                    </div>
-                  )}
                   {!shut && c.entries.map((e) => (
                     <TimeCard key={e.id} e={e} color={colorOf(e)} />
                   ))}
-                  {!shut && !c.entries.length && <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('period.none')}</p>}
                 </section>
               );
             })}

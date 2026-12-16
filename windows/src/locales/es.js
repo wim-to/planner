@@ -1194,4 +1194,15 @@ export default {
   'time.planNone': 'Aún no hay proyectos con registro de tiempo o tiempo de proyecto.',
   'settings.sourceColorOf': 'Color de {name}',
   'settings.sourceColorProject': 'Como el proyecto',
+  // pc-lists
+  'period.lastMonth': 'Mes pasado',
+  'period.customMore': 'Personalizado…',
+  'group.byDate': 'Por fecha',
+  'group.byProject': 'Por proyecto',
+  'group.byMoment': 'Por momento',
+  'group.byCategory': 'Por categoría',
+  'group.byDay': 'Por día',
+  'filter.saveDefault': 'Guardar como predeterminado',
+  'routines.doneFor': 'Hecho: {name}',
+  'routines.skipFor': 'Omitir {name}',
 };
