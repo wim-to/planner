@@ -4,7 +4,7 @@
 import { TimeStats } from './StatsStrip.jsx';
 import { TabBar, useListDiffers } from './TabTop.jsx';
 import { FormCard } from './FormParts.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
@@ -354,8 +354,9 @@ function TimeCard({ e, color }) {
 }
 
 /**
- * Tijd's entries for the chosen period, for the board and for the list beside the calendar: `strip`
- * (the summary) and `list` (with Niet gefactureerd too), and `goals`: the weekly goals of the
+ * Tijd's entries for the chosen period, for the board and for the list beside the calendar: `all`
+ * (the summary counts them with its own filter, Wim 2026-12-17), `list` (with every filter of the
+ * list), `facetsOf` (an entry's properties) and `goals`: the weekly goals of the
  * projects (lib/weekGoal.js), counted over all their time whatever the filter shows.
  */
 function useTimeData() {
@@ -387,8 +388,8 @@ function useTimeData() {
     for (const e of [...live, ...togglLive]) if (byId.has(e.id) || e.running || (e.start >= from && e.start < to)) byId.set(e.id, e);
     return [...byId.values()];
   }, [board.entries, live, togglLive, from, to]);
-  // The summary leaves out only Niet gefactureerd / Alle; the list follows it too (owner, 2026-12-15).
-  const { strip, list } = useMemo(() => timeScopeSplit(all.filter((e) => passes(e, facetFilter, (x) => entryFacets(x, linked))), showInvoiced), [all, facetFilter, linked, showInvoiced]);
+  const facetsOf = useCallback((x) => entryFacets(x, linked), [linked]);
+  const list = useMemo(() => timeScopeSplit(all.filter((e) => passes(e, facetFilter, facetsOf)), showInvoiced).list, [all, facetFilter, facetsOf, showInvoiced]);
   // The weekly goals sit on the summary's rows: counted over the summary's period (Wim, 2026-12-16).
   const statsKind = useStore((s) => normalizeStatsPeriod(s.device.timeStatsPeriod).kind);
   const goals = useMemo(() => {
@@ -398,7 +399,7 @@ function useTimeData() {
     const minutes = Object.fromEntries(timeColumns({ entries: all, projects, ...args }).columns.filter((c) => c.projectId).map((c) => [c.projectId, c.minutes]));
     return { minutes, ...weekGoals({ projects: shownProjects, minutes, events, period: { kind: statsKind }, loaded, ...args }) };
   }, [all, projects, shownProjects, events, statsKind, weekStart, loaded, now]);
-  return { board, strip, list, goals, from: range.from, to: range.to, period, projects, weekStart, now, loadTimeBoard };
+  return { board, all, facetsOf, list, goals, from: range.from, to: range.to, period, projects, weekStart, now, loadTimeBoard };
 }
 
 /** The goal's bar: tracked (solid), planned in time slots (striped), the rest still to plan. */
@@ -427,7 +428,7 @@ export function goalText(t, dur, row) {
 export function TimeBoard() {
   const t = useT();
   const dur = useDuration();
-  const { board, strip, list: merged, goals, from, to, projects, weekStart, now, loadTimeBoard } = useTimeData();
+  const { board, all, facetsOf, list: merged, goals, from, to, projects, weekStart, now, loadTimeBoard } = useTimeData();
   const hidden = useStore((s) => s.device.timeHidden);
   const facetFilter = useStore((s) => s.device.timeFilter);
   const showInvoiced = useStore((s) => s.device.timeInvoiced !== false);
@@ -455,7 +456,7 @@ export function TimeBoard() {
       </span>
     ) : null;
   };
-  const stats = state !== 'setup' ? <TimeStats entries={strip} goals={goals.rows} below={goalLine} /> : null;
+  const stats = state !== 'setup' ? <TimeStats entries={all} facetsOf={facetsOf} goals={goals.rows} below={goalLine} /> : null;
   // Only blocks with time in the period (Wim, 2026-12-16: no row of empty projects).
   const shown = columns.filter((c) => c.entries.length);
   return (

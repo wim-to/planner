@@ -62,18 +62,22 @@ object Stats {
     }
 
     /*
-     * What the strip sums up (Wim, 2026-12-15): the period and the project or category filter, never
-     * the scope under it (Niet ingepland / Alle, Niet gefactureerd / Alle), which only narrows the list.
+     * What the summary counts (Wim, 2026-12-17): its own period and its own filter ([StatsFilter]),
+     * never the list's filter or scope, which only narrow the list under it.
      */
 
-    /** Taken: the list's filter without Niet ingepland. */
-    fun taskStripFilter(f: PanelTaskFilter): PanelTaskFilter = f.copy(unplanned = false)
+    /** Taken: the summary's filter as a task filter, counted on [dates] (its period on its date field). */
+    fun taskStatsFilter(f: StatsFilter, dates: TaskDateFilter): PanelTaskFilter = PanelTaskFilter(f.hidden, f.facets, dates)
 
-    /** Routines: the routines the category filter shows, planned or not. */
-    fun routineStripList(routines: List<Routine>, f: RoutinesFilter): List<Routine> = Routines.filter(routines, f)
+    /** Routines: the routines of the categories the summary's filter counts. */
+    fun routineStatsList(routines: List<Routine>, f: StatsFilter): List<Routine> = routines.filter { it.category !in f.hidden }
 
-    /** Tijd: the entries of the shown projects, invoiced or not ([entries]: before Niet gefactureerd). */
-    fun timeStripEntries(entries: List<TimeEntry>, hidden: Collection<String>): List<TimeEntry> = entries.filter { it.projectId !in hidden }
+    /** Tijd: the entries of the projects and properties the summary's filter counts, invoiced or not. */
+    fun timeStatsEntries(entries: List<TimeEntry>, f: StatsFilter, facetsOf: (TimeEntry) -> List<Facet>): List<TimeEntry> =
+        entries.filter { it.projectId !in f.hidden && Facets.passes(it, f.facets, facetsOf) }
+
+    /** Whether a summary's filter differs from its start (Deze week, everything): the dot on its button, Wissen enabled. */
+    fun statsFilterOn(f: StatsFilter, period: TimePeriod): Boolean = f.on || TimePeriods.decodeStats(period.kind.id).kind != TimePeriod.Kind.WEEK
 
     /**
      * The summaries' periods and the lists' periods from what this device stored (Wim, 2026-12-16:

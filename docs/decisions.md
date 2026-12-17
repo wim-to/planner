@@ -3182,3 +3182,20 @@ can be switched off on its own (`notify: false` on the source, only written when
 apps simply keep notifying). The calendar, project and category keys are unchanged. A lead time
 per source was left out: events follow Google's own reminders and routines their own times, so only
 tasks could use one, and one lead for all tasks stays simpler.
+
+## 2026-12-17: The summary card has its own filter; no quick filters on the lists
+
+Wim found the summary card on Taken, Routines and Tijd confusing: it followed the list's filter, its
+parts filtered the list when tapped and its period was a drop-down. Now the list's filter filters
+only the list, and the card only shows. A tweak button on the card opens "Overzicht filteren" with
+the same choices as the list's filter, but for the summary: its period (shown as text on the card),
+Taken's Deadline or Planning, the projects or categories and the property filters. It is kept on
+the device only, next to the period that was already device-only; the synced list defaults don't
+include it, so no settings format changed. The quick filters above the lists (grouping and period
+chips) are gone on every platform: the filter button moved to the phone's top bar, like the
+calendar's, and on PC and web it is the only thing on the place's toolbar row. "Opslaan als
+standaard" moved into the filter's button row as a quiet text button, Material's pattern for a
+third, lesser action (Fluent: a subtle button), instead of a separate full button. The calendar
+filter is titled "Agenda filteren" like the other filters, and with one account its "Agenda's"
+heading is gone. A new device groups Tijd per day, with every list on Alle.
+

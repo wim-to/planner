@@ -177,10 +177,10 @@ class TimePeriodTest {
     }
 
     @Test
-    fun theGroupingFallsBackToPerProject() {
-        assertEquals(TimeGrouping.PROJECT, TimeGrouping.of(null))
-        assertEquals(TimeGrouping.PROJECT, TimeGrouping.of("x"))
-        assertEquals(TimeGrouping.DATE, TimeGrouping.of("date"))
+    fun theGroupingFallsBackToByDate() {
+        assertEquals(TimeGrouping.DATE, TimeGrouping.of(null))
+        assertEquals(TimeGrouping.DATE, TimeGrouping.of("x"))
+        assertEquals(TimeGrouping.PROJECT, TimeGrouping.of("project"))
     }
 
     @Test

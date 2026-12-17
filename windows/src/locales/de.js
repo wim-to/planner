@@ -466,7 +466,7 @@ export default {
   'tasks.filtered': 'Keine Aufgaben mit diesen Filtern.',
   'tasks.noSources': 'Füge einem Projekt eine Notion-Datenbank, ClickUp-Liste oder Google Tasks-Liste hinzu, um deine Aufgaben hier zu sehen.',
 
-  'filter.title': 'Kalender',
+  'filter.title': 'Kalender filtern',
   'filter.titleActive': 'Kalender (einige ausgeblendet)',
   'filter.calendars': 'Kalender',
   'filter.projects': 'Projekte',
@@ -876,6 +876,7 @@ export default {
   'period.total': 'Gesamt',
   'period.none': 'Keine Einträge in diesem Zeitraum',
   'stats.label': 'Übersicht',
+  'stats.filter': 'Übersicht filtern',
   'stats.prev.day': 'gestern',
   'stats.prev.week': 'letzte Woche',
   'stats.prev.month': 'letzten Monat',
@@ -1207,7 +1208,6 @@ export default {
   'shell.goalRest': '{d} offen',
   // pc-lists
   'period.lastMonth': 'Letzter Monat',
-  'period.customMore': 'Benutzerdefiniert…',
   'group.byDate': 'Nach Datum',
   'group.byProject': 'Nach Projekt',
   'group.byMoment': 'Nach Zeitpunkt',
