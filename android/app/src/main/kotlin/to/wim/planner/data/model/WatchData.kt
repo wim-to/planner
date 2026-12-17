@@ -54,12 +54,23 @@ object WatchData {
         scope: WidgetScope = WidgetScope(),
         /** The Routines page ([routines]); null when Routines is not set up. */
         routines: List<WatchRoutine>? = null,
+        /**
+         * The routines and their log ([RoutinesState]) whose planned moments the Kalender page shows
+         * as routines ([Agenda.withRoutines], Wim 2026-12-17), already without the watch's hidden
+         * categories; [series] the routines planned as a series. Empty: none.
+         */
+        routineList: List<Routine> = emptyList(),
+        routineLogs: List<RoutineLog> = emptyList(),
+        series: Set<String> = emptySet(),
     ): WatchSnapshot {
         val shownState = scope.state(st)
         val d = shownState.data
         val today = Dates.dayOf(now, zone)
         val input = ScheduleInput(d.calendars, d.events, d.tasks, d.entries)
-        val days = Agenda.upcoming(now, DAYS, input, st.membership, settings, zone)
+        val days = Agenda.upcoming(now, DAYS, input, st.membership, settings, zone).let { list ->
+            if (routineList.isEmpty()) list
+            else Agenda.withRoutines(list, DAYS, routineList, routineLogs, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, series)
+        }
         val canTime = { t: Task -> settings.project(t.projectId)?.time?.ready == true }
         fun task(t: Task): WatchTask {
             val p = settings.project(t.projectId)
@@ -183,7 +194,16 @@ object WatchData {
                         labelRank = a.label?.let { k -> e?.let { rank(DayLabels.entryKey(it.calendarId, k)) } } ?: 0,
                         labelColor = a.labelColor.takeIf { a.label != null },
                         canTime = e != null && eventTimeProject(e, a.slot, a.tasks, settings) != null,
-                    )
+                    ).let { item ->
+                        // A planned routine: its own colour, icon and state, as on the phone (TickMarks.moment).
+                        val m = a.routine ?: return@let item
+                        item.copy(
+                            color = RoutineEvents.place(m.routine, settings.routines?.cats.orEmpty(), settings.projects).color,
+                            routine = m.routine.key,
+                            routineIcon = m.routine.icon.ifEmpty { null },
+                            routineState = m.state,
+                        )
+                    }
                 })
             },
             tasks = shown.map(::task),
@@ -214,8 +234,13 @@ object WatchData {
             late = Routines.rowLate(row), color = RoutineEvents.place(row.routine, cats, projects).color,
             // How far its tick circle is filled (TickMarks.routine).
             progress = TickMarks.routine(row).progress,
+            line = Routines.rowLine(row, today, progress).takeIf { it != Routines.rowDetail(row, today, progress) },
         )
     }
+
+    /** The watch's Routines page in the Routines tab's sections ([Routines.widgetSections]), each row with its section. */
+    fun routineSections(sections: List<Pair<String, List<WidgetRoutine>>>, today: String, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), progress: (Int, Int) -> String): List<WatchRoutine> =
+        sections.flatMap { (group, rows) -> routines(rows, today, cats, projects, progress).map { it.copy(group = group) } }
 
     /**
      * The project a timer started for [e] from the watch or a reminder goes in (EventTimer), only

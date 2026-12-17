@@ -151,6 +151,38 @@ export function birthdayMoments(ev, n) {
 }
 
 /** Whole days from `now`'s day to `day` (a birthday's day), for the notification's text. */
+/**
+ * What a reminder's notification says under its title, as on the phone (Notifications.reminderText,
+ * Wim 2026-12-17: the same words on the phone, the watch and the PC): an event's or a planning's
+ * time alone ("Hele dag" for a whole day), "Deadline 14:00" (a whole-day deadline with its day),
+ * "Gepland op do 17 dec", "Routine om 08:00", "Nog 2 te gaan", "Bijna op: nog 5 pillen", a long
+ * timer's hours and a birthday's day. [time] and [date] are the moment written in the user's format;
+ * [birthday] the birthday's words. Combined reminders are written by the caller.
+ */
+export function notificationBody(item, { t, time, date, birthday }) {
+  switch (item.kind) {
+    case 'event':
+    case 'planning':
+      return item.allDay ? t('event.allDay') : time;
+    case 'deadline':
+      return t('notifyMsg.deadline', { time: item.allDay ? date : time });
+    case 'overdue':
+      return t('notifyMsg.overdue', { date });
+    case 'routine':
+      return t('notifyMsg.routine', { time });
+    case 'routineCount':
+      return t('notifyMsg.routineCount', { n: item.left });
+    case 'routineSupply':
+      return t('notifyMsg.routineSupply', { n: item.left });
+    case 'longRunning':
+      return t('notifyMsg.longRunning', { n: item.hours });
+    case 'birthday':
+      return birthday;
+    default:
+      return time;
+  }
+}
+
 export function daysUntil(day, now) {
   return Math.round((dayStart(day).getTime() - dayStart(now).getTime()) / 86400000);
 }

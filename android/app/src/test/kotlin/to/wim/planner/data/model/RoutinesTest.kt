@@ -224,6 +224,37 @@ class RoutinesTest {
         assertEquals(listOf(0.5f, 3f / 8f), own.map { it.progress })
     }
 
+    @Test fun `watch and widget - sections as the Routines tab, short line for several moments`() {
+        val logs = listOf(done("r1", 14, "08:00"), done("r2", 14, count = 8))
+        val sections = Routines.widgetSections(Routines.overview(listOf(pills, water, sport), logs, at(14, 9)))
+        // Today, then the counted ones per day and week; finished ones last in their section.
+        assertEquals(listOf("today" to listOf("Pillen"), "day" to listOf("Water"), "week" to listOf("Sporten")), sections.map { (k, rows) -> k to rows.map { it.routine.name } })
+        val list = WatchData.routineSections(sections, "vandaag") { d, t -> "$d van $t" }
+        assertEquals(listOf("today", "day", "week"), list.map { it.group })
+        // Several moments: the next one and how many are done, so it fits on one line.
+        assertEquals("20:00 · 1 van 2", list[0].line)
+        assertEquals("✓ 08:00  20:00", list[0].detail)
+        // One moment or a counted one: the detail as it is.
+        assertNull(list[1].line)
+        val row = WidgetRoutine(pills, listOf(MomentState("08:00", "done"), MomentState("20:00", "skipped")), finished = true)
+        assertEquals("2 van 2", Routines.rowLine(row, "vandaag") { d, t -> "$d van $t" })
+        val late = WidgetRoutine(pills, listOf(MomentState("08:00", "missed"), MomentState("20:00", "open")))
+        assertEquals("20:00 · 0 van 2", Routines.rowLine(late, "vandaag") { d, t -> "$d van $t" })
+        // No section left empty.
+        assertEquals(listOf("day"), Routines.widgetSections(Routines.overview(listOf(water), logs, at(14, 9))).map { it.first })
+    }
+
+    @Test fun `week widget - routine moments on every day of the week, a planned routine's event left out`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val plan = listOf(RoutineLog("p1", "r3", "2026-12-13", "18:00", "planned", 1))
+        val ev = AgendaItem("e1", "Overleg", Dates.at(day(13), 17 * 60, zone), Dates.at(day(13), 19 * 60, zone), false, "#123456")
+        val out = Agenda.withRoutinesOn(mapOf(day(13) to listOf(ev), day(15) to emptyList()), listOf(sport), plan, at(14, 9), zone)
+        assertEquals(listOf("Overleg", "Sporten"), out.getValue(day(13)).map { it.title })
+        assertEquals("r3", out.getValue(day(13))[1].routine?.routine?.id)
+        assertTrue(out.getValue(day(15)).isEmpty())
+        assertEquals(mapOf(day(13) to listOf(ev)), Agenda.withRoutinesOn(mapOf(day(13) to listOf(ev)), emptyList(), plan, at(14, 9), zone))
+    }
+
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
         val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
         assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)

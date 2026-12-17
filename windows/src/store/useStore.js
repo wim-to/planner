@@ -46,7 +46,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
+import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -1423,9 +1423,9 @@ export const useStore = create((set, get) => {
               return;
             }
             const when = new Date(item.when || item.at);
-            const time = item.allDay ? t('notifyMsg.today') : formatTime(when, get().settings.timeFormat);
-            const date = when.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' });
-            const body = item.kind === 'longRunning' ? t('notifyMsg.longRunning', { n: item.hours }) : item.kind === 'birthday' ? birthdayText(when) : t(`notifyMsg.${item.kind}`, { time, date, n: item.left });
+            const time = formatTime(when, get().settings.timeFormat);
+            const date = when.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+            const body = notificationBody(item, { t, time, date, birthday: item.kind === 'birthday' ? birthdayText(when) : '' });
             rememberTarget(notifyTargets, item.id, item.target);
             platform.notify({ id: item.id, title: item.title || t('event.untitled'), body, replaces });
           },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify, sourceNotifyOn, mutedTaskKeys, notifyExceptions } from './notify.js';
+import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify, sourceNotifyOn, mutedTaskKeys, notifyExceptions } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -263,4 +263,21 @@ test('per source: a task source switched off on its card mutes its tasks; Meldin
   );
   // Nothing off: no list.
   assert.deepEqual(notifyExceptions({ projects: [] }, [{ id: 'c1', name: 'Werk' }], []), []);
+});
+
+test('notificationBody says what the phone says under the title', () => {
+  const words = { 'event.allDay': 'Hele dag', 'notifyMsg.deadline': 'Deadline {time}', 'notifyMsg.overdue': 'Gepland op {date}', 'notifyMsg.routine': 'Routine om {time}', 'notifyMsg.routineCount': 'Nog {n} te gaan', 'notifyMsg.routineSupply': 'Bijna op: nog {n}', 'notifyMsg.longRunning': 'Timer loopt al {n} uur' };
+  const t = (k, v = {}) => words[k].replace(/\{(\w+)\}/g, (_, x) => v[x]);
+  const w = { t, time: '14:00', date: 'do 17 dec', birthday: 'Morgen' };
+  assert.equal(notificationBody({ kind: 'event' }, w), '14:00');
+  assert.equal(notificationBody({ kind: 'event', allDay: true }, w), 'Hele dag');
+  assert.equal(notificationBody({ kind: 'planning' }, w), '14:00');
+  assert.equal(notificationBody({ kind: 'deadline' }, w), 'Deadline 14:00');
+  assert.equal(notificationBody({ kind: 'deadline', allDay: true }, w), 'Deadline do 17 dec');
+  assert.equal(notificationBody({ kind: 'overdue' }, w), 'Gepland op do 17 dec');
+  assert.equal(notificationBody({ kind: 'routine' }, w), 'Routine om 14:00');
+  assert.equal(notificationBody({ kind: 'routineCount', left: 2 }, w), 'Nog 2 te gaan');
+  assert.equal(notificationBody({ kind: 'routineSupply', left: '5 pillen' }, w), 'Bijna op: nog 5 pillen');
+  assert.equal(notificationBody({ kind: 'longRunning', hours: 8 }, w), 'Timer loopt al 8 uur');
+  assert.equal(notificationBody({ kind: 'birthday' }, w), 'Morgen');
 });

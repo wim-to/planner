@@ -229,4 +229,31 @@ class WatchViewTest {
         assertEquals(WatchView.Tick(0.25f, false), WatchView.routineTick(r.copy(count = true, progress = 0.25f)))
         assertEquals(WatchView.Tick(0f, false), WatchView.routineTick(r.copy(progress = null)))
     }
+
+    @Test
+    fun `routines - sections as the phone's Routines tab, planned ones never count as the next appointment`() {
+        val rows = listOf(
+            to.wim.planner.watch.WatchRoutine("a", "Pillen", group = "today"),
+            to.wim.planner.watch.WatchRoutine("b", "Vitamines", group = "today", finished = true),
+            to.wim.planner.watch.WatchRoutine("c", "Water", count = true, group = "day"),
+        )
+        assertEquals(listOf("today" to listOf("a", "b"), "day" to listOf("c")), WatchView.routineSections(rows).map { (g, list) -> g to list.map { it.key } })
+        // An older phone sends no sections: one list without a heading.
+        assertEquals(listOf(null to 2), WatchView.routineSections(rows.map { it.copy(group = null) }.take(2)).map { it.first to it.second.size })
+        val snap = WatchSnapshot(
+            days = listOf(WatchDay("2026-12-07", listOf(item("routine:x", "10:30", "11:00").copy(routine = "c", routineState = "done"), item("e", "11:00", "12:00")))),
+            routines = rows,
+        )
+        assertEquals("e", WatchView.next(snap, at("10:00"))?.key)
+        assertEquals(listOf("a", "c"), WatchView.openRoutines(snap).map { it.key })
+        assertEquals("routine:x", WatchView.plannedRoutine(snap, "c")?.key)
+        assertNull(WatchView.plannedRoutine(snap, "zz"))
+        assertTrue(WatchView.momentTick("done").done)
+        assertFalse(WatchView.momentTick("planned").done)
+        // A routine's reminder opens the routine when the watch has it, else the Routines page.
+        assertEquals("routine/c", WatchView.noticeScreen("routine:c/2026-12-07/10:30", snap))
+        assertEquals("routine/a", WatchView.noticeScreen("routine:a", snap))
+        assertEquals(MainActivity.SCREEN_ROUTINES, WatchView.noticeScreen("routine:gone", snap))
+        assertEquals("abc", WatchView.routineKey("a-b-c/2026-12-07/"))
+    }
 }

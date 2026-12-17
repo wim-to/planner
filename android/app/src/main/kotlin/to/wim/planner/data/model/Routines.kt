@@ -1157,6 +1157,35 @@ object Routines {
     }
 
     /**
+     * The Routines widget's and the watch's rows in the Routines tab's sections (Wim, 2026-12-17:
+     * headings as Taken's): "today" (in time order), then the counted ones of "day", "week" and
+     * "month"; in each the ones with something left first. Empty sections are left out.
+     */
+    fun widgetSections(o: RoutineOverview): List<Pair<String, List<WidgetRoutine>>> {
+        fun open(rows: List<WidgetRoutine>) = rows.filter { !it.finished } + rows.filter { it.finished }
+        fun counts(list: List<CountRoutine>) = open(list.map { c -> WidgetRoutine(c.routine, count = c.progress, finished = c.progress.done >= c.progress.target) })
+        return listOf(
+            "today" to open(o.today.map { t -> WidgetRoutine(t.routine, t.states, finished = t.states.all { it.state == "done" || it.state == "skipped" }) }),
+            "day" to counts(o.day),
+            "week" to counts(o.week),
+            "month" to counts(o.month),
+        ).filter { it.second.isNotEmpty() }
+    }
+
+    /**
+     * A row's second line where room is short (the watch): as [rowDetail] with one moment or a
+     * counted one; with several moments the next one's time and how many are done or skipped
+     * ("20:00 · 1 van 3"), only the count once none is left.
+     */
+    fun rowLine(row: WidgetRoutine, today: String, progress: (Int, Int) -> String): String {
+        if (row.count != null || row.states.size <= 1) return rowDetail(row, today, progress)
+        val settled = row.states.count { it.state == "done" || it.state == "skipped" }
+        val count = progress(settled, row.states.size)
+        val next = nextMoment(row.states) ?: return count
+        return (next.time ?: today) + " · " + count
+    }
+
+    /**
      * A widget or watch row's second line: today's moments as "✓ 08:00  20:00" (✕ skipped; [today]
      * for a moment without a time), a counted one as [progress] ("1 van 3"). A missed moment has no
      * mark: the line is drawn in the error colour ([rowLate]), as an overdue task's date (Wim, 2026-12-14).

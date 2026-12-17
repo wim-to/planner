@@ -227,13 +227,10 @@ export default {
   'update.ready': 'Versie {version} is klaar.',
   'update.restart': 'Herstarten',
 
-  'notifyMsg.today': 'vandaag',
   'notifyMsg.birthdayToday': 'Vandaag',
   'notifyMsg.birthdayTomorrow': 'Morgen',
   'notifyMsg.birthdayIn': 'Over {n} dagen',
   'notifyMsg.longRunning': 'Timer loopt al {n} uur',
-  'notifyMsg.event': 'Om {time}',
-  'notifyMsg.planning': 'Gepland om {time}',
   'notifyMsg.deadline': 'Deadline {time}',
   'notifyMsg.overdue': 'Gepland op {date}',
   'notifyMsg.routineCount': 'Nog {n} te gaan',
