@@ -56,13 +56,16 @@ object Notices {
     fun shownAt(context: Context, id: String): Long? =
         context.getSharedPreferences(SHOWN, Context.MODE_PRIVATE).getLong(id, 0).takeIf { it > 0 }
 
-    private fun markShown(context: Context, id: String, now: Long) {
+    /** [n] showed at [now]: its own id and every reminder it stands for ([ReminderRules.ids]). */
+    private fun markShown(context: Context, n: WatchNotice, now: Long) {
         val prefs = context.getSharedPreferences(SHOWN, Context.MODE_PRIVATE)
         prefs.edit {
             prefs.all.forEach { (key, value) -> if (value !is Long || now - value > SHOWN_KEEP_MS) remove(key) }
-            putLong(id, now)
+            (ReminderRules.ids(n) + n.id).forEach { putLong(it, now) }
         }
     }
+
+    private fun shownAt(context: Context, n: WatchNotice): Long? = ReminderRules.shownAt(n) { shownAt(context, it) }
 
     /**
      * The phone sent [n]: show it, unless the watch's own alarm just did. False when notifications
@@ -72,8 +75,8 @@ object Notices {
         val app = context.applicationContext
         if (!canShow(app)) return false
         synchronized(this) {
-            if (!ReminderRules.showFromPhone(now, shownAt(app, n.id))) return true
-            return post(app, n).also { if (it) markShown(app, n.id, now) }
+            if (!ReminderRules.showFromPhone(now, shownAt(app, n))) return true
+            return post(app, n).also { if (it) markShown(app, n, now) }
         }
     }
 
@@ -82,8 +85,8 @@ object Notices {
         val app = context.applicationContext
         if (!canShow(app)) return
         synchronized(this) {
-            if (!ReminderRules.showOwn(r.at, now, shownAt(app, r.notice.id))) return
-            if (post(app, r.notice)) markShown(app, r.notice.id, now)
+            if (!ReminderRules.showOwn(r.at, now, shownAt(app, r.notice))) return
+            if (post(app, r.notice)) markShown(app, r.notice, now)
         }
     }
 
@@ -136,16 +139,16 @@ object Notices {
     private const val EXTRA_PARTS = "to.wim.planner.parts"
 
     /**
-     * "Blijven herinneren" reminds of a routine again every 30 minutes: the earlier notification of
-     * the same moment goes once the new one shows ([ReminderRules.replaces], as on the phone).
+     * A showing notification the new one stands for goes ([ReminderRules.covers]): the watch's own
+     * one for a reminder the phone's combined copy also holds, and the earlier one of a routine
+     * moment "Blijven herinneren" reminds of again (as on the phone).
      */
     private fun clearReplaced(app: Context, code: Int, ids: List<String>) {
-        if (ids.none { ReminderRules.routineMoment(it) != null }) return
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
         runCatching {
             nm.activeNotifications
                 .filter { it.id != code && it.tag == null }
-                .filter { ReminderRules.replaces(ids, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
+                .filter { ReminderRules.covers(ids, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
                 .forEach { nm.cancel(it.id) }
         }
     }

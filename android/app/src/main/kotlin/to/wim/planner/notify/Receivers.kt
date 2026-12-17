@@ -29,7 +29,7 @@ class ReminderReceiver : BroadcastReceiver() {
         app.appScope.launch {
             try {
                 // Or the watch has its own alarm for it (also when the phone can't reach it now).
-                val onWatch = WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id)
+                val onWatch = WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id, r.parts.map { it.id })
                 app.ensureStarted()
                 Notifications.showReminder(context, r, onWatch, QuickActionReceiver.actionsFor(app, r))
             } finally {

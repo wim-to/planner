@@ -449,7 +449,7 @@ object ReminderRules {
      */
     fun due(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
         list.distinctBy { it.notice.id }
-            .filter { it.at > now || showOwn(it.at, now, shownAt(it.notice.id)) }
+            .filter { it.at > now || showOwn(it.at, now, shownAt(it.notice, shownAt)) }
             .sortedBy { it.at }
             .take(MAX)
 
@@ -469,7 +469,7 @@ object ReminderRules {
      * while the watch sleeps, so two reminders at the same minute can't wait for their own.
      */
     fun toShow(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
-        list.distinctBy { it.notice.id }.filter { it.at <= now && showOwn(it.at, now, shownAt(it.notice.id)) }.sortedBy { it.at }
+        list.distinctBy { it.notice.id }.filter { it.at <= now && showOwn(it.at, now, shownAt(it.notice, shownAt)) }.sortedBy { it.at }
 
     /**
      * The watch's own alarm for a reminder due at [at] went off at [now]: show it, unless it is long
@@ -511,6 +511,30 @@ object ReminderRules {
 
     /** The reminder ids a notice stands for: a combined one's parts, else its own. */
     fun ids(n: WatchNotice): List<String> = n.parts.ifEmpty { listOf(n.id) }
+
+    /**
+     * When [n] showed here: when every reminder it stands for ([ids]) showed, the earliest of those
+     * times; null when one of them didn't. The phone and the watch can combine the same moment's
+     * reminders differently (one side knows a reminder more, so "grp:…" on one side is a single
+     * reminder on the other): the parts, not the notice's own id, tell whether it already showed.
+     */
+    fun shownAt(n: WatchNotice, shownAt: (String) -> Long?): Long? =
+        ids(n).map { shownAt(it) ?: return null }.minOrNull()
+
+    /**
+     * A notification for the reminders [new] makes a showing one for [old] superfluous: everything
+     * [old] reminds of is in [new] (the phone's combined copy of a reminder the watch's own alarm
+     * just showed alone), or "Blijven herinneren" reminds of the same routine moment again ([replaces]).
+     */
+    fun covers(new: Collection<String>, old: Collection<String>): Boolean =
+        old.isNotEmpty() && (new.containsAll(old) || replaces(new, old))
+
+    /**
+     * The watch has its own alarm for the phone's reminder [id] (combined from [parts], else empty):
+     * for that id, or for every one of its parts (the watch may combine them differently).
+     */
+    fun watchHas(scheduled: Collection<String>, id: String, parts: Collection<String>): Boolean =
+        id in scheduled || (parts.isNotEmpty() && scheduled.containsAll(parts))
 }
 
 /** The Data Layer paths and capabilities, and the JSON both sides write. */

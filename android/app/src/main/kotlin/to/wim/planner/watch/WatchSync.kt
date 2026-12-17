@@ -134,13 +134,14 @@ object WatchSync {
      * phone, also while the watch is out of reach): it shows it itself, so the phone's notification
      * stays off the watch and doesn't arrive there a second time later.
      */
-    suspend fun watchHas(context: Context, id: String): Boolean =
+    suspend fun watchHas(context: Context, id: String, parts: List<String> = emptyList()): Boolean =
         withTimeoutOrNull(SCHEDULED_TIMEOUT_MS) {
             runCatching {
                 val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(WatchCodec.SCHEDULED_PATH).build()
                 val items = Wearable.getDataClient(context).getDataItems(uri).await()
                 try {
-                    items.any { item -> item.data?.let { WatchCodec.scheduled(it) }?.ids?.contains(id) == true }
+                    val scheduled = items.flatMapTo(HashSet()) { item -> item.data?.let { WatchCodec.scheduled(it) }?.ids.orEmpty() }
+                    ReminderRules.watchHas(scheduled, id, parts)
                 } finally {
                     items.release()
                 }

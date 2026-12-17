@@ -138,4 +138,28 @@ class WatchRemindersTest {
         assertEquals(listOf(a.id), ReminderRules.ids(WatchData.notice(a, "20:00")))
         assertEquals(listOf(a.id, b.id), to.wim.planner.data.model.Reminders.partIds(grp))
     }
+
+    @Test
+    fun `a reminder the phone and the watch combine differently shows once (Wim, 2026-12-17)`() {
+        val task = { id: String -> WatchNotice(id, WatchNotice.TASK, "T", "", now, target = "task:$id") }
+        val alone = task("a")
+        val combined = WatchNotice("grp:t:$now:p", WatchNotice.TASK, "2 taken", "", now, target = "tab:tasks", parts = listOf("a", "b"))
+        // The watch's own alarm showed "a" alone; the phone's combined copy also has "b": it shows and takes its place.
+        val shown = mutableMapOf("a" to now)
+        assertNull(ReminderRules.shownAt(combined) { shown[it] })
+        assertTrue(ReminderRules.covers(ReminderRules.ids(combined), ReminderRules.ids(alone)))
+        // The watch showed the combined one; the phone's "a" alone comes a moment later: it stays out.
+        shown["b"] = now
+        assertEquals(now, ReminderRules.shownAt(alone) { shown[it] })
+        assertFalse(ReminderRules.showFromPhone(now + 3_000, ReminderRules.shownAt(alone) { shown[it] }))
+        assertFalse(ReminderRules.showOwn(now, now + 3_000, ReminderRules.shownAt(combined) { shown[it] }))
+        // Something else of the same moment is not taken away.
+        assertFalse(ReminderRules.covers(listOf("a"), listOf("a", "c")))
+        assertFalse(ReminderRules.covers(listOf("a"), emptyList()))
+        // The phone keeps its copy off the watch when the watch has an alarm for the id or for all its parts.
+        assertTrue(ReminderRules.watchHas(setOf("a", "b"), "grp:t:$now:p", listOf("a", "b")))
+        assertTrue(ReminderRules.watchHas(setOf("grp:t:$now:p", "a", "b"), "a", emptyList()))
+        assertFalse(ReminderRules.watchHas(setOf("a"), "grp:t:$now:p", listOf("a", "b")))
+        assertFalse(ReminderRules.watchHas(emptySet(), "a", emptyList()))
+    }
 }
