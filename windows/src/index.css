@@ -1353,10 +1353,22 @@ select.input {
 .block .bm-end {
     white-space: nowrap;
 }
-/* A narrow block (Week on a small screen, or events side by side): no icon, the title wraps over
-   the block and the start time goes (the grid shows it), as on the phone (BlockText.kt). */
+/* A narrow block (Week on a small screen, or events side by side): the icon moves into the title's
+   first line, the title wraps over the block and the start time goes (the grid shows it), as on the
+   phone (BlockText.kt). A time slot or routine keeps its icon there (Wim, 2026-12-17). */
 @container (max-width: 72px) {
-    .block .bt svg {
+    .block:not(:has(ol)) .bt {
+        display: block;
+    }
+    .block:not(:has(ol)) .bt > svg,
+    .block:not(:has(ol)) .bt > .rt-icon,
+    .block:not(:has(ol)) .bt > .rt-mark {
+        display: inline-flex;
+        vertical-align: -2px;
+        margin-right: 2px;
+    }
+    /* An event drops its kind icon, as in Maand; a time slot and a routine keep theirs. */
+    .block .bt > .kind-icon:not(.keep) {
         display: none;
     }
     /* Words break only where the language allows (hyphens), never letter by letter; a word that
@@ -1379,6 +1391,7 @@ select.input {
 }
 /* Three or more events side by side: one line, cut off ("Ove"), as in Maand; the tooltip has the rest. */
 @container (max-width: 40px) {
+    .block:not(:has(ol)) .bt,
     .block:not(:has(ol)) .bt .ellipsis {
         white-space: nowrap;
         hyphens: manual;

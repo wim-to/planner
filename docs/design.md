@@ -108,7 +108,7 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
   title the room, in Maand's chip text (11sp medium, 14sp lines): an event drops its icon (as in
-  Maand), a time slot or task keeps it inside the title's first line (phone; PC drops it), the
+  Maand), a time slot, task or routine keeps it inside the title's first line, the
   title wraps over the block's height, hyphenated where the language allows, and the time line
   goes because the grid already shows it. A one-line title is cut off rather than ended with "…",
   as in Maand, so it shows as many letters. Week's logged-time lane is 5dp instead of 7dp

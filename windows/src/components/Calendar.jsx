@@ -330,19 +330,21 @@ function placeIcon(ev) {
 const KIND_ICON = { fontSize: 14, width: 14, height: 14, flex: "none" };
 
 function kindIcon(kind) {
+    // A narrow block keeps a time slot's icon inside its title and drops an event's (index.css).
+    const cls = kind === "slot" ? "kind-icon keep" : "kind-icon";
     if (kind === "slot")
         return (
-            <TaskListLtr20Regular style={KIND_ICON} aria-hidden="true" />
+            <TaskListLtr20Regular className={cls} style={KIND_ICON} aria-hidden="true" />
         );
     if (kind === "meeting")
-        return <People16Regular style={KIND_ICON} aria-hidden="true" />;
+        return <People16Regular className={cls} style={KIND_ICON} aria-hidden="true" />;
     if (kind === "away")
-        return <Airplane16Regular style={KIND_ICON} aria-hidden="true" />;
+        return <Airplane16Regular className={cls} style={KIND_ICON} aria-hidden="true" />;
     if (kind === "focus")
         return (
-            <Headphones16Regular style={KIND_ICON} aria-hidden="true" />
+            <Headphones16Regular className={cls} style={KIND_ICON} aria-hidden="true" />
         );
-    return <CalendarLtr16Regular style={KIND_ICON} aria-hidden="true" />;
+    return <CalendarLtr16Regular className={cls} style={KIND_ICON} aria-hidden="true" />;
 }
 
 function useHourHeight(scroller, hours) {
