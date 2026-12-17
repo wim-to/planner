@@ -83,6 +83,7 @@ data class ViewState(
     /** Material You colours from the wallpaper (Android 12+, this device only, off by default as Time Tracker). */
     val dynamicColor: Boolean = false,
     /** The view and day a tapped day was opened from, for Back; null when Back has nothing to return to. */
+    val backTo: Pair<CalView, LocalDate>? = null,
     /** Counts the taps on Vandaag, so the Planning list scrolls back to today even when it already starts there. */
     val todayRequest: Int = 0,
     /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
@@ -515,8 +516,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
 
     fun setView(v: CalView) {
-        // A view chosen in the menu: Back no longer returns.
-        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        // A view chosen with the buttons on top: Back no longer returns.
+        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null)
         viewModelScope.launch { device.set(KEY_VIEW, v.id) }
         reloadIfNeeded()
     }
@@ -1310,17 +1311,30 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_NOTIFY_ASKED, "1") }
     }
 
-    /** A day tapped in another view: it opens in Dag ([DayOpen]). Back doesn't return to the view: the view buttons on top do (Wim, 2026-12-16). */
+    /** A day tapped in another view: it opens in Dag ([DayOpen]); Back returns to that view ([back], Wim, 2026-12-17). */
     fun openDay(day: LocalDate) {
         val v = _view.value
         val target = DayOpen.target(v.view)
-        _view.value = v.copy(anchor = day, view = target, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        val back = DayOpen.backTo(v.view, v.anchor, v.backTo)
+        _view.value = v.copy(anchor = day, view = target, backTo = back, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
         viewModelScope.launch {
             device.set(KEY_ANCHOR, day.toString())
             device.set(KEY_VIEW, target.id)
         }
         // Only when the day isn't loaded yet, as every other move and the PC (loadShown): a full
         // reload on every tapped day made the day blink and wait for the network (2026-12-10).
+        reloadIfNeeded()
+    }
+
+    /** Back after a tapped day: the view and day it was opened from. */
+    fun back() {
+        val v = _view.value
+        val (view, anchor) = v.backTo ?: return
+        _view.value = v.copy(view = view, anchor = anchor, backTo = null, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        viewModelScope.launch {
+            device.set(KEY_ANCHOR, anchor.toString())
+            device.set(KEY_VIEW, view.id)
+        }
         reloadIfNeeded()
     }
 

@@ -166,11 +166,11 @@ test("a routine is its own card, like a task and a time entry (Wim, 2026-12-16)"
     assert.doesNotMatch(css, /\.routine-row \+ \.routine-row/);
 });
 
-test("back never switches between calendar views; the view buttons do (Wim, 2026-12-16)", () => {
+test("Back after a clicked day returns to the view it came from (Wim, 2026-12-17)", () => {
     const app = read("../App.jsx");
     const store = read("../store/useStore.js");
-    assert.doesNotMatch(app, /ArrowLeft[\s\S]{0,80}back\(\)/);
-    assert.doesNotMatch(store, /\bbackTo\b/);
+    assert.match(app, /ArrowLeft[\s\S]{0,160}back\(\)/);
+    assert.match(store, /dayBackTo\(/);
 });
 
 test("a store read never returns a new {} or [] as its fallback (it loops React until the screen goes blank)", async () => {

@@ -129,4 +129,11 @@ object CalendarRange {
 object DayOpen {
     @Suppress("UNUSED_PARAMETER")
     fun target(current: CalView): CalView = CalView.DAY
+
+    /**
+     * Where Back goes after a day opened from [current] at [anchor] (Wim, 2026-12-17: back to the view
+     * it came from, such as Maand). A day tapped while already in Dag keeps the earlier way back.
+     */
+    fun backTo(current: CalView, anchor: LocalDate, earlier: Pair<CalView, LocalDate>?): Pair<CalView, LocalDate>? =
+        if (current != target(current)) current to anchor else earlier
 }

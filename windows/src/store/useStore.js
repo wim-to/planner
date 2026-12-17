@@ -57,7 +57,7 @@ import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notes
 import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { STATS_FILTER_FIELD, normalizeStatsFilter } from '../lib/statsFilter.js';
 import { TIME_BACK_STEP, loadRange, normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
-import { dayOpenTarget } from '../lib/dayOpen.js';
+import { dayBackTo, dayOpenTarget } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { routinesSlice } from './routinesSlice.js';
 import { clearFilter, filterHidden, saveCalendarDefault, saveDrawerDefault } from '../lib/drawerFilter.js';
@@ -401,6 +401,8 @@ export const useStore = create((set, get) => {
     planning: emptyPlanning(),
     syncStatus: 'saved',
     viewBefore: null,
+    /** The view and day a clicked day was opened from, for Back; null when Back has nothing to return to. */
+    backTo: null,
     device: { main: 'calendar', calFilter: null, side: 'tasks', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], listTasks: true, listRoutines: true, timeGroup: 'date', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'all' }, timeStatsPeriod: { kind: 'week' }, tasksStatsPeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, tasksStats: normalizeStatsFilter(null), timeStats: normalizeStatsFilter(null), routinesStats: normalizeStatsFilter(null), gridZoom: 1 },
     /** The main Google account's name and photo (lib/profile.js), for the account button; this device only. */
     me: null,
@@ -936,11 +938,11 @@ export const useStore = create((set, get) => {
         return;
       }
       // A view chosen by hand: Back no longer returns.
-      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS }));
+      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
       saveDevice();
       loadShown();
     },
-    /** A day clicked in another view opens in Dag (lib/dayOpen.js). No back to the view it came from: the view buttons on top do that (Wim, 2026-12-16). */
+    /** A day clicked in another view opens in Dag (lib/dayOpen.js); Back returns to that view ([back], Wim, 2026-12-17). */
     openDay(date) {
       const s = get();
       // Beside a board the folded calendar stays Planning: the day only becomes the first one shown.
@@ -952,7 +954,16 @@ export const useStore = create((set, get) => {
       }
       const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
       const view = dayOpenTarget(from);
-      set((st) => ({ device: { ...st.device, view, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
+      const backTo = dayBackTo(from, s.device.anchor, s.backTo);
+      set((st) => ({ device: { ...st.device, view, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS, backTo }));
+      saveDevice();
+      loadShown();
+    },
+    /** Back after a clicked day: the view and day it was opened from. */
+    back() {
+      const to = get().backTo;
+      if (!to) return;
+      set((st) => ({ device: { ...st.device, view: to.view, anchor: to.anchor }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
       saveDevice();
       loadShown();
     },
