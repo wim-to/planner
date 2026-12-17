@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
+  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
@@ -352,6 +352,31 @@ test('Blijven herinneren: an open moment repeats until the next open moment of t
   assert.deepEqual(open.map((r) => `${r.time} ${new Date(r.at).toTimeString().slice(0, 5)}`), ['21:00 21:00', '21:00 21:30', '22:00 22:00', '22:00 22:30', '22:00 23:00', '22:00 23:30']);
 });
 
+test('countDue: the times of a count routine are spread over its period, not all at its end', () => {
+  const gym = normalizeRoutine({ id: 'g1', name: 'Fitness', repeat: 'count', count: 2, period: 'week' });
+  // Week of Monday 14 December: 2 per week are due on Monday and Thursday.
+  assert.equal(countDue(gym, [], at('14T07:00')), '2026-12-14');
+  assert.equal(countDue(gym, [done('g1', 14)], at('15T07:00')), '2026-12-17');
+  assert.equal(countDueNow(gym, [done('g1', 14)], at('16T07:00')), false);
+  assert.equal(countDueNow(gym, [done('g1', 14)], at('17T07:00')), true);
+  // Behind (nothing done by Saturday): due at once; the target reached: nothing due.
+  assert.equal(countDueNow(gym, [], at('19T07:00')), true);
+  assert.equal(countDue(gym, [done('g1', 14), done('g1', 17)], at('18T07:00')), null);
+  // A time planned from today on counts as covered; one planned on a past day does not.
+  const planned = (d) => ({ id: `p${d}`, routine: 'g1', day: `2026-12-${d}`, time: null, state: 'planned', count: 1 });
+  assert.equal(countDue(gym, [planned(18)], at('15T07:00')), '2026-12-17');
+  assert.equal(countDue(gym, [planned(14)], at('15T07:00')), '2026-12-14');
+  // The week start follows the setting (Sunday 13 December).
+  assert.equal(countDue(gym, [done('g1', 13)], at('14T07:00'), 0), '2026-12-16');
+  // 3 per week: days 1, 3 and 5; 4 per month (31 days): the 1st, 8th, 16th and 24th.
+  const three = normalizeRoutine({ id: 'g3', name: 'Lopen', repeat: 'count', count: 3, period: 'week' });
+  assert.equal(countDue(three, [done('g3', 14), done('g3', 15)], at('15T20:00')), '2026-12-18');
+  const month = normalizeRoutine({ id: 'm4', name: 'Plantjes', repeat: 'count', count: 4, period: 'month' });
+  assert.equal(countDue(month, [done('m4', 1), done('m4', 2), done('m4', 3)], at('10T07:00')), '2026-12-24');
+  // Not a count routine: never.
+  assert.equal(countDue(pills, [], at('14T07:00')), null);
+});
+
 test('planSections: the routines beside the calendar follow the grouping', () => {
   const plants = normalizeRoutine({ id: 'r9', name: 'Planten', times: ['18:00'], repeat: 'days', days: [3], category: 'Huis' });
   const vit = normalizeRoutine({ id: 'r10', name: 'Vitamines', times: ['09:00'], category: 'Gezondheid' });
@@ -359,7 +384,10 @@ test('planSections: the routines beside the calendar follow the grouping', () =>
   const list = [pills, water, sport, plants, vit, off];
   const now = at('14T07:00'); // a Monday: Planten (Wednesday) is not due today
   const show = (secs) => secs.map((s) => `${s.kind === 'category' ? s.category || '-' : s.kind}: ${s.routines.map((r) => r.name).join(', ')}`);
-  assert.deepEqual(show(planSections(list, [], 'period', now)), ['today: Pillen, Vitamines', 'day: Water', 'week: Sporten', 'other: Planten']);
+  // Sporten (3 per week) is due on Monday, its first time.
+  assert.deepEqual(show(planSections(list, [], 'period', now)), ['today: Pillen, Vitamines, Sporten', 'day: Water', 'other: Planten']);
+  // Done once on Monday: the next time is due on Wednesday, so Tuesday it waits under Deze week.
+  assert.deepEqual(show(planSections(list, [done('r3', 14)], 'period', at('15T07:00'))), ['today: Pillen, Vitamines', 'day: Water', 'week: Sporten', 'other: Planten']);
   assert.deepEqual(show(planSections(list, [], 'category', now)), ['Gezondheid: Vitamines', 'Huis: Planten', '-: Pillen, Sporten, Water']);
 });
 

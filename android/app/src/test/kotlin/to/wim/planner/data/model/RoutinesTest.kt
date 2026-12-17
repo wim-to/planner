@@ -487,6 +487,33 @@ class RoutinesTest {
     }
 
     @Test
+    fun `countDue - the times of a count routine are spread over its period, not all at its end`() {
+        val gym = Routines.normalize(Routine(id = "g1", name = "Fitness", repeat = "count", count = 2, period = "week"))
+        fun d(n: Int) = LocalDate.of(2026, 12, n)
+        // Week of Monday 14 December: 2 per week are due on Monday and Thursday.
+        assertEquals(d(14), Routines.countDue(gym, emptyList(), d(14)))
+        assertEquals(d(17), Routines.countDue(gym, listOf(done("g1", 14)), d(15)))
+        assertFalse(Routines.countDueNow(gym, listOf(done("g1", 14)), d(16)))
+        assertTrue(Routines.countDueNow(gym, listOf(done("g1", 14)), d(17)))
+        // Behind (nothing done by Saturday): due at once; the target reached: nothing due.
+        assertTrue(Routines.countDueNow(gym, emptyList(), d(19)))
+        assertNull(Routines.countDue(gym, listOf(done("g1", 14), done("g1", 17)), d(18)))
+        // A time planned from today on counts as covered; one planned on a past day does not.
+        fun planned(n: Int) = RoutineLog("p$n", "g1", "2026-12-$n", null, "planned", 1)
+        assertEquals(d(17), Routines.countDue(gym, listOf(planned(18)), d(15)))
+        assertEquals(d(14), Routines.countDue(gym, listOf(planned(14)), d(15)))
+        // The week start follows the setting (Sunday 13 December).
+        assertEquals(d(16), Routines.countDue(gym, listOf(done("g1", 13)), d(14), 7))
+        // 3 per week: days 1, 3 and 5; 4 per month (31 days): the 1st, 8th, 16th and 24th.
+        val three = Routines.normalize(Routine(id = "g3", name = "Lopen", repeat = "count", count = 3, period = "week"))
+        assertEquals(d(18), Routines.countDue(three, listOf(done("g3", 14), done("g3", 15)), d(15)))
+        val month = Routines.normalize(Routine(id = "m4", name = "Plantjes", repeat = "count", count = 4, period = "month"))
+        assertEquals(d(24), Routines.countDue(month, listOf(done("m4", 1), done("m4", 2), done("m4", 3)), d(10)))
+        // Not a count routine: never.
+        assertNull(Routines.countDue(pills, emptyList(), d(14)))
+    }
+
+    @Test
     fun `planSections - the routines beside the calendar follow the grouping`() {
         val plants = Routines.normalize(Routine(id = "r9", name = "Planten", times = listOf("18:00"), repeat = "days", days = listOf(3), category = "Huis"))
         val vit = Routines.normalize(Routine(id = "r10", name = "Vitamines", times = listOf("09:00"), category = "Gezondheid"))
@@ -494,7 +521,10 @@ class RoutinesTest {
         val list = listOf(pills, water, sport, plants, vit, off)
         val now = at(14, 7) // a Monday: Planten (Wednesday) is not due today
         fun show(secs: List<PlanSection>) = secs.map { s -> (if (s.kind == "category") s.category!!.ifEmpty { "-" } else s.kind) + ": " + s.routines.joinToString(", ") { it.name } }
-        assertEquals(listOf("today: Pillen, Vitamines", "day: Water", "week: Sporten", "other: Planten"), show(Routines.planSections(list, emptyList(), false, now)))
+        // Sporten (3 per week) is due on Monday, its first time.
+        assertEquals(listOf("today: Pillen, Vitamines, Sporten", "day: Water", "other: Planten"), show(Routines.planSections(list, emptyList(), false, now)))
+        // Done once on Monday: the next time is due on Wednesday, so Tuesday it waits under Deze week.
+        assertEquals(listOf("today: Pillen, Vitamines", "day: Water", "week: Sporten", "other: Planten"), show(Routines.planSections(list, listOf(done("r3", 14)), false, at(15, 7))))
         assertEquals(listOf("Gezondheid: Vitamines", "Huis: Planten", "-: Pillen, Sporten, Water"), show(Routines.planSections(list, emptyList(), true, now)))
     }
 

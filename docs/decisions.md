@@ -3239,3 +3239,10 @@ third, lesser action (Fluent: a subtle button), instead of a separate full butto
 filter is titled "Agenda filteren" like the other filters, and with one account its "Agenda's"
 heading is gone. A new device groups Tijd per day, with every list on Alle.
 
+## 2026-12-17: "X keer per periode" routines spread over the period in the calendar's list
+
+A routine such as "2× per week" stood under Deze week until the week's end, so it looked as if both
+times were due on Sunday. The list beside the calendar (and the Routines plan sections) now puts it
+under Vandaag from the day its next time is due, with the times spread evenly from the start of the
+period (⌊k × days / n⌋). Spreading from the start keeps the period's last days as slack for catching
+up; the "behind" reminder on the period's last day stays as it was.

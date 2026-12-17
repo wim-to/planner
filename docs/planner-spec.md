@@ -893,6 +893,11 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   opens "+" › Projecttijd with that project. Under the chips, tasks and routines in **one list**
   (Te laat, Vandaag, Deze week …; `lib/todoList.js`, Android `TodoList.kt`). A routine row ticks,
   plans and drags as on Routines, and a planned routine dropped on the list leaves the calendar.
+  A "X keer per week/maand" routine is spread over its period (Wim, 2026-12-17: 2× per week fitness
+  is not twice on Sunday): time k of n is due on day ⌊k × days / n⌋ of the period (2 per week: the
+  first and fourth day; 3 per week: the first, third and fifth), counting the times done and those
+  planned from today on. On and after that day it stands under Vandaag; before it, under Deze week /
+  Deze maand. `countDue` in `lib/routines.js`, Android `Routines.countDue`.
   The drawer has its own filter button (see "Filters and defaults"). On the PC and website it folds
   to a narrow strip; on the phone it is a sheet with a peek.
   Date navigation (the arrows, the period title), the view row (Planning, Maand, Week, 3 dagen,
