@@ -2895,6 +2895,9 @@ function TimeForm({
     const [projectName, setProjectName] = useState(
         (settings.projects.find((p) => p.name === project) || settings.projects[0] || {}).name || "",
     );
+    // A new slot goes in its project's calendar unless another is picked (Wim, 2026-12-17).
+    const [slotCalId, setSlotCalId] = useState(null);
+    const slotCal = slotCalId || slotCalOfName(settings.projects, projectName) || "";
     const [guests, setGuests] = useState([]);
     const [style, setStyle] = useState({ projectId: "", color: "" });
     // Out of office, focus time or a working location: only where Google takes them (lib/statusEvents.js).
@@ -3012,6 +3015,7 @@ function TimeForm({
                 end: when.end,
                 projectName,
                 transparency,
+                calId: slotCal || null,
             });
             // The picked tasks join it in their order, as a task dropped into a slot does.
             if (made)
@@ -3053,16 +3057,17 @@ function TimeForm({
             )}
             {kind === "slot" && (
                 <>
-                    {!slotCalOfName(settings.projects, projectName) && (
+                    {!slotCal && (
                         <p className="error-line">{t("slot.noCalendar")}</p>
                     )}
                     <Field icon={FIELD_ICON.project} label={t("task.project")}>
                         <Select
                             value={projectName}
-                            // Another project: busy or free starts again from its setting, as on the phone.
+                            // Another project: busy or free and the calendar start again from its settings, as on the phone.
                             onChange={(v) => {
                                 setProjectName(v);
                                 setTransparency(null);
+                                setSlotCalId(null);
                             }}
                             options={settings.projects.map((p) => [p.name, p.name])}
                         />
@@ -3110,6 +3115,15 @@ function TimeForm({
                                 <Select
                                     value={calId}
                                     onChange={setCalId}
+                                    options={calendarChoices}
+                                />
+                            </Field>
+                        )}
+                        {kind === "slot" && (
+                            <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
+                                <Select
+                                    value={slotCal}
+                                    onChange={setSlotCalId}
                                     options={calendarChoices}
                                 />
                             </Field>
@@ -3227,8 +3241,7 @@ function TimeForm({
                         busy ||
                         !!problem ||
                         (kind === "event" && !calId) ||
-                        (kind === "slot" &&
-                            !slotCalOfName(settings.projects, projectName))
+                        (kind === "slot" && !slotCal)
                     }
                     aria-busy={busy || undefined}
                 >

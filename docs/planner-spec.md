@@ -146,7 +146,10 @@ the next save; since 2026-12-15 the top-level key is no longer written. **The sl
 that never chose one uses the main Google account's own (primary) calendar, and the apps save that
 on the project (`slotCal`) when its first time slot is made, so the slot stays where it is if the
 calendars change later. Only when no such writable calendar is known (not signed in to Google) do
-the slot forms say "This project has no calendar for time slots yet". Logic:
+the slot forms say "This project has no calendar for time slots yet". The new-slot form also has
+Agenda (Wim, 2026-12-17): it starts on the project's slot calendar (and again when another project is
+picked), and another writable calendar can be chosen for this one slot; a project that has no
+`slotCal` yet keeps the calendar of its first slot. Logic:
 `windows/src/lib/slotCal.js`, Android `data/model/SlotCalendar.kt`. A project's `hidden` (the calendar filter of before
 2026-12-08) is dropped when read (2026-12-15).
 `routines` (Wim, 2026-12-14): the Notion account (`acct`) and the two databases of Routines, the
@@ -246,8 +249,9 @@ high as the busiest shown day needs, and absent when nothing is on it. With no a
 outlined while dragging). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
 icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
 default view in settings lists the views in the same order.
-The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): the Projects block first (its
-own heading, arrows, New project), then Calendars, Accounts, AI assistants (a page of its own),
+The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): Calendars and Projects as two
+big tiles side by side on top (2026-12-17; each with its state, "3 of 5 shown", "4 projects";
+Projects opens the projects with their arrows and New project), then Accounts, AI assistants (a page of its own),
 Notifications and Appearance, each row with its current state (AI assistants none), and the app's
 version at the bottom; the separate Settings page is gone and Backup moved to Accounts. Back from a
 page returns to Settings, from Health Connect to Accounts. The main Google account on Accounts shows
@@ -593,14 +597,18 @@ answered, each app drops the `plans` of tasks that are no longer loaded (complet
 their service) whose planning ended more than 90 days ago; ids are compared without dashes and
 case (2026-12-15; Windows/web `prunePlans`, Android `Planning.prunePlans`).
 
-**Time slots** are Google Calendar events in the project's slot calendar (section 3). Their
+**Time slots** are Google Calendar events, normally in the project's slot calendar (section 3). Their
 description starts with "Tijdslot van de Planner", then `Project: <name>` and the numbered tasks
 with their links, so Google Calendar shows them too. Since 2026-12-15 every slot Planner makes or
 changes also carries the project's id as the private extended property `plannerProject` (the same
 key an event with a project uses), so a renamed project keeps its slots. A slot's project is, in
 this order: `plannerProject`; the `Project:` line (a name no project has: none); the title; the one
 project that keeps its slots in that calendar. Windows/web `slotProject` / `slotProjectProp`,
-Android `Slots.parse(event, settings)` / `Slots.projectProp`.
+Android `Slots.parse(event, settings)` / `Slots.projectProp`. An event is a slot when it has no
+guests, is not all day and is no status event, and either has the slot description and the id of a
+project that exists in `plannerProject` (in any calendar, since 2026-12-17, so a slot saved in another
+calendar or moved to one stays a slot), or is in some project's slot calendar with the slot
+description or a project's name as its title (Windows/web `isSlot`, Android `Slots.isSlot`).
 
 **Tasks in a slot** (every app, the same rule): a task listed in a slot is inside it only while it
 is open, timed and planned on the slot's day, and in one slot at most. Planned at another time
@@ -1533,9 +1541,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
   bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
-- **Settings** (Instellingen, from the avatar; Wim, 2026-12-16, every platform alike): **Projecten**
-  first (each project a row with up/down arrows, then New project / Project toevoegen, which makes
-  one and opens its page with the name selected), then **Agenda's** (every calendar of every
+- **Settings** (Instellingen, from the avatar; Wim, 2026-12-16, every platform alike): **Agenda's**
+  and **Projecten** as two big tiles side by side on top (2026-12-17), each with its state;
+  **Projecten** opens the projects (each a row with up/down arrows, then New project / Project
+  toevoegen, which makes one and opens its page with the name selected); **Agenda's** (every calendar of every
   account on one page with arrows for the order, a **Compact** section with its own order; a
   calendar opens its page: colour, compact, notifications), **Accounts** (Google, Notion, ClickUp,
   Toggl: connect / disconnect / status; then "Op dit toestel": Health Connect and phone calendars

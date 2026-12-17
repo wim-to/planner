@@ -482,7 +482,7 @@ for i in 1 2; do
 done
 check_text settings-gtasktimes "Google Tasks (geavanceerd)"
 back
-# The group heading is called Projecten too: the row is the last one on screen.
+# Projecten is one of the two big tiles on top of Instellingen.
 check_tap settings-projects-page Projecten --last
 for i in 1 2 3; do
   dump
@@ -511,12 +511,13 @@ for theme in light dark; do
   FLOW=settings-$theme
   demo_start "anchor=$ANCHOR\nview=week\ntheme=$theme\nlang=nl\n"
   check_tap open Instellingen
-  for page in "Agenda’s" Accounts AI-assistenten Meldingen Weergave; do
+  for page in "Agenda’s" Projecten Accounts AI-assistenten Meldingen Weergave; do
     if tap "$page" --last; then tour_page "$page"; result OK "$page" "opened $page" "$FLOW-$page.png"
     else shot "$FLOW-$page-missing"; result FAIL "$page" "not on screen: $page" "$FLOW-$page-missing.png"; fi
     [ "$page" = "Agenda’s" ] && tap Wim && tour_page calendar-page && back
     back
   done
+  tap Projecten --last
   if tap "Klant Delta"; then
     shot "$FLOW-project"
     for part in Projecttijd Takenbronnen Routines Tijdregistratie Vergaderverslagen; do
@@ -527,6 +528,7 @@ for theme in light dark; do
   else
     result FAIL project "not on screen: Klant Delta" "$FLOW-open.png"
   fi
+  back
   back
 done
 

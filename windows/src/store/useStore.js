@@ -2123,20 +2123,23 @@ export const useStore = create((set, get) => {
     },
     /**
      * The calendar `project` keeps its time slots in (lib/slotCal.js). A project that never chose one
-     * gets the main account's own calendar, saved on the project now that a slot is made there.
+     * gets `first` (the calendar picked for its first slot) or the main account's own calendar, saved
+     * on the project now that a slot is made there.
      */
-    slotCalFor(project) {
-      const id = slotCalOf(project, get().calendars);
+    slotCalFor(project, first = null) {
+      const id = (project && project.slotCal) || first || slotCalOf(project, get().calendars);
       if (project && id && !project.slotCal) get().updateProject(project.id, (x) => ({ ...x, slotCal: id }));
       return id;
     },
     /**
-     * A time slot of `projectName` in that project's time slot calendar, busy or free as the project
-     * says unless `transparency` is given.
+     * A time slot of `projectName` in `calId` or that project's time slot calendar, busy or free as the
+     * project says unless `transparency` is given.
      */
-    async createSlot({ start, end, projectName, tasks = [], transparency }) {
+    async createSlot({ start, end, projectName, tasks = [], transparency, calId: picked = null }) {
       const project = get().projectByName(projectName);
-      const calId = get().slotCalFor(project);
+      // The calendar picked in the new slot's form (Wim, 2026-12-17), else the project's.
+      const own = get().slotCalFor(project, picked);
+      const calId = picked || own;
       if (!calId) {
         toast(t('slot.noCalendar'), 'error');
         return null;

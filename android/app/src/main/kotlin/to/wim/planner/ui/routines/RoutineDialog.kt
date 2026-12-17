@@ -161,25 +161,14 @@ fun RoutineDialog(
                     Modifier.fillMaxWidth().padding(horizontal = 32.dp),
                     style = MaterialTheme.typography.headlineSmall,
                 )
+                // Where it belongs first, then how often and when, its reminders, supply, Health
+                // Connect and last the (large) icon picker (Wim, 2026-12-17: a logical order).
                 // A new routine goes into one of the projects' routine databases (Wim, 2026-12-16).
-                if (stored == null) SourceRow(vm, r) { r = it }
-                CategoryRow(vm, r.category) { r = r.copy(category = it) }
-                // How long a moment lasts when it is planned; empty: its category's (Wim, 2026-12-16: its own Planning section).
-                SectionTitle(stringResource(R.string.task_planning))
                 TileGroup {
-                    Tile {
-                        OutlinedTextField(
-                            r.minutes?.toString().orEmpty(),
-                            { v -> r = r.copy(minutes = v.filter(Char::isDigit).take(4).toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440)) },
-                            label = { Text(stringResource(R.string.routine_default_duration)) },
-                            placeholder = { Text(vm.routinePlace(r.copy(minutes = null)).minutes.toString()) },
-                            singleLine = true,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    if (stored == null) SourceRow(vm, r) { r = it }
+                    CategoryRow(vm, r.category) { r = r.copy(category = it) }
                 }
-                RoutineFields(r, usedIcons(vm, settings)) { r = it }
+                RoutineFields(r, usedIcons(vm, settings), vm.routinePlace(r.copy(minutes = null)).minutes) { r = it }
             }
         }
     }
@@ -370,10 +359,13 @@ private fun toMinute(hhmm: String) = hhmm.take(2).toIntOrNull()?.times(60)?.plus
 
 private fun toHhmm(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
 
-/** The fields of a routine (everything but its name), in cards as the PC's RoutineFields. */
+/**
+ * The fields of a routine after its name, project and category, as the PC's RoutineFields: how often,
+ * its times with how long a planned moment lasts, reminders, supply, Health Connect, icon.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) -> Unit) {
+private fun RoutineFields(r: Routine, used: List<String>, minutesHint: Int, onChange: (Routine) -> Unit) {
     SectionTitle(stringResource(R.string.routine_repeat_title))
     TileGroup {
         ChoiceRow(
@@ -415,9 +407,11 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
             }
         }
     }
-    if (r.repeat != "count") {
-        SectionTitle(stringResource(R.string.routine_times))
-        TileGroup {
+    // Its times and how long a planned moment lasts in one card (Wim, 2026-12-17); a "X keer per"
+    // routine has no times, so only the length, under Planning.
+    SectionTitle(stringResource(if (r.repeat != "count") R.string.routine_times else R.string.task_planning))
+    TileGroup {
+        if (r.repeat != "count") {
             val label = stringResource(R.string.routine_time)
             r.times.forEachIndexed { i, tm ->
                 FormRow(Icons.Outlined.Schedule) {
@@ -431,13 +425,23 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
                 Tile { Text(stringResource(R.string.routine_no_times), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             AddRow(stringResource(R.string.routine_add_time)) { onChange(r.copy(times = r.times + (r.times.lastOrNull() ?: "08:00"))) }
-            if (r.times.isNotEmpty()) {
-                SwitchRow(stringResource(R.string.routine_always), r.always, { onChange(r.copy(always = it)) }, subtitle = stringResource(R.string.routine_always_hint))
-            }
+        }
+        if (r.repeat != "count" && r.times.isNotEmpty()) {
+            SwitchRow(stringResource(R.string.routine_always), r.always, { onChange(r.copy(always = it)) }, subtitle = stringResource(R.string.routine_always_hint))
+        }
+        // How long a moment lasts when it is planned; empty: its category's.
+        Tile {
+            OutlinedTextField(
+                r.minutes?.toString().orEmpty(),
+                { v -> onChange(r.copy(minutes = v.filter(Char::isDigit).take(4).toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(1440))) },
+                label = { Text(stringResource(R.string.routine_default_duration)) },
+                placeholder = { Text(minutesHint.toString()) },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
-    HealthFields(r, onChange)
-    SupplyFields(r, onChange)
     SectionTitle(stringResource(R.string.routine_remind_title))
     TileGroup {
         SwitchRow(stringResource(R.string.routine_remind), r.remind, { onChange(r.copy(remind = it)) })
@@ -455,6 +459,8 @@ private fun RoutineFields(r: Routine, used: List<String>, onChange: (Routine) ->
             }
         }
     }
+    SupplyFields(r, onChange)
+    HealthFields(r, onChange)
     SectionTitle(stringResource(R.string.routine_icon))
     TileGroup {
         Tile { IconPicker(r.icon, { onChange(r.copy(icon = it)) }, used, stringResource(R.string.routine_icon), clearable = true) }
@@ -716,16 +722,14 @@ private fun SourceRow(vm: PlannerViewModel, r: Routine, onChange: (Routine) -> U
     if (sources.size < 2) return
     val chosen = sources.firstOrNull { it.source.key == r.source && it.project.id == r.projectId } ?: sources.first()
     val several = sources.groupBy { it.project.id }.filterValues { it.size > 1 }.keys
-    TileGroup {
-        ChoiceRow(
-            title = stringResource(R.string.field_project),
-            value = chosen.project.name,
-            options = sources,
-            optionLabel = { if (it.project.id in several) "${it.project.name} \u00b7 ${it.source.dbTitle}" else it.project.name },
-            onChoose = { onChange(r.copy(source = it.source.key, projectId = it.project.id)) },
-            selected = chosen,
-        )
-    }
+    ChoiceRow(
+        title = stringResource(R.string.field_project),
+        value = chosen.project.name,
+        options = sources,
+        optionLabel = { if (it.project.id in several) "${it.project.name} \u00b7 ${it.source.dbTitle}" else it.project.name },
+        onChoose = { onChange(r.copy(source = it.source.key, projectId = it.project.id)) },
+        selected = chosen,
+    )
 }
 
 /**
@@ -739,17 +743,15 @@ private fun CategoryRow(vm: PlannerViewModel, value: String, onChange: (String) 
     var typing by remember { mutableStateOf(false) }
     val none = stringResource(R.string.routine_no_category)
     val newLabel = stringResource(R.string.routine_new_category)
-    TileGroup {
-        ChoiceRow(
-            title = stringResource(R.string.routine_category),
-            value = value.ifEmpty { none },
-            options = listOf("") + cats + NEW_CATEGORY,
-            optionLabel = { when (it) { "" -> none; NEW_CATEGORY -> newLabel; else -> it } },
-            onChoose = { if (it == NEW_CATEGORY) typing = true else onChange(it) },
-            icon = Icons.AutoMirrored.Outlined.Label,
-            selected = value,
-        )
-    }
+    ChoiceRow(
+        title = stringResource(R.string.routine_category),
+        value = value.ifEmpty { none },
+        options = listOf("") + cats + NEW_CATEGORY,
+        optionLabel = { when (it) { "" -> none; NEW_CATEGORY -> newLabel; else -> it } },
+        onChoose = { if (it == NEW_CATEGORY) typing = true else onChange(it) },
+        icon = Icons.AutoMirrored.Outlined.Label,
+        selected = value,
+    )
     if (typing) {
         var text by remember { mutableStateOf("") }
         AlertDialog(

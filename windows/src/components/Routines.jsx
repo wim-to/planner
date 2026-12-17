@@ -521,8 +521,12 @@ function CategoryField({ value, onChange }) {
   );
 }
 
-/** The fields of a routine. [value]/[onChange] hold the whole routine; the name can come from outside ("+"). */
-function RoutineFields({ value: r, onChange, name, onName }) {
+/**
+ * The fields of a routine. [value]/[onChange] hold the whole routine; the name can come from outside ("+").
+ * Where it belongs first ([place]: a new routine's project), then how often and when, its reminders,
+ * supply and last the (large) icon picker (Wim, 2026-12-17: a logical order). Android: RoutineFields.
+ */
+function RoutineFields({ value: r, onChange, name, onName, place = null }) {
   const used = useUsedIcons();
   const t = useT();
   const days = useDayNames();
@@ -532,12 +536,9 @@ function RoutineFields({ value: r, onChange, name, onName }) {
   return (
     <>
       <TitleInput value={name} onChange={onName} label={t('routines.name')} placeholder={t('routines.name')} required autoFocus />
-      <CategoryField value={r.category || ''} onChange={(category) => set({ category })} />
-      {/* How long a moment lasts when it is planned; empty: its category's (lib/routineEvents.js). Its own Planning card (Wim, 2026-12-16). */}
-      <FormCard title={t('task.planning')}>
-        <Field label={t('routines.defaultDuration')}>
-          <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(useStore.getState().routinePlace({ ...r, minutes: null }).minutes)} value={r.minutes || ''} onChange={(e) => set({ minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
-        </Field>
+      <FormCard>
+        {place}
+        <CategoryField value={r.category || ''} onChange={(category) => set({ category })} />
       </FormCard>
       <FormCard title={t('routines.repeatTitle')}>
         <Field label={t('routines.repeatLabel')}>
@@ -577,28 +578,33 @@ function RoutineFields({ value: r, onChange, name, onName }) {
           </div>
         )}
       </FormCard>
-      {r.repeat !== 'count' && (
-        <FormCard title={t('routines.times')}>
-          {times.map((tm, i) => (
-            <div key={i} className="row" style={{ gap: 6 }}>
-              <TimeInput value={tm} aria-label={t('routines.time')} onChange={(v) => set({ times: times.map((x, j) => (j === i ? v : x)) })} />
-              <IconButton label={t('routines.removeTime')} onClick={() => set({ times: times.filter((_, j) => j !== i) })}>
-                <Delete16Regular />
-              </IconButton>
+      {/* Its times and how long a planned moment lasts in one card (Wim, 2026-12-17); a "X keer per"
+          routine has no times, so only the length, under Planning. Empty length: its category's (lib/routineEvents.js). */}
+      <FormCard title={t(r.repeat !== 'count' ? 'routines.times' : 'task.planning')}>
+        {r.repeat !== 'count' && (
+          <>
+            {times.map((tm, i) => (
+              <div key={i} className="row" style={{ gap: 6 }}>
+                <TimeInput value={tm} aria-label={t('routines.time')} onChange={(v) => set({ times: times.map((x, j) => (j === i ? v : x)) })} />
+                <IconButton label={t('routines.removeTime')} onClick={() => set({ times: times.filter((_, j) => j !== i) })}>
+                  <Delete16Regular />
+                </IconButton>
+              </div>
+            ))}
+            {!times.length && <p className="muted small" style={{ margin: 0 }}>{t('routines.noTimes')}</p>}
+            <div className="row">
+              <button type="button" className="btn small" onClick={() => set({ times: [...times, times.length ? times[times.length - 1] : '08:00'] })}>
+                <Add16Regular />
+                {t('routines.addTime')}
+              </button>
             </div>
-          ))}
-          {!times.length && <p className="muted small" style={{ margin: 0 }}>{t('routines.noTimes')}</p>}
-          <div className="row">
-            <button type="button" className="btn small" onClick={() => set({ times: [...times, times.length ? times[times.length - 1] : '08:00'] })}>
-              <Add16Regular />
-              {t('routines.addTime')}
-            </button>
-          </div>
-          {times.length > 0 && <Switch label={t('routines.always')} hint={t('routines.alwaysHint')} checked={r.always} onChange={(v) => set({ always: v })} />}
-        </FormCard>
-      )}
-      <HealthFields value={r} onChange={onChange} />
-      <SupplyFields value={r} onChange={onChange} />
+          </>
+        )}
+        {r.repeat !== 'count' && times.length > 0 && <Switch label={t('routines.always')} hint={t('routines.alwaysHint')} checked={r.always} onChange={(v) => set({ always: v })} />}
+        <Field label={t('routines.defaultDuration')}>
+          <input className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String(useStore.getState().routinePlace({ ...r, minutes: null }).minutes)} value={r.minutes || ''} onChange={(e) => set({ minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
+        </Field>
+      </FormCard>
       <FormCard title={t('routines.remindTitle')}>
         <Switch label={t('routines.remind')} checked={r.remind} onChange={(v) => set({ remind: v })} />
         {r.repeat !== 'count' && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} disabled={!r.remind} onChange={(v) => set({ keep: v })} />}
@@ -608,6 +614,8 @@ function RoutineFields({ value: r, onChange, name, onName }) {
           </Field>
         )}
       </FormCard>
+      <SupplyFields value={r} onChange={onChange} />
+      <HealthFields value={r} onChange={onChange} />
       <FormCard title={t('routines.icon')}>
         <IconPicker value={r.icon} onChange={(icon) => set({ icon })} used={used} label={t('routines.icon')} color={catColor} clearable />
       </FormCard>
@@ -783,16 +791,23 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
   };
   return (
     <PanelForm id="routine-new" onSubmit={submit}>
-      {choices.length > 1 && (
-        <Field label={t('task.project')}>
-          <Select
-            value={String(place)}
-            onChange={(v) => setPlace(Number(v))}
-            options={choices.map((c, i) => [String(i), several.has(c.project.id) ? `${c.project.name} · ${c.source.dbTitle}` : c.project.name])}
-          />
-        </Field>
-      )}
-      <RoutineFields value={r} onChange={change} name={title} onName={onTitle} />
+      <RoutineFields
+        value={r}
+        onChange={change}
+        name={title}
+        onName={onTitle}
+        place={
+          choices.length > 1 && (
+            <Field label={t('task.project')}>
+              <Select
+                value={String(place)}
+                onChange={(v) => setPlace(Number(v))}
+                options={choices.map((c, i) => [String(i), several.has(c.project.id) ? `${c.project.name} · ${c.source.dbTitle}` : c.project.name])}
+              />
+            </Field>
+          )
+        }
+      />
       <PanelActions>
         <button type="submit" form="routine-new" className="btn primary" disabled={busy || !valid(r, title)} aria-busy={busy || undefined}>
           {t('new.create')}

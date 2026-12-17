@@ -562,6 +562,8 @@ export default {
   'settings.compactTypes': 'Terminarten kompakt anzeigen',
   'settings.calShow': '{name} anzeigen',
   'settings.projects': 'Projekte',
+  'settings.projectCount': '{n} Projekte',
+  'settings.projectCountOne': '1 Projekt',
   'settings.general': 'Allgemein',
   'settings.timeNone': 'Keine Zeiterfassung',
   'settings.noProjects': 'Noch keine Projekte',

@@ -21,13 +21,17 @@ object Slots {
     const val HEADER = "Tijdslot van de Planner"
 
     /**
-     * A slot is a timed event without guests (never a status event) in a calendar that is some
-     * project's time slot calendar, which Planner wrote as a slot (its description has [HEADER]) or
+     * A slot is a timed event without guests (never a status event) that Planner wrote as a slot for
+     * a project that exists ([HEADER] and the project id on the event), in any calendar; or one in a
+     * calendar that is some project's time slot calendar, which Planner wrote as a slot (its description has [HEADER]) or
      * that is named after a project using that calendar. Ordinary events in a shared calendar stay
      * events (Windows/web: planning.js isSlot).
      */
     fun isSlot(e: CalEvent?, settings: PlannerSettings): Boolean {
         if (e == null || e.allDay || e.guests.isNotEmpty() || StatusEvents.isStatus(e)) return false
+        // Saved in a calendar of its own choice (Wim, 2026-12-17): Planner's slot header and the
+        // project id it wrote on the event make it a slot in any calendar. Windows: lib/planning.js isSlot.
+        if (e.projectId != null && HEADER in e.description && settings.projects.any { it.id == e.projectId }) return true
         val users = settings.projects.filter { it.slotCal != null && it.slotCal == e.calendarId }
         if (users.isEmpty()) return false
         if (HEADER in e.description) return true

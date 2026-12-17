@@ -139,6 +139,12 @@ class SlotsTest {
         assertEquals(true, Slots.isSlot(e.copy(title = " thuis "), s))
         assertEquals(false, Slots.isSlot(e.copy(calendarId = "other", description = Slots.HEADER), s))
         assertEquals(false, Slots.isSlot(e.copy(calendarId = "other", title = "Club"), s))
+        // A slot saved in a calendar of its own: Planner's header and the id of a project that exists.
+        val own = e.copy(calendarId = "other", projectId = "a", description = Slots.format("Werk", emptyList()))
+        assertEquals(true, Slots.isSlot(own, s))
+        assertEquals(false, Slots.isSlot(own.copy(projectId = "gone"), s))
+        assertEquals(false, Slots.isSlot(own.copy(description = ""), s))
+        assertEquals(false, Slots.isSlot(own.copy(attendees = listOf(Attendee("x@y"))), s))
         assertEquals(false, Slots.isSlot(e.copy(title = "Werk", allDay = true), s))
         assertEquals(false, Slots.isSlot(e.copy(title = "Werk", attendees = listOf(Attendee("x@y"))), s))
         assertEquals(false, Slots.isSlot(e.copy(title = "Werk"), PlannerSettings()))

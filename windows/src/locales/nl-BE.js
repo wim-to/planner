@@ -562,6 +562,8 @@ export default {
   'settings.compactTypes': 'Afspraaktypes compact tonen',
   'settings.calShow': '{name} tonen',
   'settings.projects': 'Projecten',
+  'settings.projectCount': '{n} projecten',
+  'settings.projectCountOne': '1 project',
   'settings.general': 'Algemeen',
   'settings.timeNone': 'Geen tijdregistratie',
   'settings.noProjects': 'Nog geen projecten',

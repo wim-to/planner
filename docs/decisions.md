@@ -2951,6 +2951,26 @@ calendar events don't get their own colour, so a project still reads as one colo
 events keep their calendar's colour. Stored as an optional `color` on the source, only written once
 set, so older apps keep the source as it is.
 
+## 2026-12-17 Routine form in a logical order; a calendar per new Projecttijd
+
+Wim found the routine form's order illogical (the length came before how often, the icon and reminders
+were split by supply and Health Connect, and on the PC the project sat above the name).
+
+- **Routine form, every app:** name; project (a new routine, when there are several) and category
+  in one card; Herhalen; Tijden (times, Altijd inplannen and Standaardduur together; a "X keer per"
+  routine has no times, so the card is Planning with only the length); Herinnering; Voorraad;
+  Automatisch afvinken (Health Connect); Icoon last, as its picker is large and optional. This
+  replaces the separate Planning section of 2026-12-16.
+- **New Projecttijd, every app:** the form has Agenda next to Tonen als. It starts on the project's
+  slot calendar and again when another project is picked; another writable calendar can be chosen for
+  this slot. A project without a slot calendar yet keeps the one of its first slot.
+- **Recognising slots:** an event with Planner's slot description and the id of an existing project
+  (`plannerProject`) is a slot in any calendar, so a slot saved in (or moved to) another calendar stays
+  a slot. The old rule (a project's slot calendar plus the description or a project's name as title)
+  still applies.
+
+No new synced keys, no data migration, no new dependency, no network change.
+
 ## 2026-12-16: The main Google account's photo on the account button
 
 Wim: "Can we fetch the user's Google avatar (main account only)?" The account button at the end of
@@ -3192,6 +3212,16 @@ database that asks which done status no longer needs a separate "open the task" 
 voltooien on a combined reminder opens "N taken voltooien?" with their names and one Ongedaan
 maken. Morgen still works from the notification itself. Only Android has notification buttons, so
 nothing changes on Windows, the website or the watch app's own reminders.
+## 2026-12-17: Agenda's and Projecten as two big tiles on top of Instellingen
+
+Wim: Agenda's and Projecten are neat pages that look alike, so they sit on top of Instellingen as
+two big tiles side by side (after another app's settings), with the other pages below. Each tile
+shows its icon, its name and its state ("3 van 5 zichtbaar", "4 projecten"). The projects moved
+from the start page to the Projecten page, which keeps the arrows and Project toevoegen. Phone:
+Material 3 tiles in the same tile group style (icon in a circle). PC and website: Fluent 2 cards
+(icon above the name), Agenda's only after Google sign-in, as before; with one tile it takes the
+whole width.
+
 
 ## 2026-12-17: The summary card has its own filter; no quick filters on the lists
 
