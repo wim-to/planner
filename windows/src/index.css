@@ -697,7 +697,7 @@ select.input {
 .side-head h2 {
     font-size: 14px;
 }
-/* The Taken and Tijd tabs: a bar with the tab's own buttons, then columns that scroll sideways. */
+/* The Taken and Tijd tabs: columns that scroll sideways. */
 .main-board {
     display: flex;
     flex-direction: column;
@@ -710,15 +710,6 @@ select.input {
     min-height: 0;
     flex: 1;
     background: var(--surface);
-}
-.board-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px 8px 16px;
-    border-bottom: 1px solid var(--border);
-    flex-wrap: wrap;
-    min-height: 49px;
 }
 
 .board-body {
@@ -3181,31 +3172,6 @@ kbd {
     .time-card .ttl .dur {
         margin-left: 0;
     }
-    .time-head .seg,
-    .tasks-head .seg,
-    .routines-head .seg {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-    }
-    /* The period takes the row's width; the filter button keeps its place at the end. */
-    .board-bar > .grow {
-        display: none;
-    }
-    .time-head .seg button,
-    .tasks-head .seg button,
-    .routines-head .seg button {
-        flex: 1;
-    }
-
-    .time-head .period-dates {
-        order: 4;
-        flex: 1 0 100%;
-    }
-    .time-head .period-dates .input {
-        flex: 1;
-        min-width: 0;
-    }
     .list-row {
         flex-wrap: wrap;
     }
@@ -4623,9 +4589,6 @@ fieldset > legend.section-title {
 }
 
 /* ---- narrow window: the top bar and the tab's header rows scroll away (lib/scrollAway.js) ---- */
-.board-head {
-    flex: none;
-}
 @media (max-width: 599px) {
     .topbar {
         max-height: 80px;
@@ -4641,23 +4604,9 @@ fieldset > legend.section-title {
         border-bottom-width: 0;
         overflow: hidden;
     }
-    /* The tab's bar folds away as one block; the list below takes the room. */
-    .board-head {
-        display: grid;
-        grid-template-rows: 1fr;
-        transition: grid-template-rows 0.2s ease;
-    }
-    .board-head.away {
-        grid-template-rows: 0fr;
-    }
-    .board-head-inner {
-        min-height: 0;
-        overflow: hidden;
-    }
 }
 @media (max-width: 599px) and (prefers-reduced-motion: reduce) {
-    .topbar,
-    .board-head {
+    .topbar {
         transition: none;
     }
 }
@@ -5158,11 +5107,9 @@ fieldset > legend.section-title {
     flex: none;
 }
 /* pc-lists */
-/* The row of Taken, Routines and Tijd: the list's filter button at its end, as the calendar's
-   toolbar (components/TabTop.jsx). */
-.board-bar.tab-row {
-    flex-wrap: nowrap;
-    gap: 8px;
+/* The open tab's filter button in the top bar (components/TabTop.jsx TabBar). */
+.list-actions {
+    display: contents;
 }
 
 /* The one tick circle of tasks and routines (components/TickCircle.jsx): a ring in the item's
@@ -5234,10 +5181,12 @@ button.tick-circle:focus-visible .tick-hover {
     width: 16px;
     height: 16px;
 }
-/* Level with the title's first line (6px padding + half its 20px line = the circle's centre at
-   16px), as Microsoft To Do, also when the title takes two lines (Wim, 2026-12-17). */
+/* Level with the title's first line, as Microsoft To Do, also when the title takes two lines
+   (Wim, 2026-12-17). The circle's centre sits on the middle of the letters, not of the 20px line
+   box: the letters sit low in their line (6px padding + 10px + 2px = 18px). */
 .card > .tick-circle {
     margin-left: -2px;
+    margin-top: 2px;
     align-self: flex-start;
 }
 /* Without a grip (the Taken tab) the circle keeps clear of the colour bar. */

@@ -89,6 +89,7 @@ import { arrowsMoveCalendar } from "./lib/uiHelpers.js";
 import { isDragging } from "./dnd.js";
 import { MAX_BYTES, findLink, isIcsName } from "./lib/calendarImport.js";
 import { calendarChanged, drawerChanged, drawerTests, filterHidden } from "./lib/drawerFilter.js";
+import { LIST_ACTIONS } from "./components/TabTop.jsx";
 
 function useTheme() {
     const theme = useStore((s) => s.settings.theme);
@@ -632,6 +633,8 @@ function TopBar() {
             {google && !phone && <MainTabs />}
             <span className="grow top-grow" />
             <TimerChip />
+            {/* The open tab's filter button (Taken, Routines, Tijd; TabTop.jsx TabBar). */}
+            <span id={LIST_ACTIONS} className="list-actions" />
             <IconButton
                 label={t("search.open")}
                 className="icon-btn"
