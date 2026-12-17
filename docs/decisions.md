@@ -3282,3 +3282,12 @@ moment as for an overdue task). Dag, Week and the all-day row keep the task bloc
 surface, coloured border) for both; Planning and the PC/website already drew both alike. On the
 PC and website the tick ring of a task (20 px) and a routine (28 px) didn't line up: every ring is
 now 26 px, as the phone's.
+
+## 2026-12-17: The watch waits a minute for the phone's answer
+
+Wim got "Telefoon niet bereikbaar" when he ticked a task off on the watch. The watch gave the
+phone 20 seconds to answer, but one request from the phone to Notion, ClickUp or Google may take
+20 s to connect and 30 s to read (`data/api/Http.kt`), so a slow network on the phone looked like
+a missing phone. The watch now waits 60 s, shows "Telefoon antwoordt niet" when no answer comes
+(and keeps "Telefoon niet bereikbaar" for no phone with Planner at all), and the phone always
+answers, "Lukte niet" when something on the phone throws, instead of leaving the watch waiting.

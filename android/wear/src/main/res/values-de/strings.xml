@@ -17,6 +17,7 @@
     <string name="problem_failed">Hat nicht geklappt</string>
     <string name="problem_gone">Nicht mehr gefunden</string>
     <string name="problem_unreachable">Handy nicht erreichbar</string>
+    <string name="problem_no_answer">Handy antwortet nicht</string>
     <string name="open_phone">Öffne Planner auf deinem Handy</string>
     <string name="nothing_planned">Nichts geplant</string>
     <string name="no_tasks">Keine offenen Aufgaben</string>

@@ -34,8 +34,20 @@ import to.wim.planner.watch.WatchSnapshot
  * Nothing goes online from the watch: every action is a message to Planner on the phone.
  */
 object WatchStore {
-    /** The result the watch shows when the phone can't be reached. */
+    /** The result the watch shows when it finds no phone with Planner (or can't send to it). */
     const val UNREACHABLE = "unreachable"
+
+    /** The phone got the tap but sent no answer in time ("Telefoon antwoordt niet"). */
+    const val NO_ANSWER = "no_answer"
+
+    /**
+     * How long the watch waits for the phone's answer: longer than the phone's own time limit on a
+     * request to Notion, ClickUp or Google (20 s to connect, 30 s to read, data/api/Http.kt), so a
+     * slow network on the phone ends in its own answer instead of "Telefoon antwoordt niet". It was
+     * 20 s, shorter than one slow request (Wim, 2026-12-17: ticking a task off on the watch said
+     * "Telefoon niet bereikbaar").
+     */
+    const val ANSWER_MS = 60_000L
 
     private const val FILE = "snapshot.json"
     private val state = MutableStateFlow<WatchSnapshot?>(null)
@@ -94,9 +106,9 @@ object WatchStore {
 
     /**
      * Send [action] to Planner on the phone and wait for its answer. When no phone with Planner
-     * is reachable, or it doesn't answer in time, the answer is [UNREACHABLE].
+     * is reachable the answer is [UNREACHABLE]; when it doesn't answer in time, [NO_ANSWER].
      */
-    suspend fun send(context: Context, action: WatchAction, waitMs: Long = 20_000): WatchResult {
+    suspend fun send(context: Context, action: WatchAction, waitMs: Long = ANSWER_MS): WatchResult {
         val node = runCatching {
             Wearable.getCapabilityClient(context)
                 .getCapability(WatchCodec.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await()
@@ -113,7 +125,7 @@ object WatchStore {
                 answer.cancel()
                 return@coroutineScope WatchResult(action.id, sent, if (sent) null else UNREACHABLE)
             }
-            withTimeoutOrNull(waitMs) { answer.await() } ?: WatchResult(action.id, false, UNREACHABLE).also { answer.cancel() }
+            withTimeoutOrNull(waitMs) { answer.await() } ?: WatchResult(action.id, false, NO_ANSWER).also { answer.cancel() }
         }
     }
 
