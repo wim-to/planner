@@ -168,6 +168,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -1066,7 +1070,19 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 sheetDragHandle = null,
                                 sheetContent = {
                                     DrawerHandle(sheet.bottomSheetState)
-                                    lists(Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(SHEET_HALF))
+                                    // A fling that ends in the list no longer bounces the drawer (and its chips).
+                                    val state = sheet.bottomSheetState
+                                    val guard = remember(state) { to.wim.planner.ui.components.SheetFlingGuard { runCatching { state.requireOffset() }.getOrNull() } }
+                                    lists(
+                                        Modifier.fillMaxWidth().heightIn(min = 300.dp).fillMaxHeight(SHEET_HALF)
+                                            .pointerInput(guard) {
+                                                awaitEachGesture {
+                                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                                    guard.down()
+                                                }
+                                            }
+                                            .nestedScroll(guard),
+                                    )
                                 },
                                 modifier = Modifier.fillMaxSize().onSizeChanged { sheetAreaHeight = it.height },
                             ) { pad ->

@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -181,15 +182,21 @@ fun TasksPanel(
     val draggingPlanned = (drag.item as? DragItem.TaskItem)?.task?.let { !Planning.inTaken(it, model.now, zone) || it.ps != null } == true ||
         (routines != null && (drag.item as? DragItem.RoutineItem)?.moment?.log?.state == "planned")
 
-    DisposableEffect(drag, routines != null) {
-        drag.register("taken") { p ->
-            val c = coords[0]?.takeIf { it.isAttached } ?: return@register null
-            val l = c.windowToLocal(p)
-            // A planned routine dropped here leaves the calendar, as on the Routines list.
-            val hit = if (routines != null && drag.item is DragItem.RoutineItem) DropHit.Routines else DropHit.Taken
-            if (l.x in 0f..c.size.width.toFloat() && l.y in 0f..c.size.height.toFloat()) hit else null
+    // Only the list beside the calendar takes drops. The Taken tab stays built (not shown) once it
+    // was opened, with its last place covering the whole screen: as a target it took every drop
+    // there, so nothing landed in the calendar any more (Wim, 2026-12-17).
+    if (draggable) DisposableEffect(drag, routines != null) {
+        val target: (Offset) -> DropHit? = { p ->
+            val c = coords[0]?.takeIf { it.isAttached }
+            if (c == null) null else {
+                val l = c.windowToLocal(p)
+                // A planned routine dropped here leaves the calendar, as on the Routines list.
+                val hit = if (routines != null && drag.item is DragItem.RoutineItem) DropHit.Routines else DropHit.Taken
+                if (l.x in 0f..c.size.width.toFloat() && l.y in 0f..c.size.height.toFloat()) hit else null
+            }
         }
-        onDispose { drag.unregister("taken") }
+        drag.register("taken", target)
+        onDispose { drag.unregister("taken", target) }
     }
     val routineRow: @Composable (Routine, Int, Int) -> Unit = { r, i, n ->
         routines?.let { RoutineRow(r, drag, tileShape(i, n), it.onOpen, it.onPlan, draggable = draggable, tileColor = tileColor, tick = to.wim.planner.data.model.Routines.tickState(r, it.logs, it.now, it.weekStart), onTick = it.onTick) }
