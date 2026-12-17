@@ -91,7 +91,7 @@ test('entries of a removed project share a last column', () => {
 });
 
 test('Alle covers every entry; only periods the bar has no button for count as a filter', () => {
-  assert.deepEqual(PERIOD_KINDS, ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'custom', 'all']);
+  assert.deepEqual(PERIOD_KINDS, ['lastMonth', 'lastWeek', 'day', 'week', 'month', 'nextWeek', 'custom', 'all']);
   assert.deepEqual(normalizePeriod({ kind: 'all' }), { kind: 'all' });
   const r = periodRange({ kind: 'all' }, new Date(2026, 11, 5));
   assert.ok(r.from <= new Date(2001, 0, 1) && r.to >= new Date(2099, 0, 1));

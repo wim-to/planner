@@ -422,7 +422,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     existing.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
                     else -> BlockMenu.Kind.EVENT
                 }
-                val actions = BlockMenu.actions(kind, existing.allDay, existing.recurringEventId != null, canEdit && !existing.onDevice, model.state.membership.members[existing.key].orEmpty().size)
+                val actions = BlockMenu.actions(kind, existing.allDay, canEdit && !existing.onDevice, model.state.membership.members[existing.key].orEmpty().size)
                 if (actions.isNotEmpty()) {
                     var more by remember { mutableStateOf(false) }
                     Box {

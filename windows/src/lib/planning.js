@@ -849,17 +849,14 @@ export function nearestEventColor(hex) {
 }
 
 /**
- * The actions in a calendar block's menu (right-click on the PC, long-press on the phone). Only
- * actions found nowhere else: an event without guests can be converted into a time slot or cloned
- * as one, an event with guests only cloned, a time slot split into its tasks or fitted to them.
- * `b`: {kind: 'event'|'meeting'|'slot', allDay, recurring, writable, tasks (count)}.
+ * The slot actions in a calendar block's menu (right-click on the PC, long-press on the phone): a
+ * time slot split into its tasks or fitted to them. Omzetten naar projecttijd and Kopiëren als
+ * projecttijd are gone on every platform (Wim, 2026-12-17).
+ * `b`: {kind: 'event'|'meeting'|'slot', allDay, writable, tasks (count)}.
  */
 export function blockMenu(b) {
   if (!b || b.allDay) return [];
-  if (b.kind === 'slot') return b.writable && b.tasks > 0 ? ['split', 'fit'] : [];
-  if (b.kind === 'meeting') return ['clone'];
-  if (b.kind === 'event') return b.writable && !b.recurring ? ['convert', 'clone'] : ['clone'];
-  return [];
+  return b.kind === 'slot' && b.writable && b.tasks > 0 ? ['split', 'fit'] : [];
 }
 
 /**
@@ -874,12 +871,6 @@ export function slotSequence(start, items, slotMinutes) {
     at += (it.minutes || share) * 60000;
     return { key: it.key, start: s, end: new Date(at) };
   });
-}
-
-/** The project a time slot made from an event gets by default: the one named like the event, else the first. */
-export function defaultSlotProject(projects, title) {
-  const want = String(title || '').trim().toLowerCase();
-  return projects.find((p) => p.name.trim().toLowerCase() === want) || projects[0] || null;
 }
 
 /**

@@ -11,8 +11,11 @@ data class TimePeriod(val kind: Kind = Kind.WEEK, val from: LocalDate? = null, v
         ;
 
         companion object {
-            /** As every filter lists them: today, the weeks, the months, then two chosen days and everything. */
-            val shownOrder: List<Kind> = listOf(DAY, LAST_WEEK, WEEK, NEXT_WEEK, LAST_MONTH, MONTH, CUSTOM, ALL)
+            /**
+             * As every filter lists them: from long ago to far ahead (Wim, 2026-12-17), then two chosen
+             * days and everything. The same order as Windows (lib/timePeriod.js PERIOD_KINDS).
+             */
+            val shownOrder: List<Kind> = listOf(LAST_MONTH, LAST_WEEK, DAY, WEEK, MONTH, NEXT_WEEK, CUSTOM, ALL)
         }
     }
 }
@@ -99,11 +102,12 @@ object TimePeriods {
 
     /**
      * The summary's own period (Wim, 2026-12-16): a menu on the summary that sets only what the
-     * summary counts; the list shows everything. The shared periods without Aangepast. Windows: STATS_PERIODS.
+     * summary counts; the list shows everything. The shared periods without Aangepast, from long ago to
+     * far ahead (Wim, 2026-12-17). Windows: STATS_PERIODS.
      */
     val STATS: List<TimePeriod.Kind> = listOf(
-        TimePeriod.Kind.DAY, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.WEEK, TimePeriod.Kind.NEXT_WEEK,
-        TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.MONTH, TimePeriod.Kind.ALL,
+        TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.DAY, TimePeriod.Kind.WEEK,
+        TimePeriod.Kind.MONTH, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.ALL,
     )
 
     /** A stored summary period to a valid one; anything else (Aangepast too) is this week. Windows: normalizeStatsPeriod. */

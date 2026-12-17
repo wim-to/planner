@@ -34,8 +34,8 @@ import {
 } from "../lib/dates.js";
 import {
     DEFAULT_TASK_MINUTES,
-    atMinutes,
     blockMenu,
+    atMinutes,
     resizeEnd,
     dayBlocks,
     dropStart,
@@ -85,7 +85,9 @@ import {
     useT,
 } from "./ui.jsx";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
-import { BlockMenu } from "./BlockMenu.jsx";
+import { useContextMenu, useTaskMenu } from "./BlockMenu.jsx";
+import { eventMenu } from "../lib/contextMenus.js";
+import { eventTimer } from "../lib/eventTimer.js";
 import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
 import { filterHidden } from "../lib/drawerFilter.js";
@@ -1516,60 +1518,34 @@ function Block({ block, hourH, now, snap }) {
             : lay.rows.flatMap((n) => Array(n).fill(n))
         : [];
     const side = perRow.some((n) => n > 1);
-    // The block's menu: only actions found nowhere else (see blockMenu).
-    const [menu, setMenu] = useState(null);
+    // The right-click menu (lib/contextMenus.js): an event's open, timer, Google Calendar and delete;
+    // a task's the same menu as its card.
     const blockRef = useRef(null);
-    const splitSlot = useStore((s) => s.splitSlot);
-    const fitSlot = useStore((s) => s.fitSlot);
-    const actions = isEvent
-        ? blockMenu({
-              kind: block.kind,
-              allDay: ev.allDay,
-              recurring: !!ev.recurringEventId,
-              writable,
-              tasks: tasks.length,
-          })
-        : [];
-    const run = {
-        convert: () =>
-            openPanel({
-                type: "asSlot",
-                mode: "convert",
-                calId: ev.calId,
-                id: ev.id,
-            }),
-        clone: () =>
-            openPanel({
-                type: "asSlot",
-                mode: "clone",
-                calId: ev.calId,
-                id: ev.id,
-            }),
-        split: () => splitSlot(ev),
-        fit: () => fitSlot(ev),
-    };
-    const menuItems = actions.map((id) => ({
-        id,
-        label: t(`menu.${id}`),
-        run: run[id],
-    }));
-    const openMenu = (x, y) => menuItems.length && setMenu({ x, y });
-    const onContextMenu = (e) => {
-        if (!menuItems.length) return;
-        e.preventDefault();
-        e.stopPropagation();
-        openMenu(e.clientX, e.clientY);
-    };
-    const onKey = (e) => {
-        if (
-            (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
-            menuItems.length
-        ) {
-            e.preventDefault();
-            const r = blockRef.current.getBoundingClientRect();
-            openMenu(r.left + 8, r.top + 8);
-        }
-    };
+    const eventCtx = useContextMenu(() => {
+        if (!isEvent) return [];
+        const s = useStore.getState();
+        const timer = eventTimer(ev, {
+            projects: s.settings.projects,
+            slotProject: block.kind === "slot" ? block.project || "" : null,
+            tasks: tasks.map((x) => x.task || x),
+        });
+        const label = { open: t("menu.open"), timer: t("menu.timer"), openGoogle: t("event.openGoogle"), delete: t("common.delete"), split: t("menu.split"), fit: t("menu.fit") };
+        const run = {
+            open: () => openPanel({ type: "event", calId: ev.calId, id: ev.id }),
+            timer: () => s.startTimer(timer),
+            openGoogle: () => s.platform.openExternal(ev.htmlLink),
+            delete: () => s.deleteEvent(ev),
+            split: () => s.splitSlot(ev),
+            fit: () => s.fitSlot(ev),
+        };
+        // A slot's Opsplitsen and Lengte aanpassen (lib/planning.js blockMenu) before Verwijderen.
+        const ids = eventMenu({ timer: !!timer, link: ev.htmlLink, writable });
+        const slot = blockMenu({ kind: block.kind, allDay: ev.allDay, writable, tasks: tasks.length });
+        const at = ids.includes("delete") ? ids.indexOf("delete") : ids.length;
+        return [...ids.slice(0, at), ...slot, ...ids.slice(at)].map((id) => ({ id, label: label[id], run: run[id] }));
+    }, title);
+    const taskCtx = useTaskMenu(isEvent ? null : block.task, () => openPanel({ type: "task", key: block.task.key }));
+    const ctx = isEvent ? eventCtx : taskCtx;
     const openRef = useRef(null);
     const setRefs = (el) => {
         blockRef.current = el;
@@ -1593,28 +1569,18 @@ function Block({ block, hourH, now, snap }) {
             aria-label={title}
             onPointerDown={onPointerDown}
             onClick={(e) => !dragOk && !isKeyboardClick(e) && open()}
-            onContextMenu={onContextMenu}
+            onContextMenu={ctx.props.onContextMenu}
         >
-            {menu && (
-                <BlockMenu
-                    at={menu}
-                    items={menuItems}
-                    label={title}
-                    onClose={(back) => {
-                        setMenu(null);
-                        if (back) openRef.current?.focus();
-                    }}
-                />
-            )}
+            {ctx.menu}
             <button
                 type="button"
                 ref={openRef}
                 className="block-open"
                 aria-label={`${title}, ${fmtTime(start)}${noEnd ? "" : ` – ${fmtTime(end)}`}${kindName ? `, ${kindName}` : ""}`}
                 onClick={(e) => isKeyboardClick(e) && open()}
-                onKeyDown={onKey}
-                aria-haspopup={menuItems.length ? "menu" : undefined}
-                aria-keyshortcuts={menuItems.length ? "Shift+F10" : undefined}
+                onKeyDown={ctx.props.onKeyDown}
+                aria-haspopup="menu"
+                aria-keyshortcuts="Shift+F10"
             >
                 <span className="bt">
                     {isEvent && kindIcon(block.kind)}

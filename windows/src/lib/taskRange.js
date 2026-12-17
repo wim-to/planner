@@ -6,7 +6,7 @@ import { taskTimes } from './planning.js';
 
 export const DATE_FIELDS = ['deadline', 'planning'];
 // The same periods as Tijd and Routines (Wim, 2026-12-14), plus Taken's own Achterstallig and Zonder datum.
-export const DATE_RANGES = ['today', 'lastWeek', 'thisWeek', 'nextWeek', 'lastMonth', 'thisMonth', 'overdue', 'none', 'custom', 'any'];
+export const DATE_RANGES = ['overdue', 'lastMonth', 'lastWeek', 'today', 'thisWeek', 'thisMonth', 'nextWeek', 'none', 'custom', 'any'];
 
 /** Taken's date range for a shared period kind (lib/timePeriod.js) and back; overdue and none stay. */
 export const RANGE_OF_KIND = { day: 'today', lastWeek: 'lastWeek', week: 'thisWeek', nextWeek: 'nextWeek', lastMonth: 'lastMonth', month: 'thisMonth', custom: 'custom', all: 'any' };

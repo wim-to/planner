@@ -70,6 +70,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Timer
@@ -291,6 +292,7 @@ fun SettingsScreen(
                 SettingsPage.HEALTH -> R.string.hc_source
                 SettingsPage.NOTIFICATIONS -> R.string.settings_notifications
                 SettingsPage.DISPLAY -> R.string.settings_display
+                SettingsPage.BACKUP -> R.string.settings_backup
                 SettingsPage.CLAUDE -> R.string.claude_title
                 SettingsPage.CALENDAR -> R.string.settings_calendars
                 SettingsPage.PROJECT -> R.string.settings_projects
@@ -365,13 +367,12 @@ fun SettingsScreen(
                     )
                     SettingsPage.ACCOUNTS -> {
                         AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
-                        AccountsExtras(
-                            vm,
-                            onOpen = { page = it },
-                            onExport = { export.launch("planner-settings.json") },
-                            onImport = { import.launch(arrayOf("application/json", "text/plain")) },
-                        )
+                        AccountsExtras(vm, onOpen = { page = it })
                     }
+                    SettingsPage.BACKUP -> BackupPage(
+                        onExport = { export.launch("planner-settings.json") },
+                        onImport = { import.launch(arrayOf("application/json", "text/plain")) },
+                    )
                     SettingsPage.CALENDARS -> {
                         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; calFrom = null; page = SettingsPage.CALENDAR })
@@ -536,6 +537,9 @@ private fun SettingsHome(
             icon = Icons.Outlined.Palette,
             onClick = { onOpen(SettingsPage.DISPLAY) },
         )
+        // Back-up as its own page after Weergave, at the same place as on the PC and the website
+        // (Wim, 2026-12-17). No single state: no subtext.
+        SettingRow(title = stringResource(R.string.settings_backup), icon = Icons.Outlined.SettingsBackupRestore, onClick = { onOpen(SettingsPage.BACKUP) })
     }
     Column(Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall)
@@ -543,23 +547,24 @@ private fun SettingsHome(
     }
 }
 
-/**
- * Under the accounts (Wim, 2026-12-16): what lives on this phone (Health Connect, its own calendars)
- * and the backup of the settings (Exporteren, Importeren), each under a heading of its own.
- */
+/** Under the accounts (Wim, 2026-12-16): what lives on this phone (Health Connect, its own calendars). */
 @Composable
-private fun AccountsExtras(vm: PlannerViewModel, onOpen: (SettingsPage) -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+private fun AccountsExtras(vm: PlannerViewModel, onOpen: (SettingsPage) -> Unit) {
     SectionTitle(stringResource(R.string.on_this_device))
     TileGroup {
         to.wim.planner.ui.routines.HealthSettingsRow { onOpen(SettingsPage.HEALTH) }
         DeviceCalendarsSwitch(vm)
     }
-    SectionTitle(stringResource(R.string.settings_backup))
+    Spacer(Modifier.size(16.dp))
+}
+
+/** Back-up (Wim, 2026-12-17): its own page after Weergave, as on the PC: Exporteren and Importeren. */
+@Composable
+private fun BackupPage(onExport: () -> Unit, onImport: () -> Unit) {
     TileGroup {
         SettingRow(title = stringResource(R.string.action_export), icon = Icons.Outlined.FileUpload, onClick = onExport)
         SettingRow(title = stringResource(R.string.action_import), icon = Icons.Outlined.FileDownload, onClick = onImport)
     }
-    Spacer(Modifier.size(16.dp))
 }
 
 /** Planner in Claude: the MCP server's address and how to add it to Claude (docs/mcp.md). */

@@ -180,3 +180,30 @@ export function deleteQuestion(ev, t) {
   if (ev.recurringEventId) return scopeQuestion('delete', { notify }, t);
   return { title: t('event.deleteTitle'), body: t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: 'this', label: t('common.delete'), danger: true }], ...(notify ? { check: { label: t('event.deleteNotify') } } : {}), cancel: true };
 }
+
+const gone = (e) => e && (e.status === 404 || e.status === 410);
+
+/**
+ * Deletes a repeating event's series ('all') or the series from `ev` on ('following'), with
+ * `google` (lib/google.js createGoogle). Answers true when Planner still showed a series that
+ * Google no longer has (deleted elsewhere): the caller then only clears it from view. A series
+ * that can't be read but whose occurrence still exists is deleted by its id ('all'); for
+ * 'following' that throws `goneMessage`, since the series' rule is needed to end it.
+ */
+export async function deleteSeries(google, ev, scope, sendUpdates, goneMessage) {
+  const series = await google.event(ev.calId, ev.recurringEventId);
+  if (series) {
+    if (scope === 'all') await google.remove(ev.calId, series.id, sendUpdates);
+    else await google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, sendUpdates);
+    return false;
+  }
+  if (!(await google.event(ev.calId, ev.id))) return true;
+  if (scope !== 'all') throw new Error(goneMessage);
+  try {
+    await google.remove(ev.calId, ev.recurringEventId, sendUpdates);
+  } catch (e) {
+    if (!gone(e)) throw e;
+    return true;
+  }
+  return false;
+}

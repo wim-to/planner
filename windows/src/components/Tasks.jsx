@@ -5,6 +5,7 @@ import { withRoutinesByProject, withRoutinesByWhen } from "../lib/todoList.js";
 import { filterRoutines, planSections, routineCategories } from "../lib/routines.js";
 import { RoutineCard, useRoutineOrder } from "./Routines.jsx";
 import { TickCircle } from "./TickCircle.jsx";
+import { useTaskMenu } from "./BlockMenu.jsx";
 import { taskTick } from "../lib/tickState.js";
 import { TaskStats } from "./StatsStrip.jsx";
 import { GroupField, PeriodField, SaveDefaultButton, ScopeField, TabBar, periodLabel, useListDiffers, useStatsPeriod } from "./TabTop.jsx";
@@ -261,13 +262,19 @@ export function TaskCard({ task, plan = false }) {
                 source: e.currentTarget.parentElement,
             },
         );
+    const ctx = useTaskMenu(task, open);
     return (
-        <div className="card" style={{ "--c": colors.taskColor(task) }}>
+        <div className="card" style={{ "--c": colors.taskColor(task) }} {...ctx.props}>
+            {ctx.menu}
             <span className="bar" aria-hidden="true" />
-            {/* The handle shows the card can be dragged (onto the calendar or onto any event); the whole card drags. */}
-            <span className="grip" aria-hidden="true" onPointerDown={drag}>
-                <ReOrderDotsVertical16Regular />
-            </span>
+            {/* Beside the calendar the handle shows the card can be dragged (onto the calendar or onto
+                any event); the whole card drags. The Taken tab has no calendar to drop on, so no
+                dragging there (Wim, 2026-12-17; the phone's Taken tab the same). */}
+            {plan && (
+                <span className="grip" aria-hidden="true" onPointerDown={drag}>
+                    <ReOrderDotsVertical16Regular />
+                </span>
+            )}
             {/* The one tick circle of tasks and routines (Wim, 2026-12-16): ring in the task's colour,
                 half full in progress, a check when done; a click still asks first ("Taak voltooien?"). */}
             <TickCircle
@@ -282,9 +289,10 @@ export function TaskCard({ task, plan = false }) {
             <button
                 type="button"
                 className="body"
-                onPointerDown={drag}
-                // A pointer opens the card on release (the drag code); the keyboard and assistive technology click.
-                onClick={(e) => isKeyboardClick(e) && open()}
+                onPointerDown={plan ? drag : undefined}
+                // Beside the calendar a pointer opens the card on release (the drag code); the keyboard
+                // and assistive technology click. On the Taken tab any click opens it.
+                onClick={(e) => (!plan || isKeyboardClick(e)) && open()}
                 aria-label={`${task.title}${deadline ? `, ${t("task.deadline")} ${fmtDate(deadline, locale)}` : ""}${task.ps ? `, ${t("task.planned")}` : ""}`}
             >
                 <div className="ttl">{task.title || t("task.untitled")}</div>

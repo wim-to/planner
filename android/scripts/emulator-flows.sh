@@ -613,7 +613,8 @@ hold() {
   sleep 1.5
 }
 if hold "Stand-up" --contains; then
-  check_menu meeting-clone "Kopiëren als projecttijd"
+  # Converting or copying an event into project time is gone (Wim, 2026-12-17).
+  check_menu meeting-no-clone "Kopiëren als projecttijd" absent
   check_menu meeting-no-convert "Omzetten naar projecttijd" absent
   back
 else
@@ -635,8 +636,8 @@ shaky_hold() {
   sleep 1.5
 }
 if shaky_hold "Lunch met Sarah" --contains; then
-  check_menu event-convert "Omzetten naar projecttijd"
-  check_menu event-clone "Kopiëren als projecttijd"
+  check_menu event-no-convert "Omzetten naar projecttijd" absent
+  check_menu event-no-clone "Kopiëren als projecttijd" absent
   # The selected block has a handle on its end: dragged down past 14:00, it shows the new end
   # (how far 140 px reaches depends on the screen's density, so only the hour is checked).
   dump

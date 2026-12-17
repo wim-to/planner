@@ -32,3 +32,14 @@ test('the phone has the same two tiles', () => {
   assert.deepEqual(tiles, ['settings_calendars', 'settings_projects']);
   assert.equal(home.includes('MoveArrows'), false, 'the projects belong on the Projecten page');
 });
+
+test('Back-up is its own page right after Weergave, on the PC, the website and the phone (Wim, 2026-12-17)', () => {
+  const ids = [...settings.matchAll(/\{ id: '(\w+)'/g)].map((m) => m[1]).filter((id) => id !== 'windows' && id !== 'routines');
+  assert.equal(ids[ids.indexOf('display') + 1], 'backup');
+  const home = phone.slice(phone.indexOf('private fun SettingsHome('), phone.indexOf('private fun AccountsExtras('));
+  const rows = [...home.matchAll(/onOpen\(SettingsPage\.(\w+)\)/g)].map((m) => m[1]);
+  assert.equal(rows[rows.indexOf('DISPLAY') + 1], 'BACKUP');
+  const extras = phone.slice(phone.indexOf('private fun AccountsExtras('), phone.indexOf('private fun BackupPage('));
+  assert.ok(extras.length > 0);
+  assert.equal(extras.includes('action_export'), false, 'the backup is no longer under Accounts');
+});

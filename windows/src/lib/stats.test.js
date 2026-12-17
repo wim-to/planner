@@ -30,7 +30,7 @@ test('a stored summary period is one of the shared periods without Aangepast', (
   assert.deepEqual(normalizeRoutinesPeriod({ kind: 'nextWeek' }), { kind: 'nextWeek' });
   assert.deepEqual(normalizeRoutinesPeriod({ kind: 'custom', from: '2026-12-01', to: '2026-12-09' }), { kind: 'week' });
   assert.deepEqual(normalizeStatsPeriod('month'), { kind: 'month' });
-  assert.deepEqual(STATS_PERIODS, ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'all']);
+  assert.deepEqual(STATS_PERIODS, ['lastMonth', 'lastWeek', 'day', 'week', 'month', 'nextWeek', 'all']);
 });
 
 test("Taken's summary period counts on the list's date field and keeps late tasks", () => {

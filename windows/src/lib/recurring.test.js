@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
+import { deleteSeries, followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -131,4 +131,31 @@ test('deleteQuestion: one question, with the guests checkbox only for your own e
   assert.equal(series.pick.danger, true);
   assert.deepEqual(series.check, { label: 'event.deleteNotify' });
   assert.equal(canNotifyOnDelete({ hasGuests: false }), false);
+});
+
+test('deleteSeries: deletes or ends the series; a series Google no longer has only leaves the view', async () => {
+  const calls = [];
+  const fake = (events, removeError) => ({
+    event: async (_c, id) => events[id] || null,
+    remove: async (_c, id) => {
+      calls.push(['remove', id]);
+      if (removeError) throw removeError;
+    },
+    patch: async (_c, id, body) => calls.push(['patch', id, body.recurrence]),
+  });
+  const ev = { calId: 'c', id: 's_20261221', recurringEventId: 's', start: new Date(2026, 11, 21, 10) };
+  const series = { id: 's', recurrence: ['RRULE:FREQ=WEEKLY'], start: new Date(2026, 0, 5, 10), allDay: false };
+  assert.equal(await deleteSeries(fake({ s: series }), ev, 'all', 'none', 'gone'), false);
+  assert.deepEqual(calls.pop(), ['remove', 's']);
+  assert.equal(await deleteSeries(fake({ s: series }), ev, 'following', 'none', 'gone'), false);
+  assert.equal(calls.pop()[0], 'patch');
+  // Deleted elsewhere: the series and the occurrence are gone, nothing is sent.
+  assert.equal(await deleteSeries(fake({}), ev, 'all', 'none', 'gone'), true);
+  assert.equal(await deleteSeries(fake({}), ev, 'following', 'none', 'gone'), true);
+  assert.equal(calls.length, 0);
+  // The series can't be read but its occurrence is there: 'all' deletes it by its id.
+  assert.equal(await deleteSeries(fake({ [ev.id]: ev }), ev, 'all', 'none', 'gone'), false);
+  assert.deepEqual(calls.pop(), ['remove', 's']);
+  assert.equal(await deleteSeries(fake({ [ev.id]: ev }, { status: 404 }), ev, 'all', 'none', 'gone'), true);
+  await assert.rejects(deleteSeries(fake({ [ev.id]: ev }), ev, 'following', 'none', 'gone'), /gone/);
 });

@@ -30,7 +30,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, meetingTasks, slotSequence, orderMeeting, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -43,8 +43,8 @@ import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
 import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/undoEdits.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
-import { calendarAcct, eventCopyBody, mergeAccountCalendars, transferMode, withBusyTitles } from '../lib/calendars.js';
-import { deleteQuestion, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
+import { deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
 import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -1361,14 +1361,15 @@ export const useStore = create((set, get) => {
       const scope = answer.value;
       const sendUpdates = answer.check ? 'all' : 'none';
       await get().eventWrite(async () => {
-        if (scope === 'this') await api.google.remove(ev.calId, ev.id, sendUpdates);
-        else {
-          const series = await api.google.event(ev.calId, ev.recurringEventId);
-          if (!series) throw new Error(t('recurring.seriesGone'));
-          if (scope === 'all') await api.google.remove(ev.calId, series.id, sendUpdates);
-          else await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, sendUpdates);
-        }
-        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), panel: null }));
+        if (scope === 'this') {
+          // Already deleted elsewhere (404/410): it only leaves the view.
+          await api.google.remove(ev.calId, ev.id, sendUpdates).catch((e) => {
+            if (e?.status !== 404 && e?.status !== 410) throw e;
+          });
+        } else await deleteSeries(api.google, ev, scope, sendUpdates, t('recurring.seriesGone'));
+        // The occurrence, and the series' other occurrences that went with it.
+        const went = (x) => (x.calId === ev.calId && x.id === ev.id) || (scope !== 'this' && x.calId === ev.calId && x.recurringEventId === ev.recurringEventId && (scope === 'all' || x.start >= ev.start));
+        set((s) => ({ events: s.events.filter((x) => !went(x)), panel: null }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
         // Undo only puts back a single event without guests (a new copy); otherwise only a toast confirms it.
         if (scope === 'this' && !ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: asDates(ev), transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, location: isStatus(ev) ? undefined : ev.location || undefined, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
@@ -2267,69 +2268,7 @@ export const useStore = create((set, get) => {
       });
     },
 
-    // The block menu: events into time slots, slots split or fitted.
-    /**
-     * An event becomes a time slot of `projectName`: it moves to the slot calendar and keeps its time;
-     * its title becomes the project name and the tasks linked to it become the slot's tasks.
-     */
-    async convertToSlot(ev, projectName) {
-      const slotCal = get().slotCalFor(get().projectByName(projectName));
-      if (!slotCal) return toast(t('slot.noCalendar'), 'error');
-      const byKey = Object.fromEntries(allTasks().map((x) => [x.key, x]));
-      const linked = meetingTasks(get().planning.meetings, ev, byKey);
-      const before = get().captureUndo(linked.map((x) => x.key));
-      const project = get().settings.projects.find((p) => p.name.toLowerCase() === String(projectName).toLowerCase());
-      const colorId = project ? nearestEventColor(project.color) : null;
-      const body = { summary: projectName, description: slotDescription(projectName, linked.map((x) => ({ key: x.key, title: x.title, url: x.url, minutes: null }))), ...(colorId ? { colorId } : {}), ...slotProjectProp(project) };
-      const saved = await get().eventWrite(async () => {
-        const moved = await get().transferEvent(ev, slotCal);
-        const out = await api.google.patch(slotCal, moved.id, body, 'none');
-        set((s) => ({ events: [...s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)), out] }));
-        return out;
-      });
-      if (!saved) return null;
-      for (const task of linked) get().unlinkMeeting(task.key);
-      get().pushUndo(t('undo.converted'), async () => {
-        await get().eventWrite(async () => {
-          // A copy is made from the event as it was; a move back keeps the slot's text, which is put right after.
-          const back = await get().transferEvent(saved, ev.calId, ev);
-          const out = await api.google.patch(ev.calId, back.id, { summary: ev.title, description: ev.description || '', colorId: ev.colorId || null }, 'none');
-          set((s) => ({ events: [...s.events.filter((x) => !(x.calId === slotCal && x.id === saved.id)), out] }));
-          // The old links point at the event's id; it is kept by a move, a copy has a new one.
-          if (out.id !== ev.id) for (const k of Object.keys(before.meetings)) if (before.meetings[k]) before.meetings[k] = { ...before.meetings[k], ev: out.id };
-        });
-        await get().restoreUndo({ ...before, slots: [] });
-      });
-      return saved;
-    },
-    /**
-     * Takes an event to another calendar. The same Google account: Google moves it, and a refusal is
-     * an error that leaves the event as it is. Another account: it is made again there with every
-     * field of `as` (default: the event itself) and then removed here.
-     */
-    async transferEvent(ev, toCal, as = ev) {
-      if (transferMode(get().calendars, ev.calId, toCal) === 'move') return api.google.move(ev.calId, ev.id, toCal);
-      const body = eventCopyBody(as);
-      // Google may refuse a meeting link made with another account: the event then goes without it.
-      const copy = await api.google.insert(toCal, body, 'none').catch((e) => {
-        if (!body.conferenceData || ![400, 403].includes(e.status)) throw e;
-        return api.google.insert(toCal, { ...body, conferenceData: undefined }, 'none');
-      });
-      try {
-        await api.google.remove(ev.calId, ev.id, 'none');
-      } catch (e) {
-        // The original stays: take the copy away again, so the event is not there twice.
-        await api.google.remove(toCal, copy.id, 'none').catch(() => {});
-        throw e;
-      }
-      return copy;
-    },
-    /** A new time slot of `projectName` at the event's time; the event itself stays as it is. */
-    async cloneAsSlot(ev, projectName) {
-      const made = await get().createSlot({ start: ev.start, end: ev.end, projectName });
-      if (made) get().pushUndo(t('undo.cloned'), () => get().removeEventQuietly(made));
-      return made;
-    },
+    // The block menu (right-click on the PC, long-press on the phone): a slot split or fitted.
     /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
     async splitSlot(ev) {
       const items = get().slotItems(ev);

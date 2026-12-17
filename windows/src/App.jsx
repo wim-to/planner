@@ -48,13 +48,13 @@ import {
     Confirm,
     Dialog,
     IconButton,
+    Segmented,
     Spinner,
     Toasts,
     useLocale,
     useMedia,
     useT,
 } from "./components/ui.jsx";
-import { Select } from "./components/Select.jsx";
 import { Calendar } from "./components/Calendar.jsx";
 import { TaskList, TasksBoard } from "./components/Tasks.jsx";
 import { ProjectChips } from "./components/ProjectChips.jsx";
@@ -472,15 +472,11 @@ function ViewSwitch() {
     );
     const setView = useStore((s) => s.setView);
     const views = VIEWS.map(([v, l]) => [v, t(l)]);
-    // The views as a drop-down list, as up to 1.53.3.
+    // The views as buttons side by side, Fluent's segmented choice (Wim, 2026-12-17: no drop-down).
     return (
-        <Select
-            className="input view-sel"
-            label={t("view.label")}
-            value={view}
-            onChange={setView}
-            options={views}
-        />
+        <div className="view-seg">
+            <Segmented label={t("view.label")} value={view} onChange={setView} options={views} />
+        </div>
     );
 }
 

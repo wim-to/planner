@@ -63,7 +63,7 @@ export function taskPeriod(dates) {
  * what the summary counts; the list shows everything, whatever it is. Kept on this device per tab
  * (device.tasksStatsPeriod, routinesPeriod, timeStatsPeriod). The shared periods without Aangepast.
  */
-export const STATS_PERIODS = ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'all'];
+export const STATS_PERIODS = ['lastMonth', 'lastWeek', 'day', 'week', 'month', 'nextWeek', 'all'];
 
 
 /** A stored summary period -> a valid one; anything else is this week. */

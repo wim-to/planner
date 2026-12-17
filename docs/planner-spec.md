@@ -237,16 +237,19 @@ under it (what goes past the goal as "… extra").
 The week grid's last hours scroll clear of the timer bar and +. In a narrow week column the logged
 time is closed up ("4u11") but keeps its timer icon, also on PC, the website and the widgets (Wim,
 2026-12-16; only a column under 40 dp drops the icon), and a routine moment shows only its icon and name. Every period list
-reads Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand (Taken adds
-Achterstallig and Zonder datum), then Aangepast and Alle; a filter's Groeperen uses the same words as
+runs from long ago to far ahead (Wim, 2026-12-17): Vorige maand, Vorige week, Vandaag, Deze week,
+Deze maand, Volgende week (Taken starts with Te laat and adds Zonder datum after them), then
+Aangepast and Alle; a filter's Groeperen uses the same words as
 the grouping chip. A project whose routine categories came from the shared routines databases, and
 that is also the first project, gets those databases once (all categories), not twice.
 Under the weekday and date of Dag, 3 dagen and Week the phone stacks everything per day, with no line
 per kind (Wim, 2026-12-16): the logged time, the day line with holidays and the like, all-day items and
 routine moments each take the first free line of their day (a bar over several days the first line free
 on all of them), so an event on one day sits level with a birthday icon on the next. The row is only as
-high as the busiest shown day needs, and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (the dates are
-outlined while dragging). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
+high as the busiest shown day needs, and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
+all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17). On
+the PC and the website the views are buttons side by side too (Wim, 2026-12-17, instead of a
+dropdown). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
 icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
 default view in settings lists the views in the same order.
 The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): Calendars and Projects as two
@@ -819,8 +822,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   and the scope, **Niet ingepland / Alle** (Taken, Routines) or **Niet gefactureerd / Alle** (Tijd,
   only when a project has an invoiced status); Alle is the default scope. Order on every tab (Wim, 2026-12-15): the period row, the summary, then the list's row with the scope and the filter button at its end, then the list. The scope narrows only the list, never the summary. On a phone and a narrow website the rows scroll away with the list and come back on the first scroll up. Each tab's filter holds
   the same settings ("quick filter = filter"): the scope, and **Periode** with the same list on
-  every tab: Vandaag, Vorige week, Deze week, Volgende week, Deze maand, Aangepast (a from and a to
-  day) and Alle; Taken also keeps Achterstallig and Zonder datum. A period outside the three
+  every tab, from long ago to far ahead: Vorige maand, Vorige week, Vandaag, Deze week, Deze maand,
+  Volgende week, Aangepast (a from and a to day) and Alle; Taken also keeps Achterstallig and Zonder datum. A period outside the three
   buttons lights none of them and lights the filter mark; Wissen sets it back (Tijd and Routines:
   Deze week; Taken: Alle) and keeps a button's period and the scope. **Gefactureerd** (Wim, 2026-12-08): a project's time database can name the
   status value of an invoiced entry (Settings, under the done value; guessed from the options,
@@ -910,7 +913,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   scrolls away with it and folds. **The summary is separate from the list's filter** (Wim,
   2026-12-17): the list's filter filters only the list. The summary only shows (its parts are not
   buttons) and has a filter of its own behind the tweak button on its card ("Overzicht filteren"):
-  its period (Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand, Alle; this
+  its period (Vorige maand, Vorige week, Vandaag, Deze week, Deze maand, Volgende week, Alle; this
   week by default, shown as text on the card, "Deze week · 14–20 dec"), Taken's date (Deadline |
   Planning), the projects (Routines: categories) it counts and, on Taken and Tijd, the same property
   filters as the list. Wissen goes back to Deze week and everything; the button has a dot otherwise.
@@ -1262,28 +1265,21 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   write it the same). Reading: a Notion link may be on `notion.so`, `notion.site` or `notion.com`,
   its page id with or without dashes; a ClickUp link `app.clickup.com/t/[<team>/]<id>` may hold a
   custom task id such as `DEV-123`; a Google Tasks link is `tasks.google.com/task/<id>`.
-  **Block menu** (Wim, 2026-12-03): right-click, the menu key or Shift+F10 on a block (PC); a
-  long-press let go without moving (Android; long-press and move still drags). It holds only actions
-  found nowhere else: an event without guests: "Omzetten naar tijdslot" (it moves to the chosen project's
-  time slot calendar at the same time, takes the project's name; its linked tasks become the slot's tasks)
-  and "Kopiëren als tijdslot" (a new slot at the same time, the event untouched; named "Klonen
-  als tijdslot" until 2026-12-03); a read-only or
-  repeating event and an event with guests: only "Kopiëren als tijdslot"; a slot: "Opsplitsen in
-  taken" (the slot goes, its tasks follow one another from its start, each for its own length)
-  and "Lengte aanpassen aan de taken" (its length becomes its tasks' total; "Passend maken op
-  taken" until 2026-12-03). "Omzetten naar tijdslot" (2026-12-03): when the event's calendar and
-  the project's slot calendar belong to the same Google account, Google moves the event (it keeps its id and
-  everything in it), and a move that fails is an error that leaves the event untouched. Only when
-  they belong to different Google accounts is the event made again in the slot calendar with every
-  field that can be written (title, times, description, place, guests, reminders, colour,
-  visibility, free/busy, the meeting link when Google accepts it there) and then removed from its
-  own calendar; if the removal fails the copy is taken away again, so the event is never there
-  twice. Converting and copying ask
-  only the project, in the side panel (Android: a bottom sheet); it starts on the project named like
-  the event, else the first. Each action can be undone. The same actions are in the event's own
-  screen: "Meer acties" (⋯) in the side panel's footer (PC), ⋮ in the top bar (Android). A long press
-  on Android counts as let go "without moving" while the finger stays within the touch slop of
-  where it pressed (a wobbling finger still opens the menu).
+  **Block menu** (Wim, 2026-12-03; reworked 2026-12-17): right-click, the menu key or Shift+F10 on
+  a block (PC/web); a long-press let go without moving (Android; long-press and move still drags).
+  On a slot it holds "Opsplitsen in taken" (the slot goes, its tasks follow one another from its
+  start, each for its own length) and "Lengte aanpassen aan de taken" (its length becomes its tasks'
+  total); each can be undone, and both are also in the slot's own screen: "Meer acties" (⋯) in the
+  side panel's footer (PC), ⋮ in the top bar (Android). "Omzetten naar projecttijd" and "Kopiëren als
+  projecttijd" are gone on every platform (Wim, 2026-12-17). On the PC and the website the
+  right-click menu also holds the everyday actions of what was clicked (Wim, 2026-12-17: "useful
+  right-click options"): an event: Openen, Timer starten (when it can start one), Openen in Google
+  Agenda, Verwijderen (writable); a task (in the calendar, the side panel and the Taken tab):
+  Openen, Inplannen / Niet meer inplannen, Timer starten, Voltooien, Openen in Notion/ClickUp; a
+  routine card: Openen, Gedaan, Overslaan, Inplannen. Rules: `lib/contextMenus.js`. Android keeps
+  the long-press for dragging, so its menu holds only the slot actions. A long press on Android
+  counts as let go "without moving" while the finger stays within the touch slop of where it
+  pressed (a wobbling finger still opens the menu).
   **Moving events to another day** (Wim, 2026-12-14, every platform): an all-day event you may
   move (writable calendar, your own event, not a birthday) drags along the all-day row of Dag and
   Week (PC: drag; Android: long-press and drag). It moves as many days as the pointer did, so a
@@ -1553,10 +1549,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   account on one page with arrows for the order, a **Compact** section with its own order; a
   calendar opens its page: colour, compact, notifications), **Accounts** (Google, Notion, ClickUp,
   Toggl: connect / disconnect / status; then "Op dit toestel": Health Connect and phone calendars
-  on the phone, start-up and "Mini-timer altijd bovenop" on Windows; then Backup: export/import),
-  **AI-assistenten**, **Meldingen** and **Weergave** (theme, language, week start (any weekday),
+  on the phone),
+  **AI-assistenten**, **Meldingen**, **Weergave**, then **Windows** (PC app only: start-up and
+  "Mini-timer altijd bovenop") and **Back-up** (export/import; its own page right after Weergave on
+  every platform, Wim 2026-12-17). Weergave holds the theme, language, week start (any weekday),
   default view, hours, date and time format; no sync status line; Android 12+ also "Dynamische
-  kleuren", device-only, off by default). Each row shows its current state. No order pages
+  kleuren", device-only, off by default. Each row shows its current state. No order pages
   anywhere: a list with an order has up/down arrows on its rows.
   A project's page holds its colour and name and a row per part, each its own page: Projecttijd
   (the calendar for its project time, busy/free), Takenbronnen (one "Toevoegen" menu: a Notion
@@ -1869,7 +1867,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     slides away while the Taken sheet (website: the dock) is open and comes back when it folds down
     (Wim, 2026-12-14; it replaced the view menu). The Agenda filter stays an icon in the top
     bar. A wide window keeps the segmented switch and a filter button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
-    Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there. On a phone the top bar has no previous/next arrows (a wide window
+    Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there (the PC
+    and the website too, Wim 2026-12-17; dragging stays in the side panel beside the calendar). On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
   - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
     of fixed height so the weeks above don't move.

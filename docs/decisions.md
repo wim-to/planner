@@ -3246,3 +3246,17 @@ times were due on Sunday. The list beside the calendar (and the Routines plan se
 under Vandaag from the day its next time is due, with the times spread evenly from the start of the
 period (⌊k × days / n⌋). Spreading from the start keeps the period's last days as slack for catching
 up; the "behind" reminder on the period's last day stays as it was.
+## 2026-12-17: Desktop feedback round (views as buttons, right-click menus, no project-time conversion)
+
+Wim's Windows feedback, applied on every platform where it fits. Deleting project time whose series
+is already gone in Google Calendar no longer fails: the occurrence just leaves the view (PC/web
+`deleteSeries` in `lib/recurring.js`, Android `deleteEvent`). PC/web: the view dropdown became
+buttons side by side (the phone already had them), project cards are equally high, no dashed frames
+on every day while dragging (only the cell under the pointer lights up), the tick circle sits level
+with a card's first line, routine icons are bigger in their circle, and the Taken tab no longer
+drags (it has no calendar). Period lists run from long ago to far ahead on every platform. Back-up is
+its own Settings page right after Weergave on every platform (the phone had it under Accounts).
+"Omzetten naar projecttijd" and "Kopiëren als projecttijd" are removed everywhere (with the
+cross-account event copy they used, `EventCopy`); "Opsplitsen in taken" and "Lengte aanpassen aan de
+taken" stay. The PC and the website get right-click menus with everyday actions on events, tasks and
+routines (`lib/contextMenus.js`); Android keeps its long-press for dragging.

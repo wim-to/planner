@@ -374,16 +374,14 @@ test('nearestEventColor', () => {
   assert.equal(nearestEventColor('nope'), null);
 });
 
-test('blockMenu offers only actions found nowhere else', async () => {
+test('blockMenu offers only a slot\'s split and fit (no Omzetten/Kopiëren als projecttijd, Wim 2026-12-17)', async () => {
   const { blockMenu } = await import('./planning.js');
-  assert.deepEqual(blockMenu({ kind: 'event', writable: true }), ['convert', 'clone']);
-  assert.deepEqual(blockMenu({ kind: 'event', writable: false }), ['clone']);
-  assert.deepEqual(blockMenu({ kind: 'event', writable: true, recurring: true }), ['clone']);
-  assert.deepEqual(blockMenu({ kind: 'meeting', writable: true }), ['clone']);
+  assert.deepEqual(blockMenu({ kind: 'event', writable: true }), []);
+  assert.deepEqual(blockMenu({ kind: 'meeting', writable: true }), []);
   assert.deepEqual(blockMenu({ kind: 'slot', writable: true, tasks: 2 }), ['split', 'fit']);
   assert.deepEqual(blockMenu({ kind: 'slot', writable: true, tasks: 0 }), []);
   assert.deepEqual(blockMenu({ kind: 'slot', writable: false, tasks: 2 }), []);
-  assert.deepEqual(blockMenu({ kind: 'event', allDay: true, writable: true }), []);
+  assert.deepEqual(blockMenu({ kind: 'slot', allDay: true, writable: true, tasks: 2 }), []);
 });
 
 test('slotSequence plans a slot\'s tasks one after another', async () => {
@@ -397,13 +395,6 @@ test('slotSequence plans a slot\'s tasks one after another', async () => {
   ]);
 });
 
-test('defaultSlotProject picks the project named like the event, else the first', async () => {
-  const { defaultSlotProject } = await import('./planning.js');
-  const ps = [{ name: 'Alpha' }, { name: 'Beta' }];
-  assert.equal(defaultSlotProject(ps, ' beta ').name, 'Beta');
-  assert.equal(defaultSlotProject(ps, 'Lunch').name, 'Alpha');
-  assert.equal(defaultSlotProject([], 'x'), null);
-});
 
 test('Planning items grow with their length up to a cap; all-day items are medium high', () => {
   assert.equal(scheduleItemHeight(0), 44);
