@@ -185,6 +185,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 screen == MainActivity.SCREEN_FILTER -> nav.navigate(Routes.FILTER)
                 screen.startsWith("task/") -> { page.intValue = WatchView.PAGES.indexOf(MainActivity.SCREEN_TASKS); nav.navigate(Routes.task(screen.removePrefix("task/"))) }
                 screen.startsWith("item/") -> { page.intValue = WatchView.PAGES.indexOf(MainActivity.SCREEN_CALENDAR); nav.navigate(Routes.item(screen.removePrefix("item/"))) }
+                screen.startsWith("routine/") -> { page.intValue = WatchView.PAGES.indexOf(MainActivity.SCREEN_ROUTINES); nav.navigate(Routes.routine(screen.removePrefix("routine/"))) }
             }
             val action = opened.action
             val snap = WatchStore.snapshot.value

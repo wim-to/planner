@@ -110,4 +110,12 @@
     <string name="routines_off">Stel Routines in via Planner op je telefoon</string>
     <string name="routines_none_today">Vandaag niets te doen.</string>
     <string name="done_routine">Gedaan</string>
+    <string name="routine_per_day">Per dag</string>
+    <string name="routine_this_week">Deze week</string>
+    <string name="routine_this_month">Deze maand</string>
+    <string name="tile_routines">Routines vandaag</string>
+    <plurals name="routines_today">
+        <item quantity="one">%d routine vandaag</item>
+        <item quantity="other">%d routines vandaag</item>
+    </plurals>
 </resources>

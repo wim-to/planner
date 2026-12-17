@@ -113,4 +113,12 @@
     <string name="routines_none_today">Nothing to do today.</string>
     <string name="done_routine">Done</string>
     <string name="plus_one" translatable="false">+1</string>
+    <string name="routine_per_day">Per day</string>
+    <string name="routine_this_week">This week</string>
+    <string name="routine_this_month">This month</string>
+    <string name="tile_routines">Routines today</string>
+    <plurals name="routines_today">
+        <item quantity="one">%d routine today</item>
+        <item quantity="other">%d routines today</item>
+    </plurals>
 </resources>

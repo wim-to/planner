@@ -1718,6 +1718,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (the same rule as "stays in sight on today", `carriesOver`) notifies again every following day at the "bij een hele
     dag" time, with "Gepland op <old day>", until it is ticked off or planned again (#216; part of
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
+  - **The text under the title** is the same on the phone, the watch, the PC and the website
+    (Wim, 2026-12-17; `notify.js` notificationBody, Android `Notifications.reminderText`): an
+    appointment or a planned task its time ("14:00", "Hele dag" for a whole day), "Deadline 14:00"
+    (a whole-day deadline: "Deadline do 17 dec"), "Gepland op do 17 dec", "Routine om 08:00", "Nog
+    2 te gaan", "Bijna op: nog 5 pil(len)", "Timer loopt al 8 uur", a birthday's Vandaag / Morgen /
+    Over n dagen.
   - **Routines** (Wim, 2026-12-14; only once routines are set up; between Taken and Timer):
     switch "Melding bij routines" (all routine reminders, the low supply included), switch
     "Melding bij bijna op" (the daily low-supply reminder); a category's own switch is on its card
@@ -1974,9 +1980,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      moment of today (or +1) at once; a finished one shows a check. A row opens the routine, the
      title the Routines place, "+" a new routine. Not set up: "Verbind
      met Notion" text that opens the app. Its own categories, chosen when it is placed or with a
-     long press (paused routines never show). Rules: `Routines.widgetRows`, `WidgetScope.routines`.
-  Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken
-  and Dag: a one-line row with the routine's icon (in its category's colour) and time like a task, and
+     long press (paused routines never show). Under the Routines tab's headings (Vandaag, Per
+     dag, Deze week, Deze maand, each with how many are left; Wim, 2026-12-17, as the Taken
+     widget's groups). Rules: `Routines.widgetSections`, `WidgetScope.routines`.
+  Planned routine moments (the ones the calendar shows) are also in Planning, Agenda en taken,
+  Dag and Week (a block in the routine's colour; 2026-12-17): a one-line row with the routine's icon (in its category's colour) and time like a task, and
   a whole-day one with the all-day items; a tap opens the routine with that moment, as a task row
   opens its task (`Agenda.withRoutines`, `Routines.openTarget`). A row of the Routines widget opens
   its routine too.
@@ -2010,8 +2018,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   call, your answer to an invitation, the description (at most 300 characters), the guests (the
   first 8 and "+n") and the tasks in it, with Starten when it has a project with a Notion time
   database (Wim, 2026-12-10, "Timer from an event"); the timer with a ring for the planned time and Stoppen; Timer starten (today's and
-  late tasks, then recent entries). Tiles Timer, Volgende afspraak and Taken vandaag;
-  complications timer, next appointment, today's task count and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
+  late tasks, then recent entries). Tiles Timer, Volgende afspraak, Taken vandaag and Routines vandaag;
+  complications timer, next appointment, today's task count, today's routines (how many are left; as a ring, how many are done) and the five day and date complications Wear OS itself offers, under the same names (Wim, 2026-12-07): Date ("DO" over "24"; long, the weekday and date written out, kept from #169), Day of week ("DO"), Day and date ("DO" over "24 MEI"), Day and month ("MEI" over "24") and Time and date ("24 MEI" over the time in the watch's 12 or 24 hour clock), as Wim's screenshots of Wear OS's own show them; in capitals, each with Wear OS's own icon above it (an empty calendar page, a clock for Time and date) in the slot and in the picker; a tap opens the calendar; drawn by the watch face from its own clock so they turn at midnight; the running timer on the watch
   face (a Live Update with the time in its status chip on Wear OS 7, an Ongoing Activity on older
   Wear OS), with the project as its title, the task and "Gestart om 10:15" under it and a Stop button
   (2026-12-10); a tap opens the timer screen. Stop asks "Timer stoppen?" first, on the timer screen,
@@ -2045,6 +2053,16 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   reminders don't change. The choice is kept on the watch and handed to the phone over the Data
   Layer, also later when they meet again; the phone leaves those out before it builds what it sends,
   so the watch's limited lists go to what is shown.
+  **Routines on the watch** (Wim, 2026-12-17: "op hetzelfde niveau als de rest"): the Routines page
+  has the Routines tab's headings (Vandaag, Per dag, Deze week, Deze maand) as Taken has its groups,
+  the ones with something left first in each, every row a task row (tick circle with the routine's
+  icon, name, one short line: the next moment and how many are done, "20:00 · 1 van 3", or "2 van
+  8"), and Filter at its foot. A planned routine on Kalender is the routine's row with its time and
+  tick circle, never an appointment's card; it opens the routine (one planned on another day shows
+  its name and moment). Tile Routines vandaag (how many are left, the first one or two, the edge
+  button opens the page) and a Routines complication. A routine's reminder opens the routine on the
+  watch (its Routines page when the watch doesn't have it). Rules: `Routines.widgetSections`,
+  `Routines.rowLine`, `WatchView.routineSections`.
 - **Calendars on this phone** (Android only; Wim, 2026-11-29: "lokale agendaopslag, zonder risico
   op conflicten met de Google cloud"): a switch in Settings, Agenda's. Planner then reads the
   phone's calendars (Calendar Provider, `READ_CALENDAR`) and shows those Google doesn't already give

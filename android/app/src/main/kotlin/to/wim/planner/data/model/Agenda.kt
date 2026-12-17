@@ -210,6 +210,26 @@ object Agenda {
         }
     }
 
+    /**
+     * The days of [byDay] (a week, past days too) with their routine moments put in by time and a
+     * planned routine's event left out, as [withRoutines] does for the coming days (the Week widget).
+     */
+    fun withRoutinesOn(
+        byDay: Map<LocalDate, List<AgendaItem>>,
+        routines: List<Routine>,
+        logs: List<RoutineLog>,
+        now: java.time.LocalDateTime,
+        zone: ZoneId,
+        series: Set<String> = emptySet(),
+    ): Map<LocalDate, List<AgendaItem>> {
+        if (routines.isEmpty()) return byDay
+        return byDay.mapValues { (d, list) ->
+            val items = list.filter { it.event?.routineId == null }
+            val moments = Routines.calendarMoments(routines, logs, d, now, series).map { routineItem(it, zone) }
+            if (moments.isEmpty()) items else (items + moments).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
+        }
+    }
+
     /** A routine moment as an agenda item: half an hour at its time, or the whole day without one. */
     fun routineItem(m: CalMoment, zone: ZoneId): AgendaItem {
         val day = LocalDate.parse(m.day)

@@ -112,10 +112,10 @@ Glance widgets, refreshed by `Background.update`:
 | Taken (`TasksWidgetReceiver`) | Open tasks by deadline group with counts, with Taken's own filters | ▶ starts a timer (or opens the app when one runs), ■ stops it; a task opens it |
 | Nu (`NextWidgetReceiver`) | The running timer large, or play with today's total and the last thing timed; wide, what comes next | ■ stops; ▶ opens the new-timer form; the chip starts that entry again |
 | Dag (`TodayWidgetReceiver`) | Today as a timeline with a now line; wide, the time worked beside it | A block opens it; the strip opens Tijd |
-| Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines | A day opens it in the day view |
+| Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines; planned routines too | A day opens it in the day view |
 | Tijd (`TimerWidgetReceiver`) | Time worked today per project, the running timer; wide, a bar per day of the week | ■ stops; ▶ opens the new-timer form |
 | Maand (`MonthWidgetReceiver`) | This month, today, deadline rings, dots or first titles | A day opens it |
-| Routines (`RoutinesWidgetReceiver`) | Today's routines and the counted ones, the icon drawn from the app's own icons (`IconBitmaps`) | The tick circle ticks the next moment off (or +1); a row opens the routine, the title Routines; + a new routine |
+| Routines (`RoutinesWidgetReceiver`) | Today's routines and the counted ones under the Routines tab's headings, the icon drawn from the app's own icons (`IconBitmaps`) | The tick circle ticks the next moment off (or +1); a row opens the routine, the title Routines; + a new routine |
 
 The receivers keep the class names of the first widgets so widgets already on a home screen keep
 working. What the widgets compute (timeline blocks and lanes, hours shown, worked time, week and
@@ -193,8 +193,11 @@ does every call and the watch only shows what the phone sent and asks the phone 
   appointment or time slot opens with its time, place and tasks. The timer screen shows the time
   so far, a ring for the task's planned time and **Stoppen**.
 - Tiles: Timer (the running timer with Stoppen, or the first one or two things to start, by screen size), Volgende
-  afspraak, Taken vandaag. Complications: Date, Day of week, Day and date, Day and month and Time and date (as Wear OS's own), the timer (counting up; as a ring for the planned time),
-  the next appointment, the number of tasks for today.
+  afspraak, Taken vandaag, Routines vandaag (`RoutinesTile`). Complications: Date, Day of week, Day and date, Day and month and Time and date (as Wear OS's own), the timer (counting up; as a ring for the planned time),
+  the next appointment, the number of tasks for today, the routines left today (`RoutinesComplication`; as a ring, those done).
+- Routines: the page groups the rows by `WatchRoutine.group` under the Routines tab's headings; a
+  planned routine on Kalender is a `WatchItem` with `routine` set (the phone adds them with
+  `Agenda.withRoutines`), drawn as the routine's row.
 - While a timer runs, an ongoing notification shows it on the watch face (Wear OS's ongoing
   activity). The phone's own timer notification stays on the phone.
 - Reminders: when a reminder goes off, `ReminderReceiver` first sends it (`WatchSync.notice`) as a

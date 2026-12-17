@@ -360,4 +360,24 @@ class WatchDataTest {
         assertNull(WatchData.notes("  <br> &nbsp; "))
         assertEquals("Zeg \"hoi\" en 'dag'", WatchData.notes("Zeg &quot;hoi&quot; en &#39;dag&#39;"))
     }
+
+    @Test
+    fun `a planned routine shows on Kalender as the routine, in its colour, never as its event`() {
+        val werk = CalendarInfo("werk", "Werk", color = "#7986CB")
+        val sport = Routines.normalize(Routine(id = "r-3", name = "Sporten", icon = "run", repeat = "count", count = 3, period = "week", category = "Gezond"))
+        val plan = listOf(RoutineLog("p1", "r3", "2026-12-07", "18:00", "planned", 1))
+        val data = PlannerData(calendars = listOf(werk), events = listOf(CalEvent("werk", "e1", "Overleg", start = at("11:00"), end = at("12:00"))))
+        val withCat = settings.copy(routines = RoutinesConf(cats = mapOf("Gezond" to RoutineCat(color = "#33b679"))))
+        val snap = WatchData.build(PlannerState(data = data), withCat, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true }, routineList = listOf(sport), routineLogs = plan)
+        val items = snap.days.single().items
+        assertEquals(listOf("Overleg", "Sporten"), items.map { it.title })
+        val r = items[1]
+        assertEquals("r3", r.routine)
+        assertEquals("run", r.routineIcon)
+        assertEquals("planned", r.routineState)
+        assertEquals("#33b679", r.color)
+        assertEquals(at("18:00"), r.start)
+        // Without routines nothing changes.
+        assertNull(build(data).days.single().items.single().routine)
+    }
 }

@@ -227,13 +227,10 @@ export default {
   'update.ready': 'La versión {version} está lista.',
   'update.restart': 'Reiniciar',
 
-  'notifyMsg.today': 'hoy',
   'notifyMsg.birthdayToday': 'Hoy',
   'notifyMsg.birthdayTomorrow': 'Mañana',
   'notifyMsg.birthdayIn': 'Dentro de {n} días',
   'notifyMsg.longRunning': 'El temporizador lleva {n} horas en marcha',
-  'notifyMsg.event': 'A las {time}',
-  'notifyMsg.planning': 'Planificado a las {time}',
   'notifyMsg.deadline': 'Vence {time}',
   'notifyMsg.overdue': 'Planificado para el {date}',
   'notifyMsg.routineCount': 'Faltan {n}',

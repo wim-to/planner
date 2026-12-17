@@ -110,4 +110,12 @@
     <string name="routines_off">Richte Routinen in Planner auf deinem Telefon ein</string>
     <string name="routines_none_today">Heute nichts zu tun.</string>
     <string name="done_routine">Erledigt</string>
+    <string name="routine_per_day">Pro Tag</string>
+    <string name="routine_this_week">Diese Woche</string>
+    <string name="routine_this_month">Dieser Monat</string>
+    <string name="tile_routines">Routinen heute</string>
+    <plurals name="routines_today">
+        <item quantity="one">%d Routine heute</item>
+        <item quantity="other">%d Routinen heute</item>
+    </plurals>
 </resources>

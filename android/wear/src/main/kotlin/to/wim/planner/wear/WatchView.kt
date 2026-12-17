@@ -26,6 +26,8 @@ object WatchView {
             "event" -> if (s?.days.orEmpty().any { d -> d.items.any { it.key == id } }) "item/$id" else MainActivity.SCREEN_CALENDAR
             "task" -> if (s?.tasks.orEmpty().any { it.id == id }) "task/$id" else MainActivity.SCREEN_TASKS
             "time" -> if (s?.running?.entryId == id) MainActivity.SCREEN_TIMER else MainActivity.SCREEN_TIME
+            // A routine's reminder ("routine:<id>", a moment after a "/"): the routine when the watch has it, else Routines.
+            "routine" -> routineKey(id).let { key -> if (s?.routines.orEmpty().any { it.key == key }) "routine/$key" else MainActivity.SCREEN_ROUTINES }
             // Several tasks of a project or several routines in one reminder: their page.
             "tab" -> when (id) {
                 "routines" -> MainActivity.SCREEN_ROUTINES
@@ -35,6 +37,9 @@ object WatchView {
             else -> MainActivity.SCREEN_CALENDAR
         }
     }
+
+    /** A routine's key ([to.wim.planner.watch.WatchRoutine.key]) from a reminder's "routine:" target: its id without dashes, no moment. */
+    fun routineKey(target: String): String = target.substringBefore('/').replace("-", "")
 
     /** A running timer's time so far as h:mm:ss ("0:05:09"), as the phone's timer bar (TimeTracking.clock). */
     fun elapsed(ms: Long): String {
@@ -99,6 +104,33 @@ object WatchView {
         else -> Tick((r.progress ?: 0f).coerceIn(0f, 1f), false)
     }
 
+    /** A planned routine moment's tick circle ([WatchItem.routineState]), as the phone's agenda (TickMarks.moment): checked once done. */
+    fun momentTick(state: String?): Tick = Tick(0f, state == "done")
+
+    /**
+     * The Routines page's sections ([to.wim.planner.watch.WatchRoutine.group]) in the phone's order:
+     * each run of rows with the same section under one heading. A phone that sends no sections: one
+     * section without a heading (null).
+     */
+    fun routineSections(list: List<to.wim.planner.watch.WatchRoutine>): List<Pair<String?, List<to.wim.planner.watch.WatchRoutine>>> {
+        val out = mutableListOf<Pair<String?, MutableList<to.wim.planner.watch.WatchRoutine>>>()
+        for (r in list) {
+            if (out.isEmpty() || out.last().first != r.group) out += r.group to mutableListOf()
+            out.last().second += r
+        }
+        return out
+    }
+
+    /** The routines still to do today: what the Routines tile and complication count. */
+    fun openRoutines(s: WatchSnapshot): List<to.wim.planner.watch.WatchRoutine> = s.routines.orEmpty().filter { !it.finished }
+
+    /**
+     * A routine moment planned on the Kalender page ([WatchItem.routine]) with this [key]: the
+     * routine's page shows it when the routine is not one of today's.
+     */
+    fun plannedRoutine(s: WatchSnapshot?, key: String): WatchItem? =
+        s?.days.orEmpty().asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.routine == key }
+
     /** The watch's pages, in the order of the phone's four places: Calendar, Tasks, Routines, Time. */
     val PAGES = listOf(MainActivity.SCREEN_CALENDAR, MainActivity.SCREEN_TASKS, MainActivity.SCREEN_ROUTINES, MainActivity.SCREEN_TIME)
 
@@ -140,7 +172,7 @@ object WatchView {
     fun next(s: WatchSnapshot, now: Long): WatchItem? =
         s.days.asSequence()
             .flatMap { it.items.asSequence() }
-            .filter { !it.allDay && !it.slot && it.taskId == null && it.label == null && it.end > now }
+            .filter { !it.allDay && !it.slot && it.taskId == null && it.routine == null && it.label == null && it.end > now }
             .minByOrNull { it.start }
 
     /** The order of labels from phones of before 2026-12-10, which send no [WatchItem.labelRank]. */

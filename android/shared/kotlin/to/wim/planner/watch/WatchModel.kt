@@ -73,7 +73,21 @@ data class WatchRoutine(
      * Null from a phone app before the tick circle: the watch then fills it only when [finished].
      */
     val progress: Float? = null,
-)
+    /**
+     * The section it is in, as the phone's Routines tab: [TODAY], [DAY], [WEEK] or [MONTH] (Wim,
+     * 2026-12-17: headings as Taken's). Null from an older phone: one list without headings.
+     */
+    val group: String? = null,
+    /** The row's second line, short enough for one line on the watch ("20:00 · 1 van 3"); null: [detail]. */
+    val line: String? = null,
+) {
+    companion object {
+        const val TODAY = "today"
+        const val DAY = "day"
+        const val WEEK = "week"
+        const val MONTH = "month"
+    }
+}
 
 /** A calendar or a project in the watch's Filter. */
 @Serializable
@@ -195,6 +209,14 @@ data class WatchItem(
     val labelColor: String? = null,
     /** Its project keeps time (EventTimer, Wim 2026-12-10): Starten starts a timer for it. */
     val canTime: Boolean = false,
+    /**
+     * A planned routine moment (Wim, 2026-12-17: it looks like the routine, not an appointment): the
+     * routine's key ([WatchRoutine.key]), its icon and the moment's state ("planned", "open", "done",
+     * "skipped", "missed"); [color] is the routine's. Null for anything else.
+     */
+    val routine: String? = null,
+    val routineIcon: String? = null,
+    val routineState: String? = null,
 ) {
     companion object {
         const val CALENDAR = "calendar"
