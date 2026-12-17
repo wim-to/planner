@@ -74,6 +74,7 @@ fun PanelFilterSheet(
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
         // Every filter back at its start, only while one is on (Wim, 2026-12-05).
         secondary = PanelAction(stringResource(R.string.action_clear), enabled = changed, onClick = onReset),
+        tertiary = onSaveDefault?.let { saveDefaultAction(changed, it) },
     ) {
         extra()
         if (projects.isEmpty()) {
@@ -92,23 +93,17 @@ fun PanelFilterSheet(
             }
         }
         after()
-        if (onSaveDefault != null) SaveDefaultButton(changed, onSaveDefault)
     }
 }
 
 /**
- * Save as default at the end of a list's filter (Wim, 2026-12-16): what the list shows now becomes
- * what every device opens it with and what Clear returns to. Only while it differs from that.
+ * Opslaan als standaard on a filter's action row, before Wissen and Klaar (Wim, 2026-12-16; on the
+ * same row since 2026-12-17): what the list shows now becomes what every device opens it with and
+ * what Wissen returns to. Only while it differs from that.
  */
 @Composable
-fun SaveDefaultButton(enabled: Boolean, onClick: () -> Unit) {
-    androidx.compose.material3.OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-        modifier = Modifier.padding(top = 16.dp),
-    ) { Text(stringResource(R.string.filter_save_default)) }
-}
+fun saveDefaultAction(enabled: Boolean, onClick: () -> Unit): PanelAction =
+    PanelAction(stringResource(R.string.filter_save_default), enabled = enabled, onClick = onClick)
 
 /** Niet ingepland / Alle in Taken's and Routines' filter (Wim, 2026-12-15: only there, no row of its own on the list). */
 @Composable
@@ -150,7 +145,7 @@ fun InvoiceScopeChoice(all: Boolean, onChoose: (Boolean) -> Unit) {
 
 /** One choice of a period list: a radio row (and a note such as "alleen Taken"). */
 @Composable
-private fun PeriodRow(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PeriodRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,

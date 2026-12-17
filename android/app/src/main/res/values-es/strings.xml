@@ -608,7 +608,7 @@
     <string name="task_planned">Planificada</string>
     <string name="resize_handle">Arrastra para cambiar el final</string>
     <string name="more_actions">Más acciones</string>
-    <string name="filter_calendar">Calendario</string>
+    <string name="filter_calendar">Filtrar calendario</string>
     <string name="view_label">Vista</string>
     <string name="filter_active">filtro activo</string>
     <string name="slot_merge_hint">Juntar en tiempo de proyecto</string>
@@ -1156,6 +1156,7 @@
     <string name="notify_routines_supply">Aviso cuando casi se agote</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Resumen</string>
+    <string name="stats_filter">Filtrar resumen</string>
     <string name="stats_prev_day">ayer</string>
     <string name="stats_prev_week">la semana pasada</string>
     <string name="stats_prev_month">el mes pasado</string>
@@ -1201,7 +1202,6 @@
     <string name="goal_done">Objetivo alcanzado</string>
     <string name="goal_extra">%1$s de más</string>
     <string name="time_plan_none">Aún no hay proyectos con registro de tiempo o tiempo de proyecto.</string>
-    <string name="period_custom_more">Personalizado…</string>
     <string name="group_by_date">Por fecha</string>
     <string name="group_by_project">Por proyecto</string>
     <string name="group_by_moment">Por momento</string>

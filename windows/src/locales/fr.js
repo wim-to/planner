@@ -462,7 +462,7 @@ export default {
   'tasks.filtered': 'Aucune tâche ne correspond à ces filtres.',
   'tasks.noSources': 'Ajoutez une base de données Notion, une liste ClickUp ou une liste Google Tasks à un projet pour voir vos tâches ici.',
 
-  'filter.title': 'Agenda',
+  'filter.title': 'Filtrer l’agenda',
   'filter.titleActive': 'Agenda (certains masqués)',
   'filter.calendars': 'Agendas',
   'filter.projects': 'Projets',
@@ -874,6 +874,7 @@ export default {
   'period.total': 'Total',
   'period.none': 'Aucun enregistrement sur cette période',
   'stats.label': 'Aperçu',
+  'stats.filter': 'Filtrer l’aperçu',
   'stats.prev.day': 'la veille',
   'stats.prev.week': 'la semaine dernière',
   'stats.prev.month': 'le mois dernier',
@@ -1205,7 +1206,6 @@ export default {
   'shell.goalRest': '{d} restant',
   // pc-lists
   'period.lastMonth': 'Mois dernier',
-  'period.customMore': 'Personnalisée…',
   'group.byDate': 'Par date',
   'group.byProject': 'Par projet',
   'group.byMoment': 'Par moment',

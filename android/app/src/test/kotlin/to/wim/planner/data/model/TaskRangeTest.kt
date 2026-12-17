@@ -121,5 +121,9 @@ class TaskRangeTest {
             listOf(TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.DAY, TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.CUSTOM, TimePeriod.Kind.ALL),
             TimePeriod.Kind.shownOrder,
         )
+        assertEquals(
+            listOf(TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.DAY, TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.ALL),
+            TimePeriods.STATS,
+        )
     }
 }

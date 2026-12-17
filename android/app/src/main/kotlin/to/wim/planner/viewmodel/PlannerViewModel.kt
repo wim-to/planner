@@ -112,6 +112,10 @@ data class ViewState(
     val timeStatsPeriod: TimePeriod = TimePeriod(),
     /** The period of the summary on top of Taken ([TimePeriods.STATS], this device only): only what it counts. */
     val tasksStatsPeriod: TimePeriod = TimePeriod(),
+    /** The rest of each summary's own filter (Wim, 2026-12-17; [to.wim.planner.data.model.StatsFilter], this device only). */
+    val tasksStats: to.wim.planner.data.model.StatsFilter = to.wim.planner.data.model.StatsFilter(),
+    val timeStats: to.wim.planner.data.model.StatsFilter = to.wim.planner.data.model.StatsFilter(),
+    val routinesStats: to.wim.planner.data.model.StatsFilter = to.wim.planner.data.model.StatsFilter(),
     /** Taken's and Tijd's property filters ([to.wim.planner.data.model.Facets], this device only). */
     val tasksFilter: Map<String, List<String>> = emptyMap(),
     val timeFilter: Map<String, List<String>> = emptyMap(),
@@ -120,7 +124,7 @@ data class ViewState(
     /** How Taken groups its tasks: by deadline or per project (this device only). */
     val tasksGroup: TasksGroup = TasksGroup.DEADLINE,
     /** Tijd's grouping: per project or by date (this device, #170). */
-    val timeGroup: to.wim.planner.data.model.TimeGrouping = to.wim.planner.data.model.TimeGrouping.PROJECT,
+    val timeGroup: to.wim.planner.data.model.TimeGrouping = to.wim.planner.data.model.TimeGrouping.DATE,
     /** Tijd's blocks folded shut on this device ([to.wim.planner.data.model.TimeColumn.key], #170). */
     val timeCollapsed: Set<String> = emptySet(),
     /** Taken's project groups and Routines' category groups folded shut on this device ([to.wim.planner.data.model.Fold]). */
@@ -344,6 +348,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 routinesFilter = to.wim.planner.data.model.RoutinesFilter.decode(device.get(KEY_ROUTINES_FILTER)),
                 routinesByCategory = device.get(KEY_ROUTINES_GROUP) == "category",
                 routinesPeriod = TimePeriods.decodeStats(device.get(KEY_ROUTINES_PERIOD)),
+                tasksStats = to.wim.planner.data.model.StatsFilter.decode(device.get(KEY_TASKS_STATS_FILTER)),
+                timeStats = to.wim.planner.data.model.StatsFilter.decode(device.get(KEY_TIME_STATS_FILTER)),
+                routinesStats = to.wim.planner.data.model.StatsFilter.decode(device.get(KEY_ROUTINES_STATS_FILTER)),
                 routinesUnplanned = device.get(KEY_ROUTINES_SCOPE) == "unplanned",
                 gridZoom = to.wim.planner.ui.calendar.GridZoom.decode(device.get(KEY_GRID_ZOOM)),
                 dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
@@ -1042,6 +1049,34 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _view.value = _view.value.copy(timeStatsPeriod = p)
         viewModelScope.launch { device.set(KEY_TIME_STATS_PERIOD, TimePeriods.encode(p)) }
         loadTimeBoard()
+    }
+
+    /** The summary's own filter on [tab] (Wim, 2026-12-17; this device): the list's filter no longer reaches it. */
+    fun setStatsFilter(tab: MainTab, f: to.wim.planner.data.model.StatsFilter) {
+        val v = _view.value
+        val key = when (tab) {
+            MainTab.TASKS -> { _view.value = v.copy(tasksStats = f); KEY_TASKS_STATS_FILTER }
+            MainTab.TIME -> { _view.value = v.copy(timeStats = f); KEY_TIME_STATS_FILTER }
+            MainTab.ROUTINES -> { _view.value = v.copy(routinesStats = f); KEY_ROUTINES_STATS_FILTER }
+            MainTab.CALENDAR -> return
+        }
+        viewModelScope.launch { device.set(key, f.encode()) }
+    }
+
+    /** The summary's period on [tab] (this device; [TimePeriods.STATS]). */
+    fun setStatsPeriod(tab: MainTab, kind: TimePeriod.Kind) {
+        when (tab) {
+            MainTab.TASKS -> setTasksStatsPeriod(kind)
+            MainTab.TIME -> setTimeStatsPeriod(kind)
+            MainTab.ROUTINES -> setRoutinesPeriod(TimePeriod(kind))
+            MainTab.CALENDAR -> Unit
+        }
+    }
+
+    /** Wissen in a summary's filter: Deze week and everything counted. */
+    fun resetStats(tab: MainTab) {
+        setStatsFilter(tab, to.wim.planner.data.model.StatsFilter())
+        setStatsPeriod(tab, TimePeriod.Kind.WEEK)
     }
 
     private val _timeBoard = MutableStateFlow(TimeBoard())
@@ -1880,6 +1915,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ROUTINES_FILTER = "routines_filter"
         private const val KEY_ROUTINES_GROUP = "routines_group"
         private const val KEY_ROUTINES_PERIOD = "routines_period"
+        private const val KEY_TASKS_STATS_FILTER = "tasks_stats_filter"
+        private const val KEY_TIME_STATS_FILTER = "time_stats_filter"
+        private const val KEY_ROUTINES_STATS_FILTER = "routines_stats_filter"
         private const val KEY_ROUTINES_SCOPE = "routines_scope"
         const val KEY_SIDE = "side_list"
         const val KEY_LIST_TASKS = "list_tasks"

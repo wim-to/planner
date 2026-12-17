@@ -1,16 +1,16 @@
 // The summary strip on top of Taken, Routines and Tijd (lib/stats.js; spec section 6, "Overzicht
-// bovenaan"). One design for all three (Wim, 2026-12-14): its own period menu with the days, one big number,
+// bovenaan"). One design for all three (Wim, 2026-12-14): its period with the days, one big number,
 // a line of detail, one bar with its legend per project or category, and a line at the bottom. It
-// follows its own period and the project or category filters, not the list's period or scope (owner,
-// 2026-12-15; lib/stats.js *ScopeSplit). A tap on a part filters the tab to it; a second tap shows
-// everything again. Always on (the phone dropped its switch); it is the list's first row, scrolls
-// with it and folds (the chevron or a click on its top: the bar stays, the parts under it go), kept
-// per list on this device (Wim, 2026-12-16).
+// counts with a filter of its own, not the list's (Wim, 2026-12-17): the button on the card opens it
+// (StatsFilterPanel, lib/statsFilter.js), with the period in it. The card only shows: its parts
+// filter nothing. Always on; it is the list's first row, scrolls with it and folds (the chevron or a
+// click on its top: the bar stays, the parts under it go), kept per list on this device (Wim, 2026-12-16).
 import { useEffect, useMemo } from 'react';
-import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ChevronDown16Regular, ChevronUp16Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
-import { useStore } from '../store/useStore.js';
-import { FOLD_MEDIA, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
-import { StatsPeriodMenu, useStatsPeriod } from './TabTop.jsx';
+import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ChevronDown16Regular, ChevronUp16Regular, Options20Filled, Options20Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
+import { STATS_PERIOD_FIELD, useStore } from '../store/useStore.js';
+import { FOLD_MEDIA, IconButton, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
+import { periodLabel, useStatsPeriod } from './TabTop.jsx';
+import { STATS_FILTER_FIELD, statsEntryList, statsFilterOn, statsRoutineList, statsTaskList } from '../lib/statsFilter.js';
 import { invoicingUsed } from '../lib/timeTracking.js';
 import { supplyLow } from '../lib/routines.js';
 import { rangeDays } from '../lib/taskRange.js';
@@ -25,22 +25,38 @@ export const STATS_FOLD_KEY = 'summary';
 /** The comparison's words: the period's own "yesterday / last week / last month", else "the period before". */
 const PREV = { day: 'day', week: 'week', month: 'month', lastMonth: 'month' };
 
-/**
- * The period the strip sums up, with its days ("Deze week ⌄ · 14–20 dec"; Alle has none). The period
- * is a menu of its own (Wim, 2026-12-16): it sets only what the summary counts, not the list.
- */
+/** The period the strip sums up, as text, with its days ("Deze week · 14–20 dec"; Alle has none). */
 function PeriodLine({ tab }) {
+  const t = useT();
   const locale = useLocale();
   const weekStart = useStore((s) => s.settings.weekStart);
   const { period } = useStatsPeriod(tab);
   const when = periodDaysText(periodDays(period, new Date(), weekStart), locale);
   return (
-    // Its clicks open the menu, they don't fold the summary.
-    <span className="stats-period" onClick={(e) => e.stopPropagation()}>
+    <span className="stats-period">
       <CalendarLtr12Regular aria-hidden="true" />
-      <StatsPeriodMenu tab={tab} />
+      <span>{periodLabel(t, period.kind)}</span>
       {when && <span>{`· ${when}`}</span>}
     </span>
+  );
+}
+
+/** The summary's filter button, at the card's top end: a dot while its filter is not the start (Deze week, everything). */
+function StatsFilterButton({ tab }) {
+  const t = useT();
+  const on = useStore((s) => statsFilterOn(s.device[STATS_FILTER_FIELD[tab]], s.device[STATS_PERIOD_FIELD[tab]]));
+  const title = t('stats.filter');
+  return (
+    <IconButton
+      label={on ? t('filter.activeLabel', { title }) : title}
+      className={`icon-btn stats-filter${on ? ' has-dot' : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        useStore.getState().openPanel({ type: 'statsFilter', tab });
+      }}
+    >
+      {on ? <Options20Filled /> : <Options20Regular />}
+    </IconButton>
   );
 }
 
@@ -59,10 +75,10 @@ function Compare({ value, prev, kind, fmt }) {
 }
 
 /**
- * One bar split per part, with the legend under it (gone while the summary is folded); a part's tap
- * filters the tab to it. `below(key)` adds a line under a part (Tijd: the project's weekly goal).
+ * One bar split per part, with the legend under it (gone while the summary is folded). Only shows:
+ * a part filters nothing (Wim, 2026-12-17). `below(key)` adds a line under a part (Tijd: the project's weekly goal).
  */
-function Parts({ parts, fmt, nameOf, colorOf, onPick, picked, folded = false, below = null }) {
+function Parts({ parts, fmt, nameOf, colorOf, folded = false, below = null }) {
   const t = useT();
   const total = parts.reduce((n, p) => n + p.value, 0);
   if (!parts.length) return null;
@@ -81,15 +97,14 @@ function Parts({ parts, fmt, nameOf, colorOf, onPick, picked, folded = false, be
       {!folded && (
         <ul className={`stats-legend${below ? ' with-below' : ''}`}>
           {parts.map((p) => {
-            const can = p.key !== 'other' && onPick;
             const under = below && p.key !== 'other' ? below(p.key) : null;
             return (
               <li key={p.key}>
-                <button type="button" className={`stats-part${picked === p.key ? ' on' : ''}`} disabled={!can} aria-pressed={can ? picked === p.key : undefined} onClick={() => can && onPick(p.key)}>
+                <div className="stats-part">
                   <span className="dot" style={{ background: color(p.key) }} aria-hidden="true" />
                   <span className="grow ellipsis">{p.key === 'other' ? t('stats.other') : nameOf(p.key)}</span>
                   <span className="stats-val">{fmt(p)}</span>
-                </button>
+                </div>
                 {under && <div className="stats-below">{under}</div>}
               </li>
             );
@@ -112,11 +127,14 @@ function Strip({ tab, value, unit, detail, compare, foot, children }) {
   const fold = () => useStore.getState().setFolded(tab, STATS_FOLD_KEY, !folded);
   return (
     <section className={`stats-strip${folded ? ' folded' : ''}${narrow ? '' : ' fixed'}`} aria-label={t('stats.label')}>
-      {narrow && (
-        <button type="button" className="icon-btn stats-fold" aria-expanded={!folded} aria-label={t(folded ? 'common.expand' : 'common.collapse')} title={t(folded ? 'common.expand' : 'common.collapse')} onClick={fold}>
+      <span className="stats-tools">
+        <StatsFilterButton tab={tab} />
+        {narrow && (
+          <button type="button" className="icon-btn stats-fold" aria-expanded={!folded} aria-label={t(folded ? 'common.expand' : 'common.collapse')} title={t(folded ? 'common.expand' : 'common.collapse')} onClick={fold}>
           {folded ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
         </button>
-      )}
+        )}
+      </span>
       {/* The top folds it too, as a group's heading; the chevron is the control for the keyboard. */}
       <div className="stats-head" onClick={narrow ? fold : undefined}>
         <PeriodLine tab={tab} />
@@ -145,35 +163,25 @@ function Detail({ main, red }) {
   );
 }
 
-/** Only one project left shown: tapping it again shows them all. */
-const pickOne = (ids, hidden, key) => {
-  const others = ids.filter((id) => id !== key);
-  const only = others.length && others.every((id) => hidden.includes(id)) && !hidden.includes(key);
-  return only ? [] : others;
-};
-
 /**
- * Tijd's summary: only the projects with time in the period; a project's weekly goal sits on its
- * row ("3 u / 8 u" and `below`, Time.jsx's goal bar), not on its heading in the list (Wim, 2026-12-16).
+ * Tijd's summary: `entries` = every loaded entry, counted with the summary's own filter (projects and
+ * properties, invoiced or not); `facetsOf` gives an entry's properties. A project's weekly goal sits
+ * on its row ("3 u / 8 u" and `below`, Time.jsx's goal bar), not on its heading in the list (Wim, 2026-12-16).
  */
-export function TimeStats({ entries, goals = null, below = null }) {
+export function TimeStats({ entries, facetsOf, goals = null, below = null }) {
   const t = useT();
   const dur = useDuration();
   const projects = useStore((s) => s.settings.projects);
   const kind = useStore((s) => normalizeStatsPeriod(s.device.timeStatsPeriod).kind);
   const period = useMemo(() => ({ kind }), [kind]);
   const weekStart = useStore((s) => s.settings.weekStart);
-  const hidden = useStore((s) => s.device.timeHidden);
+  const own = useStore((s) => s.device.timeStats);
   const now = useStore((s) => s.now);
   const s = useMemo(
-    () => timeStats(entries.filter((e) => !hidden.includes(e.projectId)), projects, statsWindow(period, new Date(now), weekStart), new Date(now)),
-    [entries, hidden, projects, period, weekStart, now],
+    () => timeStats(statsEntryList(entries, own, facetsOf), projects, statsWindow(period, new Date(now), weekStart), new Date(now)),
+    [entries, own, facetsOf, projects, period, weekStart, now],
   );
-  // Nothing open and nothing done in the period: the list's empty state says it, not "0 open".
-  if (!s.value && !s.done) return null;
   const byId = (id) => projects.find((p) => p.id === id);
-  const ids = projects.map((p) => p.id);
-  const shown = ids.filter((id) => !hidden.includes(id));
   return (
     <Strip
       tab="time"
@@ -196,23 +204,21 @@ export function TimeStats({ entries, goals = null, below = null }) {
           below={below}
           nameOf={(k) => byId(k)?.name || t('slot.noProject')}
           colorOf={(k) => byId(k)?.color}
-          picked={shown.length === 1 ? shown[0] : null}
-          onPick={(k) => k && useStore.getState().setDevice({ timeHidden: pickOne(ids, hidden, k) })}
         />
       )}
     </Strip>
   );
 }
 
-/** Taken's summary: `listed` = Taken's tasks with every filter but its date filter, counted in the summary's period. */
-export function TaskStats({ listed }) {
+/** Taken's summary: `tasks` = every loaded task, counted with the summary's own filter and period. */
+export function TaskStats({ tasks: all }) {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
-  const listDates = useStore((s) => s.device.tasksDates);
+  const own = useStore((s) => s.device.tasksStats);
   const statsPeriod = useStore((s) => s.device.tasksStatsPeriod);
-  const dates = useMemo(() => statsDates(statsPeriod, listDates), [statsPeriod, listDates]);
+  const field = own && own.field === 'planning' ? 'planning' : 'deadline';
+  const dates = useMemo(() => statsDates(statsPeriod, { field }), [statsPeriod, field]);
   const weekStart = useStore((s) => s.settings.weekStart);
-  const hidden = useStore((s) => s.device.tasksHidden);
   const hour = useStore((s) => Math.floor(s.now / 3600000));
   const done = useStore((s) => s.doneTasks.list);
   const tasks = useStore((s) => s.tasks);
@@ -224,16 +230,13 @@ export function TaskStats({ listed }) {
   }, [bounded, since]);
   const s = useMemo(() => {
     const now = new Date(hour * 3600000);
+    const hidden = (own && own.hidden) || [];
     // What Taken itself has now wins: a task ticked off and back again here is open.
     const loaded = new Map(Object.values(tasks).flatMap((x) => x.list).map((x) => [x.key, x]));
     const finished = done.filter((x) => !(loaded.has(x.key) && !loaded.get(x.key).done) && !hidden.includes(x.projectId));
-    return taskOverview(statsTasks(listed, dates, now, weekStart).filter((x) => !x.done), finished, projects, dates, now, weekStart);
-  }, [done, tasks, hidden, listed, projects, dates, weekStart, hour]);
-  // Nothing open and nothing done in the period: the list's empty state says it, not "0 open".
-  if (!s.value && !s.done) return null;
+    return taskOverview(statsTasks(statsTaskList(all, own), dates, now, weekStart).filter((x) => !x.done), finished, projects, dates, now, weekStart);
+  }, [done, tasks, own, all, projects, dates, weekStart, hour]);
   const byId = (id) => projects.find((p) => p.id === id);
-  const ids = projects.map((p) => p.id);
-  const shown = ids.filter((id) => !hidden.includes(id));
   return (
     <Strip
       tab="tasks"
@@ -250,34 +253,24 @@ export function TaskStats({ listed }) {
       }
     >
       {(folded) => (
-        <Parts
-          folded={folded}
-          parts={s.parts}
-          fmt={(p) => String(p.value)}
-          nameOf={(k) => byId(k)?.name || t('slot.noProject')}
-          colorOf={(k) => byId(k)?.color}
-          picked={shown.length === 1 ? shown[0] : null}
-          onPick={(k) => k && useStore.getState().setDevice({ tasksHidden: pickOne(ids, hidden, k) })}
-        />
+        <Parts folded={folded} parts={s.parts} fmt={(p) => String(p.value)} nameOf={(k) => byId(k)?.name || t('slot.noProject')} colorOf={(k) => byId(k)?.color} />
       )}
     </Strip>
   );
 }
 
-export function RoutinesOverview({ routines }) {
+/** Routines' summary: `routines` = every routine, counted with the summary's own categories and period. */
+export function RoutinesOverview({ routines: all }) {
   const t = useT();
   const logs = useStore((s) => s.routineLogs());
   const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || NO_CATS);
   const kind = useStore((s) => normalizeStatsPeriod(s.device.routinesPeriod).kind);
   const period = useMemo(() => ({ kind }), [kind]);
-  const filter = useStore((s) => s.device.routinesFilter);
+  const own = useStore((s) => s.device.routinesStats);
   const weekStart = useStore((s) => s.settings.weekStart);
   const now = useStore((s) => s.now);
-  const list = useStore((s) => s.routines.list);
+  const routines = useMemo(() => statsRoutineList(all, own), [all, own]);
   const s = useMemo(() => routineStats(routines, logs, statsWindow(period, new Date(now), weekStart), new Date(now), weekStart), [routines, logs, period, now, weekStart]);
-  const all = [...new Set(list.map((r) => r.category || ''))];
-  const shown = all.filter((c) => !filter.hidden.includes(c));
-  const pick = (k) => useStore.getState().setDevice({ routinesFilter: { ...filter, hidden: pickOne(all, filter.hidden, k) } });
   const missed = s.total - s.done;
   const low = routines.filter((r) => !r.paused && supplyLow(r)).map((r) => r.name);
   return (
@@ -303,8 +296,6 @@ export function RoutinesOverview({ routines }) {
           fmt={(p) => t('stats.of', { a: p.done, b: p.total })}
           nameOf={(k) => k || t('routines.noCategory')}
           colorOf={(k) => (cats[k] && cats[k].color) || 'var(--accent)'}
-          picked={shown.length === 1 ? shown[0] : null}
-          onPick={pick}
         />
       )}
     </Strip>

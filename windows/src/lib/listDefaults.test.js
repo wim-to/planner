@@ -10,16 +10,16 @@ test('a fresh device shows every list at its factory default', () => {
 
 test('the factory defaults are the texts a fresh phone keeps', () => {
   assert.deepEqual(defaultOf('tasks', {}), { dates: '{"field":"deadline","range":"any","from":"","to":""}', group: 'deadline' });
-  // Routines' period is only the summary's; Tijd's list shows everything (Wim, 2026-12-16).
+  // Routines' period is only the summary's; every list shows all time, grouped by time (Wim, 2026-12-16, 2026-12-17).
   assert.deepEqual(defaultOf('routines', {}), {});
-  assert.deepEqual(defaultOf('time', {}), { period: 'all', group: 'project' });
+  assert.deepEqual(defaultOf('time', {}), { period: 'all', group: 'date' });
 });
 
 test('changing the period or grouping differs from the default; saving makes it the default', () => {
-  const v = { ...fresh(), timePeriod: { kind: 'lastWeek' }, timeGroup: 'date' };
+  const v = { ...fresh(), timePeriod: { kind: 'lastWeek' }, timeGroup: 'project' };
   assert.equal(differs('time', v, {}), true);
   const saved = withDefault({}, 'time', v);
-  assert.deepEqual(saved.listDefaults.time, { period: 'lastWeek', group: 'date' });
+  assert.deepEqual(saved.listDefaults.time, { period: 'lastWeek', group: 'project' });
   assert.equal(differs('time', v, saved), false);
   // The other lists keep their own default.
   assert.equal(differs('tasks', v, saved), false);
@@ -38,7 +38,7 @@ test('a snapshot reads back the same choices', () => {
     unplanned: '1',
   });
   assert.deepEqual(snapshot('routines', v), { filter: '0\nHuis', group: 'category', unplanned: '1' });
-  assert.deepEqual(snapshot('time', v), { period: 'custom:2026-12-01:2026-12-10', group: 'project', invoiced: '0' });
+  assert.deepEqual(snapshot('time', v), { period: 'custom:2026-12-01:2026-12-10', group: 'date', invoiced: '0' });
 });
 
 test('a default saved on the phone reads on the PC (ListDefaultsTest, PanelFilterTest, FacetsTest, RoutinesTest)', () => {

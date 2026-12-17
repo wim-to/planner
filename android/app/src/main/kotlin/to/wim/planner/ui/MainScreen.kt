@@ -271,7 +271,6 @@ import to.wim.planner.ui.tasks.PanelFilterSheet
 import to.wim.planner.ui.tasks.TaskDatesChoice
 import to.wim.planner.ui.tasks.TaskScopeChoice
 import to.wim.planner.ui.tasks.TasksPanel
-import to.wim.planner.ui.tasks.SaveDefaultButton
 import to.wim.planner.ui.tasks.TimePeriodChoice
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.Motion
@@ -740,6 +739,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 TopAppBar(
                     title = { Text(stringResource(NAV_PLACES.first { it.tab == lastList[0] }.label)) },
                     actions = {
+                        // The list's own filter in the bar, as the calendar's (Wim, 2026-12-17); it filters only the list.
+                        when (lastList[0]) {
+                            MainTab.TIME -> if (settings.projects.any(TimePeriods::tracks)) FilterButton(true, view, settings) { panelFilter = 1 }
+                            MainTab.ROUTINES -> if (routinesNow.list.isNotEmpty()) {
+                                to.wim.planner.ui.routines.RoutinesFilterButton(to.wim.planner.viewmodel.ListDefaults.differs(MainTab.ROUTINES, view, settings)) { panelFilter = 3 }
+                            }
+                            else -> FilterButton(false, view, settings) { panelFilter = 0 }
+                        }
                         if (offlineShown) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
                         SettingsButton(vm) { showSettings = true }
@@ -927,20 +934,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         // and comes back on the first scroll up, the same on Taken, Routines and Tijd.
                         // The period row stays; the summary is the list's first row and scrolls with it (Wim, 2026-12-16).
                         Column(Modifier.fillMaxHeight().readableWidth()) {
-                            run {
-                                // The same top on every list: the grouping, the list's period per project, the filter at its end.
-                                to.wim.planner.ui.tasks.TabTop(
-                                    groups = listOf(to.wim.planner.ui.tasks.TabGroup(TasksGroup.DEADLINE, R.string.group_by_date), to.wim.planner.ui.tasks.TabGroup(TasksGroup.PROJECT, R.string.group_by_project)),
-                                    group = view.tasksGroup,
-                                    onGroup = vm::setTasksGroup,
-                                    period = view.tasksDates.range.kind,
-                                    onPeriod = { k -> vm.setTasksDates(view.tasksDates.copy(range = to.wim.planner.data.model.TaskDateRange.of(k), from = null, to = null)) },
-                                    onCustom = { panelFilter = 0 },
-                                    // The list's period only per project (Wim, 2026-12-16): by date the groups are the time.
-                                    showPeriod = view.tasksGroup == TasksGroup.PROJECT,
-                                    filter = { FilterButton(false, view, settings) { panelFilter = 0 } },
-                                )
-                            }
                             TasksPanel(
                                 model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
                                 filter = view.tasksPanelFilter, group = view.tasksGroup, goals = taskGoals,
@@ -951,7 +944,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                                 folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) },
                                 listState = tasksList,
-                                top = { to.wim.planner.ui.tasks.TaskOverview(model, vm) },
+                                top = { to.wim.planner.ui.tasks.TaskOverview(model, vm) { panelFilter = 5 } },
                             )
                         }
                     }
@@ -967,7 +960,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         onRefresh = { vm.pullToRefresh(); vm.loadTimeBoard(force = true, pulled = true) },
                         modifier = Modifier.weight(1f),
                     ) {
-                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onFilter = { panelFilter = 1 }, modifier = Modifier.fillMaxHeight().readableWidth(), listState = timeList)
+                        TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onStatsFilter = { panelFilter = 6 }, modifier = Modifier.fillMaxHeight().readableWidth(), listState = timeList)
                     }
                     if (wide) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
@@ -982,7 +975,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             onSetup = { settingsStart = SettingsPage.ROUTINES; showSettings = true },
                             onOpen = { r -> routineOpen = r.id },
                             onNew = { routineOpen = "" },
-                            onFilter = { panelFilter = 3 },
+                            onStatsFilter = { panelFilter = 7 },
                             modifier = Modifier.fillMaxSize().readableWidth(),
                             listState = routinesList,
                         )
@@ -1262,7 +1255,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 },
             )
         }
-        if (tab == 3) {
+        if (tab in 5..7) {
+            StatsFilter(tab, settings, statuses, vm, onDismiss = { panelFilter = null })
+        } else if (tab == 3) {
             to.wim.planner.ui.routines.RoutinesFilterSheet(vm, onDismiss = { panelFilter = null })
         } else if (tab == 4) {
             DrawerFilterSheet(calIds, settings, calHidden, routinesNow.list, vm, onDismiss = { panelFilter = null })
@@ -1337,6 +1332,52 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             confirmButton = { TextButton(onClick = { moveAsk = null; save(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
             dismissButton = { TextButton(onClick = { moveAsk = null; save(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
         )
+    }
+}
+
+/**
+ * The summary's own filter of Taken (5), Tijd (6) or Routines (7) (Wim, 2026-12-17): the same choices
+ * as the list's filter that a summary can count with ([to.wim.planner.ui.tasks.StatsFilterSheet]).
+ */
+@Composable
+private fun StatsFilter(tab: Int, settings: to.wim.planner.data.model.PlannerSettings, statuses: List<String>, vm: PlannerViewModel, onDismiss: () -> Unit) {
+    val view by vm.view.collectAsState()
+    val state by vm.state.collectAsState()
+    val main = when (tab) { 5 -> MainTab.TASKS; 6 -> MainTab.TIME; else -> MainTab.ROUTINES }
+    val period = when (main) { MainTab.TASKS -> view.tasksStatsPeriod; MainTab.TIME -> view.timeStatsPeriod; else -> view.routinesPeriod }
+    val filter = when (main) { MainTab.TASKS -> view.tasksStats; MainTab.TIME -> view.timeStats; else -> view.routinesStats }
+    val projectGroups = { list: List<to.wim.planner.data.model.Project> -> list.map { to.wim.planner.ui.tasks.StatsGroup(it.id, it.name, hexColor(it.color)) } }
+    when (main) {
+        MainTab.TASKS -> {
+            val all = state.data.tasks.filter { !it.calendarOnly && it.projectId !in filter.hidden }
+            to.wim.planner.ui.tasks.StatsFilterSheet(
+                period, { vm.setStatsPeriod(main, it) }, filter, { vm.setStatsFilter(main, it) }, { vm.resetStats(main) }, onDismiss,
+                groupsTitle = stringResource(R.string.filter_projects), groups = projectGroups(settings.projects), field = true,
+                facets = Facets.choices(all, Facets::taskFacets, filter.facets, mapOf(Facets.STATUS to statuses)),
+            )
+        }
+        MainTab.TIME -> {
+            val board by vm.timeBoard.collectAsState()
+            val linked = remember(state.data.tasks, board.linked) { Facets.linkedMap(state.data.tasks, board.linked) }
+            val facetsOf = { e: to.wim.planner.data.model.TimeEntry -> Facets.entryFacets(e, settings::extraType, linked) }
+            to.wim.planner.ui.tasks.StatsFilterSheet(
+                period, { vm.setStatsPeriod(main, it) }, filter, { vm.setStatsFilter(main, it) }, { vm.resetStats(main) }, onDismiss,
+                groupsTitle = stringResource(R.string.filter_projects), groups = projectGroups(settings.projects.filter(TimePeriods::tracks)),
+                facets = Facets.choices(board.entries, facetsOf, filter.facets, mapOf(Facets.STATUS to statuses)), time = true,
+            )
+        }
+        else -> {
+            val routines by vm.routines.collectAsState()
+            val cats = remember(routines.list, settings.routineCatOrder) { to.wim.planner.data.model.Routines.categories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings)) }
+            val none = stringResource(R.string.routine_no_category)
+            val groups = (cats + if (routines.list.any { it.category.isEmpty() }) listOf("") else emptyList()).map { c ->
+                to.wim.planner.ui.tasks.StatsGroup(c, c.ifEmpty { none }, settings.routines?.cats?.get(c)?.color?.let { hexColor(it) })
+            }
+            to.wim.planner.ui.tasks.StatsFilterSheet(
+                period, { vm.setStatsPeriod(main, it) }, filter, { vm.setStatsFilter(main, it) }, { vm.resetStats(main) }, onDismiss,
+                groupsTitle = stringResource(R.string.routine_categories), groups = groups,
+            )
+        }
     }
 }
 
@@ -1497,8 +1538,11 @@ private fun CalendarFilterSheet(
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
         secondary = PanelAction(stringResource(R.string.action_clear), enabled = changed) { vm.resetCalendarFilter(ids, hidden) },
+        // Kept on this device until Clear; Save as default makes it every device's (Wim, 2026-12-16).
+        tertiary = to.wim.planner.ui.tasks.saveDefaultAction(changed) { vm.saveCalendarDefault(ids, hidden); onDismiss() },
     ) {
-        if (calendars.isNotEmpty()) FilterSection(stringResource(R.string.settings_calendars), list = true) {
+        // No heading over the calendars: the sheet's title says it (Wim, 2026-12-17).
+        if (calendars.isNotEmpty()) FilterSection(null, list = true) {
             calendars.forEach { c ->
                 CheckRow(
                     title = c.name,
@@ -1509,8 +1553,6 @@ private fun CalendarFilterSheet(
                 )
             }
         }
-        // Kept on this device until Clear; Save as default makes it every device's (Wim, 2026-12-16).
-        SaveDefaultButton(changed) { vm.saveCalendarDefault(ids, hidden); onDismiss() }
     }
 }
 
@@ -1535,6 +1577,7 @@ private fun DrawerFilterSheet(
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
         secondary = PanelAction(stringResource(R.string.action_clear), enabled = changed) { vm.resetCalendarFilter(calendarIds, hidden, drawer = true) },
+        tertiary = to.wim.planner.ui.tasks.saveDefaultAction(changed) { vm.saveCalendarDefault(calendarIds, hidden, drawer = true); onDismiss() },
     ) {
         if (settings.projects.isNotEmpty()) FilterSection(stringResource(R.string.settings_projects), list = true) {
             settings.projects.forEach { p ->
@@ -1558,7 +1601,6 @@ private fun DrawerFilterSheet(
                 CheckRow(title = cat, checked = key !in hidden, onChange = { on -> toggle(key, on) }, color = hexColor(settings.routines?.cats?.get(cat)?.color), padding = PaddingValues())
             }
         }
-        SaveDefaultButton(changed) { vm.saveCalendarDefault(calendarIds, hidden, drawer = true); onDismiss() }
     }
 }
 

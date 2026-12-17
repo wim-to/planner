@@ -35,7 +35,8 @@ enum class TimeGrouping(val id: String) {
     DATE("date");
 
     companion object {
-        fun of(id: String?): TimeGrouping = if (id == DATE.id) DATE else PROJECT
+        // By date unless per project was chosen (Wim, 2026-12-17: a new user sees all time, grouped by time).
+        fun of(id: String?): TimeGrouping = if (id == PROJECT.id) PROJECT else DATE
     }
 }
 
@@ -101,11 +102,12 @@ object TimePeriods {
 
     /**
      * The summary's own period (Wim, 2026-12-16): a menu on the summary that sets only what the
-     * summary counts; the list shows everything. The shared periods without Aangepast. Windows: STATS_PERIODS.
+     * summary counts; the list shows everything. The shared periods without Aangepast, from long ago to
+     * far ahead (Wim, 2026-12-17). Windows: STATS_PERIODS.
      */
     val STATS: List<TimePeriod.Kind> = listOf(
-        TimePeriod.Kind.DAY, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.WEEK, TimePeriod.Kind.NEXT_WEEK,
-        TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.MONTH, TimePeriod.Kind.ALL,
+        TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.DAY, TimePeriod.Kind.WEEK,
+        TimePeriod.Kind.MONTH, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.ALL,
     )
 
     /** A stored summary period to a valid one; anything else (Aangepast too) is this week. Windows: normalizeStatsPeriod. */

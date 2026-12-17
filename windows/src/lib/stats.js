@@ -63,13 +63,8 @@ export function taskPeriod(dates) {
  * what the summary counts; the list shows everything, whatever it is. Kept on this device per tab
  * (device.tasksStatsPeriod, routinesPeriod, timeStatsPeriod). The shared periods without Aangepast.
  */
-export const STATS_PERIODS = ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'all'];
+export const STATS_PERIODS = ['lastMonth', 'lastWeek', 'day', 'week', 'month', 'nextWeek', 'all'];
 
-/**
- * Whether a tab's row shows the list's period (Wim, 2026-12-16): Taken and Tijd grouped per project;
- * grouped by date the groups are the time already. Routines' list has no period.
- */
-export const showsListPeriod = (tab, group) => (tab === 'tasks' || tab === 'time') && group === 'project';
 
 /** A stored summary period -> a valid one; anything else is this week. */
 export function normalizeStatsPeriod(p) {

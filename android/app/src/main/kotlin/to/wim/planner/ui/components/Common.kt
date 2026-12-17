@@ -811,7 +811,8 @@ fun ErrorText(text: String, modifier: Modifier = Modifier) {
  * A form in a bottom sheet. On Android every input is in a sheet like this or on a full screen,
  * never in a pop-up: pop-ups (AlertDialog) are only for a yes / no / OK question. The title, the
  * fields, then the [PanelActions]: [primary], [secondary] (Annuleren unless given or [cancel] is
- * false) and [destructive]. A sheet never builds its own buttons (docs/ui-rules.md,
+ * false), [destructive] and [tertiary] (a text button at the row's start, such as a filter's
+ * Opslaan als standaard). A sheet never builds its own buttons (docs/ui-rules.md,
  * PanelActionsRuleTest). [dirty]: swiping it down, Back or a tap outside asks before the changes
  * are thrown away (Cancel is that answer already). Messages show in the sheet.
  */
@@ -825,6 +826,7 @@ fun InputSheet(
     destructive: PanelAction? = null,
     cancel: Boolean = true,
     dirty: Boolean = false,
+    tertiary: PanelAction? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var askDiscard by rememberSaveable { mutableStateOf(false) }
@@ -862,7 +864,7 @@ fun InputSheet(
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
                 CompositionLocalProvider(LocalTileColor provides Color.Unspecified) { content() }
             }
-            PanelActions(primary = primary, secondary = way, destructive = destructive, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp))
+            PanelActions(primary = primary, secondary = way, destructive = destructive, tertiary = tertiary, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp))
             FormSnackbarHost()
         }
     }
@@ -877,12 +879,14 @@ data class PanelAction(val label: String, val enabled: Boolean = true, val busy:
  * The one action row of every panel, sheet and full-screen form, on the right (docs/ui-rules.md,
  * Wim 2026-12-05): [destructive] (Verwijderen, Weggooien) outlined in the error colour, then
  * [secondary] (Annuleren, Wissen, Terug) outlined, then [primary] (Maken, Opslaan, Starten,
- * Stoppen, Klaar) filled. Screens pass actions, never buttons, so they all look the same.
+ * Stoppen, Klaar) filled. [tertiary], an action beside the panel's purpose (a filter's Opslaan als
+ * standaard, Wim 2026-12-17), is a text button at the row's start, as Material puts a dialog's
+ * third action apart from its confirming pair. Screens pass actions, never buttons, so they all look the same.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destructive: PanelAction? = null, modifier: Modifier = Modifier) {
-    if (primary == null && secondary == null && destructive == null) return
+fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destructive: PanelAction? = null, modifier: Modifier = Modifier, tertiary: PanelAction? = null) {
+    if (primary == null && secondary == null && destructive == null && tertiary == null) return
     // Buttons that don't fit on one line (large text, a long word, a small phone) go to a second
     // line, whole: a label is never broken inside a word ("Abb/rec/hen") or pushed off screen.
     FlowRow(
@@ -891,6 +895,11 @@ fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destruct
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
+        tertiary?.let { a ->
+            TextButton(onClick = a.onClick, shapes = ButtonDefaults.shapes(), enabled = a.enabled && !a.busy) { Text(a.label, maxLines = 1, softWrap = false) }
+            // Pushes the confirming buttons to the end of the line.
+            Spacer(Modifier.weight(1f))
+        }
         destructive?.let { a ->
             OutlinedButton(
                 onClick = a.onClick,

@@ -42,26 +42,27 @@ function CheckRow({ checked, onChange, color, children }) {
     );
 }
 
+/** A group of rows; without a title (one account: the panel's title says it) just the rows. */
 function Section({ title, children }) {
     return (
         <fieldset className="stack filter-section">
-            <legend className="section-title">{title}</legend>
+            {title && <legend className="section-title">{title}</legend>}
             {children}
         </fieldset>
     );
 }
 
-/** The panel's buttons: Klaar and Wissen in its foot, "Save as default" under the list. */
+/** The panel's buttons in its foot: Klaar and Wissen, and apart from them "Save as default" as a quiet text button (Wim, 2026-12-17). */
 function FilterFoot({ changed, onClear, onSave, onClose }) {
     const t = useT();
+    const save = (
+        <button type="button" className="btn subtle" disabled={!changed} onClick={onSave}>
+            {t("shell.saveDefault")}
+        </button>
+    );
     return (
         <>
-            <div className="row filter-save">
-                <button type="button" className="btn" disabled={!changed} onClick={onSave}>
-                    {t("shell.saveDefault")}
-                </button>
-            </div>
-            <PanelActions>
+            <PanelActions more={save}>
                 <button type="button" className="btn primary" onClick={onClose}>
                     {t("common.done")}
                 </button>
@@ -87,7 +88,7 @@ export function CalendarFilterPanel({ onClose }) {
     return (
         <SidePanel title={t("filter.title")} onClose={onClose}>
             {groups.map((g) => (
-                <Section key={g.acct} title={groups.length > 1 ? g.name || t("service.google") : t("filter.calendars")}>
+                <Section key={g.acct} title={groups.length > 1 ? g.name || t("service.google") : null}>
                     {g.calendars.map((c) => (
                         <CheckRow key={c.id} checked={!hidden.includes(c.id)} onChange={(on) => set(c.id, on)} color={calColor(c.id)}>
                             {c.name}
