@@ -3266,3 +3266,9 @@ routines (`lib/contextMenus.js`); Android keeps its long-press for dragging.
 Wim: a day clicked in Week, 3 dagen or Maand, or a date in Planning, always opens in Dag on every
 platform (before, in Dag or Planning, whichever was used last). The device-only setting that kept the
 last one (`dayView`, Android `day_view`) is gone; `lib/dayOpen.js` and `DayOpen` always answer Dag.
+
+## 2026-12-17: the side panel beside the calendar no longer folds
+
+Wim: folding the Taken panel beside the calendar on the desktop and website isn't needed. The fold
+button and the narrow strip are gone, and so is the device-only `sideClosed`. The sheet under the
+calendar on a narrow window still folds to its head.

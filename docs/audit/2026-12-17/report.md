@@ -41,7 +41,7 @@ No Critical or High finding in code. Security: no new endpoints, hosts, secrets 
 
 ## New behaviour (Wim, 2026-12-17)
 
-A day clicked in Week, 3 dagen or Maand, or a date in Planning, always opens in Dag (phone, PC, website). Checked on PC/web at 1280 and 390 px.
+A day clicked in Week, 3 dagen or Maand, or a date in Planning, always opens in Dag (phone, PC, website). Checked on PC/web at 1280 and 390 px. The Taken panel beside the calendar on the PC and website no longer folds (Wim, 2026-12-17); the sheet under the calendar on a narrow window still does.
 
 ## Visual pass
 

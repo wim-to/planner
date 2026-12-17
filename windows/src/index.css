@@ -4663,13 +4663,6 @@ fieldset > legend.section-title {
     flex: 1;
     min-height: 0;
 }
-/* Shut: a strip with the three lists as icons. */
-.sidebar.rail {
-    width: 48px;
-    align-items: center;
-    gap: 4px;
-    padding: 6px 0;
-}
 .side-head {
     gap: 2px;
     padding-left: 12px;
