@@ -3273,6 +3273,16 @@ Wim: folding the Taken panel beside the calendar on the desktop and website isn'
 button and the narrow strip are gone, and so is the device-only `sideClosed`. The sheet under the
 calendar on a narrow window still folds to its head.
 
+## 2026-12-17: planned routines look like planned tasks in every view; one tick ring size
+
+Wim: planned routines must look the same as planned tasks. In Maand on the phone a task's chip is
+filled with its colour, while a routine's chip was a white surface with a coloured border; a
+routine's chip there is now filled too (black or white text by the colour, a red dot for a missed
+moment as for an overdue task). Dag, Week and the all-day row keep the task block's look (plain
+surface, coloured border) for both; Planning and the PC/website already drew both alike. On the
+PC and website the tick ring of a task (20 px) and a routine (28 px) didn't line up: every ring is
+now 26 px, as the phone's.
+
 ## 2026-12-17: The watch waits a minute for the phone's answer
 
 Wim got "Telefoon niet bereikbaar" when he ticked a task off on the watch. The watch gave the
