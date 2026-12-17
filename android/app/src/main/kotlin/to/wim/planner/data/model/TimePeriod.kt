@@ -32,7 +32,8 @@ enum class TimeGrouping(val id: String) {
     DATE("date");
 
     companion object {
-        fun of(id: String?): TimeGrouping = if (id == DATE.id) DATE else PROJECT
+        // By date unless per project was chosen (Wim, 2026-12-17: a new user sees all time, grouped by time).
+        fun of(id: String?): TimeGrouping = if (id == PROJECT.id) PROJECT else DATE
     }
 }
 

@@ -466,7 +466,7 @@ export default {
   'tasks.filtered': 'Nessuna attività corrisponde a questi filtri.',
   'tasks.noSources': 'Aggiungi a un progetto un database Notion, un elenco ClickUp o un elenco Google Tasks per vedere qui le tue attività.',
 
-  'filter.title': 'Calendario',
+  'filter.title': 'Filtra calendario',
   'filter.titleActive': 'Calendario (alcuni nascosti)',
   'filter.calendars': 'Calendari',
   'filter.projects': 'Progetti',
@@ -878,6 +878,7 @@ export default {
   'period.total': 'Totale',
   'period.none': 'Nessuna registrazione in questo periodo',
   'stats.label': 'Riepilogo',
+  'stats.filter': 'Filtra riepilogo',
   'stats.prev.day': 'di ieri',
   'stats.prev.week': 'della settimana scorsa',
   'stats.prev.month': 'del mese scorso',
@@ -1209,7 +1210,6 @@ export default {
   'shell.goalRest': 'mancano {d}',
   // pc-lists
   'period.lastMonth': 'Mese scorso',
-  'period.customMore': 'Personalizzato…',
   'group.byDate': 'Per data',
   'group.byProject': 'Per progetto',
   'group.byMoment': 'Per momento',

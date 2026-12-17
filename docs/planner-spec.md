@@ -788,8 +788,12 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   off in the synced `cal.<id>.on` (which forms and reminders follow) for every device. The drawer's
   filter lists the projects (`p:`), the task sources (`s:`) and the routine categories (`rc:`) and
   filters only the drawer's list and chips, never the grid; its default is `listDefaults.drawer`.
-  Taken, Routines and Tijd each have a filter button at the end of their top row with Groeperen
-  and the period too. What a list or filter shows now stays on this device until its **Wissen**;
+  Taken, Routines and Tijd each have a filter button (phone: in the top bar; PC and web: at the
+  end of the place's toolbar row) with Groeperen and the period too. The calendar filter's title is
+  **Agenda filteren** like the others, and with one Google account its calendars have no heading
+  (Wim, 2026-12-17). **Opslaan als standaard** is a quiet text button in the filter's button row,
+  apart from Klaar and Wissen (phone: at the start of the row; PC and web: at its end; Wim,
+  2026-12-17). What a list or filter shows now stays on this device until its **Wissen**;
   **Opslaan als standaard** keeps it in the synced `listDefaults` (the same keys and texts on every
   platform; Windows/web `lib/listDefaults.js`, Android `ListDefaults.kt`), which every device opens
   with and Wissen returns to. A dot on the filter button means the list differs from its default.
@@ -894,17 +898,21 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Date navigation (the arrows, the period title), the view row (Planning, Maand, Week, 3 dagen,
   Dag, then Vandaag) and the calendar's filter belong to the calendar's own toolbar; search stays in
   the top bar.
-  **Taken, Routines and Tijd** each fill the window with one list. One row on top: the grouping
-  chip (Taken Op datum | Op project, Routines Op moment | Op categorie, Tijd Per dag | Per project),
-  the list's period chip ("Deze week ▾", Alle by default) **only on Taken and Tijd grouped per
-  project** (grouped by date the groups are the time), and the filter button at the end (a dot while
-  the list differs from its default). The summary is the list's first row, scrolls away with it and
-  folds. **The summary has its own period** (Wim, 2026-12-16): a menu on the summary ("Deze week ▾":
-  Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand, Alle; this week by
-  default, kept per place on the device, not part of the list's default) that sets only what the
-  summary counts and what Tijd's weekly goals measure. The list shows everything unless its own
-  period (the chip above, or the filter, with Aangepast and Taken's Achterstallig and Zonder datum)
-  limits it; Routines' list has no period. **Te laat is never hidden**: an open task with a deadline
+  **Taken, Routines and Tijd** each fill the window with one list. **No quick filters** (Wim,
+  2026-12-17): the list's filter button sits in the top bar on the phone and at the end of the
+  place's own toolbar row on PC and web, as the calendar's (a dot while the list differs from its
+  default); grouping and the list's period live in that filter. The summary is the list's first row,
+  scrolls away with it and folds. **The summary is separate from the list's filter** (Wim,
+  2026-12-17): the list's filter filters only the list. The summary only shows (its parts are not
+  buttons) and has a filter of its own behind the tweak button on its card ("Overzicht filteren"):
+  its period (Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand, Alle; this
+  week by default, shown as text on the card, "Deze week · 14–20 dec"), Taken's date (Deadline |
+  Planning), the projects (Routines: categories) it counts and, on Taken and Tijd, the same property
+  filters as the list. Wissen goes back to Deze week and everything; the button has a dot otherwise.
+  Kept on this device only (`tasksStats` / `routinesStats` / `timeStats` beside the period; never
+  part of a list default). The summary's period also sets what Tijd's weekly goals measure. The list
+  shows everything unless its own period (in its filter, with Aangepast and Taken's Achterstallig
+  and Zonder datum) limits it; Routines' list has no period. **Te laat is never hidden**: an open task with a deadline
   before today passes every date filter. A device from before keeps the period it had for the
   summary, and its lists show everything again. **Tijd on Alle loads only what it needs** (Wim,
   2026-12-16): this month and the three before it (plus the summary's period and the one before
@@ -1494,8 +1502,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   project's running value (`time.running`); an entry with another status, or none, is a stopped
   entry, also without an end (it then takes no time). The same on every platform (2026-12-03).
 - **Tijd** (Wim, 2026-12-03, every platform; top row 2026-12-16): one list of the entries per day
-  or per project (the grouping chip), projects in the order of Settings, entries without a project
-  last. Above it the place's top row (period chip, grouping chip, filter), see "Four places"; the
+  or per project (Per dag by default for a new device, Wim 2026-12-17; the grouping is in the
+  filter), projects in the order of Settings, entries without a project
+  last. Above it the place's filter button, see "Four places"; the
   summary is the list's first row; the period is kept on the device (no separate
   total any more, Wim 2026-12-14). Toggl gives at most about three months back, so Alle shows Toggl entries of the last 89
   days. Each column shows the project colour, name and

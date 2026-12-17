@@ -466,7 +466,7 @@ export default {
   'tasks.filtered': 'Geen taken met deze filters.',
   'tasks.noSources': 'Voeg een Notion-database, ClickUp-lijst of Google Tasks-lijst toe aan een project om je taken hier te zien.',
 
-  'filter.title': 'Agenda',
+  'filter.title': 'Agenda filteren',
   'filter.titleActive': 'Agenda (sommige verborgen)',
   'filter.calendars': 'Agenda’s',
   'filter.projects': 'Projecten',
@@ -878,6 +878,7 @@ export default {
   'period.total': 'Totaal',
   'period.none': 'Geen registraties in deze periode',
   'stats.label': 'Overzicht',
+  'stats.filter': 'Overzicht filteren',
   'stats.prev.day': 'gisteren',
   'stats.prev.week': 'vorige week',
   'stats.prev.month': 'vorige maand',
@@ -1209,7 +1210,6 @@ export default {
   'shell.goalRest': '{d} nog',
   // pc-lists
   'period.lastMonth': 'Vorige maand',
-  'period.customMore': 'Aangepast…',
   'group.byDate': 'Op datum',
   'group.byProject': 'Op project',
   'group.byMoment': 'Op moment',

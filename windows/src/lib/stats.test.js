@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATS_MAX, STATS_PERIODS, doneSince, normalizeStatsPeriod, statsDates, statsPeriodsOf, statsTasks, showsListPeriod, foldParts, normalizeRoutinesPeriod, periodDays, periodDaysText, routineScopeSplit, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, taskScopeSplit, timeScopeSplit, timeStats } from './stats.js';
+import { STATS_MAX, STATS_PERIODS, doneSince, normalizeStatsPeriod, statsDates, statsPeriodsOf, statsTasks, foldParts, normalizeRoutinesPeriod, periodDays, periodDaysText, routineScopeSplit, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, taskScopeSplit, timeScopeSplit, timeStats } from './stats.js';
 import { normalizeRoutine } from './routines.js';
 import { ymd } from './dates.js';
 
@@ -245,10 +245,3 @@ test('Routines: a count routine counts in times, the week still running too; a c
   assert.equal(one.total, 2);
 });
 
-test("the list's period is on the row only while grouped per project", () => {
-  assert.equal(showsListPeriod('tasks', 'project'), true);
-  assert.equal(showsListPeriod('time', 'project'), true);
-  assert.equal(showsListPeriod('tasks', 'deadline'), false);
-  assert.equal(showsListPeriod('time', 'date'), false);
-  assert.equal(showsListPeriod('routines', 'category'), false);
-});

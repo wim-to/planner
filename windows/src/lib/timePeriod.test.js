@@ -161,10 +161,10 @@ test('by date: the same entries and total as per project, running first, then ne
   assert.deepEqual(timeDateColumns({ ...args, hidden: ['a'] }).columns.flatMap((c) => c.entries.map((e) => e.id)), ['3', '2']);
 });
 
-test('the grouping falls back to per project', () => {
-  assert.equal(normalizeTimeGroup(undefined), 'project');
-  assert.equal(normalizeTimeGroup('x'), 'project');
-  assert.equal(normalizeTimeGroup('date'), 'date');
+test('the grouping falls back to by date', () => {
+  assert.equal(normalizeTimeGroup(undefined), 'date');
+  assert.equal(normalizeTimeGroup('x'), 'date');
+  assert.equal(normalizeTimeGroup('project'), 'project');
 });
 
 test('a period is written as the phone writes it (TimePeriodTest)', () => {

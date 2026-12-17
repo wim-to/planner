@@ -90,7 +90,6 @@ import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.WeekGoal
 import to.wim.planner.data.model.WeekGoals
-import to.wim.planner.ui.FilterButton
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
@@ -115,8 +114,6 @@ import to.wim.planner.ui.dialogs.DeleteEntryConfirm
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.dragSource
-import to.wim.planner.ui.tasks.TabTop
-import to.wim.planner.ui.tasks.TabGroup
 import to.wim.planner.ui.tasks.periodLabel
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.EmptyState
@@ -137,7 +134,8 @@ fun TimeBoard(
     view: ViewState,
     onOpenEntry: (TimeEntry) -> Unit,
     onSetup: () -> Unit,
-    onFilter: () -> Unit = {},
+    /** Opens the summary's own filter (the list's filter sits in the top bar). */
+    onStatsFilter: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** The list's scroll position (the tab's "+" shrinks while it is scrolled down). */
     listState: LazyListState = rememberLazyListState(),
@@ -172,27 +170,13 @@ fun TimeBoard(
     val filteredAway = PanelFilter.timeFilteredAway(
         result.columns.any { it.entries.isNotEmpty() }, board.loading, view.timeHidden, view.timeFilter, view.timeInvoiced, settings.projects.map { it.id },
     )
-    // The period, the summary and the list's row on top, sliding away with the list as on Taken and Routines.
+    // The summary and the list; the list's filter sits in the top bar (Wim, 2026-12-17), as the calendar's.
     Column(modifier) {
-        run {
-            // The same top on every list: the grouping, the list's period per project, the filter at its end.
-            TabTop(
-                groups = listOf(TabGroup(TimeGrouping.DATE, R.string.group_by_day), TabGroup(TimeGrouping.PROJECT, R.string.group_by_project)),
-                group = view.timeGroup,
-                onGroup = vm::setTimeGroup,
-                period = view.timePeriod.kind,
-                onPeriod = { vm.setTimePeriod(TimePeriod(it)) },
-                onCustom = onFilter,
-                // The list's period only per project (Wim, 2026-12-16): by date the groups are the time.
-                showPeriod = view.timeGroup == TimeGrouping.PROJECT,
-                filter = { FilterButton(true, view, settings, onFilter) },
-            )
-        }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
             // The summary is the list's first row, scrolling with it (Wim, 2026-12-16).
             item(key = "strip") {
                 Column {
-                    TimeOverview(model, vm, view, pool, hour, time.goals.rows)
+                    TimeOverview(model, vm, view, time.all, hour, time.goals.rows, onStatsFilter)
                     // Only with several goals: one project's own line already says it.
                     val total = time.goals.total
                     if (total != null && time.goals.rows.size > 1 && total.left > 0) {
@@ -438,32 +422,35 @@ private fun RunningTimers(model: CalendarModel, vm: PlannerViewModel, running: L
 
 /**
  * The summary on top of Tijd (docs/planner-spec.md, "Overzicht bovenaan"; Wim, 2026-12-14): the time
- * of the list under it in its own period (a menu on the summary, Wim 2026-12-16), invoiced or not (Wim, 2026-12-15: Niet gefactureerd
- * only narrows the list, [Stats.timeStripEntries]), compared with the same stretch before, invoiced
- * against not yet (with invoicing) and a bar per project; a project's tap shows only that project.
- * Windows: TimeStats.
+ * in its own period, invoiced or not, compared with the same stretch before, invoiced against not yet
+ * (with invoicing) and a bar per project with its weekly goal. It counts with its own filter (Wim,
+ * 2026-12-17: [ViewState.timeStats], [Stats.timeStatsEntries]; [entries] are all loaded entries) behind
+ * the button on the card ([onFilter]); Tijd's own filter only filters the list. Windows: TimeStats.
  */
 @Composable
-private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String, goals: Map<String, GoalRow>) {
+private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewState, entries: List<TimeEntry>, hour: String, goals: Map<String, GoalRow>, onFilter: () -> Unit) {
     val settings = model.settings
     val period = view.timeStatsPeriod
+    val own = view.timeStats
     val now = model.now
-    val s = remember(entries, view.timeHidden, settings.projects, period, now, settings.weekStart) {
+    val board by vm.timeBoard.collectAsState()
+    val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
+    val s = remember(entries, own, settings, linked, period, now) {
         val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), model.zone)
-        Stats.time(Stats.timeStripEntries(entries, view.timeHidden), settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
+        val counted = Stats.timeStatsEntries(entries, own) { Facets.entryFacets(it, settings::extraType, linked) }
+        Stats.time(counted, settings.projects, Stats.window(period, at, settings.weekStart), now, model.zone)
     }
     val dur = { m: Long -> Format.duration(m, hour) }
-    val ids = settings.projects.map { it.id }
-    val shown = ids.filter { it !in view.timeHidden }
     val noProject = stringResource(R.string.time_no_project)
     val today = Dates.dayOf(now, model.zone)
     StatsStrip(
         period.kind,
-        vm::setTimeStatsPeriod,
         statsPeriodDays(period, today, settings.weekStart),
         dur(s.value),
         null,
         compare = { StatsCompare(s.value, s.prev, period.kind, dur) },
+        onFilter = onFilter,
+        filterOn = Stats.statsFilterOn(own, period),
         side = if (TimeTracking.invoicingUsed(settings.projects) && s.value > 0) {
             { StatsSide(stringResource(R.string.stats_invoiced, dur(s.invoiced), dur(s.value - s.invoiced)), icon = Icons.AutoMirrored.Outlined.ReceiptLong) }
         } else {
@@ -480,11 +467,10 @@ private fun TimeOverview(model: CalendarModel, vm: PlannerViewModel, view: ViewS
             { p -> goals[p.key]?.let { g -> stringResource(R.string.goal_of, dur(p.value), dur(g.goal)) } ?: dur(p.value) },
             nameOf = { k -> settings.projects.firstOrNull { it.id == k }?.name ?: noProject },
             colorOf = { k -> settings.projects.firstOrNull { it.id == k }?.color?.let { hexColor(it) } },
-            picked = shown.singleOrNull(),
             below = { p ->
                 goals[p.key]?.let { g -> GoalLine(g, hexColor(settings.project(p.key)?.color), hour, Modifier.padding(start = 22.dp, end = 4.dp, bottom = 8.dp)) }
             },
-        ) { k -> if (k.isNotEmpty()) vm.setTimeHidden(Stats.pickOne(ids, view.timeHidden, k).toSet()) }
+        )
     }
 }
 
@@ -494,6 +480,8 @@ internal class TimeData(
     val to: Long,
     /** The period's entries that pass Tijd's property filter (not yet Niet gefactureerd). */
     val pool: List<TimeEntry>,
+    /** Every loaded entry, before any filter of the list: the summary filters them itself. */
+    val all: List<TimeEntry>,
     /** Tracked minutes per project in the period, whatever the filters say: a goal counts all of it. */
     val minutes: Map<String, Long>,
     val goals: WeekGoals,
@@ -527,7 +515,7 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
         byId.values.toList()
     }
     val linked = remember(model.data.tasks, board.linked) { Facets.linkedMap(model.data.tasks, board.linked) }
-    // Tijd's property filter (this device): the summary follows it, not Niet gefactureerd (Wim, 2026-12-15).
+    // Tijd's property filter (this device): only the list follows it (Wim, 2026-12-17).
     val pool = remember(all, view.timeFilter, settings, linked) {
         all.filter { e -> Facets.passes(e, view.timeFilter) { Facets.entryFacets(it, settings::extraType, linked) } }
     }
@@ -537,7 +525,7 @@ internal fun rememberTimeData(model: CalendarModel, vm: PlannerViewModel, view: 
     val goals = remember(minutes, settings, model.data.events, statsPeriod, goalFrom, goalTo, model.now, model.data.rangeFrom, model.data.rangeTo) {
         WeekGoal.week(settings, minutes, model.data.events, statsPeriod, goalFrom, goalTo, model.now, model.data.rangeFrom, model.data.rangeTo)
     }
-    return TimeData(from, to, pool, minutes, goals)
+    return TimeData(from, to, pool, all, minutes, goals)
 }
 
 /** A goal in words: "13 u 30 te presteren · 4 u 30 in te plannen", "… · alles ingepland" or "Doel gehaald · 30 min extra". */
