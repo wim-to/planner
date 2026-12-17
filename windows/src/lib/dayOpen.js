@@ -1,8 +1,16 @@
 /**
  * A day clicked in Week, 3 dagen, Maand or Planning always opens in Dag (Wim, 2026-12-17; before,
- * it opened in Dag or Planning, whichever was used last). The view buttons on top lead back, not
- * the mouse's back button or Alt+Left (Wim, 2026-12-16). Android: `DayOpen`.
+ * it opened in Dag or Planning, whichever was used last). Android: `DayOpen`.
  */
 export function dayOpenTarget() {
   return 'day';
+}
+
+/**
+ * Where Back (the mouse's back button or Alt+Left) goes after a day opened from [from] at [anchor]:
+ * that view and day (Wim, 2026-12-17, as on the phone). A day clicked while already in Dag keeps the
+ * [earlier] way back. Android: `DayOpen.backTo`.
+ */
+export function dayBackTo(from, anchor, earlier) {
+  return from !== dayOpenTarget(from) ? { view: from, anchor } : earlier || null;
 }
