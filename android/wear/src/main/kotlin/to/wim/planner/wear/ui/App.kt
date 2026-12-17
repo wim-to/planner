@@ -125,6 +125,7 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
             WatchResult.ON_PHONE -> R.string.problem_on_phone
             WatchResult.GONE -> R.string.problem_gone
             WatchStore.UNREACHABLE -> R.string.problem_unreachable
+            WatchStore.NO_ANSWER -> R.string.problem_no_answer
             else -> R.string.problem_failed
         }
     }

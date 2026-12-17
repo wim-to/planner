@@ -6,6 +6,7 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.runBlocking
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.notify.Alarms
 import to.wim.planner.notify.Background
 
@@ -26,8 +27,11 @@ class WatchListener : WearableListenerService() {
         if (!changed) return
         val app = application as PlannerApp
         runBlocking {
-            app.ensureStarted()
-            WatchSync.push(app, force = true)
+            // Never let a snapshot that can't be made stop Planner: the watch keeps what it has.
+            runSuspendCatching {
+                app.ensureStarted()
+                WatchSync.push(app, force = true)
+            }
         }
     }
 
@@ -37,15 +41,22 @@ class WatchListener : WearableListenerService() {
         val app = application as PlannerApp
         // Play services calls this on its own background thread and waits: the work is done before the service may stop.
         runBlocking {
-            app.ensureStarted()
             if (action.type == WatchAction.REFRESH) {
-                WatchSync.push(app, force = true)
-                Alarms.refreshSoon(app, false)
+                runSuspendCatching {
+                    app.ensureStarted()
+                    WatchSync.push(app, force = true)
+                    Alarms.refreshSoon(app, false)
+                }
                 return@runBlocking
             }
-            val result = WatchActions.run(app, action)
+            // The watch always gets an answer: anything that goes wrong here is "Lukte niet" on the
+            // watch, never 20 seconds of waiting and "Telefoon niet bereikbaar".
+            val result = runSuspendCatching {
+                app.ensureStarted()
+                WatchActions.run(app, action)
+            }.getOrElse { WatchResult(action.id, false, WatchResult.FAILED) }
             WatchSync.answer(app, event.sourceNodeId, result)
-            Background.update(app)
+            runSuspendCatching { Background.update(app) }
         }
     }
 }

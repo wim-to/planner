@@ -3272,3 +3272,12 @@ last one (`dayView`, Android `day_view`) is gone; `lib/dayOpen.js` and `DayOpen`
 Wim: folding the Taken panel beside the calendar on the desktop and website isn't needed. The fold
 button and the narrow strip are gone, and so is the device-only `sideClosed`. The sheet under the
 calendar on a narrow window still folds to its head.
+
+## 2026-12-17: The watch waits a minute for the phone's answer
+
+Wim got "Telefoon niet bereikbaar" when he ticked a task off on the watch. The watch gave the
+phone 20 seconds to answer, but one request from the phone to Notion, ClickUp or Google may take
+20 s to connect and 30 s to read (`data/api/Http.kt`), so a slow network on the phone looked like
+a missing phone. The watch now waits 60 s, shows "Telefoon antwoordt niet" when no answer comes
+(and keeps "Telefoon niet bereikbaar" for no phone with Planner at all), and the phone always
+answers, "Lukte niet" when something on the phone throws, instead of leaving the watch waiting.
