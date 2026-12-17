@@ -357,7 +357,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 refreshJob = viewModelScope.launch { shown { reloadNow(fresh = true) } }
             }
         }
-        viewModelScope.launch { repo.notices.collect { _notices.emit(it) } }
+        // While several tasks are ticked off at once ([completeTasks]) their messages wait for one together.
+        viewModelScope.launch { repo.notices.collect { n -> batch?.add(n) ?: _notices.emit(n) } }
         viewModelScope.launch {
             HealthSync.ticks.collect { t ->
                 val count = t.routine.isCount
@@ -1520,13 +1521,45 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun completeTask(task: Task, status: String? = null, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val ok = repo.completeTask(task, status)
-            // The summary on top of Taken counts it right away (Notion: at its deadline, as always).
-            if (ok) {
-                val now = System.currentTimeMillis()
-                val done = task.copy(statusGroup = "complete", doneAt = if (task.kind == SourceKind.NOTION) null else now, edited = java.time.Instant.ofEpochMilli(now).toString())
-                _doneTasks.update { d -> d.copy(list = d.list.filter { it.id != task.id } + done, justDone = d.justDone + task.id) }
-            }
+            if (ok) countDone(task)
             onDone(ok)
+        }
+    }
+
+    /** The summary on top of Taken counts a ticked-off task right away (Notion: at its deadline, as always). */
+    private fun countDone(task: Task) {
+        val now = System.currentTimeMillis()
+        val done = task.copy(statusGroup = "complete", doneAt = if (task.kind == SourceKind.NOTION) null else now, edited = java.time.Instant.ofEpochMilli(now).toString())
+        _doneTasks.update { d -> d.copy(list = d.list.filter { it.id != task.id } + done, justDone = d.justDone + task.id) }
+    }
+
+    /** The messages of the tasks [completeTasks] ticks off now; null when it runs not. */
+    @Volatile private var batch: MutableList<Notice>? = null
+
+    /**
+     * Alles voltooien on a reminder (after "N taken voltooien?"): each of [tasks] as [completeTask],
+     * with one "N taken voltooid" whose Ongedaan maken takes them all back.
+     */
+    fun completeTasks(tasks: List<Task>) {
+        viewModelScope.launch {
+            val caught = java.util.Collections.synchronizedList(ArrayList<Notice>())
+            batch = caught
+            var count = 0
+            try {
+                for (t in tasks) if (repo.canComplete(t) && repo.completeTask(t)) {
+                    count++
+                    countDone(t)
+                }
+            } finally {
+                // The messages are sent inside the calls; let the relay above take them.
+                kotlinx.coroutines.delay(50)
+                batch = null
+            }
+            val list = synchronized(caught) { caught.toList() }
+            val undos = list.filterIsInstance<Notice.TaskCompleted>().mapNotNull { it.undo }
+            // Anything else (a write that failed) shows as it would have.
+            list.filter { it !is Notice.TaskCompleted }.forEach { _notices.emit(it) }
+            if (count > 0) _notices.emit(Notice.TasksCompleted(count, if (undos.isEmpty()) null else ({ undos.asReversed().forEach { runCatching { it() } } })))
         }
     }
 

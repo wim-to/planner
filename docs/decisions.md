@@ -3183,6 +3183,15 @@ apps simply keep notifying). The calendar, project and category keys are unchang
 per source was left out: events follow Google's own reminders and routines their own times, so only
 tasks could use one, and one lead for all tasks stays simpler.
 
+## 2026-12-17: Voltooien in a reminder opens the task
+
+Voltooien on a task reminder used to turn the notification into the question "Taak voltooien?"
+(Annuleren / Voltooien). Wim found that untidy on Android. It now opens the task in Planner with
+the same "Taak voltooien?" dialog its own Voltooien button shows, status choice included, so a
+database that asks which done status no longer needs a separate "open the task" message. Alles
+voltooien on a combined reminder opens "N taken voltooien?" with their names and one Ongedaan
+maken. Morgen still works from the notification itself. Only Android has notification buttons, so
+nothing changes on Windows, the website or the watch app's own reminders.
 ## 2026-12-17: Agenda's and Projecten as two big tiles on top of Instellingen
 
 Wim: Agenda's and Projecten are neat pages that look alike, so they sit on top of Instellingen as

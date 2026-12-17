@@ -210,6 +210,7 @@ object Format {
         is Notice.TaskSaved -> res.getString(R.string.notice_task_saved)
         is Notice.TaskCreated -> res.getString(R.string.notice_task_created)
         is Notice.TaskCompleted -> res.getString(R.string.notice_task_completed)
+        is Notice.TasksCompleted -> res.getQuantityString(R.plurals.notice_tasks_completed, n.count, n.count)
         Notice.TaskDeleted -> res.getString(R.string.notice_task_deleted)
         Notice.Responded -> res.getString(R.string.notice_responded)
         Notice.ImportNone -> res.getString(R.string.notice_import_none)

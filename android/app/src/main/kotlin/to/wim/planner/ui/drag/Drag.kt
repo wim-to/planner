@@ -114,6 +114,14 @@ class DragController {
     }
 
     /**
+     * Removes [key] only while it still holds [resolve]: two lists can use the same key (the drawer's
+     * Taken and the Taken tab), and one leaving must not take the other's target with it.
+     */
+    fun unregister(key: String, resolve: (Offset) -> DropHit?) {
+        if (targets[key] === resolve) targets.remove(key)
+    }
+
+    /**
      * The source that lifted the item. Only it may move, drop or cancel the drag: an event's task
      * rows are drag sources inside the event's own, and both see the same long press. Without an
      * owner the outer one cancelled the drag while the inner one kept moving it, which left the

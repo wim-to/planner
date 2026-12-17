@@ -781,7 +781,6 @@
     <string name="source_done_status">Status beim Erledigen</string>
     <string name="source_done_status_pick">Wähle einen Status</string>
     <string name="task_complete_pick">Welchen Status bekommt eine erledigte Aufgabe in dieser Datenbank? Planner merkt sich deine Wahl.</string>
-    <string name="notify_complete_in_app">Öffne die Aufgabe, um zu wählen, welchen Status eine erledigte Aufgabe bekommt.</string>
     <string name="deadline_today">Heute</string>
     <string name="deadline_tomorrow">Morgen</string>
     <string name="deadline_today_row">heute</string>
