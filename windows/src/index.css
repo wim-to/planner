@@ -5171,11 +5171,13 @@ fieldset > legend.section-title {
 button.tick-circle {
     cursor: pointer;
 }
+/* One ring size for tasks and routines, with or without an icon, done or not (Wim, 2026-12-17:
+   a 20px task ring beside a 28px routine ring didn't line up), as the phone's one 26dp ring. */
 .tick-ring {
     position: relative;
     display: inline-flex;
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
     align-items: center;
     justify-content: center;
 }
@@ -5185,12 +5187,6 @@ button.tick-circle {
     width: 100%;
     height: 100%;
     overflow: visible;
-}
-/* A routine's icon in its ring (Wim, 2026-12-17: the 12px icons in a 20px ring read as nothing):
-   a wider ring with the icon at a size its strokes stay clear, as the phone's 26dp ring. */
-.tick-ring.has-inner {
-    width: 28px;
-    height: 28px;
 }
 .tick-line {
     fill: none;

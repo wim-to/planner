@@ -186,7 +186,7 @@ fun MonthView(
                                 .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
                             when (val item = bar.item) {
                                 is AgendaItem -> MonthChip(item, model, place)
-                                is CalMoment -> RoutineChip(item, drag, place.height(MONTH_CHIP))
+                                is CalMoment -> RoutineChip(item, drag, place.height(MONTH_CHIP), filled = true)
                             }
                         }
                         layout.hidden.forEachIndexed { col, n ->
