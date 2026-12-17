@@ -3182,3 +3182,13 @@ can be switched off on its own (`notify: false` on the source, only written when
 apps simply keep notifying). The calendar, project and category keys are unchanged. A lead time
 per source was left out: events follow Google's own reminders and routines their own times, so only
 tasks could use one, and one lead for all tasks stays simpler.
+
+## 2026-12-17: Agenda's and Projecten as two big tiles on top of Instellingen
+
+Wim: Agenda's and Projecten are neat pages that look alike, so they sit on top of Instellingen as
+two big tiles side by side (after another app's settings), with the other pages below. Each tile
+shows its icon, its name and its state ("3 van 5 zichtbaar", "4 projecten"). The projects moved
+from the start page to the Projecten page, which keeps the arrows and Project toevoegen. Phone:
+Material 3 tiles in the same tile group style (icon in a circle). PC and website: Fluent 2 cards
+(icon above the name), Agenda's only after Google sign-in, as before; with one tile it takes the
+whole width.

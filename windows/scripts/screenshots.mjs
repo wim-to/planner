@@ -157,13 +157,13 @@ async function press(key) {
   await evaluate(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
 }
 
-/** Settings: goes back to the start page (Projects and the cards), from however deep a page is open. */
+/** Settings: goes back to the start page (the Projecten tile and the cards), from however deep a page is open. */
 async function settingsList() {
   for (let i = 0; i < 5 && (await evaluate("document.querySelector('.panel-back') !== null")); i++) {
     await evaluate("document.querySelector('.panel-back')?.click()");
     await sleep(150);
   }
-  await waitFor('the settings start page', () => evaluate("document.getElementById('s-projects') !== null"));
+  await waitFor('the settings start page', () => evaluate("document.getElementById('set-projects') !== null"));
 }
 
 /** Settings: clicks the row or card with this id and waits for the page `section` it opens. */
@@ -263,11 +263,11 @@ async function walk() {
     await click('Sluiten');
     await waitNoText('Sneltoetsen');
   });
-  await step(flow, 'Settings', 'The avatar button opens Instellingen: Projecten with "Project toevoegen" on top, then the cards Accounts, AI-assistenten, Meldingen and Weergave (Agenda\u2019s comes after Google sign-in)', async () => {
+  await step(flow, 'Settings', 'The avatar button opens Instellingen: the big tile Projecten ("0 projecten") on top, then the cards Accounts, AI-assistenten, Meldingen and Weergave (the tile Agenda\u2019s joins it after Google sign-in)', async () => {
     await click('Instellingen');
     await waitText('Projecten');
-    await waitText('Project toevoegen');
-    for (const id of ['s-projects', 'set-project-add', 'set-accounts', 'set-claude', 'set-notify', 'set-display']) {
+    await waitText('0 projecten');
+    for (const id of ['set-projects', 'set-accounts', 'set-claude', 'set-notify', 'set-display']) {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The settings row ${id} is missing`);
     }
     if (await evaluate("document.getElementById('set-calendars') !== null")) throw new Error('Agenda\u2019s shows without a Google account');
@@ -287,20 +287,24 @@ async function walk() {
     const heads = await evaluate("[...document.querySelectorAll('#s-notify h3')].map((h) => h.textContent.trim())");
     if (heads.join('|') !== 'Afspraken|Taken|Timer') throw new Error(`The headings are ${heads.join(', ')}`);
   });
-  await step(flow, 'Back to the start page', 'The arrow in the header returns to Projecten and the cards', async () => {
+  await step(flow, 'Back to the start page', 'The arrow in the header returns to the Projecten tile and the cards', async () => {
     await evaluate("document.querySelector('.panel-back')?.click()");
-    await waitFor('the settings start page', () => evaluate("document.getElementById('set-accounts') !== null && document.getElementById('s-projects') !== null"));
+    await waitFor('the settings start page', () => evaluate("document.getElementById('set-accounts') !== null && document.getElementById('set-projects') !== null"));
   });
-  await step(flow, 'Add a project', '"Project toevoegen" opens the new project\u2019s page with the name "Nieuw project"; typing "Demo" in its place and going back shows "Demo" under Projecten', async () => {
+  await step(flow, 'Add a project', 'The tile Projecten opens the list; "Project toevoegen" opens the new project\u2019s page with the name "Nieuw project"; typing "Demo" in its place and going back shows "Demo" in the list and "1 project" on the tile', async () => {
+    await settingsPage('projects', 's-projects');
     await settingsOpen('set-project-add', 'pp-slots');
     await waitFor('the name box with "Nieuw project"', () => evaluate("(() => { const el = document.querySelector('.settings-panel .sub input'); if (!el || el.value !== 'Nieuw project') return false; el.value = ''; return true; })()"));
     await type('.settings-panel .sub input', 'Demo');
     // Leaving the box saves the name, as a click on the arrow back does.
     await evaluate('document.activeElement?.blur()');
-    await settingsList();
+    await evaluate("document.querySelector('.panel-back')?.click()");
     await waitFor('the project in the list', async () => (await evaluate("[...document.querySelectorAll('#s-projects .list-row')].map((r) => r.innerText).join('|')")).includes('Demo'));
+    await settingsList();
+    await waitFor('"1 project" on the tile', async () => (await evaluate("document.getElementById('set-projects')?.innerText || ''")).includes('1 project'));
   });
   await step(flow, 'Project page', 'The project opens on its own page: name, colour and the rows Projecttijd, Takenbronnen, Routines, Tijdregistratie and Vergaderverslagen, with an arrow back', async () => {
+    await settingsPage('projects', 's-projects');
     await waitFor('the row of the project Demo', () => evaluate("(() => { const el = [...document.querySelectorAll('#s-projects .list-row-open')].find((b) => b.innerText.trim() === 'Demo'); if (!el) return false; el.click(); return true; })()"));
     for (const id of ['pp-slots', 'pp-sources', 'pp-routines', 'pp-time', 'pp-notes']) {
       await waitFor(`the project row ${id}`, () => evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`));
@@ -399,8 +403,8 @@ async function walk() {
     await waitText('Appearance');
     await settingsPage('display', 's-display');
   });
-  await step(flow, 'Projects in a narrow window', 'The start page shows the project "Demo" with its arrows in full, nothing is wider than the window', async () => {
-    await settingsList();
+  await step(flow, 'Projects in a narrow window', 'Projects shows the project "Demo" with its arrows in full, nothing is wider than the window', async () => {
+    await settingsPage('projects', 's-projects');
     await waitFor('the project in the list', async () => (await evaluate("document.querySelector('#s-projects .list-row')?.innerText || ''")).includes('Demo'));
     const overflow = await evaluate("(() => { const b = document.querySelector('.panel-body'); return b ? b.scrollWidth - b.clientWidth : 0; })()");
     if (overflow > 0) throw new Error(`The settings are ${overflow} px wider than the window`);

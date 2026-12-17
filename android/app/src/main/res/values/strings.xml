@@ -254,6 +254,10 @@
     <string name="settings_general">General</string>
     <string name="settings_time_none">No time tracking</string>
     <string name="settings_no_projects">No projects yet</string>
+    <plurals name="settings_project_count">
+        <item quantity="one">%d project</item>
+        <item quantity="other">%d projects</item>
+    </plurals>
     <plurals name="settings_source_count">
         <item quantity="one">%d source</item>
         <item quantity="other">%d sources</item>

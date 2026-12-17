@@ -134,8 +134,8 @@ It covers what is on screen **without signing in** (a fresh settings folder, sig
 - Search (typing something that finds nothing), the keyboard shortcuts list (the "?" key), with
   the lines for Esc ("Menu, venster of paneel sluiten"), a block's actions and the small calendar's
   months;
-- Settings (the avatar button): the start page with Projecten and "Project toevoegen" on top, then
-  the cards Accounts, AI-assistenten, Meldingen and Weergave (no Agenda's without Google); each
+- Settings (the avatar button): the start page with the big tile Projecten ("0 projecten") on top,
+  then the cards Accounts, AI-assistenten, Meldingen and Weergave (no Agenda's tile without Google); each
   card opens a page with an arrow back; Accounts ends with "Op dit toestel" (Windows start-up) and
   Back-up; Meldingen starts with Afspraken, Taken, Timer;
 - Projects: "Project toevoegen" opens the new project's page ("Nieuw project"), renamed "Demo" it

@@ -246,8 +246,9 @@ high as the busiest shown day needs, and absent when nothing is on it. With no a
 outlined while dragging). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
 icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
 default view in settings lists the views in the same order.
-The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): the Projects block first (its
-own heading, arrows, New project), then Calendars, Accounts, AI assistants (a page of its own),
+The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): Calendars and Projects as two
+big tiles side by side on top (2026-12-17; each with its state, "3 of 5 shown", "4 projects";
+Projects opens the projects with their arrows and New project), then Accounts, AI assistants (a page of its own),
 Notifications and Appearance, each row with its current state (AI assistants none), and the app's
 version at the bottom; the separate Settings page is gone and Backup moved to Accounts. Back from a
 page returns to Settings, from Health Connect to Accounts. The main Google account on Accounts shows
@@ -1524,9 +1525,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "Nieuwe timer" while none runs (it opens the new-timer form full width), Lopende timers and Recent), from the top-bar button or the tray menu. "Mini-timer altijd
   bovenop" (Settings › Windows, device-only, on by default) keeps it above other windows. The mini
   size and position are remembered on this PC. On Windows 11 (build 22621+) the window uses Mica.
-- **Settings** (Instellingen, from the avatar; Wim, 2026-12-16, every platform alike): **Projecten**
-  first (each project a row with up/down arrows, then New project / Project toevoegen, which makes
-  one and opens its page with the name selected), then **Agenda's** (every calendar of every
+- **Settings** (Instellingen, from the avatar; Wim, 2026-12-16, every platform alike): **Agenda's**
+  and **Projecten** as two big tiles side by side on top (2026-12-17), each with its state;
+  **Projecten** opens the projects (each a row with up/down arrows, then New project / Project
+  toevoegen, which makes one and opens its page with the name selected); **Agenda's** (every calendar of every
   account on one page with arrows for the order, a **Compact** section with its own order; a
   calendar opens its page: colour, compact, notifications), **Accounts** (Google, Notion, ClickUp,
   Toggl: connect / disconnect / status; then "Op dit toestel": Health Connect and phone calendars

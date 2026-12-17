@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -354,15 +356,12 @@ fun SettingsScreen(
                     return@Column
                 }
                 when (shown) {
-                    null -> ProjectsHub(
+                    null -> SettingsHome(
                         settings = settings,
                         calendars = calendars,
                         accounts = accounts,
                         accountLists = accountLists,
-                        onProject = { projectId = it.id; partFrom = null; projectFrom = null; page = SettingsPage.PROJECT },
-                        onAdd = { editing = it },
                         onOpen = { googleAcct = null; page = it },
-                        onMove = { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } },
                     )
                     SettingsPage.ACCOUNTS -> {
                         AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
@@ -407,7 +406,12 @@ fun SettingsScreen(
                         NotesEditor(p.notes, vm, connected(Service.NOTION)) { n -> vm.updateProject(p.id) { it.copy(notes = n) } }
                     }
                     SettingsPage.CALENDAR -> Unit
-                    SettingsPage.PROJECTS -> ProjectsPage(vm, settings, onOpen = { projectId = it.id; projectFrom = SettingsPage.PROJECTS; page = SettingsPage.PROJECT }, onAdd = { editing = it })
+                    SettingsPage.PROJECTS -> ProjectsPage(
+                        settings,
+                        onOpen = { projectId = it.id; partFrom = null; projectFrom = SettingsPage.PROJECTS; page = SettingsPage.PROJECT },
+                        onAdd = { editing = it },
+                        onMove = { from, to -> vm.updateSettings { s -> s.copy(projects = ListReorder.move(s.projects, from, to)) } },
+                    )
                     SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenProject = { openPart(it, SettingsPage.PROJECT_ROUTINES, SettingsPage.ROUTINES) })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
                     SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm) { off ->
@@ -467,21 +471,17 @@ fun SettingsScreen(
 }
 
 /**
- * Instellingen, behind the avatar (Wim, 2026-12-16: "de projectenpagina toch maar Instellingen
- * noemen, met dan als eerste grote blok de Projecten"): the projects in the user's order (arrows on
- * each row) and New project, then Calendars, Accounts, AI assistants, Notifications and Appearance,
- * each with its current state, and the app's version at the bottom.
+ * Instellingen, behind the avatar: Agenda's and Projecten as two big tiles side by side on top (Wim,
+ * 2026-12-17: "heel nette, gelijkaardige pagina's"), each with its current state, then Accounts, AI
+ * assistants, Notifications and Appearance, and the app's version at the bottom.
  */
 @Composable
-private fun ProjectsHub(
+private fun SettingsHome(
     settings: PlannerSettings,
     calendars: List<CalendarInfo>,
     accounts: Map<Service, AccountState>,
     accountLists: Map<Service, List<AccountInfo>>,
-    onProject: (Project) -> Unit,
-    onAdd: (Project) -> Unit,
     onOpen: (SettingsPage) -> Unit,
-    onMove: (Int, Int) -> Unit,
 ) {
     val res = LocalResources.current
     val connected = SettingsOverview.connected(accounts, accountLists)
@@ -498,27 +498,24 @@ private fun ProjectsHub(
     }
     val theme = stringResource(themeLabel(settings.theme.takeIf { it == "light" || it == "dark" } ?: "system"))
     val language = AppLanguage.NAMES[AppLanguage.normalize(settings.lang)]
-    // The first heading of a page sits at its top, as Thema on Weergave.
-    SectionTitle(stringResource(R.string.settings_projects), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
     TileGroup {
-        settings.projects.forEachIndexed { i, p ->
-            SettingRow(
-                title = p.name.ifBlank { stringResource(R.string.no_title) },
-                onClick = { onProject(p) },
-                leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
-                trailing = { MoveArrows(i, settings.projects.size, onMove) },
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            HomeTile(
+                title = stringResource(R.string.settings_calendars),
+                state = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
+                icon = Icons.Outlined.CalendarMonth,
+                onClick = { onOpen(SettingsPage.CALENDARS) },
+            )
+            HomeTile(
+                title = stringResource(R.string.settings_projects),
+                state = pluralStringResource(R.plurals.settings_project_count, settings.projects.size, settings.projects.size),
+                icon = Icons.Outlined.Folder,
+                onClick = { onOpen(SettingsPage.PROJECTS) },
             )
         }
-        SettingRow(title = stringResource(R.string.project_add), icon = Icons.Outlined.Add, onClick = { onAdd(newProject(settings)) })
     }
     Spacer(Modifier.size(16.dp))
     TileGroup {
-        SettingRow(
-            title = stringResource(R.string.settings_calendars),
-            subtitle = if (all == 0) null else stringResource(R.string.settings_calendars_summary, shown, all),
-            icon = Icons.Outlined.CalendarMonth,
-            onClick = { onOpen(SettingsPage.CALENDARS) },
-        )
         SettingRow(
             title = stringResource(R.string.settings_accounts),
             subtitle = if (connected.isEmpty()) stringResource(R.string.account_disconnected) else connected.joinToString(", ") { Format.service(res, it) },
@@ -1000,17 +997,44 @@ private fun CompactPreview(preview: DayLabels.Preview, iconKey: String, color: C
     }
 }
 
-/** Projects: in the order of the task list (Volgorde in the top bar), each opening its editor, and a row to add one. */
+/**
+ * One of the two big tiles on top of Instellingen: the icon in a circle, the page's name and, at the
+ * bottom, its current state (CLAUDE.md, settings subtext rule 2). Sits in a [Row] in a [TileGroup].
+ */
 @Composable
-private fun ProjectsPage(vm: PlannerViewModel, settings: PlannerSettings, onOpen: (Project) -> Unit, onAdd: (Project) -> Unit) {
+private fun RowScope.HomeTile(title: String, state: String?, icon: ImageVector, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .tile(LocalTileColor.current)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 136.dp)
+            .padding(16.dp),
+    ) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f).heightIn(min = 8.dp))
+        if (state != null) Text(state, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Projecten, from its tile on Instellingen: the projects in the user's order (arrows on each row; the
+ * task list follows it), each opening its own page, and a row to add one.
+ */
+@Composable
+private fun ProjectsPage(settings: PlannerSettings, onOpen: (Project) -> Unit, onAdd: (Project) -> Unit, onMove: (Int, Int) -> Unit) {
     TileGroup {
         settings.projects.forEachIndexed { i, p ->
             SettingRow(
                 title = p.name.ifBlank { stringResource(R.string.no_title) },
-                subtitle = p.sources.joinToString(", ") { it.title }.ifEmpty { null },
                 onClick = { onOpen(p) },
                 // The colour leads, as for the calendars.
                 leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(hexColor(p.color), size = 20) } },
+                trailing = { MoveArrows(i, settings.projects.size, onMove) },
             )
         }
         SettingRow(title = stringResource(R.string.project_add), icon = Icons.Outlined.Add, onClick = { onAdd(newProject(settings)) })
