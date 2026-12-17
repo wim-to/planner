@@ -1,10 +1,12 @@
-// The top of Taken, Routines and Tijd, the same on all three: a row with, at its end, the list's
-// filter button, as the calendar's own toolbar (Wim, 2026-12-17: no quick filters on the tab). The
+// The top of Taken, Routines and Tijd, the same on all three: the list's filter button in the top
+// bar (Wim, 2026-12-17: no quick filters on the tab, no row that holds only the button). The
 // summary (StatsStrip.jsx) is the list's first row, scrolls with it and has a filter of its own
 // (StatsFilterPanel). The list's filter panel holds the grouping, the list's period (Taken, Tijd),
 // the other filters, Wissen (back to the list's default) and Opslaan als standaard (lib/listDefaults.js).
 import { STATS_PERIOD_FIELD, useStore } from '../store/useStore.js';
-import { DateInput, Segmented, useMedia, useT } from './ui.jsx';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { DateInput, Segmented, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { PERIOD_KINDS, normalizeListPeriod, normalizePeriod, periodRange } from '../lib/timePeriod.js';
 import { normalizeStatsPeriod } from '../lib/stats.js';
@@ -73,17 +75,18 @@ export function useStatsPeriod(tab) {
   return { period: { kind }, set: (kind) => useStore.getState().setStatsPeriod(tab, { kind }) };
 }
 
-/** The tab's row: the tab's filter button (`children`) at its end, as the calendar's toolbar. */
-export function TabBar({ tab, children }) {
-  return (
-    <BoardHead>
-      <div className={`board-bar tab-row ${tab}-head`}>
-        <span className="grow" />
-        {children}
-      </div>
-    </BoardHead>
-  );
+/**
+ * The tab's filter button (`children`), in the top bar before search (Wim, 2026-12-17: a row of its
+ * own that held only this button was an empty bar). Rendered into the top bar's slot (App.jsx).
+ */
+export function TabBar({ children }) {
+  const [slot, setSlot] = useState(null);
+  useEffect(() => setSlot(document.getElementById(LIST_ACTIONS)), []);
+  return slot ? createPortal(children, slot) : null;
 }
+
+/** The id of the top bar's place for the open tab's filter button. */
+export const LIST_ACTIONS = 'list-actions';
 
 /** Groeperen in the tab's filter. */
 export function GroupField({ tab }) {
@@ -200,18 +203,3 @@ export function SaveDefaultButton({ tab, onClose }) {
   );
 }
 
-/**
- * The header of Taken, Routines and Tijd: the row with the chips and the filter button. On a narrow
- * window (under 600 px) it scrolls away while the list scrolls down and comes back as soon as it
- * scrolls up, with the top bar (lib/scrollAway.js, owner 2026-12-14). A wider window keeps it in
- * place. Keyboard focus inside brings it back.
- */
-export function BoardHead({ children }) {
-  const narrow = useMedia('(max-width: 599px)');
-  const away = useStore((s) => s.scrolledAway) && narrow;
-  return (
-    <div className={`board-head${away ? ' away' : ''}`} data-scroll-away="" onFocus={() => useStore.getState().setScrolledAway(false)}>
-      <div className="board-head-inner">{children}</div>
-    </div>
-  );
-}

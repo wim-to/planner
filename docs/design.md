@@ -94,10 +94,10 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   hours still to plan under the name; drag one onto the calendar or click it for new project time),
   then tasks and routines in one list. Under 900 px it is a sheet under the calendar that folds to
   its head. On the desktop the summary and the groups never fold; only a phone-width window folds them.
-- Taken, Routines and Tijd fill the window with their list: one row with the grouping as a Fluent
-  menu button, the list's period menu button only while grouped per project ("Per project · Deze
-  week ⌄"), and the filter button at the end (a dot when the list differs from its default); the
-  summary is the list's first row, scrolls away with it and folds. The summary's own period is a
+- Taken, Routines and Tijd fill the window with their list. Their filter button (a dot when the
+  list differs from its default) sits in the top bar before search, not in a row of its own: a row
+  that held only that button was an empty bar (Wim, 2026-12-17). The grouping and period are in
+  the filter. The summary is the list's first row, scrolls away with it and folds. The summary's own period is a
   quiet menu button in its period line ("Deze week ⌄ · 14–20 dec"; on the phone a text with ▾
   opening a menu).
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
@@ -108,7 +108,7 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
   title the room, in Maand's chip text (11sp medium, 14sp lines): an event drops its icon (as in
-  Maand), a time slot or task keeps it inside the title's first line (phone; PC drops it), the
+  Maand), a time slot, task or routine keeps it inside the title's first line, the
   title wraps over the block's height, hyphenated where the language allows, and the time line
   goes because the grid already shows it. A one-line title is cut off rather than ended with "…",
   as in Maand, so it shows as many letters. Week's logged-time lane is 5dp instead of 7dp
