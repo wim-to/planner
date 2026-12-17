@@ -1715,7 +1715,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     birthdays and timers. Android's own notification bundles are not used for this (Android 16+
     takes an app's bundles apart from three small ones on, see `NotifyGroups`): it is one
     notification in the Taken bundle. Buttons (Android): tasks Alles voltooien (when every task can
-    be completed; asks "3 taken voltooien?" first) and Morgen, with one Ongedaan maken for all;
+    be completed; opens Planner with "3 taken voltooien?" listing them, one "3 taken voltooid" with
+    Ongedaan maken for all; a task whose database asks which done status opens with its own
+    question) and Morgen, with one Ongedaan maken for all;
     routines Alles gedaan, Later, Alles overslaan. A tap opens the Taken or Routines tab (the
     watch: its Taken or Routines page). The watch gets the same combined reminders. `notify.js`
     combineSchedule, Android `Reminders.combine`.
@@ -1742,9 +1744,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     apply); Verjaardag: Snooze
     15 min; a task's or routine's snooze is 30 min (Wim, 2026-12-16); Taak at its planning: Timer starten (project with time tracking), Voltooien, Morgen;
     deadline or overdue: Voltooien, Morgen, Inplannen (opens the task); Timer loopt al n uur:
-    Stoppen. Voltooien first turns the notification into "Taak voltooien?" (Annuleren /
-    Voltooien). Morgen plans the task tomorrow: a timed planning keeps its time and length, else
-    the whole day. After Voltooien or Morgen the notification says what was done with Ongedaan
+    Stoppen. Voltooien opens the task in Planner with "Taak voltooien?" over it, the same
+    question as the task's own Voltooien button (with the status choice where the database asks
+    for one); the reminder goes (Wim, 2026-12-17: no longer a question inside the notification).
+    Morgen plans the task tomorrow: a timed planning keeps its time and length, else
+    the whole day. After Morgen the notification says what was done with Ongedaan
     maken for 10 s; a change that fails brings the reminder back with why. Timer starten stops a
     running timer first, as ▶ does; one that needs a description or field says to open the task
     (an event's: to open the appointment).
