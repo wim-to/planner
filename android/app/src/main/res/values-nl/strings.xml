@@ -597,7 +597,7 @@
     <string name="task_planned">Ingepland</string>
     <string name="resize_handle">Sleep om het einde te wijzigen</string>
     <string name="more_actions">Meer acties</string>
-    <string name="filter_calendar">Agenda</string>
+    <string name="filter_calendar">Agenda filteren</string>
     <string name="view_label">Weergave</string>
     <string name="filter_active">filter aan</string>
     <string name="slot_merge_hint">Samen in projecttijd</string>
@@ -1135,6 +1135,7 @@
     <string name="notify_routines_supply">Melding bij bijna op</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Overzicht</string>
+    <string name="stats_filter">Overzicht filteren</string>
     <string name="stats_prev_day">gisteren</string>
     <string name="stats_prev_week">vorige week</string>
     <string name="stats_prev_month">vorige maand</string>
@@ -1180,7 +1181,6 @@
     <string name="goal_done">Doel gehaald</string>
     <string name="goal_extra">%1$s extra</string>
     <string name="time_plan_none">Nog geen projecten met tijdregistratie of projecttijd.</string>
-    <string name="period_custom_more">Aangepast…</string>
     <string name="group_by_date">Op datum</string>
     <string name="group_by_project">Op project</string>
     <string name="group_by_moment">Op moment</string>

@@ -188,36 +188,58 @@ class StatsTest {
     }
 
     @Test
-    fun theStripFollowsThePeriodAndProjectsButNotTheScope() {
+    fun theSummaryCountsWithItsOwnFilterNotTheList() {
         val today = now.toLocalDate()
-        // Taken: a planned task is left out of the list by Niet ingepland, not out of the strip.
+        // Taken: the list's filter (project b hidden, Niet ingepland) does not reach the summary; its own filter does.
         val planned = task("p", SourceKind.NOTION, "a", done = false, deadline = "2026-12-18", ps = "2026-12-17T09:00:00+01:00", pe = "2026-12-17T10:00:00+01:00")
         val loose = task("l", SourceKind.NOTION, "a", done = false, deadline = "2026-12-18")
-        val hiddenB = task("h", SourceKind.NOTION, "b", done = false, deadline = "2026-12-18")
+        val other = task("h", SourceKind.NOTION, "b", done = false, deadline = "2026-12-18")
         val list = PanelTaskFilter(hidden = setOf("b"), dates = TaskDateFilter(range = TaskDateRange.THIS_WEEK), unplanned = true)
-        val tasks = listOf(planned, loose, hiddenB)
+        val tasks = listOf(planned, loose, other)
         assertEquals(listOf("l"), tasks.filter { TaskGrouping.inPanel(it, list, today, 1, zone) }.map { it.id })
-        val strip = Stats.taskStripFilter(list)
-        assertEquals(listOf("p", "l"), tasks.filter { TaskGrouping.inPanel(it, strip, today, 1, zone) }.map { it.id })
-        assertEquals(list.dates, strip.dates)
-        assertEquals(list.hidden, strip.hidden)
+        val weekDates = Stats.taskDates(TimePeriod(TimePeriod.Kind.WEEK), TaskDateFilter())
+        val all = Stats.taskStatsFilter(StatsFilter(), weekDates)
+        assertEquals(listOf("p", "l", "h"), tasks.filter { TaskGrouping.inPanel(it, all, today, 1, zone) }.map { it.id })
+        val onlyA = Stats.taskStatsFilter(StatsFilter(hidden = setOf("a")), weekDates)
+        assertEquals(listOf("h"), tasks.filter { TaskGrouping.inPanel(it, onlyA, today, 1, zone) }.map { it.id })
+        // Counted by planning: only the planned task has a planning this week.
+        val byPlanning = Stats.taskStatsFilter(StatsFilter(field = TaskDateField.PLANNING), Stats.taskDates(TimePeriod(TimePeriod.Kind.WEEK), TaskDateFilter(field = TaskDateField.PLANNING)))
+        assertEquals(listOf("p"), tasks.filter { TaskGrouping.inPanel(it, byPlanning, today, 1, zone) }.map { it.id })
 
-        // Routines: the category filter counts, the scope does not.
+        // Routines: the summary's categories count, paused ones are left to the counting itself.
         val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00"), category = "Medicatie"))
         val plants = Routines.normalize(Routine(id = "r2", name = "Planten", times = listOf("18:00")))
-        assertEquals(listOf("r2"), Stats.routineStripList(listOf(pills, plants), RoutinesFilter(hidden = setOf("Medicatie"))).map { it.id })
+        assertEquals(listOf("r2"), Stats.routineStatsList(listOf(pills, plants), StatsFilter(hidden = setOf("Medicatie"))).map { it.id })
+        assertEquals(listOf("r1", "r2"), Stats.routineStatsList(listOf(pills, plants), StatsFilter()).map { it.id })
 
-        // Tijd: invoiced entries count too; hidden projects don't.
+        // Tijd: invoiced entries count too; projects the summary leaves out don't.
         val entries = listOf(
             TimeEntry("1", "a", "", at(14, 9), at(14, 11), invoiced = true),
             TimeEntry("2", "a", "", at(15, 9), at(15, 10)),
             TimeEntry("3", "b", "", at(15, 11), at(15, 12)),
         )
-        val shown = Stats.timeStripEntries(entries, setOf("b"))
+        val shown = Stats.timeStatsEntries(entries, StatsFilter(hidden = setOf("b"))) { emptyList() }
         assertEquals(listOf("1", "2"), shown.map { it.id })
         val s = Stats.time(shown, projects, week, nowMs, zone)
         assertEquals(180L, s.value)
         assertEquals(120L, s.invoiced)
+    }
+
+    @Test
+    fun `the summary's filter is on when it leaves something out or counts another period`() {
+        assertEquals(false, Stats.statsFilterOn(StatsFilter(), TimePeriod(TimePeriod.Kind.WEEK)))
+        assertEquals(true, Stats.statsFilterOn(StatsFilter(), TimePeriod(TimePeriod.Kind.MONTH)))
+        assertEquals(true, Stats.statsFilterOn(StatsFilter(hidden = setOf("a")), TimePeriod(TimePeriod.Kind.WEEK)))
+        assertEquals(true, Stats.statsFilterOn(StatsFilter(field = TaskDateField.PLANNING), TimePeriod(TimePeriod.Kind.WEEK)))
+    }
+
+    @Test
+    fun `the summary's filter is kept as text and read back`() {
+        val f = StatsFilter(hidden = setOf("b", "a"), facets = mapOf(Facets.STATUS to listOf("Bezig")), field = TaskDateField.PLANNING)
+        assertEquals(f.copy(hidden = setOf("a", "b")), StatsFilter.decode(f.encode()))
+        assertEquals(null, StatsFilter().encode())
+        assertEquals(StatsFilter(), StatsFilter.decode(null))
+        assertEquals(StatsFilter(), StatsFilter.decode("not json"))
     }
 
     @Test

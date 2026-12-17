@@ -110,6 +110,7 @@ import {
 import {
     DeadlineInputs,
     PlanInputs,
+    StatsFilterPanel,
     TabFilterPanel,
     TaskForm,
 } from "./Tasks.jsx";
@@ -3659,6 +3660,8 @@ export function Panel() {
         );
     if (panel.type === "timeFilter")
         return <TabFilterPanel tab="time" onClose={close} />;
+    if (panel.type === "statsFilter")
+        return <StatsFilterPanel tab={panel.tab} onClose={close} />;
     if (panel.type === "settings") return <Settings key={panel.page || ""} start={panel.page} onClose={close} />;
     if (panel.type === "routine")
         return (

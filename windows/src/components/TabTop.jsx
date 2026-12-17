@@ -1,17 +1,13 @@
-// The top of Taken, Routines and Tijd, the same on all three (as the phone's ui/tasks/TabTop.kt):
-// the grouping ("Op datum ⌄") and at the row's end the list's filter button. The summary
-// (StatsStrip.jsx) is the list's first row, scrolls with it and carries its own period ("Deze week ⌄",
-// Wim, 2026-12-16: the period only sets what the summary counts; the list shows everything). The
-// list's filter panel holds the grouping, the list's period (Taken, Tijd), the other filters, Wissen
-// (back to the list's default) and Opslaan als standaard (lib/listDefaults.js).
-import { useRef, useState } from 'react';
-import { Checkmark16Regular, ChevronDown16Regular } from '@fluentui/react-icons';
+// The top of Taken, Routines and Tijd, the same on all three: a row with, at its end, the list's
+// filter button, as the calendar's own toolbar (Wim, 2026-12-17: no quick filters on the tab). The
+// summary (StatsStrip.jsx) is the list's first row, scrolls with it and has a filter of its own
+// (StatsFilterPanel). The list's filter panel holds the grouping, the list's period (Taken, Tijd),
+// the other filters, Wissen (back to the list's default) and Opslaan als standaard (lib/listDefaults.js).
 import { STATS_PERIOD_FIELD, useStore } from '../store/useStore.js';
 import { DateInput, Segmented, useMedia, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
-import { BlockMenu } from './BlockMenu.jsx';
 import { PERIOD_KINDS, normalizeListPeriod, normalizePeriod, periodRange } from '../lib/timePeriod.js';
-import { STATS_PERIODS, normalizeStatsPeriod, showsListPeriod } from '../lib/stats.js';
+import { normalizeStatsPeriod } from '../lib/stats.js';
 import { RANGE_OF_KIND, TASK_PERIODS, kindOfRange, normalizeDates } from '../lib/taskRange.js';
 import { invoicingUsed } from '../lib/timeTracking.js';
 import { differs } from '../lib/listDefaults.js';
@@ -62,7 +58,7 @@ export function useTabGroup(tab) {
   const t = useT();
   const g = GROUPS[tab];
   const raw = useStore((s) => s.device[g.field]);
-  const value = g.options.some(([v]) => v === raw) ? raw : tab === 'time' ? 'project' : g.options[0][0];
+  const value = g.options.some(([v]) => v === raw) ? raw : g.options[0][0];
   return { value, options: g.options.map(([v, k]) => [v, t(k)]), set: (v) => useStore.getState().setDevice({ [g.field]: v }) };
 }
 
@@ -71,100 +67,17 @@ export function useListDiffers(tab) {
   return useStore((s) => differs(tab, s.device, s.settings));
 }
 
-/** Fluent's menu button: a button with a chevron that opens a menu of [options] ([value, label]), the [selected] one ticked. */
-export function DropdownChip({ label, options, selected, onChoose, menuLabel }) {
-  const ref = useRef(null);
-  const [at, setAt] = useState(null);
-  const open = () => {
-    const r = ref.current.getBoundingClientRect();
-    setAt({ x: r.left, y: r.bottom + 4 });
-  };
-  return (
-    <>
-      <button ref={ref} type="button" className="chip-drop" aria-haspopup="menu" aria-expanded={!!at} aria-label={menuLabel ? `${menuLabel}: ${label}` : undefined} onClick={() => (at ? setAt(null) : open())}>
-        <span className="ellipsis">{label}</span>
-        <ChevronDown16Regular aria-hidden="true" />
-      </button>
-      {at && (
-        <BlockMenu
-          at={at}
-          label={menuLabel}
-          items={options.map(([v, l]) => ({
-            id: String(v),
-            label: (
-              <span className="chip-drop-item" aria-current={v === selected || undefined}>
-                <span className="grow">{l}</span>
-                {v === selected && <Checkmark16Regular aria-hidden="true" />}
-              </span>
-            ),
-            run: () => onChoose(v),
-          }))}
-          onClose={(back) => {
-            setAt(null);
-            if (back) ref.current?.focus();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
 /** The summary's period of a tab ('tasks', 'routines', 'time'; Wim, 2026-12-16) and how to change it. */
 export function useStatsPeriod(tab) {
   const kind = useStore((s) => normalizeStatsPeriod(s.device[STATS_PERIOD_FIELD[tab]]).kind);
   return { period: { kind }, set: (kind) => useStore.getState().setStatsPeriod(tab, { kind }) };
 }
 
-/**
- * The summary's period as a menu button on the summary itself ("Deze week ⌄", Wim, 2026-12-16): it
- * sets only what the summary counts; the list shows everything (its own period is in the filter).
- */
-export function StatsPeriodMenu({ tab }) {
-  const t = useT();
-  const { period, set } = useStatsPeriod(tab);
-  return <DropdownChip label={periodLabel(t, period.kind)} menuLabel={t('period.label')} options={STATS_PERIODS.map((k) => [k, periodLabel(t, k)])} selected={period.kind} onChoose={set} />;
-}
-
-const FILTER_PANEL = { tasks: 'tasksFilter', time: 'timeFilter' };
-
-/**
- * The list's period on the tab's row, only while the list is grouped per project (Wim, 2026-12-16:
- * grouped by date the groups are the time already). The same choice as the period in the filter;
- * Aangepast… picks the days there.
- */
-function ListPeriodChip({ tab }) {
-  const t = useT();
-  const weekStart = useStore((s) => s.settings.weekStart);
-  const { period, set } = useTabPeriod(tab);
-  const options = tabPeriods(tab).map((k) => [k, k === 'custom' ? t('period.customMore') : periodLabel(t, k)]);
-  const choose = (kind) => {
-    if (kind !== 'custom') return set({ kind });
-    set({ kind, ...customDays(period, weekStart) });
-    useStore.getState().openPanel({ type: FILTER_PANEL[tab] });
-  };
-  return <DropdownChip label={periodLabel(t, period.kind)} menuLabel={t('period.label')} options={options} selected={period.kind} onChoose={choose} />;
-}
-
-function GroupChip({ tab }) {
-  const t = useT();
-  const { value, options, set } = useTabGroup(tab);
-  const current = options.find(([v]) => v === value) || options[0];
-  return <DropdownChip label={current[1]} menuLabel={t('filter.group')} options={options} selected={value} onChoose={set} />;
-}
-
-/**
- * The tab's row (Wim, 2026-12-16): the grouping, the list's period while grouped per project
- * ("Per project · Deze week ⌄"; grouped by date the groups are the time) and, at its end, the tab's
- * filter button (`children`). The summary has its own period. `chips` false (nothing set up yet)
- * leaves only the button.
- */
-export function TabBar({ tab, chips = true, children }) {
-  const { value: group } = useTabGroup(tab);
+/** The tab's row: the tab's filter button (`children`) at its end, as the calendar's toolbar. */
+export function TabBar({ tab, children }) {
   return (
     <BoardHead>
       <div className={`board-bar tab-row ${tab}-head`}>
-        {chips && <GroupChip tab={tab} />}
-        {chips && showsListPeriod(tab, group) && <ListPeriodChip tab={tab} />}
         <span className="grow" />
         {children}
       </div>
@@ -172,7 +85,7 @@ export function TabBar({ tab, chips = true, children }) {
   );
 }
 
-/** Groeperen in the tab's filter: the same choices and words as the chip. */
+/** Groeperen in the tab's filter. */
 export function GroupField({ tab }) {
   const t = useT();
   const { value, options, set } = useTabGroup(tab);
@@ -265,26 +178,25 @@ export function PeriodField({ tab }) {
 }
 
 /**
- * Opslaan als standaard at the end of a list's filter (Wim, 2026-12-16): what the list shows now
- * becomes what every device has as its default and what Wissen returns to. Only while it differs.
+ * Opslaan als standaard in a filter's footer, apart from Klaar and Wissen as a quiet text button
+ * (Wim, 2026-12-17): what the list shows now becomes what every device has as its default and what
+ * Wissen returns to. Only enabled while it differs.
  */
 export function SaveDefaultButton({ tab, onClose }) {
   const t = useT();
   const changed = useListDiffers(tab);
   return (
-    <div>
-      <button
-        type="button"
-        className="btn"
-        disabled={!changed}
-        onClick={() => {
-          useStore.getState().saveListDefault(tab);
-          onClose();
-        }}
-      >
-        {t('filter.saveDefault')}
-      </button>
-    </div>
+    <button
+      type="button"
+      className="btn subtle"
+      disabled={!changed}
+      onClick={() => {
+        useStore.getState().saveListDefault(tab);
+        onClose();
+      }}
+    >
+      {t('filter.saveDefault')}
+    </button>
   );
 }
 

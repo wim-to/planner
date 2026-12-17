@@ -2,12 +2,14 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { withRoutinesByProject, withRoutinesByWhen } from "../lib/todoList.js";
-import { filterRoutines, planSections } from "../lib/routines.js";
+import { filterRoutines, planSections, routineCategories } from "../lib/routines.js";
 import { RoutineCard, useRoutineOrder } from "./Routines.jsx";
 import { TickCircle } from "./TickCircle.jsx";
 import { taskTick } from "../lib/tickState.js";
 import { TaskStats } from "./StatsStrip.jsx";
-import { GroupField, PeriodField, SaveDefaultButton, ScopeField, TabBar, useListDiffers } from "./TabTop.jsx";
+import { GroupField, PeriodField, SaveDefaultButton, ScopeField, TabBar, periodLabel, useListDiffers, useStatsPeriod } from "./TabTop.jsx";
+import { STATS_FILTER_FIELD, normalizeStatsFilter, statsFilterOn } from "../lib/statsFilter.js";
+import { STATS_PERIODS } from "../lib/stats.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     CalendarAdd20Regular,
@@ -23,7 +25,7 @@ import {
     TaskListLtr20Regular,
     TaskListLtr24Regular,
 } from "@fluentui/react-icons";
-import { useStore } from "../store/useStore.js";
+import { STATS_PERIOD_FIELD, useStore } from "../store/useStore.js";
 import { deadlineBuckets } from "../lib/planning.js";
 import { calendarsByAccount } from "../lib/calendars.js";
 import {
@@ -102,7 +104,10 @@ import {
     toggleValue,
 } from "../lib/facets.js";
 
-/** Taken's tasks: `list` with every filter, `strip` (the summary) without the date filter and the scope. */
+/**
+ * Taken's tasks: `all` every loaded task once (the summary counts them with its own filter, Wim,
+ * 2026-12-17) and `list` with every filter of the list.
+ */
 export function useTakenTasks() {
     const tasksMap = useStore((s) => s.tasks);
     // Taken's own filter (this device), not "Tonen": that one only filters the calendar.
@@ -116,18 +121,15 @@ export function useTakenTasks() {
     return useMemo(() => {
         const seen = new Set();
         const now = new Date(hour * 3600000);
+        const all = bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)).filter(
+            (x) => !seen.has(x.key) && seen.add(x.key),
+        );
         // Complete tasks (from sources that load them) only when the status filter picks their status.
-        const base = withoutHidden(
-            bucketTasks(Object.values(tasksMap).flatMap((v) => v.list)),
-            hidden,
-        )
-            .filter((x) => !seen.has(x.key) && seen.add(x.key))
+        const base = withoutHidden(all, hidden)
             .filter((x) => !x.done || doneChosen(x, filter))
             .filter((x) => passes(x, filter, taskFacets));
-        // The summary has its own period (Wim, 2026-12-16) and leaves out the scope (owner,
-        // 2026-12-15): it gets the tasks before the date filter; the list follows both.
         const { list } = taskScopeSplit(base.filter((x) => passesDates(x, dates, now, weekStart)), scope, now);
-        return { strip: base, list };
+        return { all, list };
     }, [tasksMap, hidden, filter, dates, scope, weekStart, hour]);
 }
 
@@ -636,10 +638,10 @@ export function TaskActions() {
     );
 }
 
-/** The Taken board: the row with its chips and filter button, then the summary as the list's first row and every bucket as a column (tasks only). */
+/** The Taken board: the row with its filter button, then the summary as the list's first row and every bucket as a column (tasks only). */
 export function TasksBoard() {
-    const { strip } = useTakenTasks();
-    const stats = <TaskStats listed={strip} />;
+    const { all } = useTakenTasks();
+    const stats = <TaskStats tasks={all} />;
     return (
         <div className="board-view">
             {/* No "+" of its own: the top bar's "+" opens Nieuw on Taak here (Wim, 2026-12-11). */}
@@ -724,9 +726,9 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
                 </fieldset>
             )}
             <FacetFilters tab={tab} />
-            <SaveDefaultButton tab={tab} onClose={onClose} />
-            {/* Wissen: back to the list's default, the saved one or the factory choice (Wim, 2026-12-16). */}
-            <PanelActions>
+            {/* Wissen: back to the list's default, the saved one or the factory choice (Wim, 2026-12-16);
+                Opslaan als standaard apart from them, as a quiet text button (Wim, 2026-12-17). */}
+            <PanelActions more={<SaveDefaultButton tab={tab} onClose={onClose} />}>
                 <button type="button" className="btn primary" onClick={onClose}>
                     {t("common.done")}
                 </button>
@@ -744,7 +746,67 @@ export function TabFilterPanel({ tab, onClose, className = "" }) {
 }
 
 /** Which date of a task Taken's period looks at: its deadline or its planning. */
-function DateFilter() {
+/**
+ * The summary's own filter on Taken, Routines or Tijd (Wim, 2026-12-17; the phone's
+ * StatsFilterSheet): the list's filter only filters the list. Its period, Taken's date it counts by,
+ * the projects (Routines: categories) and the properties, kept on this device (lib/statsFilter.js).
+ * Wissen goes back to Deze week and everything.
+ */
+export function StatsFilterPanel({ tab, onClose }) {
+    const t = useT();
+    const raw = useStore((s) => s.device[STATS_FILTER_FIELD[tab]]);
+    const rawPeriod = useStore((s) => s.device[STATS_PERIOD_FIELD[tab]]);
+    const own = useMemo(() => normalizeStatsFilter(raw), [raw]);
+    const { period, set: setPeriod } = useStatsPeriod(tab);
+    const projects = useStore((s) => s.settings.projects);
+    const routines = useStore((s) => s.routines.list);
+    const order = useRoutineOrder();
+    const update = (patch) => useStore.getState().setStatsFilter(tab, { ...own, ...patch });
+    const toggle = (key, show) => update({ hidden: show ? own.hidden.filter((x) => x !== key) : [...own.hidden, key] });
+    // Tijd counts the projects that record time; Routines its categories ("" = without one).
+    const groups =
+        tab === "routines"
+            ? [
+                  ...routineCategories(routines, order).map((c) => ({ key: c, name: c })),
+                  ...(routines.some((r) => !r.category) ? [{ key: "", name: t("routines.noCategory") }] : []),
+              ]
+            : (tab === "time" ? projects.filter((p) => p.time || p.toggl) : projects).map((p) => ({ key: p.id, name: p.name, color: p.color }));
+    return (
+        <SidePanel title={t("stats.filter")} onClose={onClose}>
+            <div className="field">
+                <span>{t("period.label")}</span>
+                <div>
+                    <Select label={t("period.label")} value={period.kind} onChange={setPeriod} options={STATS_PERIODS.map((k) => [k, periodLabel(t, k)])} />
+                </div>
+            </div>
+            {tab === "tasks" && <DateFilter value={own.field} onChange={(field) => update({ field })} />}
+            {groups.length > 0 && (
+                <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 0 }}>
+                    <legend className="section-title">{t(tab === "routines" ? "routines.categories" : "filter.projects")}</legend>
+                    {groups.map((g) => (
+                        <label key={g.key} className="check">
+                            <input type="checkbox" checked={!own.hidden.includes(g.key)} onChange={(e) => toggle(g.key, e.target.checked)} />
+                            {g.color !== undefined && <span className="sq" style={{ "--c": g.color }} aria-hidden="true" />}
+                            {g.name}
+                        </label>
+                    ))}
+                </fieldset>
+            )}
+            {tab !== "routines" && <FacetFilters tab={tab} value={own.facets} onChange={(facets) => update({ facets })} />}
+            <PanelActions>
+                <button type="button" className="btn primary" onClick={onClose}>
+                    {t("common.done")}
+                </button>
+                <button type="button" className="btn" disabled={!statsFilterOn(own, rawPeriod)} onClick={() => useStore.getState().resetStats(tab)}>
+                    {t("filter.reset")}
+                </button>
+            </PanelActions>
+        </SidePanel>
+    );
+}
+
+/** Deadline / Planning: the date a task counts by; the list's own, or `value` and `onChange` (the summary's). */
+function DateFilter({ value = null, onChange = null }) {
     const t = useT();
     const dates = useStore((s) => s.device.tasksDates);
     const setDevice = useStore((s) => s.setDevice);
@@ -754,8 +816,8 @@ function DateFilter() {
             <div>
                 <Segmented
                     label={t("filter.dates")}
-                    value={dates.field}
-                    onChange={(v) => setDevice({ tasksDates: { ...dates, field: v } })}
+                    value={onChange ? value : dates.field}
+                    onChange={(v) => (onChange ? onChange(v) : setDevice({ tasksDates: { ...dates, field: v } }))}
                     options={[
                         ["deadline", t("filter.dateDeadline")],
                         ["planning", t("filter.datePlanning")],
@@ -766,15 +828,19 @@ function DateFilter() {
     );
 }
 
-/** The property filters of Taken or Tijd: one group of checkboxes per facet with two or more values. */
-function FacetFilters({ tab }) {
+/**
+ * The property filters of Taken or Tijd: one group of checkboxes per facet with two or more values.
+ * The list's own, or `value` and `onChange` (the summary's filter).
+ */
+function FacetFilters({ tab, value = null, onChange = null }) {
     const t = useT();
     const time = tab === "time";
     const tasks = useAllTasks();
     const entries = useStore((s) => s.timeBoard.entries);
-    const filter = useStore(
+    const listFilter = useStore(
         (s) => s.device[time ? "timeFilter" : "tasksFilter"],
     );
+    const filter = onChange ? value : listFilter;
     const setDevice = useStore((s) => s.setDevice);
     const linked = useLinkedTasks();
     const projects = useStore((s) => s.settings.projects);
@@ -856,16 +922,11 @@ function FacetFilters({ tab }) {
                             <input
                                 type="checkbox"
                                 checked={(filter[c.id] || []).includes(value)}
-                                onChange={(e) =>
-                                    setDevice({
-                                        [key]: toggleValue(
-                                            filter,
-                                            c.id,
-                                            value,
-                                            e.target.checked,
-                                        ),
-                                    })
-                                }
+                                onChange={(e) => {
+                                    const next = toggleValue(filter, c.id, value, e.target.checked);
+                                    if (onChange) onChange(next);
+                                    else setDevice({ [key]: next });
+                                }}
                             />
                             <span className="grow">{show(c.id, value)}</span>
                             <span className="muted small">{count}</span>

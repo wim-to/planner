@@ -120,8 +120,8 @@ export function timeColumns({ entries, projects, hidden = [], from, to, now = ne
 /** Tijd's blocks by date, in time order from today back (Wim, 2026-12-07, #170). */
 export const TIME_BUCKETS = ['today', 'yesterday', 'earlierThisWeek', 'lastWeek', 'earlierThisMonth', 'lastMonth', 'earlier'];
 
-/** Tijd's grouping as stored on this device: 'project' (the default) or 'date'. */
-export const normalizeTimeGroup = (g) => (g === 'date' ? 'date' : 'project');
+/** Tijd's grouping as stored on this device: 'date' (the default: all time, grouped by time; Wim, 2026-12-17) or 'project'. */
+export const normalizeTimeGroup = (g) => (g === 'project' ? 'project' : 'date');
 
 /**
  * Which stretch of days `day` falls in, seen from `today` (`weekStart` 0 = Sunday … 6): today (a

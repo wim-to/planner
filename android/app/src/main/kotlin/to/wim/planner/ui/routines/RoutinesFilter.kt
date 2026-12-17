@@ -42,7 +42,7 @@ fun RoutinesFilterButton(on: Boolean, onClick: () -> Unit) {
 
 /**
  * The Routines filter (this device, docs/planner-spec.md, "Routines", "Filter"), as Taken's:
- * grouping, the summary's period, paused routines, one checkbox per category ("Geen categorie" last), Wissen and Klaar.
+ * grouping, Niet ingepland, paused routines, one checkbox per category ("Geen categorie" last), Wissen and Klaar.
  * It also filters the calendar's Routines side list.
  */
 @Composable
@@ -61,6 +61,7 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
         // Wissen puts the filters back (Niet ingepland too) and a period beyond the bar's buttons to Deze week; the grouping is the list's own switch.
         // Clear returns to the list's default (Wim, 2026-12-16): the saved one, else the factory choice.
         secondary = PanelAction(stringResource(R.string.action_clear), enabled = changed, onClick = { vm.resetList(MainTab.ROUTINES) }),
+        tertiary = to.wim.planner.ui.tasks.saveDefaultAction(changed) { vm.saveListDefault(MainTab.ROUTINES); onDismiss() },
     ) {
         to.wim.planner.ui.components.FilterSection(stringResource(R.string.filter_group)) {
             to.wim.planner.ui.components.ConnectedChoice(
@@ -90,6 +91,5 @@ fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {
                 }
             }
         }
-        to.wim.planner.ui.tasks.SaveDefaultButton(changed) { vm.saveListDefault(MainTab.ROUTINES); onDismiss() }
     }
 }
