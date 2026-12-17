@@ -73,7 +73,8 @@ object WatchAlarms {
             if (!exact) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.at, pi)
         }
         prefs.edit { putStringSet(KEY_IDS, ids) }
-        tellPhone(app, ids)
+        // With the parts of each combined one: the phone may combine the same moment differently.
+        tellPhone(app, ids + due.flatMap { it.notice.parts })
     }
 
     /**
