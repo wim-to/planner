@@ -3221,3 +3221,11 @@ from the start page to the Projecten page, which keeps the arrows and Project to
 Material 3 tiles in the same tile group style (icon in a circle). PC and website: Fluent 2 cards
 (icon above the name), Agenda's only after Google sign-in, as before; with one tile it takes the
 whole width.
+
+## 2026-12-17: "X keer per periode" routines spread over the period in the calendar's list
+
+A routine such as "2× per week" stood under Deze week until the week's end, so it looked as if both
+times were due on Sunday. The list beside the calendar (and the Routines plan sections) now puts it
+under Vandaag from the day its next time is due, with the times spread evenly from the start of the
+period (⌊k × days / n⌋). Spreading from the start keeps the period's last days as slack for catching
+up; the "behind" reminder on the period's last day stays as it was.

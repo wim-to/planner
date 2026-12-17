@@ -445,6 +445,31 @@ export function countProgress(routine, day, logs, weekStart = 1) {
   return { done, target: routine.count, from, to };
 }
 
+/**
+ * The day ("YYYY-MM-DD") a count routine's next time is due in the period that holds [now], spread
+ * evenly over the period from its start (Wim, 2026-12-17: "2x per week fitness" is not both on
+ * Sunday): time k of n (0-based) is due on day floor(k × days / n), so 2 per week falls on the first
+ * and the fourth day, 3 per week on the first, third and fifth. Times done and times planned from
+ * today on count as covered; null when the period's target is covered. Android: Routines.countDue.
+ */
+export function countDue(routine, logs, now = new Date(), weekStart = 1) {
+  if (routine.repeat !== 'count' || !(routine.count > 0)) return null;
+  const { done, from, to } = countProgress(routine, now, logs, weekStart);
+  const today = ymd(now);
+  const planned = logs.filter((l) => sameId(l.routine, routine.id) && l.state === 'planned' && l.day >= today && l.day >= from && l.day < to).length;
+  const covered = done + planned;
+  if (covered >= routine.count) return null;
+  const start = parseYmd(from);
+  const days = Math.round((parseYmd(to) - start) / 86400000);
+  return ymd(addDays(start, Math.floor((covered * days) / routine.count)));
+}
+
+/** Whether a count routine's next time is due today or earlier (countDue): it then shows under Vandaag. */
+export function countDueNow(routine, logs, now = new Date(), weekStart = 1) {
+  const due = countDue(routine, logs, now, weekStart);
+  return !!due && due <= ymd(now);
+}
+
 /** The log entry a +1 adds to (the day's own page of a count routine), or null when there is none yet. */
 export const dayEntry = (routine, day, logs) =>
   logs.find((l) => sameId(l.routine, routine.id) && l.day === ymd(day) && l.state === 'done') || null;
@@ -704,7 +729,8 @@ export const unplannedOnly = (routines, logs, scope, now = new Date(), weekStart
 /**
  * The routines beside the calendar (side panel / bottom sheet) as sections, following the Routines
  * grouping (device.routinesGroup): per category ({kind: 'category', category}, in the user's order,
- * "" last), or per period: Vandaag (due today, by first time), Per dag, Deze week, Deze maand, then
+ * "" last), or per period: Vandaag (due today, by first time, then the weekly and monthly count
+ * routines whose next time is due, countDue), Per dag, Deze week, Deze maand, then
  * the rest (kind 'other', "Niet vandaag"). Paused routines are left out; empty sections too. Each
  * section's routines follow the user's order ([order], routineRank) unless said otherwise.
  * Android: Routines.planSections.
@@ -725,11 +751,14 @@ export function planSections(routines, logs, group = 'period', now = new Date(),
   }
   const ov = overview(active, logs, now, weekStart, order);
   const today = new Set(ov.today.map((x) => x.routine.id));
+  // A weekly or monthly count routine joins Vandaag on the days its next time is due (countDue).
+  const dueNow = (x) => countDueNow(x.routine, logs, now, weekStart);
+  const later = (list) => list.filter((x) => !dueNow(x)).map((x) => x.routine);
   return [
-    { kind: 'today', routines: ov.today.map((x) => x.routine) },
+    { kind: 'today', routines: [...ov.today, ...ov.week.filter(dueNow), ...ov.month.filter(dueNow)].map((x) => x.routine) },
     { kind: 'day', routines: ov.day.map((x) => x.routine) },
-    { kind: 'week', routines: ov.week.map((x) => x.routine) },
-    { kind: 'month', routines: ov.month.map((x) => x.routine) },
+    { kind: 'week', routines: later(ov.week) },
+    { kind: 'month', routines: later(ov.month) },
     { kind: 'other', routines: active.filter((r) => r.repeat !== 'count' && !today.has(r.id)).sort(rank) },
   ].filter((s) => s.routines.length);
 }
