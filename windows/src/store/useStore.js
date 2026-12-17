@@ -57,7 +57,7 @@ import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notes
 import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { STATS_FILTER_FIELD, normalizeStatsFilter } from '../lib/statsFilter.js';
 import { TIME_BACK_STEP, loadRange, normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
-import { dayOpenTarget, isDetail } from '../lib/dayOpen.js';
+import { dayOpenTarget } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { routinesSlice } from './routinesSlice.js';
 import { clearFilter, filterHidden, saveCalendarDefault, saveDrawerDefault } from '../lib/drawerFilter.js';
@@ -195,7 +195,7 @@ function readDevice(storage) {
   // Planner opens on today, in the place (Kalender, Taken, Routines, Tijd) chosen last on this device (pc-shell, 2026-12-16).
   // calFilter: the keys the calendar's and the side panel's filters leave out on this device; null: the defaults (lib/drawerFilter.js).
   const { tasksDates, tasksStatsPeriod, timeStatsPeriod, timePeriod } = statsPeriodsOf(d);
-  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, dayView: d.dayView === 'schedule' ? 'schedule' : 'day', anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod, timeStatsPeriod, tasksStatsPeriod, tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates, tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), tasksStats: normalizeStatsFilter(d.tasksStats), timeStats: normalizeStatsFilter(d.timeStats), routinesStats: normalizeStatsFilter(d.routinesStats), gridZoom: clampZoom(d.gridZoom) };
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', sideClosed: d.sideClosed === true, view: d.view || null, anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod, timeStatsPeriod, tasksStatsPeriod, tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates, tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), tasksStats: normalizeStatsFilter(d.tasksStats), timeStats: normalizeStatsFilter(d.timeStats), routinesStats: normalizeStatsFilter(d.routinesStats), gridZoom: clampZoom(d.gridZoom) };
 }
 
 export const useStore = create((set, get) => {
@@ -253,7 +253,7 @@ export const useStore = create((set, get) => {
   };
   const saveDevice = () => {
     const s = get();
-    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, calFilter: s.device.calFilter, view: s.viewBefore ? s.viewBefore.view : s.device.view, dayView: s.device.dayView, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, listTasks: s.device.listTasks, listRoutines: s.device.listRoutines, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, timeStatsPeriod: s.device.timeStatsPeriod, tasksStatsPeriod: s.device.tasksStatsPeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, tasksStats: s.device.tasksStats, timeStats: s.device.timeStats, routinesStats: s.device.routinesStats, gridZoom: s.device.gridZoom });
+    s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, sideClosed: s.device.sideClosed, calFilter: s.device.calFilter, view: s.viewBefore ? s.viewBefore.view : s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, listTasks: s.device.listTasks, listRoutines: s.device.listRoutines, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, timeStatsPeriod: s.device.timeStatsPeriod, tasksStatsPeriod: s.device.tasksStatsPeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, tasksStats: s.device.tasksStats, timeStats: s.device.timeStats, routinesStats: s.device.routinesStats, gridZoom: s.device.gridZoom });
   };
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
@@ -935,12 +935,12 @@ export const useStore = create((set, get) => {
         saveDevice();
         return;
       }
-      // A view chosen by hand: Back no longer returns, and Dag or Planning is where clicked days open.
-      set((s) => ({ device: { ...s.device, view, ...(isDetail(view) ? { dayView: view } : {}) }, scheduleLen: SCHEDULE_DAYS }));
+      // A view chosen by hand: Back no longer returns.
+      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS }));
       saveDevice();
       loadShown();
     },
-    /** A day clicked in another view: Dag or Planning (lib/dayOpen.js). No back to the view it came from: the view buttons on top do that (Wim, 2026-12-16). */
+    /** A day clicked in another view opens in Dag (lib/dayOpen.js). No back to the view it came from: the view buttons on top do that (Wim, 2026-12-16). */
     openDay(date) {
       const s = get();
       // Beside a board the folded calendar stays Planning: the day only becomes the first one shown.
@@ -951,7 +951,7 @@ export const useStore = create((set, get) => {
         return;
       }
       const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
-      const view = dayOpenTarget(from, s.device.dayView);
+      const view = dayOpenTarget(from);
       set((st) => ({ device: { ...st.device, view, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
       saveDevice();
       loadShown();

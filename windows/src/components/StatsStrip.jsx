@@ -130,7 +130,7 @@ function Strip({ tab, value, unit, detail, compare, foot, children }) {
       <span className="stats-tools">
         <StatsFilterButton tab={tab} />
         {narrow && (
-          <button type="button" className="icon-btn stats-fold" aria-expanded={!folded} aria-label={t(folded ? 'common.expand' : 'common.collapse')} title={t(folded ? 'common.expand' : 'common.collapse')} onClick={fold}>
+          <button type="button" className="icon-btn" aria-expanded={!folded} aria-label={t(folded ? 'common.expand' : 'common.collapse')} title={t(folded ? 'common.expand' : 'common.collapse')} onClick={fold}>
           {folded ? <ChevronDown16Regular /> : <ChevronUp16Regular />}
         </button>
         )}

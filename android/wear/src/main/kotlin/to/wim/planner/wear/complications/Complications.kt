@@ -118,7 +118,7 @@ class TasksComplication : SuspendingComplicationDataSourceService() {
 class RoutinesComplication : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val snap = WatchStore.current(this) ?: return NoDataComplicationData()
-        val all = snap.routines ?: return NoDataComplicationData()
+        val all = snap.routines?.filter { it.due } ?: return NoDataComplicationData()
         return data(request.complicationType, all.count { !it.finished }, all.size, PhoneLook.context(this, snap))
     }
 

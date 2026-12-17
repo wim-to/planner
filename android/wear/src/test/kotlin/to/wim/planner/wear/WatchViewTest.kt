@@ -246,6 +246,9 @@ class WatchViewTest {
         )
         assertEquals("e", WatchView.next(snap, at("10:00"))?.key)
         assertEquals(listOf("a", "c"), WatchView.openRoutines(snap).map { it.key })
+        // A "2x per month" routine whose next time isn't due yet isn't one of today's.
+        val month = to.wim.planner.watch.WatchRoutine("m", "Ramen", count = true, group = "month", due = false)
+        assertEquals(listOf("a", "c"), WatchView.openRoutines(snap.copy(routines = rows + month)).map { it.key })
         assertEquals("routine:x", WatchView.plannedRoutine(snap, "c")?.key)
         assertNull(WatchView.plannedRoutine(snap, "zz"))
         assertTrue(WatchView.momentTick("done").done)

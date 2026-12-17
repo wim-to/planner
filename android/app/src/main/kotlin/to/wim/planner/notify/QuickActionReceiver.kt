@@ -42,6 +42,14 @@ class QuickActionReceiver : BroadcastReceiver() {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
         val app = context.applicationContext as PlannerApp
         val id = r.id.hashCode()
+        if (intent.action in LEGACY_ACTIONS) {
+            // Voltooien/Annuleren on a reminder posted before 3.7: it shows again with today's buttons.
+            val done = goAsync()
+            app.appScope.launch {
+                try { show(app, r) } finally { done.finish() }
+            }
+            return
+        }
         // A button answers the reminder: it doesn't come back after a restart (unless it shows again).
         Alarms.gone(app, id)
         when (intent.action) {
@@ -222,6 +230,9 @@ class QuickActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_SNOOZE = "to.wim.planner.notify.SNOOZE"
+
+        /** Buttons of reminders posted before Voltooien opened the app (3.7); see [onReceive]. */
+        val LEGACY_ACTIONS = setOf("to.wim.planner.notify.ASK_COMPLETE", "to.wim.planner.notify.COMPLETE", "to.wim.planner.notify.CANCEL")
         const val ACTION_TOMORROW = "to.wim.planner.notify.TOMORROW"
         const val ACTION_START = "to.wim.planner.notify.START"
         const val ACTION_STOP = "to.wim.planner.notify.STOP"

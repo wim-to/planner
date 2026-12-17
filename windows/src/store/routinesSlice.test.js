@@ -87,10 +87,11 @@ test('routines load from every pair of databases, each with its source and proje
   assert.deepEqual(s.get().routineSourceChoices().map((x) => [x.project.id, x.key]), [['home', 'db|log'], ['work', 'db2|log2']]);
 });
 
-test('a routine whose category no source takes is left out', async () => {
+test("a routine whose category no source names still loads, in the first source's project (audit 2026-12-17)", async () => {
   const s = store(notion(false));
   s.get().settings = { lang: 'nl', routines: null, projects: [{ id: 'p', name: 'P', routineSources: [{ acct: '0', db: 'db', log: 'log', cats: ['Sport'] }] }] };
   await s.get().loadRoutines();
   assert.equal(s.get().routines.error, null);
-  assert.deepEqual(s.get().routines.list, []);
+  assert.deepEqual(s.get().routines.list.map((r) => r.projectId), s.get().routines.list.map(() => 'p'));
+  assert.ok(s.get().routines.list.length > 0);
 });

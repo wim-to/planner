@@ -111,8 +111,8 @@ export function periodTitle(view, anchor, days, locale, short = false, now = new
   if (days.length === 1) return first.toLocaleDateString(locale, short ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });
   const end = last.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...year(last) });
   if (first.getMonth() === last.getMonth()) return `${first.getDate()} – ${end}`;
-  const sameYear = first.getFullYear() === last.getFullYear();
-  return `${first.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })} – ${end}`;
+  // Across New Year only the end has its year ("28 dec – 3 jan 2027"): Planning's four weeks fit beside the view buttons.
+  return `${first.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} – ${end}`;
 }
 
 /**

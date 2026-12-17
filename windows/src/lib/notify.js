@@ -150,7 +150,6 @@ export function birthdayMoments(ev, n) {
   });
 }
 
-/** Whole days from `now`'s day to `day` (a birthday's day), for the notification's text. */
 /**
  * What a reminder's notification says under its title, as on the phone (Notifications.reminderText,
  * Wim 2026-12-17: the same words on the phone, the watch and the PC): an event's or a planning's
@@ -183,6 +182,7 @@ export function notificationBody(item, { t, time, date, birthday }) {
   }
 }
 
+/** Whole days from `now`'s day to `day` (a birthday's day), for the notification's text. */
 export function daysUntil(day, now) {
   return Math.round((dayStart(day).getTime() - dayStart(now).getTime()) / 86400000);
 }

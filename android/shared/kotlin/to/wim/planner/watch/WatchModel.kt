@@ -80,6 +80,12 @@ data class WatchRoutine(
     val group: String? = null,
     /** The row's second line, short enough for one line on the watch ("20:00 · 1 van 3"); null: [detail]. */
     val line: String? = null,
+    /**
+     * Due today: every routine of [TODAY] and [DAY], one of [WEEK] or [MONTH] only when its next
+     * time is due ([Routines.countDueNow] on the phone). What the Routines tile and complication count.
+     * True from an older phone.
+     */
+    val due: Boolean = true,
 ) {
     companion object {
         const val TODAY = "today"

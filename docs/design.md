@@ -201,7 +201,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - An empty screen shows an icon in a round surface above its one line and its one way out.
 - Next to the calendar (Wim, 2026-12-16): one list of tasks and routines under the project chips
   (Te laat, Vandaag, Deze week …), no switch between them. A row opens its item on a click or tap;
-  dragging plans it. No right-click or long-press menu on a task or routine.
+  dragging plans it. On the PC and website a right-click opens the item's menu (open, plan, tick off …;
+  `lib/contextMenus.js`, Wim 2026-12-17); the phone has no long-press menu on a task or routine.
 - A task's and a routine's card in the list beside the calendar are built the same (Wim,
   2026-12-16): the 4px side line in the project's or category's colour, the handle, the tick
   circle, the name, then ONE meta line (a task: project, deadline label, planning label; a

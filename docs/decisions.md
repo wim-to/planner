@@ -3260,3 +3260,9 @@ its own Settings page right after Weergave on every platform (the phone had it u
 cross-account event copy they used, `EventCopy`); "Opsplitsen in taken" and "Lengte aanpassen aan de
 taken" stay. The PC and the website get right-click menus with everyday actions on events, tasks and
 routines (`lib/contextMenus.js`); Android keeps its long-press for dragging.
+
+## 2026-12-17: a clicked day always opens Dag
+
+Wim: a day clicked in Week, 3 dagen or Maand, or a date in Planning, always opens in Dag on every
+platform (before, in Dag or Planning, whichever was used last). The device-only setting that kept the
+last one (`dayView`, Android `day_view`) is gone; `lib/dayOpen.js` and `DayOpen` always answer Dag.

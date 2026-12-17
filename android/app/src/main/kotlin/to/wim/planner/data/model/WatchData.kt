@@ -239,8 +239,14 @@ object WatchData {
     }
 
     /** The watch's Routines page in the Routines tab's sections ([Routines.widgetSections]), each row with its section. */
-    fun routineSections(sections: List<Pair<String, List<WidgetRoutine>>>, today: String, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), progress: (Int, Int) -> String): List<WatchRoutine> =
-        sections.flatMap { (group, rows) -> routines(rows, today, cats, projects, progress).map { it.copy(group = group) } }
+    fun routineSections(sections: List<Pair<String, List<WidgetRoutine>>>, today: String, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), dueNow: (Routine) -> Boolean = { true }, progress: (Int, Int) -> String): List<WatchRoutine> =
+        sections.flatMap { (group, rows) ->
+            routines(rows, today, cats, projects, progress).mapIndexed { i, r ->
+                // A "2x per month" routine isn't today's until its next time is due (WatchRoutine.due).
+                val due = group == WatchRoutine.TODAY || group == WatchRoutine.DAY || dueNow(rows[i].routine)
+                r.copy(group = group, due = due)
+            }
+        }
 
     /**
      * The project a timer started for [e] from the watch or a reminder goes in (EventTimer), only

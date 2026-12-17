@@ -35,6 +35,12 @@ class RoutineSourcesTest {
     }
 
     @Test
+    fun `only sources with categories - a routine in another category still shows in the first one's project`() {
+        val all = RoutineSources.of(PlannerSettings(projects = listOf(b), routines = shared))
+        assertEquals("b", RoutineSources.projectOf(all, "db|log", "Planten")?.id)
+    }
+
+    @Test
     fun `without projects the shared pair still loads, under no project`() {
         val all = RoutineSources.of(PlannerSettings(routines = shared))
         assertEquals(listOf(""), all.map { it.project.id })

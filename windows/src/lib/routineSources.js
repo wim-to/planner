@@ -69,12 +69,13 @@ export function routinePairs(settings) {
 
 /**
  * The project of a routine in [category] from databases [key]: the first source of those databases
- * that names the category, else the first that takes all; null: none takes it.
+ * that names the category, else the first that takes all, else the first of them (categories kept
+ * from before 3.6 can't be edited any more, so a routine never vanishes for them); null: no source.
  */
 export function projectOf(sources, key, category) {
   const same = (sources || []).filter((x) => sourceKey(x.source) === key);
   const cat = category || '';
-  const hit = same.find((x) => Array.isArray(x.source.cats) && x.source.cats.includes(cat)) || same.find((x) => !Array.isArray(x.source.cats));
+  const hit = same.find((x) => Array.isArray(x.source.cats) && x.source.cats.includes(cat)) || same.find((x) => !Array.isArray(x.source.cats)) || same[0];
   return hit ? hit.project : null;
 }
 

@@ -71,11 +71,13 @@ object RoutineSources {
 
     /**
      * The project of a routine in category [category] from databases [key]: the first source of those
-     * databases that names the category, else the first that takes all; null: none takes it.
+     * databases that names the category, else the first that takes all, else the first of them
+     * (categories kept from before 3.6 can't be edited any more, so a routine never vanishes for
+     * them); null: no source.
      */
     fun projectOf(sources: List<ProjectRoutines>, key: String, category: String): Project? {
         val same = sources.filter { it.source.key == key }
-        return (same.firstOrNull { it.source.cats?.contains(category) == true } ?: same.firstOrNull { it.source.cats == null })?.project
+        return (same.firstOrNull { it.source.cats?.contains(category) == true } ?: same.firstOrNull { it.source.cats == null } ?: same.firstOrNull())?.project
     }
 
     /**

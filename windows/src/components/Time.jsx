@@ -102,7 +102,7 @@ function TimeSetupHint() {
         <Timer24Regular />
       </span>
       <p>{t('time.notSetUp')}</p>
-      <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'settings' })}>
+      <button type="button" className="btn" onClick={() => useStore.getState().openPanel({ type: 'settings', page: 'projects' })}>
         {t('settings.go')}
       </button>
     </div>

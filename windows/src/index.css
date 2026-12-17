@@ -2433,7 +2433,16 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 }
 .panel-body > .seg button,
 .panel-contents > .seg button {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+/* Five kinds in Nieuw at a phone's width: every name whole, not the last one cut (audit 2026-12-17). */
+@media (max-width: 599px) {
+    .panel-body > .seg button,
+    .panel-contents > .seg button {
+        padding: 4px 6px;
+        font-size: 13px;
+    }
 }
 .section-title {
     font-size: 13px;
@@ -3129,7 +3138,7 @@ kbd {
         background-position: right 4px center;
     }
     .dock {
-        max-height: min(55vh, calc(100vh - 280px));
+        max-height: min(40vh, calc(100vh - 340px));
     }
 
     /* A phone shows one column at a time, as wide as leaves a strip of the next one to show it scrolls,
