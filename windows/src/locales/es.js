@@ -562,6 +562,8 @@ export default {
   'settings.compactTypes': 'Mostrar tipos de evento en compacto',
   'settings.calShow': 'Mostrar {name}',
   'settings.projects': 'Proyectos',
+  'settings.projectCount': '{n} proyectos',
+  'settings.projectCountOne': '1 proyecto',
   'settings.general': 'General',
   'settings.timeNone': 'Sin registro de tiempo',
   'settings.noProjects': 'Aún no hay proyectos',

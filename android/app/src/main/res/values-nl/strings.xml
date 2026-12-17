@@ -254,6 +254,10 @@
     <string name="settings_general">Algemeen</string>
     <string name="settings_time_none">Geen tijdregistratie</string>
     <string name="settings_no_projects">Nog geen projecten</string>
+    <plurals name="settings_project_count">
+        <item quantity="one">%d project</item>
+        <item quantity="other">%d projecten</item>
+    </plurals>
     <plurals name="settings_source_count">
         <item quantity="one">%d bron</item>
         <item quantity="other">%d bronnen</item>

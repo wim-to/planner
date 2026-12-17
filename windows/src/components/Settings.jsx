@@ -11,7 +11,8 @@ import {
   ArrowSync20Regular,
   ArrowRepeatAll20Regular,
   CalendarClock16Regular,
-  CalendarLtr20Regular,
+  CalendarLtr24Regular,
+  Folder24Regular,
   ChevronRight16Regular,
   Add16Regular,
   Airplane16Regular,
@@ -131,9 +132,11 @@ export function Settings({ onClose, start = null }) {
   const cals = calendarsShown(calendars, s.cal);
   const notify = notifyParts(s.notify, anyRoutines(s)).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline', routines: 'main.routines' }[k]));
   const theme = t(`theme.${['light', 'dark'].includes(s.theme) ? s.theme : 'system'}`);
-  // In the phone's order (Wim, 2026-12-16). Pages without a card open from elsewhere: Routines from the Routines tab.
+  // In the phone's order (Wim, 2026-12-16). Agenda's and Projecten are the two big tiles on top (Wim,
+  // 2026-12-17). Pages without a card open from elsewhere: Routines from the Routines tab.
   const pages = [
-    google && { id: 'calendars', title: t('settings.calendars'), icon: <CalendarLtr20Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
+    google && { id: 'calendars', tile: true, title: t('settings.calendars'), icon: <CalendarLtr24Regular />, summary: cals.all ? t('settings.calendarsShown', { n: cals.shown, m: cals.all }) : '', body: <Calendars /> },
+    { id: 'projects', tile: true, title: t('settings.projects'), icon: <Folder24Regular />, summary: s.projects.length === 1 ? t('settings.projectCountOne') : t('settings.projectCount', { n: s.projects.length }), body: <ProjectsList /> },
     { id: 'accounts', title: t('settings.accounts'), icon: <Person20Regular />, summary: connected.length ? connected.map((x) => t(`service.${x}`)).join(', ') : t('account.notConnected'), body: <Accounts /> },
     { id: 'claude', title: t('claude.title'), icon: <Bot20Regular />, summary: '', body: <ClaudeConnector /> },
     { id: 'notify', title: t('notifySet.title'), icon: <Alert20Regular />, summary: notify.length ? notify.join(', ') : t('notifySet.off'), body: <Notifications /> },
@@ -170,11 +173,23 @@ export function Settings({ onClose, start = null }) {
         ) : current ? (
           <InPage.Provider value={true}>{current.body}</InPage.Provider>
         ) : (
-          <div className="setting-cards">
-            <ProjectsHub />
-            <nav className="setting-cards" aria-label={t('settings.title')}>
+          <nav className="setting-cards" aria-label={t('settings.title')}>
+            <div className="setting-tiles">
               {pages
-                .filter((x) => !x.hidden)
+                .filter((x) => x.tile)
+                .map((x) => (
+                  <button key={x.id} id={`set-${x.id}`} type="button" className="setting-tile" onClick={() => openPage(x.id)}>
+                    <span className="setting-tile-icon" aria-hidden="true">
+                      {x.icon}
+                    </span>
+                    <span className="setting-card-title">{x.title}</span>
+                    <span className="setting-card-sub ellipsis">{x.summary}</span>
+                  </button>
+                ))}
+            </div>
+            <div className="setting-cards">
+              {pages
+                .filter((x) => !x.hidden && !x.tile)
                 .map((x) => (
                   <button key={x.id} id={`set-${x.id}`} type="button" className="setting-card" onClick={() => openPage(x.id)}>
                     <span className="setting-card-icon" aria-hidden="true">
@@ -187,9 +202,9 @@ export function Settings({ onClose, start = null }) {
                     <ChevronRight16Regular aria-hidden="true" />
                   </button>
                 ))}
-            </nav>
+            </div>
             {platform.kind === 'windows' && <span className="setting-group-gap" aria-hidden="true" />}
-          </div>
+          </nav>
         )}
       </OpenSub.Provider>
     </SidePanel>
@@ -197,10 +212,10 @@ export function Settings({ onClose, start = null }) {
 }
 
 /**
- * The projects on top of Instellingen (Wim, 2026-12-16, as on the phone): each opens its own page,
- * the arrows set their order, "Add project" makes one and opens it with its name selected.
+ * Projecten, from its tile on Instellingen (Wim, 2026-12-17, as on the phone): each project opens its
+ * own page, the arrows set their order, "Add project" makes one and opens it with its name selected.
  */
-function ProjectsHub() {
+function ProjectsList() {
   const t = useT();
   const projects = useStore((s) => s.settings.projects);
   const openSub = useContext(OpenSub);
@@ -212,10 +227,7 @@ function ProjectsHub() {
     openSub({ kind: 'project', id, title: name, isNew: true }, 'set-project-add');
   };
   return (
-    <section id="s-projects" className="stack" style={{ gap: 6 }} aria-labelledby="s-projects-t">
-      <h3 id="s-projects-t" className="setting-group">
-        {t('settings.projects')}
-      </h3>
+    <section id="s-projects" className="stack" style={{ gap: 6 }} aria-label={t('settings.projects')}>
       <div className="list">
         {projects.map((p, i) => (
           <div key={p.id} className="list-row">

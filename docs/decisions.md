@@ -3212,3 +3212,12 @@ database that asks which done status no longer needs a separate "open the task" 
 voltooien on a combined reminder opens "N taken voltooien?" with their names and one Ongedaan
 maken. Morgen still works from the notification itself. Only Android has notification buttons, so
 nothing changes on Windows, the website or the watch app's own reminders.
+## 2026-12-17: Agenda's and Projecten as two big tiles on top of Instellingen
+
+Wim: Agenda's and Projecten are neat pages that look alike, so they sit on top of Instellingen as
+two big tiles side by side (after another app's settings), with the other pages below. Each tile
+shows its icon, its name and its state ("3 van 5 zichtbaar", "4 projecten"). The projects moved
+from the start page to the Projecten page, which keeps the arrows and Project toevoegen. Phone:
+Material 3 tiles in the same tile group style (icon in a circle). PC and website: Fluent 2 cards
+(icon above the name), Agenda's only after Google sign-in, as before; with one tile it takes the
+whole width.

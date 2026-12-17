@@ -175,9 +175,11 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   actions, and the icon actions and delete or discard together on the far right. Long labels
   shorten rather than wrap. A picker opened from a panel (Settings' Notion database or ClickUp
   list) is the same panel on top of it.
-- Instellingen opens in that side panel from the avatar (Wim, 2026-12-16, as the phone): Projecten
-  first (each project a row with up/down arrows, then "Project toevoegen", which opens the new
-  project's page with its name selected), then a card per page: Agenda's (after Google sign-in),
+- Instellingen opens in that side panel from the avatar (Wim, 2026-12-16, as the phone): on top two
+  big tiles side by side (2026-12-17), Agenda's (after Google sign-in) and Projecten, each a Fluent
+  card with its icon above the name and its state under it ("3 van 5 zichtbaar", "4 projecten");
+  Projecten opens the projects (each a row with up/down arrows, then "Project toevoegen", which
+  opens the new project's page with its name selected). Then a card per page:
   Accounts, AI-assistenten, Meldingen, Weergave, Windows (start at sign-in, mini timer on top; PC
   only) and Back-up, as in 1.53.3 (Wim, 2026-12-16: these don't belong under Accounts),
   each with an icon, its name, what is set there now (`lib/settingsOverview.js`, the same lines as
@@ -332,8 +334,9 @@ switch on Android 12+ (device-only, off by default).
   in SemiBold), and a screen's main number (the total on Tijd) is Display Small in tabular figures.
 - Settings is a list of its pages (Accounts, Agenda's, Projecten, Meldingen, Weergave), each row
   with an icon and what is set there now (`SettingsOverview`), then Back-up and the version. On the
-  phone (2026-12-16) it opens behind the avatar with the Projecten block first, then Agenda's,
-  Accounts, AI-assistenten, Meldingen and Weergave, and the version; Back-up is on Accounts. Groups
+  phone it opens behind the avatar with Agenda's and Projecten as two big tiles side by side
+  (2026-12-17: icon in a circle, name, state at the bottom), then Accounts, AI-assistenten,
+  Meldingen and Weergave, and the version; Back-up is on Accounts. Groups
   without a heading between them are 16dp apart; a page's first heading has no top padding. A
   page comes in with Material 3's "forward and backward" motion for Android (shared axis X,
   `Motion.sharedAxisX`): both pages move 30dp sideways in 300 ms with emphasized easing, the list
