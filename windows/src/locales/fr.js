@@ -223,13 +223,10 @@ export default {
   'update.ready': 'La version {version} est prête.',
   'update.restart': 'Redémarrer',
 
-  'notifyMsg.today': 'aujourd’hui',
   'notifyMsg.birthdayToday': 'Aujourd’hui',
   'notifyMsg.birthdayTomorrow': 'Demain',
   'notifyMsg.birthdayIn': 'Dans {n} jours',
   'notifyMsg.longRunning': 'Le minuteur tourne depuis {n} heures',
-  'notifyMsg.event': 'À {time}',
-  'notifyMsg.planning': 'Planifié à {time}',
   'notifyMsg.deadline': 'Échéance {time}',
   'notifyMsg.overdue': 'Planifié le {date}',
   'notifyMsg.routineCount': 'Encore {n}',

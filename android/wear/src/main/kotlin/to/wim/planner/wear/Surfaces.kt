@@ -16,9 +16,11 @@ import androidx.wear.ongoing.Status
 import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import to.wim.planner.wear.complications.NextComplication
+import to.wim.planner.wear.complications.RoutinesComplication
 import to.wim.planner.wear.complications.TasksComplication
 import to.wim.planner.wear.complications.TimerComplication
 import to.wim.planner.wear.tiles.NextTile
+import to.wim.planner.wear.tiles.RoutinesTile
 import to.wim.planner.wear.tiles.TasksTile
 import to.wim.planner.wear.tiles.TimerTile
 
@@ -29,10 +31,10 @@ object Surfaces {
 
     fun update(context: Context) {
         val app = context.applicationContext
-        listOf(TimerTile::class.java, NextTile::class.java, TasksTile::class.java).forEach {
+        listOf(TimerTile::class.java, NextTile::class.java, TasksTile::class.java, RoutinesTile::class.java).forEach {
             runCatching { TileService.getUpdater(app).requestUpdate(it) }
         }
-        listOf(TimerComplication::class.java, NextComplication::class.java, TasksComplication::class.java).forEach {
+        listOf(TimerComplication::class.java, NextComplication::class.java, TasksComplication::class.java, RoutinesComplication::class.java).forEach {
             runCatching { ComplicationDataSourceUpdateRequester.create(app, ComponentName(app, it)).requestUpdateAll() }
         }
         timer(app)

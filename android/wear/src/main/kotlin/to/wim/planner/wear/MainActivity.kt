@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
         return Opened(screen, intent.getStringExtra(EXTRA_ACTION))
     }
 
-    /** [screen]: one of the SCREEN_* values, [task], "item/<key>" or [NOTICE] and a target; [action]: [ACTION_STOP] or [start]. */
+    /** [screen]: one of the SCREEN_* values, [task], [routine], "item/<key>" or [NOTICE] and a target; [action]: [ACTION_STOP] or [start]. */
     data class Opened(val screen: String, val action: String?, val at: Long = System.nanoTime())
 
     companion object {
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
         const val NOTICE = "notice:"
 
         fun task(id: String) = "task/$id"
+        fun routine(key: String) = "routine/$key"
         fun start(kind: String, id: String) = "start:$kind:$id"
     }
 }

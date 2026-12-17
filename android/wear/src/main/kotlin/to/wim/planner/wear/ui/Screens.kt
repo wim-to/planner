@@ -99,6 +99,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import to.wim.planner.watch.WatchEntry
 import to.wim.planner.watch.WatchItem
+import to.wim.planner.watch.WatchRoutine
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
@@ -462,7 +463,10 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
             WatchView.listed(day.items).forEach { item ->
                 val task = item.taskId?.let { tasks[it] }
                 item {
-                    if (task != null) {
+                    if (item.routine != null) {
+                        // A planned routine is the routine's row with its time, never an appointment's card (Wim, 2026-12-17).
+                        RoutineButton(item.title, item.color, item.routineIcon, WatchView.momentTick(item.routineState), span(item)) { open(Routes.routine(item.routine)) }
+                    } else if (task != null) {
                         // A planned task is a task row, never an appointment's card (docs/ui-rules.md).
                         // Planned on a day that has passed and still open: on today, with that day in red (as on the phone).
                         val since = WatchView.overdueSince(item, task, ZoneId.systemDefault(), today)
@@ -560,9 +564,21 @@ private fun TasksPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     }
 }
 
+/** A section of the Routines page ([to.wim.planner.watch.WatchRoutine.group]) as the phone's Routines tab names it. */
+@Composable
+private fun routineSection(group: String): String = stringResource(
+    when (group) {
+        WatchRoutine.DAY -> R.string.routine_per_day
+        WatchRoutine.WEEK -> R.string.routine_this_week
+        WatchRoutine.MONTH -> R.string.routine_this_month
+        else -> R.string.group_today
+    },
+)
+
 /**
- * Today's routines and the counted ones (docs/planner-spec.md, "Routines"): a tap opens the
- * routine, as a tap on a task opens the task; Gedaan or +1 is there.
+ * Today's routines and the counted ones (docs/planner-spec.md, "Routines") under the Routines
+ * tab's headings, as Taken's groups (Wim, 2026-12-17): a tap opens the routine, as a tap on a task
+ * opens the task; Gedaan or +1 is there. Filter at the foot, as on Kalender and Taken.
  */
 @Composable
 private fun RoutinesPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
@@ -573,22 +589,44 @@ private fun RoutinesPage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
             list == null -> note(R.string.routines_off)
             list.isEmpty() -> note(R.string.routines_none_today)
         }
-        list.orEmpty().forEach { r ->
-            item {
-                Button(
-                    onClick = { open(Routes.routine(r.key)) },
-                    modifier = fit(),
-                    transformation = morph(),
-                    colors = if (r.finished) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.filledTonalButtonColors(),
-                    border = if (r.finished) ButtonDefaults.outlinedButtonBorder(enabled = true) else null,
-                    // The phone's tick circle in the routine's colour with its icon inside; ticking is on its page, at once.
-                    icon = { TickMark(if (r.color != null) colorOf(r.color) else LocalContentColor.current, WatchView.routineTick(r), inner = RoutineIcons.of(r.icon)) },
-                    secondaryLabel = r.detail.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.late) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified) } },
-                    label = { Text(r.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                )
+        WatchView.routineSections(list.orEmpty()).forEach { (group, rows) ->
+            if (group != null) {
+                item {
+                    ListHeader { Text(routineSection(group), color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+            rows.forEach { r ->
+                item {
+                    RoutineButton(
+                        name = r.name,
+                        color = r.color,
+                        icon = r.icon,
+                        tick = WatchView.routineTick(r),
+                        secondary = (r.line ?: r.detail).takeIf { it.isNotEmpty() },
+                        secondaryColor = if (r.late) MaterialTheme.colorScheme.error else null,
+                    ) { open(Routes.routine(r.key)) }
+                }
             }
         }
+        if (list != null) filterButton(snapshot, open)
     }
+}
+
+/**
+ * A routine as a task row (TaskButton): the phone's tick circle in the routine's colour with its
+ * icon inside, the name, and under it [secondary] (what is left today, or its planned time).
+ */
+@Composable
+private fun TransformingLazyColumnItemScope.RoutineButton(name: String, color: String?, icon: String?, tick: WatchView.Tick, secondary: String?, secondaryColor: Color? = null, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = fit(),
+        transformation = morph(),
+        colors = ButtonDefaults.filledTonalButtonColors(),
+        icon = { TickMark(if (color != null) colorOf(color) else LocalContentColor.current, tick, inner = RoutineIcons.of(icon)) },
+        secondaryLabel = secondary?.let { { Text(it, color = secondaryColor ?: Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        label = { Text(name.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+    )
 }
 
 @Composable
@@ -708,11 +746,18 @@ fun RoutineScreen(snapshot: WatchSnapshot?, key: String, phone: Phone) {
     val r = snapshot?.routines?.firstOrNull { it.key == key }
     ListScreen(centered = true) {
         if (r == null) {
-            note(R.string.problem_gone)
+            // Planned on a day it is not one of today's: its name and that moment, ticked off on the phone.
+            val planned = WatchView.plannedRoutine(snapshot, key)
+            if (planned == null) {
+                note(R.string.problem_gone)
+            } else {
+                title(planned.title)
+                detail(RoutineIcons.of(planned.routineIcon), { null }, { dayMedium(dayOf(planned.start)) + " · " + span(planned) })
+            }
             return@ListScreen
         }
         title(r.name)
-        if (r.detail.isNotEmpty()) detail(RoutineIcons.of(r.icon), { null }, { r.detail })
+        if (r.detail.isNotEmpty()) detail(RoutineIcons.of(r.icon), { null }, { r.detail }, maxLines = 3)
         if (!r.finished) {
             item {
                 Button(

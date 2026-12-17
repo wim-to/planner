@@ -741,6 +741,28 @@ object Routines {
         return CountProgress(done, r.count, from, to)
     }
 
+    /**
+     * The day a count routine's next time is due in the period that holds [now], spread evenly over
+     * the period from its start (Wim, 2026-12-17: "2x per week fitness" is not both on Sunday): time
+     * k of n (0-based) is due on day floor(k × days / n). Times done and times planned from today on
+     * count as covered; null when the period's target is covered. Windows: lib/routines.js countDue.
+     */
+    fun countDue(r: Routine, logs: List<RoutineLog>, now: LocalDate, weekStart: Int = 1): LocalDate? {
+        if (!r.isCount || r.count <= 0) return null
+        val p = countProgress(r, now, logs, weekStart)
+        val today = now.toString()
+        val planned = logsOf(r, logs).count { it.state == "planned" && it.day >= today && it.day >= p.from && it.day < p.to }
+        val covered = p.done + planned
+        if (covered >= r.count) return null
+        val start = LocalDate.parse(p.from)
+        val days = ChronoUnit.DAYS.between(start, LocalDate.parse(p.to))
+        return start.plusDays(covered * days / r.count)
+    }
+
+    /** Whether a count routine's next time is due today or earlier ([countDue]): it then shows under Vandaag. */
+    fun countDueNow(r: Routine, logs: List<RoutineLog>, now: LocalDate, weekStart: Int = 1): Boolean =
+        countDue(r, logs, now, weekStart)?.let { it <= now } == true
+
     /** The log entry a +1 adds to (the day's own page of a count routine), or null when there is none yet. */
     fun dayEntry(r: Routine, day: LocalDate, logs: List<RoutineLog>): RoutineLog? =
         logsOf(r, logs).firstOrNull { it.day == day.toString() && it.state == "done" }
@@ -943,7 +965,8 @@ object Routines {
     /**
      * The routines beside the calendar (bottom sheet / side panel) as sections, following the
      * Routines grouping: per category ([byCategory], in the user's order, "" last) or per period:
-     * "today" (due today, by first time), "day", "week", "month", then "other" (Niet vandaag).
+     * "today" (due today, by first time, then the weekly and monthly count routines whose next time
+     * is due, [countDue]), "day", "week", "month", then "other" (Niet vandaag).
      * Paused routines and empty sections are left out; each section follows the user's [order].
      * Windows: lib/routines.js planSections.
      */
@@ -956,11 +979,13 @@ object Routines {
         }
         val ov = overview(active, logs, now, weekStart, order)
         val today = ov.today.map { it.routine.id }.toSet()
+        // A weekly or monthly count routine joins "today" on the days its next time is due ([countDue]).
+        val dueNow = { c: CountRoutine -> countDueNow(c.routine, logs, now.toLocalDate(), weekStart) }
         return listOf(
-            PlanSection("today", null, ov.today.map { it.routine }),
+            PlanSection("today", null, ov.today.map { it.routine } + (ov.week + ov.month).filter(dueNow).map { it.routine }),
             PlanSection("day", null, ov.day.map { it.routine }),
-            PlanSection("week", null, ov.week.map { it.routine }),
-            PlanSection("month", null, ov.month.map { it.routine }),
+            PlanSection("week", null, ov.week.filterNot(dueNow).map { it.routine }),
+            PlanSection("month", null, ov.month.filterNot(dueNow).map { it.routine }),
             PlanSection("other", null, active.filter { !it.isCount && it.id !in today }.sortedWith(rank)),
         ).filter { it.routines.isNotEmpty() }
     }
@@ -1154,6 +1179,35 @@ object Routines {
         val rows = o.today.map { t -> WidgetRoutine(t.routine, t.states, finished = t.states.all { it.state == "done" || it.state == "skipped" }) } +
             (o.day + o.week + o.month).map { c -> WidgetRoutine(c.routine, count = c.progress, finished = c.progress.done >= c.progress.target) }
         return rows.filter { !it.finished } + rows.filter { it.finished }
+    }
+
+    /**
+     * The Routines widget's and the watch's rows in the Routines tab's sections (Wim, 2026-12-17:
+     * headings as Taken's): "today" (in time order), then the counted ones of "day", "week" and
+     * "month"; in each the ones with something left first. Empty sections are left out.
+     */
+    fun widgetSections(o: RoutineOverview): List<Pair<String, List<WidgetRoutine>>> {
+        fun open(rows: List<WidgetRoutine>) = rows.filter { !it.finished } + rows.filter { it.finished }
+        fun counts(list: List<CountRoutine>) = open(list.map { c -> WidgetRoutine(c.routine, count = c.progress, finished = c.progress.done >= c.progress.target) })
+        return listOf(
+            "today" to open(o.today.map { t -> WidgetRoutine(t.routine, t.states, finished = t.states.all { it.state == "done" || it.state == "skipped" }) }),
+            "day" to counts(o.day),
+            "week" to counts(o.week),
+            "month" to counts(o.month),
+        ).filter { it.second.isNotEmpty() }
+    }
+
+    /**
+     * A row's second line where room is short (the watch): as [rowDetail] with one moment or a
+     * counted one; with several moments the next one's time and how many are done or skipped
+     * ("20:00 · 1 van 3"), only the count once none is left.
+     */
+    fun rowLine(row: WidgetRoutine, today: String, progress: (Int, Int) -> String): String {
+        if (row.count != null || row.states.size <= 1) return rowDetail(row, today, progress)
+        val settled = row.states.count { it.state == "done" || it.state == "skipped" }
+        val count = progress(settled, row.states.size)
+        val next = nextMoment(row.states) ?: return count
+        return (next.time ?: today) + " · " + count
     }
 
     /**

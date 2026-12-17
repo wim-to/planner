@@ -45,6 +45,10 @@ object WatchSync {
             lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
             scope = scope,
             routines = routines(app, scope),
+            // Planned routines on the Kalender page, as the phone's calendar and the widgets show them.
+            routineList = routineState(app)?.let { scope.routines(it.list) }.orEmpty(),
+            routineLogs = routineState(app)?.all.orEmpty(),
+            series = routineState(app)?.series.orEmpty(),
         ).copy(filterCategories = categories(app))
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
@@ -59,11 +63,15 @@ object WatchSync {
         if (!store.ready() || !st.loaded) return null
         val words = app.inAppLanguage()
         // The watch's Filter leaves out its hidden categories (as a Routines widget's own choice).
-        val rows = to.wim.planner.data.model.Routines.widgetRows(to.wim.planner.data.model.Routines.overview(scope.routines(st.list), st.all, store.now(), app.repository.settings.value.weekStart, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)))
+        val sections = to.wim.planner.data.model.Routines.widgetSections(to.wim.planner.data.model.Routines.overview(scope.routines(st.list), st.all, store.now(), app.repository.settings.value.weekStart, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)))
         val settings = app.repository.settings.value
-        // Each routine in its own project's colour (routines come from every project's routine databases).
-        return WatchData.routines(rows, words.getString(R.string.routine_today), settings.routines?.cats.orEmpty(), settings.projects) { done, target -> words.getString(R.string.routine_progress, done, target) }
+        // Each routine in its own project's colour (routines come from every project's routine databases), under the Routines tab's headings.
+        return WatchData.routineSections(sections, words.getString(R.string.routine_today), settings.routines?.cats.orEmpty(), settings.projects) { done, target -> words.getString(R.string.routine_progress, done, target) }
     }
+
+    /** The routines and their log when Routines is set up and loaded; null otherwise. */
+    private fun routineState(app: PlannerApp): to.wim.planner.data.repo.RoutinesState? =
+        app.routines.state.value.takeIf { app.routines.ready() && it.loaded }
 
     /** The routine categories the watch's Filter offers, "Geen categorie" last; none with fewer than two. */
     private fun categories(app: PlannerApp): List<to.wim.planner.watch.WatchOption> {

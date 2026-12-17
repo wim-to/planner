@@ -539,8 +539,10 @@ private fun TaskRow(t: Task, settings: PlannerSettings, run: TimeEntry?) {
 private fun GroupHead(label: String, count: Int, late: Boolean, top: Boolean) {
     Row(GlanceModifier.fillMaxWidth().padding(top = if (top) 0.dp else 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = TextStyle(color = if (late) GlanceTheme.colors.error else GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        Spacer(GlanceModifier.width(6.dp))
-        Badge(count, error = late)
+        if (count > 0) {
+            Spacer(GlanceModifier.width(6.dp))
+            Badge(count, error = late)
+        }
     }
 }
 
@@ -1213,18 +1215,22 @@ class WeekWidget : GlanceAppWidget() {
             val settings by app.repository.settings.collectAsState()
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
-            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis()) }
+            val routines by app.routines.state.collectAsState()
+            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }) }
         }
     }
 }
 
 @Composable
-internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long) {
+internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long, routines: RoutinesState? = null) {
     val ctx = LocalContext.current
     val today = Dates.dayOf(now, zone)
     val days = WidgetData.week(today, settings.weekStart)
-    // The day line's items are left out here (Wim, 2026-12-09).
-    val agenda = Agenda.days(days, input(st), st.membership, settings, zone, today).mapValues { Agenda.unlabelled(it.value) }
+    // The day line's items are left out here (Wim, 2026-12-09); planned routines show as in the app's week (Wim, 2026-12-17).
+    val agenda = Agenda.days(days, input(st), st.membership, settings, zone, today).mapValues { Agenda.unlabelled(it.value) }.let { byDay ->
+        if (routines == null || !routines.loaded) byDay
+        else Agenda.withRoutinesOn(byDay, routines.list, routines.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, routines.series)
+    }
     val due = WidgetData.deadlines(st.data.tasks, days)
     // The time logged per day, as under the dates in the phone's calendar head; a day not loaded stays empty.
     val logged = loggedPerDay(st, days, today, now)
@@ -1241,6 +1247,14 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long)
             }
         }
     }
+}
+
+/** A block's colour in the Week widget: a planned routine in its routine's colour (neutral without one), else its own. */
+@Composable
+private fun weekBlockColor(a: AgendaItem, settings: PlannerSettings, alpha: Float): ColorProvider {
+    val m = a.routine ?: return tint(a.color, WidgetLine.alpha(a, alpha))
+    val hex = TickMarks.routineColor(m.routine, settings)
+    return if (hex != null) tint(hex, alpha) else GlanceTheme.colors.outline
 }
 
 /** Minutes logged per day of [days] up to [today]; 0 for a later day or one whose time isn't loaded. */
@@ -1327,7 +1341,7 @@ private fun WeekColumns(days: List<LocalDate>, agenda: Map<LocalDate, List<Agend
                         val top = ((b.from - from * 60) * perMin).coerceIn(0f, line)
                         val h = (((b.to - from * 60) * perMin).coerceIn(0f, line) - top).coerceAtLeast(3f)
                         At(lane * b.lane, top) {
-                            Box(GlanceModifier.width((lane - 1f).coerceAtLeast(2f).dp).height(h.dp).cornerRadius(3.dp).background(tint(b.item.color, WidgetLine.alpha(b.item, if (d < today) 0.45f else 0.85f)))) {}
+                            Box(GlanceModifier.width((lane - 1f).coerceAtLeast(2f).dp).height(h.dp).cornerRadius(3.dp).background(weekBlockColor(b.item, settings, if (d < today) 0.45f else 0.85f))) {}
                         }
                     }
                 }
@@ -1587,7 +1601,9 @@ class RoutinesWidget : GlanceAppWidget() {
 internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.LocalDateTime, weekStart: Int, order: to.wim.planner.data.model.RoutineOrder = to.wim.planner.data.model.RoutineOrder(), settings: PlannerSettings = PlannerSettings()) {
     val ctx = LocalContext.current
     val open = Widgets.open(ctx, PlaceTargets.ROUTINES)
-    val rows = if (ready) Routines.widgetRows(Routines.overview(st.list, st.all, now, weekStart, order)) else emptyList()
+    // Under the Routines tab's headings (Vandaag, Per dag, Deze week, Deze maand), as Taken's widget (Wim, 2026-12-17).
+    val sections = if (ready) Routines.widgetSections(Routines.overview(st.list, st.all, now, weekStart, order)) else emptyList()
+    val rows = sections.flatMap { it.second }
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(
@@ -1603,14 +1619,25 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
                 rows.isEmpty() -> Muted(ctx.getString(if (st.list.isEmpty()) R.string.routine_empty_title else R.string.routine_none_today))
                 else -> {
                     val ids = WidgetData.ListIds()
-                    val rowIds = rows.map { ids.id("routine:${it.routine.key}") }
                     LazyColumn {
-                        items(rows.size, itemId = { rowIds[it] }) { i -> RoutineWidgetRow(rows[i], Widgets.open(ctx, Routines.openTarget(rows[i].routine)), TickMarks.routineColor(rows[i].routine, settings)) }
+                        sections.forEachIndexed { i, (kind, list) ->
+                            item(ids.id("section:$kind")) { GroupHead(ctx.getString(routineSectionLabel(kind)), list.count { !it.finished }, late = false, top = i == 0) }
+                            val rowIds = list.map { ids.id("routine:${it.routine.key}") }
+                            items(list.size, itemId = { rowIds[it] }) { j -> RoutineWidgetRow(list[j], Widgets.open(ctx, Routines.openTarget(list[j].routine)), TickMarks.routineColor(list[j].routine, settings)) }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** A section of the Routines tab ([Routines.widgetSections]) as its heading. */
+private fun routineSectionLabel(kind: String): Int = when (kind) {
+    "day" -> R.string.routine_per_day
+    "week" -> R.string.routine_this_week
+    "month" -> R.string.routine_this_month
+    else -> R.string.routine_today
 }
 
 private val ROUTINE = ActionParameters.Key<String>("routine")

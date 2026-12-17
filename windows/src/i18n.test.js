@@ -57,7 +57,6 @@ test('every key the code uses exists', () => {
     ...SHORTCUTS.map(([, a]) => `shortcuts.${a}`),
     ...['overdue', 'nextWeek', 'later', 'none', 'done'].map((b) => `bucket.${b}`),
     ...['Any', 'Overdue', 'Today', 'ThisWeek', 'NextWeek', 'ThisMonth', 'None', 'Custom'].map((r) => `filter.range${r}`),
-    ...['event', 'planning', 'deadline', 'longRunning'].map((k) => `notifyMsg.${k}`),
     ...['src', 'status', 'priority', 'tags', 'assignee', 'billable'].map((f) => `facet.${f}`),
     ...['gtasks', 'toggl'].map((s) => `service.${s}`),
     ...['atStart', 'minutes', 'hours', 'days', 'weeks', 'onDay', 'daysAt', 'weeksAt'].flatMap((k) => [`reminder.${k}`, `reminder.${k}1`]).filter((k) => k !== 'reminder.atStart1' && k !== 'reminder.onDay1'),

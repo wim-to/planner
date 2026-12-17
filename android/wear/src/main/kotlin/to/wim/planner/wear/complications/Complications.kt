@@ -112,6 +112,32 @@ class TasksComplication : SuspendingComplicationDataSourceService() {
 }
 
 /**
+ * Routines vandaag (Wim, 2026-12-17, as the task complication): how many are still to do; as a
+ * ring, how many of today's are done. A tap opens the Routines page.
+ */
+class RoutinesComplication : SuspendingComplicationDataSourceService() {
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
+        val snap = WatchStore.current(this) ?: return NoDataComplicationData()
+        val all = snap.routines ?: return NoDataComplicationData()
+        return data(request.complicationType, all.count { !it.finished }, all.size, PhoneLook.context(this, snap))
+    }
+
+    override fun getPreviewData(type: ComplicationType): ComplicationData? = data(type, 2, 5, this)
+
+    private fun data(type: ComplicationType, open: Int, total: Int, ctx: Context): ComplicationData {
+        val tap = Surfaces.open(this, MainActivity.SCREEN_ROUTINES, code = 18)
+        val text = plain(open.toString())
+        val description = plain(ctx.resources.getQuantityString(R.plurals.routines_today, open, open))
+        return when (type) {
+            ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder((total - open).toFloat(), 0f, total.coerceAtLeast(1).toFloat(), description)
+                .setText(text).setMonochromaticImage(image(R.drawable.ic_notify_routine)).setTapAction(tap).build()
+            else -> ShortTextComplicationData.Builder(text, description)
+                .setMonochromaticImage(image(R.drawable.ic_notify_routine)).setTapAction(tap).build()
+        }
+    }
+}
+
+/**
  * Today's date, built like the day and date complications Wear OS puts on every watch (Date, Day and
  * date, Day and month, Day of week, Time and date; Wim, 2026-12-07): short text with Wear OS's own
  * calendar icon (a clock for Time and date) above it, in capitals as Google writes them. The watch face

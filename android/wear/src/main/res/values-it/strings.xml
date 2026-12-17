@@ -112,4 +112,13 @@
     <string name="routines_off">Configura le routine in Planner sul telefono</string>
     <string name="routines_none_today">Niente da fare oggi.</string>
     <string name="done_routine">Fatto</string>
+    <string name="routine_per_day">Al giorno</string>
+    <string name="routine_this_week">Questa settimana</string>
+    <string name="routine_this_month">Questo mese</string>
+    <string name="tile_routines">Routine di oggi</string>
+    <plurals name="routines_today">
+        <item quantity="one">%d routine oggi</item>
+        <item quantity="many">%d routine oggi</item>
+        <item quantity="other">%d routine oggi</item>
+    </plurals>
 </resources>
