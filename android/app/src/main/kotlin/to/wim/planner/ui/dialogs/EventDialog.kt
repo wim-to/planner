@@ -117,6 +117,7 @@ import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Dates
@@ -368,7 +369,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         withChoices(changedGuests, existing != null && EventStyle.onlyStyle(existing, cal, draft, zone)) { notify, scope ->
             saving = true
             // A project's first slot: the calendar it goes in becomes the project's own.
-            if (isSlot && existing == null) vm.keepSlotCalendar(project)
+            if (isSlot && existing == null) vm.keepSlotCalendar(project, cal)
             vm.saveEvent(existing, cal, draft, notify, if (isSlot) project else null, if (isSlot) slotTasks.toList() else null, scope, slotDone = if (isSlot) slotDone.toList() else null) { ok ->
                 saving = false
                 if (ok) onDismiss()
@@ -578,25 +579,20 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         FormDivider()
         if (isSlot) {
             // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).
-            TileGroup { AvailabilityRow(free, canEdit) { free = it } }
+            // A new one goes in its project's calendar unless another is picked (Wim, 2026-12-17); an
+            // existing one shows where it is.
+            TileGroup {
+                if (writable.isNotEmpty()) CalendarRow(model, writable, cal, enabled = existing == null) { cal = it }
+                AvailabilityRow(free, canEdit) { free = it }
+            }
             FormDivider()
             SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
             SectionTitle(stringResource(R.string.field_calendar), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
             if (writable.isNotEmpty() && (existing == null || canEdit)) {
-                val c = model.data.calendars.firstOrNull { it.id == cal }
-                MenuRow(
-                    icon = null,
-                    leading = { ColorDot(hexColor(c?.let { model.settings.cal[it.id]?.color ?: it.color }), size = 14) },
-                    label = stringResource(R.string.field_calendar),
-                    options = writable,
-                    optionLabel = { it.name },
-                    optionLeading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
-                    onChoose = { cal = it.id },
-                    // An event stays in its calendar.
-                    enabled = existing == null,
-                ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
+                // An event stays in its calendar.
+                CalendarRow(model, writable, cal, enabled = existing == null) { cal = it }
             }
             // Google sets busy or free for a status event itself.
             if (statusType == null) AvailabilityRow(free, canEdit) { free = it; freeChosen = true }
@@ -1452,6 +1448,22 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
 }
 
 /** Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC. */
+/** Agenda: the calendar an event or slot is saved in, with its colour. */
+@Composable
+private fun CalendarRow(model: CalendarModel, writable: List<CalendarInfo>, cal: String, enabled: Boolean, onChoose: (String) -> Unit) {
+    val c = model.data.calendars.firstOrNull { it.id == cal }
+    MenuRow(
+        icon = null,
+        leading = { ColorDot(hexColor(c?.let { model.settings.cal[it.id]?.color ?: it.color }), size = 14) },
+        label = stringResource(R.string.field_calendar),
+        options = writable,
+        optionLabel = { it.name },
+        optionLeading = { ColorDot(hexColor(model.settings.cal[it.id]?.color ?: it.color)) },
+        onChoose = { onChoose(it.id) },
+        enabled = enabled,
+    ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
+}
+
 @Composable
 internal fun AvailabilityRow(free: Boolean, canEdit: Boolean, onChoose: (Boolean) -> Unit) {
     FormRow(Icons.Outlined.WorkOutline) {

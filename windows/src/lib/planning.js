@@ -129,13 +129,17 @@ export const slotTransparency = (project) => (project && project.slotFree ? 'tra
 export const projectSlotCal = (projects, projectId) => (projects || []).find((p) => p.id === projectId)?.slotCal || null;
 
 /**
- * A slot is a timed event without guests (never a status event: lib/statusEvents.js) in a calendar
- * that is some project's time slot calendar, which Planner wrote as a slot (its description has
+ * A slot is a timed event without guests (never a status event: lib/statusEvents.js) that Planner
+ * wrote as a slot for a project that exists (the slot header and the project id on the event), in any
+ * calendar; or one in a calendar that is some project's time slot calendar, which Planner wrote as a slot (its description has
  * the slot header) or that is named after a project using that calendar. Ordinary events in a
  * shared calendar stay events.
  */
 export function isSlot(ev, projects) {
   if (!ev || ev.hasGuests || ev.allDay || isStatus(ev)) return false;
+  // Saved in a calendar of its own choice (Wim, 2026-12-17): Planner's slot header and the project id
+  // it wrote on the event make it a slot in any calendar.
+  if (ev.projectId && String(ev.description || '').includes(SLOT_HEADER) && (projects || []).some((p) => p && p.id === ev.projectId)) return true;
   const users = (projects || []).filter((p) => p && p.slotCal && p.slotCal === ev.calId);
   if (!users.length) return false;
   if (String(ev.description || '').includes(SLOT_HEADER)) return true;

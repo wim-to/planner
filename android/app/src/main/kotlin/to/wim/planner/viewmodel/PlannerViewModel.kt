@@ -1413,8 +1413,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A project's card dropped on an hour: a new time slot of that project ([PlannerRepository.dropProject]). */
     /** A project's time slot calendar is saved on it once a slot is made there ([to.wim.planner.data.model.SlotCalendar]). */
-    fun keepSlotCalendar(projectId: String?) {
-        repo.slotCalFor(settings.value.project(projectId))
+    /** A project's first slot: [calendarId] (the one picked, else the default) becomes the project's slot calendar. */
+    fun keepSlotCalendar(projectId: String?, calendarId: String? = null) {
+        repo.slotCalFor(settings.value.project(projectId), calendarId?.ifEmpty { null })
     }
 
     fun dropProject(projectId: String, start: Long, minutes: Int) {
@@ -1474,7 +1475,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             val ok = if (existing == null) {
-                if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free) != null
+                if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free, calendarId = calendarId.ifEmpty { null }) != null
                 else repo.createEvent(calendarId, draft, notify) != null
             } else {
                 repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope, slotDone = slotDone)
