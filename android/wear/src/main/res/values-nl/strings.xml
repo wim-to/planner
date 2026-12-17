@@ -17,6 +17,7 @@
     <string name="problem_failed">Lukte niet</string>
     <string name="problem_gone">Niet meer gevonden</string>
     <string name="problem_unreachable">Telefoon niet bereikbaar</string>
+    <string name="problem_no_answer">Telefoon antwoordt niet</string>
     <string name="open_phone">Open Planner op je telefoon</string>
     <string name="nothing_planned">Niets gepland</string>
     <string name="no_tasks">Geen open taken</string>

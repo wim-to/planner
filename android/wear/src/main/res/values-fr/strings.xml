@@ -17,6 +17,7 @@
     <string name="problem_failed">Échec</string>
     <string name="problem_gone">Introuvable</string>
     <string name="problem_unreachable">Téléphone injoignable</string>
+    <string name="problem_no_answer">Le téléphone ne répond pas</string>
     <string name="open_phone">Ouvrez Planner sur votre téléphone</string>
     <string name="nothing_planned">Rien de prévu</string>
     <string name="no_tasks">Aucune tâche ouverte</string>
