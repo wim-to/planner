@@ -96,6 +96,11 @@ test('a slot is an event in a project\'s slot calendar that Planner wrote as a s
   // Only in a calendar some project keeps its slots in.
   assert.equal(isSlot({ ...ev, calId: 'other', description: slotDescription('Werk', []) }, projects), false);
   assert.equal(isSlot({ ...ev, calId: 'other', title: 'Club' }, projects), false);
+  // A slot saved in a calendar of its own: Planner's header and the id of a project that exists.
+  assert.equal(isSlot({ ...ev, calId: 'other', projectId: 'a', description: slotDescription('Werk', []) }, projects), true);
+  assert.equal(isSlot({ ...ev, calId: 'other', projectId: 'gone', description: slotDescription('Werk', []) }, projects), false);
+  assert.equal(isSlot({ ...ev, calId: 'other', projectId: 'a' }, projects), false);
+  assert.equal(isSlot({ ...ev, calId: 'other', projectId: 'a', hasGuests: true, description: slotDescription('Werk', []) }, projects), false);
   // Never with guests, all day or without projects.
   assert.equal(isSlot({ ...ev, title: 'Werk', hasGuests: true }, projects), false);
   assert.equal(isSlot({ ...ev, title: 'Werk', allDay: true }, projects), false);

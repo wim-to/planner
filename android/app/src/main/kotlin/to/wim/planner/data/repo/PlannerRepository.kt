@@ -1733,10 +1733,11 @@ class PlannerRepository(
 
     /**
      * The calendar [project] keeps its time slots in ([SlotCalendar]). A project that never chose
-     * one gets the main account's own calendar, saved on the project now that a slot is made there.
+     * one gets [first] (the calendar picked for its first slot) or the main account's own calendar,
+     * saved on the project now that a slot is made there.
      */
-    fun slotCalFor(project: Project?): String? {
-        val id = SlotCalendar.of(project, _state.value.data.calendars)
+    fun slotCalFor(project: Project?, first: String? = null): String? {
+        val id = project?.slotCal ?: first ?: SlotCalendar.of(project, _state.value.data.calendars)
         if (project != null && id != null && project.slotCal == null) {
             updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == project.id && it.slotCal == null) it.copy(slotCal = id) else it }) }
         }
@@ -1744,12 +1745,13 @@ class PlannerRepository(
     }
 
     /**
-     * A new time slot of [projectId] in that project's time slot calendar, busy or free as the
+     * A new time slot of [projectId] in [calendarId] or that project's time slot calendar, busy or free as the
      * project says (unless [free] is given), optionally holding [tasks].
      */
-    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null): CalEvent? {
+    suspend fun createSlot(projectId: String?, start: Long, end: Long, tasks: List<Task> = emptyList(), quiet: Boolean = false, minutes: List<Int?> = emptyList(), free: Boolean? = null, calendarId: String? = null): CalEvent? {
         val project = _settings.value.project(projectId)
-        val cal = slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
+        // The calendar picked in the new slot's form (Wim, 2026-12-17), else the project's.
+        val cal = calendarId ?: slotCalFor(project) ?: return null.also { _notices.emit(Notice.NoSlotCalendar) }
         project ?: return null
         val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
         val snap = capture(tasks)
