@@ -3291,3 +3291,11 @@ phone 20 seconds to answer, but one request from the phone to Notion, ClickUp or
 a missing phone. The watch now waits 60 s, shows "Telefoon antwoordt niet" when no answer comes
 (and keeps "Telefoon niet bereikbaar" for no phone with Planner at all), and the phone always
 answers, "Lukte niet" when something on the phone throws, instead of leaving the watch waiting.
+
+## 2026-12-17: A watch tap also goes to the connected phone when Planner's capability is missing
+
+"Telefoon niet bereikbaar" came at once on Wim's watch: the watch found no phone that declares
+Planner's capability (`planner_phone`), although nothing about it changed in 3.7.0. Wear OS can
+lose an app's capability for a while (for example after an app update). The watch now sends the tap
+to the connected phone itself when no phone declares the capability (`WatchStore.phoneNode`);
+Planner there answers as usual, a phone without Planner doesn't ("Telefoon antwoordt niet").

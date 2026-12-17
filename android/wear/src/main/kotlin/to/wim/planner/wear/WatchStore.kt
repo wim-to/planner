@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import java.io.File
@@ -109,11 +110,14 @@ object WatchStore {
      * is reachable the answer is [UNREACHABLE]; when it doesn't answer in time, [NO_ANSWER].
      */
     suspend fun send(context: Context, action: WatchAction, waitMs: Long = ANSWER_MS): WatchResult {
-        val node = runCatching {
+        val capable = runCatching {
             Wearable.getCapabilityClient(context)
-                .getCapability(WatchCodec.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await()
-                .nodes.let { nodes -> nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull() }
-        }.getOrNull() ?: return WatchResult(action.id, false, UNREACHABLE)
+                .getCapability(WatchCodec.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await().nodes.toList()
+        }.getOrDefault(emptyList())
+        // Wear OS can lose an app's capability for a while after the phone app is updated (Wim,
+        // 2026-12-17: "Telefoon niet bereikbaar" at once on 3.7.0): then the connected phone itself.
+        val connected = if (capable.isNotEmpty()) emptyList() else runCatching { Wearable.getNodeClient(context).connectedNodes.await() }.getOrDefault(emptyList())
+        val node = phoneNode(capable, connected) ?: return WatchResult(action.id, false, UNREACHABLE)
         return coroutineScope {
             // Listen before sending: a quick answer ("Rond af op je telefoon") can come before
             // sendMessage reports back, and an answer nobody listens for is lost.
@@ -128,6 +132,14 @@ object WatchStore {
             withTimeoutOrNull(waitMs) { answer.await() } ?: WatchResult(action.id, false, NO_ANSWER).also { answer.cancel() }
         }
     }
+
+    /**
+     * The phone to send a tap to: one that says it has Planner ([WatchCodec.PHONE_CAPABILITY]),
+     * nearby first; without one, a [connected] phone (nearby first). Planner there answers; a
+     * phone without it doesn't, and the watch then says "Telefoon antwoordt niet".
+     */
+    fun phoneNode(capable: List<Node>, connected: List<Node>): Node? =
+        capable.firstOrNull { it.isNearby } ?: capable.firstOrNull() ?: connected.firstOrNull { it.isNearby } ?: connected.firstOrNull()
 
     fun newId(): String = UUID.randomUUID().toString()
 
