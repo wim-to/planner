@@ -164,7 +164,7 @@ private class PlanDraft(val saved: PlanFields, val savedSlot: CalEvent?) {
 
 /** Taak: the status beside the project, the Deadline and Planning cards, then Eigenschappen, then Tijd. */
 @Composable
-fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit, planFirst: Boolean = false) {
+fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEntry: (TimeEntry) -> Unit, onStartTimer: (Task) -> Unit, onDismiss: () -> Unit, planFirst: Boolean = false, completeFirst: Boolean = false) {
     val context = LocalContext.current
     val zone = model.zone
     // ClickUp keeps the deadline's time in its account's time zone.
@@ -206,7 +206,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var gtDue by form::gtDue
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var confirmComplete by rememberSaveable { mutableStateOf(false) }
+    // Voltooien on a reminder opens the task with this question at once (Wim, 2026-12-17).
+    var confirmComplete by rememberSaveable { mutableStateOf(completeFirst && vm.canComplete(task)) }
     var attempt by remember { mutableIntStateOf(0) }
     val host = model.state.membership.hostOf[task.id]?.let { k -> model.data.events.firstOrNull { it.key == k } }
     val savedSlot = host?.takeIf { model.isSlot(it) }

@@ -33,9 +33,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The buttons on a reminder (spec section 6, "Meldingen", quick actions). They write through the
- * same repository calls as the app's own buttons, so they work with the app closed. As in the app
- * (spec 4.4): Voltooid asks first (the notification turns into the question), and a finished
- * change shows what it did with Ongedaan maken for a few seconds.
+ * same repository calls as the app's own buttons, so they work with the app closed. Voltooien
+ * opens the task in the app with its "Taak voltooien?" question (Wim, 2026-12-17; spec 4.4), and a
+ * finished change shows what it did with Ongedaan maken for a few seconds.
  */
 class QuickActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -43,29 +43,12 @@ class QuickActionReceiver : BroadcastReceiver() {
         val app = context.applicationContext as PlannerApp
         val id = r.id.hashCode()
         // A button answers the reminder: it doesn't come back after a restart (unless it shows again).
-        if (intent.action != ACTION_ASK_COMPLETE && intent.action != ACTION_CANCEL) Alarms.gone(app, id)
+        Alarms.gone(app, id)
         when (intent.action) {
             ACTION_DISMISSED -> return
             ACTION_SNOOZE -> {
                 Notifications.cancelReminder(app, id)
                 snooze(app, r)
-                return
-            }
-            ACTION_ASK_COMPLETE -> {
-                val local = localOnly(app, id)
-                val bundle = bundleOf(app, id)?.takeIf { ':' in it } ?: Notifications.bundleKey(app, r.kind)
-                NotifyGroups.post({ Notifications.postSummary(app, r.kind, bundle, local, onlyIfMissing = true) }) { Notifications.post(app, id, ask(app, r, local, bundle)) }
-                return
-            }
-            ACTION_CANCEL -> {
-                val done = goAsync()
-                app.appScope.launch {
-                    try {
-                        show(app, r)
-                    } finally {
-                        done.finish()
-                    }
-                }
                 return
             }
         }
@@ -96,24 +79,15 @@ class QuickActionReceiver : BroadcastReceiver() {
                 Notifications.cancelReminder(app, id)
                 Background.stopTimer(app, entryId)
             }
-            ACTION_COMPLETE, ACTION_TOMORROW -> if (r.combined) runAll(app, r, intent.action == ACTION_COMPLETE) else {
+            ACTION_TOMORROW -> if (r.combined) tomorrowAll(app, r) else {
                 val task = repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == r.target }
                 if (task == null) {
                     Notifications.cancelReminder(app, id)
                     return
                 }
-                // A Notion database without "Status bij voltooien" and several done statuses: the app asks which.
-                if (intent.action == ACTION_COMPLETE && repo.completeChoices(task).isNotEmpty()) {
-                    show(app, r, problem = words.getString(R.string.notify_complete_in_app))
-                    return
-                }
                 val (ok, notice) = capture(repo) {
-                    if (intent.action == ACTION_COMPLETE) {
-                        repo.canComplete(task) && repo.completeTask(task)
-                    } else {
-                        val zone = ZoneId.systemDefault()
-                        repo.planTask(task, QuickActions.tomorrow(Planning.planOf(task, zone), System.currentTimeMillis(), zone))
-                    }
+                    val zone = ZoneId.systemDefault()
+                    repo.planTask(task, QuickActions.tomorrow(Planning.planOf(task, zone), System.currentTimeMillis(), zone))
                 }
                 if (!ok) {
                     // The reminder comes back, with why where the app would say it.
@@ -121,11 +95,10 @@ class QuickActionReceiver : BroadcastReceiver() {
                     return
                 }
                 val undo: (suspend () -> Unit)? = when (notice) {
-                    is Notice.TaskCompleted -> notice.undo
                     is Notice.Planned -> notice.undo ?: { repo.planTask(notice.task, notice.previous, quiet = true); Unit }
                     else -> null
                 }
-                val text = notice?.let { Format.notice(words.resources, it) } ?: words.getString(R.string.notice_task_completed)
+                val text = notice?.let { Format.notice(words.resources, it) } ?: words.resources.getQuantityString(R.plurals.notice_tasks_tomorrow, 1, 1)
                 val bundle = Notifications.bundleKey(app, r.kind)
                 NotifyGroups.post({ Notifications.postSummary(app, r.kind, bundle, onWatch = true, onlyIfMissing = true) }) { Notifications.post(app, id, result(app, r, text, undo, bundle)) }
             }
@@ -181,12 +154,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         }.getOrDefault(false)
     }
 
-    /**
-     * Alles voltooien ([complete]) or Morgen on a combined reminder: each of its tasks, as the app's
-     * own buttons. Ongedaan maken takes them all back. One that only the app can finish (a Notion
-     * database that asks which done status) sends the whole lot to the app.
-     */
-    private suspend fun runAll(app: PlannerApp, r: Reminder, complete: Boolean) {
+    /** Morgen on a combined reminder: each of its tasks, as the app's own button. Ongedaan maken takes them all back. */
+    private suspend fun tomorrowAll(app: PlannerApp, r: Reminder) {
         val repo = app.repository
         val words = app.inAppLanguage()
         val id = r.id.hashCode()
@@ -195,35 +164,24 @@ class QuickActionReceiver : BroadcastReceiver() {
             Notifications.cancelReminder(app, id)
             return
         }
-        if (complete && tasks.any { repo.completeChoices(it).isNotEmpty() }) {
-            show(app, r, problem = words.getString(R.string.notify_complete_in_app))
-            return
-        }
         val undos = ArrayList<suspend () -> Unit>()
         var done = 0
         var lastProblem: Notice? = null
         val zone = ZoneId.systemDefault()
         for (task in tasks) {
-            val (ok, notice) = capture(repo) {
-                if (complete) repo.canComplete(task) && repo.completeTask(task)
-                else repo.planTask(task, QuickActions.tomorrow(Planning.planOf(task, zone), System.currentTimeMillis(), zone))
-            }
+            val (ok, notice) = capture(repo) { repo.planTask(task, QuickActions.tomorrow(Planning.planOf(task, zone), System.currentTimeMillis(), zone)) }
             if (!ok) {
                 lastProblem = notice
                 continue
             }
             done++
-            when (notice) {
-                is Notice.TaskCompleted -> notice.undo?.let { undos.add(it) }
-                is Notice.Planned -> undos.add(notice.undo ?: { repo.planTask(notice.task, notice.previous, quiet = true); Unit })
-                else -> Unit
-            }
+            if (notice is Notice.Planned) undos.add(notice.undo ?: { repo.planTask(notice.task, notice.previous, quiet = true); Unit })
         }
         if (done == 0) {
             show(app, r, problem = lastProblem?.let { Format.notice(words.resources, it) } ?: words.getString(R.string.notify_action_failed))
             return
         }
-        val text = words.resources.getQuantityString(if (complete) R.plurals.notice_tasks_completed else R.plurals.notice_tasks_tomorrow, done, done)
+        val text = words.resources.getQuantityString(R.plurals.notice_tasks_tomorrow, done, done)
         val undo: (suspend () -> Unit)? = if (undos.isEmpty()) null else ({ undos.asReversed().forEach { runCatching { it() } } })
         val bundle = Notifications.bundleKey(app, r.kind)
         NotifyGroups.post({ Notifications.postSummary(app, r.kind, bundle, onWatch = true, onlyIfMissing = true) }) { Notifications.post(app, id, result(app, r, text, undo, bundle)) }
@@ -238,26 +196,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         delay(50)
         listener.cancel()
         val list = synchronized(seen) { seen.toList() }
-        ok to (list.lastOrNull { it is Notice.TaskCompleted || it is Notice.Planned } ?: list.lastOrNull())
-    }
-
-    /** The reminder turned into the question "Taak voltooien?" (Annuleren / Voltooien). */
-    private fun ask(app: Context, r: Reminder, local: Boolean, bundle: String): android.app.Notification {
-        val words = app.inAppLanguage()
-        return NotificationCompat.Builder(app, Notifications.CH_TASKS)
-            .setSmallIcon(R.drawable.ic_notify_task)
-            .ownIcon()
-            .setGroup(bundle)
-            .setContentTitle(if (r.combined) words.resources.getQuantityString(R.plurals.task_complete_all_title, r.parts.size, r.parts.size) else words.getString(R.string.task_complete_title))
-            .setContentText(if (r.combined) Notifications.reminderText(app, r) else r.title)
-            .setSilent(true)
-            .setContentIntent(Notifications.openIntent(app, r.target, r.id.hashCode()))
-            // Where the reminder was copied to the watch, the question is too.
-            .setLocalOnly(local)
-            .extend(NotificationCompat.WearableExtender().setDismissalId(to.wim.planner.watch.WatchCodec.dismissalId(r.id)))
-            .addAction(0, words.getString(R.string.action_cancel), pending(app, ACTION_CANCEL, r))
-            .addAction(0, words.getString(if (r.combined) R.string.action_complete_all else R.string.action_complete), pending(app, ACTION_COMPLETE, r))
-            .build()
+        ok to (list.lastOrNull { it is Notice.Planned } ?: list.lastOrNull())
     }
 
     /** What a button did, with Ongedaan maken for [QuickActions.UNDO_MS]. */
@@ -283,9 +222,6 @@ class QuickActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_SNOOZE = "to.wim.planner.notify.SNOOZE"
-        const val ACTION_ASK_COMPLETE = "to.wim.planner.notify.ASK_COMPLETE"
-        const val ACTION_COMPLETE = "to.wim.planner.notify.COMPLETE"
-        const val ACTION_CANCEL = "to.wim.planner.notify.CANCEL"
         const val ACTION_TOMORROW = "to.wim.planner.notify.TOMORROW"
         const val ACTION_START = "to.wim.planner.notify.START"
         const val ACTION_STOP = "to.wim.planner.notify.STOP"
@@ -313,7 +249,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         /** The PendingIntent for [a] on the reminder [r]; null for one that opens nothing here. */
         fun intentFor(ctx: Context, a: QuickAction, r: Reminder, location: String?, joinUrl: String?): PendingIntent? = when (a) {
             QuickAction.SNOOZE -> pending(ctx, ACTION_SNOOZE, r)
-            QuickAction.COMPLETE -> pending(ctx, ACTION_ASK_COMPLETE, r)
+            // Voltooien opens the task (all of a combined reminder's) with "Taak voltooien?"; the reminder goes.
+            QuickAction.COMPLETE -> Notifications.openIntent(ctx, QuickActions.completeTarget(r), ("complete:" + r.id).hashCode(), cancel = r.id.hashCode())
             QuickAction.TOMORROW -> pending(ctx, ACTION_TOMORROW, r)
             QuickAction.START -> pending(ctx, ACTION_START, r)
             QuickAction.STOP -> pending(ctx, ACTION_STOP, r)
@@ -343,16 +280,10 @@ class QuickActionReceiver : BroadcastReceiver() {
             Alarms.snooze(ctx, r, now + QuickActions.snoozeMs(r.kind))
         }
 
-        /** Shows [r] again as it first came (after Annuleren, or a button that did not go through, then with [problem]). */
+        /** Shows [r] again as it first came (after a button that did not go through, then with [problem]). */
         suspend fun show(app: PlannerApp, r: Reminder, problem: String? = null) {
             app.ensureStarted()
             Notifications.showReminder(app, r, onWatch = localOnly(app, r.id.hashCode()), actions = actionsFor(app, r), problem = problem, quiet = true)
-        }
-
-        /** The bundle the notification [id] that shows now is in. */
-        fun bundleOf(ctx: Context, id: Int): String? {
-            val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return null
-            return runCatching { nm.activeNotifications.firstOrNull { it.id == id && it.tag == null }?.notification?.group }.getOrNull()
         }
 
         /** The notification [id] shows now stays on the phone (Planner's watch app has its own copy). */

@@ -91,4 +91,15 @@ class QuickActionsTest {
         assertEquals(null, QuickActions.placeUrl(null))
         assertEquals(true, QuickActions.placeUrl("http://example.com")!!.startsWith("https://www.google.com/maps/search/"))
     }
+
+    @Test
+    fun completeOpensTheTaskOrAllTasksOfACombinedReminder() {
+        val one = Reminder("plan:a:1", now, ReminderKind.PLANNING, "A", now, false, "task:a")
+        assertEquals("complete:a", QuickActions.completeTarget(one))
+        val b = one.copy(id = "plan:b:1", title = "B", target = "task:b")
+        val both = one.copy(id = "grp:t:1:p", parts = listOf(one, b, one.copy(id = "dl:a")))
+        assertEquals("complete:a,b", QuickActions.completeTarget(both))
+        assertEquals(listOf("a", "b"), QuickActions.completeIds("a,b,,a"))
+        assertEquals(emptyList<String>(), QuickActions.completeIds(""))
+    }
 }

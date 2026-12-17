@@ -777,7 +777,6 @@
     <string name="source_done_status">Status bij voltooien</string>
     <string name="source_done_status_pick">Kies een status</string>
     <string name="task_complete_pick">Welke status krijgt een voltooide taak in deze database? Planner onthoudt je keuze.</string>
-    <string name="notify_complete_in_app">Open de taak om te kiezen welke status een voltooide taak krijgt.</string>
     <string name="deadline_today">Vandaag</string>
     <string name="deadline_tomorrow">Morgen</string>
     <string name="deadline_today_row">vandaag</string>
