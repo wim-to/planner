@@ -211,6 +211,7 @@ import to.wim.planner.data.model.NewKind
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.Task
@@ -233,6 +234,7 @@ import to.wim.planner.ui.calendar.detectSidewaysDrag
 import to.wim.planner.ui.components.BaseSnackbarHost
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
+import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.FilterSection
 import to.wim.planner.ui.components.IconTooltip
@@ -416,6 +418,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var taskOpen by rememberKept { mutableStateOf<Task?>(null) }
     // Opened with a row's calendar button: the task's planning picker opens at once.
     var taskPlan by remember { mutableStateOf(false) }
+    // Opened with Voltooien on a reminder: "Taak voltooien?" shows at once over the task.
+    var taskComplete by remember { mutableStateOf(false) }
+    // Alles voltooien on a combined reminder: its tasks, for "N taken voltooien?".
+    var completeMany by remember { mutableStateOf<List<Task>?>(null) }
     // Several events from a calendar file, to pick from.
     var importList by rememberKept { mutableStateOf<List<ImportedEvent>?>(null) }
     var entryOpen by rememberKept { mutableStateOf<TimeEntry?>(null) }
@@ -479,7 +485,19 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         val (kind, id) = t.substringBefore(':') to t.substringAfter(':', "")
         when (kind) {
             "event" -> state.data.events.firstOrNull { it.key == id }?.let { eventTarget = EventTarget.Existing(it) }
-            "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskOpen = it }
+            "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskPlan = false; taskComplete = false; taskOpen = it }
+            // Voltooien on a reminder (QuickActions.completeTarget): the task with "Taak voltooien?",
+            // several with one question for all; a task done or gone meanwhile is left out.
+            "complete" -> {
+                val tasks = QuickActions.completeIds(id).mapNotNull { i -> state.data.tasks.firstOrNull { it.id == i && vm.canComplete(it) } }
+                if (tasks.size == 1) {
+                    taskPlan = false
+                    taskComplete = true
+                    taskOpen = tasks[0]
+                } else if (tasks.size > 1) {
+                    completeMany = tasks
+                }
+            }
             // A routine row of a widget opens the routine, as a task row opens the task.
             "routine" -> if (routinesNow.loaded) {
                 Routines.fromTarget(id, routinesNow.list, routinesNow.all, vm.routineNow(), routinesNow.series)?.let { (r, m) ->
@@ -571,6 +589,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.NoteChanged -> n.undo
                 is Notice.TimerSaved -> n.undo
                 is Notice.TaskCompleted -> n.undo
+                is Notice.TasksCompleted -> n.undo
                 is Notice.RoutineTicked -> n.undo
                 is Notice.RoutineAutoTicked -> n.undo
                 is Notice.RoutinePlanned -> n.undo
@@ -646,7 +665,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
 
     // Private mode: a private item shows without its details and doesn't open (Wim, 2026-12-15).
     val openEvent = { e: CalEvent -> eventTarget = EventTarget.Existing(e) }
-    val openTask = { t: Task -> taskPlan = false; taskOpen = t }
+    val openTask = { t: Task -> taskPlan = false; taskComplete = false; taskOpen = t }
     val openEntry = { e: TimeEntry -> entryOpen = e }
     // A timer that started opens its own screen, also after a single tap on ▶ (Wim, 2026-12-11).
     LaunchedEffect(Unit) { vm.started.collect { e -> taskOpen = null; entryOpen = e } }
@@ -896,7 +915,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
                 TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = to.wim.planner.data.model.PanelTaskFilter(), group = TasksGroup.DEADLINE, goals = emptyMap(), modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                     routines = todoRoutines, drawerHidden = PanelFilter.drawerPart(calHidden),
-                    onPlan = { t -> taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
+                    onPlan = { t -> taskComplete = false; taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
                     folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
             }
             // Taken opened over the whole screen: the task list, with its own filter (on the list's row) and new task ("+").
@@ -1178,7 +1197,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> eventTarget = null; newTimerEvent = s; newTimer = true }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
-        TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null; taskPlan = false }, planFirst = taskPlan)
+        TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null; taskPlan = false; taskComplete = false }, planFirst = taskPlan, completeFirst = taskComplete)
+    }
+    completeMany?.let { tasks ->
+        ConfirmDialog(
+            title = pluralStringResource(R.plurals.task_complete_all_title, tasks.size, tasks.size),
+            text = tasks.joinToString("\n") { it.title },
+            confirm = stringResource(R.string.action_complete_all),
+            onConfirm = {
+                completeMany = null
+                // A database that asks which done status: that task opens with "Taak voltooien?" (the first, when several).
+                val (ask, plain) = tasks.partition { vm.completeChoices(it).isNotEmpty() }
+                if (plain.isNotEmpty()) vm.completeTasks(plain)
+                ask.firstOrNull()?.let { taskPlan = false; taskComplete = true; taskOpen = it }
+            },
+            onDismiss = { completeMany = null },
+        )
     }
     entryOpen?.let { e ->
         if (e.readOnly) {

@@ -51,6 +51,19 @@ object QuickActions {
     }
 
     /**
+     * What Voltooien on [r] opens in the app (Wim, 2026-12-17): "complete:<task id>", or for a
+     * combined reminder its tasks' ids with commas ("complete:a,b"). The app opens the task with
+     * "Taak voltooien?" (several: one question for all of them), as its own Voltooien button does.
+     */
+    fun completeTarget(r: Reminder): String {
+        val targets = if (r.combined) r.parts.map { it.target } else listOf(r.target)
+        return "complete:" + targets.filter { it.startsWith("task:") }.map { it.removePrefix("task:") }.distinct().joinToString(",")
+    }
+
+    /** The task ids of a [completeTarget] (what follows "complete:"). */
+    fun completeIds(ids: String): List<String> = ids.split(',').filter { it.isNotBlank() }.distinct()
+
+    /**
      * The planning that Morgen gives: a timed [plan] keeps its time of day and length on the day
      * after [now]; a whole-day one, or a task without planning (a deadline), the whole day tomorrow.
      */
