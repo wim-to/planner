@@ -50,9 +50,9 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - a settings tour (flows `settings-light` and `settings-dark`): every page of Instellingen (Agenda's
   and a calendar's page, Accounts, AI-assistenten, Meldingen, Weergave, a project and each of its
   parts) opens, with a screenshot per screenful, for the visual review of the settings;
-- the block menu: a long press let go on a meeting offers only "Kopiëren als tijdslot", on a
-  plain event "Omzetten naar tijdslot" and "Kopiëren als tijdslot" (held with a wobbling finger), and
-  its end handle dragged an hour down shows the new end;
+- the block menu: a long press let go on a meeting or a plain event (held with a wobbling finger)
+  no longer offers "Omzetten naar projecttijd" or "Kopiëren als projecttijd", and the event's end
+  handle dragged an hour down shows the new end;
 - time zones (flow `time-zone`): an all-day event (Kerstmis) stays on 25 December when the phone's
   time zone changes from Brussels to New York (while the app is open and after a restart) and to
   Tokyo, as it does in Google Calendar;
@@ -291,7 +291,6 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `SlotsTest`, `MembershipTest`, `PlanningTest`, `SlotSnapTest`, `BlockMenuTest` | Slot descriptions exactly as the spec (each task's own length too); which planned task or slot a dragged task snaps into and the merged slot's time; a slot after a task leaves; the nearest Google colour; where a drop lands (`dropMinute`); the block menu's actions, a split slot's tasks one after another; a slot's list after a drop (`dropInto`, same rule as Windows); which tasks belong to a slot or meeting and in which order (`MeetingOrder`); planning values; why Taken is empty (no source, a load error, every task planned, nothing open); which tasks Taken lists (its own filter, Niet ingepland: no planning or one that ended before today) |
 | `StructureTest` | The structure fixes of 2026-12-15 (twins of `planning.test.js` and `routineEvents.test.js`): a slot's project by its `plannerProject` id, then its Project line, title and calendar; the hidden property; one way to recognise events; a slot task with only a start; dropping long-past plannings of tasks no longer loaded (ids without dashes and case); old routine pages Ingepland; the top-level `slotCal` no longer written |
 | `RecurrenceTest` | "This and following": the old series ends before the instance, the new one keeps the rule and gets what is left of a COUNT (or an UNTIL at the last occurrence); which id an edit goes to |
-| `EventCopyTest` | "Omzetten naar tijdslot": an event is copied only between calendars of different Google accounts; the copy takes every field that can be written and leaves Google's own |
 | `SignOutTest`, `DeviceKeysTest` | Signing out of the main account clears the synced documents, their sync state and the waiting changes; a load still running at the sign-out brings nothing back; what was loaded can be dropped while the documents stay; which device values go with the account |
 | `FormStoreTest`, `PlanFormTest` | What an open form keeps over a rotation (a value per key, dropped when the form closes) and the minute clock; the Wanneer card: fields of a planning, a start keeping the length, the whole day, an end before the start refused, quick days, the project's time slots, what Opslaan writes (a planning, back to Taken, into or out of a slot) |
 | `AgendaTest` | Day agendas for the widgets, the next item, a day's load, search |

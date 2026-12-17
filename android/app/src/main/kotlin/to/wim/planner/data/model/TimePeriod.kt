@@ -11,8 +11,11 @@ data class TimePeriod(val kind: Kind = Kind.WEEK, val from: LocalDate? = null, v
         ;
 
         companion object {
-            /** As every filter lists them: today, the weeks, the months, then two chosen days and everything. */
-            val shownOrder: List<Kind> = listOf(DAY, LAST_WEEK, WEEK, NEXT_WEEK, LAST_MONTH, MONTH, CUSTOM, ALL)
+            /**
+             * As every filter lists them: from long ago to far ahead (Wim, 2026-12-17), then two chosen
+             * days and everything. The same order as Windows (lib/timePeriod.js PERIOD_KINDS).
+             */
+            val shownOrder: List<Kind> = listOf(LAST_MONTH, LAST_WEEK, DAY, WEEK, MONTH, NEXT_WEEK, CUSTOM, ALL)
         }
     }
 }

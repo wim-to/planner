@@ -602,16 +602,8 @@
     <string name="filter_active">filter aan</string>
     <string name="slot_merge_hint">Samen in projecttijd</string>
     <string name="notice_merged">In projecttijd gezet</string>
-    <string name="menu_convert">Omzetten naar projecttijd</string>
-    <string name="menu_clone">Kopiëren als projecttijd</string>
     <string name="menu_split">Opsplitsen in taken</string>
     <string name="menu_fit">Lengte aanpassen aan de taken</string>
-    <string name="menu_convert_hint">De afspraak verhuist naar je agenda voor projecttijd, op hetzelfde uur. Ze krijgt de naam van het project en de taken die eraan hangen komen in de projecttijd.</string>
-    <string name="menu_clone_hint">Er komt nieuwe projecttijd op hetzelfde uur. De afspraak zelf blijft zoals ze is.</string>
-    <string name="menu_convert_do">Omzetten</string>
-    <string name="menu_clone_do">Projecttijd maken</string>
-    <string name="notice_converted">Omgezet naar projecttijd</string>
-    <string name="notice_cloned">Projecttijd gemaakt</string>
     <string name="notice_split">Projecttijd opgesplitst</string>
     <string name="notice_fitted">Lengte van de projecttijd aangepast</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->

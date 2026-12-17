@@ -223,7 +223,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   and Overslaan as an icon button (Hervatten for a paused routine). The whole row except the action opens the routine's panel.
   Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.
 - The tick circle is Fluent's circular checkbox (as Microsoft To Do): a 20 px ring in the item's
-  colour, a faint check on hover, filled with a check when done. Phone-width views are buttons
+  colour, a faint check on hover, filled with a check when done. On a card it sits level with the
+  title's first line (Wim, 2026-12-17: it looked misaligned centred on two lines). A routine's
+  circle is 28 px with a 16 px icon inside, so the icon reads (Wim: "icoontjes trekken op niks"). Phone-width views are buttons
   with Fluent's small radius, no Material pills.
 - The desktop stays Fluent. What it shares with the phone is the structure (Settings as pages
   with the same summaries, switches for on and off, the same order of fields), not Material's

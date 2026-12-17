@@ -110,4 +110,16 @@ class TaskRangeTest {
         assertTrue(TaskRange.isLate(late, today, zone))
         assertFalse(TaskRange.isLate(t("2026-12-03"), today, zone))
     }
+
+    @Test
+    fun `the filter lists the periods from long ago to far ahead, as Windows`() {
+        assertEquals(
+            listOf("overdue", "lastMonth", "lastWeek", "today", "thisWeek", "thisMonth", "nextWeek", "none", "custom", "any"),
+            TaskDateRange.shownOrder.map { it.id },
+        )
+        assertEquals(
+            listOf(TimePeriod.Kind.LAST_MONTH, TimePeriod.Kind.LAST_WEEK, TimePeriod.Kind.DAY, TimePeriod.Kind.WEEK, TimePeriod.Kind.MONTH, TimePeriod.Kind.NEXT_WEEK, TimePeriod.Kind.CUSTOM, TimePeriod.Kind.ALL),
+            TimePeriod.Kind.shownOrder,
+        )
+    }
 }

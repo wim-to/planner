@@ -249,7 +249,6 @@ import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
-import to.wim.planner.ui.dialogs.AsSlotSheet
 import to.wim.planner.ui.dialogs.EventDialog
 import to.wim.planner.ui.dialogs.EventTarget
 import to.wim.planner.ui.dialogs.ImportSheet
@@ -437,7 +436,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var newTimerEvent by rememberKept { mutableStateOf<EventTimer.Start?>(null) }
     var newAt by rememberSaveable { mutableStateOf<Long?>(null) }
     // From the block menu: the event to make a time slot of, and whether it is converted (else cloned).
-    var asSlot by rememberKept { mutableStateOf<Pair<CalEvent, Boolean>?>(null) }
     // The end of a stretch marked in the calendar (long press and drag); null after a tap.
     var newEnd by rememberSaveable { mutableStateOf<Long?>(null) }
     // A tap on the all-day row: [newAt] is that day's midnight and the new item is for the whole day.
@@ -478,7 +476,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         when (a) {
             BlockMenu.Action.SPLIT -> vm.splitSlot(e)
             BlockMenu.Action.FIT -> vm.fitSlot(e)
-            else -> asSlot = e to (a == BlockMenu.Action.CONVERT)
         }
     }
     var moveAsk by rememberKept { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
@@ -1319,16 +1316,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     prompt?.let { TimerPromptDialog(it, vm) }
-    asSlot?.let { (e, convert) ->
-        AsSlotSheet(
-            e, convert, settings.projects, state.data.calendars,
-            onDone = { id ->
-                asSlot = null
-                if (convert) vm.convertToSlot(e, id) else vm.cloneAsSlot(e, id)
-            },
-            onDismiss = { asSlot = null },
-        )
-    }
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false; settingsStart = null }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) }, start = settingsStart)
     routineOpen?.let { id ->

@@ -38,7 +38,6 @@ import {
 import {
     GOOGLE_EVENT_COLORS,
     blockMenu,
-    defaultSlotProject,
     hostsTasks,
     isSlot as isSlotEvent,
     meetingTasks,
@@ -175,7 +174,7 @@ import {
     withDay,
     withStart,
 } from "../lib/planFields.js";
-import { createdHasUndo, createdToastKey, joinParts } from "../lib/uiHelpers.js";
+import { createdHasUndo, createdToastKey } from "../lib/uiHelpers.js";
 import { startOnly } from "../lib/gtasktimes.js";
 
 // One empty list for selectors: a new [] on every call would make React render again and again.
@@ -884,27 +883,12 @@ function EventPanel({ calId, id, onClose }) {
           : t("kind.event");
     const { splitSlot, fitSlot } = useStore.getState();
     const menuRun = {
-        convert: () =>
-            openPanel({
-                type: "asSlot",
-                mode: "convert",
-                calId: ev.calId,
-                id: ev.id,
-            }),
-        clone: () =>
-            openPanel({
-                type: "asSlot",
-                mode: "clone",
-                calId: ev.calId,
-                id: ev.id,
-            }),
         split: () => splitSlot(ev),
         fit: () => fitSlot(ev),
     };
     const menuItems = blockMenu({
         kind: status || (isSlot ? "slot" : ev.hasGuests ? "meeting" : "event"),
         allDay: ev.allDay,
-        recurring: !!ev.recurringEventId,
         writable: canEdit,
         tasks: items.length,
     }).map((a) => ({ id: a, label: t(`menu.${a}`), run: menuRun[a] }));
@@ -3352,89 +3336,6 @@ function ImportPanel({ events, onClose }) {
     );
 }
 
-/**
- * From the block menu: an event becomes a time slot (mode 'convert': it moves to the slot calendar,
- * keeps its time and takes the project's name) or a new slot is made at its time (mode 'clone').
- * Only the project is asked.
- */
-function AsSlotPanel({ calId, id, mode, onClose }) {
-    const t = useT();
-    const ev = useStore((s) =>
-        s.events.find((x) => x.calId === calId && x.id === id),
-    );
-    const projects = useStore((s) => s.settings.projects);
-    const convertToSlot = useStore((s) => s.convertToSlot);
-    const cloneAsSlot = useStore((s) => s.cloneAsSlot);
-    const [projectName, setProjectName] = useState(
-        () => (defaultSlotProject(projects, ev && ev.title) || {}).name || "",
-    );
-    const [busy, setBusy] = useState(false);
-    useEffect(() => {
-        if (!ev) onClose();
-    }, [ev, onClose]);
-    if (!ev) return null;
-    const submit = async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        const made =
-            mode === "convert"
-                ? await convertToSlot(ev, projectName)
-                : await cloneAsSlot(ev, projectName);
-        setBusy(false);
-        if (made) onClose();
-    };
-    return (
-        <SidePanel
-            title={t(mode === "convert" ? "menu.convert" : "menu.clone")}
-            onClose={onClose}
-            autoFocus
-        >
-            <PanelForm id="as-slot-form" onSubmit={submit}>
-                <p className="muted">
-                    {joinParts([
-                        ev.title || t("event.untitled"),
-                        `${fmtTime(ev.start)} – ${fmtTime(ev.end)}`,
-                    ])}
-                </p>
-                <p className="muted">
-                    {t(
-                        mode === "convert"
-                            ? "menu.convertHint"
-                            : "menu.cloneHint",
-                    )}
-                </p>
-                {projectName && !slotCalOfName(projects, projectName) && (
-                    <p className="error-line">{t("slot.noCalendar")}</p>
-                )}
-                <Field icon={FIELD_ICON.project} label={t("task.project")}>
-                    <Select
-                        value={projectName}
-                        onChange={setProjectName}
-                        options={projects.map((p) => [p.name, p.name])}
-                    />
-                </Field>
-                <PanelActions>
-                    <button
-                        type="submit"
-                        form="as-slot-form"
-                        className="btn primary"
-                        disabled={
-                            busy || !slotCalOfName(projects, projectName)
-                        }
-                        aria-busy={busy || undefined}
-                    >
-                        {t(
-                            mode === "convert"
-                                ? "menu.convertDo"
-                                : "menu.cloneDo",
-                        )}
-                    </button>
-                </PanelActions>
-            </PanelForm>
-        </SidePanel>
-    );
-}
-
 /** Zoeken (/ or Ctrl+K): tasks and events by title, in the side panel. Arrow keys and Enter choose. */
 function SearchPanel({ onClose }) {
     const t = useT();
@@ -3632,16 +3533,6 @@ export function Panel() {
             <ImportPanel
                 key={panel.seq || ""}
                 events={panel.events}
-                onClose={close}
-            />
-        );
-    if (panel.type === "asSlot")
-        return (
-            <AsSlotPanel
-                key={`${panel.mode}:${panel.calId}:${panel.id}`}
-                calId={panel.calId}
-                id={panel.id}
-                mode={panel.mode}
                 onClose={close}
             />
         );

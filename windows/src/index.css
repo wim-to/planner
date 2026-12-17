@@ -957,12 +957,8 @@ select.input {
 .allday.is-empty .cell {
     min-height: 20px;
 }
-/* While a task is dragged, the all-day row shows where a whole-day drop goes. */
-body.dragging-task .allday .cell {
-    outline: 1px dashed var(--border-strong);
-    outline-offset: -3px;
-    border-radius: var(--r-s);
-}
+/* A whole-day drop: only the date or all-day cell under the pointer lights up (.drop-target);
+   no dashed frames on every day while something is dragged (Wim, 2026-12-17). */
 .allday .cell {
     grid-row: 1;
     border-left: 1px solid var(--border);
@@ -1526,10 +1522,10 @@ body.dragging-task .allday .cell {
         display: none;
     }
 }
-/* The view switch is a drop-down list, as up to 1.53.3. */
-select.view-sel {
-    width: auto;
+/* The view switch: the views as buttons side by side (Wim, 2026-12-17). */
+.view-seg {
     flex: none;
+    display: flex;
 }
 @media (max-width: 1299px) {
     .brand span,
@@ -3149,10 +3145,6 @@ kbd {
         font-size: 11px;
     }
     /* Tijd's bar: title, total and buttons on the first line, the period choice on its own line under it. */
-    .cal-head > select.view-sel {
-        flex: none;
-        max-width: none;
-    }
     /* Tijd's cards: the whole description (it wraps), the duration under it. */
     .time-card .ttl {
         flex-direction: column;
@@ -4621,8 +4613,7 @@ fieldset > legend.section-title {
     color: var(--on-accent);
 }
 @media (max-width: 599px) {
-    .cal-wrap > .cal-head .view-seg,
-    .cal-wrap > .cal-head .view-sel {
+    .cal-wrap > .cal-head .view-seg {
         display: none !important;
     }
 }
@@ -5024,6 +5015,8 @@ fieldset > legend.section-title {
 .project-cards .project-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    /* Every card as high as the highest, with or without its "to plan" line (Wim, 2026-12-17). */
+    grid-auto-rows: 1fr;
     gap: 6px;
 }
 .project-grid > [role="listitem"] {
@@ -5036,6 +5029,7 @@ fieldset > legend.section-title {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    justify-content: center;
     gap: 1px;
     padding: 7px 10px 7px 12px;
     border: 1px solid var(--border);
@@ -5112,13 +5106,6 @@ fieldset > legend.section-title {
     width: 100%;
     overflow: hidden;
     padding: 0 2px;
-}
-/* With no all-day row the dates take a whole-day drop: a frame shows it while something is dragged. */
-body.dragging-task .grid-head .day-head,
-body.dragging-routine .grid-head .day-head,
-body.dragging-project .grid-head .day-head {
-    outline: 1px dashed var(--border-strong);
-    outline-offset: -3px;
 }
 
 /* The weekly goal in the form of a new project time: one bar of tracked, planned, this one and the
@@ -5256,7 +5243,15 @@ button.tick-circle {
 .tick-ring > svg {
     position: absolute;
     inset: 0;
+    width: 100%;
+    height: 100%;
     overflow: visible;
+}
+/* A routine's icon in its ring (Wim, 2026-12-17: the 12px icons in a 20px ring read as nothing):
+   a wider ring with the icon at a size its strokes stay clear, as the phone's 26dp ring. */
+.tick-ring.has-inner {
+    width: 28px;
+    height: 28px;
 }
 .tick-line {
     fill: none;
@@ -5288,11 +5283,18 @@ button.tick-circle:focus-visible .tick-hover {
     opacity: 0.6;
 }
 .tick-inner svg {
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
 }
+/* Level with the title's first line (6px padding + half its 20px line = the circle's centre at
+   16px), as Microsoft To Do, also when the title takes two lines (Wim, 2026-12-17). */
 .card > .tick-circle {
     margin-left: -2px;
+    align-self: flex-start;
+}
+/* Without a grip (the Taken tab) the circle keeps clear of the colour bar. */
+.card > .bar + .tick-circle {
+    margin-left: 4px;
 }
 /* A routine's row on the Routines board: the tick circle before the part that opens it. */
 .routine-row > .tick-circle {

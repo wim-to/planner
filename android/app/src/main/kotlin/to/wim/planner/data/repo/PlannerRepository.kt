@@ -81,7 +81,6 @@ import to.wim.planner.data.model.DeviceCalendar
 import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.WatchTarget
-import to.wim.planner.data.model.EventCopy
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.MeetingOrder
@@ -1814,98 +1813,6 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- the block menu
 
-    private fun swapEvent(old: CalEvent, new: CalEvent) {
-        eventEdits.record(clock(), removeKey = old.key, put = new)
-        _state.update { st ->
-            val d = st.data.copy(events = st.data.events.filter { it.key != old.key } + new, ahead = st.data.ahead.filter { it.key != old.key })
-            st.copy(data = d, membership = membershipOf(d))
-        }
-    }
-
-    /**
-     * Moves [e] to [to]. Google can't move an event to a calendar of another Google account: then
-     * it is copied there with everything that can be written and removed here. A move that fails
-     * throws and leaves the event as it is.
-     */
-    private suspend fun moveToCalendar(e: CalEvent, to: String): CalEvent? {
-        val z = zone()
-        val from = cal(e.calendarId)
-        if (!EventCopy.acrossAccounts(_state.value.data.calendars, e.calendarId, to)) return from.move(e.calendarId, e.id, to, z)
-        val body = EventCopy.body(from.raw(e.calendarId, e.id))
-        val target = cal(to)
-        val copy = try {
-            target.insertRaw(to, body, z, conference = body.containsKey("conferenceData"))
-        } catch (ex: ApiException) {
-            // Google refuses some meeting links on a copy in another account: then without it.
-            if (ex.code != 400 || !body.containsKey("conferenceData")) throw ex
-            target.insertRaw(to, JsonObject(body - "conferenceData"), z)
-        } ?: return null
-        try {
-            from.delete(e.calendarId, e.id)
-        } catch (ex: Exception) {
-            // Never two of them: the copy goes again when the original could not be removed.
-            runSuspendCatching { target.delete(to, copy.id) }
-            throw ex
-        }
-        return copy
-    }
-
-    /**
-     * An event becomes a time slot of [projectId]: it moves to the slot calendar and keeps its time;
-     * its title becomes the project's name and the tasks linked to it become the slot's tasks.
-     */
-    suspend fun convertToSlot(e: CalEvent, projectId: String) {
-        val project = _settings.value.project(projectId) ?: return
-        val slotCal = slotCalFor(project) ?: return _notices.emit(Notice.NoSlotCalendar)
-        val kids = _state.value.membership.members[e.key].orEmpty()
-        val snap = capture(kids)
-        val fields = LinkedHashMap<String, JsonElement>()
-        fields["summary"] = JsonPrimitive(project.name)
-        fields["description"] = JsonPrimitive(Slots.format(project.name, kids.map { it.title to it.url }))
-        GoogleCalendarClient.nearestColor(project.color)?.let { fields["colorId"] = JsonPrimitive(it) }
-        fields.putAll(Slots.projectProp(project.id))
-        writes++
-        val saved = try {
-            moveToCalendar(e, slotCal)?.let { cal(slotCal).patch(slotCal, it.id, JsonObject(fields), zone()) }
-        } catch (ex: Exception) {
-            report(ex, Service.GOOGLE)
-            null
-        } finally {
-            writes--
-        }
-        if (saved == null) return
-        updatePlanning { doc -> doc.copy(meetings = doc.meetings - kids.map { it.meetingKey }.toSet()) }
-        swapEvent(e, saved)
-        recompute()
-        _notices.emit(
-            Notice.SlotAction("convert") {
-                val cur = event(saved.key) ?: return@SlotAction
-                val back = try {
-                    moveToCalendar(cur, e.calendarId)?.let {
-                        val revert = LinkedHashMap<String, JsonElement>()
-                        revert["summary"] = JsonPrimitive(e.title)
-                        revert["description"] = JsonPrimitive(e.description)
-                        revert["colorId"] = e.colorId?.let { c -> JsonPrimitive(c) } ?: JsonNull
-                        cal(e.calendarId).patch(e.calendarId, it.id, JsonObject(revert), zone())
-                    }
-                } catch (ex: Exception) {
-                    report(ex, Service.GOOGLE)
-                    null
-                } ?: return@SlotAction
-                swapEvent(cur, back)
-                // A copy has a new id: the old links follow it.
-                val links = snap.links.mapValues { (_, l) -> l?.let { if (it.ev == e.id) it.copy(cal = back.calendarId, ev = back.id) else it } }
-                restore(Snapshot(emptyList(), snap.plans, links))
-            },
-        )
-    }
-
-    /** A new time slot of [projectId] at [e]'s time; the event itself stays as it is. */
-    suspend fun cloneAsSlot(e: CalEvent, projectId: String) {
-        val made = createSlot(projectId, e.start, e.end, quiet = true) ?: return
-        _notices.emit(Notice.SlotAction("clone") { event(made.key)?.let { deleteEvent(it, notify = false, quiet = true) } })
-    }
-
     /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
     suspend fun splitSlot(slot: CalEvent) {
         val kids = _state.value.membership.members[slot.key].orEmpty()
@@ -2123,8 +2030,17 @@ class PlannerRepository(
             series == null || scope == SeriesScope.THIS -> cal(e.calendarId).delete(e.calendarId, e.id, send)
             scope == SeriesScope.ALL -> cal(e.calendarId).delete(e.calendarId, series, send)
             else -> {
-                val rules = cal(e.calendarId).raw(e.calendarId, series).a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
-                cal(e.calendarId).patch(e.calendarId, series, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+                // A series deleted elsewhere (404/410) only leaves the view, as on the PC.
+                val master = try {
+                    cal(e.calendarId).raw(e.calendarId, series)
+                } catch (ex: ApiException) {
+                    if (!ex.notFound) throw ex
+                    null
+                }
+                if (master != null) {
+                    val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
+                    cal(e.calendarId).patch(e.calendarId, series, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+                }
             }
         }
         eventEdits.record(

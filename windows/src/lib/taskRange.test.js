@@ -76,7 +76,7 @@ test('Taken ranges map onto the shared periods and back', () => {
   assert.equal(kindOfRange('thisWeek'), 'week');
   assert.equal(kindOfRange('any'), 'all');
   assert.equal(kindOfRange('overdue'), 'overdue');
-  assert.deepEqual(TASK_PERIODS, ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'overdue', 'none', 'custom', 'all']);
+  assert.deepEqual(TASK_PERIODS, ['overdue', 'lastMonth', 'lastWeek', 'day', 'week', 'month', 'nextWeek', 'none', 'custom', 'all']);
   for (const k of Object.keys(RANGE_OF_KIND)) assert.equal(kindOfRange(RANGE_OF_KIND[k]), k);
   assert.deepEqual(QUICK_RANGES.map(kindOfRange), ['week', 'month', 'all']);
 });

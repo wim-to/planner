@@ -602,16 +602,8 @@
     <string name="filter_active">Filter an</string>
     <string name="slot_merge_hint">Zusammen in Projektzeit</string>
     <string name="notice_merged">In Projektzeit gelegt</string>
-    <string name="menu_convert">In Projektzeit umwandeln</string>
-    <string name="menu_clone">Als Projektzeit kopieren</string>
     <string name="menu_split">In Aufgaben aufteilen</string>
     <string name="menu_fit">Länge an die Aufgaben anpassen</string>
-    <string name="menu_convert_hint">Der Termin wandert zur selben Zeit in deinen Kalender für Projektzeit. Er bekommt den Namen des Projekts, und die verknüpften Aufgaben kommen in die Projektzeit.</string>
-    <string name="menu_clone_hint">Zur selben Zeit entsteht neue Projektzeit. Der Termin selbst bleibt, wie er ist.</string>
-    <string name="menu_convert_do">Umwandeln</string>
-    <string name="menu_clone_do">Projektzeit erstellen</string>
-    <string name="notice_converted">In Projektzeit umgewandelt</string>
-    <string name="notice_cloned">Projektzeit erstellt</string>
     <string name="notice_split">Projektzeit aufgeteilt</string>
     <string name="notice_fitted">Länge der Projektzeit angepasst</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->

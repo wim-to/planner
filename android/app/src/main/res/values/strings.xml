@@ -602,16 +602,8 @@
     <string name="filter_active">filter on</string>
     <string name="slot_merge_hint">Combine in project time</string>
     <string name="notice_merged">Put in project time</string>
-    <string name="menu_convert">Convert to project time</string>
-    <string name="menu_clone">Copy as project time</string>
     <string name="menu_split">Split into tasks</string>
     <string name="menu_fit">Fit length to the tasks</string>
-    <string name="menu_convert_hint">The event moves to your project time calendar at the same time. It takes the project\'s name, and the tasks linked to it go into the project time.</string>
-    <string name="menu_clone_hint">New project time is made at the same time. The event itself stays as it is.</string>
-    <string name="menu_convert_do">Convert</string>
-    <string name="menu_clone_do">Make project time</string>
-    <string name="notice_converted">Converted to project time</string>
-    <string name="notice_cloned">Project time made</string>
     <string name="notice_split">Project time split</string>
     <string name="notice_fitted">Project time length changed</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->

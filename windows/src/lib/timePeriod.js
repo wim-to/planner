@@ -29,7 +29,7 @@ export function normalizeListPeriod(p) {
  * and Tijd; Taken adds Achterstallig and Zonder datum). Deze week, Deze maand and Alle are also the
  * quick buttons on the tab.
  */
-export const PERIOD_KINDS = ['day', 'lastWeek', 'week', 'nextWeek', 'lastMonth', 'month', 'custom', 'all'];
+export const PERIOD_KINDS = ['lastMonth', 'lastWeek', 'day', 'week', 'month', 'nextWeek', 'custom', 'all'];
 
 /**
  * A period as the phone keeps it (TimePeriods.encode), so the synced list defaults read the same on

@@ -37,6 +37,8 @@ import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
 import { startDrag } from '../dnd.js';
+import { useContextMenu } from './BlockMenu.jsx';
+import { routineMenu } from '../lib/contextMenus.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { catSettings, routinePlace } from '../lib/routineEvents.js';
@@ -244,8 +246,21 @@ export function RoutineCard({ routine: r, sub }) {
   const color = useRoutineColor(r) || 'var(--accent)';
   sub = sub ?? (r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r));
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => openRoutine(r), source: e.currentTarget.closest('.card') });
+  // The right-click menu (lib/contextMenus.js): open, tick off, skip and plan.
+  const ctx = useContextMenu(() => {
+    const s = useStore.getState();
+    const label = { open: t('menu.open'), done: t('routines.done'), skip: t('routines.skip'), plan: t('menu.plan') };
+    const run = {
+      open: () => openRoutine(r),
+      done: () => s.tickRoutine(r),
+      skip: () => s.skipRoutine(r),
+      plan: () => s.openPanel({ type: 'routine', id: r.id, plan: true }),
+    };
+    return routineMenu({ canTick: tick.canTick, canSkip: tick.canSkip }).map((id) => ({ id, label: label[id], run: run[id] }));
+  }, r.name);
   return (
-    <li className={`card routine-card${tick.done && !tick.count ? ' is-done' : ''}`} style={{ '--c': color }}>
+    <li className={`card routine-card${tick.done && !tick.count ? ' is-done' : ''}`} style={{ '--c': color }} {...ctx.props}>
+      {ctx.menu}
       <span className="bar" aria-hidden="true" />
       <span className="grip" aria-hidden="true" onPointerDown={drag}>
         <ReOrderDotsVertical16Regular />

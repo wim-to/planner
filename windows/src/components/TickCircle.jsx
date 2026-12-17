@@ -19,7 +19,7 @@ export function TickCircle({ color, progress = 0, done = false, label, state, on
   const R = 10;
   const p = Math.max(0, Math.min(1, progress || 0));
   const ring = (
-    <span className="tick-ring" style={{ '--c': color }} aria-hidden="true">
+    <span className={`tick-ring${inner && !done ? ' has-inner' : ''}`} style={{ '--c': color }} aria-hidden="true">
       <svg width={2 * R} height={2 * R} viewBox={`0 0 ${2 * R} ${2 * R}`}>
         {done ? (
           <circle cx={R} cy={R} r={R} className="tick-fill" />

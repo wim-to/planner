@@ -613,16 +613,8 @@
     <string name="filter_active">filtro attivo</string>
     <string name="slot_merge_hint">Unisci in tempo di progetto</string>
     <string name="notice_merged">Messo in tempo di progetto</string>
-    <string name="menu_convert">Converti in tempo di progetto</string>
-    <string name="menu_clone">Copia come tempo di progetto</string>
     <string name="menu_split">Dividi in attività</string>
     <string name="menu_fit">Adatta la durata alle attività</string>
-    <string name="menu_convert_hint">L’evento passa al calendario del tempo di progetto, alla stessa ora. Prende il nome del progetto e le attività collegate entrano nel tempo di progetto.</string>
-    <string name="menu_clone_hint">Viene creato nuovo tempo di progetto alla stessa ora. L’evento resta com’è.</string>
-    <string name="menu_convert_do">Converti</string>
-    <string name="menu_clone_do">Crea tempo di progetto</string>
-    <string name="notice_converted">Convertito in tempo di progetto</string>
-    <string name="notice_cloned">Tempo di progetto creato</string>
     <string name="notice_split">Tempo di progetto diviso</string>
     <string name="notice_fitted">Durata del tempo di progetto adattata</string>
     <!-- Main tabs and the Tijd tab's period (as the PC) -->
