@@ -87,10 +87,10 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   24 px circle, else the first letter on the strong accent colour. No FAB and no floating timer on
   the desktop or the website. Under 600 px the places move to a bar at the bottom (icon above its
   name, a short accent bar over the current one). The calendar's toolbar runs Vandaag, the arrows,
-  the period, then the view list (a drop-down) and the filter. Kalender has the side panel on the
+  the period, then the view buttons side by side and the filter. Kalender has the side panel on the
   right, 420 px wide like an item's panel so the calendar keeps its width when one opens: its head
-  "Taken" with its own filter (a dot when it differs from its default) and a button to fold it to a
-  narrow strip; then the projects as small cards that wrap (the project's colour on the left, the
+  "Taken" with its own filter (a dot when it differs from its default); it doesn't fold (Wim,
+  2026-12-17); then the projects as small cards that wrap (the project's colour on the left, the
   hours still to plan under the name; drag one onto the calendar or click it for new project time),
   then tasks and routines in one list. Under 900 px it is a sheet under the calendar that folds to
   its head. On the desktop the summary and the groups never fold; only a phone-width window folds them.
@@ -201,7 +201,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - An empty screen shows an icon in a round surface above its one line and its one way out.
 - Next to the calendar (Wim, 2026-12-16): one list of tasks and routines under the project chips
   (Te laat, Vandaag, Deze week …), no switch between them. A row opens its item on a click or tap;
-  dragging plans it. No right-click or long-press menu on a task or routine.
+  dragging plans it. On the PC and website a right-click opens the item's menu (open, plan, tick off …;
+  `lib/contextMenus.js`, Wim 2026-12-17); the phone has no long-press menu on a task or routine.
 - A task's and a routine's card in the list beside the calendar are built the same (Wim,
   2026-12-16): the 4px side line in the project's or category's colour, the handle, the tick
   circle, the name, then ONE meta line (a task: project, deadline label, planning label; a

@@ -20,3 +20,19 @@ test('after it finished, or failed, it runs again', async () => {
   await assert.rejects(fail());
   assert.equal(runs, 2);
 });
+
+test('per key: a second call for the same key waits its turn, another key runs', async () => {
+  const { oneAtATimePer } = await import('./oneAtATime.js');
+  const runs = [];
+  const release = [];
+  const tick = oneAtATimePer((r) => r.id, (r) => { runs.push(r.id); return new Promise((res) => release.push(res)); }, false);
+  const a = tick({ id: 'a' });
+  assert.equal(await tick({ id: 'a' }), false);
+  const b = tick({ id: 'b' });
+  assert.deepEqual(runs, ['a', 'b']);
+  release.forEach((r) => r(true));
+  assert.equal(await a, true);
+  await b;
+  tick({ id: 'a' });
+  assert.deepEqual(runs, ['a', 'b', 'a']);
+});

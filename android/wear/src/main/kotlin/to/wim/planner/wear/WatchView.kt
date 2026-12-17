@@ -121,8 +121,8 @@ object WatchView {
         return out
     }
 
-    /** The routines still to do today: what the Routines tile and complication count. */
-    fun openRoutines(s: WatchSnapshot): List<to.wim.planner.watch.WatchRoutine> = s.routines.orEmpty().filter { !it.finished }
+    /** The routines still to do today ([WatchRoutine.due]): what the Routines tile and complication count. */
+    fun openRoutines(s: WatchSnapshot): List<to.wim.planner.watch.WatchRoutine> = s.routines.orEmpty().filter { it.due && !it.finished }
 
     /**
      * A routine moment planned on the Kalender page ([WatchItem.routine]) with this [key]: the

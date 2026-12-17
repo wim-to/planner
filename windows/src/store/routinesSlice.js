@@ -10,6 +10,7 @@ import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, se
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
 import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
@@ -394,7 +395,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
      * Gedaan: the next moment of today is done (a count routine: one more today). [time] picks a
      * moment ("08:00"); null takes the next one. Shows a toast with Ongedaan maken.
      */
-    async tickRoutine(routine, { time, state = 'done' } = {}) {
+    // One write per routine at a time: its circle and its right-click menu can't log it twice.
+    tickRoutine: oneAtATimePer((routine, opts) => `${routine.id}|${opts?.time || ''}`, (routine, opts) => get().tickRoutineNow(routine, opts), false),
+    async tickRoutineNow(routine, { time, state = 'done' } = {}) {
       const now = new Date();
       const logs = allLogs();
       let before = null;

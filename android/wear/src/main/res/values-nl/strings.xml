@@ -19,7 +19,7 @@
     <string name="problem_unreachable">Telefoon niet bereikbaar</string>
     <string name="open_phone">Open Planner op je telefoon</string>
     <string name="nothing_planned">Niets gepland</string>
-    <string name="no_tasks">Geen open taken.</string>
+    <string name="no_tasks">Geen open taken</string>
     <string name="nothing_to_start">Niets om te starten</string>
     <string name="no_timer">Geen timer actief</string>
     <string name="today">Vandaag</string>
@@ -108,7 +108,7 @@
     <string name="filter_categories">Routinecategorieën</string>
     <string name="filter_count">%1$d van %2$d zichtbaar</string>
     <string name="routines_off">Stel Routines in via Planner op je telefoon</string>
-    <string name="routines_none_today">Vandaag niets te doen.</string>
+    <string name="routines_none_today">Vandaag niets te doen</string>
     <string name="done_routine">Gedaan</string>
     <string name="routine_per_day">Per dag</string>
     <string name="routine_this_week">Deze week</string>

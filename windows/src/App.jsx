@@ -29,8 +29,6 @@ import {
     ChevronLeft20Regular,
     ChevronRight20Regular,
     ChevronUp16Regular,
-    PanelRightContract20Regular,
-    PanelRightExpand20Regular,
     Filter20Filled,
     Filter20Regular,
     PictureInPicture20Regular,
@@ -898,8 +896,8 @@ function Main() {
 const BOARDS = { tasks: TasksBoard, routines: RoutinesBoard, time: TimeBoard };
 
 /**
- * The side panel's head (as the phone's drawer): the projects as chips, its own filter, and the
- * button that folds it. `sheet`: under the calendar on a narrow window.
+ * The side panel's head (as the phone's drawer): its title and own filter; `sheet` (under the
+ * calendar on a narrow window) also folds. Beside the calendar it always stays open (Wim, 2026-12-17).
  */
 function DrawerHead({ open, sheet = false }) {
     const t = useT();
@@ -911,9 +909,9 @@ function DrawerHead({ open, sheet = false }) {
     const toggle = () => {
         // The folded-out month and the open sheet do not fit together on a phone.
         if (sheet && !open && useStore.getState().monthOpen) toggleMonth();
-        setDevice(sheet ? { dockOpen: !open } : { sideClosed: open });
+        setDevice({ dockOpen: !open });
     };
-    const Fold = sheet ? (open ? ChevronDown16Regular : ChevronUp16Regular) : PanelRightContract20Regular;
+    const Fold = open ? ChevronDown16Regular : ChevronUp16Regular;
     const label = t("shell.filterDrawer");
     return (
         <div className="drawer-head">
@@ -926,9 +924,11 @@ function DrawerHead({ open, sheet = false }) {
             >
                 {changed ? <Filter20Filled /> : <Filter20Regular />}
             </IconButton>
-            <IconButton label={t(open ? "side.close" : "side.open")} aria-expanded={open} onClick={toggle}>
-                <Fold />
-            </IconButton>
+            {sheet && (
+                <IconButton label={t(open ? "side.close" : "side.open")} aria-expanded={open} onClick={toggle}>
+                    <Fold />
+                </IconButton>
+            )}
         </div>
     );
 }
@@ -957,21 +957,10 @@ function DrawerList() {
 
 /**
  * Beside the calendar on a wide window: the chips and the list to drag from (and the drop zone to
- * unplan), or, folded, a narrow strip that opens it again.
+ * unplan). It doesn't fold (Wim, 2026-12-17).
  */
 function Sidebar() {
     const t = useT();
-    const closed = useStore((s) => s.device.sideClosed);
-    const { setDevice } = useStore.getState();
-    if (closed) {
-        return (
-            <aside className="sidebar rail" aria-label={t("side.label")}>
-                <IconButton label={t("side.open")} aria-expanded={false} onClick={() => setDevice({ sideClosed: false })}>
-                    <PanelRightExpand20Regular />
-                </IconButton>
-            </aside>
-        );
-    }
     return (
         <aside className="sidebar drawer" aria-label={t("side.label")}>
             <DrawerHead open />

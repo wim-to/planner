@@ -531,7 +531,7 @@ function TasksEmpty({ state }) {
                 <button
                     type="button"
                     className="btn"
-                    onClick={() => openPanel({ type: "settings" })}
+                    onClick={() => openPanel({ type: "settings", page: "projects" })}
                 >
                     {t("settings.go")}
                 </button>
@@ -1227,7 +1227,7 @@ export function TaskForm({
                     type="button"
                     className="btn"
                     onClick={() =>
-                        useStore.getState().openPanel({ type: "settings" })
+                        useStore.getState().openPanel({ type: "settings", page: "projects" })
                     }
                 >
                     {t("settings.go")}

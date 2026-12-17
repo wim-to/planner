@@ -19,7 +19,7 @@
     <string name="problem_unreachable">Telefono non raggiungibile</string>
     <string name="open_phone">Apri Planner sul telefono</string>
     <string name="nothing_planned">Niente in programma</string>
-    <string name="no_tasks">Nessuna attività aperta.</string>
+    <string name="no_tasks">Nessuna attività aperta</string>
     <string name="nothing_to_start">Niente da avviare</string>
     <string name="no_timer">Nessun timer in corso</string>
     <string name="today">Oggi</string>
@@ -110,7 +110,7 @@
     <string name="filter_categories">Categorie di routine</string>
     <string name="filter_count">%1$d di %2$d visibili</string>
     <string name="routines_off">Configura le routine in Planner sul telefono</string>
-    <string name="routines_none_today">Niente da fare oggi.</string>
+    <string name="routines_none_today">Niente da fare oggi</string>
     <string name="done_routine">Fatto</string>
     <string name="routine_per_day">Al giorno</string>
     <string name="routine_this_week">Questa settimana</string>

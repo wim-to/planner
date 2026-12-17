@@ -231,6 +231,10 @@ class RoutinesTest {
         assertEquals(listOf("today" to listOf("Pillen"), "day" to listOf("Water"), "week" to listOf("Sporten")), sections.map { (k, rows) -> k to rows.map { it.routine.name } })
         val list = WatchData.routineSections(sections, "vandaag") { d, t -> "$d van $t" }
         assertEquals(listOf("today", "day", "week"), list.map { it.group })
+        // Today's and the per-day ones are due; a weekly one only when its next time is due.
+        assertEquals(listOf(true, true, true), list.map { it.due })
+        val notYet = WatchData.routineSections(sections, "vandaag", dueNow = { false }) { d, t -> "$d van $t" }
+        assertEquals(listOf(true, true, false), notYet.map { it.due })
         // Several moments: the next one and how many are done, so it fits on one line.
         assertEquals("20:00 · 1 van 2", list[0].line)
         assertEquals("✓ 08:00  20:00", list[0].detail)

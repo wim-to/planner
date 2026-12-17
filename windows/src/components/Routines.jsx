@@ -135,6 +135,22 @@ export function RoutineTick({ routine: r, tick }) {
   );
 }
 
+/** A routine's right-click menu (lib/contextMenus.js): open, tick off ("+1" for a counted one), skip and plan. Its card and its rows on the Routines page. */
+function useRoutineMenu(r, tick) {
+  const t = useT();
+  return useContextMenu(() => {
+    const s = useStore.getState();
+    const label = { open: t('menu.open'), done: tick.count ? '+1' : t('routines.done'), skip: t('routines.skip'), plan: t('menu.plan') };
+    const run = {
+      open: () => openRoutine(r),
+      done: () => s.tickRoutine(r),
+      skip: () => s.skipRoutine(r),
+      plan: () => s.openPanel({ type: 'routine', id: r.id, plan: true }),
+    };
+    return routineMenu({ canTick: tick.canTick, canSkip: tick.canSkip }).map((id) => ({ id, label: label[id], run: run[id] }));
+  }, r.name);
+}
+
 /** Overslaan for a routine's next moment, the same icon button everywhere. */
 export function RoutineSkip({ routine: r }) {
   const t = useT();
@@ -150,8 +166,10 @@ export function RoutineSkip({ routine: r }) {
 function TodayRow({ item }) {
   const { routine: r, states } = item;
   const tick = momentsTick(states);
+  const ctx = useRoutineMenu(r, tick);
   return (
-    <div className={`routine-row${tick.done ? ' is-done' : ''}`}>
+    <div className={`routine-row${tick.done ? ' is-done' : ''}`} {...ctx.props}>
+      {ctx.menu}
       <RoutineTick routine={r} tick={tick} />
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-text">
@@ -212,8 +230,10 @@ function CountRow({ item }) {
   // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
   const auto = logs.find((l) => l.routine === key && l.hc?.length && l.label && l.day >= p.from && l.day <= p.to);
   const tick = { progress: Math.min(1, p.done / Math.max(1, p.target)), done: full, canTick: true, canSkip: false, count: true };
+  const ctx = useRoutineMenu(r, tick);
   return (
-    <div className={`routine-row${full ? ' is-done' : ''}`}>
+    <div className={`routine-row${full ? ' is-done' : ''}`} {...ctx.props}>
+      {ctx.menu}
       <RoutineTick routine={r} tick={tick} />
       <button type="button" className="routine-open" onClick={() => openRoutine(r)}>
         <span className="routine-text">
@@ -246,18 +266,7 @@ export function RoutineCard({ routine: r, sub }) {
   const color = useRoutineColor(r) || 'var(--accent)';
   sub = sub ?? (r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r));
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => openRoutine(r), source: e.currentTarget.closest('.card') });
-  // The right-click menu (lib/contextMenus.js): open, tick off, skip and plan.
-  const ctx = useContextMenu(() => {
-    const s = useStore.getState();
-    const label = { open: t('menu.open'), done: t('routines.done'), skip: t('routines.skip'), plan: t('menu.plan') };
-    const run = {
-      open: () => openRoutine(r),
-      done: () => s.tickRoutine(r),
-      skip: () => s.skipRoutine(r),
-      plan: () => s.openPanel({ type: 'routine', id: r.id, plan: true }),
-    };
-    return routineMenu({ canTick: tick.canTick, canSkip: tick.canSkip }).map((id) => ({ id, label: label[id], run: run[id] }));
-  }, r.name);
+  const ctx = useRoutineMenu(r, tick);
   return (
     <li className={`card routine-card${tick.done && !tick.count ? ' is-done' : ''}`} style={{ '--c': color }} {...ctx.props}>
       {ctx.menu}

@@ -422,6 +422,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var taskPlan by remember { mutableStateOf(false) }
     // Opened with Voltooien on a reminder: "Taak voltooien?" shows at once over the task.
     var taskComplete by remember { mutableStateOf(false) }
+    // Counts each Voltooien so the question also shows when that task (or another) is already open.
+    var completeAsk by remember { mutableIntStateOf(0) }
     // Alles voltooien on a combined reminder: its tasks, for "N taken voltooien?".
     var completeMany by remember { mutableStateOf<List<Task>?>(null) }
     // Several events from a calendar file, to pick from.
@@ -493,6 +495,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 if (tasks.size == 1) {
                     taskPlan = false
                     taskComplete = true
+                    completeAsk++
                     taskOpen = tasks[0]
                 } else if (tasks.size > 1) {
                     completeMany = tasks
@@ -1203,7 +1206,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> eventTarget = null; newTimerEvent = s; newTimer = true }) }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
-        TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null; taskPlan = false; taskComplete = false }, planFirst = taskPlan, completeFirst = taskComplete)
+        // Keyed: another task, or Voltooien on a reminder while a task is open, starts a fresh dialog
+        // (its questions are remembered state, read only once).
+        key(t.id, taskPlan, completeAsk) {
+            TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null; taskPlan = false; taskComplete = false }, planFirst = taskPlan, completeFirst = taskComplete)
+        }
     }
     completeMany?.let { tasks ->
         ConfirmDialog(
@@ -1215,7 +1222,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 // A database that asks which done status: that task opens with "Taak voltooien?" (the first, when several).
                 val (ask, plain) = tasks.partition { vm.completeChoices(it).isNotEmpty() }
                 if (plain.isNotEmpty()) vm.completeTasks(plain)
-                ask.firstOrNull()?.let { taskPlan = false; taskComplete = true; taskOpen = it }
+                ask.firstOrNull()?.let { taskPlan = false; taskComplete = true; completeAsk++; taskOpen = it }
             },
             onDismiss = { completeMany = null },
         )

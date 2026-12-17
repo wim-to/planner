@@ -36,6 +36,9 @@ test('own sources: per project, pairs loaded once, a source with cats takes only
   assert.deepEqual(routinePairs(s).map((x) => [x.key, x.acct]), [['D|L', '0'], ['E|M', '2']]);
   assert.equal(projectOf(all, 'D|L', 'Werk').id, 'a');
   assert.equal(projectOf(all, 'D|L', 'Thuis').id, 'b');
+  // Only sources with categories: a routine in another category still shows, in the first one's project.
+  const only = routineSourcesOf({ projects: [P('a', { routineSources: [{ db: 'D', log: 'L', cats: ['Werk'] }] })] });
+  assert.equal(projectOf(only, 'D|L', 'Thuis').id, 'a');
 });
 
 test('materialize, add, cats, move, remove; the shared pair follows the first source', () => {

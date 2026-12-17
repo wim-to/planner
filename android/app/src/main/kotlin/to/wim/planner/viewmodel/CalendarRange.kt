@@ -123,14 +123,10 @@ object CalendarRange {
 }
 
 /**
- * A tap on a day in another view (Wim, 2026-12-05, as Google Calendar): it opens in Dag or Planning,
- * whichever was used last, and Back returns to the view and day it came from. Plain, so it is unit tested.
+ * A tap on a day in Week, 3 dagen, Maand or Planning always opens it in Dag (Wim, 2026-12-17; before,
+ * in Dag or Planning, whichever was used last). Windows: `lib/dayOpen.js`. Plain, so it is unit tested.
  */
 object DayOpen {
-    /** Where a tapped day opens from [current]: the last used of Dag and Planning; from Planning itself, Dag. */
-    fun target(current: CalView, lastDetail: CalView): CalView =
-        if (current == CalView.SCHEDULE || lastDetail != CalView.SCHEDULE) CalView.DAY else CalView.SCHEDULE
-
-    /** Dag or Planning, the views a tapped day can open in. */
-    fun isDetail(v: CalView) = v == CalView.DAY || v == CalView.SCHEDULE
+    @Suppress("UNUSED_PARAMETER")
+    fun target(current: CalView): CalView = CalView.DAY
 }

@@ -65,7 +65,7 @@ test('periodTitle names the shown period', () => {
   const week = viewRange('week', anchor, 1).days;
   assert.match(periodTitle('week', anchor, week, 'en-GB'), /^23 – 29 Nov 2026$/);
   const across = viewRange('week', new Date(2026, 11, 31), 1).days;
-  assert.match(periodTitle('week', new Date(2026, 11, 31), across, 'en-GB'), /^28 Dec 2026 – 3 Jan 2027$/);
+  assert.match(periodTitle('week', new Date(2026, 11, 31), across, 'en-GB'), /^28 Dec – 3 Jan 2027$/);
   assert.match(periodTitle('day', anchor, [anchor], 'en-GB'), /Wednesday/);
 });
 

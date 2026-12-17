@@ -74,6 +74,19 @@ export function BlockMenu({ at, items, label, onClose }) {
   );
 }
 
+const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Where focus goes back when a right-click menu closes: the focusable element clicked, else the
+ * first one in [root] (a card or calendar block can't take focus itself).
+ */
+export function focusTarget(target, root) {
+  const hit = target?.closest?.(FOCUSABLE);
+  if (hit && root.contains(hit)) return hit;
+  if (root.matches?.(FOCUSABLE)) return root;
+  return root.querySelector?.(FOCUSABLE) || root;
+}
+
 /**
  * A right-click menu for any element: spread `props` on it and render `menu`. `items()` gives the
  * actions at the moment it opens ([{id, label, run}], falsy entries left out); with none, the
@@ -93,7 +106,7 @@ export function useContextMenu(items, label) {
   };
   const props = {
     onContextMenu: (e) => {
-      if (open(e.clientX, e.clientY, e.currentTarget)) {
+      if (open(e.clientX, e.clientY, focusTarget(e.target, e.currentTarget))) {
         e.preventDefault();
         e.stopPropagation();
       }

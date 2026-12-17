@@ -19,7 +19,7 @@
     <string name="problem_unreachable">Handy nicht erreichbar</string>
     <string name="open_phone">Öffne Planner auf deinem Handy</string>
     <string name="nothing_planned">Nichts geplant</string>
-    <string name="no_tasks">Keine offenen Aufgaben.</string>
+    <string name="no_tasks">Keine offenen Aufgaben</string>
     <string name="nothing_to_start">Nichts zum Starten</string>
     <string name="no_timer">Kein Timer läuft</string>
     <string name="today">Heute</string>
@@ -108,7 +108,7 @@
     <string name="filter_categories">Routinekategorien</string>
     <string name="filter_count">%1$d von %2$d sichtbar</string>
     <string name="routines_off">Richte Routinen in Planner auf deinem Telefon ein</string>
-    <string name="routines_none_today">Heute nichts zu tun.</string>
+    <string name="routines_none_today">Heute nichts zu tun</string>
     <string name="done_routine">Erledigt</string>
     <string name="routine_per_day">Pro Tag</string>
     <string name="routine_this_week">Diese Woche</string>

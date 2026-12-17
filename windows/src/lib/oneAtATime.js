@@ -14,3 +14,21 @@ export function oneAtATime(fn, whileBusy = false) {
     }
   };
 }
+
+/**
+ * As [oneAtATime], but per key ([keyOf] of the arguments): a routine ticked from its circle and its
+ * right-click menu at once logs once, while other routines go on (audit 2026-12-17).
+ */
+export function oneAtATimePer(keyOf, fn, whileBusy = false) {
+  const busy = new Set();
+  return async (...args) => {
+    const key = keyOf(...args);
+    if (busy.has(key)) return whileBusy;
+    busy.add(key);
+    try {
+      return await fn(...args);
+    } finally {
+      busy.delete(key);
+    }
+  };
+}

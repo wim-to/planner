@@ -21,7 +21,7 @@
     <string name="problem_unreachable">Phone not reachable</string>
     <string name="open_phone">Open Planner on your phone</string>
     <string name="nothing_planned">Nothing planned</string>
-    <string name="no_tasks">No open tasks.</string>
+    <string name="no_tasks">No open tasks</string>
     <string name="nothing_to_start">Nothing to start</string>
     <string name="no_timer">No timer running</string>
     <string name="today">Today</string>
@@ -110,7 +110,7 @@
     <string name="filter_categories">Routine categories</string>
     <string name="filter_count">%1$d of %2$d shown</string>
     <string name="routines_off">Set up Routines in Planner on your phone</string>
-    <string name="routines_none_today">Nothing to do today.</string>
+    <string name="routines_none_today">Nothing to do today</string>
     <string name="done_routine">Done</string>
     <string name="plus_one" translatable="false">+1</string>
     <string name="routine_per_day">Per day</string>

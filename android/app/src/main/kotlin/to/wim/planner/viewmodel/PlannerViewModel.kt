@@ -82,8 +82,6 @@ data class ViewState(
     val ready: Boolean = false,
     /** Material You colours from the wallpaper (Android 12+, this device only, off by default as Time Tracker). */
     val dynamicColor: Boolean = false,
-    /** Where a tapped day opens: Dag or Planning, whichever was used last ([DayOpen], this device). */
-    val dayView: CalView = CalView.DAY,
     /** The view and day a tapped day was opened from, for Back; null when Back has nothing to return to. */
     /** Counts the taps on Vandaag, so the Planning list scrolls back to today even when it already starts there. */
     val todayRequest: Int = 0,
@@ -353,7 +351,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 routinesStats = to.wim.planner.data.model.StatsFilter.decode(device.get(KEY_ROUTINES_STATS_FILTER)),
                 routinesUnplanned = device.get(KEY_ROUTINES_SCOPE) == "unplanned",
                 gridZoom = to.wim.planner.ui.calendar.GridZoom.decode(device.get(KEY_GRID_ZOOM)),
-                dayView = CalView.of(device.get(KEY_DAY_VIEW)).takeIf(DayOpen::isDetail) ?: CalView.DAY,
             )
             if (accounts.isConnected(Service.GOOGLE)) {
                 viewModelScope.launch { container.profile.refresh() }
@@ -518,13 +515,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
 
     fun setView(v: CalView) {
-        // A view chosen in the menu: Back no longer returns, and Dag or Planning is where tapped days open.
-        val detail = if (DayOpen.isDetail(v)) v else _view.value.dayView
-        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, dayView = detail)
-        viewModelScope.launch {
-            device.set(KEY_VIEW, v.id)
-            if (DayOpen.isDetail(v)) device.set(KEY_DAY_VIEW, v.id)
-        }
+        // A view chosen in the menu: Back no longer returns.
+        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        viewModelScope.launch { device.set(KEY_VIEW, v.id) }
         reloadIfNeeded()
     }
 
@@ -1317,10 +1310,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_NOTIFY_ASKED, "1") }
     }
 
-    /** A day tapped in another view: it opens in Dag or Planning ([DayOpen]). Back doesn't return to the view: the view buttons on top do (Wim, 2026-12-16). */
+    /** A day tapped in another view: it opens in Dag ([DayOpen]). Back doesn't return to the view: the view buttons on top do (Wim, 2026-12-16). */
     fun openDay(day: LocalDate) {
         val v = _view.value
-        val target = DayOpen.target(v.view, v.dayView)
+        val target = DayOpen.target(v.view)
         _view.value = v.copy(anchor = day, view = target, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
         viewModelScope.launch {
             device.set(KEY_ANCHOR, day.toString())
@@ -1902,7 +1895,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val KEY_VIEW = "view"
-        private const val KEY_DAY_VIEW = "day_view"
         private const val KEY_TASKS_HIDDEN = DeviceKeys.TASKS_HIDDEN
         private const val KEY_TIME_HIDDEN = DeviceKeys.TIME_HIDDEN
         private const val KEY_TIME_PERIOD = "time_period"
