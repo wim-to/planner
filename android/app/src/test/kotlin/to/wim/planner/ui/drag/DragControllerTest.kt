@@ -61,4 +61,22 @@ class DragControllerTest {
         drag.end(src)
         assertEquals(listOf<DropHit?>(null), drops)
     }
+
+    @Test
+    fun aListLeavingDoesNotTakeAnotherListsTargetWithIt() {
+        val drag = DragController()
+        val first: (Offset) -> DropHit? = { DropHit.Taken }
+        val second: (Offset) -> DropHit? = { DropHit.Routines }
+        drag.register("taken", first)
+        drag.register("taken", second)
+        // The first list goes away after the second took the key over: the second stays a target.
+        drag.unregister("taken", first)
+        val src = Any()
+        drag.start(DragItem.EventItem(event), Offset.Zero, src)
+        assertEquals(DropHit.Routines, drag.hit)
+        drag.cancel(src)
+        drag.unregister("taken", second)
+        drag.start(DragItem.EventItem(event), Offset.Zero, src)
+        assertNull(drag.hit)
+    }
 }
