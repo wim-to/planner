@@ -136,8 +136,7 @@ It covers what is on screen **without signing in** (a fresh settings folder, sig
   months;
 - Settings (the avatar button): the start page with the big tile Projecten ("0 projecten") on top,
   then the cards Accounts, AI-assistenten, Meldingen and Weergave (no Agenda's tile without Google); each
-  card opens a page with an arrow back; Accounts ends with "Op dit toestel" (Windows start-up) and
-  Back-up; Meldingen starts with Afspraken, Taken, Timer;
+  card opens a page with an arrow back; Windows and Back-up are cards of their own; Meldingen starts with Afspraken, Taken, Timer;
 - Projects: "Project toevoegen" opens the new project's page ("Nieuw project"), renamed "Demo" it
   shows under Projecten; its page has the rows Projecttijd, Takenbronnen, Routines,
   Tijdregistratie and Vergaderverslagen; Takenbronnen has a greyed-out "Toevoegen" and "Nog niet

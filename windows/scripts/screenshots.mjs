@@ -278,9 +278,11 @@ async function walk() {
       if (!(await evaluate("document.querySelector('.panel-back') !== null"))) throw new Error('The page has no arrow back');
     });
   }
-  await step(flow, 'Accounts: this PC and back-up', 'Accounts ends with "Op dit toestel" (Windows start-up) and "Back-up"', async () => {
-    await settingsPage('accounts', 's-accounts');
-    await waitFor('Windows start-up and back-up on Accounts', () => evaluate("!!document.querySelector('#s-accounts #s-windows') && !!document.querySelector('#s-accounts #s-backup')"));
+  await step(flow, 'Windows and back-up', 'Windows (start-up, mini timer) and Back-up are cards of their own on the start page, as in 1.53.3 (2026-12-16)', async () => {
+    await settingsList();
+    for (const id of ['set-windows', 'set-backup']) {
+      if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The card ${id} is missing`);
+    }
   });
   await step(flow, 'Notification order', 'Meldingen starts with "Afspraken", then "Taken" and "Timer" (Verjaardagen comes second once a birthdays calendar is on)', async () => {
     await settingsPage('notify', 's-notify');
