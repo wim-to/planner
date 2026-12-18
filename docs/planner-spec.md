@@ -112,7 +112,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
                 {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?} ],
                                          // every source may hold color?: "#hex" (2026-12-15), only written
                                          // once set: see "Colour per source"; and notify?: false
-                                         // (2026-12-16), only written when off: see "Per source"
+                                         // (2026-12-16), only read as a new device's start: see "Per device"
      time: null | { db: <time-entries databaseId>, title: <title prop>, date: <date prop>,
                     status: <status/select prop>, running: <option>, done: <option>,
                     taskRelation: <relation prop>|null, opdracht: null,
@@ -918,7 +918,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   its period (Vorige maand, Vorige week, Vandaag, Deze week, Deze maand, Volgende week, Alle; this
   week by default, shown as text on the card, "Deze week · 14–20 dec"), Taken's date (Deadline |
   Planning), the projects (Routines: categories) it counts and, on Taken and Tijd, the same property
-  filters as the list. Wissen goes back to Deze week and everything; the button has a dot otherwise.
+  filters as the list. Herstellen (Wim, 2026-12-18: not Wissen) goes back to Deze week and everything; the tweak button never shows a dot (Wim, 2026-12-18: the card already shows the period).
   Kept on this device only (`tasksStats` / `routinesStats` / `timeStats` beside the period; never
   part of a list default). The summary's period also sets what Tijd's weekly goals measure. The list
   shows everything unless its own period (in its filter, with Aangepast and Taken's Achterstallig
@@ -1566,9 +1566,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Notion and Bestaande database koppelen; a card per pair of databases with its arrows and delete;
   a card per category with its arrows, Kleur (default: the project's) and
   Standaardduur; then the order of its routines, where a tap opens the routine),
-  Tijdregistratie (with the weekly goal) and Vergaderverslagen; then its Meldingen switch (the
-  project's synced `notify`) and delete. Each task source card and each routine category card ends
-  with its own Meldingen switch, and a calendar's page has one too (see Notifications, "Per source"). Changes are saved at once.
+  Tijdregistratie (with the weekly goal) and Vergaderverslagen; then delete. The notification
+  switches per calendar, project, task source and category are on Meldingen (see Notifications,
+  "Per device"). Changes are saved at once.
   A new project on the phone is still
   made in the full form with Opslaan. Forward opens a page at its top. Back (the phone's system or predictive back, Esc or the back
   arrow on PC/web) returns to the page it came from at the same scroll position, with focus on
@@ -1716,7 +1716,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (`[{days, time}]`). The text says Vandaag / Morgen / Over n dagen. The Afspraken switch does not
     cover birthdays.
   - **Taken**: switch "Melding bij planning" (at the planned start, minus the lead time) and
-    switch "Melding bij deadline"; only while one of them is on (Wim, 2026-12-18) "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
+    switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
     1 dag (default 15 min, applies to timed items); "Hele dag: melding om" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
     time). Done tasks never notify. An open task without a deadline whose planning ended before today
@@ -1729,13 +1729,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (a whole-day deadline: "Deadline do 17 dec"), "Gepland op do 17 dec", "Routine om 08:00", "Nog
     2 te gaan", "Bijna op: nog 5 pil(len)", "Timer loopt al 8 uur", a birthday's Vandaag / Morgen /
     Over n dagen.
-  - **Routines** (Wim, 2026-12-14; only once routines are set up; between Taken and Timer):
-    switch "Melding bij routines" (all routine reminders, the low supply included), switch
-    "Melding bij bijna op" (the daily low-supply reminder); a category's own switch is on its card
-    under the project's Routines ("Per source", below). A routine's
-    own "Herinneren" still decides whether it reminds at all. Keys in `notify`: `routines`,
-    `routineSupply` (both default true) and `routinesMuted` (category names that stay quiet, `""`
-    for none). Synced like the rest of `notify`. `notify.js` routineNotifyOn, Android `Reminders.routines`.
+  - **Routines** (Wim, 2026-12-14; only once routines are set up; between Taken and Timer): the
+    Routines page's switch (all routine reminders, the low supply included), Bijna op (the daily
+    low-supply reminder) and a switch per category, all per device ("Per device", below). A
+    routine's own "Herinneren" still decides whether it reminds at all. `notify.js`
+    routineNotifyOn, Android `Reminders.routines`.
   - **Combined reminders** (Wim, 2026-12-14): reminders of tasks of the same project at the same
     moment (planning, overdue and deadline) come as one notification, and so do routines of the
     same category (all routines without a category together). Title "3 taken · <project>" /
@@ -1796,20 +1794,32 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     app instead (a notification can't ask for text). The notification has the project's colour,
     and follows a timer started, changed or stopped on Windows or the website within seconds
     (push, section 5).
-  - **Per source** (Wim, 2026-12-07, #176; moved to the sources' own pages 2026-12-16, synced):
-    the switch "Meldingen" sits on the page of what it is about: a calendar's page, a project's page,
-    each task source's card (Takenbronnen) and each routine category's card (a project's Routines).
-    A calendar switched off gives no event or birthday notifications; a project switched off gives
-    none for its tasks (planning, deadline) or its long-running timer; a task source switched off
-    gives none for its tasks; a routine category switched off gives none for its routines. Stored as
-    `notify: false` on `cal.<id>`, on the project and on the source, written only when off (a
-    missing key means on, so older apps and documents are unaffected), and as the category's name in
-    `notify.routinesMuted`. Meldingen itself keeps only what holds for everything (the kinds, the
-    lead and all-day time, birthdays, routines and their low supply, the long-running timer) and, at
-    the end, **Uit voor**: every shown calendar, project, task source and routine category that is
-    switched off, with where it lives under its name (Agenda's, Projecten, "<project> · Takenbronnen",
-    "<project> · Routines"); a tap opens that page, back returns to Meldingen. Nothing off: no list.
-    `notify.js` sourceNotifyOn / mutedTaskKeys / notifyExceptions, Android `NotifySources`.
+  - **Per device** (Wim, 2026-12-18; replaces "Per source" of 2026-12-16): which notifications
+    come is set on each device, when they come is synced. The phone's watch follows its phone (it
+    gets the phone's list of reminders); the PC app and the website each have their own choice.
+    Meldingen holds four rows in the app's order, each opening its own page with its state under
+    it (or Uit): **Afspraken en projecttijd** ("4 van 5 agenda's"), **Taken** ("Planning en
+    deadline", "Bij planning", "Bij deadline"), **Routines** (only once set up; "Aan" or "Medicatie
+    uit") and **Lang lopende timer** ("Na 8 uur"). The rows have no switch. Each page has, in
+    this order: 1 the part's own switch (the same as its row, as Android's main switch), 2
+    **Herinneringen**, the synced times, 3 the kinds and 4 the list. Afspraken: Herinneringen holds
+    the link to Google Calendar's reminders and the birthday times (Melding toevoegen), then the
+    switch Verjaardagen, then Agenda's (every shown calendar but the birthdays one). Taken:
+    Herinneringen holds Vooraf and Hele dag: melding om, then Bij planning and Bij deadline, then
+    Projecten en takenbronnen (each project with its sources under it; a source is greyed out while
+    its project is off). Routines: Bijna op, then Categorieën. Lang lopende timer: Herinneringen
+    holds Na (4, 8 or 10 uur). Every switch that holds for this device only has a device mark beside
+    it (a computer on the PC and the website, a phone and a watch on the phone); no help text. A
+    project's switch covers its tasks only, not the long-running timer; birthdays follow only the
+    Verjaardagen switch, not a calendar's. A routine's own Herinneren and an event's reminders in
+    Google stay where they are. Off on a part's page: everything under its switch is hidden.
+    Stored on the device (Windows/web: `device.notify`; Android: `notify` in `planner_device`), the
+    same JSON on both: `{events, birthdays, tasks, taskPlanning, taskDeadline, routines,
+    routineSupply, longRunning, offCals, offProjects, offSources (task source keys), offCats}`.
+    A device without its own choice yet starts from the synced switches (`notify.events` etc.,
+    `cal.<id>.notify`, a project's and a source's `notify: false`, `notify.routinesMuted`;
+    `longRunningHours` 0 = off), which stay in the synced document for older apps and are no longer
+    written. `lib/deviceNotify.js`, Android `DeviceNotify`.
   - Android keeps the calendar and tasks in their own bundles (Wim, 2026-12-07, #175): events and
     birthdays share the calendar bundle, tasks (planning and deadline) and the long-running timer
     the tasks bundle, each with its own group and summary, so the shade never stacks events and
@@ -1824,8 +1834,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced
-    settings document (key `notify`), except the device's own on/off for the whole app, which is
-    the system setting.
+    settings document (key `notify`), except which notifications come on this device ("Per device"
+    above) and the device's own on/off for the whole app, which is the system setting.
 - **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
   Calendar"):
   - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
@@ -2179,11 +2189,24 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      task) and, once the user allows Planner for calendar.google.com in its app info, when tapped.
      Windows and the website take a link dropped on the window or pasted outside a text field.
      Parsing: `windows/src/lib/calendarImport.js` and `android/…/data/model/CalendarImport.kt`.
-  9. First run: a short guided setup (sign in to Google → choose calendars → connect
-     Notion/ClickUp → first project, with its time slot calendar; the separate time-slot calendar
-     step went on 2026-12-08). Skippable ("Instellen overslaan"
-     on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone
-     app needs the Google sign-in), never shown again.
+  9. First run: a short guided setup (Wim, 2026-12-18: sign in to Google → the calendars of every
+     Google account, with "Ander Google-account" → "Je taken en tijd": Google Tasks (comes with
+     Google), Notion, ClickUp, Toggl Track → first project, whose own Settings page holds Taken,
+     Routines, Tijdregistratie, Projecttijd and Weekdoel). On Android the Google button signs in
+     in one tap through Google Play services (the phone's account list); without Google Play
+     services, or when Google or the server refuses it, the browser sign-in takes over. Skippable
+     ("Instellen overslaan" on Windows and the website; "Overslaan" on Android, not on its welcome
+     step, because the phone app needs the Google sign-in), never shown again. An account that used
+     Planner before (its synced settings hold a project) skips the steps.
+     After the steps, when nothing is loaded on this device yet, a setup screen shows what is
+     restored and loaded, row by row ("Planner klaarzetten" for a new account on the phone,
+     "Welkom terug" for one that used Planner before): Instellingen (n projecten), each connected
+     service (n accounts when more than one; an expired sign-in gets "Aanmelden" on its row),
+     then Kalender, Taken, Routines and Tijd, only those a project needs. It makes way for the app
+     once nothing is loading (not while a sign-in is expired); "Doorgaan" always opens the app.
+     Same rule: `FirstRun.rows` (Android) and `setupRows` (`windows/src/lib/onboarding.js`).
+     Android then asks once, on its own screen, only what reminders still miss (notifications on
+     Android 13+, alarms on the minute), each with "Toestaan"; the app works without them.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
   monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
   popover, no help text; its accessible label (and desktop hover title) is only the place's name

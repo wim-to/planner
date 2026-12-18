@@ -25,3 +25,34 @@ export function currentStep(saved, accounts, settings = null) {
 /** The stored state after "Volgende" (or after the last step: done). */
 export const advance = (step) => (step + 1 >= STEPS.length ? { done: true } : { step: step + 1 });
 export const skip = () => ({ done: true });
+
+/**
+ * The setup screen ("Planner klaarzetten" / "Welkom terug", Wim 2026-12-18): what is restored and
+ * loaded on the first load of this device, row by row. The same rule as the phone (FirstRun.rows).
+ * `accounts` holds every account per service ({ expired }); `parts` the first load's parts, each
+ * 'none' (no row), 'busy', 'done' or 'failed'.
+ */
+export const SETUP_ITEMS = ['settings', 'google', 'notion', 'clickup', 'toggl', 'calendar', 'tasks', 'routines', 'time'];
+
+export function setupRows({ projects = 0, accounts = {}, parts = {} } = {}) {
+  const rows = [{ item: 'settings', state: 'done', count: projects }];
+  for (const svc of ['google', 'notion', 'clickup', 'toggl']) {
+    const list = accounts[svc] || [];
+    if (!list.length) continue;
+    rows.push({ item: svc, state: list.some((a) => a && a.expired) ? 'expired' : 'done', count: list.length > 1 ? list.length : null });
+  }
+  for (const part of ['calendar', 'tasks', 'routines', 'time']) {
+    const p = parts[part] || 'none';
+    if (p !== 'none') rows.push({ item: part, state: p, count: null });
+  }
+  return rows;
+}
+
+/** Nothing is loading any more: the setup screen can make way for the app. */
+export const setupFinished = (rows) => rows.every((r) => r.state !== 'busy');
+
+/** How far along the load is, 0..1. */
+export const setupProgress = (rows) => (rows.length ? rows.filter((r) => r.state !== 'busy').length / rows.length : 1);
+
+/** A part of the first load: not needed, still loading, loaded, or loaded with an error. */
+export const loadPart = (needed, done, failed) => (!needed ? 'none' : !done ? 'busy' : failed ? 'failed' : 'done');

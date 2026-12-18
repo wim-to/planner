@@ -187,59 +187,6 @@ export function daysUntil(day, now) {
   return Math.round((dayStart(day).getTime() - dayStart(now).getTime()) / 86400000);
 }
 
-/** Notifications for calendar `id`: off only when `cal.<id>.notify` is false (spec section 3). */
-export function calNotifyOn(settings, id) {
-  return settings?.cal?.[id]?.notify !== false;
-}
-
-/** Notifications for project `id`: off only when the project's `notify` is false (spec section 3). */
-export function projectNotifyOn(settings, id) {
-  return (settings?.projects || []).find((p) => p.id === id)?.notify !== false;
-}
-
-/** Notifications for a task source: off only when the source's `notify` is false (spec section 3). */
-export const sourceNotifyOn = (src) => src?.notify !== false;
-
-/**
- * The keys of the loaded tasks whose source is switched off (Wim, 2026-12-16: per source, on its own
- * card). `tasksMap` is the store's tasks per source (`<projectId>#<index>`). Android: NotifySources.taskOn.
- */
-export function mutedTaskKeys(projects, tasksMap) {
-  const out = new Set();
-  for (const p of projects || [])
-    (p.sources || []).forEach((src, i) => {
-      if (sourceNotifyOn(src)) return;
-      for (const task of (tasksMap && tasksMap[`${p.id}#${i}`]?.list) || []) out.add(task.key);
-    });
-  return out;
-}
-
-/**
- * What has its notifications switched off on its own page, for the short list on Meldingen (Wim,
- * 2026-12-16): the shown calendars, the projects, their task sources and the routine categories
- * (`categories`: [{name, projectId}]), in that order. Each: {kind: 'calendar'|'project'|'source'|'category',
- * id, name, projectId?, index?, color?}. Android: NotifySources.offList.
- */
-export function notifyExceptions(settings, calendars = [], categories = []) {
-  const out = [];
-  for (const c of calendars) if (!calNotifyOn(settings, c.id)) out.push({ kind: 'calendar', id: c.id, name: c.name, color: settings?.cal?.[c.id]?.color || c.color || null });
-  const projects = settings?.projects || [];
-  for (const p of projects) if (p.notify === false) out.push({ kind: 'project', id: p.id, name: p.name, projectId: p.id, color: p.color });
-  for (const p of projects)
-    (p.sources || []).forEach((src, i) => {
-      if (!sourceNotifyOn(src)) out.push({ kind: 'source', id: `${p.id}#${i}`, name: src.title || src.type, projectId: p.id, index: i, place: src.type });
-    });
-  const muted = normalizeNotify(settings?.notify).routinesMuted;
-  for (const c of categories) if (muted.includes(c.name)) out.push({ kind: 'category', id: `rc:${c.name}`, name: c.name, projectId: c.projectId || null });
-  return out;
-}
-
-/** `entry` with `notify` set: only written when off, so a document without the key stays as it is. */
-export function withNotify(entry, on) {
-  const { notify: _, ...rest } = entry || {};
-  return on ? rest : { ...rest, notify: false };
-}
-
 /**
  * Every notification due in [now, now + horizonMs): [{id, at, kind, title, when, target}].
  * kind: 'event' | 'birthday' | 'planning' | 'overdue' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
@@ -266,7 +213,8 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   }
   if (n.birthdays) {
     for (const ev of events) {
-      if (ev.eventType !== 'birthday' || !isVisible(ev.calId) || !calNotify(ev.calId) || ev.status === 'cancelled') continue;
+      // Birthdays follow their own switch only, not a calendar's (Wim, 2026-12-18: Verjaardagen under Afspraken).
+      if (ev.eventType !== 'birthday' || !isVisible(ev.calId) || ev.status === 'cancelled') continue;
       for (const { minutes, at } of birthdayMoments(ev, n)) {
         add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at, kind: 'birthday', title: ev.title, when: ev.start.getTime(), allDay: true, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
@@ -293,7 +241,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   }
   if (n.longRunningHours) {
     for (const e of entries) {
-      if (e.running && e.start && projectNotify(e.projectId)) add({ id: `long:${e.id}`, at: new Date(e.start.getTime() + n.longRunningHours * 3600000), kind: 'longRunning', title: e.description, hours: n.longRunningHours, target: { type: 'time', id: e.id } });
+      if (e.running && e.start) add({ id: `long:${e.id}`, at: new Date(e.start.getTime() + n.longRunningHours * 3600000), kind: 'longRunning', title: e.description, hours: n.longRunningHours, target: { type: 'time', id: e.id } });
     }
   }
   return out.sort((a, b) => a.at - b.at);

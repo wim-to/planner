@@ -371,16 +371,10 @@
     <string name="exact_alarms_off">Reminders can be a few minutes late</string>
     <string name="exact_alarms_help">Tap to allow alarms and reminders.</string>
     <string name="notify_events">Events and project time</string>
-    <string name="notify_events_help">Follows each event\'s reminders in Google Calendar.</string>
     <string name="notify_google_link">Change reminders in Google Calendar</string>
-    <string name="notify_planning">Notify at planned time</string>
-    <string name="notify_deadline">Notify at deadline</string>
     <string name="notify_lead">Before</string>
     <string name="notify_all_day_at">All-day items at</string>
-    <string name="notify_long_running">Long-running timer after</string>
-    <string name="notify_off_for">Off for</string>
     <string name="calendar_birthdays">Birthdays</string>
-    <string name="notify_birthdays">Notify on birthdays</string>
     <string name="birthday_on_the_day">On the day</string>
     <string name="birthday_day_before">1 day before</string>
     <string name="birthday_days_before">%1$d days before</string>
@@ -409,10 +403,28 @@
     <string name="onboarding_connected">%1$s connected</string>
     <string name="onboarding_calendars">Your calendars</string>
     <string name="onboarding_calendars_body">Choose the calendars to show. You can change this later.</string>
-    <string name="onboarding_sources">Your tasks</string>
-    <string name="onboarding_sources_body">Connect Notion, ClickUp or both. Google Tasks already works with your Google account. You can also do this later.</string>
+    <string name="onboarding_add_google">Another Google account</string>
+    <string name="onboarding_sources">Your tasks and time</string>
+    <string name="onboarding_sources_body">Google Tasks already works with your Google account. Connect Notion, ClickUp or Toggl Track now or later in Settings.</string>
     <string name="onboarding_project">Your first project</string>
     <string name="onboarding_project_body">A project groups task sources and gets a color in the calendar.</string>
+    <string name="onboarding_notify_body">For reminders of events, planned tasks and routines.</string>
+    <string name="onboarding_exact">Alarms on the minute</string>
+    <string name="action_allow">Allow</string>
+    <string name="setup_title">Setting up Planner</string>
+    <string name="setup_welcome_back">Welcome back</string>
+    <string name="setup_welcome_back_name">Welcome back, %1$s</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_not_loaded">Not loaded</string>
+    <string name="setup_sign_in">Sign in</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d project</item>
+        <item quantity="other">%1$d projects</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Tasks</string>
@@ -1127,11 +1139,10 @@
         <item quantity="one">%d task moved to tomorrow</item>
         <item quantity="other">%d tasks moved to tomorrow</item>
     </plurals>
-    <string name="notify_routines">Notify for routines</string>
-    <string name="notify_routines_supply">Notify when running low</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Overview</string>
     <string name="stats_filter">Filter overview</string>
+    <string name="stats_reset">Reset</string>
     <string name="stats_prev_day">yesterday</string>
     <string name="stats_prev_week">last week</string>
     <string name="stats_prev_month">last month</string>
@@ -1190,4 +1201,16 @@
     <string name="action_add">Add</string>
     <string name="routine_done_for">Done: %1$s</string>
     <string name="routine_skip_for">Skip %1$s</string>
+    <string name="notify_reminders">Reminders</string>
+    <string name="notify_at_planning">At planned time</string>
+    <string name="notify_at_deadline">At deadline</string>
+    <string name="notify_low_supply">Running low</string>
+    <string name="notify_long_running_title">Long-running timer</string>
+    <string name="notify_after">After</string>
+    <string name="notify_after_hours">After %1$d hours</string>
+    <string name="notify_cals_on">%1$d of %2$d calendars</string>
+    <string name="notify_planning_deadline">Planned time and deadline</string>
+    <string name="notify_cats_off">%1$s off</string>
+    <string name="notify_on">On</string>
+    <string name="notify_projects_sources">Projects and task sources</string>
 </resources>

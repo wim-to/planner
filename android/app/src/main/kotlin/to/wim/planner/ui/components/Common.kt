@@ -1266,7 +1266,7 @@ val NestedIndent = 16.dp
 
 /** A row that is one switch: tapping anywhere on it toggles, and the change applies at once. */
 @Composable
-fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null) {
+fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null, mark: (@Composable () -> Unit)? = null) {
     val tile = LocalTileColor.current
     Row(
         Modifier
@@ -1283,6 +1283,7 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
             Text(title, style = rowTitleStyle(tile), color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        mark?.invoke()
         CheckSwitch(checked, enabled)
     }
 }
@@ -1314,7 +1315,7 @@ private val MainSwitchHeight = 72.dp
  * the rest: tapping anywhere on it toggles.
  */
 @Composable
-fun MainSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null) {
+fun MainSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, mark: (@Composable () -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(if (checked) scheme.primaryContainer else scheme.surfaceContainerHigh, Motion.fadeSpec(), label = "mainSwitch")
     val content = if (checked) scheme.onPrimaryContainer else scheme.onSurface
@@ -1337,6 +1338,7 @@ fun MainSwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, 
             Text(title, style = MaterialTheme.typography.titleMedium, color = content)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = content)
         }
+        mark?.invoke()
         CheckSwitch(checked)
     }
 }

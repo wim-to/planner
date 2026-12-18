@@ -6,8 +6,7 @@
   Tijdregistratie, "Facturatie bijhouden" holds Status na facturatie and Meteen gefactureerd bij
   stoppen; "Timer aan taak koppelen" holds Koppeling met de taak and Verplicht. A switch is on
   when its value is set (existing projects keep theirs); off clears the values. No new keys in the
-  synced settings. Meldingen › Taken shows Vooraf and Hele dag only while a task notification is
-  on, and a routine's Blijven herinneren is hidden instead of greyed while Herinneren is off, like
+  synced settings. A routine's Blijven herinneren is hidden instead of greyed while Herinneren is off, like
   Voorraad's fields under Voorraad bijhouden. A "Status bij voltooien" switch was left out: Planner
   keeps asking once when several done statuses exist (2026-12-11).
 
@@ -3310,3 +3309,30 @@ Planner's capability (`planner_phone`), although nothing about it changed in 3.7
 lose an app's capability for a while (for example after an app update). The watch now sends the tap
 to the connected phone itself when no phone declares the capability (`WatchStore.phoneNode`);
 Planner there answers as usual, a phone without Planner doesn't ("Telefoon antwoordt niet").
+
+## 2026-12-18: one-tap Google sign-in on Android (play-services-auth) and a setup screen
+
+Wim asked for an easier sign-in for an existing account and a loading screen on the first load
+("Akkoord" on the mockups in the onboarding thread). The Android app adds
+`com.google.android.gms:play-services-auth` (Google's own, the library for Google Play services'
+AuthorizationClient): the Google button shows the phone's Google accounts and hands a one-time code
+for the existing web client; the worker swaps it at `POST /auth/google/native` (no redirect
+address), so the tokens are kept exactly as after the browser sign-in. No new host, no new
+permission, no data kept. Without Google Play services or an Android OAuth client in Google Cloud
+(`docs/sign-in-setup.md`, step 6) the browser sign-in takes over. The first load on a device shows
+the setup screen (spec section 6, item 9) instead of an empty calendar; the notification and exact
+alarm permissions moved from a system prompt on the first main screen to one screen asked once.
+
+## 2026-12-18: Which notifications come is set per device
+
+Wim doesn't want his medication reminders on the PC. Every on/off for notifications (the kinds, each
+calendar, project, task source and routine category, the long-running timer) is now kept on the
+device: `device.notify` on Windows and the website, `notify` in the phone's `planner_device`; the
+watch follows its phone. When notifications come (Vooraf, Hele dag, the birthday times, the timer's
+hours) stays synced. The synced switches are not removed from the settings document (older apps
+read them; the format stays the same) and a device without its own choice starts from them, so
+nothing changes until something is switched. The per-source switches left the source pages (PR 358)
+for Meldingen's own pages, one per part (Afspraken en projecttijd, Taken, Routines, Lang lopende
+timer), each with its main switch, Herinneringen (synced), kinds and list, and a device mark beside
+every per-device switch (Wim's design, 2026-12-18). A project's switch no longer covers the
+long-running timer, and birthdays only follow the Verjaardagen switch.

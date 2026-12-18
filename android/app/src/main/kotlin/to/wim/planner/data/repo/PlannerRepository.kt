@@ -262,7 +262,12 @@ data class PlannerState(
     val recentError: Boolean = false,
     /** Toggl Track entries of the Planner projects that use it: not part of the timers ([PlannerData.entries]). */
     val toggl: List<TimeEntry> = emptyList(),
+    /** The parts of the first load that came in so far, for the setup screen ([to.wim.planner.data.model.FirstRun]). */
+    val loadedParts: Set<LoadPart> = emptySet(),
 )
+
+/** A part of a load ([PlannerState.loadedParts]): the calendar's events, the tasks, Notion's and Toggl's time. */
+enum class LoadPart { CALENDAR, TASKS, TIME, TOGGL }
 
 /**
  * The one place that reads and writes Google Calendar, Notion, ClickUp and the synced documents.
@@ -619,7 +624,9 @@ class PlannerRepository(
         lastWindow = from to to
         val editSeq = eventEdits.seq
         val startedAt = clock()
-        _state.update { it.copy(loading = true) }
+        // The setup screen follows the first load part by part; later loads leave the parts alone.
+        _state.update { it.copy(loading = true, loadedParts = if (it.initial) emptySet() else it.loadedParts) }
+        val loaded = { part: LoadPart -> _state.update { it.copy(loadedParts = it.loadedParts + part) } }
         // Changes made offline first, so what is loaded has them.
         flushOutbox()
         val errors = HashMap<String, LoadError>()
@@ -635,11 +642,11 @@ class PlannerRepository(
         coroutineScope {
             // Google's real times first (at most every 5 minutes), so a Google task never shows without its time first.
             val gttReady = if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) async { runSuspendCatching { loadGtaskTimes(force = manual) } } else null
-            val evJob = async { loadEvents(calendars, phone, s, from, to, old, errors) }
-            val taskJob = async { loadTasks(s, old, errors, gttReady) }
-            val timeJob = async { loadEntries(s, from, to, old, errors) }
+            val evJob = async { loadEvents(calendars, phone, s, from, to, old, errors).also { loaded(LoadPart.CALENDAR) } }
+            val taskJob = async { loadTasks(s, old, errors, gttReady).also { loaded(LoadPart.TASKS) } }
+            val timeJob = async { loadEntries(s, from, to, old, errors).also { loaded(LoadPart.TIME) } }
             val recentJob = async { loadRecentEntries(s, old.recent) }
-            val togglJob = async { loadToggl(s, from, to, old, errors, manual) }
+            val togglJob = async { loadToggl(s, from, to, old, errors, manual).also { loaded(LoadPart.TOGGL) } }
             val (events, tasks, entries) = keepQueued(evJob.await(), taskJob.await().tasks, timeJob.await().first)
             val (_, schemas, cuUsers) = taskJob.await()
             // What was loaded before stays next to the new stretch (LoadedSpan), up to a few months.
@@ -681,7 +688,7 @@ class PlannerRepository(
             if (session == sessions) {
                 val shown = withEdits(data, editSeq, startedAt)
                 if (writes == 0) setLoaded(shown)
-                _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed) }
+                _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed, loadedParts = LoadPart.entries.toSet()) }
                 saveCache(shown)
                 // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
                 if (errors.keys.none { it.startsWith("src:") }) {
@@ -732,7 +739,7 @@ class PlannerRepository(
         )
         val shown = withEdits(data, editSeq, startedAt)
         if (writes == 0) setData(shown, initial = false)
-        _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false) }
+        _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false, loadedParts = LoadPart.entries.toSet()) }
         saveCache(shown)
     }
 

@@ -51,8 +51,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   and a calendar's page, Accounts, AI-assistenten, Meldingen, Weergave, a project and each of its
   parts) opens, with a screenshot per screenful, for the visual review of the settings;
 - advanced settings behind a switch (flow `advanced-switches`): Tijdregistratie shows Status na
-  facturatie and Koppeling met de taak only after their switch is turned on, and Meldingen hides
-  Vooraf once both task notifications are off;
+  facturatie and Koppeling met de taak only after their switch is turned on;
 - the block menu: a long press let go on a meeting or a plain event (held with a wobbling finger)
   no longer offers "Omzetten naar projecttijd" or "Kopiëren als projecttijd", and the event's end
   handle dragged an hour down shows the new end;

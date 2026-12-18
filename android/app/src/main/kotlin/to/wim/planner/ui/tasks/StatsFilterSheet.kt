@@ -47,7 +47,7 @@ fun StatsFilterSheet(
         title = stringResource(R.string.stats_filter),
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.action_done), onClick = onDismiss),
-        secondary = PanelAction(stringResource(R.string.action_clear), enabled = Stats.statsFilterOn(filter, period), onClick = onReset),
+        secondary = PanelAction(stringResource(R.string.stats_reset), enabled = Stats.statsFilterOn(filter, period), onClick = onReset),
     ) {
         FilterSection(stringResource(R.string.period_label)) {
             Column {

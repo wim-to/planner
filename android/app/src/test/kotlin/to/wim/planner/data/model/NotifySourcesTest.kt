@@ -1,6 +1,5 @@
 package to.wim.planner.data.model
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,20 +38,5 @@ class NotifySourcesTest {
         fun build(src: TaskSource) = Reminders.build(ScheduleInput(emptyList(), emptyList(), listOf(task), emptyList()), PlannerSettings(projects = listOf(Project("p1", "Werk", "#111111", sources = listOf(src)))), Dates.at(day, 8 * 60, zone), zone)
         assertTrue(build(notion).any { it.kind == ReminderKind.PLANNING })
         assertTrue(build(NotifySources.with(notion, false)).isEmpty())
-    }
-
-    @Test
-    fun `Meldingen lists the calendars, projects, sources and categories that are off`() {
-        val s = PlannerSettings(
-            cal = mapOf("c2" to CalendarPref(notify = false)),
-            projects = listOf(Project("p1", "Werk", "#111111", sources = listOf(notion, NotifySources.with(clickUp, false))), Project("p2", "Thuis", "#222222", notify = false)),
-            notify = NotifySettings(routinesMuted = listOf("Medicatie", "Weg")),
-        )
-        val off = NotifySources.offList(s, listOf(CalendarInfo("c1", "Werk"), CalendarInfo("c2", "Gezin")), listOf("Medicatie" to "p1", "Sport" to "p1"))
-        assertEquals(
-            listOf(NotifySources.Kind.CALENDAR to "Gezin", NotifySources.Kind.PROJECT to "Thuis", NotifySources.Kind.SOURCE to "Sprint", NotifySources.Kind.CATEGORY to "Medicatie"),
-            off.map { it.kind to it.name },
-        )
-        assertTrue(NotifySources.offList(PlannerSettings(), listOf(CalendarInfo("c1", "Werk")), emptyList()).isEmpty())
     }
 }

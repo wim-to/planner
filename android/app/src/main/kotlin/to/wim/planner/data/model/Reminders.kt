@@ -100,7 +100,8 @@ object Reminders {
         }
         if (n.birthdays) {
             for (e in data.events) {
-                if (e.eventType != BIRTHDAY || settings.cal[e.calendarId]?.on == false || !calNotify(settings, e.calendarId)) continue
+                // Birthdays follow their own switch, not a calendar's (Wim, 2026-12-18: Verjaardagen under Afspraken).
+                if (e.eventType != BIRTHDAY || settings.cal[e.calendarId]?.on == false) continue
                 for ((part, at) in birthdayMoments(e, n, zone)) {
                     add(Reminder("ev:${e.key}:$part", at, ReminderKind.BIRTHDAY, e.title, e.start, true, "event:${e.key}"))
                 }
@@ -136,7 +137,8 @@ object Reminders {
         }
         if (n.longRunningHours > 0) {
             for (e in data.entries) {
-                if (!e.running || !projectNotify(settings, e.projectId)) continue
+                // A project's switch covers its tasks only, not the timer (Wim, 2026-12-18).
+                if (!e.running) continue
                 add(Reminder("long:${e.id}", e.start + n.longRunningHours * Dates.HOUR, ReminderKind.LONG_RUNNING, e.description, e.start, false, "time:${e.id}", n.longRunningHours))
             }
         }
@@ -228,10 +230,6 @@ object Reminders {
     }
 
     fun calNotify(settings: PlannerSettings, calendarId: String): Boolean = settings.cal[calendarId]?.notify != false
-
-    /** Off for a project switched off under Settings › Notifications (spec section 3, project `notify`). */
-    fun projectNotify(settings: PlannerSettings, projectId: String): Boolean =
-        settings.projects.firstOrNull { it.id == projectId }?.notify != false
 
     private const val BIRTHDAY = "birthday"
 

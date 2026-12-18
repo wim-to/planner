@@ -376,16 +376,10 @@
     <string name="exact_alarms_off">I promemoria possono arrivare con qualche minuto di ritardo</string>
     <string name="exact_alarms_help">Tocca per consentire sveglie e promemoria.</string>
     <string name="notify_events">Eventi e tempo di progetto</string>
-    <string name="notify_events_help">Segue i promemoria di ogni evento in Google Calendar.</string>
     <string name="notify_google_link">Modifica i promemoria in Google Calendar</string>
-    <string name="notify_planning">Avvisa all’ora pianificata</string>
-    <string name="notify_deadline">Avvisa alla scadenza</string>
     <string name="notify_lead">Prima</string>
     <string name="notify_all_day_at">Tutto il giorno: avviso alle</string>
-    <string name="notify_long_running">Timer lungo dopo</string>
-    <string name="notify_off_for">Disattivate per</string>
     <string name="calendar_birthdays">Compleanni</string>
-    <string name="notify_birthdays">Notifica per i compleanni</string>
     <string name="birthday_on_the_day">Il giorno stesso</string>
     <string name="birthday_day_before">1 giorno prima</string>
     <string name="birthday_days_before">%1$d giorni prima</string>
@@ -414,10 +408,30 @@
     <string name="onboarding_connected">%1$s collegato</string>
     <string name="onboarding_calendars">I tuoi calendari</string>
     <string name="onboarding_calendars_body">Scegli i calendari da mostrare. Puoi cambiarlo più tardi.</string>
-    <string name="onboarding_sources">Le tue attività</string>
-    <string name="onboarding_sources_body">Collega Notion, ClickUp o entrambi. Google Tasks funziona già con il tuo account Google. Puoi farlo anche più tardi.</string>
+    <string name="onboarding_add_google">Altro account Google</string>
+    <string name="onboarding_sources">Le tue attività e il tuo tempo</string>
+    <string name="onboarding_sources_body">Google Tasks funziona già con il tuo account Google. Collega Notion, ClickUp o Toggl Track ora o più tardi in Impostazioni.</string>
     <string name="onboarding_project">Il tuo primo progetto</string>
     <string name="onboarding_project_body">Un progetto raggruppa fonti di attività e riceve un colore nel calendario.</string>
+    <string name="onboarding_notify_body">Per i promemoria di eventi, attività pianificate e routine.</string>
+    <string name="onboarding_exact">Al minuto</string>
+    <string name="action_allow">Consenti</string>
+    <string name="setup_title">Preparazione di Planner</string>
+    <string name="setup_welcome_back">Bentornato</string>
+    <string name="setup_welcome_back_name">Bentornato, %1$s</string>
+    <string name="setup_continue">Continua</string>
+    <string name="setup_not_loaded">Non caricato</string>
+    <string name="setup_sign_in">Accedi</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d progetto</item>
+        <item quantity="other">%1$d progetti</item>
+        <item quantity="many">%1$d progetti</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d account</item>
+        <item quantity="many">%1$d account</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Attività</string>
@@ -1154,11 +1168,10 @@
         <item quantity="other">%d attività spostate a domani</item>
         <item quantity="many">%d attività spostate a domani</item>
     </plurals>
-    <string name="notify_routines">Notifica per le routine</string>
-    <string name="notify_routines_supply">Notifica quando quasi finito</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Riepilogo</string>
     <string name="stats_filter">Filtra riepilogo</string>
+    <string name="stats_reset">Ripristina</string>
     <string name="stats_prev_day">di ieri</string>
     <string name="stats_prev_week">della settimana scorsa</string>
     <string name="stats_prev_month">del mese scorso</string>
@@ -1216,4 +1229,16 @@
     <string name="action_add">Aggiungi</string>
     <string name="routine_done_for">Fatto: %1$s</string>
     <string name="routine_skip_for">Salta %1$s</string>
+    <string name="notify_reminders">Promemoria</string>
+    <string name="notify_at_planning">All’ora pianificata</string>
+    <string name="notify_at_deadline">Alla scadenza</string>
+    <string name="notify_low_supply">Quasi finito</string>
+    <string name="notify_long_running_title">Timer lungo</string>
+    <string name="notify_after">Dopo</string>
+    <string name="notify_after_hours">Dopo %1$d ore</string>
+    <string name="notify_cals_on">%1$d di %2$d calendari</string>
+    <string name="notify_planning_deadline">Ora pianificata e scadenza</string>
+    <string name="notify_cats_off">%1$s disattivato</string>
+    <string name="notify_on">Attivo</string>
+    <string name="notify_projects_sources">Progetti e fonti delle attività</string>
 </resources>

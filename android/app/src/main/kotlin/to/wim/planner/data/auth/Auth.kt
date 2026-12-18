@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import to.wim.planner.data.api.HttpTransport
 import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.l
 import to.wim.planner.data.model.s
@@ -99,7 +100,16 @@ interface AuthApi {
     suspend fun exchange(service: Service, code: String, state: String, verifier: String): AuthResult
 
     suspend fun refresh(service: Service, refreshToken: String): AuthResult
+
+    /** Android's own Google sign-in: the web client id and scopes to ask Google Play services for; null when the server can't say. */
+    suspend fun nativeConfig(): NativeSignIn? = null
+
+    /** Swaps the one-time code Google Play services gave for the main account's tokens (`/auth/google/native`). */
+    suspend fun exchangeNative(code: String): AuthResult = AuthResult.Failed("unsupported")
 }
+
+/** What the phone asks Google Play services for in a sign-in without the browser ([AuthApi.nativeConfig]). */
+data class NativeSignIn(val clientId: String, val scopes: List<String>)
 
 class AuthClient(private val http: HttpTransport, private val baseUrl: String = AuthServer.URL, private val clock: () -> Long = System::currentTimeMillis) : AuthApi {
     override suspend fun exchange(service: Service, code: String, state: String, verifier: String): AuthResult =
@@ -107,6 +117,18 @@ class AuthClient(private val http: HttpTransport, private val baseUrl: String = 
 
     override suspend fun refresh(service: Service, refreshToken: String): AuthResult =
         post("/auth/${service.id}/refresh", jsonOf("refresh_token" to refreshToken))
+
+    override suspend fun nativeConfig(): NativeSignIn? = try {
+        val r = http.send("GET", "$baseUrl/auth/google/native", emptyMap(), null)
+        val data = runCatching { PlannerJson.parseToJsonElement(r.body).jsonObject }.getOrNull()
+        val id = data.s("client_id")
+        val scopes = data.a("scopes").mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        if (r.code == 200 && !id.isNullOrBlank() && scopes.isNotEmpty()) NativeSignIn(id, scopes) else null
+    } catch (e: java.io.IOException) {
+        null
+    }
+
+    override suspend fun exchangeNative(code: String): AuthResult = post("/auth/google/native", jsonOf("code" to code))
 
     private suspend fun post(path: String, body: JsonObject): AuthResult = try {
         val r = http.send("POST", "$baseUrl$path", mapOf("Content-Type" to "application/json"), body.toString())

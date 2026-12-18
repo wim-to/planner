@@ -533,7 +533,7 @@ done
 
 # ------------------------------------------------------------------ advanced settings behind a switch
 # Wim, 2026-12-18: Tijdregistratie's invoicing and task link fields show only while their switch is
-# on; Meldingen › Taken shows Vooraf only while a task notification is on.
+# on.
 FLOW=advanced-switches
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 check_tap open Instellingen
@@ -548,14 +548,6 @@ check_gone task-link-off "Koppeling met de taak" 1
 check_tap task-link-on "Timer aan taak koppelen"
 check_text task-link-fields "Koppeling met de taak"
 back
-back
-back
-check_tap notify-page Meldingen --last
-adb shell input swipe 540 1700 540 900 400; sleep 1.2
-check_text lead-shown Vooraf
-check_tap planning-off "Melding bij planning"
-check_tap deadline-off "Melding bij deadline"
-check_gone lead-hidden Vooraf 1
 back
 back
 
@@ -1017,6 +1009,27 @@ check_text all-day Oudejaarsavond
 FLOW=empty
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
 check_pref opens view week
+
+# ------------------------------------------------------------------ first start (onboarding, 2026-12-18)
+# An account that used Planner before: the setup screen "Welkom terug" while the load runs (slow on
+# purpose), then once the permissions screen when something is missing, then the calendar.
+FLOW=onboarding-back
+adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=4000\n"
+check_text welcome-back "Welkom terug" 10
+check_text permissions "Toestaan" 20
+check_tap skip-permissions "Overslaan"
+# A new account: the steps after Google (calendars per account, tasks and time, first project).
+FLOW=onboarding-new
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=new\n"
+check_text calendars "Ander Google-account" 10
+check_tap tasks-and-time "Volgende"
+check_text toggl "Toggl Track"
+check_tap project "Volgende"
+check_text first-project "Project toevoegen"
+check_tap done "Klaar"
+shot onboarding-new-after
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
 
 # ------------------------------------------------------------------ every widget and the launcher shortcuts
 # A picture of each of the eight widgets on the home screen, in light and dark, and the launcher's

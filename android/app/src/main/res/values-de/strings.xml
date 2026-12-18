@@ -371,16 +371,10 @@
     <string name="exact_alarms_off">Erinnerungen können ein paar Minuten zu spät kommen</string>
     <string name="exact_alarms_help">Tippe, um Wecker und Erinnerungen zu erlauben.</string>
     <string name="notify_events">Termine und Projektzeit</string>
-    <string name="notify_events_help">Folgt den Erinnerungen jedes Termins in Google Kalender.</string>
     <string name="notify_google_link">Erinnerungen in Google Kalender ändern</string>
-    <string name="notify_planning">Zur geplanten Zeit benachrichtigen</string>
-    <string name="notify_deadline">Bei Fälligkeit benachrichtigen</string>
     <string name="notify_lead">Vorher</string>
     <string name="notify_all_day_at">Ganztägig: Meldung um</string>
-    <string name="notify_long_running">Lang laufender Timer nach</string>
-    <string name="notify_off_for">Aus für</string>
     <string name="calendar_birthdays">Geburtstage</string>
-    <string name="notify_birthdays">Benachrichtigung bei Geburtstagen</string>
     <string name="birthday_on_the_day">Am Tag selbst</string>
     <string name="birthday_day_before">1 Tag vorher</string>
     <string name="birthday_days_before">%1$d Tage vorher</string>
@@ -409,10 +403,28 @@
     <string name="onboarding_connected">%1$s verbunden</string>
     <string name="onboarding_calendars">Deine Kalender</string>
     <string name="onboarding_calendars_body">Wähle die Kalender, die angezeigt werden. Du kannst das später ändern.</string>
-    <string name="onboarding_sources">Deine Aufgaben</string>
-    <string name="onboarding_sources_body">Verbinde Notion, ClickUp oder beides. Google Tasks funktioniert schon mit deinem Google-Konto. Das geht auch später.</string>
+    <string name="onboarding_add_google">Weiteres Google-Konto</string>
+    <string name="onboarding_sources">Deine Aufgaben und Zeit</string>
+    <string name="onboarding_sources_body">Google Tasks funktioniert schon mit deinem Google-Konto. Verbinde Notion, ClickUp oder Toggl Track jetzt oder später in den Einstellungen.</string>
     <string name="onboarding_project">Dein erstes Projekt</string>
     <string name="onboarding_project_body">Ein Projekt bündelt Aufgabenquellen und bekommt im Kalender eine Farbe.</string>
+    <string name="onboarding_notify_body">Für Erinnerungen an Termine, geplante Aufgaben und Routinen.</string>
+    <string name="onboarding_exact">Auf die Minute</string>
+    <string name="action_allow">Erlauben</string>
+    <string name="setup_title">Planner wird eingerichtet</string>
+    <string name="setup_welcome_back">Willkommen zurück</string>
+    <string name="setup_welcome_back_name">Willkommen zurück, %1$s</string>
+    <string name="setup_continue">Weiter</string>
+    <string name="setup_not_loaded">Nicht geladen</string>
+    <string name="setup_sign_in">Anmelden</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d Projekt</item>
+        <item quantity="other">%1$d Projekte</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d Konto</item>
+        <item quantity="other">%1$d Konten</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Aufgaben</string>
@@ -1125,11 +1137,10 @@
         <item quantity="one">%d Aufgabe auf morgen verschoben</item>
         <item quantity="other">%d Aufgaben auf morgen verschoben</item>
     </plurals>
-    <string name="notify_routines">Benachrichtigung bei Routinen</string>
-    <string name="notify_routines_supply">Benachrichtigung bei fast leer</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Übersicht</string>
     <string name="stats_filter">Übersicht filtern</string>
+    <string name="stats_reset">Zurücksetzen</string>
     <string name="stats_prev_day">gestern</string>
     <string name="stats_prev_week">letzte Woche</string>
     <string name="stats_prev_month">letzten Monat</string>
@@ -1187,4 +1198,16 @@
     <string name="action_add">Hinzufügen</string>
     <string name="routine_done_for">Erledigt: %1$s</string>
     <string name="routine_skip_for">%1$s überspringen</string>
+    <string name="notify_reminders">Erinnerungen</string>
+    <string name="notify_at_planning">Zur geplanten Zeit</string>
+    <string name="notify_at_deadline">Bei Fälligkeit</string>
+    <string name="notify_low_supply">Fast leer</string>
+    <string name="notify_long_running_title">Lang laufender Timer</string>
+    <string name="notify_after">Nach</string>
+    <string name="notify_after_hours">Nach %1$d Stunden</string>
+    <string name="notify_cals_on">%1$d von %2$d Kalendern</string>
+    <string name="notify_planning_deadline">Geplante Zeit und Fälligkeit</string>
+    <string name="notify_cats_off">%1$s aus</string>
+    <string name="notify_on">An</string>
+    <string name="notify_projects_sources">Projekte und Aufgabenquellen</string>
 </resources>
