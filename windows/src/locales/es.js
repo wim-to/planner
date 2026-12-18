@@ -733,7 +733,8 @@ export default {
   'claude.step3': 'Elige Conectar e inicia sesión con la cuenta de Google que usas en Planner.',
 
   'onboarding.progress': 'Paso {n} de {total}',
-  'onboarding.skip': 'Omitir la configuración',
+  'onboarding.skip': 'Omitir',
+  'onboarding.later': 'Iniciar sesión más tarde',
   'onboarding.next': 'Siguiente',
   'onboarding.finish': 'Listo',
   'onboarding.welcome': 'Te damos la bienvenida a Planner',

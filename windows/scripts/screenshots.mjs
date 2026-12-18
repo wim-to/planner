@@ -238,7 +238,7 @@ async function walk() {
     await waitText('Stap 1 van 4');
   });
   await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
-    await click('Instellen overslaan');
+    await click('Later aanmelden');
     await waitText('Meld je aan bij Google');
     await waitFor('the button "Zoeken (Ctrl+K)"', () => evaluate(`${inPage(findByLabel, 'Zoeken (Ctrl+K)')} !== null`));
   });

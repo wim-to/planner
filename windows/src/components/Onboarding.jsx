@@ -25,7 +25,8 @@ export function Onboarding({ step, onChange }) {
         {name === 'project' && <ProjectStep />}
         <div className="row ob-actions">
           <button type="button" className="btn subtle" onClick={() => onChange(skip())}>
-            {t('onboarding.skip')}
+            {/* Before Google there is nothing to skip: this only opens the app, signed out (the phone has no such button). */}
+            {name === 'google' ? t('onboarding.later') : t('onboarding.skip')}
           </button>
           <span className="grow" />
           {name === 'google' ? (
