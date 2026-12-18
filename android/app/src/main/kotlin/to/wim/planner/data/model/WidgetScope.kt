@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import to.wim.planner.data.repo.PlannerState
+import to.wim.planner.data.repo.RoutinesState
 import to.wim.planner.watch.WatchFilter
 
 /**
@@ -43,8 +44,16 @@ data class WidgetScope(val hiddenCals: Set<String> = emptySet(), val hiddenProje
 
     fun withCategory(category: String, shown: Boolean) = copy(hiddenCategories = if (shown) hiddenCategories - category else hiddenCategories + category)
 
-    /** [list] without the routines of the hidden categories (the Routines widget). */
-    fun routines(list: List<Routine>): List<Routine> = if (hiddenCategories.isEmpty()) list else list.filter { categoryShown(it.category) }
+    /**
+     * [list] without the routines of the hidden categories and of the hidden projects (a routine
+     * without a project always stays), as the calendar's bottom sheet filters them (Wim, 2026-12-18).
+     */
+    fun routines(list: List<Routine>): List<Routine> =
+        if (hiddenCategories.isEmpty() && hiddenProjects.isEmpty()) list
+        else list.filter { categoryShown(it.category) && (it.projectId == null || projectShown(it.projectId)) }
+
+    /** [st] with only the shown routines ([routines]): the planned routines in Planning, Agenda en taken, Dag and Week. */
+    fun routines(st: RoutinesState): RoutinesState = if (hiddenCategories.isEmpty() && hiddenProjects.isEmpty()) st else st.copy(list = routines(st.list))
 
     /**
      * Two lines: the hidden calendar ids, then the hidden project ids, each separated by tabs; a

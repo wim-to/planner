@@ -1020,7 +1020,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   stays. As Taken's filter does for the tasks, it also filters the Routines side list beside the
   calendar (with its own filter button); nothing left: "Geen routines met deze filters." with
   Filters wissen. The Routines widget has its own categories instead (as a Taken widget's own
-  projects), and the watch's Filter has a Routinecategorieën group.
+  projects), so do Planning, Agenda en taken, Dag and Week for their planned routines, and the
+  watch's Filter has a Routinecategorieën group.
   **Order** (Wim, 2026-12-14; arrows instead of order pages 2026-12-16, every platform): under
   Instellingen › a project › Routines, after the databases, the categories (Geen categorie always
   last, not in the list) and then the routines, paused ones included, each row with up/down
@@ -1985,6 +1986,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   projects come from that choice instead of Taken's project filter. A widget never set up shows
   what it showed before. Klaar redraws the widget with the new choice at once; the app need not
   be opened (Wim, 2026-12-07).
+  **Routines in the widgets follow the same choice** (Wim, 2026-12-18, as the calendar's bottom
+  sheet filters them): a project switched off also hides that project's routines (a routine without
+  a project always stays), and Planning, Agenda en taken, Dag and Week get a **Categorieën** group
+  under Projecten (Geen categorie last; left out with fewer than two categories) for the planned
+  routines they show. A planned routine's event never shows as a plain event there, also with
+  every category off. The Routines widget keeps only its categories; the watch's Filter hides a
+  project's routines too.
   1. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): everything in the next
      14 days, per day (only days with something on them); title the date (no week number since
      2026-12-09) with the day line's icons, "+"

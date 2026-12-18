@@ -43,4 +43,21 @@ class WidgetScopeTest {
         val list = listOf(Routine(id = "a", category = "Medicatie"), Routine(id = "b"), Routine(id = "c", category = "Planten"))
         assertEquals(listOf("c"), s.routines(list).map { it.id })
     }
+
+    @Test
+    fun `hidden routine categories also leave the planned routines out of the calendar widgets`() {
+        val list = listOf(Routine(id = "a", category = "Medicatie"), Routine(id = "b"))
+        val st = to.wim.planner.data.repo.RoutinesState(list = list, loaded = true)
+        assertEquals(st, WidgetScope().routines(st))
+        assertEquals(listOf("b"), WidgetScope().withCategory("Medicatie", false).routines(st).list.map { it.id })
+        assertEquals(true, WidgetScope().withCategory("Medicatie", false).routines(st).loaded)
+    }
+
+    @Test
+    fun `a hidden project also hides its routines, a routine without a project stays`() {
+        val list = listOf(Routine(id = "a", projectId = "p1"), Routine(id = "b", projectId = "p2"), Routine(id = "c"))
+        assertEquals(listOf("b", "c"), WidgetScope().withProject("p1", false).routines(list).map { it.id })
+        val both = WidgetScope().withProject("p1", false).withCategory("Planten", false)
+        assertEquals(listOf("b", "c"), both.routines(list + Routine(id = "d", projectId = "p2", category = "Planten")).map { it.id })
+    }
 }
