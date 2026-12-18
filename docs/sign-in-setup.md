@@ -57,6 +57,13 @@ In the [Google Cloud console](https://console.cloud.google.com), create a projec
 One web client serves all three versions: the web page, Windows and Android all sign in through
 the worker.
 
+6. **Android: sign-in in one tap** (optional). **Clients → Create client → Android**, twice: package
+   `to.wim.planner` with the SHA-1 of the release signing key, and `to.wim.planner.debug` with the
+   SHA-1 of the debug key (CI's `debug.keystore`). `keytool -list -v -keystore <keystore>` shows the
+   SHA-1. Nothing else changes: the phone asks Google Play services for a one-time code for the web
+   client above and the worker swaps it (`/auth/google/native`). Without these Android clients the
+   phone falls back to the browser sign-in.
+
 ## 2. Notion: the public connection
 
 In Notion's developer portal ([app.notion.com/developers/connections](https://app.notion.com/developers/connections)),
@@ -163,6 +170,7 @@ Check: open a new appointment, type "Groenplaats" under Locatie: Google Maps pla
 | `GET /auth/<google\|notion\|clickup>/start?platform=<web\|windows\|android\|android-debug>&challenge=…[&port=…]` | Starts a sign-in. Windows also sends the local `port` it listens on. |
 | `GET /auth/<service>/callback` | The service comes back here; the worker passes `service`, `code` and `state` on to `/` (web), `http://127.0.0.1:<port>/callback` (Windows) or `planner://auth` / `planner-debug://auth` (Android). |
 | `POST /auth/<service>/token` `{code, state, verifier}` | Swaps the code for tokens. |
+| `GET`/`POST /auth/google/native` `{code}` | Android's one-tap sign-in: `GET` answers the web client id and the scopes, `POST` swaps the one-time code from Google Play services for tokens (no redirect address). |
 | `POST /auth/<google\|notion>/refresh` `{refresh_token}` | Renews a token. |
 | `/api/notion/<path>`, `/api/clickup/<path>`, `/api/toggl/<path>` | Web version only: forwarded to `api.notion.com/v1/<path>`, `api.clickup.com/api/v2/<path>` and (only `GET`) `api.track.toggl.com/api/v9/<path>` with the caller's `Authorization`. Refused for other websites. |
 | `GET`/`PUT /sync/<settings\|planning>` | The user's synced settings and planning (ClickUp task times, tasks linked to meetings), per Google account (`Authorization: Bearer <Google access token>`; `PUT {data, baseUpdatedAt}`, 409 when another device saved first). Workers KV binding `SYNC`, created by Wrangler on deploy. Saves go through one writer per Google account (Durable Object `AccountWriter`, binding `WRITER`, created by the migration in `wrangler.toml` on deploy; it stores nothing itself). |

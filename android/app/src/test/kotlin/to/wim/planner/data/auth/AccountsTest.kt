@@ -455,6 +455,11 @@ class FakeAuthApi : AuthApi {
         calls += "refresh ${service.id} $refreshToken"
         return refreshResult
     }
+
+    override suspend fun exchangeNative(code: String): AuthResult {
+        calls += "native $code"
+        return exchangeResult
+    }
 }
 
 class AccountsTest {
@@ -462,6 +467,27 @@ class AccountsTest {
     private val store = MemoryTokenStore()
     private val api = FakeAuthApi()
     private val accounts = Accounts(store, api) { now }
+
+    @Test
+    fun `a sign-in from Google Play services is kept as the main account without a verifier`() = runBlocking {
+        val events = mutableListOf<AccountEvent>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
+        val taken = mutableListOf<MainSignIn>()
+        accounts.beforeMainSignIn = { taken += it }
+        api.exchangeResult = AuthResult.Success(Tokens("g", "gr", now + 3_600_000, "an@x.be"))
+        accounts.completeNativeSignIn("4/code")
+        assertEquals("native 4/code", api.calls.single())
+        assertEquals(AccountState(AccountStatus.CONNECTED, "an@x.be"), accounts.state(Service.GOOGLE))
+        assertEquals("gr", store.load(Service.GOOGLE)!!.refreshToken)
+        assertEquals(listOf(MainSignIn.NEW), taken)
+        assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
+        // A refused code leaves nothing behind.
+        api.exchangeResult = AuthResult.Refused("invalid_grant")
+        accounts.completeNativeSignIn("used")
+        assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, "invalid_grant"), events.last())
+        assertEquals("gr", store.load(Service.GOOGLE)!!.refreshToken)
+        job.cancel()
+    }
 
     @Test
     fun `pkce challenge is the base64url sha256 of the verifier`() {

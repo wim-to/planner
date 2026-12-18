@@ -539,7 +539,7 @@ function Accounts() {
 }
 
 /** Toggl Track's API token, typed in the side panel (never a popup). */
-function TogglKeyPanel({ onClose }) {
+export function TogglKeyPanel({ onClose }) {
   const t = useT();
   const signingIn = useStore((s) => s.signingIn);
   const connectToggl = useStore((s) => s.connectToggl);

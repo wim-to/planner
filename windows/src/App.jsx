@@ -4,7 +4,7 @@
 // (pc-shell, 2026-12-16, as the phone). Panels, keyboard shortcuts, settings and the first-run
 // setup. Forms open in the side panel (Panels.jsx).
 import { initialOf, sizedPhoto } from "./lib/profile.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowClockwise20Regular,
@@ -59,7 +59,7 @@ import { ProjectChips } from "./components/ProjectChips.jsx";
 import { routineProject } from "./lib/routineEvents.js";
 import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
-import { Onboarding } from "./components/Onboarding.jsx";
+import { Onboarding, SetupCard } from "./components/Onboarding.jsx";
 import { defaultView } from "./lib/settings.js";
 import { labelsFit } from "./lib/viewRow.js";
 import { radioStep } from "./lib/uiHelpers.js";
@@ -133,15 +133,22 @@ export function App() {
     };
     // A returning user who just signed in: remember the setup as done on this device.
     const returning = !!(onboarding && !onboarding.done && step === null);
+    // Nothing loaded on this device yet: the setup card shows what is restored until it is in.
+    const [setup, setSetup] = useState(false);
     useEffect(() => {
         if (returning) {
             platform.storage.set(ONBOARDING_KEY, { done: true });
             setOnboarding({ done: true });
+            if (!useStore.getState().loadedRange) {
+                useStore.getState().resetLoadParts();
+                setSetup(true);
+            }
         }
     }, [returning, platform]);
+    const endSetup = useCallback(() => setSetup(false), []);
 
     useShortcuts({
-        blocked: step !== null || help,
+        blocked: step !== null || setup || help,
         openHelp: () => setHelp(true),
     });
     useCalendarDrop();
@@ -150,6 +157,7 @@ export function App() {
     if (!ready) return <p className="empty">{t("common.loading")}</p>;
     if (step !== null)
         return <Onboarding step={step} onChange={saveOnboarding} />;
+    if (setup) return <SetupCard onDone={endSetup} />;
     if (mini) {
         return (
             <div className="app mini-app">

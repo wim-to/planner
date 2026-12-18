@@ -140,6 +140,10 @@ dependencies {
     // The watch app (wear/): the Data Layer between phone and watch, see docs/decisions.md.
     implementation(libs.play.services.wearable)
 
+    // Signing in with a Google account on the phone without the browser (one tap, Wim 2026-12-18):
+    // Google Play services' AuthorizationClient hands a code for the Planner server, see docs/decisions.md.
+    implementation(libs.play.services.auth)
+
     // Health Connect: a routine linked to workouts, steps, water, mindfulness or sleep ticks
     // itself off (health/HealthSync.kt). Read only, see docs/decisions.md and PRIVACY.md.
     implementation(libs.androidx.health.connect.client)

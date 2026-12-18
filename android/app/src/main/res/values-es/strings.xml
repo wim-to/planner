@@ -412,10 +412,30 @@
     <string name="onboarding_connected">%1$s conectado</string>
     <string name="onboarding_calendars">Tus calendarios</string>
     <string name="onboarding_calendars_body">Elige los calendarios que se muestran. Puedes cambiarlo más tarde.</string>
-    <string name="onboarding_sources">Tus tareas</string>
-    <string name="onboarding_sources_body">Conecta Notion, ClickUp o ambos. Google Tasks ya funciona con tu cuenta de Google. También puedes hacerlo más tarde.</string>
+    <string name="onboarding_add_google">Otra cuenta de Google</string>
+    <string name="onboarding_sources">Tus tareas y tu tiempo</string>
+    <string name="onboarding_sources_body">Google Tasks ya funciona con tu cuenta de Google. Conecta Notion, ClickUp o Toggl Track ahora o más tarde en Ajustes.</string>
     <string name="onboarding_project">Tu primer proyecto</string>
     <string name="onboarding_project_body">Un proyecto agrupa fuentes de tareas y recibe un color en el calendario.</string>
+    <string name="onboarding_notify_body">Para recordatorios de eventos, tareas planificadas y rutinas.</string>
+    <string name="onboarding_exact">Al minuto</string>
+    <string name="action_allow">Permitir</string>
+    <string name="setup_title">Preparando Planner</string>
+    <string name="setup_welcome_back">Hola de nuevo</string>
+    <string name="setup_welcome_back_name">Hola de nuevo, %1$s</string>
+    <string name="setup_continue">Continuar</string>
+    <string name="setup_not_loaded">No cargado</string>
+    <string name="setup_sign_in">Iniciar sesión</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d proyecto</item>
+        <item quantity="other">%1$d proyectos</item>
+        <item quantity="many">%1$d proyectos</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d cuenta</item>
+        <item quantity="other">%1$d cuentas</item>
+        <item quantity="many">%1$d cuentas</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Tareas</string>

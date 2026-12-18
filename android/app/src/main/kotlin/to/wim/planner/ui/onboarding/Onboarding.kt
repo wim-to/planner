@@ -3,6 +3,8 @@ package to.wim.planner.ui.onboarding
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +29,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.auth.AccountState
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.CalendarInfo
@@ -51,16 +57,27 @@ import to.wim.planner.data.model.FirstRun
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.Place
+import to.wim.planner.ui.components.PlaceIcon
+import to.wim.planner.ui.components.SectionTitle
+import to.wim.planner.ui.components.SettingRow
+import to.wim.planner.ui.components.LocalTileColor
+import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.tile
 import to.wim.planner.ui.settings.ProjectEditor
+import to.wim.planner.ui.settings.SettingsPage
+import to.wim.planner.ui.settings.SettingsScreen
+import to.wim.planner.ui.settings.TogglKeySheet
 import to.wim.planner.ui.settings.newProject
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.viewmodel.PlannerViewModel
 
 /**
- * First run: sign in to Google, choose calendars, choose the time-slot calendar, connect Notion
- * or ClickUp, make a first project. Everything after Google can be skipped; never shown again.
+ * First run (Wim, 2026-12-18): sign in to Google (one tap through Google Play services, else the
+ * browser), the calendars per Google account, the task and time services, a first project. Everything
+ * after Google can be skipped; never shown again. An account that used Planner before skips the
+ * steps ([FirstRun.skipSetup]); the setup screen ([SetupScreen]) follows either way.
  */
 @Composable
 fun Onboarding(
@@ -71,14 +88,19 @@ fun Onboarding(
     loading: Boolean,
     onSignIn: (Service) -> Unit,
 ) {
+    val context = LocalContext.current
     val google = accounts[Service.GOOGLE]?.status == AccountStatus.CONNECTED
+    val lists by vm.accountLists.collectAsState()
     var step by rememberSaveable { mutableIntStateOf(0) }
     var project by rememberSaveable { mutableStateOf(false) }
+    var openProject by rememberSaveable { mutableStateOf<String?>(null) }
+    var toggl by rememberSaveable { mutableStateOf(false) }
+    val signIn = rememberGoogleSignIn(vm) { onSignIn(Service.GOOGLE) }
     val current = if (!google) 0 else step.coerceAtLeast(1)
     val last = 3
     // A returning user: once Google is connected and the synced settings arrive, there is nothing to set up.
     val skip = FirstRun.skipSetup(google, step, settings)
-    LaunchedEffect(skip) { if (skip) vm.markOnboarded() }
+    LaunchedEffect(skip) { if (skip) vm.markOnboarded(returning = true) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -95,7 +117,8 @@ fun Onboarding(
                         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
                         Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                        Button(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.onboarding_google)) }
+                        Button(onClick = signIn.start, enabled = !signIn.busy, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.onboarding_google)) }
+                        if (signIn.busy) CircularProgressIndicator(Modifier.size(24.dp))
                         Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
@@ -104,38 +127,57 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_calendars_body))
                         if (calendars.isEmpty() && loading) CircularProgressIndicator()
                         if (calendars.isEmpty() && !loading) Text(stringResource(R.string.calendars_none))
-                        // One group of tiles, as in Settings.
-                        Column(Modifier.clip(AppShapes.Tiles), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        calendars.forEach { c ->
-                            val pref = settings.cal[c.id] ?: CalendarPref()
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(MaterialTheme.colorScheme.surfaceContainer)
-                                    .toggleable(pref.on, role = Role.Checkbox) { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } }
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Checkbox(pref.on, onCheckedChange = null)
-                                ColorDot(hexColor(pref.color ?: c.color))
-                                Text(c.name, style = MaterialTheme.typography.bodyLarge)
+                        // One group of tiles per Google account, under the account's name, as in Settings.
+                        val labels = lists[Service.GOOGLE].orEmpty().associate { it.acct to it.label }
+                        val groups = calendars.groupBy { it.acct }
+                        groups.forEach { (acct, cals) ->
+                            if (groups.size > 1 || acct != Accounts.MAIN) {
+                                SectionTitle(labels[acct] ?: stringResource(R.string.place_google), padding = PaddingValues(start = 16.dp, top = 8.dp))
+                            }
+                            Column(Modifier.clip(AppShapes.Tiles), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                cals.forEach { c -> CalendarRow(vm, c, settings.cal[c.id] ?: CalendarPref()) }
                             }
                         }
+                        OutlinedButton(onClick = { context.openWeb(vm.signInUrl(Service.GOOGLE, extra = true)) }, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.onboarding_add_google))
                         }
                     }
                     2 -> {
                         Text(stringResource(R.string.onboarding_sources), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_sources_body))
-                        listOf(Service.NOTION to R.string.place_notion, Service.CLICKUP to R.string.place_clickup).forEach { (s, label) ->
-                            val on = accounts[s]?.status == AccountStatus.CONNECTED
-                            OutlinedButton(onClick = { onSignIn(s) }, shapes = ButtonDefaults.shapes(), enabled = !on) {
-                                Text(if (on) stringResource(R.string.onboarding_connected, stringResource(label)) else stringResource(R.string.onboarding_connect, stringResource(label)))
+                        Tiles {
+                            SettingRow(stringResource(R.string.place_gtasks), leading = { PlaceIcon(Place.GTASKS) }) {
+                                Text(stringResource(R.string.account_connected), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            listOf(
+                                Triple(Service.NOTION, R.string.place_notion, Place.NOTION),
+                                Triple(Service.CLICKUP, R.string.place_clickup, Place.CLICKUP),
+                                Triple(Service.TOGGL, R.string.place_toggl, Place.TOGGL),
+                            ).forEach { (s, label, place) ->
+                                val on = accounts[s]?.status == AccountStatus.CONNECTED || lists[s].orEmpty().any { it.status == AccountStatus.CONNECTED }
+                                SettingRow(stringResource(label), leading = { PlaceIcon(place) }) {
+                                    if (on) {
+                                        Text(stringResource(R.string.account_connected), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        FilledTonalButton(onClick = { if (s == Service.TOGGL) toggl = true else onSignIn(s) }, shapes = ButtonDefaults.shapes()) {
+                                            Text(stringResource(R.string.action_connect))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                     else -> {
                         Text(stringResource(R.string.onboarding_project), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_project_body))
-                        settings.projects.forEach { Text("• " + it.name) }
+                        // Each project opens its own Settings page: Taken, Routines, Tijdregistratie, Projecttijd, Weekdoel.
+                        if (settings.projects.isNotEmpty()) {
+                            Tiles {
+                                settings.projects.forEach { p ->
+                                    SettingRow(p.name.ifBlank { stringResource(R.string.no_title) }, leading = { ColorDot(hexColor(p.color)) }, onClick = { openProject = p.id })
+                                }
+                            }
+                        }
                         FilledTonalButton(onClick = { project = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.project_add)) }
                     }
                 }
@@ -166,5 +208,34 @@ fun Onboarding(
             onDelete = { project = false },
             onDismiss = { project = false },
         )
+    }
+    openProject?.let { id ->
+        SettingsScreen(vm, settings, calendars, accounts, onSignIn, onDismiss = { openProject = null }, start = SettingsPage.PROJECT, startProject = id)
+    }
+    if (toggl) TogglKeySheet(vm, onDismiss = { toggl = false })
+}
+
+/** A calendar to show or hide, with its colour. */
+@Composable
+private fun CalendarRow(vm: PlannerViewModel, c: CalendarInfo, pref: CalendarPref) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).tile(MaterialTheme.colorScheme.surfaceContainer)
+            .toggleable(pref.on, role = Role.Checkbox) { on -> vm.updateSettings { s -> s.copy(cal = s.cal + (c.id to pref.copy(on = on))) } }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(pref.on, onCheckedChange = null)
+        ColorDot(hexColor(pref.color ?: c.color))
+        Text(c.name, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Rows as one block of tiles, flush with the step's text (a [to.wim.planner.ui.components.TileGroup] without its own margin). */
+@Composable
+internal fun Tiles(content: @Composable ColumnScope.() -> Unit) {
+    val color = MaterialTheme.colorScheme.surfaceContainer
+    CompositionLocalProvider(LocalTileColor provides color) {
+        Column(Modifier.fillMaxWidth().clip(AppShapes.Tiles), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }

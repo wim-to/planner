@@ -192,24 +192,44 @@ class Accounts(
                     is AddResult.Failed -> _events.emit(AccountEvent.SignInFailed(service, added.message))
                 }
             } else {
-                val acct = defaultAcct(service)
-                val previous = store.load(service, acct)
-                val other = otherMain(service, previous?.label, r.tokens.workspaceName)
-                if (other != null) {
-                    // Everything else hangs off the main Google account: another one would leave it all behind.
-                    _events.emit(AccountEvent.SignInFailed(service, "$OTHER_MAIN $other"))
-                } else {
-                    if (service == Service.GOOGLE) {
-                        val known = previous?.label?.contains('@') == true && r.tokens.workspaceName?.contains('@') == true
-                        if (previous == null) beforeMainSignIn(MainSignIn.NEW) else if (!known) beforeMainSignIn(MainSignIn.UNKNOWN)
-                    }
-                    save(service, acct, r.tokens, previous)
-                    _events.emit(AccountEvent.SignedIn(service))
-                }
+                keepLocal(service, r.tokens)
             }
             is AuthResult.Refused -> _events.emit(AccountEvent.SignInFailed(service, r.error))
             is AuthResult.Failed -> _events.emit(AccountEvent.SignInFailed(service, r.message))
         }
+    }
+
+    /**
+     * Finishes the main Google sign-in made with Google Play services instead of the browser
+     * ([AuthApi.exchangeNative]): the same as a browser sign-in from there on.
+     */
+    suspend fun completeNativeSignIn(code: String) {
+        when (val r = api.exchangeNative(code)) {
+            is AuthResult.Success -> keepLocal(Service.GOOGLE, r.tokens)
+            is AuthResult.Refused -> _events.emit(AccountEvent.SignInFailed(Service.GOOGLE, r.error))
+            is AuthResult.Failed -> _events.emit(AccountEvent.SignInFailed(Service.GOOGLE, r.message))
+        }
+    }
+
+    /** What the phone asks Google Play services for; null: the server can't say, use the browser. */
+    suspend fun nativeConfig(): NativeSignIn? = api.nativeConfig()
+
+    /** Keeps a sign-in this phone holds itself (the main Google account, or a local account without a server). */
+    private suspend fun keepLocal(service: Service, tokens: Tokens) {
+        val acct = defaultAcct(service)
+        val previous = store.load(service, acct)
+        val other = otherMain(service, previous?.label, tokens.workspaceName)
+        if (other != null) {
+            // Everything else hangs off the main Google account: another one would leave it all behind.
+            _events.emit(AccountEvent.SignInFailed(service, "$OTHER_MAIN $other"))
+            return
+        }
+        if (service == Service.GOOGLE) {
+            val known = previous?.label?.contains('@') == true && tokens.workspaceName?.contains('@') == true
+            if (previous == null) beforeMainSignIn(MainSignIn.NEW) else if (!known) beforeMainSignIn(MainSignIn.UNKNOWN)
+        }
+        save(service, acct, tokens, previous)
+        _events.emit(AccountEvent.SignedIn(service))
     }
 
     /**

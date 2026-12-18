@@ -3299,3 +3299,16 @@ Planner's capability (`planner_phone`), although nothing about it changed in 3.7
 lose an app's capability for a while (for example after an app update). The watch now sends the tap
 to the connected phone itself when no phone declares the capability (`WatchStore.phoneNode`);
 Planner there answers as usual, a phone without Planner doesn't ("Telefoon antwoordt niet").
+
+## 2026-12-18: one-tap Google sign-in on Android (play-services-auth) and a setup screen
+
+Wim asked for an easier sign-in for an existing account and a loading screen on the first load
+("Akkoord" on the mockups in the onboarding thread). The Android app adds
+`com.google.android.gms:play-services-auth` (Google's own, the library for Google Play services'
+AuthorizationClient): the Google button shows the phone's Google accounts and hands a one-time code
+for the existing web client; the worker swaps it at `POST /auth/google/native` (no redirect
+address), so the tokens are kept exactly as after the browser sign-in. No new host, no new
+permission, no data kept. Without Google Play services or an Android OAuth client in Google Cloud
+(`docs/sign-in-setup.md`, step 6) the browser sign-in takes over. The first load on a device shows
+the setup screen (spec section 6, item 9) instead of an empty calendar; the notification and exact
+alarm permissions moved from a system prompt on the first main screen to one screen asked once.
