@@ -92,7 +92,7 @@ Permissions:
   the website. Network state and wake lock are also used by the widgets' background updates.
 - **Notifications:** reminders and the running timer. You can refuse it; the app works without.
 - **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Android 16 and later, no prompt): the running timer's notification shows at the top of the lock screen and as a chip with the elapsed time in the status bar. You can turn it off for Planner in Android's settings. Nothing runs in the background for it: Android counts the time.
-- **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so reminders come on the minute. Without it they can be a few minutes late.
+- **Alarms and reminders** (`USE_EXACT_ALARM`, granted at install on Android 13 and later; `SCHEDULE_EXACT_ALARM` on Android 12): so reminders come on the minute.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
 - **Calendar** (`READ_CALENDAR`, read only): asked only when you turn on "Calendars on this phone". You can refuse it; Planner then shows only your Google calendars.
 - **Health Connect, read only** (`android.permission.health.READ_EXERCISE`, `READ_STEPS`, `READ_HYDRATION`, `READ_MINDFULNESS`, `READ_SLEEP`, `READ_HEALTH_DATA_IN_BACKGROUND` and `READ_HEALTH_DATA_HISTORY`): asked only for the kind a routine is linked to, when you link it (see *Health Connect* above). Reading in the background lets routines tick off without opening Planner. Reading the history lets *Get history* tick off what you logged up to 120 days back, once when you link a routine or when you tap it; without it Planner reads the last 30 days. What it ticks off goes to your Notion routines log like any tick. You can refuse any of them.
@@ -118,8 +118,8 @@ sign-in.
   Planner's reminders. You can refuse it; the app, tiles and complications work without.
   **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Wear OS 7, no prompt): the running timer with
   its time in a status chip.
-  **Alarms and reminders** (`SCHEDULE_EXACT_ALARM`): so the reminders the watch shows on its own
-  come on the minute; without it they can be a few minutes late. **Run at startup**
+  **Alarms and reminders** (`USE_EXACT_ALARM`, granted at install): so the reminders the watch
+  shows on its own come on the minute, also while the phone is out of reach. **Run at startup**
   (`RECEIVE_BOOT_COMPLETED`): to set those alarms again after the watch restarts.
 
 If this changes, this file will be updated **before** the change is released.

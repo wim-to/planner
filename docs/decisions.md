@@ -3326,3 +3326,13 @@ for Meldingen's own pages, one per part (Afspraken en projecttijd, Taken, Routin
 timer), each with its main switch, Herinneringen (synced), kinds and list, and a device mark beside
 every per-device switch (Wim's design, 2026-12-18). A project's switch no longer covers the
 long-running timer, and birthdays only follow the Verjaardagen switch.
+
+## 2026-12-18: Exact alarms through USE_EXACT_ALARM (phone and watch)
+
+Wim turned off Google Calendar's own notifications, so Planner's reminders must come on time. The
+watch has no screen to allow `SCHEDULE_EXACT_ALARM` (denied by default on Wear OS 5+), so its own
+reminders fell back to inexact alarms that can come up to an hour late in Doze (notification audit
+N9, `docs/audit/2026-12-18-notifications/`). Wim chose (decision card) to declare `USE_EXACT_ALARM`,
+which Android grants at install to apps whose core function is a calendar or reminders, on the phone
+and the watch; `SCHEDULE_EXACT_ALARM` stays for Android 12 only (`maxSdkVersion="32"`). The code
+still checks `canScheduleExactAlarms()` and falls back to inexact alarms.
