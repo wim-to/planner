@@ -44,6 +44,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -1317,7 +1318,10 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
     val routinesOn = to.wim.planner.data.model.RoutineSources.any(settings)
     TileGroup {
         NotifyPart.entries.filter { it != NotifyPart.ROUTINES || routinesOn }.forEach { part ->
-            SettingRow(title = notifyTitle(part), subtitle = notifySummary(part, settings.notify, d, lists), onClick = { onOpen(part.name) })
+            // Only a › on these rows, the switch is on the part's own page (Wim, 2026-12-18).
+            SettingRow(title = notifyTitle(part), subtitle = notifySummary(part, settings.notify, d, lists), onClick = { onOpen(part.name) }, trailing = {
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            })
         }
     }
     Spacer(Modifier.size(16.dp))
