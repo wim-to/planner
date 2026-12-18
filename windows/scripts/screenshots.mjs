@@ -239,7 +239,9 @@ async function walk() {
   });
   await step(flow, 'Signed out after the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
     // The welcome step has no skip (Planner needs Google): mark the setup done, as after signing out.
-    await evaluate("localStorage.setItem('planner.onboarding', JSON.stringify({ done: true })); location.reload(); true");
+    // Reloaded from outside: the app blocks a page's own navigation (will-navigate), location.reload() too.
+    await evaluate("localStorage.setItem('planner.onboarding', JSON.stringify({ done: true })); true");
+    await cdp.send('Page.reload', { ignoreCache: false });
     await sleep(1500);
     await waitText('Meld je aan bij Google');
     await waitFor('the button "Zoeken (Ctrl+K)"', () => evaluate(`${inPage(findByLabel, 'Zoeken (Ctrl+K)')} !== null`));
