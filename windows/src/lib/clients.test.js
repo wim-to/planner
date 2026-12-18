@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CALENDAR_COLORS, GOOGLE_COLORS } from './settings.js';
-import { calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, sourceCalendar, withAccount, withBirthdays } from './google.js';
+import { calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, patchTimes, sourceCalendar, withAccount, withBirthdays } from './google.js';
 import { VIEW_TTL_MS, assigneeProp, createNotion, doneFilter, parseSchema, statusInfo, taskFilter, taskFromPage, withMeAssigned } from './notion.js';
 import { assignedToMe, createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
@@ -375,4 +375,21 @@ test('ClickUp done tasks: closed ones too, updated since the day; the done date 
   const task = taskFromClickUp(raw[0], { projectId: 'p', plans: {}, tz: 'Europe/Brussels' });
   assert.equal(task.done, true);
   assert.equal(task.doneAt, '1765400000000');
+});
+
+test('patchTimes: a move between a time and the whole day clears the other key (Wim, 2026-12-18)', () => {
+  const toDay = patchTimes({ start: { date: '2026-12-19' }, end: { date: '2026-12-20' }, transparency: 'opaque' });
+  assert.deepEqual(toDay, { start: { date: '2026-12-19', dateTime: null }, end: { date: '2026-12-20', dateTime: null }, transparency: 'opaque' });
+  const toTime = patchTimes({ start: { dateTime: '2026-12-19T08:00:00+01:00', timeZone: 'Europe/Brussels' }, end: { dateTime: '2026-12-19T08:15:00+01:00', timeZone: 'Europe/Brussels' } });
+  assert.equal(toTime.start.date, null);
+  assert.equal(toTime.end.date, null);
+  assert.equal(toTime.start.timeZone, 'Europe/Brussels');
+  const title = { summary: 'Nieuw' };
+  assert.equal(patchTimes(title), title);
+});
+
+test('google.patch sends the cleared key to Google', async () => {
+  const { request, calls } = fake([{ status: 200, data: { id: 'e1', summary: 'X', start: { date: '2026-12-19' }, end: { date: '2026-12-20' } } }]);
+  await createGoogle(request).patch('primary', 'e1', { start: { date: '2026-12-19' }, end: { date: '2026-12-20' } });
+  assert.equal(calls[0].body.start.dateTime, null);
 });
