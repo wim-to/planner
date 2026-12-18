@@ -3356,3 +3356,12 @@ whole-day item; in 3 dagen and Week a tap still opens Dag and holding the date m
 a day in the month. The PC and website add a "+" beside the date on hover or focus. Rule:
 `HeaderLines.dateTap` (Android) and `lib/dateTap.js` (Windows/web).
 
+## 2026-12-18: planned tasks and routines are outlined in every phone view
+
+Wim noticed that on the phone the month filled planned tasks and routines with their colour, while
+Dag, 3 dagen and Week drew them outlined (and Planning gave them a light fill). He chose (decision
+card) "outlined everywhere": in Maand and Planning too, a planned task or routine moment is now a
+plain surface with a 1.5dp border in its colour (`plannedLook` in `ui/calendar/PlannedLook.kt`),
+so it never looks like an event, which stays filled. This replaces the 2026-12-17 choice to fill
+routine chips in the month. The PC and website already drew them alike in every view (light fill,
+dashed border) and are unchanged.

@@ -684,7 +684,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   is "+N meer". An item on several days of a week is one bar across those days, on the lowest free
   line (the same rule in the all-day row of Dag, 3 dagen and Week). A tap on a day (Android) or its
   number or "+N meer" (Windows/web) opens it in the day view. Android shows a rounded tile per day
-  with chips filled in the item's colour (a task with a check icon, a time slot with the slot icon; Wim, 2026-12-09), leaves out
+  with events and time slots as chips filled in their colour (a time slot with the slot icon; Wim, 2026-12-09) and planned
+  tasks and routine moments outlined as in every other view (a plain surface with a border in their colour, a task with a
+  check icon, a routine with its icon; Wim, 2026-12-18), leaves out
   a sixth week that holds no day of the month, and has no list of the chosen day under the month
   any more.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
@@ -734,7 +736,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   open task of today whose time has passed stays too, at its time and not in red (red only from
   the next day on), and an ended time slot or meeting stays while it holds an open task (Wim,
   2026-12-08). The widgets have no heading or "Achterstallig" text:
-  the red day replaces the time on the task's one line. On the Android month view, whose chips are filled with their colour, a red dot stands where
+  the red day replaces the time on the task's one line. On the Android month view, whose chips are too small for the date, a red dot stands where
   the check icon is. Taken's calendar mark turns red too. Windows/web: `plannedPast`,
   `overdueTasks` and `dayBlocks({today})` in `lib/planning.js`; Android: `Planning.plannedPast`,
   `Agenda.overdue` and `Agenda.day(…, today)`.

@@ -1,7 +1,6 @@
 package to.wim.planner.ui.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EditCalendar
@@ -51,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -112,9 +109,9 @@ fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfac
 
 /**
  * A planned moment in the time grid, the all-day row and the month: drawn as a planned task there,
- * with the routine's icon in place of the task icon; one line with the time after the name. In the
- * grid a task's block (TaskBlock): a plain surface with a border in the category's colour (neutral
- * without one); in the month ([filled]) a task's chip (MonthChip): filled with that colour (Wim, 2026-12-17).
+ * with the routine's icon in place of the task icon; one line with the time after the name. In every
+ * view a task's look ([plannedLook]): a plain surface with a border in the category's colour (neutral
+ * without one); the month no longer fills it (Wim, 2026-12-18).
  */
 @Composable
 fun RoutineChip(
@@ -128,39 +125,27 @@ fun RoutineChip(
     tall: Boolean = false,
     /** A long press let go: the time grid selects the block (a handle to change its end). */
     onHold: (() -> Unit)? = null,
-    /** In the month: filled with its colour, as a task's chip there. */
-    filled: Boolean = false,
 ) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val faded = m.state == "done" || m.state == "skipped"
     val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, faded)
     // Missed: the name in the error colour, as an overdue task (Wim, 2026-12-14: no "!").
-    // Filled (the month): black or white on the colour, as MonthChip; a missed moment keeps its
-    // name readable there and shows no error colour (a task's chip shows a red dot instead).
-    val onFill = if (faded) pastText(true) else if (color.luminance() > 0.5f) Color.Black else Color.White
     val text = when {
-        filled -> onFill
         m.state == "missed" -> MaterialTheme.colorScheme.error
         faded -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.onSurface
     }
     val state = stringResource(stateName(m.state))
-    val look = if (filled) Modifier.clip(shape).background(color) else Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.5.dp, color, shape)
     Row(
-        modifier.then(look)
+        modifier.plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
             .clickable(role = Role.Button) { open(m) }
             .dragSource(drag, grab, onHold = onHold) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
             .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (tall) 4.dp else 0.dp),
         verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically,
     ) {
-        if (filled && m.state == "missed") {
-            // Missed, on its colour: a dot in the error colour where the icon is, as an overdue task's chip.
-            Box(Modifier.size(9.dp).border(1.dp, onFill, CircleShape).padding(1.dp).background(MaterialTheme.colorScheme.error, CircleShape))
-        } else {
-            Icon(RoutineIcons.of(m.routine.icon), null, tint = if (filled) onFill else blockAccent(color), modifier = Modifier.size(12.dp))
-        }
+        Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
         // In a narrow column (every day of Week on a phone) the name gets all the room: no time after it.
         Text(m.routine.name, style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -169,18 +154,18 @@ fun RoutineChip(
             // A tall block says where it ends too, as an event's block.
             val len = m.log?.event?.minutes
             val shown = if (tall && len != null) m.time + "–" + Routines.endTime(m.time, len) else m.time
-            Text(shown, style = MaterialTheme.typography.labelSmall, color = if (filled) onFill else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(shown, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        StateMark(m.state, if (filled) onFill else null)
+        StateMark(m.state)
     }
 }
 
 /** Done: a check; skipped: a cross; missed, planned and open: nothing (missed is in the error colour, as an overdue task). */
 @Composable
-private fun StateMark(state: String, on: Color? = null) {
+private fun StateMark(state: String) {
     val (icon, tint) = when (state) {
-        "done" -> Icons.Rounded.Check to (on ?: MaterialTheme.colorScheme.primary)
-        "skipped" -> Icons.Rounded.Close to (on ?: MaterialTheme.colorScheme.onSurfaceVariant)
+        "done" -> Icons.Rounded.Check to MaterialTheme.colorScheme.primary
+        "skipped" -> Icons.Rounded.Close to MaterialTheme.colorScheme.onSurfaceVariant
         else -> return
     }
     Spacer(Modifier.width(2.dp))
@@ -193,10 +178,10 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val state = stringResource(stateName(m.state))
-    // As a planned task's item in the list (ScheduleItem): filled with the category's colour.
+    // As a planned task's item in the list (ScheduleItem): outlined in the category's colour.
     val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, m.state == "done" || m.state == "skipped")
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(blockFill(color))
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
             .clickable(role = Role.Button) { open(m) }
             .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),

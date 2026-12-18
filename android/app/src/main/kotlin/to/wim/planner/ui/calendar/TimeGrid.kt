@@ -1668,7 +1668,7 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
     if (narrow) {
         // A narrow column: the icon inside the title, wrapped over the block; no start time (the grid shows it).
         Box(
-            modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
+            modifier.plannedLook(color, surface, shape)
                 .clickable(onClick = onOpen)
                 .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
                 .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
@@ -1679,7 +1679,7 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
         return
     }
     Row(
-        modifier.clip(shape).background(surface).border(1.5.dp, color, shape)
+        modifier.plannedLook(color, surface, shape)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
             .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
