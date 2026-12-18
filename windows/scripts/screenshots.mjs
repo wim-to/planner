@@ -237,8 +237,12 @@ async function walk() {
     await waitText('Welkom bij Planner');
     await waitText('Stap 1 van 4');
   });
-  await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
-    await click('Instellen overslaan');
+  await step(flow, 'Signed out after the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
+    // The welcome step has no skip (Planner needs Google): mark the setup done, as after signing out.
+    // Reloaded from outside: the app blocks a page's own navigation (will-navigate), location.reload() too.
+    await evaluate("localStorage.setItem('planner.onboarding', JSON.stringify({ done: true })); true");
+    await cdp.send('Page.reload', { ignoreCache: false });
+    await sleep(1500);
     await waitText('Meld je aan bij Google');
     await waitFor('the button "Zoeken (Ctrl+K)"', () => evaluate(`${inPage(findByLabel, 'Zoeken (Ctrl+K)')} !== null`));
   });
@@ -284,10 +288,11 @@ async function walk() {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The card ${id} is missing`);
     }
   });
-  await step(flow, 'Notification order', 'Meldingen starts with "Afspraken", then "Taken" and "Timer" (Verjaardagen comes second once a birthdays calendar is on)', async () => {
+  await step(flow, 'Notification order', 'Meldingen lists its parts in order: Afspraken, Taken, then the timer (Routines comes third once routines are on)', async () => {
     await settingsPage('notify', 's-notify');
-    const heads = await evaluate("[...document.querySelectorAll('#s-notify h3')].map((h) => h.textContent.trim())");
-    if (heads.join('|') !== 'Afspraken|Taken|Timer') throw new Error(`The headings are ${heads.join(', ')}`);
+    // Each part is its own page since PR 380: the start page holds one row per part.
+    const ids = await evaluate("[...document.querySelectorAll('#s-notify [id^=\"notify-\"]')].map((el) => el.id)");
+    if (ids.join('|') !== 'notify-events|notify-tasks|notify-timer') throw new Error(`The rows are ${ids.join(', ')}`);
   });
   await step(flow, 'Back to the start page', 'The arrow in the header returns to the Projecten tile and the cards', async () => {
     await evaluate("document.querySelector('.panel-back')?.click()");

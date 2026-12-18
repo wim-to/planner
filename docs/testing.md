@@ -134,7 +134,7 @@ on pull requests and is not a required check. A run takes a few minutes. It buil
 
 It covers what is on screen **without signing in** (a fresh settings folder, signed out):
 
-- the first-run setup (step 1 of 4) and skipping it ("Instellen overslaan"), the sign-in card with
+- the first-run setup (step 1 of 4) and, with the setup marked done, the signed-out screen, the sign-in card with
   the top bar;
 - Search (typing something that finds nothing), the keyboard shortcuts list (the "?" key), with
   the lines for Esc ("Menu, venster of paneel sluiten"), a block's actions and the small calendar's

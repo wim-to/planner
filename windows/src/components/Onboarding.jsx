@@ -24,9 +24,12 @@ export function Onboarding({ step, onChange }) {
         {name === 'tasks' && <TasksStep />}
         {name === 'project' && <ProjectStep />}
         <div className="row ob-actions">
-          <button type="button" className="btn subtle" onClick={() => onChange(skip())}>
-            {t('onboarding.skip')}
-          </button>
+          {/* No skip before Google: Planner needs the main Google account (as on the phone, Wim 2026-12-18). */}
+          {name !== 'google' && (
+            <button type="button" className="btn subtle" onClick={() => onChange(skip())}>
+              {t('onboarding.skip')}
+            </button>
+          )}
           <span className="grow" />
           {name === 'google' ? (
             <GoogleAction next={next} />

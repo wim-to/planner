@@ -733,7 +733,7 @@ export default {
   'claude.step3': 'Kies Verbinden en meld je aan met het Google-account dat je in Planner gebruikt.',
 
   'onboarding.progress': 'Stap {n} van {total}',
-  'onboarding.skip': 'Instellen overslaan',
+  'onboarding.skip': 'Overslaan',
   'onboarding.next': 'Volgende',
   'onboarding.finish': 'Klaar',
   'onboarding.welcome': 'Welkom bij Planner',
