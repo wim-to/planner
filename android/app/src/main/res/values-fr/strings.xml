@@ -988,7 +988,6 @@
     <string name="hc_group_outdoor">Plein air</string>
     <string name="hc_group_other">Autre</string>
     <string name="hc_source">Health Connect</string>
-    <string name="hc_self">Vous-même</string>
     <string name="hc_unavailable">Health Connect n’est pas sur ce téléphone</string>
     <string name="hc_update_needed">Health Connect doit être mis à jour</string>
     <string name="hc_update">Mettre à jour Health Connect</string>

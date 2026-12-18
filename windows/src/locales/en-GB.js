@@ -1109,7 +1109,6 @@ export default {
   'routines.hc.group.outdoor': 'Outdoors',
   'routines.hc.group.other': 'Other',
   'routines.hc.source': 'Health Connect',
-  'routines.hc.self': 'Yourself',
   'routines.hc.fromHc': 'From Health Connect',
   'routines.hc.type.running': 'Running',
   'routines.hc.type.running_treadmill': 'Treadmill running',

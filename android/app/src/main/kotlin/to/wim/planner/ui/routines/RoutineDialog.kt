@@ -548,16 +548,19 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
                     if (days != null) Text(pluralStringResource(R.plurals.routine_days_left, days, days), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
-                if (s.pack != null) {
-                    OutlinedButton(onClick = { vm.restockRoutine(r) }, shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
+                // Aangevuld and, under it, Ander aantal (a number of its own instead of one pack, Wim
+                // 2026-12-14), both on the right edge (Wim, 2026-12-18: it hung oddly under the text).
+                Column(horizontalAlignment = Alignment.End) {
+                    if (s.pack != null) {
+                        OutlinedButton(onClick = { vm.restockRoutine(r) }, shapes = ButtonDefaults.shapes()) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
+                        }
                     }
+                    TextButton(onClick = { other = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_restock_other)) }
                 }
             }
-            // Ander aantal: a number of its own instead of one pack (Wim, 2026-12-14).
-            TextButton(onClick = { other = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_restock_other)) }
         }
     }
     if (other) {
@@ -666,7 +669,8 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyLarge)
-                            if (l.state == "done") LogSource(l)
+                            // Only a tick from Health Connect says where it came from (Wim, 2026-12-18: "Zelf" said nothing).
+                            if (l.state == "done" && l.hc.isNotEmpty()) LogSource(l)
                         }
                         Text(
                             when {
@@ -704,13 +708,9 @@ internal fun usedIcons(vm: PlannerViewModel, settings: PlannerSettings): List<St
 @Composable
 private fun LogSource(l: to.wim.planner.data.model.RoutineLog) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (l.hc.isNotEmpty()) {
-            Icon(Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-            val source = stringResource(R.string.hc_source)
-            Text(if (l.label.isBlank()) source else "$source · ${l.label}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else {
-            Text(stringResource(R.string.hc_self), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Icon(Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+        val source = stringResource(R.string.hc_source)
+        Text(if (l.label.isBlank()) source else "$source · ${l.label}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

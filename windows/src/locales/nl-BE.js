@@ -1109,7 +1109,6 @@ export default {
   'routines.hc.group.outdoor': 'Buiten',
   'routines.hc.group.other': 'Overig',
   'routines.hc.source': 'Health Connect',
-  'routines.hc.self': 'Zelf',
   'routines.hc.fromHc': 'Uit Health Connect',
   'routines.hc.type.running': 'Hardlopen',
   'routines.hc.type.running_treadmill': 'Hardlopen op de loopband',

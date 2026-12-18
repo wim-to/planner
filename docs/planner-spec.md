@@ -1142,8 +1142,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "10.412 stappen"). What counted is remembered on the phone for 7 days and by the ids on the log
   page, so a tick undone in Planner or a session deleted in Health Connect never counts again. Each
   automatic tick shows a toast "Sporten +1: Hardlopen, 32 min" with Ongedaan maken; a heart marks
-  automatic ticks on the Routines tab and in a routine's history (**Health Connect · …** or
-  **Zelf**, on every platform). Permissions are asked only for the kind a routine is linked to,
+  automatic ticks on the Routines tab and in a routine's history (**Health Connect · …**, on
+  every platform; a tick of your own has no such line, Wim 2026-12-18). Permissions are asked only for the kind a routine is linked to,
   when it is linked. Instellingen › Routines › **Health Connect** (phone only): connected or not,
   **Wat Planner mag lezen** per kind and **Op de achtergrond**, **Rechten in Health Connect** and
   **Loskoppelen** (gives every permission back). Without Health Connect the switch is

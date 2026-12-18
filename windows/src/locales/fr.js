@@ -1109,7 +1109,6 @@ export default {
   'routines.hc.group.outdoor': 'Plein air',
   'routines.hc.group.other': 'Autre',
   'routines.hc.source': 'Health Connect',
-  'routines.hc.self': 'Vous-même',
   'routines.hc.fromHc': 'Depuis Health Connect',
   'routines.hc.type.running': 'Course à pied',
   'routines.hc.type.running_treadmill': 'Course sur tapis',

@@ -1109,7 +1109,6 @@ export default {
   'routines.hc.group.outdoor': 'Draußen',
   'routines.hc.group.other': 'Sonstiges',
   'routines.hc.source': 'Health Connect',
-  'routines.hc.self': 'Selbst',
   'routines.hc.fromHc': 'Aus Health Connect',
   'routines.hc.type.running': 'Laufen',
   'routines.hc.type.running_treadmill': 'Laufband',

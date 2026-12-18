@@ -965,7 +965,6 @@
     <string name="hc_group_outdoor">Buiten</string>
     <string name="hc_group_other">Overig</string>
     <string name="hc_source">Health Connect</string>
-    <string name="hc_self">Zelf</string>
     <string name="hc_unavailable">Health Connect staat niet op deze telefoon</string>
     <string name="hc_update_needed">Health Connect moet bijgewerkt worden</string>
     <string name="hc_update">Health Connect bijwerken</string>

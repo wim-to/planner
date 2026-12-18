@@ -1109,7 +1109,6 @@ export default {
   'routines.hc.group.outdoor': 'All’aperto',
   'routines.hc.group.other': 'Altro',
   'routines.hc.source': 'Health Connect',
-  'routines.hc.self': 'Tu',
   'routines.hc.fromHc': 'Da Health Connect',
   'routines.hc.type.running': 'Corsa',
   'routines.hc.type.running_treadmill': 'Corsa sul tapis',
