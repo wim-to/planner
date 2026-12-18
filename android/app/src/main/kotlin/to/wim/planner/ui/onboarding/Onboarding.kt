@@ -119,7 +119,6 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                         Button(onClick = signIn.start, enabled = !signIn.busy, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.onboarding_google)) }
                         if (signIn.busy) CircularProgressIndicator(Modifier.size(24.dp))
-                        Text(stringResource(R.string.onboarding_returning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
                     1 -> {

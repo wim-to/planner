@@ -738,7 +738,6 @@ export default {
   'onboarding.finish': 'Terminé',
   'onboarding.welcome': 'Bienvenue dans Planner',
   'onboarding.intro': 'Planner place vos tâches Notion, ClickUp et Google Tasks dans votre Google Agenda et suit votre temps dans Notion ou Toggl Track.',
-  'onboarding.returning': 'Vous utilisiez déjà Planner ? Connectez-vous simplement : vos paramètres suivent.',
   'onboarding.calendarsTitle': 'Vos agendas',
   'onboarding.calendarsBody': 'Vous pourrez le modifier plus tard avec le filtre de l’agenda ou dans les Paramètres.',
   'onboarding.addGoogle': 'Autre compte Google',

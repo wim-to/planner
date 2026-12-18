@@ -403,7 +403,6 @@
     <string name="onboarding_welcome">Te damos la bienvenida a Planner</string>
     <string name="onboarding_welcome_body">Planner pone tus tareas de Notion, ClickUp y Google Tasks en tu Google Calendar y registra tu tiempo en Notion o Toggl Track.</string>
     <string name="onboarding_google">Iniciar sesión con Google</string>
-    <string name="onboarding_returning">¿Ya usabas Planner? Inicia sesión y tus ajustes vendrán solos.</string>
     <string name="onboarding_connect">Conectar %1$s</string>
     <string name="onboarding_connected">%1$s conectado</string>
     <string name="onboarding_calendars">Tus calendarios</string>
