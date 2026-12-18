@@ -926,13 +926,14 @@ check_text sheet-back-shut "Lijst openen"
 FLOW=chips
 # Its own fresh start, so it doesn't depend on where the flows above left the app.
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
-check_tap chips-open "Lijst openen"
+# The chips show on top of the list under the calendar, also while it is shut.
 dump
 if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
-  cy=${at#* }
+  cx=${at% *} cy=${at#* }
   shot "$FLOW-rest"
-  # The touch starts in the row's padding left of the first chip: no ripple and no hold-to-drag.
-  adb shell "input motionevent DOWN 20 $cy; input motionevent MOVE 200 $cy; input motionevent MOVE 400 $cy; input motionevent MOVE 600 $cy; screencap -p /sdcard/chips-held.png; input motionevent UP 600 $cy"
+  # The touch starts on the first chip, away from the screen's edge (a swipe from there is the
+  # system's Back), and moves right at once, before a hold could start dragging the chip.
+  adb shell "input motionevent DOWN $cx $cy; input motionevent MOVE $((cx + 150)) $cy; input motionevent MOVE $((cx + 300)) $cy; input motionevent MOVE $((cx + 450)) $cy; sleep 0.5; screencap -p /sdcard/chips-held.png; input motionevent UP $((cx + 450)) $cy"
   adb pull /sdcard/chips-held.png "$OUT/shots/$FLOW-held.png" > /dev/null 2>&1
   share=$($UI band-diff "$OUT/shots/$FLOW-rest.png" "$OUT/shots/$FLOW-held.png" $((cy - 60)) $((cy + 60)))
   if awk "BEGIN { exit !($share < 0.02) }"; then
@@ -941,14 +942,13 @@ if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
     result FAIL held-at-start "the chips' row moved or stretched ($share changed)" "$FLOW-held.png"
   fi
   # Scrolling itself still works: to the end, where the long project name shows.
-  adb shell input swipe 900 "$cy" 150 "$cy" 300
+  adb shell input swipe "$((cx + 500))" "$cy" "$cx" "$cy" 300
   sleep 1
   check_text scrolled-to-end "Administratie"
 else
   shot "$FLOW-missing"
   result FAIL chips "no chip of Klant Delta in the list" "$FLOW-missing.png"
 fi
-back
 
 # ------------------------------------------------------------------ day and time picker
 # "Hele dag" under the time dial was cut off and pressed against Annuleren/OK (Wim, 2026-12-05):
