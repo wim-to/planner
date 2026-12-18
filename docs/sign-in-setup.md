@@ -57,12 +57,13 @@ In the [Google Cloud console](https://console.cloud.google.com), create a projec
 One web client serves all three versions: the web page, Windows and Android all sign in through
 the worker.
 
-6. **Android: sign-in in one tap** (optional). **Clients → Create client → Android**, twice: package
-   `to.wim.planner` with the SHA-1 of the release signing key, and `to.wim.planner.debug` with the
-   SHA-1 of the debug key (CI's `debug.keystore`). `keytool -list -v -keystore <keystore>` shows the
-   SHA-1. Nothing else changes: the phone asks Google Play services for a one-time code for the web
-   client above and the worker swaps it (`/auth/google/native`). Without these Android clients the
-   phone falls back to the browser sign-in.
+6. **Android: sign-in in one tap.** **Clients → Create client → Android**, name "Planner Android",
+   package `to.wim.planner`, SHA-1 of the release signing key
+   (`33:1A:14:AF:B6:52:2C:5A:B0:8D:05:A1:D9:7B:80:4E:F9:23:3F:90`; `apksigner verify --print-certs`
+   on a released APK shows it). Done on 2026-12-18. Nothing else changes: the phone asks Google
+   Play services for a one-time code for the web client above and the worker swaps it
+   (`/auth/google/native`). The Dev build (`to.wim.planner.debug`) is signed with a new debug key on
+   every CI run, so it has no fixed SHA-1 and always uses the browser sign-in.
 
 ## 2. Notion: the public connection
 
