@@ -636,7 +636,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(src.db, attempt) {
         failed = false
-        schema = runCatching { vm.repo.schema(src.db, src.acct) }.getOrNull()
+        schema = vm.repo.schemaOrLoaded(src.db, src.acct)
         failed = schema == null
     }
     val current by rememberUpdatedState(src)
@@ -819,7 +819,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
     val change by rememberUpdatedState(onChange)
     LaunchedEffect(t.db, attempt) {
         failed = false
-        val sc = runCatching { vm.repo.schema(t.db, t.acct) }.getOrNull()
+        val sc = vm.repo.schemaOrLoaded(t.db, t.acct)
         failed = sc == null
         schema = sc
         if (sc != null) {

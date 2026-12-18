@@ -2885,6 +2885,18 @@ class PlannerRepository(
 
     suspend fun schema(db: String, acct: String?) = notion.account(acct).schema(db)
 
+    /**
+     * For the settings pages: the schema from Notion, else the one loaded with the tasks and time
+     * (offline, or the debug build's demo), so the fields still show; null when neither has it.
+     */
+    suspend fun schemaOrLoaded(db: String, acct: String?): NotionSchema? =
+        runCatching { schema(db, acct) }.getOrNull() ?: loadedSchema(db)
+
+    private fun loadedSchema(db: String): NotionSchema? {
+        val all = _state.value.data.schemas
+        return all[db] ?: all[NotionClient.dashless(db)] ?: all.values.firstOrNull { NotionClient.dashless(it.id) == NotionClient.dashless(db) }
+    }
+
     /** Notion pages of account [acct] that can hold a new database. */
     suspend fun notionPages(acct: String?, query: String) = notion.account(acct).searchPages(query)
 
