@@ -3312,3 +3312,17 @@ permission, no data kept. Without Google Play services or an Android OAuth clien
 (`docs/sign-in-setup.md`, step 6) the browser sign-in takes over. The first load on a device shows
 the setup screen (spec section 6, item 9) instead of an empty calendar; the notification and exact
 alarm permissions moved from a system prompt on the first main screen to one screen asked once.
+
+## 2026-12-18: Which notifications come is set per device
+
+Wim doesn't want his medication reminders on the PC. Every on/off for notifications (the kinds, each
+calendar, project, task source and routine category, the long-running timer) is now kept on the
+device: `device.notify` on Windows and the website, `notify` in the phone's `planner_device`; the
+watch follows its phone. When notifications come (Vooraf, Hele dag, the birthday times, the timer's
+hours) stays synced. The synced switches are not removed from the settings document (older apps
+read them; the format stays the same) and a device without its own choice starts from them, so
+nothing changes until something is switched. The per-source switches left the source pages (PR 358)
+for Meldingen's own pages, one per part (Afspraken en projecttijd, Taken, Routines, Lang lopende
+timer), each with its main switch, Herinneringen (synced), kinds and list, and a device mark beside
+every per-device switch (Wim's design, 2026-12-18). A project's switch no longer covers the
+long-running timer, and birthdays only follow the Verjaardagen switch.

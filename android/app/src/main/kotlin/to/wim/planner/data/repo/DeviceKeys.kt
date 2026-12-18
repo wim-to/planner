@@ -33,6 +33,9 @@ object DeviceKeys {
     /** The routines whose Health Connect history was ticked off once on this phone (comma-separated keys). */
     const val HC_BACKFILLED = "hc_backfilled"
 
+    /** Which notifications come on this phone (and its watch): [to.wim.planner.data.model.DeviceNotify] as JSON (Wim, 2026-12-18). */
+    const val NOTIFY = "notify"
+
     /** Set while a sign-out of the main account runs, so a start after an interruption finishes it. */
     const val SIGNING_OUT = "signing_out"
 

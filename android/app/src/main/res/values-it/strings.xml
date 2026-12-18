@@ -374,16 +374,10 @@
     <string name="exact_alarms_off">I promemoria possono arrivare con qualche minuto di ritardo</string>
     <string name="exact_alarms_help">Tocca per consentire sveglie e promemoria.</string>
     <string name="notify_events">Eventi e tempo di progetto</string>
-    <string name="notify_events_help">Segue i promemoria di ogni evento in Google Calendar.</string>
     <string name="notify_google_link">Modifica i promemoria in Google Calendar</string>
-    <string name="notify_planning">Avvisa all’ora pianificata</string>
-    <string name="notify_deadline">Avvisa alla scadenza</string>
     <string name="notify_lead">Prima</string>
     <string name="notify_all_day_at">Tutto il giorno: avviso alle</string>
-    <string name="notify_long_running">Timer lungo dopo</string>
-    <string name="notify_off_for">Disattivate per</string>
     <string name="calendar_birthdays">Compleanni</string>
-    <string name="notify_birthdays">Notifica per i compleanni</string>
     <string name="birthday_on_the_day">Il giorno stesso</string>
     <string name="birthday_day_before">1 giorno prima</string>
     <string name="birthday_days_before">%1$d giorni prima</string>
@@ -1172,11 +1166,10 @@
         <item quantity="other">%d attività spostate a domani</item>
         <item quantity="many">%d attività spostate a domani</item>
     </plurals>
-    <string name="notify_routines">Notifica per le routine</string>
-    <string name="notify_routines_supply">Notifica quando quasi finito</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Riepilogo</string>
     <string name="stats_filter">Filtra riepilogo</string>
+    <string name="stats_reset">Ripristina</string>
     <string name="stats_prev_day">di ieri</string>
     <string name="stats_prev_week">della settimana scorsa</string>
     <string name="stats_prev_month">del mese scorso</string>
@@ -1234,4 +1227,16 @@
     <string name="action_add">Aggiungi</string>
     <string name="routine_done_for">Fatto: %1$s</string>
     <string name="routine_skip_for">Salta %1$s</string>
+    <string name="notify_reminders">Promemoria</string>
+    <string name="notify_at_planning">All’ora pianificata</string>
+    <string name="notify_at_deadline">Alla scadenza</string>
+    <string name="notify_low_supply">Quasi finito</string>
+    <string name="notify_long_running_title">Timer lungo</string>
+    <string name="notify_after">Dopo</string>
+    <string name="notify_after_hours">Dopo %1$d ore</string>
+    <string name="notify_cals_on">%1$d di %2$d calendari</string>
+    <string name="notify_planning_deadline">Ora pianificata e scadenza</string>
+    <string name="notify_cats_off">%1$s disattivato</string>
+    <string name="notify_on">Attivo</string>
+    <string name="notify_projects_sources">Progetti e fonti delle attività</string>
 </resources>

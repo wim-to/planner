@@ -244,12 +244,6 @@ private fun ProjectRoutineCategories(vm: PlannerViewModel, settings: PlannerSett
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth().padding(CardField),
             )
-            // This category's notifications (Wim, 2026-12-16): the synced `notify.routinesMuted`.
-            SwitchRow(
-                title = stringResource(R.string.settings_notifications),
-                checked = name !in settings.notify.routinesMuted,
-                onChange = { on -> vm.updateSettings { s -> s.copy(notify = s.notify.copy(routinesMuted = if (on) s.notify.routinesMuted - name else (s.notify.routinesMuted + name).distinct())) } },
-            )
         }
     }
     picking?.let { name ->

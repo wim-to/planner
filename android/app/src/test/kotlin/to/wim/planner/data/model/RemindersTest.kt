@@ -211,7 +211,7 @@ class RemindersTest {
     }
 
     @Test
-    fun `a calendar or project switched off for notifications gives nothing, the rest still reminds`() {
+    fun `a calendar or project switched off gives no events or tasks, birthdays and the timer follow their own switch`() {
         val s = settings.copy(
             cal = mapOf("work" to CalendarPref(notify = false), "me#birthdays" to CalendarPref(notify = false)),
             projects = listOf(Project("p1", "Algemeen", "#3949AB", notify = false), Project("p2", "Ander", "#000000")),
@@ -227,7 +227,7 @@ class RemindersTest {
             ),
             s, now, zone,
         )
-        assertEquals(listOf("ev:slots|s:0", "plan:t2:2026-11-28T14:00:00+01:00", "late:t2:2026-11-28T14:00:00+01:00:2026-11-29"), r.map { it.id })
+        assertEquals(listOf("ev:slots|s:0", "plan:t2:2026-11-28T14:00:00+01:00", "long:e1", "ev:me#birthdays|b:b0@09:00", "late:t2:2026-11-28T14:00:00+01:00:2026-11-29"), r.map { it.id })
     }
 
     @Test

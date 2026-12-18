@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1309,6 +1312,18 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun exactAlarmsAllowed(): Boolean = to.wim.planner.notify.Alarms.exactAllowed(getApplication())
 
     suspend fun notificationsAsked(): Boolean = device.get(KEY_NOTIFY_ASKED) == "1"
+
+    /** This phone's own notification switches (Settings › Meldingen, Wim 2026-12-18): saved JSON, null before the first change. */
+    val deviceNotify: StateFlow<String?> = device.values.map { it[DeviceKeys.NOTIFY] }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Changes this phone's notification switches; the reminders follow ([to.wim.planner.notify.Background.watch]). */
+    fun setDeviceNotify(change: (to.wim.planner.data.model.DeviceNotify) -> to.wim.planner.data.model.DeviceNotify) {
+        viewModelScope.launch {
+            val now = to.wim.planner.data.model.DeviceNotify.of(device.get(DeviceKeys.NOTIFY), repo.settings.value)
+            device.set(DeviceKeys.NOTIFY, change(now).encode())
+        }
+    }
 
     fun setDynamicColor(on: Boolean) {
         _view.value = _view.value.copy(dynamicColor = on)

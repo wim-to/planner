@@ -369,16 +369,10 @@
     <string name="exact_alarms_off">Herinneringen kunnen enkele minuten te laat komen</string>
     <string name="exact_alarms_help">Tik om wekkers en herinneringen toe te laten.</string>
     <string name="notify_events">Afspraken en projecttijd</string>
-    <string name="notify_events_help">Volgt de herinneringen van elke afspraak in Google Agenda.</string>
     <string name="notify_google_link">Herinneringen aanpassen in Google Agenda</string>
-    <string name="notify_planning">Melding bij planning</string>
-    <string name="notify_deadline">Melding bij deadline</string>
     <string name="notify_lead">Vooraf</string>
     <string name="notify_all_day_at">Hele dag: melding om</string>
-    <string name="notify_long_running">Lang lopende timer na</string>
-    <string name="notify_off_for">Uit voor</string>
     <string name="calendar_birthdays">Verjaardagen</string>
-    <string name="notify_birthdays">Melding bij verjaardagen</string>
     <string name="birthday_on_the_day">Op de dag zelf</string>
     <string name="birthday_day_before">1 dag ervoor</string>
     <string name="birthday_days_before">%1$d dagen ervoor</string>
@@ -1141,11 +1135,10 @@
         <item quantity="one">%d taak naar morgen</item>
         <item quantity="other">%d taken naar morgen</item>
     </plurals>
-    <string name="notify_routines">Melding bij routines</string>
-    <string name="notify_routines_supply">Melding bij bijna op</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Overzicht</string>
     <string name="stats_filter">Overzicht filteren</string>
+    <string name="stats_reset">Herstellen</string>
     <string name="stats_prev_day">gisteren</string>
     <string name="stats_prev_week">vorige week</string>
     <string name="stats_prev_month">vorige maand</string>
@@ -1203,4 +1196,16 @@
     <string name="action_add">Toevoegen</string>
     <string name="routine_done_for">Gedaan: %1$s</string>
     <string name="routine_skip_for">%1$s overslaan</string>
+    <string name="notify_reminders">Herinneringen</string>
+    <string name="notify_at_planning">Bij planning</string>
+    <string name="notify_at_deadline">Bij deadline</string>
+    <string name="notify_low_supply">Bijna op</string>
+    <string name="notify_long_running_title">Lang lopende timer</string>
+    <string name="notify_after">Na</string>
+    <string name="notify_after_hours">Na %1$d uur</string>
+    <string name="notify_cals_on">%1$d van %2$d agenda’s</string>
+    <string name="notify_planning_deadline">Planning en deadline</string>
+    <string name="notify_cats_off">%1$s uit</string>
+    <string name="notify_on">Aan</string>
+    <string name="notify_projects_sources">Projecten en takenbronnen</string>
 </resources>
