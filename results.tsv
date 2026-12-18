@@ -1,0 +1,233 @@
+OK	start	opens	view = week	start-opens.png
+OK	start	date	anchor = 2026-12-14	start-date.png
+OK	start	tasks-sheet	shows Taken after 6 s	start-tasks-sheet.png
+FAIL	week-swipe	flick-to-2026-12-21-retried	anchor = 2026-12-14, expected 2026-12-21	week-swipe-flick-to-2026-12-21-retried.png
+FAIL	week-swipe	flick-to-2026-12-28-retried	anchor = 2026-12-14, expected 2026-12-28	week-swipe-flick-to-2026-12-28-retried.png
+FAIL	week-swipe	flick-to-2027-01-04-retried	anchor = 2026-12-14, expected 2027-01-04	week-swipe-flick-to-2027-01-04-retried.png
+FAIL	week-swipe	drag-back-to-2026-12-28-retried	anchor = 2026-12-14, expected 2026-12-28	week-swipe-drag-back-to-2026-12-28-retried.png
+FAIL	week-swipe	drag-back-to-2026-12-21-retried	anchor = 2026-12-14, expected 2026-12-21	week-swipe-drag-back-to-2026-12-21-retried.png
+OK	week-swipe	drag-back-to-2026-12-14	anchor = 2026-12-14	week-swipe-drag-back-to-2026-12-14.png
+FAIL	week-swipe	fast-to-2026-12-21-retried	anchor = 2026-12-14, expected 2026-12-21	week-swipe-fast-to-2026-12-21-retried.png
+FAIL	week-swipe	fast-to-2026-12-28-retried	anchor = 2026-12-14, expected 2026-12-28	week-swipe-fast-to-2026-12-28-retried.png
+FAIL	week-swipe	thumb-to-2027-01-04-retried	anchor = 2026-12-14, expected 2027-01-04	week-swipe-thumb-to-2027-01-04-retried.png
+FAIL	week-swipe	thumb-to-2027-01-11-retried	anchor = 2026-12-14, expected 2027-01-11	week-swipe-thumb-to-2027-01-11-retried.png
+FAIL	week-swipe	thumb-back-to-2027-01-04-retried	anchor = 2026-12-14, expected 2027-01-04	week-swipe-thumb-back-to-2027-01-04-retried.png
+FAIL	week-swipe	thumb-back-to-2026-12-28-retried	anchor = 2026-12-14, expected 2026-12-28	week-swipe-thumb-back-to-2026-12-28-retried.png
+FAIL	week-swipe	burst-forward	anchor = 2026-12-14, expected 2027-02-01	week-swipe-burst-forward.png
+FAIL	week-swipe	burst-back	anchor = 2026-12-14, expected 2026-12-28	week-swipe-burst-back.png
+FAIL	week-swipe	busy-week	doesn't show Kerstvakantie within 5 s	week-swipe-busy-week.png
+FAIL	views	view	not on screen: Weergave	views-view-missing.png
+FAIL	views	day	not on screen: Dag	views-day-missing.png
+FAIL	views	day-view	view = week, expected day	views-day-view.png
+FAIL	views	day-next	anchor = 2026-12-28, expected 2026-12-29	views-day-next.png
+FAIL	views	view-2	not on screen: Weergave	views-view-2-missing.png
+FAIL	views	three-days	not on screen: 3 dagen	views-three-days-missing.png
+FAIL	views	three-days-view	view = week, expected 3day	views-three-days-view.png
+FAIL	views	view-3	not on screen: Weergave	views-view-3-missing.png
+FAIL	views	month	not on screen: Maand	views-month-missing.png
+FAIL	views	month-view	view = week, expected month	views-month-view.png
+FAIL	views	month-items	doesn't show Tweede kerstdag within 5 s	views-month-items.png
+FAIL	views	month-meeting	doesn't show Overleg 1/12 within 5 s	views-month-meeting.png
+FAIL	views	month-day	not on screen: 15 december	views-month-day-missing.png
+FAIL	views	month-day-view	view = week, expected day	views-month-day-view.png
+FAIL	views	month-back	view = week, expected month	views-month-back.png
+FAIL	views	month-hold-day	not on screen: 15 december	views-month-hold-day-missing.png
+FAIL	views	month-hold-item	not on screen: Overleg 1/12	views-month-hold-item-missing.png
+FAIL	views	month-hold-stays	view = week, expected month	views-month-hold-stays.png
+FAIL	views	month-pull	view = week, expected month	views-month-pull.png
+FAIL	views	month-next-shows	doesn't show 31 januari within 8 s	views-month-next-shows.png
+FAIL	views	month-next	anchor = 2026-12-28, expected 2027-01-01	views-month-next.png
+FAIL	views	view-4	not on screen: Weergave	views-view-4-missing.png
+FAIL	views	schedule	not on screen: Planning	views-schedule-missing.png
+FAIL	views	schedule-view	view = week, expected schedule	views-schedule-view.png
+OK	views	schedule-scroll	scrolled down	views-schedule-scrolled.png
+FAIL	views	schedule-today	not on screen: Vandaag	views-schedule-today-missing.png
+FAIL	views	schedule-today-shows	doesn't show Verjaardag Lies within 5 s	views-schedule-today-shows.png
+OK	views	schedule-away	today scrolled out of view	views-schedule-away.png
+FAIL	views	schedule-today-2	not on screen: Vandaag	views-schedule-today-2-missing.png
+FAIL	views	schedule-today-back	doesn't show Verjaardag Lies within 5 s	views-schedule-today-back.png
+FAIL	views	view-5	not on screen: Weergave	views-view-5-missing.png
+FAIL	views	week	not on screen: Week	views-week-missing.png
+OK	views	week-view	view = week	views-week-view.png
+FAIL	views	filter	not on screen: Agenda	views-filter-missing.png
+FAIL	views	filter-open	doesn't show Agenda’s within 5 s	views-filter-open.png
+FAIL	views	today	not on screen: Vandaag	views-today-missing.png
+FAIL	views	today-date	anchor = 2026-12-28, expected 2026-12-18	views-today-date.png
+FAIL	items	open-event	not on screen: Stand-up	items-open-event-missing.png
+FAIL	items	event-details	doesn't show Stand-up within 5 s	items-event-details.png
+FAIL	items	tasks	Taken did not open over the whole screen	items-tasks.png
+FAIL	items	tasks-list	doesn't show Offerte uitwerken within 5 s	items-tasks-list.png
+FAIL	items	open-task	not on screen: Facturen nakijken	items-open-task-missing.png
+FAIL	items	task-details	doesn't show Status within 5 s	items-task-details.png
+FAIL	items	task-save	doesn't show Opslaan within 5 s	items-task-save.png
+FAIL	items	task-delete	doesn't show Verwijderen within 5 s	items-task-delete.png
+FAIL	items	unplan-open	not on screen: Backup controleren	items-unplan-open-missing.png
+FAIL	items	unplan-planned	doesn't show 15:00 within 5 s	items-unplan-planned.png
+FAIL	items	unplan-picker	not on screen: 15:00–16:00	items-unplan-picker-missing.png
+FAIL	items	unplan-clear	not on screen: Verwijderen	items-unplan-clear-missing.png
+FAIL	items	unplan-cleared	doesn't show Planning: Niet ingepland within 5 s	items-unplan-cleared.png
+FAIL	items	unplan-save	not on screen: Opslaan	items-unplan-save-missing.png
+FAIL	items	unplan-toast	doesn't show staat terug in Taken within 5 s	items-unplan-toast.png
+FAIL	items	unplan-reopen	not on screen: Backup controleren	items-unplan-reopen-missing.png
+FAIL	items	unplan-stays	doesn't show Planning: Niet ingepland within 5 s	items-unplan-stays.png
+FAIL	items	time	Tijd did not open as its own page	items-time.png
+FAIL	items	time-running	doesn't show Offerte uitwerken within 5 s	items-time-running.png
+FAIL	items	open-entry	not on screen: Offerte uitwerken	items-open-entry-missing.png
+FAIL	items	entry-task	doesn't show Taak within 5 s	items-entry-task.png
+FAIL	items	entry-open-task	not on screen: Taak	items-entry-open-task-missing.png
+FAIL	items	entry-task-opened	doesn't show Status within 5 s	items-entry-task-opened.png
+FAIL	more	calendar	not on the calendar with its list shut	more-calendar.png
+FAIL	more	new	not on screen: Nieuw	more-new-missing.png
+FAIL	more	search	not on screen: Zoeken	more-search-missing.png
+FAIL	more	search-result	doesn't show Offerte uitwerken within 5 s	more-search-result.png
+FAIL	more	settings	not on screen: Instellingen	more-settings-missing.png
+FAIL	more	settings-open	doesn't show Accounts within 5 s	more-settings-open.png
+FAIL	more	settings-accounts-page	not on screen: Accounts	more-settings-accounts-page-missing.png
+FAIL	more	settings-gtasktimes	doesn't show Google Tasks (geavanceerd) within 5 s	more-settings-gtasktimes.png
+FAIL	more	settings-projects-page	not on screen: Projecten	more-settings-projects-page-missing.png
+FAIL	more	settings-projects	doesn't show Klant Delta within 5 s	more-settings-projects.png
+FAIL	more	settings-overview	doesn't show Meldingen within 5 s	more-settings-overview.png
+FAIL	settings-light	open	not on screen: Instellingen	settings-light-open-missing.png
+FAIL	settings-light	Agenda’s	not on screen: Agenda’s	settings-light-Agenda’s-missing.png
+FAIL	settings-light	Projecten	not on screen: Projecten	settings-light-Projecten-missing.png
+FAIL	settings-light	Accounts	not on screen: Accounts	settings-light-Accounts-missing.png
+FAIL	settings-light	AI-assistenten	not on screen: AI-assistenten	settings-light-AI-assistenten-missing.png
+FAIL	settings-light	Meldingen	not on screen: Meldingen	settings-light-Meldingen-missing.png
+FAIL	settings-light	Weergave	not on screen: Weergave	settings-light-Weergave-missing.png
+FAIL	settings-light	project	not on screen: Klant Delta	settings-light-open.png
+FAIL	settings-dark	open	not on screen: Instellingen	settings-dark-open-missing.png
+FAIL	settings-dark	Agenda’s	not on screen: Agenda’s	settings-dark-Agenda’s-missing.png
+FAIL	settings-dark	Projecten	not on screen: Projecten	settings-dark-Projecten-missing.png
+FAIL	settings-dark	Accounts	not on screen: Accounts	settings-dark-Accounts-missing.png
+FAIL	settings-dark	AI-assistenten	not on screen: AI-assistenten	settings-dark-AI-assistenten-missing.png
+FAIL	settings-dark	Meldingen	not on screen: Meldingen	settings-dark-Meldingen-missing.png
+FAIL	settings-dark	Weergave	not on screen: Weergave	settings-dark-Weergave-missing.png
+FAIL	settings-dark	project	not on screen: Klant Delta	settings-dark-open.png
+FAIL	advanced-switches	open	not on screen: Instellingen	advanced-switches-open-missing.png
+FAIL	advanced-switches	time-page	not on screen: Tijdregistratie	advanced-switches-time-page-missing.png
+FAIL	advanced-switches	invoicing-switch	doesn't show Facturatie bijhouden within 5 s	advanced-switches-invoicing-switch.png
+OK	advanced-switches	invoicing-off	doesn't show Status na facturatie	advanced-switches-invoicing-off.png
+FAIL	advanced-switches	invoicing-on	not on screen: Facturatie bijhouden	advanced-switches-invoicing-on-missing.png
+FAIL	advanced-switches	invoicing-fields	doesn't show Status na facturatie within 5 s	advanced-switches-invoicing-fields.png
+OK	advanced-switches	task-link-off	doesn't show Koppeling met de taak	advanced-switches-task-link-off.png
+FAIL	advanced-switches	task-link-on	not on screen: Timer aan taak koppelen	advanced-switches-task-link-on-missing.png
+FAIL	advanced-switches	task-link-fields	doesn't show Koppeling met de taak within 5 s	advanced-switches-task-link-fields.png
+FAIL	forms	new	not on screen: Nieuw	forms-new-missing.png
+FAIL	forms	new-event	not on screen: Afspraak	forms-new-event-missing.png
+FAIL	forms	title	not on screen: Titel toevoegen	forms-title-missing.png
+FAIL	forms	typed	doesn't show Rotatietest within 5 s	forms-typed.png
+FAIL	forms	kept-turned	doesn't show Rotatietest within 8 s	forms-kept-turned.png
+FAIL	forms	kept-upright	doesn't show Rotatietest within 8 s	forms-kept-upright.png
+FAIL	forms	close	not on screen: Sluiten	forms-close-missing.png
+FAIL	forms	discard-asks	doesn't show Wijzigingen weggooien? within 5 s	forms-discard-asks.png
+FAIL	forms	keep	not on screen: Verder bewerken	forms-keep-missing.png
+FAIL	forms	still-typed	doesn't show Rotatietest within 5 s	forms-still-typed.png
+FAIL	forms	close-again	not on screen: Sluiten	forms-close-again-missing.png
+FAIL	forms	discard	not on screen: Weggooien	forms-discard-missing.png
+FAIL	forms	settings	not on screen: Instellingen	forms-settings-missing.png
+FAIL	forms	accounts-page	not on screen: Accounts	forms-accounts-page-missing.png
+FAIL	forms	sign-out	not on screen: Uitloggen	forms-sign-out-missing.png
+FAIL	forms	sign-out-asks	doesn't show Uitloggen bij Planner? within 5 s	forms-sign-out-asks.png
+FAIL	forms	sign-out-cancel	not on screen: Annuleren	forms-sign-out-cancel-missing.png
+FAIL	forms	still-signed-in	doesn't show Uitloggen within 5 s	forms-still-signed-in.png
+FAIL	block-menu	today	not on screen: Vandaag	block-menu-today-missing.png
+FAIL	block-menu	meeting	not on screen: Stand-up	block-menu-meeting-missing.png
+FAIL	block-menu	event	not on screen: Lunch met Sarah	block-menu-event-missing.png
+OK	block-menu	still-day	view = day	block-menu-still-day.png
+FAIL	drag-all-day	setup	not on screen: Offerte uitwerken (no) or Verjaardag Lies (no)	drag-all-day-missing.png
+FAIL	offline	online	doesn't show Verjaardag Lies within 5 s	offline-online.png
+FAIL	offline	kept	doesn't show Verjaardag Lies within 5 s	offline-kept.png
+FAIL	offline	cloud	doesn't show Offline within 8 s	offline-cloud.png
+FAIL	offline	kept-again	doesn't show Verjaardag Lies within 5 s	offline-kept-again.png
+OK	widget	placed	the widget shows Verjaardag Lies after 8 s	widget-placed.png
+OK	widget	after-kill	the widget shows Verjaardag Lies after 11 s	widget-after-kill.png
+OK	widget	after-refresh	the widget shows Verjaardag Lies after 11 s	widget-after-refresh.png
+OK	widget	offline-refresh	the widget shows Verjaardag Lies after 11 s	widget-offline-refresh.png
+OK	widget	after-doze	the widget shows Verjaardag Lies after 11 s	widget-after-doze.png
+OK	widget	after-reboot	the widget shows Verjaardag Lies after 13 s	widget-after-reboot.png
+OK	widget	after-reboot-refresh	the widget shows Verjaardag Lies after 12 s	widget-after-reboot-refresh.png
+OK	widget	online-again	the widget shows Verjaardag Lies after 12 s	widget-online-again.png
+OK	widget	after-update	the widget shows Verjaardag Lies after 14 s	widget-after-update.png
+OK	widget	after-reboot-rare	the widget shows Verjaardag Lies after 13 s	widget-after-reboot-rare.png
+OK	widget	after-update-rare	the widget shows Verjaardag Lies after 24 s	widget-after-update-rare.png
+OK	widget	after-reboot-restricted	the widget shows Verjaardag Lies after 11 s	widget-after-reboot-restricted.png
+OK	widget	after-update-restricted	the widget shows Verjaardag Lies after 13 s	widget-after-update-restricted.png
+FAIL	sheets	tasks	Taken did not open over the whole screen	sheets-tasks.png
+FAIL	sheets	tasks-filter	not on screen: Taken filteren	sheets-tasks-filter-missing.png
+FAIL	sheets	tasks-filter-still	not on screen (or never still): Klaar	sheets-tasks-filter-still.png
+FAIL	sheets	new-task	not on screen: Nieuwe taak	sheets-new-task-missing.png
+FAIL	sheets	new-task-still	not on screen (or never still): Annuleren	sheets-new-task-still.png
+FAIL	sheets	new-task-close	not on screen: Annuleren	sheets-new-task-close-missing.png
+FAIL	sheets	time	Tijd did not open as its own page	sheets-time.png
+FAIL	sheets	time-filter	not on screen: Tijd filteren	sheets-time-filter-missing.png
+FAIL	sheets	time-filter-still	not on screen (or never still): Klaar	sheets-time-filter-still.png
+FAIL	sheets	new-timer	not on screen: Timer starten	sheets-new-timer-missing.png
+FAIL	sheets	new-timer-still	not on screen (or never still): Annuleren	sheets-new-timer-still.png
+FAIL	sheets	new-timer-when	not on screen: , 09:	sheets-new-timer-when-missing.png
+FAIL	sheets	new-timer-when-picker	doesn't show OK within 5 s	sheets-new-timer-when-picker.png
+FAIL	sheets	new-timer-when-closed	doesn't show Annuleren within 5 s	sheets-new-timer-when-closed.png
+FAIL	sheets	new-timer-cancel	not on screen: Annuleren	sheets-new-timer-cancel-missing.png
+FAIL	sheets	calendar	not on the calendar with its list shut	sheets-calendar.png
+FAIL	sheets	sheet-half	not on screen: Lijst openen	sheets-sheet-half-missing.png
+FAIL	sheets	sheet-half-open	doesn't show Volledige lijst tonen within 5 s	sheets-sheet-half-open.png
+OK	sheets	sheet-half-plus	shows Nieuw after 5 s	sheets-sheet-half-plus.png
+FAIL	sheets	sheet-shut	doesn't show Lijst openen within 5 s	sheets-sheet-shut.png
+FAIL	sheets	sheet-routines	not on screen: Routines	sheets-sheet-routines-missing.png
+FAIL	sheets	sheet-routines-half	doesn't show Volledige lijst tonen within 5 s	sheets-sheet-routines-half.png
+FAIL	sheets	sheet-routines-switch	doesn't show Categorie within 5 s	sheets-sheet-routines-switch.png
+FAIL	sheets	sheet-routines-full	not on screen: Routines	sheets-sheet-routines-full-missing.png
+FAIL	sheets	sheet-routines-opened	doesn't show Terug naar kalender within 5 s	sheets-sheet-routines-opened.png
+FAIL	sheets	sheet-back-half	doesn't show Volledige lijst tonen within 5 s	sheets-sheet-back-half.png
+FAIL	sheets	sheet-back-shut	doesn't show Lijst openen within 5 s	sheets-sheet-back-shut.png
+FAIL	when	tasks-1.0	Taken did not open over the whole screen	when-tasks-1.0.png
+FAIL	when	new-task-1.0	not on screen: Nieuwe taak	when-new-task-1.0-missing.png
+FAIL	when	planning-1.0	not on screen: Planning:	when-planning-1.0-missing.png
+FAIL	when	start-1.0	not on screen: Tijd toevoegen	when-start-1.0-missing.png
+FAIL	when	all-day-action-1.0	doesn't show Hele dag within 5 s	when-all-day-action-1.0.png
+FAIL	when	all-day-row-1.0	Hele dag or Annuleren not on screen	when-all-day-action-1.0.png
+FAIL	when	all-day-1.0	not on screen: Hele dag	when-all-day-1.0-missing.png
+FAIL	when	day-tab-1.0	doesn't show Tijd toevoegen within 5 s	when-day-tab-1.0.png
+FAIL	when	cancel-1.0	not on screen: Annuleren	when-cancel-1.0-missing.png
+FAIL	when	close-1.0	not on screen: Annuleren	when-close-1.0-missing.png
+FAIL	when	tasks-2.0	Taken did not open over the whole screen	when-tasks-2.0.png
+FAIL	when	new-task-2.0	not on screen: Nieuwe taak	when-new-task-2.0-missing.png
+FAIL	when	planning-2.0	not on screen: Planning:	when-planning-2.0-missing.png
+FAIL	when	start-2.0	not on screen: Tijd toevoegen	when-start-2.0-missing.png
+FAIL	when	all-day-action-2.0	doesn't show Hele dag within 5 s	when-all-day-action-2.0.png
+FAIL	when	all-day-row-2.0	Hele dag or Annuleren not on screen	when-all-day-action-2.0.png
+FAIL	when	all-day-2.0	not on screen: Hele dag	when-all-day-2.0-missing.png
+FAIL	when	day-tab-2.0	doesn't show Tijd toevoegen within 5 s	when-day-tab-2.0.png
+FAIL	when	cancel-2.0	not on screen: Annuleren	when-cancel-2.0-missing.png
+FAIL	when	close-2.0	not on screen: Annuleren	when-close-2.0-missing.png
+FAIL	time-zone	brussels-24-december	doesn't show Kerstvakantie within 20 s	time-zone-brussels-24-december.png
+OK	time-zone	brussels-24-december-no-kerstmis	doesn't show Kerstmis	time-zone-brussels-24-december-no-kerstmis.png
+OK	time-zone	new-york-24-december-open	doesn't show Kerstmis	time-zone-new-york-24-december-open.png
+FAIL	time-zone	new-york-24-december-restarted	doesn't show Kerstvakantie within 20 s	time-zone-new-york-24-december-restarted.png
+OK	time-zone	new-york-24-december-restarted-no-kerstmis	doesn't show Kerstmis	time-zone-new-york-24-december-restarted-no-kerstmis.png
+FAIL	time-zone	brussels-26-december	doesn't show Tweede kerstdag within 20 s	time-zone-brussels-26-december.png
+OK	time-zone	tokyo-26-december-open	doesn't show Kerstmis	time-zone-tokyo-26-december-open.png
+OK	dark	week-of-28-december	anchor = 2026-12-28	dark-week-of-28-december.png
+FAIL	dark	all-day	doesn't show Oudejaarsavond within 5 s	dark-all-day.png
+OK	empty	opens	view = week	empty-opens.png
+OK	onboarding-back	welcome-back	shows Welkom terug after 9 s	onboarding-back-welcome-back.png
+FAIL	onboarding-back	permissions	doesn't show Toestaan within 20 s	onboarding-back-permissions.png
+FAIL	onboarding-back	skip-permissions	not on screen: Overslaan	onboarding-back-skip-permissions-missing.png
+OK	onboarding-new	calendars	shows Ander Google-account after 5 s	onboarding-new-calendars.png
+OK	onboarding-new	tasks-and-time	tapped Volgende	onboarding-new-tasks-and-time.png
+OK	onboarding-new	toggl	shows Toggl Track after 4 s	onboarding-new-toggl.png
+OK	onboarding-new	project	tapped Volgende	onboarding-new-project.png
+OK	onboarding-new	first-project	shows Project toevoegen after 5 s	onboarding-new-first-project.png
+OK	onboarding-new	done	tapped Klaar	onboarding-new-done.png
+OK	gallery	light-page-1	picture	gallery-light-page-1.png
+OK	gallery	light-page-2	picture	gallery-light-page-2.png
+OK	gallery	light-page-3	picture	gallery-light-page-3.png
+OK	gallery	light-page-4	picture	gallery-light-page-4.png
+OK	gallery	dark-page-1	picture	gallery-dark-page-1.png
+OK	gallery	dark-page-2	picture	gallery-dark-page-2.png
+OK	gallery	dark-page-3	picture	gallery-dark-page-3.png
+OK	gallery	dark-page-4	picture	gallery-dark-page-4.png
+OK	gallery	widgets	every widget pinned (pictures: gallery-light-page-*, gallery-dark-page-*)	
+OK	gallery	shortcuts	launcher shortcuts in Dutch: Timer stoppen|Taken|Nieuwe afspraak|Nieuwe taak	
+OK	health	offline	no offline notice	
+OK	health	crashes	no crash or freeze in logcat	
+OK	health	running	the app still runs	
