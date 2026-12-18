@@ -995,7 +995,7 @@ check_pref opens view week
 # purpose), then once the permissions screen when something is missing, then the calendar.
 FLOW=onboarding-back
 adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
-demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=4000\n"
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=9000\n"
 check_text welcome-back "Welkom terug" 10
 check_text permissions "Toestaan" 20
 check_tap skip-permissions "Overslaan"
