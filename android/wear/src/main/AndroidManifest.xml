@@ -8,8 +8,11 @@
     <!-- The running timer as a Live Update on Wear OS 7 (status chip). No runtime prompt. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
-    <!-- The reminders on the minute from the watch's own alarms, while the phone is out of reach. Without it they can be a few minutes late. -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- The reminders on the minute from the watch's own alarms, while the phone is out of reach.
+         USE_EXACT_ALARM is granted at install: the watch has no screen to allow exact alarms, and
+         without them a reminder could come up to an hour late (Wim, 2026-12-18). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- Those alarms set again after the watch restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

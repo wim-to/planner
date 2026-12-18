@@ -9,8 +9,10 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Schedule the reminders and the background refresh again after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Reminders on the minute; without it they come a few minutes late. -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Reminders on the minute. Android 13+ grants USE_EXACT_ALARM to calendar apps at install,
+         so it can't be left off by accident (Wim, 2026-12-18); Android 12 asks for SCHEDULE_EXACT_ALARM. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- Read the calendars on the phone, only after the user turns them on in Settings. Never written. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Health Connect, read only and asked only when a routine is linked to it: workouts,
