@@ -190,6 +190,15 @@ data class PlannerData(
     /** The app's events plus the coming days outside its range (widgets, reminders). */
     val eventsAhead: List<CalEvent> get() = Agenda.withAhead(events, rangeFrom, rangeTo, ahead)
 
+    /**
+     * This data with event [key] gone and [put] (its new version, or a new event) there instead, in
+     * the app's events and in the coming days outside them ([ahead]) alike.
+     */
+    fun withEvent(key: String, put: CalEvent?): PlannerData = copy(
+        events = events.filter { it.key != key } + listOfNotNull(put),
+        ahead = ahead.filter { it.key != key } + listOfNotNull(put),
+    )
+
     /** The timer this device shows (notification, timer bar, widgets): the chosen one, else the newest running. */
     val running: TimeEntry? get() = TimeTracking.current(entries, activeTimerId)
 
@@ -1676,14 +1685,6 @@ class PlannerRepository(
         return null
     }
 
-    private fun putEvents(evs: List<CalEvent>, gone: Set<String> = emptySet()) {
-        _state.update { st ->
-            val keys = evs.mapTo(HashSet()) { it.key } + gone
-            val d = st.data.copy(events = st.data.events.filter { it.key !in keys } + evs)
-            st.copy(data = d, membership = membershipOf(d))
-        }
-    }
-
     /**
      * Writes a planned routine's event ([RoutineEvents]): one with a fixed id (an "Altijd inplannen"
      * series) that exists already, also deleted before, is brought back and updated. A series is not
@@ -1697,18 +1698,44 @@ class PlannerRepository(
             if (e.code != 409 || id == null) throw e
             cal(calendarId).patch(calendarId, id, JsonObject(body - "id" + ("status" to JsonPrimitive("confirmed"))), zone())
         }
-        if (ev != null && !series) putEvents(listOf(ev))
+        if (ev != null && !series) putRoutineEvents(ev, null)
         return ev
     }
 
     /** Changes fields of a planned routine's event. Throws when Google refuses it. */
     suspend fun patchRoutineEvent(calendarId: String, eventId: String, fields: JsonObject): CalEvent? =
-        cal(calendarId).patch(calendarId, eventId, fields, zone())?.also { putEvents(listOf(it)) }
+        cal(calendarId).patch(calendarId, eventId, fields, zone())?.also { putRoutineEvents(it, null) }
 
-    /** Deletes a planned routine's event (one already gone is fine). Throws when Google refuses it. */
+    /**
+     * Deletes a planned routine's event (one already gone is fine). Throws when Google refuses it;
+     * then the event is shown again.
+     */
     suspend fun deleteRoutineEvent(calendarId: String, eventId: String) {
-        putEvents(emptyList(), setOf("$calendarId|$eventId"))
-        cal(calendarId).delete(calendarId, eventId)
+        val key = "$calendarId|$eventId"
+        val before = _state.value.data.let { d -> d.events.firstOrNull { it.key == key } ?: d.ahead.firstOrNull { it.key == key } }
+        putRoutineEvents(null, key)
+        try {
+            cal(calendarId).delete(calendarId, eventId)
+        } catch (e: Exception) {
+            before?.let { putRoutineEvents(it, null) }
+            throw e
+        }
+    }
+
+    /**
+     * A planned routine's event written ([put]) or deleted ([gone], its key), as an event of the
+     * event dialog: in the app's events and in the coming days outside them ([PlannerData.ahead],
+     * which the routines read too), and kept so by a load already under way ([EventEdits]).
+     * Without this, a moment deleted or moved outside the days the app loaded came back at its old
+     * place (Wim, 2026-12-18).
+     */
+    private fun putRoutineEvents(put: CalEvent?, gone: String?) {
+        val key = gone ?: put?.key ?: return
+        eventEdits.record(clock(), removeKey = key, put = put)
+        _state.update { st ->
+            val d = st.data.withEvent(key, put)
+            st.copy(data = d, membership = membershipOf(d))
+        }
     }
 
     /** Reads the calendars of the range the app shows again (a series written or deleted). */

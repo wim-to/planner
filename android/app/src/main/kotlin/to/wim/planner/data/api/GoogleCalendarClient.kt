@@ -2,6 +2,7 @@ package to.wim.planner.data.api
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.model.Attendee
@@ -144,7 +145,7 @@ class GoogleCalendarClient(
     suspend fun patch(calendarId: String, eventId: String, fields: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
         parseEvent(
             calendarId,
-            caller.obj("PATCH", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}", fields),
+            caller.obj("PATCH", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}", patchTimes(fields)),
             zone,
         )
 
@@ -277,6 +278,26 @@ class GoogleCalendarClient(
          * times from 0:00 to 0:00 ([CalEvent.timedAllDay]); that stays so, also when it is moved.
          */
         fun asDates(e: CalEvent, allDay: Boolean = e.allDay): Boolean = allDay && !e.timedAllDay
+
+        /**
+         * [fields] for a PATCH: Google merges `start` and `end` into what the event has, so a timed
+         * event made whole-day (or the other way round) would keep its old `dateTime` (or `date`) and
+         * Google refuses it ("Invalid start time"). The key not used is sent as null, which clears it.
+         */
+        fun patchTimes(fields: JsonObject): JsonObject {
+            if (fields["start"] !is JsonObject && fields["end"] !is JsonObject) return fields
+            fun cleared(t: JsonElement?): JsonElement? {
+                val o = t as? JsonObject ?: return t
+                return when {
+                    o.containsKey("date") && !o.containsKey("dateTime") -> JsonObject(o + ("dateTime" to JsonNull))
+                    o.containsKey("dateTime") && !o.containsKey("date") -> JsonObject(o + ("date" to JsonNull))
+                    else -> o
+                }
+            }
+            val out = LinkedHashMap<String, JsonElement>(fields)
+            for (k in listOf("start", "end")) cleared(fields[k])?.let { out[k] = it }
+            return JsonObject(out)
+        }
 
         fun times(start: Long, end: Long, allDay: Boolean, zone: ZoneId): Map<String, JsonElement> =
             if (allDay) {

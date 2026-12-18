@@ -211,6 +211,25 @@ export function calendarFromGoogle(c) {
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+/**
+ * [body] for a PATCH: Google merges `start` and `end` into what the event has, so a timed event made
+ * whole-day (or the other way round) would keep its old `dateTime` (or `date`) and Google refuses it
+ * ("Invalid start time"). The key not used is sent as null, which clears it (Android: patchTimes).
+ */
+export function patchTimes(body) {
+  if (!body || (!body.start && !body.end)) return body;
+  const cleared = (t) => {
+    if (!t || typeof t !== 'object') return t;
+    if ('date' in t && !('dateTime' in t)) return { ...t, dateTime: null };
+    if ('dateTime' in t && !('date' in t)) return { ...t, date: null };
+    return t;
+  };
+  const out = { ...body };
+  if (body.start) out.start = cleared(body.start);
+  if (body.end) out.end = cleared(body.end);
+  return out;
+}
+
 /** Google start/end; the time zone is included because recurring events need it. */
 export function toGoogleTimes(start, end, allDay) {
   if (allDay) return { start: { date: ymd(start) }, end: { date: ymd(end) } };
@@ -300,7 +319,7 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
      * with `conferenceData` (a copied meeting link) needs Google's conferenceDataVersion to keep it.
      */
     insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates, ...(body && body.conferenceData ? { conferenceDataVersion: 1 } : {}) }, body }), calId),
-    patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body }), calId),
+    patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body: patchTimes(body) }), calId),
     /**
      * A calendar's colour in the account's calendar list (Wim, 2026-12-05: a colour changed in Planner
      * is Google's colour), with a text colour that reads on it.
