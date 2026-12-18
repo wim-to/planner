@@ -734,7 +734,6 @@ export default {
 
   'onboarding.progress': 'Step {n} of {total}',
   'onboarding.skip': 'Skip',
-  'onboarding.later': 'Sign in later',
   'onboarding.next': 'Next',
   'onboarding.finish': 'Done',
   'onboarding.welcome': 'Welcome to Planner',

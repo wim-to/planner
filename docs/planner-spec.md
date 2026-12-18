@@ -2212,9 +2212,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      Routines, Tijdregistratie, Projecttijd and Weekdoel). On Android the Google button signs in
      in one tap through Google Play services (the phone's account list); without Google Play
      services, or when Google or the server refuses it, the browser sign-in takes over. Skippable
-     ("Overslaan" on the steps after Google; on Windows and the website the welcome step has
-     "Later aanmelden", which opens the app signed out; Android has no button there, because the
-     phone app needs the Google sign-in), never shown again. An account that used
+     ("Overslaan" on the steps after Google; the welcome step has none on any platform, because
+     Planner needs the main Google account, Wim 2026-12-18), never shown again. An account that used
      Planner before (its synced settings hold a project) skips the steps.
      After the steps, when nothing is loaded on this device yet, a setup screen shows what is
      restored and loaded, row by row ("Planner klaarzetten" for a new account on the phone,

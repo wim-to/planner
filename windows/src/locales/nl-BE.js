@@ -734,7 +734,6 @@ export default {
 
   'onboarding.progress': 'Stap {n} van {total}',
   'onboarding.skip': 'Overslaan',
-  'onboarding.later': 'Later aanmelden',
   'onboarding.next': 'Volgende',
   'onboarding.finish': 'Klaar',
   'onboarding.welcome': 'Welkom bij Planner',

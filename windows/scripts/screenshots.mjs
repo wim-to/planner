@@ -237,8 +237,10 @@ async function walk() {
     await waitText('Welkom bij Planner');
     await waitText('Stap 1 van 4');
   });
-  await step(flow, 'Skip the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
-    await click('Later aanmelden');
+  await step(flow, 'Signed out after the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
+    // The welcome step has no skip (Planner needs Google): mark the setup done, as after signing out.
+    await evaluate("localStorage.setItem('planner.onboarding', JSON.stringify({ done: true })); location.reload(); true");
+    await sleep(1500);
     await waitText('Meld je aan bij Google');
     await waitFor('the button "Zoeken (Ctrl+K)"', () => evaluate(`${inPage(findByLabel, 'Zoeken (Ctrl+K)')} !== null`));
   });

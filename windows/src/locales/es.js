@@ -734,7 +734,6 @@ export default {
 
   'onboarding.progress': 'Paso {n} de {total}',
   'onboarding.skip': 'Omitir',
-  'onboarding.later': 'Iniciar sesión más tarde',
   'onboarding.next': 'Siguiente',
   'onboarding.finish': 'Listo',
   'onboarding.welcome': 'Te damos la bienvenida a Planner',
