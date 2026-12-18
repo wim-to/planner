@@ -9,7 +9,7 @@ import { addDays, ymd } from '../lib/dates.js';
 import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, SUPPLY_KEYS, checkedAt, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
@@ -42,7 +42,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
   const meta = new Map();
   const metaOf = (c) => {
     const key = `${c.db}|${c.log}`;
-    if (!meta.has(key)) meta.set(key, { vocab: null, hc: { db: false, log: false }, category: false, supply: false, minutes: false });
+    if (!meta.has(key)) meta.set(key, { vocab: null, hc: { db: false, log: false }, category: false, supply: false, minutes: false, checked: false });
     return meta.get(key);
   };
   const appVocab = () => vocabFor(resolveLang(get().settings.lang));
@@ -55,6 +55,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       m.category = db.includes(dbV.props.category);
       m.supply = SUPPLY_KEYS.every((k) => db.includes(dbV.props[k]));
       m.minutes = db.includes(dbV.props.minutes);
+      m.checked = log.includes(m.vocab.log.log.checked);
     }
     return m.vocab;
   };
@@ -129,10 +130,17 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
     try {
       const offset = zoneOffset(new Date(`${(after || before).day}T12:00:00`));
       const v = (await names(n, c)).log;
+      // Afgevinkt (when a moment was ticked off): the column comes with the first tick that has one.
+      const m = metaOf(c);
+      if (after && after.checked && !m.checked) {
+        await n.addProps(c.log, { [v.log.checked]: { date: {} } });
+        m.checked = true;
+      }
+      const page0 = after && (m.checked ? { ...after, checked: after.checked || null } : (({ checked: _c, ...rest }) => rest)(after));
       let saved = id;
-      if (before && after) await n.update(id, logProps(routine, after, offset, v));
+      if (before && after) await n.update(id, logProps(routine, page0, offset, v));
       else if (after) {
-        const page = await n.create(c.log, logProps(routine, after, offset, v));
+        const page = await n.create(c.log, logProps(routine, page0, offset, v));
         swapLog(id, { ...after, id: page.id });
         saved = page.id;
       } else await n.archive(id);
@@ -413,6 +421,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
         before = m.log || null;
         after = { ...(before || { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: m.time, count: 1 }), state };
       }
+      after = { ...after, checked: checkedAt(now) };
       const id = await writeLog(routine, before, after);
       if (!id) return false;
       const label = t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: routine.name });
@@ -542,7 +551,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       }
       if (m) return get().tickMoment({ ...m, routine }, state);
       const pad = (n) => String(n).padStart(2, '0');
-      const after = { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, state, count: 1 };
+      const after = { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, state, count: 1, checked: checkedAt(now) };
       const id = await writeLog(routine, null, after);
       if (!id) return false;
       get().pushUndo(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: routine.name }), () => revert(routine, null, after, id));
@@ -562,7 +571,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
         return ok;
       }
       const before = m.log || null;
-      const after = { ...(before || { routine: r.id.replace(/-/g, ''), count: 1, time: m.time }), day: before ? before.day : m.day, state };
+      const after = { ...(before || { routine: r.id.replace(/-/g, ''), count: 1, time: m.time }), day: before ? before.day : m.day, state, checked: checkedAt() };
       if (before && before.state === state) return false;
       const id = await writeLog(r, before, after);
       if (!id) return false;

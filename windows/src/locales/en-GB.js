@@ -1030,6 +1030,7 @@ export default {
   'routines.timesDone': '{n}×',
   'routines.state.done': 'Done',
   'routines.state.skipped': 'Skipped',
+  'routines.stateAt': '{state} at {time}',
   'routines.state.missed': 'Missed',
   'routines.state.planned': 'Planned',
   'routines.state.open': 'To do',

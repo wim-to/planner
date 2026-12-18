@@ -1030,6 +1030,7 @@ export default {
   'routines.timesDone': '{n}×',
   'routines.state.done': 'Gedaan',
   'routines.state.skipped': 'Overgeslagen',
+  'routines.stateAt': '{state} om {time}',
   'routines.state.missed': 'Gemist',
   'routines.state.planned': 'Ingepland',
   'routines.state.open': 'Nog te doen',

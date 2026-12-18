@@ -879,6 +879,7 @@
     <string name="routine_times_done">%1$d×</string>
     <string name="routine_state_done">Gedaan</string>
     <string name="routine_state_skipped">Overgeslagen</string>
+    <string name="routine_state_at">%1$s om %2$s</string>
     <string name="routine_state_missed">Gemist</string>
     <string name="routine_state_planned">Ingepland</string>
     <string name="routine_state_open">Nog te doen</string>

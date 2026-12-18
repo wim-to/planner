@@ -86,6 +86,8 @@ data class RoutineLog(
     val label: String = "",
     /** The Google Calendar event that holds this moment ([RoutineEvents.eventLogs]); null for a plain Notion page. */
     val event: RoutineEvent? = null,
+    /** When it was ticked off ("YYYY-MM-DDTHH:MM", local; the log's Afgevinkt); null when the page doesn't say. */
+    val checked: String? = null,
 )
 
 /**
@@ -125,6 +127,7 @@ data class RoutinesCacheDb(
     val category: Boolean = false,
     val supply: Boolean = false,
     val minutes: Boolean = false,
+    val checked: Boolean = false,
 )
 
 /** A moment of a day with its state: done, skipped, planned, missed or open. */
@@ -265,6 +268,7 @@ object Routines {
         val STATUS = RoutineNames.NL.log.status
         val COUNT = RoutineNames.NL.log.count
         val HC = RoutineNames.NL.log.hc
+        val CHECKED = RoutineNames.NL.log.checked
     }
 
     val REPEATS = listOf("daily", "days", "every", "count")
@@ -540,6 +544,7 @@ object Routines {
                 c.status to jsonOf("select" to options(v.state.values)),
                 c.count to jsonOf("number" to emptyMap<String, Any>()),
                 c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
+                c.checked to jsonOf("date" to emptyMap<String, Any>()),
             ),
         )
     }
@@ -551,7 +556,7 @@ object Routines {
     fun missingProps(log: Boolean, props: List<Pair<String, String>>, fallback: RoutineVocab = NL): List<String> {
         val v = RoutineNames.detect(log, props.map { it.first }, fallback)
         val want = if (log) logDbProps("x", v) else routinesDbProps(v)
-        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category) + v.props.supply
+        val optional = if (log) setOf(v.log.hc, v.log.checked) else setOf(v.props.hc, v.props.category) + v.props.supply
         val have = props.toMap()
         return want.entries.filter { it.key !in optional }.filter { (name, conf) ->
             val type = (conf as JsonObject).keys.first()
@@ -574,6 +579,7 @@ object Routines {
             time = time,
             state = RoutineNames.optionKey({ it.state }, p.o(c.status).o("select").s("name"), "done"),
             count = (p.o(c.count).i("number") ?: 1).coerceIn(0, 999),
+            checked = Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2})").find(p.o(c.checked).o("date").s("start").orEmpty())?.groupValues?.get(1),
         ).let { log ->
             // A tick from Health Connect: its ids and what counted (the page's name).
             val hc = HealthLinks.parseIds(plain(p.o(c.hc).a("rich_text")))
@@ -581,11 +587,16 @@ object Routines {
         }
     }
 
-    /** A log page's properties; [offset] is the moment's zone offset ("+01:00"), so Notion shows the person's own time; [v] the log database's names. */
-    fun logProps(routine: Routine, entry: RoutineLog, offset: String = "+00:00", v: RoutineVocab = NL): JsonObject {
+    /**
+     * A log page's properties; [offset] is the moment's zone offset ("+01:00"), so Notion shows the
+     * person's own time; [v] the log database's names. With [checkedColumn] the column Afgevinkt gets
+     * [RoutineLog.checked] (null clears it); a database without that column gets nothing for it.
+     */
+    fun logProps(routine: Routine, entry: RoutineLog, offset: String = "+00:00", v: RoutineVocab = NL, checkedColumn: Boolean = false): JsonObject {
         val c = v.log
         val start = if (entry.time != null) "${entry.day}T${entry.time}:00$offset" else entry.day
-        return JsonObject(
+        val checked = if (checkedColumn) mapOf(c.checked to JsonObject(mapOf("date" to (entry.checked?.let { jsonOf("start" to "$it:00$offset") } ?: JsonNull)))) else emptyMap()
+        return JsonObject(checked + 
             // A tick from Health Connect is named after what counted ("Hardlopen, 32 min").
             (if (entry.hc.isNotEmpty()) mapOf(c.hc to rt(HealthLinks.formatIds(entry.hc))) else emptyMap()) + mapOf(
                 c.name to title(entry.label.takeIf { entry.hc.isNotEmpty() && it.isNotEmpty() } ?: routine.name),
@@ -596,6 +607,12 @@ object Routines {
             ),
         )
     }
+
+    /** "YYYY-MM-DDTHH:MM" of [now]: when a moment was ticked off (the log's Afgevinkt). */
+    fun checkedAt(now: LocalDateTime): String = "${now.toLocalDate()}T${now.hour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
+
+    /** The time [log] was ticked off ("HH:MM") when it says so and it was on the moment's own day; else null. */
+    fun checkedTime(log: RoutineLog): String? = log.checked?.takeIf { it.length >= 16 && it.take(10) == log.day }?.substring(11, 16)
 
     /** The log query's filter from [fromDay] on. */
     fun logFilter(fromDay: String, v: RoutineVocab = NL): JsonElement = jsonOf("property" to v.log.moment, "date" to mapOf("on_or_after" to fromDay))
@@ -1114,6 +1131,13 @@ object Routines {
         return (p.target - p.done).coerceAtLeast(0)
     }
 
+    // Whether [r]'s first moment of [day] is already done or skipped (a fixed-moment routine only).
+    private fun tickedEarly(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): Boolean {
+        val first = r.times.firstOrNull()?.takeIf { !r.isCount } ?: return false
+        val m = momentStates(r, day, logs, now).firstOrNull { it.time == first } ?: return false
+        return m.state == "done" || m.state == "skipped"
+    }
+
     /**
      * The routine reminders due in [now, now + [horizonMs]), sorted by time: each moment with a
      * time that is still open or planned (its own times on due days, and a moment planned at
@@ -1121,7 +1145,8 @@ object Routines {
      * rest of the day, until its next open or planned moment. Paused routines and routines without "Herinneren" never remind. A
      * count routine reminds once (id ending ":c") on the last day of its period when it is behind
      * ([countBehind]). A low supply ([supplyLow]) reminds once a day (id ending ":s"), also without
-     * "Herinneren". Windows: lib/routines.js routineReminders.
+     * "Herinneren", but not on a day its first moment was already done or skipped before it.
+     * Windows: lib/routines.js routineReminders.
      */
     fun reminders(routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, zone: ZoneId, horizonMs: Long = 24 * 3600_000L, weekStart: Int = 1): List<Due> {
         val start = now.atZone(zone).toInstant().toEpochMilli()
@@ -1132,8 +1157,10 @@ object Routines {
             val key = day.toString()
             for (r in routines) {
                 if (r.paused) continue
-                // A low supply: once a day, at the routine's first time (else SUPPLY_REMIND_AT), id ending ":s".
-                if (supplyLow(r)) {
+                // A low supply: once a day, at the routine's first time (else SUPPLY_REMIND_AT), id ending ":s";
+                // not when that moment was already ticked off before it (Wim, 2026-12-18: taken at 7:30, no
+                // reminder at 8:00; the routine still shows it is running low).
+                if (supplyLow(r) && !tickedEarly(r, day, logs, now)) {
                     val time = r.times.firstOrNull()?.takeIf { !r.isCount } ?: SUPPLY_REMIND_AT
                     val at = day.atTime(minutes(time) / 60, minutes(time) % 60).atZone(zone).toInstant().toEpochMilli()
                     if (at in start until end) out += Due("rt:${r.key}:$key:$time:s", at, r, key, time, supply = true)

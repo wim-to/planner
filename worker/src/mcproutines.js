@@ -5,6 +5,7 @@
 
 import {
   LOG_DAYS,
+  checkedAt,
   countProgress,
   dayEntry,
   daysLeft,
@@ -107,6 +108,8 @@ async function loadPair(ctx, pair, from, logs) {
   const [db, log] = await Promise.all([notion(`databases/${enc(pair.db)}`), notion(`databases/${enc(pair.log)}`)]);
   const dbV = detectVocab('routines', Object.keys(db.properties || {}));
   const logV = detectVocab('log', Object.keys(log.properties || {}), dbV);
+  // The log's Afgevinkt column (when a moment was ticked off), when the apps added it.
+  const checked = logV.log.checked in (log.properties || {});
   const queryAll = async (id, body) => {
     const out = [];
     let cursor;
@@ -119,7 +122,7 @@ async function loadPair(ctx, pair, from, logs) {
     return out.filter((p) => !p.archived && !p.in_trash);
   };
   const [pages, logPages] = await Promise.all([queryAll(pair.db, {}), logs ? queryAll(pair.log, logQuery(ymdOf(from), logV)) : []]);
-  return { pair, notion, dbV, logV, v: { db: dbV, log: logV }, pages, logPages };
+  return { pair, notion, dbV, logV, v: { db: dbV, log: logV }, checked, pages, logPages };
 }
 
 /**
@@ -253,6 +256,9 @@ async function writeLog(d, r, before0, after0) {
   const after = after0 && isEventLog(after0) ? (({ id: _id, event: _ev, ...rest }) => rest)(after0) : after0;
   if (!before && !after) return { id: null, left: r.supply ? r.supply.stock : null };
   let id = before ? before.id : null;
+  // Afgevinkt only in a log that has the column (the apps add it with their first tick-off).
+  if (after && !pair.checked) delete after.checked;
+  else if (after && !('checked' in after)) after.checked = null;
   if (before && after) await pair.notion(`pages/${enc(id)}`, { method: 'PATCH', body: { properties: logProps(r, after, offsetOn(after.day, d.tz), pair.v.log) } });
   else if (after) id = (await pair.notion('pages', { method: 'POST', body: { parent: { database_id: pair.pair.log }, properties: logProps(r, after, offsetOn(after.day, d.tz), pair.v.log) } })).id;
   else await pair.notion(`pages/${enc(id)}`, { method: 'PATCH', body: { archived: true } });
@@ -314,6 +320,7 @@ export function routineTools({ ToolError }) {
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };
       }
     }
+    if (after && state !== 'open') after = { ...after, checked: checkedAt(d.now) };
     const { id, left } = await writeLog(d, r, before, after);
     const logs = [...(after ? [{ ...after, id }] : []), ...d.logs.filter((l) => !before || l.id !== before.id)];
     const out = routineOut(r.supply ? { ...r, supply: { ...r.supply, stock: left } } : r, { ...d, logs });
@@ -362,7 +369,7 @@ export function routineTools({ ToolError }) {
     const entries = d.logs
       .filter((l) => l.routine === id0 && l.day >= from)
       .sort((a, b) => b.day.localeCompare(a.day) || (b.time || '').localeCompare(a.time || ''))
-      .map((l) => ({ entry_id: l.id, date: l.day, time: l.time, state: l.state, count: l.count, ...(l.hc ? { by: 'Health Connect' } : {}) }));
+      .map((l) => ({ entry_id: l.id, date: l.day, time: l.time, state: l.state, count: l.count, ...(l.checked ? { checked_off_at: l.checked } : {}), ...(l.hc ? { by: 'Health Connect' } : {}) }));
     return { routine: routineOut(r, d), from, entries };
   }
 

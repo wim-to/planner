@@ -973,7 +973,11 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   any language. A linked database that lacks a column is refused (not linked) with the missing names, in its
   own language. Notion's API can't rename options, so existing databases are never translated.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
-  day with `Aantal` (each +1 adds one). Missed moments are never stored: a moment is missed on a
+  day with `Aantal` (each +1 adds one). Every Gedaan, +1 and Overslaan (app, notification, watch,
+  widget, the MCP server) also writes when it happened in the log's optional date column
+  **Afgevinkt** (Checked off, Coché, Abgehakt, Marcado, Spuntato; added with the first tick, Wim
+  2026-12-18); the moment itself keeps its own time, and the routine's history shows "Gedaan om
+  07:32". Health Connect ticks leave it empty. Missed moments are never stored: a moment is missed on a
   past day, or 60 minutes after its time, or once the next moment of the day has come.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
   small label with its state; **Gedaan** and **Overslaan** act on the next open moment), **Per
@@ -1045,7 +1049,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   one pack, toast with Ongedaan maken) and **Ander aantal** (a number of its own, decimals allowed,
 Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   routine on the Routines tab, and reminds once a day (at its first time, else 10:00; also without
-  Herinneren; phone and watch, PC/web per the notification rules), with no buttons. Stored in six
+  Herinneren; not on a day that moment was already ticked off before it, Wim 2026-12-18: taken at
+  7:30, nothing comes at 8:00; phone and watch, PC/web per the notification rules), with no buttons. Stored in six
   optional number/text columns of the routines database in its own language (Voorraad, Eenheid,
   Per keer, Verpakking, Waarschuwen bij, Waarschuwen dagen), added the first time a routine gets a
   supply.

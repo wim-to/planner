@@ -881,6 +881,7 @@
     <string name="routine_times_done">%1$d×</string>
     <string name="routine_state_done">Done</string>
     <string name="routine_state_skipped">Skipped</string>
+    <string name="routine_state_at">%1$s at %2$s</string>
     <string name="routine_state_missed">Missed</string>
     <string name="routine_state_planned">Planned</string>
     <string name="routine_state_open">To do</string>

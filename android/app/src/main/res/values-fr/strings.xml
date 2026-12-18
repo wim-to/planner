@@ -902,6 +902,7 @@
     <string name="routine_times_done">%1$d×</string>
     <string name="routine_state_done">Fait</string>
     <string name="routine_state_skipped">Passé</string>
+    <string name="routine_state_at">%1$s à %2$s</string>
     <string name="routine_state_missed">Manqué</string>
     <string name="routine_state_planned">Planifié</string>
     <string name="routine_state_open">À faire</string>

@@ -902,6 +902,7 @@
     <string name="routine_times_done">%1$d×</string>
     <string name="routine_state_done">Fatto</string>
     <string name="routine_state_skipped">Saltato</string>
+    <string name="routine_state_at">%1$s alle %2$s</string>
     <string name="routine_state_missed">Mancato</string>
     <string name="routine_state_planned">Pianificato</string>
     <string name="routine_state_open">Da fare</string>

@@ -89,6 +89,32 @@ class RoutinesTest {
         assertNull(Routines.logFromPage(jsonOf("id" to "x", "properties" to emptyMap<String, Any>())))
     }
 
+    @Test fun `log pages - Afgevinkt holds when a moment was ticked off, written only when the database has it`() {
+        val entry = RoutineLog("", "", "2026-12-14", "08:00", "done", 1)
+        val p = Routine(id = "a", name = "P")
+        assertFalse(Routines.logProps(p, entry.copy(checked = "2026-12-14T07:32"), "+01:00").containsKey(Routines.LogProps.CHECKED))
+        val props = Routines.logProps(p, entry.copy(checked = "2026-12-14T07:32"), "+01:00", checkedColumn = true)
+        assertEquals("2026-12-14T07:32:00+01:00", props.o(Routines.LogProps.CHECKED).o("date").s("start"))
+        // Back to a moment without a tick (undo): the column is cleared.
+        assertEquals(kotlinx.serialization.json.JsonNull, Routines.logProps(p, entry, "+01:00", checkedColumn = true).o(Routines.LogProps.CHECKED)["date"])
+        val page = jsonOf(
+            "id" to "l1",
+            "properties" to mapOf(
+                Routines.LogProps.ROUTINE to mapOf("relation" to listOf(mapOf("id" to "ab-cd"))),
+                Routines.LogProps.MOMENT to mapOf("date" to mapOf("start" to "2026-12-14T08:00:00.000+01:00")),
+                Routines.LogProps.STATUS to mapOf("select" to mapOf("name" to "Gedaan")),
+                Routines.LogProps.COUNT to mapOf("number" to 1),
+                Routines.LogProps.CHECKED to mapOf("date" to mapOf("start" to "2026-12-14T07:32:00.000+01:00")),
+            ),
+        )
+        val log = Routines.logFromPage(page)!!
+        assertEquals("2026-12-14T07:32", log.checked)
+        assertEquals("07:32", Routines.checkedTime(log))
+        assertNull(Routines.checkedTime(log.copy(checked = "2026-12-15T09:00")))
+        assertNull(Routines.checkedTime(log.copy(checked = null)))
+        assertEquals("2026-12-14T07:05", Routines.checkedAt(at(14, 7, 5)))
+    }
+
     @Test fun `due days - every day, chosen weekdays, every n days from a start, paused and count never`() {
         assertTrue(Routines.isDue(pills, day(14)))
         val wd = Routines.normalize(Routine(repeat = "days", days = listOf(1, 3)))
@@ -488,6 +514,17 @@ class RoutinesTest {
         val list = Routines.reminders(listOf(low, count, low.copy(id = "p", paused = true)), emptyList(), at(14, 7), zone).filter { it.supply }
         assertEquals(listOf(listOf("l", "2026-12-14", "08:00"), listOf("c", "2026-12-14", Routines.SUPPLY_REMIND_AT)), list.map { listOf(it.routine.id, it.day, it.time) })
         assertTrue(list.all { it.id.endsWith(":s") })
+    }
+
+    @Test fun `supply - no low-supply reminder on a day its first moment was ticked off before it (taken at 7-30)`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val low = Routines.normalize(Routine(id = "l", name = "Low", times = listOf("08:00"), remind = true, supply = Supply(2.0, warnLeft = 5.0)))
+        val early = done("l", 14, "08:00").copy(checked = "2026-12-14T07:30")
+        val list = Routines.reminders(listOf(low), listOf(early), at(14, 7, 31), zone, 30 * 3600_000L)
+        // Neither the moment nor the low supply reminds today; tomorrow both come again.
+        assertEquals(0, list.count { it.day == "2026-12-14" })
+        assertEquals(1, list.count { it.day == "2026-12-15" && it.supply })
+        assertEquals(1, list.count { it.day == "2026-12-15" && !it.supply })
     }
 
     @Test
