@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import to.wim.planner.watch.WatchAction
+import to.wim.planner.watch.WatchCodec
+import to.wim.planner.watch.WatchNotice
 import to.wim.planner.wear.ui.NotificationsPrompt
 import to.wim.planner.wear.ui.PlannerWearApp
 
@@ -93,15 +95,21 @@ class MainActivity : ComponentActivity() {
 
     private fun opened(intent: Intent?): Opened? {
         val screen = intent?.getStringExtra(EXTRA_SCREEN) ?: return null
-        return Opened(screen, intent.getStringExtra(EXTRA_ACTION))
+        val notice = intent.getByteArrayExtra(EXTRA_NOTICE)?.let { WatchCodec.notice(it) }
+        return Opened(screen, intent.getStringExtra(EXTRA_ACTION), notice = notice)
     }
 
-    /** [screen]: one of the SCREEN_* values, [task], [routine], "item/<key>" or [NOTICE] and a target; [action]: [ACTION_STOP] or [start]. */
-    data class Opened(val screen: String, val action: String?, val at: Long = System.nanoTime())
+    /**
+     * [screen]: one of the SCREEN_* values, [task], [routine], "item/<key>" or [NOTICE] and a target;
+     * [action]: [ACTION_STOP], [start] or [quick] (a button on the reminder [notice]).
+     */
+    data class Opened(val screen: String, val action: String?, val at: Long = System.nanoTime(), val notice: WatchNotice? = null)
 
     companion object {
         const val EXTRA_SCREEN = "screen"
         const val EXTRA_ACTION = "action"
+        /** The reminder a button was tapped on ([WatchCodec.encode] of its [WatchNotice]). */
+        const val EXTRA_NOTICE = "notice"
         const val SCREEN_CALENDAR = "calendar"
         const val SCREEN_TASKS = "tasks"
         const val SCREEN_ROUTINES = "routines"
@@ -116,5 +124,7 @@ class MainActivity : ComponentActivity() {
         fun task(id: String) = "task/$id"
         fun routine(key: String) = "routine/$key"
         fun start(kind: String, id: String) = "start:$kind:$id"
+        /** A button ([WatchNotice.BUTTONS]) on a reminder's notification. */
+        fun quick(button: String) = "quick:$button"
     }
 }

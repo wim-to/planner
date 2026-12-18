@@ -341,6 +341,8 @@ data class WatchAction(
     /** [NEW_TASK]: where it goes ([WatchTarget.project] and [WatchTarget.source]). */
     val project: String? = null,
     val source: String? = null,
+    /** [QUICK]: the button ([WatchNotice.BUTTONS]); [target] is then the notice's [WatchNotice.reminder]. */
+    val button: String? = null,
 ) {
     companion object {
         const val STOP = "stop"
@@ -356,6 +358,8 @@ data class WatchAction(
         const val ROUTINE = "routine"
         /** Send a fresh snapshot (the watch app opened). */
         const val REFRESH = "refresh"
+        /** A button on a reminder's notification on the watch ([button]): as the same button on the phone. */
+        const val QUICK = "quick"
     }
 }
 
@@ -392,8 +396,36 @@ data class WatchNotice(
     val target: String,
     /** A combined reminder's parts' ids ([ReminderRules.replaces]); empty for one on its own. */
     val parts: List<String> = emptyList(),
+    /**
+     * The phone notification's buttons the watch shows too ([BUTTONS]), in the phone's order (Wim,
+     * 2026-12-18): a tap sends [WatchAction.QUICK] and the phone does what its own button does.
+     */
+    val actions: List<String> = emptyList(),
+    /** The phone's own reminder, as it stores it: sent back with a button, so the phone knows what it is about. */
+    val reminder: String? = null,
 ) {
     companion object {
+        const val SNOOZE = "SNOOZE"
+        const val START = "START"
+        const val COMPLETE = "COMPLETE"
+        const val TOMORROW = "TOMORROW"
+        const val STOP = "STOP"
+        const val DONE = "DONE"
+        const val SKIP = "SKIP"
+        const val ADD = "ADD"
+
+        /**
+         * The phone's buttons that also work on the watch. Deelnemen and Route open a link and
+         * Inplannen the phone's planner: those only on the phone.
+         */
+        val BUTTONS = listOf(SNOOZE, START, COMPLETE, TOMORROW, STOP, DONE, SKIP, ADD)
+
+        /** Snooze on an event or birthday is 15 minutes, on the rest 30 (as the phone's QuickActions.snoozesShort). */
+        fun snoozesShort(kind: String): Boolean = kind == EVENT || kind == BIRTHDAY
+
+        /** Of the phone's buttons [phone] (QuickAction names), those the watch shows, in the same order. */
+        fun onWatch(phone: List<String>): List<String> = phone.filter { it in BUTTONS }.distinct()
+
         const val EVENT = "event"
         const val BIRTHDAY = "birthday"
         const val TASK = "task"

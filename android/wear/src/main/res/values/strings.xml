@@ -122,4 +122,17 @@
         <item quantity="one">%d routine today</item>
         <item quantity="other">%d routines today</item>
     </plurals>
+    <!-- Buttons on a reminder, as on the phone (Wim, 2026-12-18). -->
+    <string name="action_snooze">Snooze 15 min</string>
+    <string name="action_snooze_long">Snooze 30 min</string>
+    <string name="action_complete_all">Complete all</string>
+    <string name="action_done_all">All done</string>
+    <string name="routine_skip">Skip</string>
+    <string name="action_skip_all">Skip all</string>
+    <string name="routine_plus_one" translatable="false">+1</string>
+    <string name="done_snoozed">Snoozed</string>
+    <string name="done_tomorrow">Moved to tomorrow</string>
+    <string name="done_skipped">Skipped</string>
+    <string name="done_completed_all">Tasks completed</string>
+    <string name="complete_all_title">Complete all tasks?</string>
 </resources>

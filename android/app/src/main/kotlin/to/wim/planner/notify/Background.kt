@@ -126,7 +126,18 @@ object Background {
         } else {
             emptyList()
         } + routineReminders(ReminderRules.HORIZON_MS)
-        WatchSync.reminders(app, WatchData.reminders(oneEach(ahead), { Notifications.reminderText(app, it, now = it.at) }, now, { Notifications.reminderTitle(app, it) }))
+        WatchSync.reminders(
+            app,
+            WatchData.reminders(
+                oneEach(ahead),
+                { Notifications.reminderText(app, it, now = it.at) },
+                now,
+                { Notifications.reminderTitle(app, it) },
+                // The same buttons as the phone's notification (Wim, 2026-12-18).
+                { QuickActionReceiver.buttonNames(app, it) },
+                { Alarms.encode(it) },
+            ),
+        )
         val run = d.running
         Alarms.widgetHour(app, run?.start)
         if (run != null) {
