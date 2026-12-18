@@ -924,6 +924,8 @@ check_text sheet-back-shut "Lijst openen"
 # stretch (Wim, 2026-12-18). A finger keeps pulling the first chips to the right, past the start:
 # while it holds, the chips' row must look as it did at rest.
 FLOW=chips
+# Its own fresh start, so it doesn't depend on where the flows above left the app.
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 check_tap chips-open "Lijst openen"
 dump
 if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
