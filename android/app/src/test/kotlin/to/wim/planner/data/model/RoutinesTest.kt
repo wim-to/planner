@@ -96,7 +96,7 @@ class RoutinesTest {
         val props = Routines.logProps(p, entry.copy(checked = "2026-12-14T07:32"), "+01:00", checkedColumn = true)
         assertEquals("2026-12-14T07:32:00+01:00", props.o(Routines.LogProps.CHECKED).o("date").s("start"))
         // Back to a moment without a tick (undo): the column is cleared.
-        assertEquals(kotlinx.serialization.json.JsonNull, Routines.logProps(p, entry, "+01:00", checkedColumn = true).o(Routines.LogProps.CHECKED)["date"])
+        assertEquals(kotlinx.serialization.json.JsonNull, Routines.logProps(p, entry, "+01:00", checkedColumn = true).o(Routines.LogProps.CHECKED)!!["date"])
         val page = jsonOf(
             "id" to "l1",
             "properties" to mapOf(
