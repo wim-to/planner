@@ -1157,6 +1157,7 @@
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Resumen</string>
     <string name="stats_filter">Filtrar resumen</string>
+    <string name="stats_reset">Restablecer</string>
     <string name="stats_prev_day">ayer</string>
     <string name="stats_prev_week">la semana pasada</string>
     <string name="stats_prev_month">el mes pasado</string>

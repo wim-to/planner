@@ -25,8 +25,6 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
@@ -149,7 +147,7 @@ const val STATS_FOLD_KEY = "summary"
  * calendar icon in front; the big number with [unit], a line of detail and the comparison, then the
  * bar with its legend ([body]) and the [side] line under it. It only shows (Wim, 2026-12-17): nothing
  * on it filters the list. Its own filter (period, projects, properties) opens from the button in its
- * corner ([onFilter]; [filterOn] puts a dot on it while that filter differs from its start). With
+ * corner ([onFilter]; [filterOn] only changes its spoken label: no dot, Wim 2026-12-18). With
  * [onFold] it folds (Wim, 2026-12-16): a tap on its top or the chevron in its corner hides all under
  * the bar ([folded]: the list of parts and the side line), kept per tab on this device.
  */
@@ -246,7 +244,7 @@ fun StatsStrip(
     }
 }
 
-/** The button on the summary that opens its own filter, with a dot while that filter is on. */
+/** The button on the summary that opens its own filter. No dot while that filter is on (Wim, 2026-12-18). */
 @Composable
 private fun StatsFilterButton(on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.stats_filter)
@@ -254,9 +252,7 @@ private fun StatsFilterButton(on: Boolean, onClick: () -> Unit, modifier: Modifi
     Box(modifier) {
         IconTooltip(label) {
             IconButton(onClick = onClick, modifier = Modifier.size(40.dp), shapes = IconButtonDefaults.shapes()) {
-                BadgedBox(badge = { if (on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
-                    Icon(Icons.Outlined.Tune, if (on) "$label, $activeLabel" else label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Icon(Icons.Outlined.Tune, if (on) "$label, $activeLabel" else label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

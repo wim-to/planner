@@ -916,7 +916,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   its period (Vorige maand, Vorige week, Vandaag, Deze week, Deze maand, Volgende week, Alle; this
   week by default, shown as text on the card, "Deze week · 14–20 dec"), Taken's date (Deadline |
   Planning), the projects (Routines: categories) it counts and, on Taken and Tijd, the same property
-  filters as the list. Wissen goes back to Deze week and everything; the button has a dot otherwise.
+  filters as the list. Herstellen (Wim, 2026-12-18: not Wissen) goes back to Deze week and everything; the tweak button never shows a dot (Wim, 2026-12-18: the card already shows the period).
   Kept on this device only (`tasksStats` / `routinesStats` / `timeStats` beside the period; never
   part of a list default). The summary's period also sets what Tijd's weekly goals measure. The list
   shows everything unless its own period (in its filter, with Aangepast and Taken's Achterstallig

@@ -6,7 +6,7 @@
 // filter nothing. Always on; it is the list's first row, scrolls with it and folds (the chevron or a
 // click on its top: the bar stays, the parts under it go), kept per list on this device (Wim, 2026-12-16).
 import { useEffect, useMemo } from 'react';
-import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ChevronDown16Regular, ChevronUp16Regular, Options20Filled, Options20Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
+import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ChevronDown16Regular, ChevronUp16Regular, Options20Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
 import { STATS_PERIOD_FIELD, useStore } from '../store/useStore.js';
 import { FOLD_MEDIA, IconButton, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
 import { periodLabel, useStatsPeriod } from './TabTop.jsx';
@@ -41,7 +41,7 @@ function PeriodLine({ tab }) {
   );
 }
 
-/** The summary's filter button, at the card's top end: a dot while its filter is not the start (Deze week, everything). */
+/** The summary's filter button, at the card's top end. No dot when its filter is changed (Wim, 2026-12-18): the period line already says it. */
 function StatsFilterButton({ tab }) {
   const t = useT();
   const on = useStore((s) => statsFilterOn(s.device[STATS_FILTER_FIELD[tab]], s.device[STATS_PERIOD_FIELD[tab]]));
@@ -49,13 +49,13 @@ function StatsFilterButton({ tab }) {
   return (
     <IconButton
       label={on ? t('filter.activeLabel', { title }) : title}
-      className={`icon-btn stats-filter${on ? ' has-dot' : ''}`}
+      className="icon-btn stats-filter"
       onClick={(e) => {
         e.stopPropagation();
         useStore.getState().openPanel({ type: 'statsFilter', tab });
       }}
     >
-      {on ? <Options20Filled /> : <Options20Regular />}
+      <Options20Regular />
     </IconButton>
   );
 }

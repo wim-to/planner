@@ -872,6 +872,7 @@ export default {
   'period.none': 'Geen registraties in deze periode',
   'stats.label': 'Overzicht',
   'stats.filter': 'Overzicht filteren',
+  'stats.reset': 'Herstellen',
   'stats.prev.day': 'gisteren',
   'stats.prev.week': 'vorige week',
   'stats.prev.month': 'vorige maand',

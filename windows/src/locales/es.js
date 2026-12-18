@@ -872,6 +872,7 @@ export default {
   'period.none': 'No hay registros en este periodo',
   'stats.label': 'Resumen',
   'stats.filter': 'Filtrar resumen',
+  'stats.reset': 'Restablecer',
   'stats.prev.day': 'ayer',
   'stats.prev.week': 'la semana pasada',
   'stats.prev.month': 'el mes pasado',
