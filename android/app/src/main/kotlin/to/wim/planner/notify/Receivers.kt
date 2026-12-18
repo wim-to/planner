@@ -5,8 +5,10 @@ import android.app.job.JobService
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import to.wim.planner.PlannerApp
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.WatchData
@@ -120,7 +122,8 @@ class ClockReceiver : BroadcastReceiver() {
             app.appScope.launch {
                 try {
                     app.ensureStarted()
-                    runCatching { Background.update(app) }
+                    // Building the reminders from thousands of events: not on the main thread.
+                    withContext(Dispatchers.Default) { runCatching { Background.update(app) } }
                 } finally {
                     done.finish()
                 }

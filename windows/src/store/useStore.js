@@ -711,15 +711,15 @@ export const useStore = create((set, get) => {
       }, POLL_MS);
       let lastTickAt = Date.now();
       setInterval(() => {
-        // The PC slept (or the tab was frozen): timers that were due meanwhile are planned again,
-        // and what was missed comes late ([buildSchedule]'s fired), then the data is loaded again.
+        // The PC slept (or the tab was frozen): the data is loaded again and the reminders planned
+        // again, so what was missed comes late ([buildSchedule]'s fired).
         const tickAt = Date.now();
-        const slept = tickAt - lastTickAt > 60000;
+        // Five minutes: a hidden tab's timers run only about once a minute, which is no sleep.
+        const slept = tickAt - lastTickAt > 5 * 60000;
         lastTickAt = tickAt;
-        if (slept) {
-          get().scheduleNotifications();
-          get().poll();
-        }
+        // Loaded first: what changed elsewhere meanwhile (a moved meeting, a routine ticked off on
+        // the phone) must not come late. Planned again after it either way.
+        if (slept) get().poll().catch(() => {}).finally(() => get().scheduleNotifications());
         // Travelling: all-day events back on their own dates, the notifications planned again and
         // the shown days loaded in the new zone.
         const zone = currentZone();

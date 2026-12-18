@@ -1726,10 +1726,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     follows its event or task when that moves or is renamed (the same id at a new time is set
     again; moved later after it showed, it comes again). A reminder whose moment passed while the
     device was off, asleep or Planner closed comes a moment later, once, while the appointment or
-    task still lies ahead (a routine's: while its moment is still open, looked for 6 hours back); per item only the latest passed one, and not when that one already showed
+    task still lies ahead, looked for a day back (a routine's: while its moment is still open, 6 hours back); per item only the latest passed one, and not when that one already showed
     (PC/web: the shown ids are kept in `localStorage` `planner.notifyFired` for 3 days; Android:
-    `Alarms.fired`). The PC and the website notice a sleep (a 15-second tick that came more than a
-    minute late) and plan again at once. The phone plans its reminders again from what it has
+    `Alarms.fired`). The PC and the website notice a sleep (a 15-second tick that came more than five
+    minutes late), load the data again and then plan again. The phone plans its reminders again from what it has
     stored at least every 6 hours and at its last alarm when they didn't all fit, without a network
     (`Reminders.renewAt`, `ClockReceiver.ACTION_RENEW`), and again when exact alarms are allowed. A
     reminder shows even when its buttons can't be worked out. The server's change messages wait a

@@ -165,6 +165,14 @@ class RemindersTest {
     }
 
     @Test
+    fun `only reminders missed in the last day come late`() {
+        fun far(vararg minutes: Int) = listOf(event("far", "10:00", reminders = minutes.toList()).copy(start = at("10:00", day.plusDays(1)), end = at("11:00", day.plusDays(1))))
+        assertEquals(listOf("ev:work|far:1800"), late(far(30 * 60), fired = emptySet()).map { it.id })
+        // Missed more than a day ago: its shown id may be forgotten by now, so it never comes late.
+        assertTrue(late(far(60 * 60), fired = emptySet()).isEmpty())
+    }
+
+    @Test
     fun `an earlier reminder that never showed doesn't come late after the later one did`() {
         val ev = listOf(event("c", "08:30", reminders = listOf(60, 40)))
         assertTrue(late(ev, fired = setOf("ev:work|c:40")).isEmpty())

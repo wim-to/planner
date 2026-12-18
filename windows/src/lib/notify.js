@@ -258,7 +258,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   const add = (item) => {
     const t = item.at.getTime();
     if (t >= now && t < end) out.push({ ...item, at: t });
-    else if (fired && t < now && item.when > now) {
+    else if (fired && t < now && t >= now - LATE_LOOKBACK_MS && item.when > now) {
       const key = JSON.stringify(item.target);
       if (!late.has(key) || late.get(key).at < t) late.set(key, { ...item, at: t });
     }
@@ -309,6 +309,12 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   for (const [key, item] of late) if (!coming.has(key) && !fired.has(item.id)) out.push({ ...item, at: now + LATE_DELAY_MS });
   return out.sort((a, b) => a.at - b.at);
 }
+
+/**
+ * How far back a missed reminder is looked for: well inside [FIRED_KEEP_MS], else a reminder set
+ * days ahead (a birthday a week before) came again once its shown id was forgotten.
+ */
+export const LATE_LOOKBACK_MS = 86400000;
 
 /** A late reminder comes a moment after it is found, not in the same instant as the load. */
 export const LATE_DELAY_MS = 2000;

@@ -337,3 +337,10 @@ test('late routines: the latest missed reminder of an open moment, once', () => 
   assert.deepEqual(lateRoutines(past, [], new Set(['rt:a:2026-11-28:07:00:0']), NOW, open), []);
   assert.deepEqual(lateRoutines(past, [{ id: 'grp:r:1:', parts: [r('rt:a:2026-11-28:07:00:2', NOW + 1)] }], new Set(), NOW, open), []);
 });
+
+test('late: only reminders missed in the last day, so one shown long ago never comes again', () => {
+  const bday = { id: 'b', calId: 'p#birthdays', title: 'Verjaardag', eventType: 'birthday', allDay: true, start: at(30, 0), end: at(31, 0), reminders: { useDefault: false } };
+  const run = (alerts) => buildSchedule({ events: [bday], calendars: [], notify: { birthdayAlerts: alerts }, now: NOW, fired: new Set() });
+  assert.deepEqual(run([{ days: 7, time: '09:00' }]), []);
+  assert.equal(run([{ days: 2, time: '07:00' }]).length, 1);
+});

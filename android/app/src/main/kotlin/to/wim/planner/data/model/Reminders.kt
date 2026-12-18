@@ -84,7 +84,7 @@ object Reminders {
         fun add(r: Reminder) {
             if (r.at in now until end) {
                 out.add(r)
-            } else if (fired != null && r.at < now && r.whenMs > now) {
+            } else if (fired != null && r.at < now && r.at >= now - LATE_LOOKBACK_MS && r.whenMs > now) {
                 val other = late[r.target]
                 if (other == null || r.at > other.at) late[r.target] = r
             }
@@ -252,6 +252,12 @@ object Reminders {
         if (total <= kept.size || kept.isEmpty()) return cap
         return minOf(cap, maxOf(kept.maxOf { it.at }, now + Dates.MINUTE))
     }
+
+    /**
+     * How far back a missed reminder is looked for: well inside the days the shown ids are kept
+     * ([to.wim.planner.notify.Alarms.fired]), else one set days ahead (a birthday a week before) came again.
+     */
+    const val LATE_LOOKBACK_MS = Dates.DAY
 
     /** A late notification comes a moment after it is found, not in the same instant as the load. */
     const val LATE_DELAY_MS = 2_000L
