@@ -225,6 +225,8 @@ fun SettingsScreen(
     statusCals: Set<String> = emptySet(),
     /** The page to open on (the Routines tab's setup opens Routines). */
     start: SettingsPage? = null,
+    /** With a project's part as [start] (the first-run setup): that project's page; Back closes Settings there. */
+    startProject: String? = null,
 ) {
     val accountLists by vm.accountLists.collectAsState()
     val context = LocalContext.current
@@ -264,7 +266,7 @@ fun SettingsScreen(
     var googleAcct by rememberSaveable { mutableStateOf<String?>(null) }
     // The project whose own page or part (Tijdsloten, Takenbronnen, Tijdregistratie) is open, and the
     // page a part was opened from: the project's page or the Kalender, Taken or Tijd page.
-    var projectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var projectId by rememberSaveable { mutableStateOf(startProject) }
     var partFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // The page a calendar's or project's own page was opened from when not its list (Meldingen's "Uit voor").
     var calFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
@@ -315,6 +317,7 @@ fun SettingsScreen(
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
+                startProject != null && page == start -> onDismiss()
                 page == SettingsPage.CALENDAR -> page = calFrom ?: SettingsPage.CALENDARS
                 page == SettingsPage.HEALTH -> page = SettingsPage.ACCOUNTS
                 page == SettingsPage.PROJECT -> page = projectFrom
@@ -705,7 +708,7 @@ private fun TimePage(settings: PlannerSettings, calendars: List<CalendarInfo>, o
  * Changes are saved right away, as on every settings page; delete is in the top bar.
  */
 @Composable
-private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<CalendarInfo>, onPart: (SettingsPage) -> Unit) {
+internal fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<CalendarInfo>, onPart: (SettingsPage) -> Unit) {
     val settings by vm.settings.collectAsState()
     var name by rememberSaveable(p.id) { mutableStateOf(p.name) }
     var pickColor by rememberSaveable { mutableStateOf(false) }
@@ -1759,7 +1762,7 @@ internal fun togglError(result: TogglConnect): Int? = when (result) {
 }
 
 /** The service's icon on the Accounts page, as the main Google account's. */
-private fun servicePlace(service: Service): Place = when (service) {
+internal fun servicePlace(service: Service): Place = when (service) {
     Service.GOOGLE -> Place.GOOGLE
     Service.NOTION -> Place.NOTION
     Service.CLICKUP -> Place.CLICKUP

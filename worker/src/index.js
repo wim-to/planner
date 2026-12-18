@@ -23,7 +23,7 @@
 // FCM_SERVICE_ACCOUNT, NOTION_WEBHOOK_SECRET and PLACES_API_KEY.
 // See docs/sign-in-setup.md.
 
-import { appRedirect, authorizeUrl, challengeFor, exchangeToken, parseStart, SERVICES, signState, verifyState } from './oauth.js';
+import { appRedirect, authorizeUrl, challengeFor, exchangeToken, GOOGLE_SCOPES, parseStart, SERVICES, signState, verifyState } from './oauth.js';
 import { messagePage } from './page.js';
 import { handleProxy } from './proxy.js';
 import { AccountWriter, handleSync } from './sync.js';
@@ -89,6 +89,21 @@ async function handleAuth(request, env, service, action, fetchImpl) {
       fetchImpl,
     );
     return json(result.status, result.body);
+  }
+
+  // Android's own Google sign-in (Google Play services, no browser): the app asks for the web
+  // client id and the scopes, Google hands it a one-time code for this worker, and the worker
+  // swaps that code like the browser's (docs/sign-in-setup.md, "Android: sign-in in one tap").
+  if (service === 'google' && action === 'native') {
+    if (!SERVICES.google.clientId(env) || !SERVICES.google.clientSecret(env)) return json(503, { error: 'not_configured' });
+    if (request.method === 'GET') return json(200, { client_id: SERVICES.google.clientId(env), scopes: GOOGLE_SCOPES });
+    if (request.method === 'POST') {
+      const { code } = await readJson(request);
+      if (typeof code !== 'string' || !code || code.length > 2048) return json(400, { error: 'invalid_request' });
+      // A code from Google Play services has no redirect address: Google expects an empty one.
+      const result = await exchangeToken('google', env, { grant_type: 'authorization_code', code, redirect_uri: '' }, fetchImpl);
+      return json(result.status, result.body);
+    }
   }
 
   if (request.method === 'POST' && action === 'refresh' && SERVICES[service].refreshes) {

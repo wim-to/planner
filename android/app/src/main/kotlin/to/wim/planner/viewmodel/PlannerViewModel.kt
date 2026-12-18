@@ -59,10 +59,12 @@ import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.TaskDateFilter
 import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.model.TimeTracking
+import to.wim.planner.data.model.FirstRun
 import to.wim.planner.data.model.TimePeriod
 import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.repo.DeviceKeys
 import to.wim.planner.data.repo.LoadError
+import to.wim.planner.data.repo.LoadPart
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PeriodLoad
 import to.wim.planner.data.repo.PlannerState
@@ -79,6 +81,12 @@ data class ViewState(
     val view: CalView = CalView.THREE_DAYS,
     val anchor: LocalDate = LocalDate.now(),
     val onboarded: Boolean = false,
+    /**
+     * The setup screen ("Planner klaarzetten", or "Welkom terug" for an account that used Planner
+     * before) shows over the app until the first load on this phone is in ([FirstRun]).
+     */
+    val setup: Boolean = false,
+    val returning: Boolean = false,
     val ready: Boolean = false,
     /** Material You colours from the wallpaper (Android 12+, this device only, off by default as Time Tracker). */
     val dynamicColor: Boolean = false,
@@ -356,7 +364,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             if (accounts.isConnected(Service.GOOGLE)) {
                 viewModelScope.launch { container.profile.refresh() }
                 repo.syncDocs()
-                if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
+                if (repo.settings.value.projects.isNotEmpty()) markOnboarded(returning = true)
                 // The first load when the app opens shows the refresh indicator (#174).
                 refreshJob?.cancel()
                 refreshJob = viewModelScope.launch { shown { reloadNow(fresh = true) } }
@@ -378,7 +386,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                         if (e.service == Service.GOOGLE) {
                             if (e.acct == Accounts.MAIN) viewModelScope.launch { container.profile.refresh() }
                             repo.syncDocs()
-                            if (repo.settings.value.projects.isNotEmpty()) markOnboarded()
+                            if (repo.settings.value.projects.isNotEmpty()) markOnboarded(returning = true)
                         }
                         reload(fresh = true)
                     }
@@ -1401,9 +1409,60 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         reload(fresh = true)
     }
 
-    fun markOnboarded() {
-        _view.value = _view.value.copy(onboarded = true)
+    /**
+     * The setup is done. Nothing loaded on this phone yet (a new phone, or right after signing in):
+     * the setup screen follows the first load. [returning]: the account used Planner before.
+     */
+    fun markOnboarded(returning: Boolean = false) {
+        if (_view.value.onboarded) return
+        _view.value = _view.value.copy(onboarded = true, setup = repo.state.value.initial, returning = returning)
         viewModelScope.launch { device.set(KEY_ONBOARDED, "1") }
+    }
+
+    /** The setup screen made way for the app (all loaded, or Doorgaan). */
+    fun endSetup() {
+        _view.value = _view.value.copy(setup = false)
+    }
+
+    /** The web client id and scopes for a sign-in through Google Play services; null: use the browser. */
+    suspend fun nativeSignIn(): to.wim.planner.data.auth.NativeSignIn? = accounts.nativeConfig()
+
+    /** Finishes a sign-in through Google Play services with the code it gave. */
+    fun completeNativeSignIn(code: String) {
+        container.appScope.launch { accounts.completeNativeSignIn(code) }
+    }
+
+    /** What the setup screen shows ([FirstRun.rows]). */
+    fun setupRows(
+        settings: PlannerSettings,
+        lists: Map<Service, List<AccountInfo>>,
+        state: to.wim.planner.data.repo.PlannerState,
+        routines: RoutinesState,
+    ): List<FirstRun.Row> {
+        val parts = state.loadedParts
+        val errorFor = { prefixes: List<String> -> state.errors.keys.any { k -> prefixes.any { k.startsWith(it) } } }
+        fun part(needed: Boolean, done: Boolean, failed: Boolean) = when {
+            !needed -> FirstRun.Part.NONE
+            !done -> FirstRun.Part.BUSY
+            failed -> FirstRun.Part.FAILED
+            else -> FirstRun.Part.DONE
+        }
+        val projects = settings.projects
+        val timeNeeded = projects.any { it.time != null || it.toggl != null }
+        val routinesNeeded = routineStore.ready()
+        return FirstRun.rows(
+            FirstRun.Input(
+                projects = projects.size,
+                google = lists[Service.GOOGLE].orEmpty().map { it.status },
+                notion = lists[Service.NOTION].orEmpty().map { it.status },
+                clickup = lists[Service.CLICKUP].orEmpty().map { it.status },
+                toggl = lists[Service.TOGGL].orEmpty().map { it.status },
+                calendar = part(true, LoadPart.CALENDAR in parts, errorFor(listOf("cal:", "calendars:"))),
+                tasks = part(projects.any { it.sources.isNotEmpty() }, LoadPart.TASKS in parts, errorFor(listOf("src:"))),
+                routines = part(routinesNeeded, routines.loaded || routines.error != null, routines.error != null),
+                time = part(timeNeeded, LoadPart.TIME in parts && LoadPart.TOGGL in parts, errorFor(listOf("time:", "toggl:"))),
+            ),
+        )
     }
 
     /** A calendar's colour: written to Google where Google holds it. */

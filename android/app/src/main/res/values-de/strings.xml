@@ -407,10 +407,28 @@
     <string name="onboarding_connected">%1$s verbunden</string>
     <string name="onboarding_calendars">Deine Kalender</string>
     <string name="onboarding_calendars_body">Wähle die Kalender, die angezeigt werden. Du kannst das später ändern.</string>
-    <string name="onboarding_sources">Deine Aufgaben</string>
-    <string name="onboarding_sources_body">Verbinde Notion, ClickUp oder beides. Google Tasks funktioniert schon mit deinem Google-Konto. Das geht auch später.</string>
+    <string name="onboarding_add_google">Weiteres Google-Konto</string>
+    <string name="onboarding_sources">Deine Aufgaben und Zeit</string>
+    <string name="onboarding_sources_body">Google Tasks funktioniert schon mit deinem Google-Konto. Verbinde Notion, ClickUp oder Toggl Track jetzt oder später in den Einstellungen.</string>
     <string name="onboarding_project">Dein erstes Projekt</string>
     <string name="onboarding_project_body">Ein Projekt bündelt Aufgabenquellen und bekommt im Kalender eine Farbe.</string>
+    <string name="onboarding_notify_body">Für Erinnerungen an Termine, geplante Aufgaben und Routinen.</string>
+    <string name="onboarding_exact">Auf die Minute</string>
+    <string name="action_allow">Erlauben</string>
+    <string name="setup_title">Planner wird eingerichtet</string>
+    <string name="setup_welcome_back">Willkommen zurück</string>
+    <string name="setup_welcome_back_name">Willkommen zurück, %1$s</string>
+    <string name="setup_continue">Weiter</string>
+    <string name="setup_not_loaded">Nicht geladen</string>
+    <string name="setup_sign_in">Anmelden</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d Projekt</item>
+        <item quantity="other">%1$d Projekte</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d Konto</item>
+        <item quantity="other">%1$d Konten</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Aufgaben</string>

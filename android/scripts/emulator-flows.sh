@@ -990,6 +990,27 @@ FLOW=empty
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
 check_pref opens view week
 
+# ------------------------------------------------------------------ first start (onboarding, 2026-12-18)
+# An account that used Planner before: the setup screen "Welkom terug" while the load runs (slow on
+# purpose), then once the permissions screen when something is missing, then the calendar.
+FLOW=onboarding-back
+adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=4000\n"
+check_text welcome-back "Welkom terug" 10
+check_text permissions "Toestaan" 20
+check_tap skip-permissions "Overslaan"
+# A new account: the steps after Google (calendars per account, tasks and time, first project).
+FLOW=onboarding-new
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=new\n"
+check_text calendars "Ander Google-account" 10
+check_tap tasks-and-time "Volgende"
+check_text toggl "Toggl Track"
+check_tap project "Volgende"
+check_text first-project "Project toevoegen"
+check_tap done "Klaar"
+shot onboarding-new-after
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
+
 # ------------------------------------------------------------------ every widget and the launcher shortcuts
 # A picture of each of the eight widgets on the home screen, in light and dark, and the launcher's
 # shortcuts as Android lists them (Wim, 2026-12-11: "don't forget widgets ... launcher shortcuts").

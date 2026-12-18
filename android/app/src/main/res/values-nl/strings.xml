@@ -407,10 +407,28 @@
     <string name="onboarding_connected">%1$s verbonden</string>
     <string name="onboarding_calendars">Je agenda’s</string>
     <string name="onboarding_calendars_body">Kies de agenda’s die je wil zien. Dit kan later nog.</string>
-    <string name="onboarding_sources">Je taken</string>
-    <string name="onboarding_sources_body">Verbind Notion, ClickUp of allebei. Google Tasks werkt al met je Google-account. Je kan dit ook later doen.</string>
+    <string name="onboarding_add_google">Ander Google-account</string>
+    <string name="onboarding_sources">Je taken en tijd</string>
+    <string name="onboarding_sources_body">Google Tasks werkt al met je Google-account. Verbind Notion, ClickUp of Toggl Track nu of later in Instellingen.</string>
     <string name="onboarding_project">Je eerste project</string>
     <string name="onboarding_project_body">Een project bundelt takenbronnen en krijgt een kleur in de agenda.</string>
+    <string name="onboarding_notify_body">Voor herinneringen aan afspraken, ingeplande taken en routines.</string>
+    <string name="onboarding_exact">Op de minuut</string>
+    <string name="action_allow">Toestaan</string>
+    <string name="setup_title">Planner klaarzetten</string>
+    <string name="setup_welcome_back">Welkom terug</string>
+    <string name="setup_welcome_back_name">Welkom terug, %1$s</string>
+    <string name="setup_continue">Doorgaan</string>
+    <string name="setup_not_loaded">Niet geladen</string>
+    <string name="setup_sign_in">Aanmelden</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d project</item>
+        <item quantity="other">%1$d projecten</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Taken</string>

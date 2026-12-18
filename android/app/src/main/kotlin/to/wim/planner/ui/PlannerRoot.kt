@@ -1,34 +1,34 @@
 package to.wim.planner.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.SnackbarHostState
 import to.wim.planner.ui.components.LocalFormStore
 import to.wim.planner.ui.components.LocalSnackbars
 import to.wim.planner.ui.components.Snackbars
 import to.wim.planner.ui.components.openWeb
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Service
 import to.wim.planner.ui.onboarding.Onboarding
+import to.wim.planner.ui.onboarding.PermissionsScreen
+import to.wim.planner.ui.onboarding.SetupScreen
+import to.wim.planner.ui.onboarding.missingPermissions
 import to.wim.planner.viewmodel.PlannerViewModel
 
-/** Loading, then the first-run setup, then the planner itself. */
+/** Loading, then the first-run setup, the first load and the permissions, then the planner itself. */
 @Composable
 fun PlannerRoot(vm: PlannerViewModel) {
     val snackbars = remember { Snackbars(SnackbarHostState()) }
@@ -52,15 +52,18 @@ private fun RootContent(vm: PlannerViewModel) {
         Onboarding(vm, settings, state.data.calendars, accounts, state.loading, signIn)
         return
     }
-    // Ask once for notifications (Android 13+); the app works without them.
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.markNotificationsAsked() }
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            !vm.notificationsAsked()
-        ) {
-            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+    // The first load on this phone, then once what reminders still need (notifications, alarms on the minute).
+    if (view.setup) {
+        SetupScreen(vm, settings, view.returning, signIn)
+        return
+    }
+    val asked by produceState<Boolean?>(null) { value = vm.notificationsAsked() }
+    var permissionsDone by rememberSaveable { mutableStateOf(false) }
+    if (asked == null) return
+    val (notify, exact) = remember { missingPermissions(context, vm.exactAlarmsAllowed()) }
+    if (asked == false && !permissionsDone && (notify || exact)) {
+        PermissionsScreen(vm, onDone = { permissionsDone = true })
+        return
     }
     MainScreen(vm, signIn)
 }

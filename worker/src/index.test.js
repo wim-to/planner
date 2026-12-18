@@ -323,3 +323,32 @@ test('the server\'s own pages and the website may not be shown inside another si
   const headers = await readFile(new URL('../../web/public/_headers', import.meta.url), 'utf8');
   assert.match(headers, /^\/\*\n {2}X-Frame-Options: DENY\n {2}Content-Security-Policy: frame-ancestors 'none'\n/m);
 });
+
+test('Android one-tap: the app gets the web client id and scopes, and the code is swapped with an empty redirect', async () => {
+  const info = await handleRequest(get('/auth/google/native'), env);
+  assert.equal(info.status, 200);
+  assert.deepEqual(await info.json(), { client_id: 'google-id', scopes: GOOGLE_SCOPES });
+  const google = fakeService(200, { access_token: 'ya29.native', refresh_token: '1//native', expires_in: 3599, scope: GOOGLE_SCOPES.join(' ') });
+  const response = await handleRequest(post('/auth/google/native', { code: '4/abc' }), env, google.fetchImpl);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.access_token, 'ya29.native');
+  assert.equal(body.refresh_token, '1//native');
+  const form = new URLSearchParams(google.calls[0].init.body);
+  assert.equal(form.get('code'), '4/abc');
+  assert.equal(form.get('redirect_uri'), '');
+  assert.equal(form.get('client_secret'), 'google-secret');
+  assert.equal(form.get('grant_type'), 'authorization_code');
+});
+
+test('Android one-tap refuses a missing code, other services and an unconfigured worker', async () => {
+  const google = fakeService(200, {});
+  assert.equal((await handleRequest(post('/auth/google/native', {}), env, google.fetchImpl)).status, 400);
+  assert.equal((await handleRequest(post('/auth/notion/native', { code: 'x' }), env, google.fetchImpl)).status, 404);
+  assert.equal(google.calls.length, 0);
+  const bare = { ...env, GOOGLE_CLIENT_SECRET: '' };
+  assert.equal((await handleRequest(get('/auth/google/native'), bare)).status, 503);
+  const used = await handleRequest(post('/auth/google/native', { code: 'used' }), env, fakeService(400, { error: 'invalid_grant' }).fetchImpl);
+  assert.equal(used.status, 400);
+  assert.deepEqual(await used.json(), { error: 'invalid_grant' });
+});
