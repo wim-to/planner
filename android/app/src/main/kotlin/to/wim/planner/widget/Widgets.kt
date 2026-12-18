@@ -779,7 +779,7 @@ class PlanningWidget : GlanceAppWidget() {
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             val routines by app.routines.state.collectAsState()
-            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }) }
+            InAppLanguage(settings.lang) { PlanningContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }?.let { scope?.routines(it) ?: it }) }
         }
     }
 }
@@ -823,7 +823,7 @@ class OverviewWidget : GlanceAppWidget() {
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             val routines by app.routines.state.collectAsState()
-            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }) }
+            InAppLanguage(settings.lang) { OverviewContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }?.let { scope?.routines(it) ?: it }) }
         }
     }
 }
@@ -1083,7 +1083,7 @@ class DayWidget : GlanceAppWidget() {
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             val routines by app.routines.state.collectAsState()
-            InAppLanguage(settings.lang) { DayContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }) }
+            InAppLanguage(settings.lang) { DayContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }?.let { scope?.routines(it) ?: it }) }
         }
     }
 }
@@ -1216,7 +1216,7 @@ class WeekWidget : GlanceAppWidget() {
             val device by app.device.values.collectAsState(start)
             val scope = WidgetScope.decode(device[WidgetScope.key(widgetId)])
             val routines by app.routines.state.collectAsState()
-            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }) }
+            InAppLanguage(settings.lang) { WeekContent(app.repository.withAhead(scoped(st, scope)), settings, System.currentTimeMillis(), routines.takeIf { app.routines.ready() }?.let { scope?.routines(it) ?: it }) }
         }
     }
 }

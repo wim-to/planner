@@ -279,6 +279,16 @@ class RoutinesTest {
         assertEquals(mapOf(day(13) to listOf(ev)), Agenda.withRoutinesOn(mapOf(day(13) to listOf(ev)), emptyList(), plan, at(14, 9), zone))
     }
 
+    @Test fun `widgets - with every routine category hidden, a planned routine's event stays out too`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val ev = AgendaItem("e1", "Overleg", Dates.at(day(14), 17 * 60, zone), Dates.at(day(14), 19 * 60, zone), false, "#123456")
+        val planned = AgendaItem("e2", "Sporten", Dates.at(day(14), 18 * 60, zone), Dates.at(day(14), 19 * 60, zone), false, "#123456", event = CalEvent("c", "e2", "Sporten", start = 0, end = 1, routineId = "r3"))
+        val onlyRoutine = AgendaItem("e3", "Sporten", Dates.at(day(15), 18 * 60, zone), Dates.at(day(15), 19 * 60, zone), false, "#123456", event = CalEvent("c", "e3", "Sporten", start = 0, end = 1, routineId = "r3"))
+        val out = Agenda.withRoutines(listOf(day(14) to listOf(ev, planned), day(15) to listOf(onlyRoutine)), 3, emptyList(), emptyList(), at(14, 9), zone)
+        assertEquals(listOf(day(14) to listOf(ev)), out)
+        assertEquals(mapOf(day(14) to listOf(ev), day(15) to emptyList()), Agenda.withRoutinesOn(mapOf(day(14) to listOf(ev, planned), day(15) to listOf(onlyRoutine)), emptyList(), emptyList(), at(14, 9), zone))
+    }
+
     @Test fun `settings - the routines databases are read and written, a missing one stays missing`() {
         val s = SettingsCodec.decode(jsonOf("routines" to mapOf("acct" to "1", "db" to "d1", "log" to "l1", "dbTitle" to "Routines")))
         assertEquals(RoutinesConf("1", "d1", "l1", "Routines", ""), s.routines)

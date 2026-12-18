@@ -196,7 +196,8 @@ object Agenda {
         zone: ZoneId,
         series: Set<String> = emptySet(),
     ): List<Pair<LocalDate, List<AgendaItem>>> {
-        if (routines.isEmpty()) return days
+        // No routines (or a widget that hides all their categories): a planned routine's event still stays out.
+        if (routines.isEmpty()) return days.mapNotNull { (d, items) -> items.filter { it.event?.routineId == null }.takeIf { it.isNotEmpty() }?.let { d to it } }
         val byDay = days.toMap()
         val today = now.toLocalDate()
         return (0 until count).mapNotNull { i ->
@@ -222,7 +223,7 @@ object Agenda {
         zone: ZoneId,
         series: Set<String> = emptySet(),
     ): Map<LocalDate, List<AgendaItem>> {
-        if (routines.isEmpty()) return byDay
+        if (routines.isEmpty()) return byDay.mapValues { (_, list) -> list.filter { it.event?.routineId == null } }
         return byDay.mapValues { (d, list) ->
             val items = list.filter { it.event?.routineId == null }
             val moments = Routines.calendarMoments(routines, logs, d, now, series).map { routineItem(it, zone) }

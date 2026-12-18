@@ -79,6 +79,8 @@ class WidgetConfigActivity : ComponentActivity() {
         val projectsOnly = info.provider.className in PROJECTS_ONLY
         // The Routines widget: only its categories.
         val routinesOnly = info.provider.className == RoutinesWidgetReceiver::class.java.name
+        // The widgets that show planned routines also get their categories (Wim, 2026-12-18).
+        val withRoutines = routinesOnly || info.provider.className in WITH_ROUTINES
         val title = info.loadLabel(packageManager)
         val app = application as PlannerApp
         enableEdgeToEdge()
@@ -89,7 +91,7 @@ class WidgetConfigActivity : ComponentActivity() {
             val routines by app.routines.state.collectAsState()
             LaunchedEffect(Unit) {
                 app.ensureStarted()
-                if (routinesOnly && app.routines.ready() && !app.routines.state.value.loaded) runCatching { app.routines.load() }
+                if (withRoutines && app.routines.ready() && !app.routines.state.value.loaded) runCatching { app.routines.load() }
             }
             val scope = rememberCoroutineScope()
             val dynamicColor = device?.get(DeviceKeys.DYNAMIC_COLOR) == "1"
@@ -117,6 +119,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             choice = choice,
                             onChange = { choice = it },
                         )
+                        if (withRoutines && app.routines.ready()) RoutinesChoice(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings), choice, emptyNote = false) { choice = it }
                     }
                 }
             }
@@ -126,6 +129,14 @@ class WidgetConfigActivity : ComponentActivity() {
     private companion object {
         /** Widgets without calendars: Taken and Tijd. */
         val PROJECTS_ONLY = setOf(TasksWidgetReceiver::class.java.name, TimerWidgetReceiver::class.java.name)
+
+        /** Widgets with the planned routines among their days: Planning, Agenda en taken, Dag and Week. */
+        val WITH_ROUTINES = setOf(
+            PlanningWidgetReceiver::class.java.name,
+            OverviewWidgetReceiver::class.java.name,
+            TodayWidgetReceiver::class.java.name,
+            WeekWidgetReceiver::class.java.name,
+        )
     }
 }
 
@@ -162,11 +173,16 @@ private fun WidgetChoice(calendars: List<CalendarInfo>, settings: PlannerSetting
     }
 }
 
-/** The Routines widget's categories, "Geen categorie" last (paused routines never show there). */
+/**
+ * A widget's routine categories, "Geen categorie" last (paused routines never show there). The
+ * Routines widget says so when there is nothing to choose ([emptyNote]); the calendar widgets
+ * then leave the group out.
+ */
 @Composable
-private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder, choice: WidgetScope, onChange: (WidgetScope) -> Unit) {
+private fun RoutinesChoice(list: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder, choice: WidgetScope, emptyNote: Boolean = true, onChange: (WidgetScope) -> Unit) {
     val cats = to.wim.planner.data.model.Routines.categories(list, order) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
     if (cats.size < 2 && choice.hiddenCategories.isEmpty()) {
+        if (!emptyNote) return
         Text(
             stringResource(R.string.routine_no_categories),
             Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
