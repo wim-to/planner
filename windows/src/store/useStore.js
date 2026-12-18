@@ -45,8 +45,8 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, firedIds, markFired, shownIds, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
+import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
+import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, markFired, shownIds, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -1490,12 +1490,23 @@ export const useStore = create((set, get) => {
       const s = get();
       const now = Date.now();
       // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
-      const routineItems = s.routines.loaded && s.settings.routines
-        ? routineReminders(s.routines.list, s.routineLogs(), new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
+      const toItem = (r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } });
+      const fired = firedIds(readFired());
+      const routinesOn = s.routines.loaded && s.settings.routines;
+      const remindersFrom = (from, horizon) => routineReminders(s.routines.list, s.routineLogs(), new Date(from), horizon, s.settings.weekStart).filter((r) => routineNotifyOn(s.settings.notify, r));
+      const coming = routinesOn ? remindersFrom(now, undefined).map(toItem) : [];
+      // A routine's reminder missed while the PC slept or Planner was closed comes now, while its moment is still open.
+      const stillOpen = (x) => {
+        const r = s.routines.list.find((y) => y.id === x.target.id);
+        const m = r && momentStates(r, new Date(`${x.day}T00:00:00`), s.routineLogs(), new Date(now)).find((y) => y.time === x.time);
+        return m?.state === 'open' || m?.state === 'planned';
+      };
+      const routineItems = routinesOn
+        ? [...coming, ...lateRoutines(remindersFrom(now - LATE_ROUTINE_MS, LATE_ROUTINE_MS).filter((r) => !r.supply && !r.count).map((r) => ({ ...toItem(r), day: r.day, time: r.time })), coming, fired, now, stillOpen)]
         : [];
       // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
       const muted = mutedTaskKeys(s.settings.projects, s.tasks);
-      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now, fired: firedIds(readFired()) });
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now, fired });
       // The very first time nothing comes late; from then on what showed is kept.
       if (readFired() === null) writeFired({});
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';

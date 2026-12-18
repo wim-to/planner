@@ -329,6 +329,36 @@ export function markFired(kept, ids, now) {
   return out;
 }
 
+/** How far back a routine's missed reminder is looked for (the moment turns missed after an hour). */
+export const LATE_ROUTINE_MS = 6 * 3600000;
+
+/** The moment a routine reminder's id is about ("rt:<key>:<day>:<HH>:<MM>"), without its repeat number. */
+function routineMomentOf(id) {
+  const p = String(id).split(':');
+  if (p.length !== 6 || p[0] !== 'rt' || !/^\d+$/.test(p[5])) return null;
+  return p.slice(0, 5).join(':');
+}
+
+/**
+ * Routine reminders ([past], from [LATE_ROUTINE_MS] ago) whose time passed before [now] while the
+ * PC slept or Planner was closed: one per moment (the latest), only where nothing of that moment
+ * showed ([fired]; null the very first time: nothing) or is still to come ([coming]), and only while
+ * the moment is still open ([open]). They come a moment after [now]. Low supply and count reminders
+ * don't come late. The same rule as Android's NotifyRestore.lateRoutines.
+ */
+export function lateRoutines(past, coming, fired, now, open) {
+  if (!fired) return [];
+  const shown = new Set([...fired].map(routineMomentOf).filter(Boolean));
+  const ahead = new Set(coming.flatMap((c) => (c.parts || [c]).map((p) => routineMomentOf(p.id))).filter(Boolean));
+  const latest = new Map();
+  for (const r of past) {
+    const m = routineMomentOf(r.id);
+    if (!m || r.at >= now || shown.has(m) || ahead.has(m)) continue;
+    if (!latest.has(m) || latest.get(m).at < r.at) latest.set(m, r);
+  }
+  return [...latest.values()].filter(open).map((r) => ({ ...r, at: now + LATE_DELAY_MS })).sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
 /** The ids a shown notification stands for: its own, and those of its parts when it is combined. */
 export function shownIds(item) {
   return [item.id, ...(item.parts || []).map((p) => p.id)];

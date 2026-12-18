@@ -7,7 +7,7 @@ Scope: only the notification path. That covers the phone's reminder alarms, rest
 
 | | Before | After |
 | --- | --- | --- |
-| Windows `npm run check` | green | green (1022 tests) |
+| Windows `npm run check` | green | green (1023 tests) |
 | Worker `npm test` | 177 pass | 178 pass |
 | Android `RemindersTest`, `NotifyRestoreTest`, wear compile | green | green (CI runs the full suite and lint) |
 
@@ -28,7 +28,7 @@ Scope: only the notification path. That covers the phone's reminder alarms, rest
 | N11 | Server | One 5xx/429 from FCM or the token endpoint lost the change silently, and Google got 200 | Medium, CONFIRMED | FIXED (one more try, a warning log, 503 to Google when Firebase can't be reached so it resends) | `push.js` sendToAccount, handleCalendar |
 | N12 | Server/phone | A calendar channel that Google ends early is only renewed in its last day | Medium, SUSPECTED | OPEN (renew alarm N4 keeps reminders right from stored data; refresh still runs) | `CalendarWatcher` |
 | N13 | PC/web | While the window is in the tray, tasks are not reloaded, so a task planned on the phone gets no PC reminder until the window opens | Medium, CONFIRMED | OPEN (design choice to limit API calls; the phone does remind) | `windows/src/lib/poll.js` |
-| N14 | PC/web | Routine reminders missed while the PC slept don't come late (tasks/events do now; the phone does for routines) | Medium, CONFIRMED | OPEN | `useStore.js` scheduleNotifications |
+| N14 | PC/web | Routine reminders missed while the PC slept didn't come late (the phone's did) | Medium, CONFIRMED | FIXED (`lateRoutines`, the same rule as Android's NotifyRestore.lateRoutines) | `notify.js`, `useStore.js` |
 | N15 | Server | High-priority pushes that never show a notification may be downgraded by FCM | Low, SUSPECTED | OPEN (renew alarm N4 limits the impact) | `push.js` |
 
 ## Checked and sound

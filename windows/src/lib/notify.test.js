@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, firedIds, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify, sourceNotifyOn, mutedTaskKeys, notifyExceptions } from './notify.js';
+import { lateRoutines, allDayMoment, buildSchedule, firedIds, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify, sourceNotifyOn, mutedTaskKeys, notifyExceptions } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -325,4 +325,15 @@ test('fired: kept a few days, also for the parts of a combined one', () => {
   assert.deepEqual([...firedIds({})], []);
   const kept = markFired({ old: NOW - FIRED_KEEP_MS, recent: NOW - 1000 }, shownIds({ id: 'grp:t:1:p', parts: [{ id: 'plan:1' }, { id: 'plan:2' }] }), NOW);
   assert.deepEqual(Object.keys(kept).sort(), ['grp:t:1:p', 'plan:1', 'plan:2', 'recent']);
+});
+
+test('late routines: the latest missed reminder of an open moment, once', () => {
+  const r = (id, at) => ({ id, at, kind: 'routine' });
+  const past = [r('rt:a:2026-11-28:07:00:0', NOW - 3600000), r('rt:a:2026-11-28:07:00:1', NOW - 1800000), r('rt:b:2026-11-28:06:00:0', NOW - 7200000), r('rt:c:2026-11-28:07:30:s', NOW - 1800000)];
+  const open = (x) => !x.id.startsWith('rt:b');
+  assert.deepEqual(lateRoutines(past, [], null, NOW, open), []);
+  assert.deepEqual(lateRoutines(past, [], new Set(), NOW, open).map((x) => [x.id, x.at]), [['rt:a:2026-11-28:07:00:1', NOW + LATE_DELAY_MS]]);
+  // Already shown, or a repeat still to come: nothing late.
+  assert.deepEqual(lateRoutines(past, [], new Set(['rt:a:2026-11-28:07:00:0']), NOW, open), []);
+  assert.deepEqual(lateRoutines(past, [{ id: 'grp:r:1:', parts: [r('rt:a:2026-11-28:07:00:2', NOW + 1)] }], new Set(), NOW, open), []);
 });
