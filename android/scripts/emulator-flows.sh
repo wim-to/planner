@@ -919,6 +919,35 @@ check_text sheet-back-half "Volledige lijst tonen"
 back
 check_text sheet-back-shut "Lijst openen"
 
+# ------------------------------------------------------------------ project chips
+# The project chips on top of the list scroll plainly and stop at the ends, without Android's
+# stretch (Wim, 2026-12-18). A finger keeps pulling the first chips to the right, past the start:
+# while it holds, the chips' row must look as it did at rest.
+FLOW=chips
+check_tap chips-open "Lijst openen"
+dump
+if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
+  cy=${at#* }
+  shot "$FLOW-rest"
+  # The touch starts in the row's padding left of the first chip: no ripple and no hold-to-drag.
+  adb shell "input motionevent DOWN 20 $cy; input motionevent MOVE 200 $cy; input motionevent MOVE 400 $cy; input motionevent MOVE 600 $cy; screencap -p /sdcard/chips-held.png; input motionevent UP 600 $cy"
+  adb pull /sdcard/chips-held.png "$OUT/shots/$FLOW-held.png" > /dev/null 2>&1
+  share=$($UI band-diff "$OUT/shots/$FLOW-rest.png" "$OUT/shots/$FLOW-held.png" $((cy - 60)) $((cy + 60)))
+  if awk "BEGIN { exit !($share < 0.02) }"; then
+    result OK held-at-start "the chips' row stays put ($share changed)" "$FLOW-held.png"
+  else
+    result FAIL held-at-start "the chips' row moved or stretched ($share changed)" "$FLOW-held.png"
+  fi
+  # Scrolling itself still works: to the end, where the long project name shows.
+  adb shell input swipe 900 "$cy" 150 "$cy" 300
+  sleep 1
+  check_text scrolled-to-end "Administratie"
+else
+  shot "$FLOW-missing"
+  result FAIL chips "no chip of Klant Delta in the list" "$FLOW-missing.png"
+fi
+back
+
 # ------------------------------------------------------------------ day and time picker
 # "Hele dag" under the time dial was cut off and pressed against Annuleren/OK (Wim, 2026-12-05):
 # it now sits on the left of the action row, also at the largest text size.

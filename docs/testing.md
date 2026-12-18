@@ -61,6 +61,9 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   the calendar goes through its sizes: shut, pulled up, full and back down with Back. The flows
   reach a list with the helpers `open_list` (full) and `to_calendar` in `emulator-flows.sh`, since
   there are no tabs to tap;
+- project chips (flow `chips`): a finger that keeps pulling the project chips on top of the list
+  past their start leaves the row as it was (no stretch at the edge), compared pixel by pixel with
+  `emulator_ui.py band-diff`, and a swipe still scrolls to the last chip;
 - the day and time picker (flow `when`): on a new task's Planning, the start tab shows the dial
   with "Hele dag" in the action row next to Annuleren (on a line above it at 200% text), and
   "Hele dag" returns to the day tab;
