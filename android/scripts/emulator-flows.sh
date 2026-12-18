@@ -916,7 +916,9 @@ check_text sheet-routines-opened "Terug naar kalender"
 # A routine's page: its history says when a moment was ticked off ("Gedaan om 07:52", the log
 # page's creation time), and the Voorraad card has its two buttons in a row under the stock
 # (Wim, 2026-12-18: "Ander aantal" sat oddly next to Aangevuld; no "Zelf" under own ticks).
-check_tap routine-page Medicatie --contains
+# From the Routines tab (bottom bar): the row's own title, not the summary's "Medicatie · bijna op".
+check_tap routine-tab Routines --last
+check_tap routine-page Medicatie
 check_text routine-done-time "Gedaan om"
 check_gone routine-no-self Zelf 0
 for _ in 1 2 3; do
@@ -927,7 +929,7 @@ for _ in 1 2 3; do
 done
 check_text routine-supply "Ander aantal"
 back
-check_text routine-back "Terug naar kalender"
+check_text routine-back Vandaag
 # Back from there: the calendar again with the list half open under it, then shut.
 back
 check_text sheet-back-half "Volledige lijst tonen"
