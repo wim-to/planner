@@ -45,8 +45,8 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, routineNotifyOn } from '../lib/notify.js';
+import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
+import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
@@ -74,6 +74,22 @@ let lastFullLoadAt = null;
 const undo = createUndo();
 const leaveGuard = createLeaveGuard();
 let notifier = null;
+/** The reminders shown lately on this device ({id: time}), so one missed while Planner was closed comes late, once. */
+const FIRED_KEY = 'planner.notifyFired';
+const readFired = () => {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem(FIRED_KEY) || 'null');
+  } catch {
+    return null;
+  }
+};
+const writeFired = (kept) => {
+  try {
+    globalThis.localStorage?.setItem(FIRED_KEY, JSON.stringify(kept));
+  } catch {
+    // Storage full or unavailable: a late reminder may then show once more.
+  }
+};
 let timerPush = null;
 const notifyTargets = new Map();
 // The reminder ids of each shown notification, so a "Blijven herinneren" repeat can replace it.
@@ -694,7 +710,17 @@ export const useStore = create((set, get) => {
           get().loadTasks({ quiet: true });
         }
       }, POLL_MS);
+      let lastTickAt = Date.now();
       setInterval(() => {
+        // The PC slept (or the tab was frozen): the data is loaded again and the reminders planned
+        // again, so what was missed comes late ([buildSchedule]'s fired).
+        const tickAt = Date.now();
+        // Five minutes: a hidden tab's timers run only about once a minute, which is no sleep.
+        const slept = tickAt - lastTickAt > 5 * 60000;
+        lastTickAt = tickAt;
+        // Loaded first: what changed elsewhere meanwhile (a moved meeting, a routine ticked off on
+        // the phone) must not come late. Planned again after it either way.
+        if (slept) get().poll().catch(() => {}).finally(() => get().scheduleNotifications());
         // Travelling: all-day events back on their own dates, the notifications planned again and
         // the shown days loaded in the new zone.
         const zone = currentZone();
@@ -1440,6 +1466,7 @@ export const useStore = create((set, get) => {
       if (!notifier) {
         notifier = createNotifier({
           show: (item) => {
+            writeFired(markFired(readFired(), shownIds(item), Date.now()));
             rememberTarget(notifyTargets, item.id, item.target);
             // "Blijven herinneren": the earlier notification of the same routine moment goes.
             const parts = notificationParts(item);
@@ -1472,13 +1499,26 @@ export const useStore = create((set, get) => {
       const dn = deviceNotifyOf(s.device.notify, s.settings);
       const notify = effectiveNotify(s.settings, dn);
       // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
-      const routineItems = s.routines.loaded && s.settings.routines
-        ? routineReminders(s.routines.list, s.routineLogs(), new Date(now), undefined, s.settings.weekStart).filter((r) => routineNotifyOn(notify, r)).map((r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } }))
+      const toItem = (r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } });
+      const fired = firedIds(readFired());
+      const routinesOn = s.routines.loaded && s.settings.routines;
+      const remindersFrom = (from, horizon) => routineReminders(s.routines.list, s.routineLogs(), new Date(from), horizon, s.settings.weekStart).filter((r) => routineNotifyOn(notify, r));
+      const coming = routinesOn ? remindersFrom(now, undefined).map(toItem) : [];
+      // A routine's reminder missed while the PC slept or Planner was closed comes now, while its moment is still open.
+      const stillOpen = (x) => {
+        const r = s.routines.list.find((y) => y.id === x.target.id);
+        const m = r && momentStates(r, new Date(`${x.day}T00:00:00`), s.routineLogs(), new Date(now)).find((y) => y.time === x.time);
+        return m?.state === 'open' || m?.state === 'planned';
+      };
+      const routineItems = routinesOn
+        ? [...coming, ...lateRoutines(remindersFrom(now - LATE_ROUTINE_MS, LATE_ROUTINE_MS).filter((r) => !r.supply && !r.count).map((r) => ({ ...toItem(r), day: r.day, time: r.time })), coming, fired, now, stillOpen)]
         : [];
       // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
       // What comes on this device is this device's choice (Wim, 2026-12-18; lib/deviceNotify.js).
       const muted = deviceMutedTaskKeys(s.settings.projects, s.tasks, dn);
-      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now });
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired });
+      // The very first time nothing comes late; from then on what showed is kept.
+      if (readFired() === null) writeFired({});
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
       notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },

@@ -132,24 +132,28 @@ async function handleDevices(request, env, fetchImpl, now) {
  * Sends `message` to every phone of the Google account `sub`; phones Firebase no longer knows are
  * forgotten. Returns the number of phones reached, or null when Firebase could not be reached.
  */
-async function sendToAccount(env, sub, message, { priority, collapseKey }, fetchImpl, now) {
+async function sendToAccount(env, sub, message, { priority, collapseKey, ttl }, fetchImpl, now) {
   const account = readServiceAccount(env.FCM_SERVICE_ACCOUNT);
   // Not set up yet (no Firebase key in Cloudflare): nothing to send to, not an app error.
   if (!account) return 0;
   const devices = await readDevices(env, sub);
   if (devices.length === 0) return 0;
 
+  // One more try after a hiccup (a 5xx or 429 from Google, a dropped connection): a lost change
+  // message leaves a phone's reminders on the old times until its next refresh.
   let token;
   try {
-    token = await accessToken(account, fetchImpl, now);
-  } catch {
+    token = await accessToken(account, fetchImpl, now).catch(() => accessToken(account, fetchImpl, now));
+  } catch (e) {
+    console.warn('push: no Firebase access token', e?.message);
     return null;
   }
-  const results = await Promise.all(
-    devices.map((d) =>
-      sendToDevice({ account, accessToken: token, deviceToken: d.token, data: message, priority, collapseKey }, fetchImpl).catch(() => 'failed'),
-    ),
-  );
+  const send = (d) => sendToDevice({ account, accessToken: token, deviceToken: d.token, data: message, priority, collapseKey, ttl }, fetchImpl).catch(() => 'failed');
+  const results = await Promise.all(devices.map(async (d) => {
+    const first = await send(d);
+    return first === 'failed' ? send(d) : first;
+  }));
+  if (results.includes('failed')) console.warn('push: a message did not reach', results.filter((r) => r === 'failed').length, 'phone(s)');
   if (results.includes('gone')) {
     const gone = new Set(devices.filter((_, i) => results[i] === 'gone').map((d) => d.token));
     // Read again: a phone may have registered meanwhile.
@@ -220,6 +224,13 @@ export async function watchTokenOwner(token, secret) {
  */
 const CHANGE_PRIORITY = 'HIGH';
 
+/**
+ * A change message waits a day for a phone that is offline (FCM keeps one per collapse key), so
+ * reminders follow a moved event as soon as the phone is back; with FCM's 10 minutes a phone
+ * without a network for a while kept the old times until its next refresh.
+ */
+const CHANGE_TTL = '86400s';
+
 /** /push/watch: the token and address a phone gives Google when it starts watching a calendar. */
 async function handleWatch(request, env, fetchImpl, now) {
   if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' });
@@ -240,9 +251,10 @@ async function handleCalendar(request, env, fetchImpl, now) {
   const sub = await watchTokenOwner(request.headers.get('X-Goog-Channel-Token'), env.STATE_SECRET);
   if (!sub) return json(401, { error: 'unknown_channel' });
   if (request.headers.get('X-Goog-Resource-State') === 'sync') return json(200, { sent: 0 });
-  const sent = await sendToAccount(env, sub, { type: 'calendar' }, { priority: CHANGE_PRIORITY, collapseKey: 'calendar' }, fetchImpl, now);
-  // Answered with 200 either way: Google would only send the same notification again.
-  return json(200, { sent: sent ?? 0 });
+  const sent = await sendToAccount(env, sub, { type: 'calendar' }, { priority: CHANGE_PRIORITY, collapseKey: 'calendar', ttl: CHANGE_TTL }, fetchImpl, now);
+  // Firebase couldn't be reached at all: Google sends the notification again later on a 503.
+  if (sent === null) return json(503, { error: 'push_unavailable' });
+  return json(200, { sent });
 }
 
 const HOOK_TYPES = { clickup: 'tasks', toggl: 'time' };
@@ -262,7 +274,7 @@ async function handleHook(request, env, fetchImpl, now) {
   if (typeof body.validation_code === 'string' && body.validation_code.length <= 200) {
     return json(200, { validation_code: body.validation_code });
   }
-  const sent = await sendToAccount(env, sub, { type }, { priority: CHANGE_PRIORITY, collapseKey: type }, fetchImpl, now);
+  const sent = await sendToAccount(env, sub, { type }, { priority: CHANGE_PRIORITY, collapseKey: type, ttl: CHANGE_TTL }, fetchImpl, now);
   return json(200, { sent: sent ?? 0 });
 }
 
@@ -324,7 +336,7 @@ async function handleNotion(request, env, fetchImpl, now) {
   const subs = (await notionAccounts(env, body.workspace_id)).slice(-MAX_NOTION_SENDS);
   let sent = 0;
   for (const sub of subs) {
-    sent += (await sendToAccount(env, sub, { type: 'tasks' }, { priority: CHANGE_PRIORITY, collapseKey: 'tasks' }, fetchImpl, now)) ?? 0;
+    sent += (await sendToAccount(env, sub, { type: 'tasks' }, { priority: CHANGE_PRIORITY, collapseKey: 'tasks', ttl: CHANGE_TTL }, fetchImpl, now)) ?? 0;
   }
   // Answered with 200 either way: Notion would only send the same event again.
   return json(200, { sent });

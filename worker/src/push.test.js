@@ -40,7 +40,7 @@ async function makeServiceAccount() {
 }
 
 /** Google's tokeninfo ("good-<sub>"), Google's token endpoint and FCM, recording what FCM got. */
-function fakeServices({ goneTokens = [] } = {}) {
+function fakeServices({ goneTokens = [], fcmFailures = 0, tokenFailures = 0 } = {}) {
   const sent = [];
   let tokenRequests = 0;
   let fcmCalls = 0;
@@ -53,6 +53,7 @@ function fakeServices({ goneTokens = [] } = {}) {
     }
     if (href === 'https://oauth2.googleapis.com/token') {
       tokenRequests += 1;
+      if (tokenFailures-- > 0) return new Response('{}', { status: 503 });
       const params = new URLSearchParams(init.body);
       assert.equal(params.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
       assert.equal(params.get('assertion').split('.').length, 3);
@@ -60,6 +61,7 @@ function fakeServices({ goneTokens = [] } = {}) {
     }
     if (href === 'https://fcm.googleapis.com/v1/projects/planner-wim/messages:send') {
       fcmCalls += 1;
+      if (fcmFailures-- > 0) return new Response('{}', { status: 503 });
       assert.equal(init.headers.Authorization, 'Bearer google-access');
       const { message } = JSON.parse(init.body);
       if (goneTokens.includes(message.token)) {
@@ -288,7 +290,7 @@ test('a watched calendar that changed reaches the phones of that account at high
   assert.deepEqual(await response.json(), { sent: 1 });
   assert.deepEqual(services.sent.map((m) => m.token), ['phone-a']);
   assert.deepEqual(services.sent[0].data, { type: 'calendar' });
-  assert.deepEqual(services.sent[0].android, { priority: 'HIGH', ttl: '600s', collapse_key: 'calendar' });
+  assert.deepEqual(services.sent[0].android, { priority: 'HIGH', ttl: '86400s', collapse_key: 'calendar' });
 });
 
 test("a channel's first message only confirms it, and forged or foreign tokens send nothing", async () => {
@@ -367,4 +369,17 @@ test('a signed Notion event reaches the phones of every account filed under its 
   const other = JSON.stringify({ type: 'page.created', workspace_id: '00000000-0000-4000-8000-000000000000' });
   const otherMac = Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(other))).toString('hex');
   assert.deepEqual(await (await post(other, `sha256=${otherMac}`)).json(), { sent: 0 });
+});
+
+test('a change message is tried once more after a hiccup; without Firebase at all Google is asked to send it again', async () => {
+  env.STATE_SECRET = 'state-secret';
+  const once = fakeServices({ fcmFailures: 1, tokenFailures: 1 });
+  await call('PUT', '/push/devices', 'good-alice', { token: 'phone-a' }, once.fetchImpl);
+  const { token } = await (await call('GET', '/push/watch', 'good-alice', undefined, once.fetchImpl)).json();
+  const ping = (fetchImpl) => handleRequest(new Request(`${ORIGIN}/push/calendar`, { method: 'POST', headers: { 'X-Goog-Channel-Token': token, 'X-Goog-Resource-State': 'exists' } }), env, fetchImpl);
+  assert.deepEqual(await (await ping(once.fetchImpl)).json(), { sent: 1 });
+  assert.equal(once.fcmCalls(), 2);
+  clearAccessToken();
+  const down = fakeServices({ tokenFailures: 2 });
+  assert.equal((await ping(down.fetchImpl)).status, 503);
 });

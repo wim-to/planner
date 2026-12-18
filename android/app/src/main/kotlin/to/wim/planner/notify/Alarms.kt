@@ -146,7 +146,7 @@ object Alarms {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val old = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty()
-        val keep = reminders.take(64)
+        val keep = reminders.sortedBy { it.at }.take(to.wim.planner.data.model.Reminders.MAX_ALARMS)
         val now = keep.map { it.id }.toSet()
         (old - now).forEach { am.cancel(pending(ctx, null, it)) }
         for (r in keep) {
@@ -162,10 +162,28 @@ object Alarms {
             }
         }
         prefs.edit { putStringSet(KEY_IDS, now) }
+        renew(ctx, am, to.wim.planner.data.model.Reminders.renewAt(keep, reminders.size, System.currentTimeMillis()))
         // Snoozes again: Android forgets every alarm on a restart and when Planner is stopped.
         val time = System.currentTimeMillis()
         snoozed(ctx).forEach { setSnooze(ctx, it.reminder, to.wim.planner.data.model.NotifyRestore.snoozeAt(it.time, time)) }
     }
+
+    /**
+     * Plans the reminders again at [at] from the stored data ([ClockReceiver.ACTION_RENEW]): the
+     * alarms reach only two days and 64 ahead, and the refresh that renews them needs a network and
+     * can wait for hours in Doze. Without it a phone offline for days ran out of reminders.
+     */
+    private fun renew(ctx: Context, am: AlarmManager, at: Long) {
+        val pi = PendingIntent.getBroadcast(
+            ctx,
+            RENEW_REQUEST,
+            Intent(ctx, ClockReceiver::class.java).setAction(ClockReceiver.ACTION_RENEW),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+
+    private const val RENEW_REQUEST = 0x504C4E57
 
     /**
      * Redraws the widgets when a timer that started at [start] reaches its first hour (the widget's
