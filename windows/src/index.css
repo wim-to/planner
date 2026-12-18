@@ -903,6 +903,23 @@ select.input {
 .day-head {
     position: relative;
 }
+/* "+" for the whole day beside a date in 3 dagen and Week (Wim, 2026-12-18): on hover or keyboard focus;
+   not on a touch screen, where holding the date does it. */
+.day-head .day-new {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    opacity: 0;
+}
+.day-head:hover .day-new,
+.day-head:focus-within .day-new {
+    opacity: 1;
+}
+@media (hover: none) {
+    .day-head .day-new {
+        display: none;
+    }
+}
 /* While a task is dragged the dates take it for a whole day: a dashed frame and "Hele dag" show it. */
 .grid-head .day-head.drop-target {
     background-color: color-mix(in srgb, var(--accent) 12%, transparent);

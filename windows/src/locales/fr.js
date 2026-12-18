@@ -97,6 +97,7 @@ export default {
   'offline.refused': 'Votre modification hors ligne de « {title} » a été refusée : {error}',
   'cal.retry': 'Réessayer',
   'cal.allDay': 'Toute la journée',
+  'cal.newAllDay': 'Nouveau pour toute la journée',
   'cal.more': '+{n} de plus',
 
   'kind.slot': 'Temps de projet',

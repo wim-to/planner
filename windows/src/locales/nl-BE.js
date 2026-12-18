@@ -97,6 +97,7 @@ export default {
   'offline.refused': 'Je offline wijziging aan “{title}” is geweigerd: {error}',
   'cal.retry': 'Opnieuw proberen',
   'cal.allDay': 'Hele dag',
+  'cal.newAllDay': 'Nieuw voor de hele dag',
   'cal.more': '+{n} meer',
 
   'kind.slot': 'Projecttijd',

@@ -97,6 +97,7 @@ export default {
   'offline.refused': 'Deine Offline-Änderung an „{title}“ wurde abgelehnt: {error}',
   'cal.retry': 'Wiederholen',
   'cal.allDay': 'Ganztägig',
+  'cal.newAllDay': 'Neu für den ganzen Tag',
   'cal.more': '+{n} weitere',
 
   'kind.slot': 'Projektzeit',
