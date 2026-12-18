@@ -446,8 +446,9 @@ private fun RoutineFields(r: Routine, used: List<String>, minutesHint: Int, onCh
     SectionTitle(stringResource(R.string.routine_remind_title))
     TileGroup {
         SwitchRow(stringResource(R.string.routine_remind), r.remind, { onChange(r.copy(remind = it)) })
-        if (r.repeat != "count") {
-            SwitchRow(stringResource(R.string.routine_keep), r.keep, { onChange(r.copy(keep = it)) }, subtitle = stringResource(R.string.routine_keep_hint), enabled = r.remind)
+        // Only while Herinneren is on (Wim, 2026-12-18), as Voorraad's fields under Voorraad bijhouden.
+        if (r.repeat != "count" && r.remind) {
+            SwitchRow(stringResource(R.string.routine_keep), r.keep, { onChange(r.copy(keep = it)) }, subtitle = stringResource(R.string.routine_keep_hint))
         }
         if (r.repeat == "count" && r.remind) {
             // One reminder, only when behind on the period's last day (Routines.countBehind).

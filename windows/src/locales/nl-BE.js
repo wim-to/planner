@@ -636,6 +636,8 @@ export default {
   'settings.timeStatusProp': 'Status',
   'settings.timeRunning': 'Status tijdens de timer',
   'settings.timeDone': 'Status na stoppen',
+  'settings.timeInvoicing': 'Facturatie bijhouden',
+  'settings.timeTaskLink': 'Timer aan taak koppelen',
   'settings.timeInvoiced': 'Status na facturatie',
   'settings.timeInvoiceOnStop': 'Meteen gefactureerd bij stoppen',
   'settings.timeTaskProp': 'Koppeling met de taak',

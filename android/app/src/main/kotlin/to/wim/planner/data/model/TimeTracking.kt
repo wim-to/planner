@@ -487,6 +487,28 @@ object TimeFields {
         return cfg.copy(status = status, running = running, done = done, invoiced = invoiced, invoiceOnStop = cfg.invoiceOnStop && invoiced.isNotEmpty())
     }
 
+    /** The status values that can mean "invoiced": all but the running and the done value. Without any, "Facturatie bijhouden" isn't offered. */
+    fun invoicingChoices(cfg: TimeConfig, values: List<String>): List<String> = values.filter { it != cfg.running && it != cfg.done }
+
+    /**
+     * "Facturatie bijhouden" (Wim, 2026-12-18): on picks the value that names an invoiced entry,
+     * else the first of [invoicingChoices]; off clears it and "Meteen gefactureerd bij stoppen".
+     * As the PC's withInvoicing.
+     */
+    fun withInvoicing(cfg: TimeConfig, values: List<String>, on: Boolean): TimeConfig {
+        if (!on) return cfg.copy(invoiced = "", invoiceOnStop = false)
+        val list = invoicingChoices(cfg, values)
+        return cfg.copy(invoiced = list.firstOrNull { isInvoicedName(it) } ?: list.firstOrNull().orEmpty())
+    }
+
+    /**
+     * "Timer aan taak koppelen" (Wim, 2026-12-18): on picks the relation that names a task, else
+     * the first; off clears it and "Verplicht". As the PC's withTaskLink.
+     */
+    fun withTaskLink(cfg: TimeConfig, relations: List<String>, on: Boolean): TimeConfig =
+        if (!on) cfg.copy(taskRelation = null, taskRequired = false)
+        else cfg.copy(taskRelation = relations.firstOrNull { TASK.containsMatchIn(it) } ?: relations.firstOrNull())
+
     /**
      * The choices of a drop-down: the saved [value] first when the database no longer has it, so
      * it stays visible, then the database's [list]; with [optional] an empty choice ("Geen") first.

@@ -55,7 +55,7 @@ import { taskSourceKey } from '../lib/drawerFilter.js';
 import { countOn, deviceNotifyOf, effectiveNotify, listOn, withListOn } from '../lib/deviceNotify.js';
 import { calendarsShown, connectedServices, notifyParts, routineCategories } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
-import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
+import { detectTimeConfig, timeFieldOptions, invoicingChoices, withInvoicing, withStatus, withTaskLink } from '../lib/timeTracking.js';
 import { detectNotesConfig, notesFieldOptions } from '../lib/meetingNotes.js';
 import { MAX_EXTRA_PROPS, coerceInputValue, defaultString, extraPropChoices } from '../lib/extraFields.js';
 import { ExtraInput } from './ExtraFields.jsx';
@@ -1819,19 +1819,29 @@ function TimeFieldsEditor({ cfg, set }) {
         <Field label={t('settings.timeDone')}>
           <Select value={cfg.done || ''} onChange={(v) => set({ done: v })} options={opts(values, cfg.done)} />
         </Field>
-        {/* "Gefactureerd" (Wim, 2026-12-08): Tijd's filter can leave these out; optional. */}
-        <Field label={t('settings.timeInvoiced')}>
-          <Select value={cfg.invoiced || ''} onChange={(v) => set({ invoiced: v, invoiceOnStop: !!(v && cfg.invoiceOnStop) })} options={opts(values, cfg.invoiced, true)} />
-        </Field>
-        {cfg.invoiced ? <Toggle label={t('settings.timeInvoiceOnStop')} checked={cfg.invoiceOnStop === true} onChange={(v) => set({ invoiceOnStop: v })} /> : null}
       </Nested>
-      {/* "Verplicht" as on an extra field: a timer only starts with a linked task. */}
-      <div className="row wrap extra-row" style={{ alignItems: 'flex-end' }}>
-        <Field label={t('settings.timeTaskProp')}>
-          <Select value={cfg.taskRelation || ''} onChange={(v) => set({ taskRelation: v || null, taskRequired: !!(v && cfg.taskRequired) })} options={opts(o.relation, cfg.taskRelation, true)} />
-        </Field>
-        {cfg.taskRelation && <Check label={t('extra.required')} checked={cfg.taskRequired === true} onChange={(v) => set({ taskRequired: v })} />}
-      </div>
+      {/* "Gefactureerd" (Wim, 2026-12-08): Tijd's filter can leave these out. Behind its own switch (Wim, 2026-12-18). */}
+      {(invoicingChoices(cfg, values).length > 0 || cfg.invoiced) && <Toggle label={t('settings.timeInvoicing')} checked={!!cfg.invoiced} onChange={(v) => set(withInvoicing(cfg, values, v))} />}
+      {cfg.invoiced ? (
+        <Nested>
+          <Field label={t('settings.timeInvoiced')}>
+            <Select value={cfg.invoiced} onChange={(v) => set({ invoiced: v })} options={opts(values, cfg.invoiced)} />
+          </Field>
+          <Toggle label={t('settings.timeInvoiceOnStop')} checked={cfg.invoiceOnStop === true} onChange={(v) => set({ invoiceOnStop: v })} />
+        </Nested>
+      ) : null}
+      {/* "Verplicht" as on an extra field: a timer only starts with a linked task. Behind its own switch (Wim, 2026-12-18). */}
+      {(o.relation.length > 0 || cfg.taskRelation) && <Toggle label={t('settings.timeTaskLink')} checked={!!cfg.taskRelation} onChange={(v) => set(withTaskLink(cfg, o.relation, v))} />}
+      {cfg.taskRelation ? (
+        <Nested>
+          <div className="row wrap extra-row" style={{ alignItems: 'flex-end' }}>
+            <Field label={t('settings.timeTaskProp')}>
+              <Select value={cfg.taskRelation} onChange={(v) => set({ taskRelation: v })} options={opts(o.relation, cfg.taskRelation)} />
+            </Field>
+            <Check label={t('extra.required')} checked={cfg.taskRequired === true} onChange={(v) => set({ taskRequired: v })} />
+          </div>
+        </Nested>
+      ) : null}
       <ExtraPropsEditor cfg={cfg} schema={schema} set={set} />
     </div>
   );

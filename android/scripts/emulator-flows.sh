@@ -531,6 +531,26 @@ for theme in light dark; do
   back
 done
 
+# ------------------------------------------------------------------ advanced settings behind a switch
+# Wim, 2026-12-18: Tijdregistratie's invoicing and task link fields show only while their switch is
+# on.
+FLOW=advanced-switches
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+check_tap open Instellingen
+tap Projecten --last
+tap "Klant Delta"
+check_tap time-page Tijdregistratie
+check_text invoicing-switch "Facturatie bijhouden"
+check_gone invoicing-off "Status na facturatie" 1
+check_tap invoicing-on "Facturatie bijhouden"
+check_text invoicing-fields "Status na facturatie"
+check_gone task-link-off "Koppeling met de taak" 1
+check_tap task-link-on "Timer aan taak koppelen"
+check_text task-link-fields "Koppeling met de taak"
+back
+back
+back
+
 # ------------------------------------------------------------------ forms: rotation, discard, sign-out
 # A form keeps what was typed when the phone is turned, asks before it throws changes away, and
 # signing out of the main account asks first.

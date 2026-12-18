@@ -285,7 +285,7 @@ class DemoSeed(
             "tdb", "Tijd Delta", "Omschrijving", "Status", "status",
             listOf(
                 PropDef("Omschrijving", "title"), PropDef("Datum", "date"),
-                PropDef("Status", "status", listOf(SelectOption("Loopt", "blue", "in_progress"), SelectOption("Klaar", "green", "complete"))),
+                PropDef("Status", "status", listOf(SelectOption("Loopt", "blue", "in_progress"), SelectOption("Klaar", "green", "complete"), SelectOption("Gefactureerd", "purple", "complete"))),
                 PropDef("Taak", "relation", relationDb = "db1"),
                 PropDef("Fase", "select", listOf(SelectOption("Ontwerp", "purple"), SelectOption("Bouw", "blue"), SelectOption("Oplevering", "green"))),
                 PropDef("Factureerbaar", "checkbox"), PropDef("Notitie", "rich_text"),

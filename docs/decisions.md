@@ -1,5 +1,15 @@
 # Technical decisions
 
+## 2026-12-18: Advanced settings behind a switch
+
+- Wim's request, phone and PC/website: settings few people need show only after a switch. In
+  Tijdregistratie, "Facturatie bijhouden" holds Status na facturatie and Meteen gefactureerd bij
+  stoppen; "Timer aan taak koppelen" holds Koppeling met de taak and Verplicht. A switch is on
+  when its value is set (existing projects keep theirs); off clears the values. No new keys in the
+  synced settings. A routine's Blijven herinneren is hidden instead of greyed while Herinneren is off, like
+  Voorraad's fields under Voorraad bijhouden. A "Status bij voltooien" switch was left out: Planner
+  keeps asking once when several done statuses exist (2026-12-11).
+
 ## 2026-12-15: Material 3 tooltips and press shapes on Android
 
 - The Android app's icon-only buttons show their label in a tooltip on long press (`IconTooltip`

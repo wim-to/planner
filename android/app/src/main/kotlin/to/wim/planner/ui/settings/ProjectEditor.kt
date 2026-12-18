@@ -627,7 +627,7 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(src.db, attempt) {
         failed = false
-        schema = runCatching { vm.repo.schema(src.db, src.acct) }.getOrNull()
+        schema = vm.repo.schemaOrLoaded(src.db, src.acct)
         failed = schema == null
     }
     val current by rememberUpdatedState(src)
@@ -810,7 +810,7 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
     val change by rememberUpdatedState(onChange)
     LaunchedEffect(t.db, attempt) {
         failed = false
-        val sc = runCatching { vm.repo.schema(t.db, t.acct) }.getOrNull()
+        val sc = vm.repo.schemaOrLoaded(t.db, t.acct)
         failed = sc == null
         schema = sc
         if (sc != null) {
@@ -866,16 +866,28 @@ private fun TimeConfigEditor(t: TimeConfig, vm: PlannerViewModel, notionConnecte
                 Nested {
                     field(R.string.time_running_option, t.running, values) { onChange(t.copy(running = it)) }
                     field(R.string.time_done_option, t.done, values) { onChange(t.copy(done = it)) }
-                    // "Gefactureerd" (Wim, 2026-12-08): optional; Tijd's filter can leave these out.
-                    field(R.string.time_invoiced_option, t.invoiced, values, optional = true) { onChange(t.copy(invoiced = it, invoiceOnStop = t.invoiceOnStop && it.isNotEmpty())) }
-                    if (t.invoiced.isNotEmpty()) SwitchRow(title = stringResource(R.string.time_invoice_on_stop), checked = t.invoiceOnStop, onChange = { onChange(t.copy(invoiceOnStop = it)) })
                 }
-                // "Verplicht" as on an extra field: a timer only starts with a linked task.
-                Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    field(R.string.time_task_relation, t.taskRelation, o.relation, optional = true, modifier = Modifier.weight(1f)) {
-                        onChange(t.copy(taskRelation = it.ifEmpty { null }, taskRequired = t.taskRequired && it.isNotEmpty()))
+                // "Gefactureerd" (Wim, 2026-12-08): Tijd's filter can leave these out. Behind its own switch (Wim, 2026-12-18).
+                if (TimeFields.invoicingChoices(t, values).isNotEmpty() || t.invoiced.isNotEmpty()) {
+                    SwitchRow(title = stringResource(R.string.time_invoicing), checked = t.invoiced.isNotEmpty(), onChange = { onChange(TimeFields.withInvoicing(t, values, it)) })
+                }
+                if (t.invoiced.isNotEmpty()) {
+                    Nested {
+                        field(R.string.time_invoiced_option, t.invoiced, values) { onChange(t.copy(invoiced = it)) }
+                        SwitchRow(title = stringResource(R.string.time_invoice_on_stop), checked = t.invoiceOnStop, onChange = { onChange(t.copy(invoiceOnStop = it)) })
                     }
-                    if (t.taskRelation != null) RequiredSwitch(t.taskRequired) { onChange(t.copy(taskRequired = it)) }
+                }
+                // "Verplicht" as on an extra field: a timer only starts with a linked task. Behind its own switch (Wim, 2026-12-18).
+                if (o.relation.isNotEmpty() || t.taskRelation != null) {
+                    SwitchRow(title = stringResource(R.string.time_task_link), checked = t.taskRelation != null, onChange = { onChange(TimeFields.withTaskLink(t, o.relation, it)) })
+                }
+                t.taskRelation?.let { relation ->
+                    Nested {
+                        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            field(R.string.time_task_relation, relation, o.relation, modifier = Modifier.weight(1f)) { onChange(t.copy(taskRelation = it)) }
+                            RequiredSwitch(t.taskRequired) { onChange(t.copy(taskRequired = it)) }
+                        }
+                    }
                 }
                 ExtraPropsEditor(t, props, vm, onChange)
             }

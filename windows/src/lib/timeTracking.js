@@ -106,6 +106,36 @@ export function withStatus(cfg, schema, status) {
 }
 
 /**
+ * The status values that can mean "invoiced": every one but the running and the done value. Without
+ * any, "Facturatie bijhouden" isn't offered. Android `TimeFields.invoicingChoices`.
+ */
+export function invoicingChoices(cfg, values) {
+  return (values || []).filter((n) => n !== cfg.running && n !== cfg.done);
+}
+
+/**
+ * "Facturatie bijhouden" (Wim, 2026-12-18): on picks the value that names an invoiced entry, else
+ * the first of `invoicingChoices`; off clears it and "Meteen gefactureerd bij stoppen". `values`
+ * are the status property's options. Android `TimeFields.withInvoicing`.
+ */
+export function withInvoicing(cfg, values, on) {
+  if (!on) return { ...cfg, invoiced: '', invoiceOnStop: false };
+  const list = invoicingChoices(cfg, values);
+  return { ...cfg, invoiced: list.find(isInvoicedName) || list[0] || '' };
+}
+
+/**
+ * "Timer aan taak koppelen" (Wim, 2026-12-18): on picks the relation that names a task, else the
+ * first; off clears it and "Verplicht". `relations` are the database's relation properties.
+ * Android `TimeFields.withTaskLink`.
+ */
+export function withTaskLink(cfg, relations, on) {
+  if (!on) return { ...cfg, taskRelation: null, taskRequired: false };
+  const list = relations || [];
+  return { ...cfg, taskRelation: list.find((n) => TASK_RE.test(n)) || list[0] || null };
+}
+
+/**
  * The status a stopped entry gets: "Gefactureerd" when the project marks completed entries as
  * invoiced at once (Wim, 2026-12-08), else the done value. Android `TimeTracking.stoppedStatus`.
  */
