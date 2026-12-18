@@ -881,6 +881,7 @@ export default {
   'period.none': 'Nessuna registrazione in questo periodo',
   'stats.label': 'Riepilogo',
   'stats.filter': 'Filtra riepilogo',
+  'stats.reset': 'Ripristina',
   'stats.prev.day': 'di ieri',
   'stats.prev.week': 'della settimana scorsa',
   'stats.prev.month': 'del mese scorso',

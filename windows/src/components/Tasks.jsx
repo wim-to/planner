@@ -806,7 +806,7 @@ export function StatsFilterPanel({ tab, onClose }) {
                     {t("common.done")}
                 </button>
                 <button type="button" className="btn" disabled={!statsFilterOn(own, rawPeriod)} onClick={() => useStore.getState().resetStats(tab)}>
-                    {t("filter.reset")}
+                    {t("stats.reset")}
                 </button>
             </PanelActions>
         </SidePanel>

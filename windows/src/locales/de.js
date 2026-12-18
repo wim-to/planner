@@ -881,6 +881,7 @@ export default {
   'period.none': 'Keine Einträge in diesem Zeitraum',
   'stats.label': 'Übersicht',
   'stats.filter': 'Übersicht filtern',
+  'stats.reset': 'Zurücksetzen',
   'stats.prev.day': 'gestern',
   'stats.prev.week': 'letzte Woche',
   'stats.prev.month': 'letzten Monat',

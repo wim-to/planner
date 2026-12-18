@@ -1146,6 +1146,7 @@
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Overzicht</string>
     <string name="stats_filter">Overzicht filteren</string>
+    <string name="stats_reset">Herstellen</string>
     <string name="stats_prev_day">gisteren</string>
     <string name="stats_prev_week">vorige week</string>
     <string name="stats_prev_month">vorige maand</string>

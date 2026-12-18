@@ -1177,6 +1177,7 @@
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Riepilogo</string>
     <string name="stats_filter">Filtra riepilogo</string>
+    <string name="stats_reset">Ripristina</string>
     <string name="stats_prev_day">di ieri</string>
     <string name="stats_prev_week">della settimana scorsa</string>
     <string name="stats_prev_month">del mese scorso</string>

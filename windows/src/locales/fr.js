@@ -881,6 +881,7 @@ export default {
   'period.none': 'Aucun enregistrement sur cette période',
   'stats.label': 'Aperçu',
   'stats.filter': 'Filtrer l’aperçu',
+  'stats.reset': 'Réinitialiser',
   'stats.prev.day': 'la veille',
   'stats.prev.week': 'la semaine dernière',
   'stats.prev.month': 'le mois dernier',

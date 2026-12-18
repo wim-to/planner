@@ -1177,6 +1177,7 @@
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Aperçu</string>
     <string name="stats_filter">Filtrer l’aperçu</string>
+    <string name="stats_reset">Réinitialiser</string>
     <string name="stats_prev_day">la veille</string>
     <string name="stats_prev_week">la semaine dernière</string>
     <string name="stats_prev_month">le mois dernier</string>
