@@ -4350,6 +4350,15 @@ fieldset > legend.section-title {
     min-height: 32px;
 }
 /* Voorraad: a low supply under a routine and on its page. */
+.routine-supply {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+.routine-supply > .routine-low {
+    margin-left: 0;
+}
 .routine-low {
     display: inline-flex;
     align-items: center;

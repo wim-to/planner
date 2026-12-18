@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -534,6 +535,7 @@ private fun DecimalField(label: String, value: Double?, onChange: (Double?) -> U
 }
 
 /** A routine's supply on its page: what is left, about how many days that lasts, and Aangevuld. As the PC's SupplyCard. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
     val s = r.supply ?: return
@@ -542,24 +544,22 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
     SectionTitle(stringResource(R.string.routine_supply))
     TileGroup {
         Tile {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.titleMedium)
-                    if (days != null) Text(pluralStringResource(R.plurals.routine_days_left, days, days), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                }
-                // Aangevuld and, under it, Ander aantal (a number of its own instead of one pack, Wim
-                // 2026-12-14), both on the right edge (Wim, 2026-12-18: it hung oddly under the text).
-                Column(horizontalAlignment = Alignment.End) {
-                    if (s.pack != null) {
-                        OutlinedButton(onClick = { vm.restockRoutine(r) }, shapes = ButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
-                        }
+            // What is left on top, the actions in a row under it, as on the PC (Wim, 2026-12-18:
+            // Ander aantal hung indented under the text).
+            Text(Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.titleMedium)
+            if (days != null) Text(pluralStringResource(R.plurals.routine_days_left, days, days), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (s.pack != null) {
+                    OutlinedButton(onClick = { vm.restockRoutine(r) }, shapes = ButtonDefaults.shapes()) {
+                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
                     }
-                    TextButton(onClick = { other = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_restock_other)) }
                 }
+                // Ander aantal: a number of its own instead of one pack (Wim, 2026-12-14).
+                OutlinedButton(onClick = { other = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_restock_other)) }
             }
         }
     }

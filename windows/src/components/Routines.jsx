@@ -715,17 +715,18 @@ function SupplyCard({ routine: r }) {
   const low = supplyLow(r);
   return (
     <FormCard title={t('routines.supply')}>
-      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-        <span className="grow">
-          <strong>{left}</strong>
-          {days != null && <span className="muted small"> · {t(days === 1 ? 'routines.daysLeftOne' : 'routines.daysLeft', { n: days })}</span>}
-          {low && (
-            <span className="routine-low">
-              <ErrorCircle16Regular aria-hidden="true" />
-              {t('routines.supplyLowShort')}
-            </span>
-          )}
-        </span>
+      {/* What is left on top, the actions in a row under it (Wim, 2026-12-18: the side-by-side layout wrapped "± 5 dagen"). */}
+      <div className="routine-supply">
+        <strong>{left}</strong>
+        {days != null && <span className="muted small">{t(days === 1 ? 'routines.daysLeftOne' : 'routines.daysLeft', { n: days })}</span>}
+        {low && (
+          <span className="routine-low">
+            <ErrorCircle16Regular aria-hidden="true" />
+            {t('routines.supplyLowShort')}
+          </span>
+        )}
+      </div>
+      <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         {restocked(r) != null && (
           <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().restockRoutine(r))}>
             <Add16Regular />
