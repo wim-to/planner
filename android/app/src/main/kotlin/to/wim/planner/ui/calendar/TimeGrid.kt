@@ -99,6 +99,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -422,6 +426,8 @@ fun TimeGrid(
     // another day than its first (Wim, 2026-12-10).
     val swipe = rememberGridSwipe(days.first(), n, byDay)
     val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
+    // A date opens Dag, or in Dag makes a whole-day item; holding one always does (Wim, 2026-12-18).
+    val dateTap = HeaderLines.dateTap(n)
     // Worked out once per day and per change of the data, not on every frame of a scroll or drag: after
     // a swipe the days still shown keep their very same lists, so their columns are not drawn again.
     val blockCache = remember(model.content) { HashMap<LocalDate, List<Block>>() }
@@ -590,7 +596,11 @@ fun TimeGrid(
                 SlidingDays(shift, colW * shown.size) {
                     shown.forEachIndexed { i, day ->
                         key(day) {
-                        DayHeader(day, day == today, totals[i], Modifier.width(colW).padding(horizontal = 1.dp)) { onOpenDay(day) }
+                        DayHeader(
+                            day, day == today, totals[i], Modifier.width(colW).padding(horizontal = 1.dp),
+                            onClick = { if (dateTap == HeaderLines.DateTap.NEW_ALL_DAY) onCreateAllDay(day) else onOpenDay(day) },
+                            onLongClick = { onCreateAllDay(day) },
+                        )
                         }
                     }
                 }
@@ -967,14 +977,34 @@ private fun DayHeader(
     total: Long,
     modifier: Modifier,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val hours = Format.duration(total, stringResource(R.string.hour_short))
     val loggedLabel = stringResource(R.string.time_logged, hours)
+    val newLabel = stringResource(R.string.action_new)
+    val haptic = LocalHapticFeedback.current
+    val tap by rememberUpdatedState(onClick)
+    val hold by rememberUpdatedState(onLongClick)
+    // Lit while pressed, as a clickable's ripple, so a hold shows which date it is for.
+    var pressed by remember { mutableStateOf(false) }
     BoxWithConstraints(
-        modifier.heightIn(min = 40.dp).clickable(onClick = onClick).semantics(mergeDescendants = true) {
-            contentDescription = Format.dayLong(day) + if (total > 0) ", $loggedLabel" else ""
-        }.padding(top = 8.dp, bottom = 4.dp),
+        modifier.heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (pressed) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    onTap = { tap() },
+                    onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); hold() },
+                )
+            }
+            .semantics(mergeDescendants = true) {
+                contentDescription = Format.dayLong(day) + if (total > 0) ", $loggedLabel" else ""
+                role = Role.Button
+                onClick { tap(); true }
+                onLongClick(newLabel) { hold(); true }
+            }.padding(top = 8.dp, bottom = 4.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
         val weekdayStyle = if (maxWidth < 52.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium

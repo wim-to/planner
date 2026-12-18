@@ -97,6 +97,7 @@ export default {
   'offline.refused': 'Your offline change to “{title}” was refused: {error}',
   'cal.retry': 'Retry',
   'cal.allDay': 'All day',
+  'cal.newAllDay': 'New for the whole day',
   'cal.more': '+{n} more',
 
   'kind.slot': 'Project time',

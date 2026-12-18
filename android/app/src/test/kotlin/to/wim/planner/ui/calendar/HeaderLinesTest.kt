@@ -38,4 +38,11 @@ class HeaderLinesTest {
         assertEquals(HeaderLines.AllDay.ITEMS, HeaderLines.allDay(2, dragging = false))
         assertEquals(HeaderLines.AllDay.ITEMS, HeaderLines.allDay(1, dragging = true))
     }
+
+    @Test
+    fun dateTapMakesWholeDayItemOnlyInDag() {
+        assertEquals(HeaderLines.DateTap.NEW_ALL_DAY, HeaderLines.dateTap(1))
+        assertEquals(HeaderLines.DateTap.OPEN_DAY, HeaderLines.dateTap(3))
+        assertEquals(HeaderLines.DateTap.OPEN_DAY, HeaderLines.dateTap(7))
+    }
 }

@@ -699,6 +699,12 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   whole day, as a tap on the all-day row: the choice of what to make (Afspraak or Taak for a whole
   day) with the day above, then that form. Android gives a short vibration; screen readers get it
   as the day's long-press action ("New").
+- **A date above the hours** (Wim, 2026-12-18, every platform): in Dag a tap or click on the date
+  starts a new item for that whole day, as the date has nothing else to open there. In 3 dagen and
+  Week a tap opens that day in Dag (with Back, as a tapped day below); holding the date starts a new
+  whole-day item, as holding a day in the month. On the PC and the website a small "+" appears beside
+  the date on hover or keyboard focus (not on a touch screen) and a right-click on the date does the
+  same. A free spot in the all-day row, when it shows, still starts one too.
 - **A tapped day** (Wim, 2026-12-05, every platform, as Google Calendar): a day tapped or clicked in
   the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
   item: Windows/web too since 2026-12-10, Wim) or a date in Planning always opens in Dag (Wim,

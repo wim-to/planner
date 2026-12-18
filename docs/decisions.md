@@ -3347,6 +3347,15 @@ which Android grants at install to apps whose core function is a calendar or rem
 and the watch; `SCHEDULE_EXACT_ALARM` stays for Android 12 only (`maxSdkVersion="32"`). The code
 still checks `canScheduleExactAlarms()` and falls back to inexact alarms.
 
+## 2026-12-18: A date above the hours makes a whole-day item
+
+Without whole-day items there is no all-day row (2026-12-16), so in Dag a tap on the date did
+nothing (it opens Dag, where you already are). Wim chose option A from mockups
+(`allday-create/` in the project files) over an always-visible empty strip: in Dag the date makes a
+whole-day item; in 3 dagen and Week a tap still opens Dag and holding the date makes one, as holding
+a day in the month. The PC and website add a "+" beside the date on hover or focus. Rule:
+`HeaderLines.dateTap` (Android) and `lib/dateTap.js` (Windows/web).
+
 ## 2026-12-18: planned tasks and routines are outlined in every phone view
 
 Wim noticed that on the phone the month filled planned tasks and routines with their colour, while

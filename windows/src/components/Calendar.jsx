@@ -1,9 +1,11 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // every other event with its linked tasks, loose planned tasks, the now line and the time lane.
 import { eventColor } from "../lib/eventStyle.js";
+import { dateTap } from "../lib/dateTap.js";
 import { placeName, statusKind } from "../lib/statusEvents.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+    Add16Regular,
     Airplane16Regular,
     Building16Regular,
     CalendarLtr16Regular,
@@ -561,6 +563,7 @@ function TimeGrid({ days }) {
                         today={sameDay(d, today)}
                         total={totals[ymd(d)]}
                         onOpen={() => openDay(d)}
+                        count={days.length}
                     />
                 ))}
             </div>
@@ -687,13 +690,18 @@ function TimeGrid({ days }) {
  * day. A whole-day drop on it plans for the whole day (when the all-day row is not there, it is the
  * only place for one); a right-click makes something for the whole day.
  */
-function DayHead({ day, today, total, onOpen }) {
+function DayHead({ day, today, total, onOpen, count = 1 }) {
     const t = useT();
     const locale = useLocale();
     const dur = useDuration();
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
     const ref = useDropTarget(dayDrop(day, planAt));
+    const newHere = dateTap(count) === "newAllDay";
+    // Holding the date makes a whole-day item too, as in the month and on the phone (Wim, 2026-12-18).
+    const held = useRef(false);
+    const press = useMemo(() => createLongPress(() => openAllDay(openPanel, day)), [openPanel, day]);
+    useEffect(() => () => press.cancel(), [press]);
     return (
         <div
             ref={ref}
@@ -710,13 +718,40 @@ function DayHead({ day, today, total, onOpen }) {
                     day: "numeric",
                     month: "long",
                 })}
-                onClick={onOpen}
+                // In Dag the date makes a whole-day item; elsewhere it opens Dag (Wim, 2026-12-18, lib/dateTap.js).
+                title={newHere ? t("cal.newAllDay") : undefined}
+                onPointerDown={(e) => e.button === 0 && e.isPrimary && press.down(e.clientX, e.clientY)}
+                onPointerMove={(e) => press.move(e.clientX, e.clientY)}
+                onPointerUp={() => {
+                    held.current = press.up();
+                }}
+                onPointerCancel={() => press.cancel()}
+                onPointerLeave={() => press.cancel()}
+                onClick={() => {
+                    // The click that ends a hold opens nothing more: the new item is already open.
+                    if (held.current) {
+                        held.current = false;
+                        return;
+                    }
+                    if (newHere) openAllDay(openPanel, day);
+                    else onOpen();
+                }}
             >
                 <span className="dname">
                     {day.toLocaleDateString(locale, { weekday: "short" })}
                 </span>
                 <span className="dnum">{day.getDate()}</span>
             </button>
+            {!newHere && (
+                /* Beside the date in 3 dagen and Week, shown on hover or focus: a whole-day item, as a hold on the phone. */
+                <IconButton
+                    className="icon-btn day-new"
+                    label={t("cal.newAllDay")}
+                    onClick={() => openAllDay(openPanel, day)}
+                >
+                    <Add16Regular />
+                </IconButton>
+            )}
             {total ? (
                 <span className="total" title={t("time.loggedToday")}>
                     {/* A timer icon in front, as on the phone, so the length doesn't read as a clock time. */}
