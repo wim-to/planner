@@ -49,6 +49,8 @@ object DemoSetup {
                 val device = DevicePrefs(context)
                 // onboarding=new or back: the first start on this phone, with the setup steps or screen.
                 device.set(PlannerViewModel.KEY_ONBOARDED, if (options.onboarding == null) "1" else null)
+                // The one-time Meldingen question only with onboarding: other flows start on the calendar.
+                device.set(PlannerViewModel.KEY_NOTIFY_ASKED, if (options.onboarding == null) "1" else null)
                 device.set(PlannerViewModel.KEY_VIEW, options.view)
                 device.set(PlannerViewModel.KEY_ANCHOR, options.anchor?.toString())
                 // The app opens on today; a test that needs another day names it here.

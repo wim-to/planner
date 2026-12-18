@@ -2015,7 +2015,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_ONBOARDED = "onboarded"
         private const val KEY_OPDRACHT = DeviceKeys.OPDRACHT
         private const val KEY_LAST_PROJECT = DeviceKeys.LAST_PROJECT
-        private const val KEY_NOTIFY_ASKED = "notify_asked"
+        const val KEY_NOTIFY_ASKED = "notify_asked"
         private const val AHEAD_MAX_AGE_MS = 10 * 60_000L
 
         /** How often the app reads everything again while it is in front (push brings the rest). */

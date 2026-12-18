@@ -146,7 +146,7 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_sources), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_sources_body))
                         Tiles {
-                            SettingRow(stringResource(R.string.place_gtasks), leading = { PlaceIcon(Place.GTASKS) }) {
+                            SettingRow(stringResource(R.string.place_gtasks), leading = { PlaceIcon(Place.GTASKS, glyph = 24.dp) }) {
                                 Text(stringResource(R.string.account_connected), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             listOf(
@@ -155,7 +155,7 @@ fun Onboarding(
                                 Triple(Service.TOGGL, R.string.place_toggl, Place.TOGGL),
                             ).forEach { (s, label, place) ->
                                 val on = accounts[s]?.status == AccountStatus.CONNECTED || lists[s].orEmpty().any { it.status == AccountStatus.CONNECTED }
-                                SettingRow(stringResource(label), leading = { PlaceIcon(place) }) {
+                                SettingRow(stringResource(label), leading = { PlaceIcon(place, glyph = 24.dp) }) {
                                     if (on) {
                                         Text(stringResource(R.string.account_connected), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     } else {

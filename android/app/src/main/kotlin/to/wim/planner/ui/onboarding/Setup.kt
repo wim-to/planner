@@ -76,6 +76,9 @@ fun SetupScreen(vm: PlannerViewModel, settings: PlannerSettings, returning: Bool
     val routines by vm.routines.collectAsState()
     val avatar by vm.avatar.collectAsState()
     val rows = vm.setupRows(settings, lists, state, routines)
+    // The routines load from the main screen, which isn't shown yet: start them here so their row ends.
+    val routinesReady = vm.routinesReady()
+    LaunchedEffect(routinesReady) { if (routinesReady && !routines.loaded && !routines.loading) vm.loadRoutines() }
     val finished = FirstRun.finished(rows)
     val expired = rows.any { it.state == FirstRun.State.EXPIRED }
     LaunchedEffect(finished, expired) {
@@ -148,7 +151,7 @@ private fun SetupRow(row: FirstRun.Row, onSignIn: (Service) -> Unit) {
         FirstRun.Item.TOGGL -> Place.TOGGL
         else -> null
     }
-    SettingRow(title, subtitle, icon = icon, leading = place?.let { { PlaceIcon(it) } }) {
+    SettingRow(title, subtitle, icon = icon, leading = place?.let { { PlaceIcon(it, glyph = 24.dp) } }) {
         when (row.state) {
             FirstRun.State.DONE -> Icon(Icons.Rounded.Check, stringResource(R.string.action_done), tint = MaterialTheme.colorScheme.primary)
             FirstRun.State.BUSY -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
