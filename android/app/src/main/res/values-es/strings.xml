@@ -374,16 +374,10 @@
     <string name="exact_alarms_off">Los recordatorios pueden llegar unos minutos tarde</string>
     <string name="exact_alarms_help">Toca para permitir alarmas y recordatorios.</string>
     <string name="notify_events">Eventos y tiempo de proyecto</string>
-    <string name="notify_events_help">Sigue los recordatorios de cada evento en Google Calendar.</string>
     <string name="notify_google_link">Cambiar recordatorios en Google Calendar</string>
-    <string name="notify_planning">Avisar a la hora planificada</string>
-    <string name="notify_deadline">Avisar en la fecha límite</string>
     <string name="notify_lead">Antes</string>
     <string name="notify_all_day_at">Todo el día: aviso a las</string>
-    <string name="notify_long_running">Temporizador largo tras</string>
-    <string name="notify_off_for">Desactivadas para</string>
     <string name="calendar_birthdays">Cumpleaños</string>
-    <string name="notify_birthdays">Aviso de cumpleaños</string>
     <string name="birthday_on_the_day">El mismo día</string>
     <string name="birthday_day_before">1 día antes</string>
     <string name="birthday_days_before">%1$d días antes</string>
@@ -1172,8 +1166,6 @@
         <item quantity="other">%d tareas movidas a mañana</item>
         <item quantity="many">%d tareas movidas a mañana</item>
     </plurals>
-    <string name="notify_routines">Aviso de rutinas</string>
-    <string name="notify_routines_supply">Aviso cuando casi se agote</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Resumen</string>
     <string name="stats_filter">Filtrar resumen</string>
@@ -1235,4 +1227,16 @@
     <string name="action_add">Añadir</string>
     <string name="routine_done_for">Hecho: %1$s</string>
     <string name="routine_skip_for">Omitir %1$s</string>
+    <string name="notify_reminders">Recordatorios</string>
+    <string name="notify_at_planning">A la hora planificada</string>
+    <string name="notify_at_deadline">En la fecha límite</string>
+    <string name="notify_low_supply">Casi agotado</string>
+    <string name="notify_long_running_title">Temporizador largo</string>
+    <string name="notify_after">Tras</string>
+    <string name="notify_after_hours">Tras %1$d horas</string>
+    <string name="notify_cals_on">%1$d de %2$d calendarios</string>
+    <string name="notify_planning_deadline">Hora planificada y fecha límite</string>
+    <string name="notify_cats_off">%1$s desactivado</string>
+    <string name="notify_on">Activado</string>
+    <string name="notify_projects_sources">Proyectos y fuentes de tareas</string>
 </resources>

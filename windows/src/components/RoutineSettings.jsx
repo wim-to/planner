@@ -7,7 +7,7 @@ import { Add16Regular, ChevronRight16Regular, Delete16Regular } from '@fluentui/
 import { useStore } from '../store/useStore.js';
 import { ColorPicker, Field, IconButton, PlaceIcon, SidePanel, useBusy, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
-import { SourceCard, Toggle } from './Settings.jsx';
+import { SourceCard } from './Settings.jsx';
 import { MoveArrows } from './MoveArrows.jsx';
 import { RoutineIcon, useRoutineOrder } from './Routines.jsx';
 import { DEFAULT_ROUTINE_MIN } from '../lib/routineEvents.js';
@@ -15,7 +15,6 @@ import { vocabFor } from '../lib/routineNames.js';
 import { resolveLang } from '../lib/language.js';
 import { missingProps, moveInGroups, orderGroups, routineCategories, withCategoryOrder, withRoutineOrder } from '../lib/routines.js';
 import { routineSourcesOf, sourceReady } from '../lib/routineSources.js';
-import { normalizeNotify } from '../lib/notify.js';
 import { move, within } from '../lib/listReorder.js';
 
 /** One fallback object for store reads: a new `{}` per read loops React until the screen goes blank. */
@@ -242,18 +241,10 @@ function ProjectRoutineCats({ project: p }) {
   const order = useRoutineOrder();
   const own = list.filter((r) => r.projectId === p.id);
   const names = routineCategories(own, order);
-  const muted = normalizeNotify(useStore((s) => s.settings.notify)).routinesMuted;
   if (!names.length) return null;
   const allNames = routineCategories(list, order);
   const { setRoutineCat, updateSettings } = useStore.getState();
   const fallback = DEFAULT_ROUTINE_MIN;
-  const setMuted = (name, on) => {
-    updateSettings((s) => {
-      const n = normalizeNotify(s.notify);
-      return { ...s, notify: { ...n, routinesMuted: on ? n.routinesMuted.filter((x) => x !== name) : [...n.routinesMuted, name] } };
-    });
-    useStore.getState().scheduleNotifications();
-  };
   return (
     <>
       <h3 className="section-title">{t('routines.categories')}</h3>
@@ -275,8 +266,6 @@ function ProjectRoutineCats({ project: p }) {
                 <input key={`${name}:${c.minutes || ''}`} className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String((cats[''] && cats[''].minutes) || fallback)} defaultValue={c.minutes || ''} onBlur={(e) => setRoutineCat(name, { minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
               </Field>
             </div>
-            {/* This category's notifications (Wim, 2026-12-16): the synced `notify.routinesMuted`. */}
-            <Toggle label={t('notifySet.title')} checked={!muted.includes(name)} onChange={(v) => setMuted(name, v)} />
           </SourceCard>
         );
       })}

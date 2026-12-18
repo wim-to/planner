@@ -374,16 +374,10 @@
     <string name="exact_alarms_off">Les rappels peuvent avoir quelques minutes de retard</string>
     <string name="exact_alarms_help">Touchez pour autoriser les alarmes et rappels.</string>
     <string name="notify_events">Événements et temps de projet</string>
-    <string name="notify_events_help">Suit les rappels de chaque événement dans Google Agenda.</string>
     <string name="notify_google_link">Modifier les rappels dans Google Agenda</string>
-    <string name="notify_planning">Notifier à l’heure planifiée</string>
-    <string name="notify_deadline">Notifier à l’échéance</string>
     <string name="notify_lead">Avant</string>
     <string name="notify_all_day_at">Journée entière : rappel à</string>
-    <string name="notify_long_running">Minuteur long après</string>
-    <string name="notify_off_for">Désactivées pour</string>
     <string name="calendar_birthdays">Anniversaires</string>
-    <string name="notify_birthdays">Notification pour les anniversaires</string>
     <string name="birthday_on_the_day">Le jour même</string>
     <string name="birthday_day_before">1 jour avant</string>
     <string name="birthday_days_before">%1$d jours avant</string>
@@ -1172,8 +1166,6 @@
         <item quantity="other">%d tâches reportées à demain</item>
         <item quantity="many">%d tâches reportées à demain</item>
     </plurals>
-    <string name="notify_routines">Notification pour les routines</string>
-    <string name="notify_routines_supply">Notification quand presque épuisé</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Aperçu</string>
     <string name="stats_filter">Filtrer l’aperçu</string>
@@ -1235,4 +1227,16 @@
     <string name="action_add">Ajouter</string>
     <string name="routine_done_for">Fait : %1$s</string>
     <string name="routine_skip_for">Passer %1$s</string>
+    <string name="notify_reminders">Rappels</string>
+    <string name="notify_at_planning">À l’heure planifiée</string>
+    <string name="notify_at_deadline">À l’échéance</string>
+    <string name="notify_low_supply">Presque épuisé</string>
+    <string name="notify_long_running_title">Minuteur long</string>
+    <string name="notify_after">Après</string>
+    <string name="notify_after_hours">Après %1$d h</string>
+    <string name="notify_cals_on">%1$d agendas sur %2$d</string>
+    <string name="notify_planning_deadline">Heure planifiée et échéance</string>
+    <string name="notify_cats_off">%1$s désactivé</string>
+    <string name="notify_on">Activé</string>
+    <string name="notify_projects_sources">Projets et sources de tâches</string>
 </resources>

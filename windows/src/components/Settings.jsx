@@ -3,7 +3,7 @@
 // assistants, Notifications and Appearance. Everything except accounts and the Windows settings is
 // in the synced settings document. Orders are set with the arrows on the rows (MoveArrows.jsx).
 import { notionChoices } from '../lib/taskCompletion.js';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert20Regular,
   Bot20Regular,
@@ -50,7 +50,9 @@ import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
 import { LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../lib/language.js';
-import { BIRTHDAY_DAYS, BIRTHDAY_MAX, calNotifyOn, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify, notifyExceptions, sourceNotifyOn, withNotify } from '../lib/notify.js';
+import { BIRTHDAY_DAYS, BIRTHDAY_MAX, LEADS, LONG_RUNNING, nextBirthdayAlert, normalizeNotify } from '../lib/notify.js';
+import { taskSourceKey } from '../lib/drawerFilter.js';
+import { countOn, deviceNotifyOf, effectiveNotify, listOn, withListOn } from '../lib/deviceNotify.js';
 import { calendarsShown, connectedServices, notifyParts, routineCategories } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
 import { detectTimeConfig, timeFieldOptions, withStatus } from '../lib/timeTracking.js';
@@ -87,6 +89,7 @@ export function Settings({ onClose, start = null }) {
   const accounts = useStore((s) => s.accounts);
   const calendars = useStore((s) => s.calendars);
   const s = useStore((x) => x.settings);
+  const deviceNotify = useStore((x) => x.device.notify);
   const [page, setPage] = useState(start);
   // The pages opened inside a page or from the projects (a calendar, a Google account, a project and
   // its parts), deepest last, each with where the page under it was scrolled to (lib/settingsNav.js).
@@ -130,7 +133,7 @@ export function Settings({ onClose, start = null }) {
   const google = !!accounts.google?.connected;
   const connected = connectedServices(accounts);
   const cals = calendarsShown(calendars, s.cal);
-  const notify = notifyParts(s.notify, anyRoutines(s)).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline', routines: 'main.routines' }[k]));
+  const notify = notifyParts(effectiveNotify(s, deviceNotifyOf(deviceNotify, s)), anyRoutines(s)).map((k) => t({ events: 'notifySet.events', planning: 'task.planning', deadline: 'task.deadline', routines: 'main.routines' }[k]));
   const theme = t(`theme.${['light', 'dark'].includes(s.theme) ? s.theme : 'system'}`);
   // In the phone's order (Wim, 2026-12-16). Agenda's and Projecten are the two big tiles on top (Wim,
   // 2026-12-17). Pages without a card open from elsewhere: Routines from the Routines tab.
@@ -164,6 +167,8 @@ export function Settings({ onClose, start = null }) {
               <ProjectPage id={sub.id} onDeleted={back} focusName={sub.isNew} />
             ) : sub.kind === 'part' ? (
               <PartPage id={sub.id} part={sub.part} />
+            ) : sub.kind === 'notify' ? (
+              <NotifyPage part={sub.part} />
             ) : sub.kind === 'calsync' ? (
               <CalendarSync />
             ) : (
@@ -705,15 +710,6 @@ function CalendarPage({ calId }) {
       <ColorPicker inline calendar value={color} label={t('settings.calColor', { name: cal.name })} onChange={(c) => useStore.getState().setCalendarColor(calId, c)} />
       <div className="stack">
         <Toggle label={t('settings.compact')} hint={t('settings.compactHint')} checked={compact} onChange={(v) => setPref((p) => withCompact(p, calId, v))} />
-        {/* The same switch as on Meldingen, per calendar (#176). */}
-        <Toggle
-          label={t('notifySet.title')}
-          checked={calNotifyOn(settings, calId)}
-          onChange={(v) => {
-            setPref((p) => withNotify(p || { on: true, color: null }, v));
-            useStore.getState().scheduleNotifications();
-          }}
-        />
       </div>
       {compact && (
         <>
@@ -980,15 +976,6 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
               />
             ))}
           </div>
-          {/* The same switch as on Meldingen (#176): this project's tasks and running timers. */}
-          <Toggle
-            label={t('notifySet.title')}
-            checked={p.notify !== false}
-            onChange={(v) => {
-              updateProject(p.id, (x) => withNotify(x, v));
-              useStore.getState().scheduleNotifications();
-            }}
-          />
           <div>
             <button type="button" className="btn small danger" onClick={remove}>
               <Delete16Regular /> {t('settings.deleteProject')}
@@ -1130,15 +1117,6 @@ function SourceRow({ project, index, src, count, onMove }) {
         />
       </Field>
       {src.type === 'notion' ? <NotionFields project={project} index={index} src={src} /> : src.type === 'gtasks' ? <GoogleTasksFields project={project} index={index} src={src} /> : <ClickUpFields project={project} index={index} src={src} />}
-      {/* This source's own notifications (Wim, 2026-12-16): its tasks' planning and deadline. */}
-      <Toggle
-        label={t('notifySet.title')}
-        checked={sourceNotifyOn(src)}
-        onChange={(v) => {
-          updateProject(project.id, (x) => ({ ...x, sources: x.sources.map((y, i) => (i === index ? withNotify(y, v) : y)) }));
-          useStore.getState().scheduleNotifications();
-        }}
-      />
     </SourceCard>
   );
 }
@@ -2014,37 +1992,72 @@ function Display() {
   );
 }
 
-function Notifications() {
-  const t = useT();
-  const raw = useStore((s) => s.settings.notify);
-  const platform = useStore((s) => s.platform);
-  // The birthday settings only while a birthdays calendar is shown (Wim, 2026-12-05).
+/** What the Meldingen pages need: the synced times, this device's switches and the lists. */
+function useNotifyData() {
   const settings = useStore((s) => s.settings);
+  const device = useStore((s) => s.device.notify);
   const allCalendars = useStore((s) => s.calendars);
+  const routineList = useStore((s) => s.routines.list);
+  const routineOrder = useRoutineOrder();
   // Calendars on in Settings (and the projects' time slot calendars).
   const slotCals = plannerCalendars(settings);
   const shownCals = allCalendars.filter((c) => settings.cal?.[c.id]?.on !== false || slotCals.has(c.id));
-  const birthdaysShown = shownCals.some((c) => c.birthdays);
-  // Routines (Wim, 2026-12-14): all of them and the low supply.
-  const routinesOn = anyRoutines(settings);
-  const routineList = useStore((s) => s.routines.list);
-  const routineOrder = useRoutineOrder();
-  // A calendar, project, task source or routine category switched off on its own page (Wim, 2026-12-16).
-  const categories = routineCategories(routineList, routineOrder).map((name) => ({ name, projectId: (routineList.find((r) => (r.category || '') === name) || {}).projectId }));
-  const offList = notifyExceptions(settings, shownCals, routinesOn ? categories : []);
+  // Birthdays have their own switch (Verjaardagen), so the birthdays calendar is not in the list.
+  const cals = shownCals.filter((c) => !c.birthdays);
+  const cats = (settings.routines && settings.routines.cats) || {};
+  const categories = routineCategories(routineList, routineOrder).map((name) => {
+    const r = routineList.find((x) => (x.category || '') === name);
+    const p = r && settings.projects.find((x) => x.id === r.projectId);
+    return { name, color: (cats[name] && cats[name].color) || (p && p.color) || null };
+  });
+  return {
+    settings,
+    n: normalizeNotify(settings.notify),
+    d: deviceNotifyOf(device, settings),
+    cals,
+    birthdaysShown: shownCals.some((c) => c.birthdays),
+    routinesOn: anyRoutines(settings),
+    categories,
+  };
+}
+
+/** The Meldingen pages' parts, in the app's order (Kalender, Taken, Routines, Tijd; Wim, 2026-12-18). */
+const NOTIFY_PARTS = ['events', 'tasks', 'routines', 'timer'];
+const NOTIFY_TITLES = { events: 'notifySet.eventsSwitch', tasks: 'notifySet.tasks', routines: 'main.routines', timer: 'notifySet.longRunningTitle' };
+/** The switch that turns a whole part on or off on this device. */
+const NOTIFY_MAIN = { events: 'events', tasks: 'tasks', routines: 'routines', timer: 'longRunning' };
+
+/** The line under a part's row on Meldingen: its state on this device, or Uit. */
+function notifySummary(t, part, { n, d, cals, categories }) {
+  if (!d[NOTIFY_MAIN[part]]) return t('notifySet.off');
+  if (part === 'events') return cals.length ? t('notifySet.calsOn', { n: countOn(d, 'cal', cals.map((c) => c.id)), m: cals.length }) : t('notifySet.on');
+  if (part === 'tasks') {
+    if (d.taskPlanning && d.taskDeadline) return t('notifySet.planningDeadline');
+    if (d.taskPlanning || d.taskDeadline) return t(d.taskPlanning ? 'notifySet.atPlanning' : 'notifySet.atDeadline');
+    return t('notifySet.off');
+  }
+  if (part === 'routines') {
+    const off = categories.filter((c) => !listOn(d, 'cat', c.name)).map((c) => c.name || t('routines.noCategory'));
+    return off.length ? t('notifySet.catsOff', { names: off.join(', ') }) : t('notifySet.on');
+  }
+  return t('notifySet.afterHours', { n: n.longRunningHours || 8 });
+}
+
+/**
+ * Settings › Meldingen (Wim, 2026-12-18): one row per part, each opening its own page. Which
+ * notifications come is set per device (lib/deviceNotify.js); when they come is synced. Android:
+ * NotifySection in SettingsScreen.kt.
+ */
+function Notifications() {
+  const t = useT();
+  const platform = useStore((s) => s.platform);
+  const data = useNotifyData();
   const openSub = useContext(OpenSub);
-  const { updateSettings, scheduleNotifications } = useStore.getState();
-  const n = normalizeNotify(raw);
   const [perm, setPerm] = useState(null);
   useEffect(() => {
     platform.notifyPermission().then(setPerm);
   }, [platform]);
-  const set = (patch) => {
-    updateSettings((s) => ({ ...s, notify: { ...normalizeNotify(s.notify), ...patch } }));
-    scheduleNotifications();
-  };
-  const daysLabel = (d) => (d === 0 ? t('notifySet.onTheDay') : d === 7 ? t('notifySet.weekBefore') : t(d === 1 ? 'notifySet.dayBefore' : 'notifySet.daysBefore', { n: d }));
-  const leadLabel = (m) => (m === 0 ? t('notifySet.atTime') : m === 60 ? t('notifySet.hour') : m === 1440 ? t('notifySet.day') : t('settings.minutes', { n: m }));
+  const parts = NOTIFY_PARTS.filter((x) => x !== 'routines' || data.routinesOn);
   return (
     <Section id="s-notify" title={t('notifySet.title')}>
       {platform.kind === 'web' && perm !== 'granted' && (
@@ -2059,24 +2072,78 @@ function Notifications() {
           )}
         </div>
       )}
-      <h3>{t('notifySet.events')}</h3>
-      <Toggle label={t('notifySet.eventsSwitch')} checked={n.events} onChange={(v) => set({ events: v })} />
-      <div>
-        <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
-          <Open16Regular /> {t('notifySet.googleLink')}
-        </button>
+      <div className="list">
+        {parts.map((part) => (
+          <PartRow key={part} id={`notify-${part}`} title={t(NOTIFY_TITLES[part])} sub={notifySummary(t, part, data)} onOpen={(from) => openSub({ kind: 'notify', part, title: t(NOTIFY_TITLES[part]) }, from)} />
+        ))}
       </div>
-      {birthdaysShown && (
+    </Section>
+  );
+}
+
+/** The mark beside a switch that holds for this device only: a computer on the PC and the website. */
+function DeviceMark() {
+  const t = useT();
+  return (
+    <span className="device-mark" title={t('timer.thisDevice')}>
+      <Desktop20Regular aria-hidden="true" />
+      <span className="sr-only">{t('timer.thisDevice')}</span>
+    </span>
+  );
+}
+
+/** A switch for this device: its name (with an optional lead), the device mark and the switch. */
+function DeviceToggle({ label, lead, checked, onChange, disabled, main, indent }) {
+  return (
+    <label className={`setting-row device-row${main ? ' main-switch' : ''}${indent ? ' indent' : ''}`}>
+      {lead}
+      <span className="setting-row-text">
+        <span className="ellipsis">{label}</span>
+      </span>
+      <DeviceMark />
+      <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+/**
+ * One part of Meldingen, its own page (Wim, 2026-12-18): 1 the part's switch for this device, 2
+ * Herinneringen (synced: when they come), 3 the kinds and 4 the list, both for this device.
+ */
+function NotifyPage({ part }) {
+  const t = useT();
+  const platform = useStore((s) => s.platform);
+  const { settings, n, d, cals, birthdaysShown, categories } = useNotifyData();
+  const { updateSettings, scheduleNotifications, setDeviceNotify } = useStore.getState();
+  const set = (patch) => {
+    updateSettings((s) => ({ ...s, notify: { ...normalizeNotify(s.notify), ...patch } }));
+    scheduleNotifications();
+  };
+  const setD = (patch) => setDeviceNotify((x) => ({ ...x, ...patch }));
+  const setList = (kind, id, on) => setDeviceNotify((x) => withListOn(x, kind, id, on));
+  const daysLabel = (x) => (x === 0 ? t('notifySet.onTheDay') : x === 7 ? t('notifySet.weekBefore') : t(x === 1 ? 'notifySet.dayBefore' : 'notifySet.daysBefore', { n: x }));
+  const leadLabel = (m) => (m === 0 ? t('notifySet.atTime') : m === 60 ? t('notifySet.hour') : m === 1440 ? t('notifySet.day') : t('settings.minutes', { n: m }));
+  const sq = (color) => <span className="sq" style={{ '--c': color || 'var(--text-2)' }} aria-hidden="true" />;
+  const main = NOTIFY_MAIN[part];
+  const on = d[main];
+  return (
+    <Section id={`s-notify-${part}`} title={t(NOTIFY_TITLES[part])}>
+      <DeviceToggle main label={t(NOTIFY_TITLES[part])} checked={on} onChange={(v) => setD({ [main]: v })} />
+      {on && part === 'events' && (
         <>
-          <h3>{t('notifySet.birthdays')}</h3>
-          <Toggle label={t('notifySet.birthdaysSwitch')} checked={n.birthdays} onChange={(v) => set({ birthdays: v })} />
-          {n.birthdays && (
+          <h3 className="section-title">{t('notifySet.reminders')}</h3>
+          <div>
+            <button type="button" className="btn small subtle" onClick={() => platform.openExternal(GOOGLE_REMINDERS)}>
+              <Open16Regular /> {t('notifySet.googleLink')}
+            </button>
+          </div>
+          {birthdaysShown && d.birthdays && (
             <div className="stack" style={{ gap: 6 }}>
               {n.birthdayAlerts.map((a, i) => {
                 const edit = (patch) => set({ birthdayAlerts: n.birthdayAlerts.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
                 return (
                   <div key={i} className="row wrap extra-row">
-                    <Select label={t('notifySet.birthdayWhen')} value={String(a.days)} onChange={(v) => edit({ days: Number(v) })} options={BIRTHDAY_DAYS.map((d) => [String(d), daysLabel(d)])} />
+                    <Select label={t('notifySet.birthdayWhen')} value={String(a.days)} onChange={(v) => edit({ days: Number(v) })} options={BIRTHDAY_DAYS.map((x) => [String(x), daysLabel(x)])} />
                     <span>{t('notifySet.at')}</span>
                     <TimeInput className="input time-beside" aria-label={t('notifySet.birthdayTime')} value={a.time} onChange={(v) => v && edit({ time: v })} />
                     {n.birthdayAlerts.length > 1 && (
@@ -2094,63 +2161,74 @@ function Notifications() {
               )}
             </div>
           )}
+          {birthdaysShown && <DeviceToggle label={t('notifySet.birthdays')} checked={d.birthdays} onChange={(v) => setD({ birthdays: v })} />}
+          {cals.length > 0 && (
+            <>
+              <h3 className="section-title">{t('settings.calendars')}</h3>
+              {cals.map((c) => (
+                <DeviceToggle key={c.id} lead={sq(settings.cal?.[c.id]?.color || c.color)} label={c.name} checked={listOn(d, 'cal', c.id)} onChange={(v) => setList('cal', c.id, v)} />
+              ))}
+            </>
+          )}
         </>
       )}
-      <h3>{t('notifySet.tasks')}</h3>
-      <Toggle label={t('notifySet.planning')} checked={n.taskPlanning} onChange={(v) => set({ taskPlanning: v })} />
-      <Toggle label={t('notifySet.deadline')} checked={n.taskDeadline} onChange={(v) => set({ taskDeadline: v })} />
-      <div className="grid2">
-        <Field label={t('notifySet.lead')}>
-          <Select value={String(n.lead)} onChange={(v) => set({ lead: Number(v) })} options={LEADS.map((m) => [String(m), leadLabel(m)])} />
-        </Field>
-        <Field label={t('notifySet.allDay')}>
-          <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
-        </Field>
-      </div>
-      {routinesOn && (
+      {on && part === 'tasks' && (
         <>
-          <h3>{t('main.routines')}</h3>
-          <Toggle label={t('notifySet.routinesSwitch')} checked={n.routines} onChange={(v) => set({ routines: v })} />
-          {n.routines && <Toggle label={t('notifySet.routineSupply')} checked={n.routineSupply} onChange={(v) => set({ routineSupply: v })} />}
+          <h3 className="section-title">{t('notifySet.reminders')}</h3>
+          <div className="grid2">
+            <Field label={t('notifySet.lead')}>
+              <Select value={String(n.lead)} onChange={(v) => set({ lead: Number(v) })} options={LEADS.map((m) => [String(m), leadLabel(m)])} />
+            </Field>
+            <Field label={t('notifySet.allDay')}>
+              <TimeInput value={n.allDayTime} onChange={(v) => v && set({ allDayTime: v })} />
+            </Field>
+          </div>
+          <DeviceToggle label={t('notifySet.atPlanning')} checked={d.taskPlanning} onChange={(v) => setD({ taskPlanning: v })} />
+          <DeviceToggle label={t('notifySet.atDeadline')} checked={d.taskDeadline} onChange={(v) => setD({ taskDeadline: v })} />
+          {settings.projects.length > 0 && (
+            <>
+              <h3 className="section-title">{t('notifySet.projectsSources')}</h3>
+              {settings.projects.map((p) => {
+                const pOn = listOn(d, 'project', p.id);
+                return (
+                  <Fragment key={p.id}>
+                    <DeviceToggle lead={sq(p.color)} label={p.name} checked={pOn} onChange={(v) => setList('project', p.id, v)} />
+                    {(p.sources || []).map((src) => {
+                      const key = taskSourceKey(src);
+                      return <DeviceToggle key={key} indent lead={sq(sourceColor(src) || p.color)} label={src.title || t(`service.${src.type}`)} checked={pOn && listOn(d, 'source', key)} disabled={!pOn} onChange={(v) => setList('source', key, v)} />;
+                    })}
+                  </Fragment>
+                );
+              })}
+            </>
+          )}
         </>
       )}
-      <h3>{t('kind.timer')}</h3>
-      <div className="grid2">
-        <Field label={t('notifySet.longRunning')}>
-          <Select value={String(n.longRunningHours)} onChange={(v) => set({ longRunningHours: Number(v) })} options={LONG_RUNNING.map((h) => [String(h), h ? t('notifySet.hours', { n: h }) : t('notifySet.off')])} />
-        </Field>
-      </div>
-      {offList.length > 0 && (
+      {on && part === 'routines' && (
         <>
-          <h3>{t('notifySet.offFor')}</h3>
-          <div className="list">
-            {offList.map((x) => (
-              <NotifyOffRow key={`${x.kind}:${x.id}`} item={x} projects={settings.projects} openSub={openSub} />
-            ))}
+          <DeviceToggle label={t('notifySet.lowSupply')} checked={d.routineSupply} onChange={(v) => setD({ routineSupply: v })} />
+          {categories.length > 0 && (
+            <>
+              <h3 className="section-title">{t('routines.categories')}</h3>
+              {categories.map((c) => (
+                <DeviceToggle key={c.name} lead={sq(c.color)} label={c.name || t('routines.noCategory')} checked={listOn(d, 'cat', c.name)} onChange={(v) => setList('cat', c.name, v)} />
+              ))}
+            </>
+          )}
+        </>
+      )}
+      {on && part === 'timer' && (
+        <>
+          <h3 className="section-title">{t('notifySet.reminders')}</h3>
+          <div className="grid2">
+            <Field label={t('notifySet.after')}>
+              <Select value={String(n.longRunningHours || 8)} onChange={(v) => set({ longRunningHours: Number(v) })} options={LONG_RUNNING.filter((h) => h > 0).map((h) => [String(h), t('notifySet.hours', { n: h })])} />
+            </Field>
           </div>
         </>
       )}
     </Section>
   );
-}
-
-/**
- * One row of "Uit voor" on Meldingen: what is switched off and where it lives; a click opens that
- * page, where its switch is (Wim, 2026-12-16). Android: NotifyOffRow in SettingsScreen.kt.
- */
-function NotifyOffRow({ item: x, projects, openSub }) {
-  const t = useT();
-  const p = projects.find((y) => y.id === x.projectId);
-  const id = `noff-${x.kind}-${x.id}`.replace(/[^\w-]/g, '_');
-  const name = x.kind === 'category' && !x.name ? t('routines.noCategory') : x.name;
-  const sub = x.kind === 'calendar' ? t('settings.calendars') : x.kind === 'project' ? t('settings.projects') : [p && p.name, t(x.kind === 'source' ? 'settings.sources' : 'main.routines')].filter(Boolean).join(' · ');
-  const open = (from) => {
-    if (x.kind === 'calendar') openSub({ kind: 'calendar', calId: x.id, title: x.name }, from);
-    else if (x.kind === 'project') openSub({ kind: 'project', id: x.id, title: x.name }, from);
-    else if (p) openSub({ kind: 'part', id: p.id, part: x.kind === 'source' ? 'sources' : 'routines', title: t(PART_TITLES[x.kind === 'source' ? 'sources' : 'routines']) }, from);
-  };
-  const lead = x.kind === 'source' ? <PlaceIcon place={x.place} /> : <span className="sq" style={{ '--c': x.color || (p && p.color) || 'var(--muted)' }} aria-hidden="true" />;
-  return <PartRow id={id} title={name} sub={sub} lead={lead} onOpen={open} />;
 }
 
 /**
