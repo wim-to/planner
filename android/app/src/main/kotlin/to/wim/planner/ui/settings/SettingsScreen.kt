@@ -75,6 +75,7 @@ import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.Button
@@ -157,7 +158,8 @@ import to.wim.planner.data.model.BirthdayAlert
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.CalendarPref
-import to.wim.planner.data.model.NotifySources
+import to.wim.planner.data.model.DeviceNotify
+import to.wim.planner.data.model.SourceColors
 import to.wim.planner.data.model.ClaudeConnector
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.DeviceCalendars
@@ -269,6 +271,8 @@ fun SettingsScreen(
     // The page a calendar's or project's own page was opened from when not its list (Meldingen's "Uit voor").
     var calFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var projectFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    // The part of Meldingen whose own page is open (Wim, 2026-12-18): a NotifyPart's name.
+    var notifyPart by rememberSaveable { mutableStateOf<String?>(null) }
     // A routine opened from a project's Routines page (Wim, 2026-12-16): its own screen over Settings.
     var openRoutine by rememberSaveable { mutableStateOf<String?>(null) }
     val project = settings.projects.firstOrNull { it.id == projectId }
@@ -308,6 +312,7 @@ fun SettingsScreen(
             when {
                 page == SettingsPage.CALENDAR && openAccount == null -> calendars.firstOrNull { it.id == calPage }?.name ?: title
                 page == SettingsPage.PROJECT -> project?.name?.ifBlank { null } ?: title
+                page == SettingsPage.NOTIFICATIONS && notifyPart != null -> NotifyPart.entries.firstOrNull { it.name == notifyPart }?.let { notifyTitle(it) } ?: title
                 else -> title
             }
         },
@@ -315,6 +320,7 @@ fun SettingsScreen(
         onDismiss = {
             when {
                 openAccount != null -> googleAcct = null
+                page == SettingsPage.NOTIFICATIONS && notifyPart != null -> notifyPart = null
                 page == SettingsPage.CALENDAR -> page = calFrom ?: SettingsPage.CALENDARS
                 page == SettingsPage.HEALTH -> page = SettingsPage.ACCOUNTS
                 page == SettingsPage.PROJECT -> page = projectFrom
@@ -327,7 +333,7 @@ fun SettingsScreen(
         onConfirm = {},
         large = true,
         back = true,
-        pageKey = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR } ?: projectId.takeIf { page in projectPages }),
+        pageKey = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR } ?: projectId.takeIf { page in projectPages } ?: notifyPart.takeIf { page == SettingsPage.NOTIFICATIONS }),
         onDelete = if (page == SettingsPage.PROJECT && project != null) ({ deleteProject = true }) else null,
     ) {
         val slidePx = with(LocalDensity.current) { Motion.SharedAxisSlide.roundToPx() }
@@ -340,7 +346,7 @@ fun SettingsScreen(
             }
         }
         AnimatedContent(
-            targetState = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR } ?: projectId.takeIf { page in projectPages }),
+            targetState = page to (openAccount?.acct ?: calPage.takeIf { page == SettingsPage.CALENDAR } ?: projectId.takeIf { page in projectPages } ?: notifyPart.takeIf { page == SettingsPage.NOTIFICATIONS }),
             transitionSpec = {
                 // Forward into a page, back to the list (Material 3 "forward and backward").
                 if (reduced) Motion.fadeOnly() else Motion.sharedAxisX(forward = depth(targetState) > depth(initialState), slidePx = slidePx)
@@ -363,7 +369,8 @@ fun SettingsScreen(
                         calendars = calendars,
                         accounts = accounts,
                         accountLists = accountLists,
-                        onOpen = { googleAcct = null; page = it },
+                        deviceNotify = vm.deviceNotify.collectAsState().value,
+                        onOpen = { googleAcct = null; notifyPart = null; page = it },
                     )
                     SettingsPage.ACCOUNTS -> {
                         AccountsSection(vm, accounts, accountLists, onSignIn, onOpenGoogle = { googleAcct = it })
@@ -415,15 +422,9 @@ fun SettingsScreen(
                     )
                     SettingsPage.ROUTINES -> to.wim.planner.ui.routines.RoutinesSettingsPage(vm, settings, onSignIn, onOpenProject = { openPart(it, SettingsPage.PROJECT_ROUTINES, SettingsPage.ROUTINES) })
                     SettingsPage.HEALTH -> to.wim.planner.ui.routines.HealthSettingsPage(vm)
-                    SettingsPage.NOTIFICATIONS -> NotifySection(settings, calendars, vm) { off ->
-                        // "Uit voor": open the page the switch is on; back returns here.
-                        val p = settings.projects.firstOrNull { it.id == off.projectId }
-                        when (off.kind) {
-                            NotifySources.Kind.CALENDAR -> { calPage = off.id; calFrom = SettingsPage.NOTIFICATIONS; page = SettingsPage.CALENDAR }
-                            NotifySources.Kind.PROJECT -> if (p != null) { projectId = p.id; partFrom = null; projectFrom = SettingsPage.NOTIFICATIONS; page = SettingsPage.PROJECT }
-                            NotifySources.Kind.SOURCE -> if (p != null) openPart(p, SettingsPage.PROJECT_SOURCES, SettingsPage.NOTIFICATIONS)
-                            NotifySources.Kind.CATEGORY -> if (p != null) openPart(p, SettingsPage.PROJECT_ROUTINES, SettingsPage.NOTIFICATIONS)
-                        }
+                    SettingsPage.NOTIFICATIONS -> {
+                        val part = acct?.let { k -> NotifyPart.entries.firstOrNull { it.name == k } }
+                        if (part != null) NotifyPage(part, settings, calendars, vm) else NotifySection(settings, calendars, vm) { notifyPart = it }
                     }
                     SettingsPage.DISPLAY -> DisplayPage(vm, settings, view.dynamicColor)
                     SettingsPage.CLAUDE -> ClaudePage()
@@ -482,12 +483,13 @@ private fun SettingsHome(
     calendars: List<CalendarInfo>,
     accounts: Map<Service, AccountState>,
     accountLists: Map<Service, List<AccountInfo>>,
+    deviceNotify: String?,
     onOpen: (SettingsPage) -> Unit,
 ) {
     val res = LocalResources.current
     val connected = SettingsOverview.connected(accounts, accountLists)
     val (shown, all) = SettingsOverview.calendarsShown(calendars, settings.cal)
-    val notify = SettingsOverview.notifyParts(settings.notify, routines = to.wim.planner.data.model.RoutineSources.any(settings)).map {
+    val notify = SettingsOverview.notifyParts(DeviceNotify.of(deviceNotify, settings).effective(settings.notify), routines = to.wim.planner.data.model.RoutineSources.any(settings)).map {
         stringResource(
             when (it) {
                 SettingsOverview.NotifyPart.EVENTS -> R.string.events
@@ -727,11 +729,6 @@ private fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<Calend
         SettingRow(title = stringResource(R.string.time_tracking), subtitle = partSummary(p, SettingsPage.PROJECT_TIME, calendars, settings), icon = Icons.Outlined.Timer, onClick = { onPart(SettingsPage.PROJECT_TIME) })
         SettingRow(title = stringResource(R.string.notes_title), subtitle = partSummary(p, SettingsPage.PROJECT_NOTES, calendars, settings), icon = Icons.Outlined.Description, onClick = { onPart(SettingsPage.PROJECT_NOTES) })
     }
-    Spacer(Modifier.size(16.dp))
-    // The same switch as on Meldingen (#176): this project's tasks and running timers.
-    TileGroup {
-        SwitchRow(title = stringResource(R.string.settings_notifications), checked = p.notify, onChange = { on -> vm.updateProject(p.id) { it.copy(notify = on) } })
-    }
     if (pickColor) ColorPicker(p.color, onPick = { c -> c?.let { color -> vm.updateProject(p.id) { it.copy(color = color) } }; pickColor = false }, onDismiss = { pickColor = false }, allowDefault = false)
 }
 
@@ -879,8 +876,6 @@ private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calend
             checked = compact,
             onChange = { on -> update { DayLabels.withCompact(it, calId, on) } },
         )
-        // This calendar's notifications (#176; Wim, 2026-12-16: on its own page, as on the PC).
-        SwitchRow(title = stringResource(R.string.settings_notifications), checked = pref.notify, onChange = { on -> update { it.copy(notify = on) } })
     }
     if (compact) {
         val chosen = DayLabels.calIcon(settings, calId)
@@ -1223,14 +1218,87 @@ private fun themeLabel(t: String) = when (t) {
 }
 
 /** Meldingen: events follow Google's reminders; tasks at planning and deadline; long timers. */
+/** The parts of Meldingen, in the app's order (Kalender, Taken, Routines, Tijd; Wim, 2026-12-18). Windows: NOTIFY_PARTS. */
+private enum class NotifyPart { EVENTS, TASKS, ROUTINES, TIMER }
+
 @Composable
-private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel, onOpenOff: (NotifySources.Off) -> Unit) {
-    val n = settings.notify
+private fun notifyTitle(part: NotifyPart): String = stringResource(
+    when (part) {
+        NotifyPart.EVENTS -> R.string.notify_events
+        NotifyPart.TASKS -> R.string.tasks
+        NotifyPart.ROUTINES -> R.string.main_routines
+        NotifyPart.TIMER -> R.string.notify_long_running_title
+    },
+)
+
+/** What the Meldingen pages show: the calendars without the birthdays one (Verjaardagen has its own switch) and the routine categories with their colour. */
+private class NotifyLists(val cals: List<CalendarInfo>, val birthdaysShown: Boolean, val categories: List<Pair<String, String?>>)
+
+@Composable
+private fun notifyLists(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel): NotifyLists {
     // Calendars on in Settings (and the projects' time slot calendars).
     val shown = calendars.filter { settings.cal[it.id]?.on != false || it.id in settings.plannerCalendars }
-    val birthdaysShown = shown.any { it.birthdays }
+    val routines by vm.routines.collectAsState()
+    val cats = settings.routines?.cats.orEmpty()
+    val categories = if (to.wim.planner.data.model.RoutineSources.any(settings)) {
+        SettingsOverview.routineCategories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings)).map { c ->
+            val p = settings.project(routines.list.firstOrNull { it.category == c }?.projectId ?: "")
+            c to (cats[c]?.color ?: p?.color)
+        }
+    } else emptyList()
+    return NotifyLists(shown.filter { !it.birthdays }, shown.any { it.birthdays }, categories)
+}
+
+/** The switch [part]'s page and its row stand for. */
+private fun mainOn(d: DeviceNotify, part: NotifyPart) = when (part) {
+    NotifyPart.EVENTS -> d.events
+    NotifyPart.TASKS -> d.tasks
+    NotifyPart.ROUTINES -> d.routines
+    NotifyPart.TIMER -> d.longRunning
+}
+
+/** The line under a part's row: its state on this phone, or Uit. Windows: notifySummary. */
+@Composable
+private fun notifySummary(part: NotifyPart, n: NotifySettings, d: DeviceNotify, lists: NotifyLists): String {
+    if (!mainOn(d, part)) return stringResource(R.string.off)
+    return when (part) {
+        NotifyPart.EVENTS -> if (lists.cals.isEmpty()) stringResource(R.string.notify_on) else stringResource(R.string.notify_cals_on, lists.cals.count { d.on(DeviceNotify.Kind.CAL, it.id) }, lists.cals.size)
+        NotifyPart.TASKS -> when {
+            d.taskPlanning && d.taskDeadline -> stringResource(R.string.notify_planning_deadline)
+            d.taskPlanning -> stringResource(R.string.notify_at_planning)
+            d.taskDeadline -> stringResource(R.string.notify_at_deadline)
+            else -> stringResource(R.string.off)
+        }
+        NotifyPart.ROUTINES -> {
+            val noCategory = stringResource(R.string.routine_no_category)
+            val off = lists.categories.map { it.first }.filter { !d.on(DeviceNotify.Kind.CAT, it) }.map { it.ifEmpty { noCategory } }
+            if (off.isEmpty()) stringResource(R.string.notify_on) else stringResource(R.string.notify_cats_off, off.joinToString(", "))
+        }
+        NotifyPart.TIMER -> stringResource(R.string.notify_after_hours, n.longRunningHours.takeIf { it > 0 } ?: 8)
+    }
+}
+
+/** The mark beside a switch that holds for this phone (and its watch) only. */
+@Composable
+private fun DeviceMark(tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    val label = stringResource(R.string.on_this_device)
+    Row(Modifier.semantics(mergeDescendants = true) { contentDescription = label }) {
+        Icon(Icons.Outlined.Smartphone, null, Modifier.size(18.dp), tint = tint)
+        Icon(Icons.Outlined.Watch, null, Modifier.size(18.dp), tint = tint)
+    }
+}
+
+/**
+ * Settings › Meldingen (Wim, 2026-12-18): one row per part, each opening its own page. Which
+ * notifications come is set per phone (its watch follows it; [DeviceNotify]); when they come is synced.
+ * Windows: Notifications in Settings.jsx.
+ */
+@Composable
+private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel, onOpen: (String) -> Unit) {
     val context = LocalContext.current
-    fun set(t: (NotifySettings) -> NotifySettings) = vm.updateSettings { it.copy(notify = t(it.notify)) }
+    val saved by vm.deviceNotify.collectAsState()
+    val d = DeviceNotify.of(saved, settings)
+    val lists = notifyLists(settings, calendars, vm)
     val notificationsOff = !NotificationManagerCompat.from(context).areNotificationsEnabled()
     val alarmsOff = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !vm.exactAlarmsAllowed()
     if (notificationsOff) {
@@ -1243,113 +1311,161 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
             context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
         }
     }
-    // Order (Wim, 2026-12-05): Afspraken, Verjaardagen, Taken, Timer.
-    SectionTitle(stringResource(R.string.events))
-    MainSwitchRow(title = stringResource(R.string.notify_events), checked = n.events, onChange = { v -> set { it.copy(events = v) } }, subtitle = stringResource(R.string.notify_events_help))
-    Spacer(Modifier.size(8.dp))
-    TileGroup {
-        SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
-            context.openWeb("https://calendar.google.com/calendar/r/settings")
-        })
-    }
-    // Google's birthdays: Planner's own setting, only while a birthdays calendar is shown (Wim, 2026-12-05).
-    if (birthdaysShown) {
-        SectionTitle(stringResource(R.string.calendar_birthdays))
-        TileGroup {
-            SwitchRow(title = stringResource(R.string.notify_birthdays), checked = n.birthdays, onChange = { v -> set { it.copy(birthdays = v) } })
-            if (n.birthdays) {
-                n.birthdayAlerts.forEachIndexed { i, a ->
-                    BirthdayAlertRow(
-                        alert = a,
-                        canRemove = n.birthdayAlerts.size > 1,
-                        onChange = { b -> set { it.copy(birthdayAlerts = NotifySettings.cleanAlerts(it.birthdayAlerts.mapIndexed { j, x -> if (j == i) b else x })) } },
-                        onRemove = { set { it.copy(birthdayAlerts = it.birthdayAlerts.filterIndexed { j, _ -> j != i }) } },
-                    )
-                }
-                if (n.birthdayAlerts.size < NotifySettings.BIRTHDAY_MAX) {
-                    SettingRow(title = stringResource(R.string.birthday_add), icon = Icons.Outlined.Add, onClick = {
-                        set { it.copy(birthdayAlerts = it.birthdayAlerts + NotifySettings.nextAlert(it.birthdayAlerts)) }
-                    })
-                }
-            }
-        }
-        Spacer(Modifier.size(8.dp))
-    }
-    SectionTitle(stringResource(R.string.tasks))
-    TileGroup {
-        SwitchRow(title = stringResource(R.string.notify_planning), checked = n.taskPlanning, onChange = { v -> set { it.copy(taskPlanning = v) } })
-        SwitchRow(title = stringResource(R.string.notify_deadline), checked = n.taskDeadline, onChange = { v -> set { it.copy(taskDeadline = v) } })
-        ChoiceRow(
-            title = stringResource(R.string.notify_lead),
-            value = leadLabel(n.lead),
-            options = NotifySettings.LEADS,
-            optionLabel = { leadLabel(it) },
-            onChoose = { v -> set { it.copy(lead = v) } },
-            selected = n.lead,
-        )
-        var pickAllDay by rememberSaveable { mutableStateOf(false) }
-        SettingRow(title = stringResource(R.string.notify_all_day_at), subtitle = Format.minuteLabel(n.allDayMinute), onClick = { pickAllDay = true })
-        if (pickAllDay) {
-            TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
-        }
-    }
-    // Routines (Wim, 2026-12-14): all of them and the low supply.
     val routinesOn = to.wim.planner.data.model.RoutineSources.any(settings)
-    val routines by vm.routines.collectAsState()
-    if (routinesOn) {
-        SectionTitle(stringResource(R.string.main_routines))
-        TileGroup {
-            SwitchRow(title = stringResource(R.string.notify_routines), checked = n.routines, onChange = { v -> set { it.copy(routines = v) } })
-            if (n.routines) {
-                SwitchRow(title = stringResource(R.string.notify_routines_supply), checked = n.routineSupply, onChange = { v -> set { it.copy(routineSupply = v) } })
-            }
-        }
-    }
-    SectionTitle(stringResource(R.string.kind_timer))
     TileGroup {
-        ChoiceRow(
-            title = stringResource(R.string.notify_long_running),
-            value = longLabel(n.longRunningHours),
-            options = NotifySettings.LONG_RUNNING,
-            optionLabel = { longLabel(it) },
-            onChoose = { v -> set { it.copy(longRunningHours = v) } },
-            selected = n.longRunningHours,
-        )
-    }
-    // What is switched off on its own page (Wim, 2026-12-16): a tap opens that page.
-    val categories = if (routinesOn) {
-        SettingsOverview.routineCategories(routines.list, to.wim.planner.data.model.RoutineOrder.of(settings)).map { c -> c to routines.list.firstOrNull { it.category == c }?.projectId }
-    } else emptyList()
-    val off = NotifySources.offList(settings, shown, categories)
-    if (off.isNotEmpty()) {
-        SectionTitle(stringResource(R.string.notify_off_for))
-        TileGroup { off.forEach { NotifyOffRow(it, settings, onOpenOff) } }
+        NotifyPart.entries.filter { it != NotifyPart.ROUTINES || routinesOn }.forEach { part ->
+            SettingRow(title = notifyTitle(part), subtitle = notifySummary(part, settings.notify, d, lists), onClick = { onOpen(part.name) })
+        }
     }
     Spacer(Modifier.size(16.dp))
 }
 
-/** One row of "Uit voor" on Meldingen: what is off and where it lives; a tap opens that page. Windows: NotifyOffRow. */
+/**
+ * One part of Meldingen, its own page (Wim, 2026-12-18): 1 the part's switch for this phone, 2
+ * Herinneringen (synced: when they come), 3 the kinds and 4 the list, both for this phone.
+ * Windows: NotifyPage in Settings.jsx.
+ */
 @Composable
-private fun NotifyOffRow(off: NotifySources.Off, settings: PlannerSettings, onOpen: (NotifySources.Off) -> Unit) {
-    val p = settings.projects.firstOrNull { it.id == off.projectId }
-    val sub = when (off.kind) {
-        NotifySources.Kind.CALENDAR -> stringResource(R.string.settings_calendars)
-        NotifySources.Kind.PROJECT -> stringResource(R.string.settings_projects)
-        NotifySources.Kind.SOURCE -> listOfNotNull(p?.name, stringResource(R.string.sources)).joinToString(" · ")
-        NotifySources.Kind.CATEGORY -> listOfNotNull(p?.name, stringResource(R.string.main_routines)).joinToString(" · ")
-    }
-    val title = if (off.kind == NotifySources.Kind.CATEGORY && off.name.isEmpty()) stringResource(R.string.routine_no_category) else off.name
-    SettingRow(
-        title = title,
-        subtitle = sub,
-        onClick = { onOpen(off) },
-        leading = {
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                val src = off.source
-                if (src != null) PlaceIcon(when (src) { is to.wim.planner.data.model.NotionSource -> Place.NOTION; is to.wim.planner.data.model.ClickUpSource -> Place.CLICKUP; is to.wim.planner.data.model.GoogleTasksSource -> Place.GTASKS }) else ColorDot(hexColor(off.color ?: p?.color), size = 20)
+private fun NotifyPage(part: NotifyPart, settings: PlannerSettings, calendars: List<CalendarInfo>, vm: PlannerViewModel) {
+    val n = settings.notify
+    val context = LocalContext.current
+    val saved by vm.deviceNotify.collectAsState()
+    val d = DeviceNotify.of(saved, settings)
+    val lists = notifyLists(settings, calendars, vm)
+    fun set(t: (NotifySettings) -> NotifySettings) = vm.updateSettings { it.copy(notify = t(it.notify)) }
+    fun setD(t: (DeviceNotify) -> DeviceNotify) = vm.setDeviceNotify(t)
+    val mark: @Composable () -> Unit = { DeviceMark() }
+    val on = mainOn(d, part)
+    MainSwitchRow(
+        title = notifyTitle(part),
+        checked = on,
+        onChange = { v ->
+            setD {
+                when (part) {
+                    NotifyPart.EVENTS -> it.copy(events = v)
+                    NotifyPart.TASKS -> it.copy(tasks = v)
+                    NotifyPart.ROUTINES -> it.copy(routines = v)
+                    NotifyPart.TIMER -> it.copy(longRunning = v)
+                }
             }
         },
+        mark = { DeviceMark(if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) },
     )
+    if (!on) {
+        Spacer(Modifier.size(16.dp))
+        return
+    }
+    val dot = { color: String? -> @Composable { ColorDot(hexColor(color), size = 20) } }
+    when (part) {
+        NotifyPart.EVENTS -> {
+            SectionTitle(stringResource(R.string.notify_reminders))
+            TileGroup {
+                SettingRow(title = stringResource(R.string.notify_google_link), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
+                    context.openWeb("https://calendar.google.com/calendar/r/settings")
+                })
+                if (lists.birthdaysShown && d.birthdays) {
+                    n.birthdayAlerts.forEachIndexed { i, a ->
+                        BirthdayAlertRow(
+                            alert = a,
+                            canRemove = n.birthdayAlerts.size > 1,
+                            onChange = { b -> set { it.copy(birthdayAlerts = NotifySettings.cleanAlerts(it.birthdayAlerts.mapIndexed { j, x -> if (j == i) b else x })) } },
+                            onRemove = { set { it.copy(birthdayAlerts = it.birthdayAlerts.filterIndexed { j, _ -> j != i }) } },
+                        )
+                    }
+                    if (n.birthdayAlerts.size < NotifySettings.BIRTHDAY_MAX) {
+                        SettingRow(title = stringResource(R.string.birthday_add), icon = Icons.Outlined.Add, onClick = {
+                            set { it.copy(birthdayAlerts = it.birthdayAlerts + NotifySettings.nextAlert(it.birthdayAlerts)) }
+                        })
+                    }
+                }
+            }
+            if (lists.birthdaysShown) {
+                Spacer(Modifier.size(8.dp))
+                TileGroup {
+                    SwitchRow(title = stringResource(R.string.calendar_birthdays), checked = d.birthdays, onChange = { v -> setD { it.copy(birthdays = v) } }, mark = mark)
+                }
+            }
+            if (lists.cals.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.settings_calendars))
+                TileGroup {
+                    lists.cals.forEach { c ->
+                        SwitchRow(title = c.name, checked = d.on(DeviceNotify.Kind.CAL, c.id), onChange = { v -> setD { it.with(DeviceNotify.Kind.CAL, c.id, v) } }, leading = dot(settings.cal[c.id]?.color ?: c.color), mark = mark)
+                    }
+                }
+            }
+        }
+        NotifyPart.TASKS -> {
+            SectionTitle(stringResource(R.string.notify_reminders))
+            TileGroup {
+                ChoiceRow(
+                    title = stringResource(R.string.notify_lead),
+                    value = leadLabel(n.lead),
+                    options = NotifySettings.LEADS,
+                    optionLabel = { leadLabel(it) },
+                    onChoose = { v -> set { it.copy(lead = v) } },
+                    selected = n.lead,
+                )
+                var pickAllDay by rememberSaveable { mutableStateOf(false) }
+                SettingRow(title = stringResource(R.string.notify_all_day_at), subtitle = Format.minuteLabel(n.allDayMinute), onClick = { pickAllDay = true })
+                if (pickAllDay) {
+                    TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
+                }
+            }
+            Spacer(Modifier.size(8.dp))
+            TileGroup {
+                SwitchRow(title = stringResource(R.string.notify_at_planning), checked = d.taskPlanning, onChange = { v -> setD { it.copy(taskPlanning = v) } }, mark = mark)
+                SwitchRow(title = stringResource(R.string.notify_at_deadline), checked = d.taskDeadline, onChange = { v -> setD { it.copy(taskDeadline = v) } }, mark = mark)
+            }
+            if (settings.projects.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.notify_projects_sources))
+                TileGroup {
+                    settings.projects.forEach { p ->
+                        val pOn = d.on(DeviceNotify.Kind.PROJECT, p.id)
+                        SwitchRow(title = p.name, checked = pOn, onChange = { v -> setD { it.with(DeviceNotify.Kind.PROJECT, p.id, v) } }, leading = dot(p.color), mark = mark)
+                        p.sources.forEach { src ->
+                            SwitchRow(
+                                title = src.title,
+                                checked = pOn && d.on(DeviceNotify.Kind.SOURCE, src.key),
+                                enabled = pOn,
+                                onChange = { v -> setD { it.with(DeviceNotify.Kind.SOURCE, src.key, v) } },
+                                leading = { Spacer(Modifier.width(20.dp)); ColorDot(hexColor(SourceColors.color(src) ?: p.color), size = 20) },
+                                mark = mark,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        NotifyPart.ROUTINES -> {
+            Spacer(Modifier.size(16.dp))
+            TileGroup {
+                SwitchRow(title = stringResource(R.string.notify_low_supply), checked = d.routineSupply, onChange = { v -> setD { it.copy(routineSupply = v) } }, mark = mark)
+            }
+            if (lists.categories.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.routine_categories))
+                TileGroup {
+                    lists.categories.forEach { (name, color) ->
+                        SwitchRow(title = name.ifEmpty { stringResource(R.string.routine_no_category) }, checked = d.on(DeviceNotify.Kind.CAT, name), onChange = { v -> setD { it.with(DeviceNotify.Kind.CAT, name, v) } }, leading = dot(color), mark = mark)
+                    }
+                }
+            }
+        }
+        NotifyPart.TIMER -> {
+            SectionTitle(stringResource(R.string.notify_reminders))
+            TileGroup {
+                val hours = n.longRunningHours.takeIf { it > 0 } ?: 8
+                ChoiceRow(
+                    title = stringResource(R.string.notify_after),
+                    value = longLabel(hours),
+                    options = NotifySettings.LONG_RUNNING.filter { it > 0 },
+                    optionLabel = { longLabel(it) },
+                    onChoose = { v -> set { it.copy(longRunningHours = v) } },
+                    selected = hours,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.size(16.dp))
 }
 
 /**

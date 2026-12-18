@@ -3299,3 +3299,17 @@ Planner's capability (`planner_phone`), although nothing about it changed in 3.7
 lose an app's capability for a while (for example after an app update). The watch now sends the tap
 to the connected phone itself when no phone declares the capability (`WatchStore.phoneNode`);
 Planner there answers as usual, a phone without Planner doesn't ("Telefoon antwoordt niet").
+
+## 2026-12-18: Which notifications come is set per device
+
+Wim doesn't want his medication reminders on the PC. Every on/off for notifications (the kinds, each
+calendar, project, task source and routine category, the long-running timer) is now kept on the
+device: `device.notify` on Windows and the website, `notify` in the phone's `planner_device`; the
+watch follows its phone. When notifications come (Vooraf, Hele dag, the birthday times, the timer's
+hours) stays synced. The synced switches are not removed from the settings document (older apps
+read them; the format stays the same) and a device without its own choice starts from them, so
+nothing changes until something is switched. The per-source switches left the source pages (PR 358)
+for Meldingen's own pages, one per part (Afspraken en projecttijd, Taken, Routines, Lang lopende
+timer), each with its main switch, Herinneringen (synced), kinds and list, and a device mark beside
+every per-device switch (Wim's design, 2026-12-18). A project's switch no longer covers the
+long-running timer, and birthdays only follow the Verjaardagen switch.

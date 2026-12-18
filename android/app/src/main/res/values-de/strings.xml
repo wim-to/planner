@@ -369,16 +369,10 @@
     <string name="exact_alarms_off">Erinnerungen können ein paar Minuten zu spät kommen</string>
     <string name="exact_alarms_help">Tippe, um Wecker und Erinnerungen zu erlauben.</string>
     <string name="notify_events">Termine und Projektzeit</string>
-    <string name="notify_events_help">Folgt den Erinnerungen jedes Termins in Google Kalender.</string>
     <string name="notify_google_link">Erinnerungen in Google Kalender ändern</string>
-    <string name="notify_planning">Zur geplanten Zeit benachrichtigen</string>
-    <string name="notify_deadline">Bei Fälligkeit benachrichtigen</string>
     <string name="notify_lead">Vorher</string>
     <string name="notify_all_day_at">Ganztägig: Meldung um</string>
-    <string name="notify_long_running">Lang laufender Timer nach</string>
-    <string name="notify_off_for">Aus für</string>
     <string name="calendar_birthdays">Geburtstage</string>
-    <string name="notify_birthdays">Benachrichtigung bei Geburtstagen</string>
     <string name="birthday_on_the_day">Am Tag selbst</string>
     <string name="birthday_day_before">1 Tag vorher</string>
     <string name="birthday_days_before">%1$d Tage vorher</string>
@@ -1123,8 +1117,6 @@
         <item quantity="one">%d Aufgabe auf morgen verschoben</item>
         <item quantity="other">%d Aufgaben auf morgen verschoben</item>
     </plurals>
-    <string name="notify_routines">Benachrichtigung bei Routinen</string>
-    <string name="notify_routines_supply">Benachrichtigung bei fast leer</string>
     <!-- The summary on top of Routines, Taken and Tijd (Stats) -->
     <string name="stats_label">Übersicht</string>
     <string name="stats_filter">Übersicht filtern</string>
@@ -1185,4 +1177,16 @@
     <string name="action_add">Hinzufügen</string>
     <string name="routine_done_for">Erledigt: %1$s</string>
     <string name="routine_skip_for">%1$s überspringen</string>
+    <string name="notify_reminders">Erinnerungen</string>
+    <string name="notify_at_planning">Zur geplanten Zeit</string>
+    <string name="notify_at_deadline">Bei Fälligkeit</string>
+    <string name="notify_low_supply">Fast leer</string>
+    <string name="notify_long_running_title">Lang laufender Timer</string>
+    <string name="notify_after">Nach</string>
+    <string name="notify_after_hours">Nach %1$d Stunden</string>
+    <string name="notify_cals_on">%1$d von %2$d Kalendern</string>
+    <string name="notify_planning_deadline">Geplante Zeit und Fälligkeit</string>
+    <string name="notify_cats_off">%1$s aus</string>
+    <string name="notify_on">An</string>
+    <string name="notify_projects_sources">Projekte und Aufgabenquellen</string>
 </resources>

@@ -15,7 +15,9 @@ import to.wim.planner.health.HealthSync
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.DeviceNotify
 import to.wim.planner.data.model.NewKinds
+import to.wim.planner.data.repo.DeviceKeys
 import to.wim.planner.data.model.NotifyRestore
 import to.wim.planner.data.model.RefreshGate
 import to.wim.planner.data.model.Reminder
@@ -64,6 +66,14 @@ object Background {
                     withContext(Dispatchers.Default) { update(app) }
                 }
         }
+        // This phone's own notification switches (Settings › Meldingen) reschedule too.
+        app.appScope.launch {
+            app.ensureStarted()
+            app.device.values.map { it[DeviceKeys.NOTIFY] }
+                .distinctUntilChanged()
+                .drop(1)
+                .collectLatest { withContext(Dispatchers.Default) { update(app) } }
+        }
         // Routines live apart from the calendar data: a change of a routine or its log reschedules too.
         app.appScope.launch {
             app.ensureStarted()
@@ -83,7 +93,8 @@ object Background {
         val repo = app.repository
         // The coming days too, not only the range the app last showed.
         val d = repo.withAhead(repo.state.value).data
-        val settings = repo.settings.value
+        // Which notifications come is this phone's own choice (Wim, 2026-12-18); the watch gets this list too.
+        val settings = DeviceNotify.of(app.device.get(DeviceKeys.NOTIFY), repo.settings.value).applyTo(repo.settings.value)
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         // The ids shown lately (null the very first time): what didn't show while the phone was off comes late.
