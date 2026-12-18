@@ -567,7 +567,23 @@ object ReminderRules {
      */
     fun watchHas(scheduled: Collection<String>, id: String, parts: Collection<String>): Boolean =
         id in scheduled || (parts.isNotEmpty() && scheduled.containsAll(parts))
+
+    /**
+     * The other device took away the notification for the reminders [gone] (swiped, tapped or a
+     * button, Wim 2026-12-18): a notification here for [id] (combined from [parts]) goes too when it
+     * is that one, or everything it reminds of is in [gone]. A combined one with a reminder more
+     * than the other side's stays.
+     */
+    fun dismissedBy(gone: Collection<String>, id: String?, parts: Collection<String>): Boolean =
+        (id != null && id in gone) || (parts.isNotEmpty() && gone.containsAll(parts))
 }
+
+/**
+ * A reminder's notification was taken away on one device ([WatchCodec.DISMISS_PATH]): its own id
+ * and every reminder it stands for, so the other device takes its copy away too.
+ */
+@Serializable
+data class WatchDismiss(val ids: List<String> = emptyList())
 
 /** The Data Layer paths and capabilities, and the JSON both sides write. */
 object WatchCodec {
@@ -584,6 +600,8 @@ object WatchCodec {
     const val REMINDERS_PATH = "/planner/reminders"
     /** A DataItem from the watch: the reminders it has its own alarm for ([WatchScheduled]). */
     const val SCHEDULED_PATH = "/planner/scheduled"
+    /** A message either way: a reminder's notification was taken away there ([WatchDismiss]). */
+    const val DISMISS_PATH = "/planner/dismiss"
     /** A DataItem from the watch: what it leaves out ([WatchFilter]). */
     const val FILTER_PATH = "/planner/filter"
     /** What the phone app declares (res/values/wear.xml), so the watch can find it. */
@@ -607,6 +625,8 @@ object WatchCodec {
     fun encode(r: WatchReminders): ByteArray = json.encodeToString(WatchReminders.serializer(), r).toByteArray()
     fun encode(s: WatchScheduled): ByteArray = json.encodeToString(WatchScheduled.serializer(), s).toByteArray()
     fun encode(f: WatchFilter): ByteArray = json.encodeToString(WatchFilter.serializer(), f).toByteArray()
+    fun encode(d: WatchDismiss): ByteArray = json.encodeToString(WatchDismiss.serializer(), d).toByteArray()
+    fun dismiss(bytes: ByteArray): WatchDismiss? = runCatching { json.decodeFromString(WatchDismiss.serializer(), bytes.decodeToString()) }.getOrNull()
 
     /** Null for bytes that are not a snapshot (an older or newer app writes the same path). */
     fun snapshot(bytes: ByteArray): WatchSnapshot? = runCatching { json.decodeFromString(WatchSnapshot.serializer(), bytes.decodeToString()) }.getOrNull()

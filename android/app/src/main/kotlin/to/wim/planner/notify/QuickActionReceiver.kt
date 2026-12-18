@@ -28,6 +28,7 @@ import to.wim.planner.ui.Format
 import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.watch.WatchStart
+import to.wim.planner.watch.WatchSync
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
@@ -52,6 +53,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         }
         // A button answers the reminder: it doesn't come back after a restart (unless it shows again).
         Alarms.gone(app, id)
+        // Swiped away or a button: the watch's copy goes too (Wim, 2026-12-18). Not for Ongedaan maken.
+        if (intent.action != ACTION_UNDO) app.appScope.launch { WatchSync.dismiss(app, Notifications.dismissIds(r)) }
         when (intent.action) {
             ACTION_DISMISSED -> return
             ACTION_SNOOZE -> {
@@ -244,11 +247,11 @@ class QuickActionReceiver : BroadcastReceiver() {
         fun intentFor(ctx: Context, a: QuickAction, r: Reminder, location: String?, joinUrl: String?): PendingIntent? = when (a) {
             QuickAction.SNOOZE -> pending(ctx, ACTION_SNOOZE, r)
             // Voltooien opens the task (all of a combined reminder's) with "Taak voltooien?"; the reminder goes.
-            QuickAction.COMPLETE -> Notifications.openIntent(ctx, QuickActions.completeTarget(r), ("complete:" + r.id).hashCode(), cancel = r.id.hashCode())
+            QuickAction.COMPLETE -> Notifications.openIntent(ctx, QuickActions.completeTarget(r), ("complete:" + r.id).hashCode(), cancel = r.id.hashCode(), dismiss = Notifications.dismissIds(r))
             QuickAction.TOMORROW -> pending(ctx, ACTION_TOMORROW, r)
             QuickAction.START -> pending(ctx, ACTION_START, r)
             QuickAction.STOP -> pending(ctx, ACTION_STOP, r)
-            QuickAction.PLAN -> Notifications.openIntent(ctx, r.target, ("plan:" + r.id).hashCode(), cancel = r.id.hashCode())
+            QuickAction.PLAN -> Notifications.openIntent(ctx, r.target, ("plan:" + r.id).hashCode(), cancel = r.id.hashCode(), dismiss = Notifications.dismissIds(r))
             QuickAction.ROUTE -> location?.let { view(ctx, QuickActions.routeUrl(it), "route:" + r.id) }
             QuickAction.JOIN -> joinUrl?.let { view(ctx, it, "join:" + r.id) }
             QuickAction.DONE -> pending(ctx, ACTION_ROUTINE_DONE, r)

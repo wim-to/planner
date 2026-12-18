@@ -96,7 +96,13 @@ class MainActivity : ComponentActivity() {
     private fun opened(intent: Intent?): Opened? {
         val screen = intent?.getStringExtra(EXTRA_SCREEN) ?: return null
         val notice = intent.getByteArrayExtra(EXTRA_NOTICE)?.let { WatchCodec.notice(it) }
-        return Opened(screen, intent.getStringExtra(EXTRA_ACTION), notice = notice)
+        val action = intent.getStringExtra(EXTRA_ACTION)
+        // A tap on a reminder (not one of its buttons): the phone's copy goes too (Wim, 2026-12-18).
+        if (notice != null && action == null) {
+            val app = applicationContext
+            lifecycleScope.launch { WatchStore.dismiss(app, Notices.dismissIds(notice)) }
+        }
+        return Opened(screen, action, notice = notice)
     }
 
     /**
