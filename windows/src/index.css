@@ -2847,6 +2847,37 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     display: flex;
     gap: 6px;
 }
+/* The setup card's progress (Onboarding.jsx SetupCard): the steps' bar, filled as parts load. */
+.setup-progress {
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+.setup-progress::-webkit-progress-bar {
+    background: var(--surface-3);
+}
+.setup-progress::-webkit-progress-value {
+    background: var(--accent);
+    transition: width 0.2s ease;
+}
+.setup-progress::-moz-progress-bar {
+    background: var(--accent);
+}
+.setup-icon {
+    width: 20px;
+    flex: none;
+    display: inline-flex;
+    justify-content: center;
+    color: var(--text-2);
+}
+.setup-done {
+    color: var(--accent);
+    flex: none;
+}
 .steps span {
     height: 4px;
     flex: 1;

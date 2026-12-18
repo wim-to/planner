@@ -2185,11 +2185,24 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      task) and, once the user allows Planner for calendar.google.com in its app info, when tapped.
      Windows and the website take a link dropped on the window or pasted outside a text field.
      Parsing: `windows/src/lib/calendarImport.js` and `android/…/data/model/CalendarImport.kt`.
-  9. First run: a short guided setup (sign in to Google → choose calendars → connect
-     Notion/ClickUp → first project, with its time slot calendar; the separate time-slot calendar
-     step went on 2026-12-08). Skippable ("Instellen overslaan"
-     on Windows and the website; "Overslaan" on Android, not on its welcome step, because the phone
-     app needs the Google sign-in), never shown again.
+  9. First run: a short guided setup (Wim, 2026-12-18: sign in to Google → the calendars of every
+     Google account, with "Ander Google-account" → "Je taken en tijd": Google Tasks (comes with
+     Google), Notion, ClickUp, Toggl Track → first project, whose own Settings page holds Taken,
+     Routines, Tijdregistratie, Projecttijd and Weekdoel). On Android the Google button signs in
+     in one tap through Google Play services (the phone's account list); without Google Play
+     services, or when Google or the server refuses it, the browser sign-in takes over. Skippable
+     ("Instellen overslaan" on Windows and the website; "Overslaan" on Android, not on its welcome
+     step, because the phone app needs the Google sign-in), never shown again. An account that used
+     Planner before (its synced settings hold a project) skips the steps.
+     After the steps, when nothing is loaded on this device yet, a setup screen shows what is
+     restored and loaded, row by row ("Planner klaarzetten" for a new account on the phone,
+     "Welkom terug" for one that used Planner before): Instellingen (n projecten), each connected
+     service (n accounts when more than one; an expired sign-in gets "Aanmelden" on its row),
+     then Kalender, Taken, Routines and Tijd, only those a project needs. It makes way for the app
+     once nothing is loading (not while a sign-in is expired); "Doorgaan" always opens the app.
+     Same rule: `FirstRun.rows` (Android) and `setupRows` (`windows/src/lib/onboarding.js`).
+     Android then asks once, on its own screen, only what reminders still miss (notifications on
+     Android 13+, alarms on the minute), each with "Toestaan"; the app works without them.
 - **"Where is this stored" icons** (Wim, 2026-11-28: icon only, no sentences): a small muted
   monochrome icon (16 px) of the place where a setting's data lives, right of the heading. No
   popover, no help text; its accessible label (and desktop hover title) is only the place's name

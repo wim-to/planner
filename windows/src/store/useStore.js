@@ -414,6 +414,9 @@ export const useStore = create((set, get) => {
     events: [],
     eventErrors: {},
     loadingEvents: false,
+    /** The parts of the full load that finished since the setup screen began (calendar, tasks, time, routines). */
+    loadParts: {},
+    resetLoadParts: () => set({ loadParts: {} }),
     // The range of the last event load; planned tasks of a day wait for it (planning.js eventsLoadedOn).
     loadedRange: null,
     // Google Contacts as guest suggestions (lib/contacts.js), every Google account together. Kept
@@ -747,7 +750,15 @@ export const useStore = create((set, get) => {
       if (quiet) await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
       // The calendar list too: a colour or name changed in Google shows without a restart.
       await get().loadCalendars();
-      await Promise.all([get().loadEvents({ quiet, fresh: true }), get().loadTasks(), get().loadTime({ fresh: true }), get().loadRecent(), get().loadRoutines()]);
+      // Each part marks itself loaded for the setup screen (lib/onboarding.js setupRows).
+      const part = (name) => () => set((st) => ({ loadParts: { ...st.loadParts, [name]: true } }));
+      await Promise.all([
+        get().loadEvents({ quiet, fresh: true }).finally(part('calendar')),
+        get().loadTasks().finally(part('tasks')),
+        get().loadTime({ fresh: true }).finally(part('time')),
+        get().loadRecent(),
+        get().loadRoutines().finally(part('routines')),
+      ]);
       await get().reconcileMeetings();
       await get().followSlots();
       get().ensureRoutineSeries();

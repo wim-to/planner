@@ -406,10 +406,30 @@
     <string name="onboarding_connected">%1$s collegato</string>
     <string name="onboarding_calendars">I tuoi calendari</string>
     <string name="onboarding_calendars_body">Scegli i calendari da mostrare. Puoi cambiarlo più tardi.</string>
-    <string name="onboarding_sources">Le tue attività</string>
-    <string name="onboarding_sources_body">Collega Notion, ClickUp o entrambi. Google Tasks funziona già con il tuo account Google. Puoi farlo anche più tardi.</string>
+    <string name="onboarding_add_google">Altro account Google</string>
+    <string name="onboarding_sources">Le tue attività e il tuo tempo</string>
+    <string name="onboarding_sources_body">Google Tasks funziona già con il tuo account Google. Collega Notion, ClickUp o Toggl Track ora o più tardi in Impostazioni.</string>
     <string name="onboarding_project">Il tuo primo progetto</string>
     <string name="onboarding_project_body">Un progetto raggruppa fonti di attività e riceve un colore nel calendario.</string>
+    <string name="onboarding_notify_body">Per i promemoria di eventi, attività pianificate e routine.</string>
+    <string name="onboarding_exact">Al minuto</string>
+    <string name="action_allow">Consenti</string>
+    <string name="setup_title">Preparazione di Planner</string>
+    <string name="setup_welcome_back">Bentornato</string>
+    <string name="setup_welcome_back_name">Bentornato, %1$s</string>
+    <string name="setup_continue">Continua</string>
+    <string name="setup_not_loaded">Non caricato</string>
+    <string name="setup_sign_in">Accedi</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d progetto</item>
+        <item quantity="other">%1$d progetti</item>
+        <item quantity="many">%1$d progetti</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d account</item>
+        <item quantity="many">%1$d account</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Attività</string>

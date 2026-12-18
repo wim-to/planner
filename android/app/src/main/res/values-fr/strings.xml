@@ -406,10 +406,30 @@
     <string name="onboarding_connected">%1$s connecté</string>
     <string name="onboarding_calendars">Vos agendas</string>
     <string name="onboarding_calendars_body">Choisissez les agendas à afficher. Vous pourrez le modifier plus tard.</string>
-    <string name="onboarding_sources">Vos tâches</string>
-    <string name="onboarding_sources_body">Connectez Notion, ClickUp ou les deux. Google Tasks fonctionne déjà avec votre compte Google. Vous pouvez aussi le faire plus tard.</string>
+    <string name="onboarding_add_google">Autre compte Google</string>
+    <string name="onboarding_sources">Vos tâches et votre temps</string>
+    <string name="onboarding_sources_body">Google Tasks fonctionne déjà avec votre compte Google. Connectez Notion, ClickUp ou Toggl Track maintenant ou plus tard dans les paramètres.</string>
     <string name="onboarding_project">Votre premier projet</string>
     <string name="onboarding_project_body">Un projet regroupe des sources de tâches et reçoit une couleur dans l’agenda.</string>
+    <string name="onboarding_notify_body">Pour les rappels des événements, des tâches planifiées et des routines.</string>
+    <string name="onboarding_exact">À la minute près</string>
+    <string name="action_allow">Autoriser</string>
+    <string name="setup_title">Préparation de Planner</string>
+    <string name="setup_welcome_back">Bon retour</string>
+    <string name="setup_welcome_back_name">Bon retour, %1$s</string>
+    <string name="setup_continue">Continuer</string>
+    <string name="setup_not_loaded">Non chargé</string>
+    <string name="setup_sign_in">Se connecter</string>
+    <plurals name="setup_projects">
+        <item quantity="one">%1$d projet</item>
+        <item quantity="other">%1$d projets</item>
+        <item quantity="many">%1$d projets</item>
+    </plurals>
+    <plurals name="setup_accounts">
+        <item quantity="one">%1$d compte</item>
+        <item quantity="other">%1$d comptes</item>
+        <item quantity="many">%1$d comptes</item>
+    </plurals>
 
     <!-- Widgets -->
     <string name="widget_tasks_name">Tâches</string>

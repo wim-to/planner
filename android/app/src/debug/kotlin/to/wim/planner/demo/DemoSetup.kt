@@ -42,10 +42,13 @@ object DemoSetup {
         val marker = File(context.filesDir, "$FILE.seeded")
         if (!marker.exists()) {
             runBlocking {
-                val settings = SettingsCodec.encode(seed.settings(options.theme, options.lang, options.view))
+                // onboarding=new: an account that never used Planner (no projects) on its first start.
+                val base = seed.settings(options.theme, options.lang, options.view)
+                val settings = SettingsCodec.encode(if (options.onboarding == "new") base.copy(projects = emptyList()) else base)
                 DataStoreSyncState.settings(context).save(SyncState(local = settings, base = null, baseUpdatedAt = 0))
                 val device = DevicePrefs(context)
-                device.set(PlannerViewModel.KEY_ONBOARDED, "1")
+                // onboarding=new or back: the first start on this phone, with the setup steps or screen.
+                device.set(PlannerViewModel.KEY_ONBOARDED, if (options.onboarding == null) "1" else null)
                 device.set(PlannerViewModel.KEY_VIEW, options.view)
                 device.set(PlannerViewModel.KEY_ANCHOR, options.anchor?.toString())
                 // The app opens on today; a test that needs another day names it here.
@@ -79,6 +82,8 @@ data class DemoOptions(
     val loadMs: Long = 600,
     /** `network=off`: loads fail as offline (the app shows what it kept from the last start). */
     val offline: Boolean = false,
+    /** `onboarding=new` or `onboarding=back`: the first start on this phone (new account, or one that used Planner). */
+    val onboarding: String? = null,
 ) {
     companion object {
         fun parse(text: String): DemoOptions {
@@ -95,6 +100,7 @@ data class DemoOptions(
                 empty = map["data"] == "empty",
                 loadMs = map["load_ms"]?.toLongOrNull()?.coerceIn(0, 10_000) ?: d.loadMs,
                 offline = map["network"] == "off",
+                onboarding = map["onboarding"]?.takeIf { it == "new" || it == "back" },
             )
         }
     }
