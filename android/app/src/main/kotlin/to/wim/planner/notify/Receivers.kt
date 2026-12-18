@@ -26,15 +26,16 @@ class ReminderReceiver : BroadcastReceiver() {
         // Planner's watch app shows it itself when it can, so a tap opens it there (Wim, 2026-12-07);
         // otherwise Android copies the phone's notification to the watch, as before.
         val app = context.applicationContext as PlannerApp
-        val notice = WatchData.notice(r, Notifications.reminderText(context, r), Notifications.reminderTitle(context, r))
         val done = goAsync()
         app.appScope.launch {
             try {
-                // Or the watch has its own alarm for it (also when the phone can't reach it now).
-                val onWatch = runCatching { WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id, r.parts.map { it.id }) }.getOrDefault(false)
                 app.ensureStarted()
                 // Whatever goes wrong with its buttons, the reminder itself still shows.
                 val buttons = runCatching { QuickActionReceiver.actionsFor(app, r) }.getOrDefault(Notifications.Buttons(emptyList()))
+                // The watch's copy gets the same buttons, those that work there (Wim, 2026-12-18).
+                val notice = WatchData.notice(r, Notifications.reminderText(context, r), Notifications.reminderTitle(context, r), buttons.actions.map { it.name }, Alarms.encode(r))
+                // Or the watch has its own alarm for it (also when the phone can't reach it now).
+                val onWatch = runCatching { WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id, r.parts.map { it.id }) }.getOrDefault(false)
                 if (!runCatching { Notifications.showReminder(context, r, onWatch, buttons) }.getOrDefault(false)) {
                     Notifications.showReminder(context, r, onWatch)
                 }

@@ -122,4 +122,16 @@
         <item quantity="many">%d rutinas hoy</item>
         <item quantity="other">%d rutinas hoy</item>
     </plurals>
+    <!-- Buttons on a reminder, as on the phone (Wim, 2026-12-18). -->
+    <string name="action_snooze">Posponer 15 min</string>
+    <string name="action_snooze_long">Posponer 30 min</string>
+    <string name="action_complete_all">Completar todo</string>
+    <string name="action_done_all">Todo hecho</string>
+    <string name="routine_skip">Omitir</string>
+    <string name="action_skip_all">Omitir todo</string>
+    <string name="done_snoozed">Pospuesto</string>
+    <string name="done_tomorrow">Movido a mañana</string>
+    <string name="done_skipped">Omitido</string>
+    <string name="done_completed_all">Tareas completadas</string>
+    <string name="complete_all_title">¿Completar todas las tareas?</string>
 </resources>

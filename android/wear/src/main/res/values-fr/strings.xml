@@ -122,4 +122,16 @@
         <item quantity="many">%d routines aujourd’hui</item>
         <item quantity="other">%d routines aujourd’hui</item>
     </plurals>
+    <!-- Buttons on a reminder, as on the phone (Wim, 2026-12-18). -->
+    <string name="action_snooze">Rappel dans 15 min</string>
+    <string name="action_snooze_long">Rappel dans 30 min</string>
+    <string name="action_complete_all">Tout terminer</string>
+    <string name="action_done_all">Tout fait</string>
+    <string name="routine_skip">Passer</string>
+    <string name="action_skip_all">Tout passer</string>
+    <string name="done_snoozed">Reporté</string>
+    <string name="done_tomorrow">Reporté à demain</string>
+    <string name="done_skipped">Passé</string>
+    <string name="done_completed_all">Tâches terminées</string>
+    <string name="complete_all_title">Terminer toutes les tâches ?</string>
 </resources>

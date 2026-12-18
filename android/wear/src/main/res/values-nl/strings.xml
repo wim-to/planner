@@ -119,4 +119,16 @@
         <item quantity="one">%d routine vandaag</item>
         <item quantity="other">%d routines vandaag</item>
     </plurals>
+    <!-- Buttons on a reminder, as on the phone (Wim, 2026-12-18). -->
+    <string name="action_snooze">15 min later</string>
+    <string name="action_snooze_long">30 min later</string>
+    <string name="action_complete_all">Alles voltooien</string>
+    <string name="action_done_all">Alles gedaan</string>
+    <string name="routine_skip">Overslaan</string>
+    <string name="action_skip_all">Alles overslaan</string>
+    <string name="done_snoozed">Uitgesteld</string>
+    <string name="done_tomorrow">Naar morgen verplaatst</string>
+    <string name="done_skipped">Overgeslagen</string>
+    <string name="done_completed_all">Taken voltooid</string>
+    <string name="complete_all_title">Alle taken voltooien?</string>
 </resources>

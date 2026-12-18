@@ -108,6 +108,9 @@ object WatchActions {
                 answer(runCatching { store.tick(r) != null }.getOrDefault(false), WatchResult.FAILED)
             }
 
+            // A button on a reminder's notification on the watch: as the phone's own button.
+            WatchAction.QUICK -> to.wim.planner.notify.QuickActionReceiver.fromWatch(app, action)
+
             else -> answer(false, WatchResult.FAILED)
         }
     }

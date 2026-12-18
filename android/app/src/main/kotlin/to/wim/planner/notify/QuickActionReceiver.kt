@@ -145,23 +145,6 @@ class QuickActionReceiver : BroadcastReceiver() {
         }
     }
 
-    /** Ticks off the routine moment of the reminder [r] as [state] ("done" or "skipped"); false when that did not go through. */
-    private suspend fun tickRoutine(app: PlannerApp, r: Reminder, state: String): Boolean {
-        val (key, day, time) = Reminders.routineMoment(r.id) ?: return true
-        val store = app.routines
-        val routine = store.state.value.list.firstOrNull { it.key == key } ?: return true
-        val now = store.now()
-        val moment = Routines.calendarMoments(listOf(routine), store.state.value.all, java.time.LocalDate.parse(day), now, store.state.value.series).firstOrNull { it.time == time }
-        return runCatching {
-            when {
-                moment != null -> store.tickMoment(moment, state)
-                day == now.toLocalDate().toString() -> store.tick(routine, state, time, pick = true)
-                else -> null
-            }
-            true
-        }.getOrDefault(false)
-    }
-
     /** Morgen on a combined reminder: each of its tasks, as the app's own button. Ongedaan maken takes them all back. */
     private suspend fun tomorrowAll(app: PlannerApp, r: Reminder) {
         val repo = app.repository
@@ -302,6 +285,98 @@ class QuickActionReceiver : BroadcastReceiver() {
             val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return false
             val n = runCatching { nm.activeNotifications.firstOrNull { it.id == id } }.getOrNull() ?: return false
             return n.notification.flags and android.app.Notification.FLAG_LOCAL_ONLY != 0
+        }
+
+        /** Ticks off the routine moment of the reminder [r] as [state] ("done" or "skipped"); false when that did not go through. */
+        suspend fun tickRoutine(app: PlannerApp, r: Reminder, state: String): Boolean {
+            val (key, day, time) = Reminders.routineMoment(r.id) ?: return true
+            val store = app.routines
+            val routine = store.state.value.list.firstOrNull { it.key == key } ?: return true
+            val now = store.now()
+            val moment = Routines.calendarMoments(listOf(routine), store.state.value.all, java.time.LocalDate.parse(day), now, store.state.value.series).firstOrNull { it.time == time }
+            return runCatching {
+                when {
+                    moment != null -> store.tickMoment(moment, state)
+                    day == now.toLocalDate().toString() -> store.tick(routine, state, time, pick = true)
+                    else -> null
+                }
+                true
+            }.getOrDefault(false)
+        }
+
+        /** The names of [r]'s buttons ([actionsFor]) for the watch's copy ([WatchData.notice] keeps those that work there). */
+        fun buttonNames(app: PlannerApp, r: Reminder): List<String> =
+            runCatching { actionsFor(app, r).actions.map { it.name } }.getOrDefault(emptyList())
+
+        /**
+         * A button on the watch's copy of a reminder ([WatchAction.QUICK], Wim 2026-12-18): what the
+         * same button on the phone does, without its Ongedaan maken (the watch shows what it did).
+         * Voltooien completes at once: the watch asked first. The phone's own notification of it goes.
+         */
+        suspend fun fromWatch(app: PlannerApp, action: WatchAction): WatchResult {
+            fun answer(ok: Boolean, problem: String? = WatchResult.FAILED) = WatchResult(action.id, ok, if (ok) null else problem)
+            val r = Alarms.decode(action.target) ?: return answer(false, WatchResult.GONE)
+            val button = runCatching { QuickAction.valueOf(action.button.orEmpty()) }.getOrNull() ?: return answer(false)
+            app.ensureStarted()
+            val repo = app.repository
+            val id = r.id.hashCode()
+            val result = when (button) {
+                QuickAction.SNOOZE -> {
+                    snooze(app, r)
+                    answer(true)
+                }
+                QuickAction.START, QuickAction.STOP -> {
+                    val event = r.target.startsWith("event:")
+                    to.wim.planner.watch.WatchActions.run(
+                        app,
+                        if (button == QuickAction.STOP) {
+                            WatchAction(action.id, WatchAction.STOP, target = r.target.removePrefix("time:"))
+                        } else {
+                            WatchAction(
+                                id = action.id,
+                                type = WatchAction.START,
+                                target = if (event) r.target.removePrefix("event:") else r.target.removePrefix("task:"),
+                                kind = if (event) WatchStart.EVENT else WatchStart.TASK,
+                                switch = action.switch,
+                            )
+                        },
+                    )
+                }
+                QuickAction.COMPLETE -> {
+                    val ids = QuickActions.completeIds(QuickActions.completeTarget(r).removePrefix("complete:"))
+                    val tasks = ids.mapNotNull { t -> repo.state.value.data.tasks.firstOrNull { it.id == t } }
+                    when {
+                        tasks.isEmpty() -> answer(false, WatchResult.GONE)
+                        // A done status to choose: only the app asks that.
+                        tasks.any { !repo.canComplete(it) || repo.completeChoices(it).isNotEmpty() } -> answer(false, WatchResult.ON_PHONE)
+                        else -> answer(tasks.map { runCatching { repo.completeTask(it) }.getOrDefault(false) }.all { it })
+                    }
+                }
+                QuickAction.TOMORROW -> {
+                    val zone = ZoneId.systemDefault()
+                    val tasks = (if (r.combined) r.parts.map { it.target } else listOf(r.target)).distinct()
+                        .mapNotNull { t -> repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == t } }
+                    if (tasks.isEmpty()) answer(false, WatchResult.GONE)
+                    else answer(tasks.map { task -> runCatching { repo.planTask(task, QuickActions.tomorrow(Planning.planOf(task, zone), System.currentTimeMillis(), zone)) }.getOrDefault(false) }.all { it })
+                }
+                QuickAction.DONE, QuickAction.ADD, QuickAction.SKIP -> {
+                    val store = app.routines
+                    if (!store.ready()) return answer(false, WatchResult.ON_PHONE)
+                    if (!store.state.value.loaded || store.state.value.error != null) store.load()
+                    val state = if (button == QuickAction.SKIP) "skipped" else "done"
+                    val ok = (if (r.combined) r.parts else listOf(r)).map { tickRoutine(app, it, state) }.all { it }
+                    if (ok) Background.update(app)
+                    answer(ok)
+                }
+                // Deelnemen, Route and Inplannen open something on the phone; the watch doesn't show them.
+                else -> answer(false)
+            }
+            // Done: the phone's own (quiet) copy goes too, as after its own button.
+            if (result.ok) {
+                Alarms.gone(app, id)
+                Notifications.cancelReminder(app, id)
+            }
+            return result
         }
 
         /** The buttons [r] gets now, with what the loaded data says about its event or task. */

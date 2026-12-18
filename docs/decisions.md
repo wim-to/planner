@@ -3365,3 +3365,17 @@ plain surface with a 1.5dp border in its colour (`plannedLook` in `ui/calendar/P
 so it never looks like an event, which stays filled. This replaces the 2026-12-17 choice to fill
 routine chips in the month. The PC and website already drew them alike in every view (light fill,
 dashed border) and are unchanged.
+
+## 2026-12-18: the watch's reminders get the phone's buttons
+
+Wim: on the watch the reminders only had "app openen", not the buttons of the phone. Since
+2026-12-07 the watch shows the phone's reminders as its own notifications (and since 2026-12-12
+from its own alarms), and those were left without buttons on purpose (2026-12-09, "keep the watch
+simple"). That choice is reversed: the watch's copy now carries the phone's buttons that work on a
+watch (`WatchNotice.BUTTONS`: Snooze, Timer starten, Voltooien, Morgen, Stoppen, Gedaan, +1,
+Overslaan). Deelnemen, Route and Inplannen open a link or the phone's planner and stay on the phone.
+The phone sends the buttons with the notice and its own stored reminder; a button opens the watch
+app, which asks where it always asks and sends `WatchAction.QUICK` to the phone, which runs the
+same change as its own button (`QuickActionReceiver.fromWatch`) and takes its own copy away. Opening
+the watch app gives the confirmation and a place for the question; a background receiver could not
+wait the minute a slow phone may need. No Ongedaan maken on the watch.

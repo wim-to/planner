@@ -126,6 +126,21 @@ object Notices {
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(n.id)))
             // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
             .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, ReminderRules.ids(n).toTypedArray()) })
+            // The phone's buttons that work here (Wim, 2026-12-18): each opens the watch app, which
+            // asks where the phone asks too, sends it to the phone and shows what it did.
+            .apply {
+                if (n.reminder != null) {
+                    WatchNotice.onWatch(n.actions).forEach { button ->
+                        val tap = Intent(app, MainActivity::class.java)
+                            .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.NOTICE + n.target)
+                            .putExtra(MainActivity.EXTRA_ACTION, MainActivity.quick(button))
+                            .putExtra(MainActivity.EXTRA_NOTICE, WatchCodec.encode(n))
+                            .setAction("notice:${n.id}:$button")
+                        val pi = PendingIntent.getActivity(app, "$button:${n.id}".hashCode(), tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                        addAction(0, words.getString(label(button, n)), pi)
+                    }
+                }
+            }
             .build()
         return try {
             manager.notify(code, notification)
@@ -137,6 +152,26 @@ object Notices {
     }
 
     private const val EXTRA_PARTS = "to.wim.planner.parts"
+
+    /** A button's label, as on the phone: "Alles …" on a combined reminder, Snooze with its length. */
+    private fun label(button: String, n: WatchNotice): Int {
+        val all = n.parts.isNotEmpty()
+        return when (button) {
+            WatchNotice.SNOOZE -> if (WatchNotice.snoozesShort(n.kind)) R.string.action_snooze else R.string.action_snooze_long
+            WatchNotice.START -> R.string.timer_start
+            WatchNotice.COMPLETE -> if (all) R.string.action_complete_all else R.string.complete
+            WatchNotice.TOMORROW -> R.string.group_tomorrow
+            WatchNotice.STOP -> R.string.timer_stop
+            WatchNotice.DONE -> if (all) R.string.action_done_all else R.string.done_routine
+            WatchNotice.SKIP -> if (all) R.string.action_skip_all else R.string.routine_skip
+            else -> R.string.routine_plus_one
+        }
+    }
+
+    /** Takes the notification of the reminder [id] away (a button on it went through). */
+    fun cancel(context: Context, id: String) {
+        NotificationManagerCompat.from(context).cancel(id.hashCode())
+    }
 
     /**
      * A showing notification the new one stands for goes ([ReminderRules.covers]): the watch's own

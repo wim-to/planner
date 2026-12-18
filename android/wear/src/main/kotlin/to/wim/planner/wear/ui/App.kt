@@ -30,6 +30,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import to.wim.planner.watch.WatchAction
+import to.wim.planner.watch.WatchNotice
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.watch.WatchSnapshot
 import to.wim.planner.wear.MainActivity
@@ -43,6 +44,9 @@ data class Outcome(val ok: Boolean, val text: Int)
 
 /** An answer to the invitation [key]; [label] for "Antwoord versturen?". */
 data class Answer(val key: String, val response: String, val label: String)
+
+/** A [button] on the reminder [notice] that waits for its question. */
+data class Quick(val notice: WatchNotice, val button: String)
 
 /** A timer to start; [title] for the "Timer wisselen?" question. */
 data class StartRequest(val kind: String, val id: String, val title: String)
@@ -120,6 +124,43 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
         send(WatchAction(WatchStore.newId(), WatchAction.COMPLETE, target = id), R.string.done_completed)
     }
 
+    /** A reminder's button that asks first: Voltooien, Stoppen, or Timer starten while a timer runs. */
+    var asking by mutableStateOf<Quick?>(null)
+
+    /**
+     * A button on the reminder [notice] (Wim, 2026-12-18): as on the phone. Voltooien and Stoppen ask
+     * first, as the watch's own buttons do, and Timer starten while a timer runs ("Timer wisselen?").
+     */
+    fun quick(snapshot: WatchSnapshot?, notice: WatchNotice, button: String) {
+        if (busy || notice.reminder == null) return
+        val ask = when (button) {
+            WatchNotice.COMPLETE, WatchNotice.STOP -> true
+            WatchNotice.START -> snapshot?.running != null
+            else -> false
+        }
+        if (ask) asking = Quick(notice, button) else sendQuick(Quick(notice, button))
+    }
+
+    fun confirmQuick() {
+        val q = asking ?: return
+        asking = null
+        sendQuick(q)
+    }
+
+    private fun sendQuick(q: Quick) {
+        val done = when (q.button) {
+            WatchNotice.SNOOZE -> R.string.done_snoozed
+            WatchNotice.START -> R.string.done_started
+            WatchNotice.STOP -> R.string.done_stopped
+            WatchNotice.COMPLETE -> if (q.notice.parts.isNotEmpty()) R.string.done_completed_all else R.string.done_completed
+            WatchNotice.TOMORROW -> R.string.done_tomorrow
+            WatchNotice.SKIP -> R.string.done_skipped
+            else -> R.string.done_routine
+        }
+        val action = WatchAction(WatchStore.newId(), WatchAction.QUICK, target = q.notice.reminder, button = q.button, switch = q.button == WatchNotice.START)
+        send(action, done) { to.wim.planner.wear.Notices.cancel(context, q.notice.id) }
+    }
+
     companion object {
         fun problem(code: String?): Int = when (code) {
             WatchResult.ON_PHONE -> R.string.problem_on_phone
@@ -191,6 +232,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             val action = opened.action
             val snap = WatchStore.snapshot.value
             when {
+                action != null && action.startsWith("quick:") && opened.notice != null -> phone.quick(snap, opened.notice, action.removePrefix("quick:"))
                 action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
                 action != null && action.startsWith("start:") -> {
                     val parts = action.split(":", limit = 3)
@@ -276,6 +318,29 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             text = { Text(phone.completing?.second.orEmpty()) },
             confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmComplete() }) },
             dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.completing = null }) },
+        )
+        val quick = phone.asking
+        AlertDialog(
+            visible = quick != null,
+            onDismissRequest = { phone.asking = null },
+            title = {
+                Text(
+                    stringResource(
+                        when {
+                            quick?.button == WatchNotice.STOP -> R.string.timer_stop_title
+                            quick?.button == WatchNotice.START -> R.string.timer_switch_title
+                            quick?.notice?.parts?.isNotEmpty() == true -> R.string.complete_all_title
+                            else -> R.string.complete_title
+                        },
+                    ),
+                )
+            },
+            text = {
+                val title = quick?.notice?.title.orEmpty()
+                Text(if (quick?.button == WatchNotice.START) stringResource(R.string.timer_switch_body, snapshot?.running?.title.orEmpty(), title) else title)
+            },
+            confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { phone.confirmQuick() }) },
+            dismissButton = { AlertDialogDefaults.DismissButton(onClick = { phone.asking = null }) },
         )
         val outcome = phone.outcome
         val message = outcome?.let { stringResource(it.text) }.orEmpty()
