@@ -401,7 +401,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_welcome">Bienvenue dans Planner</string>
-    <string name="onboarding_welcome_body">Planner place vos tâches Notion, ClickUp et Google Tasks dans votre Google Agenda et suit votre temps dans Notion ou Toggl Track. Commencez par votre compte Google.</string>
+    <string name="onboarding_welcome_body">Planner place vos tâches Notion, ClickUp et Google Tasks dans votre Google Agenda et suit votre temps dans Notion ou Toggl Track.</string>
     <string name="onboarding_google">Se connecter avec Google</string>
     <string name="onboarding_returning">Vous utilisiez déjà Planner ? Connectez-vous simplement : vos paramètres suivent.</string>
     <string name="onboarding_connect">Connecter %1$s</string>

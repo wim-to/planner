@@ -737,7 +737,7 @@ export default {
   'onboarding.next': 'Weiter',
   'onboarding.finish': 'Fertig',
   'onboarding.welcome': 'Willkommen bei Planner',
-  'onboarding.intro': 'Planner bringt deine Aufgaben aus Notion, ClickUp und Google Tasks in deinen Google Kalender und erfasst deine Zeit in Notion oder Toggl Track. Beginne mit deinem Google-Konto.',
+  'onboarding.intro': 'Planner bringt deine Aufgaben aus Notion, ClickUp und Google Tasks in deinen Google Kalender und erfasst deine Zeit in Notion oder Toggl Track.',
   'onboarding.returning': 'Planner schon genutzt? Melde dich einfach an: deine Einstellungen kommen mit.',
   'onboarding.calendarsTitle': 'Deine Kalender',
   'onboarding.calendarsBody': 'Du kannst das später über den Kalenderfilter oder in den Einstellungen ändern.',
