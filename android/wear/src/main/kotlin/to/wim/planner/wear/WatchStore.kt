@@ -25,6 +25,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.watch.WatchAction
 import to.wim.planner.watch.WatchCodec
+import to.wim.planner.watch.WatchDismiss
 import to.wim.planner.watch.WatchFilter
 import to.wim.planner.watch.WatchResult
 import to.wim.planner.watch.WatchSnapshot
@@ -131,6 +132,21 @@ object WatchStore {
             }
             withTimeoutOrNull(waitMs) { answer.await() } ?: WatchResult(action.id, false, NO_ANSWER).also { answer.cancel() }
         }
+    }
+
+    /**
+     * A reminder's notification was taken away here (swiped or tapped): the phone's copy goes too
+     * (Wim, 2026-12-18). No answer; out of reach it simply stays there.
+     */
+    suspend fun dismiss(context: Context, ids: List<String>) {
+        if (ids.isEmpty()) return
+        val capable = runCatching {
+            Wearable.getCapabilityClient(context)
+                .getCapability(WatchCodec.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await().nodes.toList()
+        }.getOrDefault(emptyList())
+        val connected = if (capable.isNotEmpty()) emptyList() else runCatching { Wearable.getNodeClient(context).connectedNodes.await() }.getOrDefault(emptyList())
+        val node = phoneNode(capable, connected) ?: return
+        runCatching { Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.DISMISS_PATH, WatchCodec.encode(WatchDismiss(ids))).await() }
     }
 
     /**

@@ -55,11 +55,13 @@ object Notifications {
      * Opens the app at [target] ("event:<key>", "task:<id>", "time:<id>", "new:…"); [cancel]: a
      * notification it clears; [tapped]: the reminder notification this is the tap of.
      */
-    fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null, tapped: Int? = null): PendingIntent {
+    fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null, tapped: Int? = null, dismiss: List<String> = emptyList()): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (target != null) i.putExtra(EXTRA_OPEN, target).setAction(if (cancel != null) "plan:$target" else "open:$target")
         if (cancel != null) i.putExtra(EXTRA_CANCEL, cancel)
         if (tapped != null) i.putExtra(EXTRA_TAPPED, tapped)
+        // The watch's copy goes when this one is tapped or opened by a button.
+        if (dismiss.isNotEmpty()) i.putExtra(EXTRA_DISMISS, dismiss.toTypedArray())
         return PendingIntent.getActivity(ctx, request, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -158,7 +160,7 @@ object Notifications {
             .setWhen(r.whenMs)
             .setShowWhen(r.kind != ReminderKind.LONG_RUNNING && r.kind != ReminderKind.BIRTHDAY)
             .setCategory(if (r.kind == ReminderKind.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
-            .setContentIntent(openIntent(ctx, r.target, r.id.hashCode(), tapped = r.id.hashCode()))
+            .setContentIntent(openIntent(ctx, r.target, r.id.hashCode(), tapped = r.id.hashCode(), dismiss = dismissIds(r)))
             .setAutoCancel(true)
             // Swiped away: it stays away after a restart ([Alarms.showing]).
             .setDeleteIntent(QuickActionReceiver.pending(ctx, QuickActionReceiver.ACTION_DISMISSED, r))
@@ -268,6 +270,27 @@ object Notifications {
         nm.cancel(id)
         Alarms.gone(ctx, id)
     }
+
+    /**
+     * The watch took its copy of a reminder away (swiped, tapped or a button; [ReminderRules.dismissedBy]):
+     * the phone's goes too, and doesn't come back after a restart.
+     */
+    fun dismissedElsewhere(ctx: Context, ids: List<String>) {
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return
+        val hashes = ids.map { it.hashCode() }.toSet()
+        runCatching {
+            nm.activeNotifications
+                .filter { it.tag == null && it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0 }
+                .filter { it.id in hashes || ReminderRules.dismissedBy(ids, null, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
+                .forEach { cancelReminder(ctx, it.id) }
+        }
+    }
+
+    /** The ids the watch gets when [r]'s notification is taken away here ([to.wim.planner.watch.WatchSync.dismiss]). */
+    fun dismissIds(r: Reminder): List<String> = (to.wim.planner.data.model.Reminders.partIds(r) + r.id).distinct()
+
+    /** A reminder notification's extra: the ids for the watch when it is tapped or opened by a button ([dismissIds]). */
+    const val EXTRA_DISMISS = "dismiss"
 
     private fun isShowing(ctx: Context, tag: String, id: Int): Boolean {
         val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return false

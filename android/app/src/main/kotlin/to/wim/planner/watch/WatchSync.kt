@@ -171,6 +171,25 @@ object WatchSync {
     /** A reminder's alarm may run about ten seconds; the phone's notification must still come in time. */
     private const val NOTICE_TIMEOUT_MS = 4_000L
 
+    /**
+     * A reminder's notification was taken away here (swiped, tapped or a button): the watch takes its
+     * copy away too ([ReminderRules.dismissedBy], Wim 2026-12-18). Android's dismissal id only does
+     * that for a notification it copies to the watch itself, not for the watch app's own one.
+     */
+    suspend fun dismiss(context: Context, ids: List<String>) {
+        if (ids.isEmpty()) return
+        withTimeoutOrNull(NOTICE_TIMEOUT_MS) {
+            runCatching {
+                val capable = Wearable.getCapabilityClient(context)
+                    .getCapability(WatchCodec.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await().nodes
+                // Wear OS can lose a capability for a while after an update: then every connected watch.
+                val nodes = capable.ifEmpty { Wearable.getNodeClient(context).connectedNodes.await().toSet() }
+                val bytes = WatchCodec.encode(WatchDismiss(ids.distinct()))
+                nodes.forEach { node -> runCatching { Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.DISMISS_PATH, bytes).await() } }
+            }
+        }
+    }
+
     /** Sends [result] to the watch ([node]) that asked. */
     suspend fun answer(context: Context, node: String, result: WatchResult) {
         runCatching { Wearable.getMessageClient(context).sendMessage(node, WatchCodec.RESULT_PATH, WatchCodec.encode(result)).await() }

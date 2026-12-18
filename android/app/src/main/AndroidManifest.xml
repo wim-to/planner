@@ -149,6 +149,11 @@
                     android:host="*"
                     android:pathPrefix="/planner/action"
                     android:scheme="wear" />
+                <!-- A reminder taken away on the watch (WatchDismiss). -->
+                <data
+                    android:host="*"
+                    android:path="/planner/dismiss"
+                    android:scheme="wear" />
             </intent-filter>
             <!-- What the watch's Filter leaves out (WatchFilter). -->
             <intent-filter>

@@ -3379,3 +3379,13 @@ app, which asks where it always asks and sends `WatchAction.QUICK` to the phone,
 same change as its own button (`QuickActionReceiver.fromWatch`) and takes its own copy away. Opening
 the watch app gives the confirmation and a place for the question; a background receiver could not
 wait the minute a slow phone may need. No Ongedaan maken on the watch.
+
+## 2026-12-18: phone and watch clear each other's reminders themselves
+
+Wim: swiping a reminder away on the phone or the watch left it on the other. Since the watch shows
+the phone's reminders as its own notifications (2026-12-07) the phone's copy is local only, and
+Android's dismissal id (`WearableExtender.setDismissalId`) only syncs notifications Android itself
+copies to the watch, so it never covered these. Now each app tells the other: a swipe, a tap or a
+button sends `WatchDismiss` (its id and the reminders it stands for) on `/planner/dismiss`, and the
+other side cancels the matching notification (`ReminderRules.dismissedBy`; a combined one only when
+all its reminders went). The watch also keeps its own alarm for those reminders quiet.

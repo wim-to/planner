@@ -111,7 +111,13 @@ object Notices {
         val code = n.id.hashCode()
         val open = Intent(app, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.NOTICE + n.target)
+            // A tap takes the phone's copy away too.
+            .putExtra(MainActivity.EXTRA_NOTICE, WatchCodec.encode(n))
             .setAction("notice:${n.id}")
+        // Swiped away: the phone's copy goes too (Wim, 2026-12-18).
+        val swiped = Intent(app, NoticeDismissedReceiver::class.java)
+            .putExtra(NoticeDismissedReceiver.EXTRA_IDS, dismissIds(n).toTypedArray())
+            .setAction("dismissed:${n.id}")
         val notification = NotificationCompat.Builder(app, channel)
             .setSmallIcon(icon)
             // Android 17 shows the app icon on a notification; this one keeps its own (as the phone).
@@ -123,9 +129,10 @@ object Notices {
             .setCategory(if (n.kind == WatchNotice.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(app, code, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
+            .setDeleteIntent(PendingIntent.getBroadcast(app, code, swiped, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(n.id)))
             // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
-            .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, ReminderRules.ids(n).toTypedArray()) })
+            .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, ReminderRules.ids(n).toTypedArray()); putString(EXTRA_ID, n.id) })
             // The phone's buttons that work here (Wim, 2026-12-18): each opens the watch app, which
             // asks where the phone asks too, sends it to the phone and shows what it did.
             .apply {
@@ -152,6 +159,33 @@ object Notices {
     }
 
     private const val EXTRA_PARTS = "to.wim.planner.parts"
+    private const val EXTRA_ID = "to.wim.planner.id"
+
+    /** What the phone gets when [n] is taken away here: its own id and every reminder it stands for. */
+    fun dismissIds(n: WatchNotice): List<String> = (ReminderRules.ids(n) + n.id).distinct()
+
+    /**
+     * The phone's copy of reminders [ids] was taken away (swiped, tapped or a button there): the
+     * copy here goes too ([ReminderRules.dismissedBy]), and the watch's own alarm for them stays
+     * quiet.
+     */
+    fun dismissedElsewhere(context: Context, ids: List<String>, now: Long = System.currentTimeMillis()) {
+        val app = context.applicationContext
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        synchronized(this) {
+            val prefs = app.getSharedPreferences(SHOWN, Context.MODE_PRIVATE)
+            prefs.edit { ids.forEach { if (!prefs.contains(it)) putLong(it, now) } }
+            runCatching {
+                nm.activeNotifications
+                    .filter { it.tag == null }
+                    .filter {
+                        val extras = it.notification.extras
+                        ReminderRules.dismissedBy(ids, extras.getString(EXTRA_ID), extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty())
+                    }
+                    .forEach { nm.cancel(it.id) }
+            }
+        }
+    }
 
     /** A button's label, as on the phone: "Alles …" on a combined reminder, Snooze with its length. */
     private fun label(button: String, n: WatchNotice): Int {

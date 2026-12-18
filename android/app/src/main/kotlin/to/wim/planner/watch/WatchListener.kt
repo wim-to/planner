@@ -36,6 +36,11 @@ class WatchListener : WearableListenerService() {
     }
 
     override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == WatchCodec.DISMISS_PATH) {
+            // Swiped away, tapped or answered on the watch: the phone's copy goes too.
+            WatchCodec.dismiss(event.data)?.let { runCatching { to.wim.planner.notify.Notifications.dismissedElsewhere(this, it.ids) } }
+            return
+        }
         if (event.path != WatchCodec.ACTION_PATH) return
         val action = WatchCodec.action(event.data) ?: return
         val app = application as PlannerApp

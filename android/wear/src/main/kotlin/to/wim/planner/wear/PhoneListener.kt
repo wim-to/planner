@@ -22,6 +22,8 @@ class PhoneListener : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
             WatchCodec.RESULT_PATH -> WatchStore.answer(event.data)
+            // Swiped away, tapped or answered on the phone: the copy here goes too.
+            WatchCodec.DISMISS_PATH -> WatchCodec.dismiss(event.data)?.let { Notices.dismissedElsewhere(this, it.ids) }
             WatchCodec.NOTICE_PATH -> {
                 val shown = WatchCodec.notice(event.data)?.let { Notices.show(this, it) } ?: false
                 // Notifications were switched off here: stop the phone from sending reminders, so its own come through again.

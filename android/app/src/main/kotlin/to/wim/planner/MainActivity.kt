@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
 import to.wim.planner.data.model.CalendarImport
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.repo.DataStoreSyncState
@@ -115,6 +116,11 @@ class MainActivity : ComponentActivity() {
         intent.getIntExtra(Notifications.EXTRA_CANCEL, 0).takeIf { it != 0 }?.let { Notifications.cancelReminder(this, it) }
         // A tapped reminder is read: it doesn't come back after a restart.
         intent.getIntExtra(Notifications.EXTRA_TAPPED, 0).takeIf { it != 0 }?.let { to.wim.planner.notify.Alarms.gone(this, it) }
+        // Tapped or opened by a button: the watch's copy goes too (Wim, 2026-12-18).
+        intent.getStringArrayExtra(Notifications.EXTRA_DISMISS)?.toList()?.takeIf { it.isNotEmpty() }?.let { ids ->
+            val app = application as to.wim.planner.PlannerApp
+            app.appScope.launch { to.wim.planner.watch.WatchSync.dismiss(app, ids) }
+        }
         vm.open(intent.getStringExtra(Notifications.EXTRA_OPEN))
     }
 
