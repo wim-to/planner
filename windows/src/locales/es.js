@@ -97,6 +97,7 @@ export default {
   'offline.refused': 'Se ha rechazado tu cambio sin conexión en «{title}»: {error}',
   'cal.retry': 'Reintentar',
   'cal.allDay': 'Todo el día',
+  'cal.newAllDay': 'Nuevo para todo el día',
   'cal.more': '+{n} más',
 
   'kind.slot': 'Tiempo de proyecto',

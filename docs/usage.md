@@ -102,6 +102,8 @@ The Android app works like the website and Windows, with these differences:
   Dag (also from Week, 3 dagen and Planning); the view buttons on top lead back. Hold a day (also on
   an item) to make something new for that whole day. Drag a task from Taken onto a day to plan it
   for that day; items already in the month don't move there (open them or use Dag or Week).
+- **Whole-day item:** in Dag tap the date at the top; in Week or 3 dagen hold a date (on the PC or
+  website also the + beside a date, or right-click it). A tap on a date there opens Dag.
 - **New:** the + button offers Afspraak, Projecttijd, Taak, Routine and Timer. Tapping an empty spot in the calendar
   makes a new event there. Pull down to refresh.
 - **Timer:** a new timer shows the current time as **Starttijd**; change it if you started earlier. Tap the timer bar to change the
