@@ -288,10 +288,11 @@ async function walk() {
       if (!(await evaluate(`document.getElementById(${JSON.stringify(id)}) !== null`))) throw new Error(`The card ${id} is missing`);
     }
   });
-  await step(flow, 'Notification order', 'Meldingen starts with "Afspraken", then "Taken" and "Timer" (Verjaardagen comes second once a birthdays calendar is on)', async () => {
+  await step(flow, 'Notification order', 'Meldingen lists its parts in order: Afspraken, Taken, then the timer (Routines comes third once routines are on)', async () => {
     await settingsPage('notify', 's-notify');
-    const heads = await evaluate("[...document.querySelectorAll('#s-notify h3')].map((h) => h.textContent.trim())");
-    if (heads.join('|') !== 'Afspraken|Taken|Timer') throw new Error(`The headings are ${heads.join(', ')}`);
+    // Each part is its own page since PR 380: the start page holds one row per part.
+    const ids = await evaluate("[...document.querySelectorAll('#s-notify [id^=\"notify-\"]')].map((el) => el.id)");
+    if (ids.join('|') !== 'notify-events|notify-tasks|notify-timer') throw new Error(`The rows are ${ids.join(', ')}`);
   });
   await step(flow, 'Back to the start page', 'The arrow in the header returns to the Projecten tile and the cards', async () => {
     await evaluate("document.querySelector('.panel-back')?.click()");
