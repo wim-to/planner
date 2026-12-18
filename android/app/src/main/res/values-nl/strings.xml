@@ -398,7 +398,7 @@
     <string name="onboarding_welcome">Welkom bij Planner</string>
     <string name="onboarding_welcome_body">Planner zet je taken uit Notion, ClickUp en Google Tasks in je Google Agenda en houdt je tijd bij in Notion of Toggl Track. Begin met je Google-account.</string>
     <string name="onboarding_google">Aanmelden met Google</string>
-    <string name="onboarding_returning">Gebruikte je Planner al? Meld je aan met hetzelfde Google-account, dan komen je instellingen vanzelf mee en sla je deze stappen over.</string>
+    <string name="onboarding_returning">Gebruikte je Planner al? Meld je gewoon aan: je instellingen komen vanzelf mee.</string>
     <string name="onboarding_connect">%1$s verbinden</string>
     <string name="onboarding_connected">%1$s verbonden</string>
     <string name="onboarding_calendars">Je agenda’s</string>
