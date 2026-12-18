@@ -63,6 +63,8 @@ fun ProjectChips(projects: List<Project>, goals: Map<String, GoalRow>, drag: Dra
                 if (fadeRight > 0f) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Black.copy(alpha = 1f - fadeRight), startX = size.width - edge, endX = size.width), blendMode = BlendMode.DstIn)
             },
         state = state,
+        // Plain scrolling that stops at the ends, without Android's stretch at the edge (Wim, 2026-12-18).
+        overscrollEffect = null,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

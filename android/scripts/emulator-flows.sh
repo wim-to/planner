@@ -936,6 +936,37 @@ check_text sheet-back-half "Volledige lijst tonen"
 back
 check_text sheet-back-shut "Lijst openen"
 
+# ------------------------------------------------------------------ project chips
+# The project chips on top of the list scroll plainly and stop at the ends, without Android's
+# stretch (Wim, 2026-12-18). A finger keeps pulling the first chips to the right, past the start:
+# while it holds, the chips' row must look as it did at rest.
+FLOW=chips
+# Its own fresh start, so it doesn't depend on where the flows above left the app.
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+# The chips show on top of the list under the calendar, also while it is shut.
+dump
+if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
+  cx=${at% *} cy=${at#* }
+  shot "$FLOW-rest"
+  # The touch starts on the first chip, away from the screen's edge (a swipe from there is the
+  # system's Back), and moves right at once, before a hold could start dragging the chip.
+  adb shell "input motionevent DOWN $cx $cy; input motionevent MOVE $((cx + 150)) $cy; input motionevent MOVE $((cx + 300)) $cy; input motionevent MOVE $((cx + 450)) $cy; sleep 0.5; screencap -p /sdcard/chips-held.png; input motionevent UP $((cx + 450)) $cy"
+  adb pull /sdcard/chips-held.png "$OUT/shots/$FLOW-held.png" > /dev/null 2>&1
+  share=$($UI band-diff "$OUT/shots/$FLOW-rest.png" "$OUT/shots/$FLOW-held.png" $((cy - 60)) $((cy + 60)))
+  if awk "BEGIN { exit !($share < 0.02) }"; then
+    result OK held-at-start "the chips' row stays put ($share changed)" "$FLOW-held.png"
+  else
+    result FAIL held-at-start "the chips' row moved or stretched ($share changed)" "$FLOW-held.png"
+  fi
+  # Scrolling itself still works: to the end, where the long project name shows.
+  adb shell input swipe "$((cx + 500))" "$cy" "$cx" "$cy" 300
+  sleep 1
+  check_text scrolled-to-end "Administratie"
+else
+  shot "$FLOW-missing"
+  result FAIL chips "no chip of Klant Delta in the list" "$FLOW-missing.png"
+fi
+
 # ------------------------------------------------------------------ day and time picker
 # "Hele dag" under the time dial was cut off and pressed against Annuleren/OK (Wim, 2026-12-05):
 # it now sits on the left of the action row, also at the largest text size.

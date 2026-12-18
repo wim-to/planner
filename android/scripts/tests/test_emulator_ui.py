@@ -4,7 +4,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from emulator_ui import find, free_y, pref, report, texts  # noqa: E402
+import struct  # noqa: E402
+import zlib  # noqa: E402
+
+from emulator_ui import band_diff, find, free_y, png_rows, pref, report, texts  # noqa: E402
 
 SCREEN = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy rotation="0">
@@ -87,3 +90,63 @@ class ReportTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def png(rows, channels=4, filters=None):
+    """A PNG of these pixel rows (lists of channel values), each row with its filter type (default 0)."""
+    width = len(rows[0]) // channels
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+    raw, prev = b"", [0] * len(rows[0])
+    for y, row in enumerate(rows):
+        f = (filters or [0] * len(rows))[y]
+        out = []
+        for i, v in enumerate(row):
+            a = row[i - channels] if i >= channels else 0
+            b = prev[i]
+            c = prev[i - channels] if i >= channels else 0
+            pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+            pred = [0, a, b, (a + b) // 2, a if pa <= pb and pa <= pc else b if pb <= pc else c][f]
+            out.append((v - pred) & 255)
+        raw += bytes([f] + out)
+        prev = row
+    color = 6 if channels == 4 else 2
+    ihdr = struct.pack(">IIBBBBB", width, len(rows), 8, color, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+ROWS = [
+    [10, 20, 30, 255, 200, 100, 50, 255, 0, 0, 0, 255],
+    [11, 22, 33, 255, 210, 90, 60, 255, 5, 5, 5, 255],
+    [12, 24, 36, 255, 220, 80, 70, 255, 9, 9, 9, 255],
+    [13, 26, 39, 255, 230, 70, 80, 255, 250, 250, 250, 255],
+    [14, 28, 42, 255, 240, 60, 90, 255, 1, 2, 3, 255],
+]
+
+
+class PngTest(unittest.TestCase):
+    def test_every_filter_type_decodes(self):
+        width, channels, rows = png_rows(png(ROWS, filters=[0, 1, 2, 3, 4]))
+        self.assertEqual((width, channels), (3, 4))
+        self.assertEqual([list(r) for r in rows], ROWS)
+
+    def test_rgb(self):
+        rgb = [[v for i, v in enumerate(r) if i % 4 != 3] for r in ROWS]
+        self.assertEqual([list(r) for r in png_rows(png(rgb, channels=3, filters=[4, 3, 2, 1, 0]))[2]], rgb)
+
+    def test_band_diff_counts_only_the_band(self):
+        changed = [list(r) for r in ROWS]
+        changed[4] = [255 - v if i % 4 != 3 else v for i, v in enumerate(changed[4])]
+        a, b = png(ROWS), png(changed)
+        self.assertEqual(band_diff(a, b, 0, 4), 0.0)
+        self.assertEqual(band_diff(a, b, 4, 5), 1.0)
+        self.assertAlmostEqual(band_diff(a, b, 3, 5), 0.5)
+
+    def test_small_differences_are_ignored(self):
+        near = [[min(255, v + 10) for v in r] for r in ROWS]
+        self.assertEqual(band_diff(png(ROWS), png(near), 0, 5), 0.0)
+
+    def test_other_size_counts_as_all_changed(self):
+        self.assertEqual(band_diff(png(ROWS), png(ROWS[:4]), 0, 4), 1.0)

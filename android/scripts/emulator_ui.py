@@ -8,14 +8,18 @@ Commands (each prints its answer on one line, or nothing and exit code 1 when no
   free-y UI.XML X1 X2 Y1 Y2        a y between Y1 and Y2 where no clickable node crosses x X1..X2
   pref PREFS.PB KEY                a value the app keeps in its DataStore (e.g. anchor, view)
   report RESULTS.TSV               the results as a Markdown table (README of the results branch)
+  band-diff A.PNG B.PNG Y1 Y2      the share (0.000-1.000) of pixels in rows Y1..Y2 that differ
+                                   between two screenshots (`screencap -p`: 8-bit RGB or RGBA)
 
 UI.XML is `uiautomator dump`; PREFS.PB is files/datastore/planner_device.preferences_pb.
 Standard library only: it runs on the GitHub Actions runner next to the emulator.
 """
 
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 
 BOUNDS = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 
@@ -118,6 +122,63 @@ def report(tsv_text):
     return "\n".join(lines) + "\n"
 
 
+def png_rows(data):
+    """The pixel rows of an 8-bit, non-interlaced RGB or RGBA PNG, as (width, channels, [bytes per row])."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    pos, idat, width = 8, b"", 0
+    while pos < len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            width, height, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", body)
+            if depth != 8 or color not in (2, 6) or interlace:
+                raise ValueError("unsupported PNG")
+            channels = 3 if color == 2 else 4
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + length
+    raw = zlib.decompress(idat)
+    stride = width * channels
+    rows, prev = [], bytearray(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for i in range(stride):
+            a = line[i - channels] if i >= channels else 0
+            b = prev[i]
+            c = prev[i - channels] if i >= channels else 0
+            if kind == 1:
+                line[i] = (line[i] + a) & 255
+            elif kind == 2:
+                line[i] = (line[i] + b) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif kind == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(bytes(line))
+        prev = line
+    return width, channels, rows
+
+
+def band_diff(png_a, png_b, y1, y2, tolerance=24):
+    """The share of pixels in rows y1..y2 that differ by more than [tolerance] in a colour channel."""
+    wa, ca, ra = png_rows(png_a)
+    wb, cb, rb = png_rows(png_b)
+    if (wa, ca, len(ra)) != (wb, cb, len(rb)):
+        return 1.0
+    y1, y2 = max(0, y1), min(len(ra), y2)
+    changed = total = 0
+    for y in range(y1, y2):
+        a, b = ra[y], rb[y]
+        for x in range(0, wa * ca, ca):
+            total += 1
+            if any(abs(a[x + k] - b[x + k]) > tolerance for k in range(3)):
+                changed += 1
+    return changed / total if total else 0.0
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "find" and len(argv) >= 4:
@@ -149,6 +210,10 @@ def main(argv):
         if value is None:
             return 1
         print(value)
+        return 0
+    if cmd == "band-diff" and len(argv) == 6:
+        with open(argv[2], "rb") as fa, open(argv[3], "rb") as fb:
+            print(f"{band_diff(fa.read(), fb.read(), int(argv[4]), int(argv[5])):.3f}")
         return 0
     if cmd == "report" and len(argv) == 3:
         with open(argv[2], encoding="utf-8") as f:
