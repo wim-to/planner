@@ -49,7 +49,7 @@ ask you to sign in again too.
 | `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine; uses up or gives back supply as the apps do |
 | `plan_routine` | Plans a routine on a day and time as an event in its project's Projecttijd calendar (else its category's), or takes it out again |
 | `restock_routine` | Adds one pack (Aangevuld) or a specific amount to a routine's stock |
-| `routine_history` | A routine's log of the last days with its streak and rate |
+| `routine_history` | A routine's log of the last days with its streak and rate; each tick-off with `checked_off_at` (when its log page was made) |
 
 Times without an offset are in your own time zone (that of your main Google calendar). A timer
 started or stopped from Claude shows on your phone like one from the PC (timer notification).

@@ -104,9 +104,13 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
     val databases = LinkedHashMap<String, Pair<String, JsonObject>>()
     private var next = 0
 
-    fun add(db: String, props: JsonObject): JsonObject {
+    /** A new page; [created] is its created_time (Notion sets it on every page; the demo picks one). */
+    fun add(db: String, props: JsonObject, created: String? = null): JsonObject {
         val id = "%032d".format(++next)
-        val page = JsonObject(mapOf("id" to JsonPrimitive(id), "url" to JsonPrimitive("https://www.notion.so/$id"), "properties" to props))
+        val page = JsonObject(
+            mapOf("id" to JsonPrimitive(id), "url" to JsonPrimitive("https://www.notion.so/$id"), "properties" to props) +
+                (if (created != null) mapOf("created_time" to JsonPrimitive(created)) else emptyMap()),
+        )
         pages[id] = db to page
         return page
     }
@@ -124,7 +128,7 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
         }
     }
 
-    override suspend fun create(acct: String, db: String, props: JsonObject) = add(db, props)
+    override suspend fun create(acct: String, db: String, props: JsonObject) = add(db, props, java.time.Instant.now().toString())
 
     override suspend fun update(acct: String, id: String, props: JsonObject) {
         val (db, page) = pages[id] ?: throw ApiException(null, 404, "not found")
@@ -517,7 +521,8 @@ class RoutineStore(
                 after != null -> {
                     val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset, d.log))
                     val real = page.s("id") ?: id
-                    swapLog(id, after.copy(id = real))
+                    // The page's created_time is when it was ticked off ([Routines.doneTime]).
+                    swapLog(id, after.copy(id = real, created = page.s("created_time") ?: java.time.Instant.now().toString()))
                     saved = real
                 }
                 else -> backend.archive(c.acct, id)

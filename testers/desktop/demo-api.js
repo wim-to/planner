@@ -83,6 +83,9 @@
         'Om de': { id: 'od', type: 'number', number: {} }, Vanaf: { id: 'va', type: 'date', date: {} }, Aantal: { id: 'aa', type: 'number', number: {} },
         Periode: { id: 'pe', type: 'select', select: opts3(['Dag', 'Week', 'Maand']) },
         'Altijd inplannen': { id: 'al', type: 'checkbox', checkbox: {} }, Herinneren: { id: 'hr', type: 'checkbox', checkbox: {} }, 'Blijven herinneren': { id: 'bh', type: 'checkbox', checkbox: {} }, Gepauzeerd: { id: 'gp', type: 'checkbox', checkbox: {} }, Categorie: { id: 'ca', type: 'select', select: { options: [{ id: 'Gezondheid', name: 'Gezondheid', color: 'default' }, { id: 'Huis', name: 'Huis', color: 'default' }] } },
+        // Voorraad (supply), as lib/routines.js supplyDbProps makes it.
+        Voorraad: { id: 'vr', type: 'number', number: {} }, Eenheid: { id: 'ee', type: 'rich_text', rich_text: {} }, 'Per keer': { id: 'pk', type: 'number', number: {} },
+        Verpakking: { id: 'vp', type: 'number', number: {} }, 'Waarschuwen bij': { id: 'wb', type: 'number', number: {} }, 'Waarschuwen dagen': { id: 'wd', type: 'number', number: {} },
       },
     };
   }
@@ -217,10 +220,10 @@
     // Routines and the last days of their log.
     const routine = (n, name, icon, props) => {
       const id = `rt${n}`.padEnd(32, '0');
-      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: RDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(name), Icoon: v.text(icon), Tijden: v.text(props.times || ''), Herhalen: v.select(props.repeat || 'Elke dag'), Dagen: { type: 'multi_select', multi_select: (props.days || []).map((d) => ({ id: d, name: d, color: 'default' })) }, 'Om de': { type: 'number', number: null }, Vanaf: v.date(null), Aantal: { type: 'number', number: props.count ?? null }, Periode: v.select(props.period || null), 'Altijd inplannen': v.check(false), Herinneren: v.check(true), 'Blijven herinneren': v.check(!!props.keep), Gepauzeerd: v.check(!!props.paused), Categorie: v.select(props.category || null) } };
+      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: RDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(name), Icoon: v.text(icon), Tijden: v.text(props.times || ''), Herhalen: v.select(props.repeat || 'Elke dag'), Dagen: { type: 'multi_select', multi_select: (props.days || []).map((d) => ({ id: d, name: d, color: 'default' })) }, 'Om de': { type: 'number', number: null }, Vanaf: v.date(null), Aantal: { type: 'number', number: props.count ?? null }, Periode: v.select(props.period || null), 'Altijd inplannen': v.check(false), Herinneren: v.check(true), 'Blijven herinneren': v.check(!!props.keep), Gepauzeerd: v.check(!!props.paused), Categorie: v.select(props.category || null), Voorraad: { type: 'number', number: props.stock ?? null }, Eenheid: v.text(props.unit || ''), 'Per keer': { type: 'number', number: props.per ?? null }, Verpakking: { type: 'number', number: props.pack ?? null }, 'Waarschuwen bij': { type: 'number', number: null }, 'Waarschuwen dagen': { type: 'number', number: props.warnDays ?? null } } };
       return id;
     };
-    const med = routine(1, 'Medicatie', 'pill', { times: '08:00, 20:00', keep: true, category: 'Gezondheid' });
+    const med = routine(1, 'Medicatie', 'pill', { times: '08:00, 20:00', keep: true, category: 'Gezondheid', stock: 10, unit: 'pil(len)', per: 1, pack: 28, warnDays: 7 });
     const vit = routine(2, 'Vitamine D', 'drop', { times: '08:00', category: 'Gezondheid' });
     const plant = routine(3, 'Planten water geven', 'plant', { times: '18:00', repeat: 'Bepaalde dagen', days: ['Wo', 'Za'], category: 'Huis' });
     const water = routine(4, 'Glas water', 'food', { repeat: 'X keer per periode', count: 6, period: 'Dag' });
@@ -229,7 +232,9 @@
     let logN = 0;
     const log = (r, day, time, state = 'Gedaan', count = 1) => {
       const id = `lg${String(++logN).padStart(4, '0')}`.padEnd(32, '0');
-      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: LDB }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(''), Routine: v.rel([r]), Moment: v.date(time ? offsetIso(at(day, Number(time.slice(0, 2)), Number(time.slice(3)))) : ymd(day)), Status: v.select(state), Aantal: { type: 'number', number: count } } };
+      // Ticked off a little before or after its time (the history shows "Gedaan om 07:32").
+      const ticked = time ? new Date(at(day, Number(time.slice(0, 2)), Number(time.slice(3))).getTime() + (((logN * 17) % 50) - 30) * 60000) : new Date();
+      db.pages[id] = { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: LDB }, created_time: ticked.toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(''), Routine: v.rel([r]), Moment: v.date(time ? offsetIso(at(day, Number(time.slice(0, 2)), Number(time.slice(3)))) : ymd(day)), Status: v.select(state), Aantal: { type: 'number', number: count } } };
     };
     for (let i = 1; i <= 20; i++) {
       const d = addDays(t, -i);

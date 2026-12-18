@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -534,6 +535,7 @@ private fun DecimalField(label: String, value: Double?, onChange: (Double?) -> U
 }
 
 /** A routine's supply on its page: what is left, about how many days that lasts, and Aangevuld. As the PC's SupplyCard. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
     val s = r.supply ?: return
@@ -542,12 +544,13 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
     SectionTitle(stringResource(R.string.routine_supply))
     TileGroup {
         Tile {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.titleMedium)
-                    if (days != null) Text(pluralStringResource(R.plurals.routine_days_left, days, days), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                }
+            // What is left on top, the actions in a row under it, as on the PC (Wim, 2026-12-18:
+            // Ander aantal hung indented under the text).
+            Text(Routines.stockText(s, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.titleMedium)
+            if (days != null) Text(pluralStringResource(R.plurals.routine_days_left, days, days), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (Routines.supplyLow(r)) Text(stringResource(R.string.routine_supply_low_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (s.pack != null) {
                     OutlinedButton(onClick = { vm.restockRoutine(r) }, shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
@@ -555,9 +558,9 @@ private fun SupplyCard(vm: PlannerViewModel, r: Routine) {
                         Text(stringResource(R.string.routine_restock, Routines.formatStock(s.pack, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])))
                     }
                 }
+                // Ander aantal: a number of its own instead of one pack (Wim, 2026-12-14).
+                OutlinedButton(onClick = { other = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_restock_other)) }
             }
-            // Ander aantal: a number of its own instead of one pack (Wim, 2026-12-14).
-            TextButton(onClick = { other = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.routine_restock_other)) }
         }
     }
     if (other) {
@@ -666,10 +669,14 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyLarge)
-                            if (l.state == "done") LogSource(l)
+                            // Only a tick from Health Connect says where it came from (Wim, 2026-12-18: "Zelf" said nothing).
+                            if (l.state == "done" && l.hc.isNotEmpty()) LogSource(l)
                         }
                         Text(
-                            if (r.isCount) stringResource(R.string.routine_times_done, l.count) else stringResource(stateName(l.state)),
+                            when {
+                                r.isCount -> stringResource(R.string.routine_times_done, l.count)
+                                else -> Routines.doneTime(l, java.time.ZoneId.systemDefault())?.let { stringResource(R.string.routine_state_at, stringResource(stateName(l.state)), it) } ?: stringResource(stateName(l.state))
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -701,13 +708,9 @@ internal fun usedIcons(vm: PlannerViewModel, settings: PlannerSettings): List<St
 @Composable
 private fun LogSource(l: to.wim.planner.data.model.RoutineLog) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (l.hc.isNotEmpty()) {
-            Icon(Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-            val source = stringResource(R.string.hc_source)
-            Text(if (l.label.isBlank()) source else "$source · ${l.label}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else {
-            Text(stringResource(R.string.hc_self), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Icon(Icons.Rounded.Favorite, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+        val source = stringResource(R.string.hc_source)
+        Text(if (l.label.isBlank()) source else "$source · ${l.label}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

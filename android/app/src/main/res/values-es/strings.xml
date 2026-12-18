@@ -916,6 +916,7 @@
     <string name="routine_times_done">%1$d×</string>
     <string name="routine_state_done">Hecho</string>
     <string name="routine_state_skipped">Omitido</string>
+    <string name="routine_state_at">%1$s a las %2$s</string>
     <string name="routine_state_missed">Perdido</string>
     <string name="routine_state_planned">Planificado</string>
     <string name="routine_state_open">Pendiente</string>
@@ -1001,7 +1002,6 @@
     <string name="hc_group_outdoor">Aire libre</string>
     <string name="hc_group_other">Otros</string>
     <string name="hc_source">Health Connect</string>
-    <string name="hc_self">Tú</string>
     <string name="hc_unavailable">Health Connect no está en este teléfono</string>
     <string name="hc_update_needed">Health Connect necesita una actualización</string>
     <string name="hc_update">Actualizar Health Connect</string>

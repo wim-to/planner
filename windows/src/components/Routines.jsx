@@ -32,7 +32,7 @@ import { PlanInputs } from './Tasks.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { categorySections, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
+import { categorySections, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
@@ -715,17 +715,18 @@ function SupplyCard({ routine: r }) {
   const low = supplyLow(r);
   return (
     <FormCard title={t('routines.supply')}>
-      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-        <span className="grow">
-          <strong>{left}</strong>
-          {days != null && <span className="muted small"> · {t(days === 1 ? 'routines.daysLeftOne' : 'routines.daysLeft', { n: days })}</span>}
-          {low && (
-            <span className="routine-low">
-              <ErrorCircle16Regular aria-hidden="true" />
-              {t('routines.supplyLowShort')}
-            </span>
-          )}
-        </span>
+      {/* What is left on top, the actions in a row under it (Wim, 2026-12-18: the side-by-side layout wrapped "± 5 dagen"). */}
+      <div className="routine-supply">
+        <strong>{left}</strong>
+        {days != null && <span className="muted small">{t(days === 1 ? 'routines.daysLeftOne' : 'routines.daysLeft', { n: days })}</span>}
+        {low && (
+          <span className="routine-low">
+            <ErrorCircle16Regular aria-hidden="true" />
+            {t('routines.supplyLowShort')}
+          </span>
+        )}
+      </div>
+      <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         {restocked(r) != null && (
           <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} onClick={() => run(() => useStore.getState().restockRoutine(r))}>
             <Add16Regular />
@@ -880,7 +881,13 @@ function RoutineStats({ routine: r }) {
                 </span>
                 {l.state === 'done' && <LogSource log={l} />}
               </span>
-              <span className="muted small">{r.repeat === 'count' ? t('routines.timesDone', { n: l.count }) : t(`routines.state.${l.state}`)}</span>
+              <span className="muted small">
+                {r.repeat === 'count'
+                  ? t('routines.timesDone', { n: l.count })
+                  : doneTime(l)
+                    ? t('routines.stateAt', { state: t(`routines.state.${l.state}`), time: doneTime(l) })
+                    : t(`routines.state.${l.state}`)}
+              </span>
             </li>
           ))}
         </ul>

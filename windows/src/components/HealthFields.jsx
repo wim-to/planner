@@ -161,5 +161,6 @@ export function LogSource({ log }) {
       </span>
     );
   }
-  return <span className="log-source">{t('routines.hc.self')}</span>;
+  // Only a tick from Health Connect says where it came from (Wim, 2026-12-18: "Zelf" said nothing).
+  return null;
 }

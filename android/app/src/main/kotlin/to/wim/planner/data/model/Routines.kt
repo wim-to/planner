@@ -86,6 +86,8 @@ data class RoutineLog(
     val label: String = "",
     /** The Google Calendar event that holds this moment ([RoutineEvents.eventLogs]); null for a plain Notion page. */
     val event: RoutineEvent? = null,
+    /** The page's created_time (an ISO time): when the moment was ticked off ([Routines.doneTime]). */
+    val created: String? = null,
 )
 
 /**
@@ -574,6 +576,7 @@ object Routines {
             time = time,
             state = RoutineNames.optionKey({ it.state }, p.o(c.status).o("select").s("name"), "done"),
             count = (p.o(c.count).i("number") ?: 1).coerceIn(0, 999),
+            created = page.s("created_time"),
         ).let { log ->
             // A tick from Health Connect: its ids and what counted (the page's name).
             val hc = HealthLinks.parseIds(plain(p.o(c.hc).a("rich_text")))
@@ -595,6 +598,18 @@ object Routines {
                 c.count to jsonOf("number" to entry.count),
             ),
         )
+    }
+
+    /**
+     * When a done or skipped moment was ticked off ("HH:MM" in [zone]): its log page's created_time,
+     * when that was on the moment's own day (the history shows "Gedaan om 07:32"). Null for a tick from
+     * Health Connect (made when the phone read it) or without one. Windows: lib/routines.js doneTime.
+     */
+    fun doneTime(log: RoutineLog, zone: ZoneId): String? {
+        if (log.created == null || log.hc.isNotEmpty() || (log.state != "done" && log.state != "skipped")) return null
+        val at = runCatching { java.time.Instant.parse(log.created).atZone(zone).toLocalDateTime() }.getOrNull() ?: return null
+        if (at.toLocalDate().toString() != log.day) return null
+        return "${at.hour.toString().padStart(2, '0')}:${at.minute.toString().padStart(2, '0')}"
     }
 
     /** The log query's filter from [fromDay] on. */

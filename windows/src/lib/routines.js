@@ -321,7 +321,10 @@ export function missingProps(kind, schema, fallback = NL) {
     .map(([name]) => name);
 }
 
-/** A log entry from its Notion page: {id, routine, day, time, state, count}; null when it names no routine or day. */
+/**
+ * A log entry from its Notion page: {id, routine, day, time, state, count}, plus `created` (the
+ * page's created_time, an ISO time: when the moment was ticked off); null when it names no routine or day.
+ */
 export function logFromPage(page, v = vocabOfPage('log', page)) {
   const p = page.properties || {};
   const L = v.log;
@@ -337,6 +340,7 @@ export function logFromPage(page, v = vocabOfPage('log', page)) {
     state: optionKey('state', p[L.status]?.select?.name, 'done'),
     count: clampInt(p[L.count]?.number ?? 1, 0, 999, 1),
   };
+  if (page.created_time) log.created = page.created_time;
   // A tick from Health Connect: its ids and what counted (the page's name).
   const hc = parseIds(plain(p[L.hc]?.rich_text));
   return hc.length ? { ...log, hc, label: plain(p[L.name]?.title) } : log;
@@ -359,6 +363,18 @@ export function logProps(routine, entry, offset = '+00:00', v = NL) {
     [L.status]: { select: { name: v.state[entry.state] || v.state.done } },
     [L.count]: { number: entry.count ?? 1 },
   };
+}
+
+/**
+ * When a done or skipped moment was ticked off ("HH:MM", local time): its log page's created_time,
+ * when that was on the moment's own day (the history shows "Gedaan om 07:32"). Null for a count
+ * routine's day page, a tick from Health Connect (made when the phone read it) or without one.
+ */
+export function doneTime(log) {
+  if (!log || !log.created || (log.hc && log.hc.length) || (log.state !== 'done' && log.state !== 'skipped')) return null;
+  const at = new Date(log.created);
+  if (Number.isNaN(at.getTime()) || ymd(at) !== log.day) return null;
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 }
 
 /** The log query from [day] on ("YYYY-MM-DD"), newest first. */

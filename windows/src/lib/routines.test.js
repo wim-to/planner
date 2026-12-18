@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, missingProps,
+  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
@@ -63,6 +63,16 @@ test('log pages: relation, day, time, state and count; a page without routine is
   const page = { id: 'l1', properties: { [LOG_PROPS.routine]: { relation: [{ id: 'ab-cd' }] }, [LOG_PROPS.moment]: { date: { start: '2026-12-14T08:00:00.000+01:00' } }, [LOG_PROPS.status]: { select: { name: 'Overgeslagen' } }, [LOG_PROPS.count]: { number: 1 } } };
   assert.deepEqual(logFromPage(page), { id: 'l1', routine: 'abcd', day: '2026-12-14', time: '08:00', state: 'skipped', count: 1 });
   assert.equal(logFromPage({ id: 'x', properties: {} }), null);
+});
+
+test('done time: when the log page was made, on the moment\'s own day only', () => {
+  const page = { id: 'l1', created_time: new Date(2026, 11, 14, 7, 32).toISOString(), properties: { [LOG_PROPS.routine]: { relation: [{ id: 'ab-cd' }] }, [LOG_PROPS.moment]: { date: { start: '2026-12-14T08:00:00.000+01:00' } }, [LOG_PROPS.status]: { select: { name: 'Gedaan' } }, [LOG_PROPS.count]: { number: 1 } } };
+  const log = logFromPage(page);
+  assert.equal(doneTime(log), '07:32');
+  assert.equal(doneTime({ ...log, created: new Date(2026, 11, 15, 9, 0).toISOString() }), null);
+  assert.equal(doneTime({ ...log, created: undefined }), null);
+  assert.equal(doneTime({ ...log, state: 'planned' }), null);
+  assert.equal(doneTime({ ...log, hc: ['x'] }), null);
 });
 
 test('due days: every day, chosen weekdays, every n days from a start; paused and count never', () => {

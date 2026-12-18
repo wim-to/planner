@@ -89,6 +89,26 @@ class RoutinesTest {
         assertNull(Routines.logFromPage(jsonOf("id" to "x", "properties" to emptyMap<String, Any>())))
     }
 
+    @Test fun `done time - when the log page was made, on the moment's own day only`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val page = jsonOf(
+            "id" to "l1",
+            "created_time" to "2026-12-14T06:32:00.000Z",
+            "properties" to mapOf(
+                Routines.LogProps.ROUTINE to mapOf("relation" to listOf(mapOf("id" to "ab-cd"))),
+                Routines.LogProps.MOMENT to mapOf("date" to mapOf("start" to "2026-12-14T08:00:00.000+01:00")),
+                Routines.LogProps.STATUS to mapOf("select" to mapOf("name" to "Gedaan")),
+                Routines.LogProps.COUNT to mapOf("number" to 1),
+            ),
+        )
+        val log = Routines.logFromPage(page)!!
+        assertEquals("07:32", Routines.doneTime(log, zone))
+        assertNull(Routines.doneTime(log.copy(created = "2026-12-15T08:00:00.000Z"), zone))
+        assertNull(Routines.doneTime(log.copy(created = null), zone))
+        assertNull(Routines.doneTime(log.copy(state = "planned"), zone))
+        assertNull(Routines.doneTime(log.copy(hc = listOf("x")), zone))
+    }
+
     @Test fun `due days - every day, chosen weekdays, every n days from a start, paused and count never`() {
         assertTrue(Routines.isDue(pills, day(14)))
         val wd = Routines.normalize(Routine(repeat = "days", days = listOf(1, 3)))

@@ -973,7 +973,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   any language. A linked database that lacks a column is refused (not linked) with the missing names, in its
   own language. Notion's API can't rename options, so existing databases are never translated.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
-  day with `Aantal` (each +1 adds one). Missed moments are never stored: a moment is missed on a
+  day with `Aantal` (each +1 adds one). A log page's creation time (Notion's created_time) is when
+  the moment was ticked off: a routine's history shows "Gedaan om 07:32" (Wim, 2026-12-18; only on
+  the moment's own day, not for count routines or Health Connect ticks), and the MCP server's
+  routine_history gives it as `checked_off_at`. Missed moments are never stored: a moment is missed on a
   past day, or 60 minutes after its time, or once the next moment of the day has come.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
   small label with its state; **Gedaan** and **Overslaan** act on the next open moment), **Per
@@ -1139,8 +1142,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "10.412 stappen"). What counted is remembered on the phone for 7 days and by the ids on the log
   page, so a tick undone in Planner or a session deleted in Health Connect never counts again. Each
   automatic tick shows a toast "Sporten +1: Hardlopen, 32 min" with Ongedaan maken; a heart marks
-  automatic ticks on the Routines tab and in a routine's history (**Health Connect · …** or
-  **Zelf**, on every platform). Permissions are asked only for the kind a routine is linked to,
+  automatic ticks on the Routines tab and in a routine's history (**Health Connect · …**, on
+  every platform; a tick of your own has no such line, Wim 2026-12-18). Permissions are asked only for the kind a routine is linked to,
   when it is linked. Instellingen › Routines › **Health Connect** (phone only): connected or not,
   **Wat Planner mag lezen** per kind and **Op de achtergrond**, **Rechten in Health Connect** and
   **Loskoppelen** (gives every permission back). Without Health Connect the switch is

@@ -362,7 +362,7 @@ export function routineTools({ ToolError }) {
     const entries = d.logs
       .filter((l) => l.routine === id0 && l.day >= from)
       .sort((a, b) => b.day.localeCompare(a.day) || (b.time || '').localeCompare(a.time || ''))
-      .map((l) => ({ entry_id: l.id, date: l.day, time: l.time, state: l.state, count: l.count, ...(l.hc ? { by: 'Health Connect' } : {}) }));
+      .map((l) => ({ entry_id: l.id, date: l.day, time: l.time, state: l.state, count: l.count, ...(l.created && !l.hc ? { checked_off_at: l.created } : {}), ...(l.hc ? { by: 'Health Connect' } : {}) }));
     return { routine: routineOut(r, d), from, entries };
   }
 

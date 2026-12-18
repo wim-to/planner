@@ -133,7 +133,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
       if (before && after) await n.update(id, logProps(routine, after, offset, v));
       else if (after) {
         const page = await n.create(c.log, logProps(routine, after, offset, v));
-        swapLog(id, { ...after, id: page.id });
+        // The page's created_time is when it was ticked off (lib/routines.js doneTime).
+        swapLog(id, { ...after, id: page.id, created: page.created_time || new Date().toISOString() });
         saved = page.id;
       } else await n.archive(id);
       await spendStock(routine, before, after);
