@@ -154,6 +154,22 @@ class RemindersTest {
         assertEquals(listOf("ev:work|c:40"), r.map { it.id })
     }
 
+    @Test
+    fun `the reminders are planned again within hours, and at the last alarm when not all fit`() {
+        val r = (0 until 3).map { Reminder("r$it", now + (it + 1) * Dates.HOUR, ReminderKind.EVENT, "", 0, false, "") }
+        assertEquals(now + Reminders.RENEW_MS, Reminders.renewAt(r, 3, now))
+        assertEquals(now + Reminders.RENEW_MS, Reminders.renewAt(emptyList(), 0, now))
+        assertEquals(now + 3 * Dates.HOUR, Reminders.renewAt(r, 10, now))
+        val far = r.map { it.copy(at = it.at + Dates.DAY) }
+        assertEquals(now + Reminders.RENEW_MS, Reminders.renewAt(far, 10, now))
+    }
+
+    @Test
+    fun `an earlier reminder that never showed doesn't come late after the later one did`() {
+        val ev = listOf(event("c", "08:30", reminders = listOf(60, 40)))
+        assertTrue(late(ev, fired = setOf("ev:work|c:40")).isEmpty())
+    }
+
     private fun birthday(id: String, cal: String = "me#birthdays", reminders: List<Int>? = emptyList()) = CalEvent(
         cal, id, "Verjaardag van $id", start = Dates.startOfDay(day.plusDays(1), zone), end = Dates.startOfDay(day.plusDays(2), zone),
         allDay = true, eventType = "birthday", reminders = reminders,

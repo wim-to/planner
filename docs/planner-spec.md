@@ -1721,6 +1721,20 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (the same rule as "stays in sight on today", `carriesOver`) notifies again every following day at the "bij een hele
     dag" time, with "Gepland op <old day>", until it is ticked off or planned again (#216; part of
     "Melding bij planning"; `notify.js` kind `overdue`, Android `ReminderKind.OVERDUE`).
+  - **Reliability** (Wim, 2026-12-18: Google Calendar's own notifications are off, Planner's must
+    not miss one; audit in `docs/audit/2026-12-18-notifications/`). On every device a reminder
+    follows its event or task when that moves or is renamed (the same id at a new time is set
+    again; moved later after it showed, it comes again). A reminder whose moment passed while the
+    device was off, asleep or Planner closed comes a moment later, once, while the appointment or
+    task still lies ahead; per item only the latest passed one, and not when that one already showed
+    (PC/web: the shown ids are kept in `localStorage` `planner.notifyFired` for 3 days; Android:
+    `Alarms.fired`). The PC and the website notice a sleep (a 15-second tick that came more than a
+    minute late) and plan again at once. The phone plans its reminders again from what it has
+    stored at least every 6 hours and at its last alarm when they didn't all fit, without a network
+    (`Reminders.renewAt`, `ClockReceiver.ACTION_RENEW`), and again when exact alarms are allowed. A
+    reminder shows even when its buttons can't be worked out. The server's change messages wait a
+    day for a phone that is offline (TTL), are tried once more after a hiccup, and a calendar change
+    Firebase couldn't take is answered 503 so Google sends it again.
   - **The text under the title** is the same on the phone, the watch, the PC and the website
     (Wim, 2026-12-17; `notify.js` notificationBody, Android `Notifications.reminderText`): an
     appointment or a planned task its time ("14:00", "Hele dag" for a whole day), "Deadline 14:00"

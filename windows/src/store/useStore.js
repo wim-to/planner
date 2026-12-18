@@ -46,7 +46,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
+import { buildSchedule, firedIds, markFired, shownIds, calNotifyOn, combineSchedule, createNotifier, daysUntil, mutedTaskKeys, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, projectNotifyOn, routineNotifyOn } from '../lib/notify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
@@ -73,6 +73,22 @@ let lastFullLoadAt = null;
 const undo = createUndo();
 const leaveGuard = createLeaveGuard();
 let notifier = null;
+/** The reminders shown lately on this device ({id: time}), so one missed while Planner was closed comes late, once. */
+const FIRED_KEY = 'planner.notifyFired';
+const readFired = () => {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem(FIRED_KEY) || 'null');
+  } catch {
+    return null;
+  }
+};
+const writeFired = (kept) => {
+  try {
+    globalThis.localStorage?.setItem(FIRED_KEY, JSON.stringify(kept));
+  } catch {
+    // Storage full or unavailable: a late reminder may then show once more.
+  }
+};
 let timerPush = null;
 const notifyTargets = new Map();
 // The reminder ids of each shown notification, so a "Blijven herinneren" repeat can replace it.
@@ -693,7 +709,17 @@ export const useStore = create((set, get) => {
           get().loadTasks({ quiet: true });
         }
       }, POLL_MS);
+      let lastTickAt = Date.now();
       setInterval(() => {
+        // The PC slept (or the tab was frozen): timers that were due meanwhile are planned again,
+        // and what was missed comes late ([buildSchedule]'s fired), then the data is loaded again.
+        const tickAt = Date.now();
+        const slept = tickAt - lastTickAt > 60000;
+        lastTickAt = tickAt;
+        if (slept) {
+          get().scheduleNotifications();
+          get().poll();
+        }
         // Travelling: all-day events back on their own dates, the notifications planned again and
         // the shown days loaded in the new zone.
         const zone = currentZone();
@@ -1433,6 +1459,7 @@ export const useStore = create((set, get) => {
       if (!notifier) {
         notifier = createNotifier({
           show: (item) => {
+            writeFired(markFired(readFired(), shownIds(item), Date.now()));
             rememberTarget(notifyTargets, item.id, item.target);
             // "Blijven herinneren": the earlier notification of the same routine moment goes.
             const parts = notificationParts(item);
@@ -1468,7 +1495,9 @@ export const useStore = create((set, get) => {
         : [];
       // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
       const muted = mutedTaskKeys(s.settings.projects, s.tasks);
-      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now });
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => calNotifyOn(s.settings, id), projectNotify: (id) => projectNotifyOn(s.settings, id), notify: s.settings.notify, now, fired: firedIds(readFired()) });
+      // The very first time nothing comes late; from then on what showed is kept.
+      if (readFired() === null) writeFired({});
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
       notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },

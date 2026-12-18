@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.AtomicFile
 import androidx.core.content.edit
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
@@ -36,22 +37,37 @@ object WatchAlarms {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
+     * The phone's list comes in on the listener's thread while an alarm can go off on the main
+     * thread: one at a time, so an alarm never reads a list that is half written.
+     */
+    private val lock = Any()
+
+    private fun file(context: Context) = AtomicFile(File(context.applicationContext.filesDir, FILE))
+
+    /**
      * The phone's list came in: keep it and set the alarms again. A reminder that is due but hasn't
      * gone off here yet stays ([ReminderRules.merge]), so its alarm isn't cancelled.
      */
     fun receive(context: Context, bytes: ByteArray, now: Long = System.currentTimeMillis()) {
         val incoming = WatchCodec.reminders(bytes) ?: return
         val app = context.applicationContext
-        val kept = incoming.copy(list = ReminderRules.merge(stored(app), incoming.list, now))
-        runCatching { File(app.filesDir, FILE).writeBytes(WatchCodec.encode(kept)) }
-        schedule(app, now)
+        synchronized(lock) {
+            val kept = incoming.copy(list = ReminderRules.merge(stored(app), incoming.list, now))
+            // Written aside and then swapped in: a failed write leaves the last list as it was.
+            val f = file(app)
+            val out = runCatching { f.startWrite() }.getOrNull()
+            if (out != null) {
+                runCatching { out.write(WatchCodec.encode(kept)) }
+                    .onSuccess { f.finishWrite(out) }
+                    .onFailure { f.failWrite(out) }
+            }
+            scheduleLocked(app, now)
+        }
     }
 
     /** The last list the phone sent; empty before the first. */
     fun stored(context: Context): List<WatchReminder> {
-        val file = File(context.applicationContext.filesDir, FILE)
-        if (!file.exists()) return emptyList()
-        return runCatching { WatchCodec.reminders(file.readBytes()) }.getOrNull()?.list.orEmpty()
+        return runCatching { WatchCodec.reminders(file(context).readFully()) }.getOrNull()?.list.orEmpty()
     }
 
     /**
@@ -59,6 +75,10 @@ object WatchAlarms {
      * notifications allowed here there are none: the phone's own then come through, as before.
      */
     fun schedule(context: Context, now: Long = System.currentTimeMillis()) {
+        synchronized(lock) { scheduleLocked(context, now) }
+    }
+
+    private fun scheduleLocked(context: Context, now: Long) {
         val app = context.applicationContext
         val am = app.getSystemService(AlarmManager::class.java) ?: return
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -83,9 +103,13 @@ object WatchAlarms {
      */
     fun fire(context: Context, id: String, now: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
-        val list = stored(app)
-        if (list.none { it.notice.id == id }) return
-        ReminderRules.toShow(list, now) { Notices.shownAt(app, it) }.forEach { Notices.showOwn(app, it, now) }
+        val due = synchronized(lock) {
+            val list = stored(app)
+            if (list.none { it.notice.id == id }) return
+            ReminderRules.toShow(list, now) { Notices.shownAt(app, it) }
+        }
+        // One that fails to show doesn't keep the others back.
+        due.forEach { runCatching { Notices.showOwn(app, it, now) } }
     }
 
     private fun pending(context: Context, id: String): PendingIntent {

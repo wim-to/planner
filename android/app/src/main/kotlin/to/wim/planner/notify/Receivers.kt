@@ -29,9 +29,13 @@ class ReminderReceiver : BroadcastReceiver() {
         app.appScope.launch {
             try {
                 // Or the watch has its own alarm for it (also when the phone can't reach it now).
-                val onWatch = WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id, r.parts.map { it.id })
+                val onWatch = runCatching { WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id, r.parts.map { it.id }) }.getOrDefault(false)
                 app.ensureStarted()
-                Notifications.showReminder(context, r, onWatch, QuickActionReceiver.actionsFor(app, r))
+                // Whatever goes wrong with its buttons, the reminder itself still shows.
+                val buttons = runCatching { QuickActionReceiver.actionsFor(app, r) }.getOrDefault(Notifications.Buttons(emptyList()))
+                if (!runCatching { Notifications.showReminder(context, r, onWatch, buttons) }.getOrDefault(false)) {
+                    Notifications.showReminder(context, r, onWatch)
+                }
             } finally {
                 done.finish()
             }
@@ -110,6 +114,19 @@ class ClockReceiver : BroadcastReceiver() {
             }
             return
         }
+        if (intent.action == ACTION_RENEW || intent.action == ACTION_EXACT_ALLOWED) {
+            // Planned again from what is stored: the next days' reminders, or now exact ones.
+            val done = goAsync()
+            app.appScope.launch {
+                try {
+                    app.ensureStarted()
+                    runCatching { Background.update(app) }
+                } finally {
+                    done.finish()
+                }
+            }
+            return
+        }
         if (intent.action != Intent.ACTION_TIMEZONE_CHANGED && intent.action != Intent.ACTION_TIME_CHANGED) return
         val done = goAsync()
         app.appScope.launch {
@@ -127,6 +144,12 @@ class ClockReceiver : BroadcastReceiver() {
     companion object {
         /** A running timer reached its first hour: the widgets redraw ([Alarms.widgetHour]). */
         const val ACTION_WIDGET_HOUR = "to.wim.planner.WIDGET_HOUR"
+
+        /** Plan the reminders again from the stored data ([Alarms.schedule]). */
+        const val ACTION_RENEW = "to.wim.planner.RENEW_REMINDERS"
+
+        /** Exact alarms were allowed: the reminders set before as inexact ones are set again, exact. */
+        const val ACTION_EXACT_ALLOWED = "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
     }
 }
 

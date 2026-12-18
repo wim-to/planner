@@ -247,13 +247,21 @@ export function withNotify(entry, on) {
  * time, as 'overdue' (issue #216): every day until it is ticked off or planned again. Only a task
  * without a deadline (`carriesOver`, Wim 2026-12-12): one with a deadline has its deadline notice.
  */
-export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000 }) {
+export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000, fired = null }) {
   const n = normalizeNotify(notify);
   const end = now + horizonMs;
   const out = [];
+  // A reminder whose moment passed while Planner was closed or the PC slept, for something that is
+  // still ahead: it comes now instead of never, once ([fired]: the ids shown lately; null the very
+  // first time, then nothing comes late). Per item only the latest passed one, and not when that one showed. The same rule as Android's Reminders.build.
+  const late = new Map();
   const add = (item) => {
     const t = item.at.getTime();
     if (t >= now && t < end) out.push({ ...item, at: t });
+    else if (fired && t < now && item.when > now) {
+      const key = JSON.stringify(item.target);
+      if (!late.has(key) || late.get(key).at < t) late.set(key, { ...item, at: t });
+    }
   };
   if (n.events) {
     const defaults = Object.fromEntries(calendars.map((c) => [c.id, c.defaultReminders || []]));
@@ -296,7 +304,34 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
       if (e.running && e.start && projectNotify(e.projectId)) add({ id: `long:${e.id}`, at: new Date(e.start.getTime() + n.longRunningHours * 3600000), kind: 'longRunning', title: e.description, hours: n.longRunningHours, target: { type: 'time', id: e.id } });
     }
   }
+  // Only where nothing for the same item is still to come.
+  const coming = new Set(out.map((x) => JSON.stringify(x.target)));
+  for (const [key, item] of late) if (!coming.has(key) && !fired.has(item.id)) out.push({ ...item, at: now + LATE_DELAY_MS });
   return out.sort((a, b) => a.at - b.at);
+}
+
+/** A late reminder comes a moment after it is found, not in the same instant as the load. */
+export const LATE_DELAY_MS = 2000;
+
+/** How long a shown reminder's id is remembered ([buildSchedule]'s `fired`). */
+export const FIRED_KEEP_MS = 3 * 86400000;
+
+/** The ids of the reminders shown lately, from what [markFired] kept; null when nothing was kept yet. */
+export function firedIds(kept) {
+  return kept && typeof kept === 'object' ? new Set(Object.keys(kept)) : null;
+}
+
+/** Notes that the reminders [ids] showed at [now]; ids older than [FIRED_KEEP_MS] are dropped. */
+export function markFired(kept, ids, now) {
+  const out = {};
+  for (const [id, at] of Object.entries(kept && typeof kept === 'object' ? kept : {})) if (typeof at === 'number' && now - at < FIRED_KEEP_MS) out[id] = at;
+  for (const id of ids) out[id] = now;
+  return out;
+}
+
+/** The ids a shown notification stands for: its own, and those of its parts when it is combined. */
+export function shownIds(item) {
+  return [item.id, ...(item.parts || []).map((p) => p.id)];
 }
 
 /**
@@ -349,34 +384,45 @@ export function rememberTarget(targets, id, target, keep = CLICK_TARGETS_KEPT) {
  * Items already shown (by id) are not shown again.
  */
 export function createNotifier({ show, setTimer = setTimeout, clearTimer = clearTimeout, now = () => Date.now() }) {
+  // id → { h: the timer, at, sig: what it would say }.
   const timers = new Map();
-  const shown = new Set();
+  // id → the time it showed for.
+  const shown = new Map();
+  // What the notification says and opens: a timer set for an older version is set again.
+  const sigOf = (item) => JSON.stringify([item.title, item.when, item.allDay, item.kind, item.left, item.hours, item.target, (item.parts || []).map((p) => [p.id, p.title])]);
   return {
     update(schedule) {
       const ids = new Set(schedule.map((s) => s.id));
-      for (const [id, h] of timers) {
+      for (const [id, t] of timers) {
         if (!ids.has(id)) {
-          clearTimer(h);
+          clearTimer(t.h);
           timers.delete(id);
         }
       }
       // The schedule only holds what is still to come: once a shown item has left it, it can't
       // come back, so it needn't be remembered (else every notification stayed in memory).
-      for (const id of shown) if (!ids.has(id)) shown.delete(id);
+      for (const id of shown.keys()) if (!ids.has(id)) shown.delete(id);
       for (const item of schedule) {
-        if (timers.has(item.id) || shown.has(item.id)) continue;
-        timers.set(
-          item.id,
-          setTimer(() => {
+        const sig = sigOf(item);
+        const old = timers.get(item.id);
+        if (old && old.at === item.at && old.sig === sig) continue;
+        // A moved event or task keeps its id: the reminder follows it to its new time (and says
+        // the new time), and comes again when it was moved after it showed.
+        if (old) clearTimer(old.h);
+        if (!old && shown.get(item.id) === item.at) continue;
+        timers.set(item.id, {
+          at: item.at,
+          sig,
+          h: setTimer(() => {
             timers.delete(item.id);
-            shown.add(item.id);
+            shown.set(item.id, item.at);
             show(item);
           }, Math.max(0, item.at - now())),
-        );
+        });
       }
     },
     clear() {
-      for (const h of timers.values()) clearTimer(h);
+      for (const t of timers.values()) clearTimer(t.h);
       timers.clear();
     },
     pending: () => [...timers.keys()],

@@ -67,7 +67,7 @@ object Reminders {
      * Every notification due in [now, now + horizon). With [fired] (the ids already shown), one
      * whose moment passed while the thing itself still lies ahead comes now instead of never: a
      * task planned in Google Tasks for noon that the phone only heard of at 11:50 (Wim, 2026-12-05).
-     * Per item only the latest such one.
+     * Per item only the latest passed one, and only when that one didn't show.
      */
     fun build(
         data: ScheduleInput,
@@ -84,7 +84,7 @@ object Reminders {
         fun add(r: Reminder) {
             if (r.at in now until end) {
                 out.add(r)
-            } else if (fired != null && r.at < now && r.whenMs > now && r.id !in fired) {
+            } else if (fired != null && r.at < now && r.whenMs > now) {
                 val other = late[r.target]
                 if (other == null || r.at > other.at) late[r.target] = r
             }
@@ -142,7 +142,8 @@ object Reminders {
         }
         // Only where nothing for the same item is still to come.
         val coming = out.mapTo(HashSet()) { it.target }
-        late.values.filter { it.target !in coming }.forEach { out.add(it.copy(at = now + LATE_DELAY_MS)) }
+        // And not when the latest passed one showed: an earlier one that didn't never comes after it.
+        late.values.filter { it.target !in coming && it.id !in fired.orEmpty() }.forEach { out.add(it.copy(at = now + LATE_DELAY_MS)) }
         return out.sortedBy { it.at }
     }
 
@@ -234,6 +235,23 @@ object Reminders {
         settings.projects.firstOrNull { it.id == projectId }?.notify != false
 
     private const val BIRTHDAY = "birthday"
+
+    /** At most this many reminder alarms are set at once ([to.wim.planner.notify.Alarms.schedule]). */
+    const val MAX_ALARMS = 64
+
+    /** The longest the reminders go without being planned again from what the phone has stored. */
+    const val RENEW_MS = 6 * Dates.HOUR
+
+    /**
+     * When the reminders are planned again from the stored data, without a network or the periodic
+     * refresh (which Doze can hold back for hours, and which waits for a network): within
+     * [RENEW_MS], and no later than the last alarm set when [total] reminders didn't all fit.
+     */
+    fun renewAt(kept: List<Reminder>, total: Int, now: Long): Long {
+        val cap = now + RENEW_MS
+        if (total <= kept.size || kept.isEmpty()) return cap
+        return minOf(cap, maxOf(kept.maxOf { it.at }, now + Dates.MINUTE))
+    }
 
     /** A late notification comes a moment after it is found, not in the same instant as the load. */
     const val LATE_DELAY_MS = 2_000L

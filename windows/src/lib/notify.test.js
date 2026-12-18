@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allDayMoment, buildSchedule, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify, sourceNotifyOn, mutedTaskKeys, notifyExceptions } from './notify.js';
+import { allDayMoment, buildSchedule, firedIds, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, calNotifyOn, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, projectNotifyOn, withNotify, sourceNotifyOn, mutedTaskKeys, notifyExceptions } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -280,4 +280,49 @@ test('notificationBody says what the phone says under the title', () => {
   assert.equal(notificationBody({ kind: 'routineSupply', left: '5 pillen' }, w), 'Bijna op: nog 5 pillen');
   assert.equal(notificationBody({ kind: 'longRunning', hours: 8 }, w), 'Timer loopt al 8 uur');
   assert.equal(notificationBody({ kind: 'birthday' }, w), 'Morgen');
+});
+
+test('a moved event: its reminder follows it to the new time and says the new time', () => {
+  const timers = new Map();
+  let n = 0;
+  const shown = [];
+  const notifier = createNotifier({ show: (i) => shown.push([i.id, i.when]), setTimer: (fn, ms) => (timers.set(++n, { fn, ms }), n), clearTimer: (h) => timers.delete(h), now: () => 0 });
+  notifier.update([{ id: 'ev:c:a:15', at: 100, when: 1000, title: 'Overleg' }]);
+  notifier.update([{ id: 'ev:c:a:15', at: 300, when: 1200, title: 'Overleg' }]);
+  assert.equal(timers.size, 1);
+  assert.equal([...timers.values()][0].ms, 300);
+  [...timers.values()][0].fn();
+  assert.deepEqual(shown, [['ev:c:a:15', 1200]]);
+  // Renamed before it shows: the new title.
+  const ev = { id: 'ev:c:a:15', at: 300, when: 1200, title: 'Overleg' };
+  notifier.update([ev, { id: 'x', at: 500, title: 'Oud' }]);
+  notifier.update([ev, { id: 'x', at: 500, title: 'Nieuw' }]);
+  assert.deepEqual(notifier.pending(), ['x']);
+  // Moved later after it showed: it comes again; the same time doesn't.
+  notifier.update([{ ...ev, at: 900, when: 1800 }]);
+  assert.deepEqual(notifier.pending(), ['ev:c:a:15']);
+});
+
+test('late: a reminder missed while Planner was closed comes once, while the thing is still ahead', () => {
+  const events = [
+    { id: 'a', calId: 'c', title: 'Overleg', start: at(28, 8, 10), reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }, { method: 'popup', minutes: 15 }] } },
+    { id: 'b', calId: 'c', title: 'Voorbij', start: at(28, 7, 50), reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] } },
+    { id: 'd', calId: 'c', title: 'Later', start: at(28, 8, 20), reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }, { method: 'popup', minutes: 5 }] } },
+  ];
+  const run = (fired) => buildSchedule({ events, calendars: [], notify: {}, now: NOW, fired });
+  // The very first time nothing comes late (what showed before is unknown).
+  assert.deepEqual(run(null).map((x) => x.id), ['ev:c:d:15', 'ev:c:d:5']);
+  // Only the latest missed one per event, a moment from now; none for an event that started or that still has one to come.
+  const s = run(new Set());
+  assert.deepEqual(s.map((x) => [x.id, x.at]), [['ev:c:a:15', NOW + LATE_DELAY_MS], ['ev:c:d:15', at(28, 8, 5).getTime()], ['ev:c:d:5', at(28, 8, 15).getTime()]]);
+  assert.deepEqual(run(new Set(['ev:c:a:15'])).map((x) => x.id), ['ev:c:d:15', 'ev:c:d:5']);
+  // An earlier reminder that never showed doesn't come after the later one did.
+  assert.deepEqual(run(new Set(['ev:c:a:15'])).filter((x) => x.id.startsWith('ev:c:a')), []);
+});
+
+test('fired: kept a few days, also for the parts of a combined one', () => {
+  assert.equal(firedIds(null), null);
+  assert.deepEqual([...firedIds({})], []);
+  const kept = markFired({ old: NOW - FIRED_KEEP_MS, recent: NOW - 1000 }, shownIds({ id: 'grp:t:1:p', parts: [{ id: 'plan:1' }, { id: 'plan:2' }] }), NOW);
+  assert.deepEqual(Object.keys(kept).sort(), ['grp:t:1:p', 'plan:1', 'plan:2', 'recent']);
 });
