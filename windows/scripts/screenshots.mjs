@@ -233,9 +233,10 @@ async function walk() {
   await waitFor('the first screen', async () => !textShown(await pageText(), 'Laden…') && (await pageText()).trim() !== '', 30);
 
   let flow = 'Dutch, light';
-  await step(flow, 'First-run setup', 'Shows "Welkom bij Planner" and "Stap 1 van 4"', async () => {
+  await step(flow, 'First-run setup', 'Shows "Welkom bij Planner" with only "Aanmelden met Google" (no step count before signing in)', async () => {
     await waitText('Welkom bij Planner');
-    await waitText('Stap 1 van 4');
+    await waitText('Aanmelden met Google');
+    if (textShown(await pageText(), 'Stap 1 van')) throw new Error('The welcome shows a step count');
   });
   await step(flow, 'Signed out after the setup', 'Shows the sign-in card "Meld je aan bij Google" and the top bar (search, settings; the calendar buttons come with the calendar)', async () => {
     // The welcome step has no skip (Planner needs Google): mark the setup done, as after signing out.

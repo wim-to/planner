@@ -2844,6 +2844,17 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 .welcome h1 {
     font-size: 24px;
 }
+/* The welcome: a centred sign-in card (logo, title, text, one button), no step count. */
+.welcome .welcome-signin {
+    align-items: center;
+    text-align: center;
+}
+.welcome .welcome-signin .ob-actions {
+    justify-content: center;
+}
+.welcome .welcome-signin .ob-actions > .grow {
+    display: none;
+}
 /* A phone stacks the welcome steps' buttons: the main action full width on top, skip under it. */
 @media (max-width: 599px) {
     .welcome {

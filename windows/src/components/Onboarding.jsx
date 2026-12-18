@@ -12,13 +12,18 @@ export function Onboarding({ step, onChange }) {
   const next = () => onChange(advance(step));
   return (
     <div className="welcome">
-      <main className="card-s" aria-labelledby="ob-title">
-        <div className="steps" aria-hidden="true">
-          {STEPS.map((s, i) => (
-            <span key={s} className={i <= step ? 'on' : ''} />
-          ))}
-        </div>
-        <p className="muted small" style={{ margin: 0 }}>{t('onboarding.progress', { n: step + 1, total: STEPS.length })}</p>
+      <main className={`card-s${name === 'google' ? ' welcome-signin' : ''}`} aria-labelledby="ob-title">
+        {/* The welcome is just the sign-in (Wim, 2026-12-18): the steps and their count start after it, as on the phone. */}
+        {name !== 'google' && (
+          <>
+            <div className="steps" aria-hidden="true">
+              {STEPS.slice(1).map((s, i) => (
+                <span key={s} className={i < step ? 'on' : ''} />
+              ))}
+            </div>
+            <p className="muted small" style={{ margin: 0 }}>{t('onboarding.progress', { n: step, total: STEPS.length - 1 })}</p>
+          </>
+        )}
         {name === 'google' && <GoogleStep />}
         {name === 'calendars' && <CalendarsStep />}
         {name === 'tasks' && <TasksStep />}
@@ -50,12 +55,9 @@ function GoogleStep() {
   const t = useT();
   return (
     <>
-      <div className="row">
-        <BrandMark size={40} />
-        <h1 id="ob-title">{t('onboarding.welcome')}</h1>
-      </div>
+      <BrandMark size={56} />
+      <h1 id="ob-title">{t('onboarding.welcome')}</h1>
       <p style={{ margin: 0 }}>{t('onboarding.intro')}</p>
-      <p className="muted small" style={{ margin: 0 }}>{t('onboarding.returning')}</p>
     </>
   );
 }
