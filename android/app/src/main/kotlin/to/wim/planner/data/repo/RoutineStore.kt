@@ -241,8 +241,6 @@ class RoutineStore(
         var category: Boolean = false,
         var supply: Boolean = false,
         var minutes: Boolean = false,
-        /** The log's Afgevinkt column (when a moment was ticked off). */
-        var checked: Boolean = false,
     )
 
     private val dbs = HashMap<String, Db>()
@@ -254,9 +252,8 @@ class RoutineStore(
         dbs[key]?.let { return it }
         val cols = backend.props(c.acct, c.db!!).map { it.first }
         val db = RoutineNames.detect(false, cols, appVocab())
-        val logCols = backend.props(c.acct, c.log!!).map { it.first }
-        val log = RoutineNames.detect(true, logCols, db)
-        return Db(c, db, log, category = db.props.category in cols, supply = db.props.supply.all { it in cols }, minutes = db.props.minutes in cols, checked = log.log.checked in logCols).also { dbs[key] = it }
+        val log = RoutineNames.detect(true, backend.props(c.acct, c.log!!).map { it.first }, db)
+        return Db(c, db, log, category = db.props.category in cols, supply = db.props.supply.all { it in cols }, minutes = db.props.minutes in cols).also { dbs[key] = it }
     }
 
     private suspend fun ensureCatColumn(d: Db) {
@@ -364,7 +361,7 @@ class RoutineStore(
             key = key,
             list = s.list.filter { real(it.id) },
             logs = s.logs.filter { real(it.id) },
-            dbs = pairs().mapNotNull { c -> dbs["${c.db}|${c.log}"]?.let { d -> "${c.db}|${c.log}" to to.wim.planner.data.model.RoutinesCacheDb(lang(d.db), lang(d.log), d.hc, d.hcLog, d.category, d.supply, d.minutes, d.checked) } }.toMap(),
+            dbs = pairs().mapNotNull { c -> dbs["${c.db}|${c.log}"]?.let { d -> "${c.db}|${c.log}" to to.wim.planner.data.model.RoutinesCacheDb(lang(d.db), lang(d.log), d.hc, d.hcLog, d.category, d.supply, d.minutes) } }.toMap(),
             logFullAt = logFullAt,
             logReadAt = logReadAt,
             logFrom = logFrom,
@@ -388,7 +385,7 @@ class RoutineStore(
             val d = saved[k] ?: continue
             val db = RoutineNames.VOCABS[d.dbLang] ?: continue
             val log = RoutineNames.VOCABS[d.logLang] ?: continue
-            dbs[k] = Db(conf, db, log, d.hc, d.hcLog, d.category, d.supply, d.minutes, d.checked)
+            dbs[k] = Db(conf, db, log, d.hc, d.hcLog, d.category, d.supply, d.minutes)
         }
         _state.update { it.copy(list = c.list, logs = c.logs, loading = false, error = null, loaded = true, cats = cats(), projects = settings().projects, cached = true) }
         // The copy was up to date then: the first load reads only what changed since.
@@ -515,17 +512,13 @@ class RoutineStore(
             val entry = after ?: before!!
             val offset = Routines.zoneOffset(LocalDate.parse(entry.day), zone())
             val d = names(c)
-            // Afgevinkt (when a moment was ticked off): the column comes with the first tick that has one.
-            if (after?.checked != null && !d.checked) {
-                backend.addProps(c.acct, c.log!!, JsonObject(mapOf(d.log.log.checked to jsonOf("date" to emptyMap<String, Any>()))))
-                d.checked = true
-            }
             when {
-                before != null && after != null -> backend.update(c.acct, id, Routines.logProps(routine, after, offset, d.log, d.checked))
+                before != null && after != null -> backend.update(c.acct, id, Routines.logProps(routine, after, offset, d.log))
                 after != null -> {
-                    val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset, d.log, d.checked))
+                    val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset, d.log))
                     val real = page.s("id") ?: id
-                    swapLog(id, after.copy(id = real))
+                    // The page's created_time is when it was ticked off ([Routines.doneTime]).
+                    swapLog(id, after.copy(id = real, created = page.s("created_time") ?: java.time.Instant.now().toString()))
                     saved = real
                 }
                 else -> backend.archive(c.acct, id)
@@ -614,13 +607,13 @@ class RoutineStore(
         if (routine.isCount) {
             if (state != "done") return null
             before = Routines.dayEntry(routine, now.toLocalDate(), logs)
-            after = (before?.copy(count = before.count + 1) ?: RoutineLog("", routine.key, now.toLocalDate().toString(), null, "done", 1)).copy(checked = Routines.checkedAt(now))
+            after = before?.copy(count = before.count + 1) ?: RoutineLog("", routine.key, now.toLocalDate().toString(), null, "done", 1)
         } else {
             val states = Routines.momentStates(routine, now.toLocalDate(), logs, now)
             val m = (if (pick) states.firstOrNull { it.time == time } else Routines.nextMoment(states)) ?: return null
             if (m.state == state) return null
             before = m.log
-            after = (before ?: RoutineLog("", routine.key, now.toLocalDate().toString(), m.time, state, 1)).copy(state = state, checked = Routines.checkedAt(now))
+            after = (before ?: RoutineLog("", routine.key, now.toLocalDate().toString(), m.time, state, 1)).copy(state = state)
         }
         val id = writeLog(routine, before, after)
         return undoOf(routine, before, after, id)
@@ -742,7 +735,7 @@ class RoutineStore(
             val now = now()
             val time = "%02d:%02d".format(now.hour, now.minute)
             if (routine.isCount) return if (state == "done") tick(routine) else null
-            val after = RoutineLog("", routine.key, now.toLocalDate().toString(), time, state, 1, checked = Routines.checkedAt(now))
+            val after = RoutineLog("", routine.key, now.toLocalDate().toString(), time, state, 1)
             val id = writeLog(routine, null, after)
             return undoOf(routine, null, after, id)
         }
@@ -847,7 +840,7 @@ class RoutineStore(
         }
         val before = m.log
         if (before?.state == state) return null
-        val after = (before?.takeIf { !RoutineEvents.isEventLog(it) } ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state, checked = Routines.checkedAt(now()))
+        val after = (before?.takeIf { !RoutineEvents.isEventLog(it) } ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state)
         val id = writeLog(r, before, after)
         return undoOf(r, before, after, id)
     }

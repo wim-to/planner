@@ -13,7 +13,7 @@ test('wall time and offsets in the person\'s time zone', () => {
 });
 
 /** A context with a fake Notion: the routines db (Dutch names), its log and what was written. */
-function fakeCtx({ routines, logs = [], cats = { '': { cal: 'cal@x', minutes: 20 } }, events = [], logCols = ['Naam', 'Routine', 'Moment', 'Status', 'Aantal'] }) {
+function fakeCtx({ routines, logs = [], cats = { '': { cal: 'cal@x', minutes: 20 } }, events = [] }) {
   const writes = [];
   const account = { acct: 'main', token: async () => 'gtok' };
   const prop = (names) => Object.fromEntries(names.map((n) => [n, {}]));
@@ -25,7 +25,7 @@ function fakeCtx({ routines, logs = [], cats = { '': { cal: 'cal@x', minutes: 20
     timeZone: async () => 'Europe/Brussels',
     async call(service, url, init = {}) {
       if (url.endsWith('databases/DB')) return { properties: prop(['Naam', 'Icoon', 'Tijden', 'Herhalen', 'Dagen', 'Om de', 'Vanaf', 'Aantal', 'Periode', 'Voorraad', 'Eenheid', 'Per keer', 'Verpakking', 'Waarschuwen bij', 'Waarschuwen dagen']) };
-      if (url.endsWith('databases/LOG')) return { properties: prop(logCols) };
+      if (url.endsWith('databases/LOG')) return { properties: prop(['Naam', 'Routine', 'Moment', 'Status', 'Aantal']) };
       if (url.endsWith('databases/DB/query')) return { results: routines, has_more: false };
       if (url.endsWith('databases/LOG/query')) return { results: logs, has_more: false };
       if (url.includes('/events?')) return { items: events };
@@ -62,15 +62,6 @@ test('mark_routine: done writes a log page and uses up the supply', async () => 
   assert.equal(writes[0].body.properties.Moment.date.start, '2026-12-14T08:00:00+01:00');
   assert.deepEqual(writes[1].body.properties.Voorraad, { number: 8.5 });
   assert.equal(out.routine.supply.left, 8.5);
-});
-
-test('mark_routine: a log with Afgevinkt gets the time of the tick-off, one without gets nothing', async () => {
-  const a = fakeCtx({ routines: [pills], logCols: ['Naam', 'Routine', 'Moment', 'Status', 'Aantal', 'Afgevinkt'] });
-  await tools.mark_routine.run({ routine: 'sertraline' }, a.ctx);
-  assert.equal(a.writes[0].body.properties.Afgevinkt.date.start, '2026-12-14T08:20:00+01:00');
-  const b = fakeCtx({ routines: [pills] });
-  await tools.mark_routine.run({ routine: 'sertraline' }, b.ctx);
-  assert.equal('Afgevinkt' in b.writes[0].body.properties, false);
 });
 
 test('restock_routine: one pack or a specific amount', async () => {

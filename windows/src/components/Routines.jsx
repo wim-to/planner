@@ -32,7 +32,7 @@ import { PlanInputs } from './Tasks.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { categorySections, checkedTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
+import { categorySections, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
@@ -883,8 +883,8 @@ function RoutineStats({ routine: r }) {
               <span className="muted small">
                 {r.repeat === 'count'
                   ? t('routines.timesDone', { n: l.count })
-                  : checkedTime(l)
-                    ? t('routines.stateAt', { state: t(`routines.state.${l.state}`), time: checkedTime(l) })
+                  : doneTime(l)
+                    ? t('routines.stateAt', { state: t(`routines.state.${l.state}`), time: doneTime(l) })
                     : t(`routines.state.${l.state}`)}
               </span>
             </li>

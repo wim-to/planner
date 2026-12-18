@@ -671,7 +671,7 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
                         Text(
                             when {
                                 r.isCount -> stringResource(R.string.routine_times_done, l.count)
-                                else -> Routines.checkedTime(l)?.let { stringResource(R.string.routine_state_at, stringResource(stateName(l.state)), it) } ?: stringResource(stateName(l.state))
+                                else -> Routines.doneTime(l, java.time.ZoneId.systemDefault())?.let { stringResource(R.string.routine_state_at, stringResource(stateName(l.state)), it) } ?: stringResource(stateName(l.state))
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

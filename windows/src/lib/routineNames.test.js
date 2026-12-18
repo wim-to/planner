@@ -61,7 +61,7 @@ test('a Dutch database stays Dutch, also when picked with another app language',
   const less = routinesDbProps(VOCABS.fr);
   delete less['En pause'];
   assert.deepEqual(missingProps('routines', schema(less), VOCABS.en), ['En pause']);
-  assert.deepEqual(missingProps('log', schema({}), VOCABS.it), Object.keys(logDbProps('x', VOCABS.it)).filter((n) => n !== 'Health Connect' && n !== VOCABS.it.log.checked));
+  assert.deepEqual(missingProps('log', schema({}), VOCABS.it), Object.keys(logDbProps('x', VOCABS.it)).filter((n) => n !== 'Health Connect'));
 });
 
 test('the Android app has the same names', () => {

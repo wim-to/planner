@@ -14,7 +14,7 @@ const NL = VOCABS.nl;
 export const PROPS = NL.props;
 export const LOG_PROPS = NL.log;
 /** The columns a database may lack: added when first needed, never asked for when picking one. */
-const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays', 'minutes', 'checked'];
+const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays', 'minutes'];
 
 /** The supply columns (Voorraad), added together the first time a routine gets a supply. */
 export const SUPPLY_KEYS = ['stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays'];
@@ -298,7 +298,6 @@ export function logDbProps(routinesDbId, v = NL) {
     [L.status]: { select: options(v.state) },
     [L.count]: { number: {} },
     [L.hc]: { rich_text: {} },
-    [L.checked]: { date: {} },
   };
 }
 
@@ -323,9 +322,8 @@ export function missingProps(kind, schema, fallback = NL) {
 }
 
 /**
- * A log entry from its Notion page: {id, routine, day, time, state, count}, plus `checked`
- * ("YYYY-MM-DDTHH:MM", local) when the page says when it was ticked off; null when it names no
- * routine or day.
+ * A log entry from its Notion page: {id, routine, day, time, state, count}, plus `created` (the
+ * page's created_time, an ISO time: when the moment was ticked off); null when it names no routine or day.
  */
 export function logFromPage(page, v = vocabOfPage('log', page)) {
   const p = page.properties || {};
@@ -342,8 +340,7 @@ export function logFromPage(page, v = vocabOfPage('log', page)) {
     state: optionKey('state', p[L.status]?.select?.name, 'done'),
     count: clampInt(p[L.count]?.number ?? 1, 0, 999, 1),
   };
-  const checked = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/.exec(p[L.checked]?.date?.start || '');
-  if (checked) log.checked = checked[1];
+  if (page.created_time) log.created = page.created_time;
   // A tick from Health Connect: its ids and what counted (the page's name).
   const hc = parseIds(plain(p[L.hc]?.rich_text));
   return hc.length ? { ...log, hc, label: plain(p[L.name]?.title) } : log;
@@ -352,8 +349,6 @@ export function logFromPage(page, v = vocabOfPage('log', page)) {
 /**
  * A log page's properties: [entry] {day, time, state, count}; [offset] the time zone offset of the
  * moment ("+01:00"), so Notion shows it at the person's own time; [v] the names of the log database.
- * The column Afgevinkt is written only when [entry] has the key `checked` (null clears it): a
- * database without that column gets nothing for it.
  */
 export function logProps(routine, entry, offset = '+00:00', v = NL) {
   const L = v.log;
@@ -367,22 +362,19 @@ export function logProps(routine, entry, offset = '+00:00', v = NL) {
     [L.moment]: { date: { start } },
     [L.status]: { select: { name: v.state[entry.state] || v.state.done } },
     [L.count]: { number: entry.count ?? 1 },
-    ...('checked' in entry ? { [L.checked]: { date: entry.checked ? { start: `${entry.checked}:00${offset}` } : null } } : {}),
   };
 }
 
-/** "YYYY-MM-DDTHH:MM" of [now] in local time: when a moment was ticked off (the log's Afgevinkt). */
-export function checkedAt(now = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${ymd(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-}
-
 /**
- * The time a log entry was ticked off ("HH:MM"), when it says so and it was on the moment's own day
- * (the history shows "Gedaan om 07:32"); null otherwise.
+ * When a done or skipped moment was ticked off ("HH:MM", local time): its log page's created_time,
+ * when that was on the moment's own day (the history shows "Gedaan om 07:32"). Null for a count
+ * routine's day page, a tick from Health Connect (made when the phone read it) or without one.
  */
-export function checkedTime(log) {
-  return log && typeof log.checked === 'string' && log.checked.slice(0, 10) === log.day ? log.checked.slice(11, 16) : null;
+export function doneTime(log) {
+  if (!log || !log.created || (log.hc && log.hc.length) || (log.state !== 'done' && log.state !== 'skipped')) return null;
+  const at = new Date(log.created);
+  if (Number.isNaN(at.getTime()) || ymd(at) !== log.day) return null;
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 }
 
 /** The log query from [day] on ("YYYY-MM-DD"), newest first. */
@@ -907,13 +899,6 @@ export const countLeft = (r, day, logs, weekStart = 1) => {
 /** When a count routine reminds without a time of its own. */
 export const COUNT_REMIND_AT = '20:00';
 
-// Whether [r]'s first moment of [day] is already done or skipped (a fixed-moment routine only).
-const tickedEarly = (r, day, logs, now) => {
-  if (r.repeat === 'count' || !r.times[0]) return false;
-  const first = momentStates(r, day, logs, now).find((m) => m.time === r.times[0]);
-  return !!first && (first.state === 'done' || first.state === 'skipped');
-};
-
 /**
  * The routine reminders due in [now, now + horizonMs): [{id, at, routine, day, time}], sorted by
  * [at]. A reminder comes at each moment with a time that is still open or planned (its own times
@@ -922,8 +907,7 @@ const tickedEarly = (r, day, logs, now) => {
  * "Herinneren" and moments without a time never remind; once a moment is done or skipped the
  * rebuilt list leaves it out. A count routine reminds once (id ending :c, with [left]) on the
  * last day of its period when it is behind (countBehind). A low supply (supplyLow) reminds once a
- * day (id ending :s, [supply]), also without "Herinneren", but not on a day its first moment was
- * already done or skipped before it. Android: Routines.reminders.
+ * day (id ending :s, [supply]), also without "Herinneren". Android: Routines.reminders.
  */
 export function routineReminders(routines, logs, now = new Date(), horizonMs = 24 * 3600000, weekStart = 1) {
   const start = now.getTime();
@@ -934,10 +918,8 @@ export function routineReminders(routines, logs, now = new Date(), horizonMs = 2
     for (const r of routines) {
       if (r.paused) continue;
       const id0 = String(r.id).replace(/-/g, '');
-      // A low supply: once a day, at the routine's first time (else SUPPLY_REMIND_AT), id ending :s;
-      // not when that moment was already ticked off before it (Wim, 2026-12-18: taken at 7:30, no
-      // reminder at 8:00; the routine still shows it is running low).
-      if (supplyLow(r) && !tickedEarly(r, day, logs, now)) {
+      // A low supply: once a day, at the routine's first time (else SUPPLY_REMIND_AT), id ending :s.
+      if (supplyLow(r)) {
         const time = (r.repeat !== 'count' && r.times[0]) || SUPPLY_REMIND_AT;
         const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(time.slice(0, 2)), Number(time.slice(3, 5))).getTime();
         if (at >= start && at < end) out.push({ id: `rt:${id0}:${key}:${time}:s`, at, routine: r, day: key, time, supply: true });

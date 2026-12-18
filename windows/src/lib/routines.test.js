@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, checkedAt, checkedTime, missingProps,
+  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
@@ -65,20 +65,14 @@ test('log pages: relation, day, time, state and count; a page without routine is
   assert.equal(logFromPage({ id: 'x', properties: {} }), null);
 });
 
-test('log pages: Afgevinkt holds when a moment was ticked off, written only when the entry has it', () => {
-  const entry = { day: '2026-12-14', time: '08:00', state: 'done', count: 1 };
-  assert.equal(LOG_PROPS.checked in logProps({ id: 'a', name: 'P' }, entry, '+01:00'), false);
-  const props = logProps({ id: 'a', name: 'P' }, { ...entry, checked: '2026-12-14T07:32' }, '+01:00');
-  assert.equal(props[LOG_PROPS.checked].date.start, '2026-12-14T07:32:00+01:00');
-  // Back to a moment without a tick (undo): the column is cleared.
-  assert.equal(logProps({ id: 'a', name: 'P' }, { ...entry, checked: null }, '+01:00')[LOG_PROPS.checked].date, null);
-  const page = { id: 'l1', properties: { [LOG_PROPS.routine]: { relation: [{ id: 'ab-cd' }] }, [LOG_PROPS.moment]: { date: { start: '2026-12-14T08:00:00.000+01:00' } }, [LOG_PROPS.status]: { select: { name: 'Gedaan' } }, [LOG_PROPS.count]: { number: 1 }, [LOG_PROPS.checked]: { date: { start: '2026-12-14T07:32:00.000+01:00' } } } };
+test('done time: when the log page was made, on the moment\'s own day only', () => {
+  const page = { id: 'l1', created_time: new Date(2026, 11, 14, 7, 32).toISOString(), properties: { [LOG_PROPS.routine]: { relation: [{ id: 'ab-cd' }] }, [LOG_PROPS.moment]: { date: { start: '2026-12-14T08:00:00.000+01:00' } }, [LOG_PROPS.status]: { select: { name: 'Gedaan' } }, [LOG_PROPS.count]: { number: 1 } } };
   const log = logFromPage(page);
-  assert.equal(log.checked, '2026-12-14T07:32');
-  assert.equal(checkedTime(log), '07:32');
-  assert.equal(checkedTime({ ...log, checked: '2026-12-15T09:00' }), null);
-  assert.equal(checkedTime({ ...log, checked: undefined }), null);
-  assert.equal(checkedAt(new Date(2026, 11, 14, 7, 5)), '2026-12-14T07:05');
+  assert.equal(doneTime(log), '07:32');
+  assert.equal(doneTime({ ...log, created: new Date(2026, 11, 15, 9, 0).toISOString() }), null);
+  assert.equal(doneTime({ ...log, created: undefined }), null);
+  assert.equal(doneTime({ ...log, state: 'planned' }), null);
+  assert.equal(doneTime({ ...log, hc: ['x'] }), null);
 });
 
 test('due days: every day, chosen weekdays, every n days from a start; paused and count never', () => {
@@ -357,16 +351,6 @@ test('supply: a low supply reminds once a day, at the first time, even without H
     ['l', '2026-12-14', '08:00', true],
     ['c', '2026-12-14', SUPPLY_REMIND_AT, true],
   ]);
-});
-
-test('supply: no low-supply reminder on a day its first moment was ticked off before it (taken at 7:30)', () => {
-  const low = normalizeRoutine({ id: 'l', name: 'Low', times: ['08:00'], remind: true, supply: { stock: 2, warnLeft: 5 } });
-  const early = { ...done('l', 14, '08:00'), checked: '2026-12-14T07:30' };
-  const list = routineReminders([low], [early], at('14T07:31'), 30 * 3600000);
-  // Neither the moment nor the low supply reminds today; tomorrow both come again.
-  assert.equal(list.filter((r) => r.day === '2026-12-14').length, 0);
-  assert.equal(list.filter((r) => r.day === '2026-12-15' && r.supply).length, 1);
-  assert.equal(list.filter((r) => r.day === '2026-12-15' && !r.supply).length, 1);
 });
 
 test('Blijven herinneren: an open moment repeats until the next open moment of the day takes over', () => {
