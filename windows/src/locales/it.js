@@ -636,6 +636,8 @@ export default {
   'settings.timeStatusProp': 'Stato',
   'settings.timeRunning': 'Stato mentre è in corso',
   'settings.timeDone': 'Stato dopo l’arresto',
+  'settings.timeInvoicing': 'Monitora la fatturazione',
+  'settings.timeTaskLink': "Collega il timer a un'attività",
   'settings.timeInvoiced': 'Stato dopo la fatturazione',
   'settings.timeInvoiceOnStop': 'Fatturato all’arresto',
   'settings.timeTaskProp': 'Collegamento all’attività',

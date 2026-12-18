@@ -636,6 +636,8 @@ export default {
   'settings.timeStatusProp': 'Status',
   'settings.timeRunning': 'Status while running',
   'settings.timeDone': 'Status after stopping',
+  'settings.timeInvoicing': 'Track invoicing',
+  'settings.timeTaskLink': 'Link timers to tasks',
   'settings.timeInvoiced': 'Status when invoiced',
   'settings.timeInvoiceOnStop': 'Invoice entries when stopped',
   'settings.timeTaskProp': 'Link to the task',

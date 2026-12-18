@@ -319,6 +319,8 @@
     <string name="time_status_prop">Status</string>
     <string name="time_running_option">Status while running</string>
     <string name="time_done_option">Status after stopping</string>
+    <string name="time_invoicing">Track invoicing</string>
+    <string name="time_task_link">Link timers to tasks</string>
     <string name="time_invoiced_option">Status when invoiced</string>
     <string name="time_invoice_on_stop">Invoice entries when stopped</string>
     <string name="time_task_relation">Link to the task</string>

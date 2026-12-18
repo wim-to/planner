@@ -531,6 +531,34 @@ for theme in light dark; do
   back
 done
 
+# ------------------------------------------------------------------ advanced settings behind a switch
+# Wim, 2026-12-18: Tijdregistratie's invoicing and task link fields show only while their switch is
+# on; Meldingen › Taken shows Vooraf only while a task notification is on.
+FLOW=advanced-switches
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+check_tap open Instellingen
+tap Projecten --last
+tap "Klant Delta"
+check_tap time-page Tijdregistratie
+check_text invoicing-switch "Facturatie bijhouden"
+check_gone invoicing-off "Status na facturatie" 1
+check_tap invoicing-on "Facturatie bijhouden"
+check_text invoicing-fields "Status na facturatie"
+check_gone task-link-off "Koppeling met de taak" 1
+check_tap task-link-on "Timer aan taak koppelen"
+check_text task-link-fields "Koppeling met de taak"
+back
+back
+back
+check_tap notify-page Meldingen --last
+adb shell input swipe 540 1700 540 900 400; sleep 1.2
+check_text lead-shown Vooraf
+check_tap planning-off "Melding bij planning"
+check_tap deadline-off "Melding bij deadline"
+check_gone lead-hidden Vooraf 1
+back
+back
+
 # ------------------------------------------------------------------ forms: rotation, discard, sign-out
 # A form keeps what was typed when the phone is turned, asks before it throws changes away, and
 # signing out of the main account asks first.

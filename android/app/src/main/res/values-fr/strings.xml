@@ -324,6 +324,8 @@
     <string name="time_status_prop">Statut</string>
     <string name="time_running_option">Statut pendant le minuteur</string>
     <string name="time_done_option">Statut après l’arrêt</string>
+    <string name="time_invoicing">Suivre la facturation</string>
+    <string name="time_task_link">Lier le minuteur à une tâche</string>
     <string name="time_invoiced_option">Statut une fois facturé</string>
     <string name="time_invoice_on_stop">Facturé dès l’arrêt</string>
     <string name="time_task_relation">Lien vers la tâche</string>

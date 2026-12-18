@@ -319,6 +319,8 @@
     <string name="time_status_prop">Status</string>
     <string name="time_running_option">Status während der Timer läuft</string>
     <string name="time_done_option">Status nach dem Stoppen</string>
+    <string name="time_invoicing">Abrechnung verfolgen</string>
+    <string name="time_task_link">Timer mit Aufgabe verknüpfen</string>
     <string name="time_invoiced_option">Status nach der Abrechnung</string>
     <string name="time_invoice_on_stop">Beim Stoppen gleich abgerechnet</string>
     <string name="time_task_relation">Verknüpfung zur Aufgabe</string>

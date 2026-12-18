@@ -636,6 +636,8 @@ export default {
   'settings.timeStatusProp': 'Statut',
   'settings.timeRunning': 'Statut pendant le minuteur',
   'settings.timeDone': 'Statut après l’arrêt',
+  'settings.timeInvoicing': 'Suivre la facturation',
+  'settings.timeTaskLink': 'Lier le minuteur à une tâche',
   'settings.timeInvoiced': 'Statut une fois facturé',
   'settings.timeInvoiceOnStop': 'Facturé dès l’arrêt',
   'settings.timeTaskProp': 'Lien vers la tâche',

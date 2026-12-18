@@ -636,6 +636,8 @@ export default {
   'settings.timeStatusProp': 'Estado',
   'settings.timeRunning': 'Estado mientras está en marcha',
   'settings.timeDone': 'Estado al detener',
+  'settings.timeInvoicing': 'Controlar la facturación',
+  'settings.timeTaskLink': 'Vincular el temporizador a una tarea',
   'settings.timeInvoiced': 'Estado al facturar',
   'settings.timeInvoiceOnStop': 'Facturado al detener',
   'settings.timeTaskProp': 'Enlace a la tarea',

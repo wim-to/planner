@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -409,4 +409,21 @@ test('a started timer does not replace another panel with unsaved changes (B1)',
   assert.deepEqual(panelAfterStart({ id: 'p' }, { type: 'new', kind: 'timer', shown: 'task' }, false), { type: 'time', id: 'p' });
   assert.deepEqual(panelAfterStart({ id: 'p' }, { type: 'time', id: 'old' }, true), { type: 'time', id: 'p' });
   assert.equal(panelAfterStart(null, form, false), form);
+});
+
+test('Facturatie bijhouden: on picks the invoiced value, off clears it and invoice on stop', () => {
+  const cfg = { running: 'Loopt', done: 'Klaar', invoiced: '', invoiceOnStop: false };
+  assert.equal(withInvoicing(cfg, ['Loopt', 'Klaar', 'Gefactureerd'], true).invoiced, 'Gefactureerd');
+  assert.equal(withInvoicing(cfg, ['Loopt', 'Klaar', 'Verstuurd'], true).invoiced, 'Verstuurd');
+  assert.deepEqual(invoicingChoices(cfg, ['Loopt', 'Klaar']), []);
+  assert.equal(withInvoicing(cfg, ['Loopt', 'Klaar'], true).invoiced, '');
+  const off = withInvoicing({ ...cfg, invoiced: 'Gefactureerd', invoiceOnStop: true }, ['Gefactureerd'], false);
+  assert.deepEqual([off.invoiced, off.invoiceOnStop], ['', false]);
+});
+
+test('Timer aan taak koppelen: on picks the task relation, off clears it and Verplicht', () => {
+  assert.equal(withTaskLink({ taskRelation: null }, ['Klant', 'Taak'], true).taskRelation, 'Taak');
+  assert.equal(withTaskLink({ taskRelation: null }, ['Klant'], true).taskRelation, 'Klant');
+  const off = withTaskLink({ taskRelation: 'Taak', taskRequired: true }, ['Taak'], false);
+  assert.deepEqual([off.taskRelation, off.taskRequired], [null, false]);
 });

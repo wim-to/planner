@@ -631,7 +631,7 @@ function RoutineFields({ value: r, onChange, name, onName, place = null }) {
       </FormCard>
       <FormCard title={t('routines.remindTitle')}>
         <Switch label={t('routines.remind')} checked={r.remind} onChange={(v) => set({ remind: v })} />
-        {r.repeat !== 'count' && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} disabled={!r.remind} onChange={(v) => set({ keep: v })} />}
+        {r.repeat !== 'count' && r.remind && <Switch label={t('routines.keep')} hint={t('routines.keepHint')} checked={r.keep} onChange={(v) => set({ keep: v })} />}
         {r.repeat === 'count' && r.remind && (
           <Field label={t('routines.remindAt')} hint={t('routines.remindAtHint')}>
             <TimeInput value={times[0] || COUNT_REMIND_AT} onChange={(v) => set({ times: [v] })} />

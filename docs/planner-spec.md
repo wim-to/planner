@@ -826,7 +826,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Volgende week, Aangepast (a from and a to day) and Alle; Taken also keeps Achterstallig and Zonder datum. A period outside the three
   buttons lights none of them and lights the filter mark; Wissen sets it back (Tijd and Routines:
   Deze week; Taken: Alle) and keeps a button's period and the scope. **Gefactureerd** (Wim, 2026-12-08): a project's time database can name the
-  status value of an invoiced entry (Settings, under the done value; guessed from the options,
+  status value of an invoiced entry (Settings, under the switch "Facturatie bijhouden", which is off
+  while none is set and offered only when the status has a value besides running and done; switching it
+  on picks one, guessed from the options,
   "Gefactureerde tijdsregistratie", Invoiced, Abgerechnet, Facturé, Facturado, Fatturato, never
   "Factureerbaar" or "Niet gefactureerd"). Only then do Tijd's bar and filter show
   **Niet gefactureerd / Alle** (Alle by default, this device only: Windows/web
@@ -1714,7 +1716,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (`[{days, time}]`). The text says Vandaag / Morgen / Over n dagen. The Afspraken switch does not
     cover birthdays.
   - **Taken**: switch "Melding bij planning" (at the planned start, minus the lead time) and
-    switch "Melding bij deadline"; "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
+    switch "Melding bij deadline"; only while one of them is on (Wim, 2026-12-18) "Vooraf": Op het moment zelf / 5 / 10 / 15 / 30 min / 1 uur /
     1 dag (default 15 min, applies to timed items); "Hele dag: melding om" time picker (default
     09:00) for date-only planning/deadlines (on that day; 1 dag vooraf = the day before at that
     time). Done tasks never notify. An open task without a deadline whose planning ended before today
@@ -1783,6 +1785,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     A snooze, and a reminder that shows and was not swiped away, tapped or answered, survive a
     restart of the phone, Planner being stopped and a crash: they come back when Planner starts
     again (`docs/architecture.md`, "After a restart").
+    The task relation and its "Verplicht" show in Settings only while the switch "Timer aan taak
+    koppelen" is on (Wim, 2026-12-18; off clears both, on picks the relation named like a task).
     When the project requires a linked task ("Verplicht" next to Koppeling met de taak), a timer
     only starts with one: Starten on the new-timer form waits for a task, and a start without one
     (▶ on an entry without a task) says "Dit project vraagt een gekoppelde taak." Saving time with an end on

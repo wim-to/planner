@@ -636,6 +636,8 @@ export default {
   'settings.timeStatusProp': 'Status',
   'settings.timeRunning': 'Status während der Timer läuft',
   'settings.timeDone': 'Status nach dem Stoppen',
+  'settings.timeInvoicing': 'Abrechnung verfolgen',
+  'settings.timeTaskLink': 'Timer mit Aufgabe verknüpfen',
   'settings.timeInvoiced': 'Status nach der Abrechnung',
   'settings.timeInvoiceOnStop': 'Beim Stoppen gleich abgerechnet',
   'settings.timeTaskProp': 'Verknüpfung zur Aufgabe',

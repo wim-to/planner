@@ -505,4 +505,26 @@ class TimeTrackingTest {
         val running = TimeEntry("1", "p", "Mail", at("09:00"), null)
         assertEquals(null, TimeTracking.openAfterStart(running, open = false))
     }
+
+    @Test
+    fun invoicingSwitchPicksTheInvoicedValueAndClearsOnOff() {
+        val base = cfg.copy(running = "Loopt", done = "Klaar")
+        assertEquals("Gefactureerd", TimeFields.withInvoicing(base, listOf("Loopt", "Klaar", "Gefactureerd"), true).invoiced)
+        assertEquals("Verstuurd", TimeFields.withInvoicing(base, listOf("Loopt", "Klaar", "Verstuurd"), true).invoiced)
+        assertTrue(TimeFields.invoicingChoices(base, listOf("Loopt", "Klaar")).isEmpty())
+        assertEquals("", TimeFields.withInvoicing(base, listOf("Loopt", "Klaar"), true).invoiced)
+        val off = TimeFields.withInvoicing(base.copy(invoiced = "Gefactureerd", invoiceOnStop = true), listOf("Gefactureerd"), false)
+        assertEquals("", off.invoiced)
+        assertFalse(off.invoiceOnStop)
+    }
+
+    @Test
+    fun taskLinkSwitchPicksTheTaskRelationAndClearsOnOff() {
+        val none = cfg.copy(taskRelation = null)
+        assertEquals("Taak", TimeFields.withTaskLink(none, listOf("Klant", "Taak"), true).taskRelation)
+        assertEquals("Klant", TimeFields.withTaskLink(none, listOf("Klant"), true).taskRelation)
+        val off = TimeFields.withTaskLink(cfg.copy(taskRequired = true), listOf("Taak"), false)
+        assertNull(off.taskRelation)
+        assertFalse(off.taskRequired)
+    }
 }

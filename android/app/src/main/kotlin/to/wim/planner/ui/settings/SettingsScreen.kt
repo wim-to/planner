@@ -1279,18 +1279,21 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
     TileGroup {
         SwitchRow(title = stringResource(R.string.notify_planning), checked = n.taskPlanning, onChange = { v -> set { it.copy(taskPlanning = v) } })
         SwitchRow(title = stringResource(R.string.notify_deadline), checked = n.taskDeadline, onChange = { v -> set { it.copy(taskDeadline = v) } })
-        ChoiceRow(
-            title = stringResource(R.string.notify_lead),
-            value = leadLabel(n.lead),
-            options = NotifySettings.LEADS,
-            optionLabel = { leadLabel(it) },
-            onChoose = { v -> set { it.copy(lead = v) } },
-            selected = n.lead,
-        )
-        var pickAllDay by rememberSaveable { mutableStateOf(false) }
-        SettingRow(title = stringResource(R.string.notify_all_day_at), subtitle = Format.minuteLabel(n.allDayMinute), onClick = { pickAllDay = true })
-        if (pickAllDay) {
-            TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
+        // Only while a task notification is on (Wim, 2026-12-18).
+        if (n.taskPlanning || n.taskDeadline) {
+            ChoiceRow(
+                title = stringResource(R.string.notify_lead),
+                value = leadLabel(n.lead),
+                options = NotifySettings.LEADS,
+                optionLabel = { leadLabel(it) },
+                onChoose = { v -> set { it.copy(lead = v) } },
+                selected = n.lead,
+            )
+            var pickAllDay by rememberSaveable { mutableStateOf(false) }
+            SettingRow(title = stringResource(R.string.notify_all_day_at), subtitle = Format.minuteLabel(n.allDayMinute), onClick = { pickAllDay = true })
+            if (pickAllDay) {
+                TimePickerDialogFor(stringResource(R.string.notify_all_day_at), n.allDayMinute, { m -> set { it.copy(allDayTime = Format.minuteText(m)) } }, onDismiss = { pickAllDay = false })
+            }
         }
     }
     // Routines (Wim, 2026-12-14): all of them and the low supply.

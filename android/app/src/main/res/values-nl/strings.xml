@@ -319,6 +319,8 @@
     <string name="time_status_prop">Status</string>
     <string name="time_running_option">Status tijdens de timer</string>
     <string name="time_done_option">Status na stoppen</string>
+    <string name="time_invoicing">Facturatie bijhouden</string>
+    <string name="time_task_link">Timer aan taak koppelen</string>
     <string name="time_invoiced_option">Status na facturatie</string>
     <string name="time_invoice_on_stop">Meteen gefactureerd bij stoppen</string>
     <string name="time_task_relation">Koppeling met de taak</string>
