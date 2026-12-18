@@ -341,7 +341,9 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
         else -> Modifier
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp).clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f))
+        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(if (a.allDay) null else (a.end - a.start) / Dates.MINUTE)).dp)
+            // A planned task is outlined, as in every other view (Wim, 2026-12-18); events and slots are filled.
+            .then(if (a.task != null) Modifier.plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape) else Modifier.clip(shape).background(blockFill(color, if (a.slot) 0.45f else 1f)))
             .then(outline)
             .then(if (takes) Modifier.onGloballyPositioned { reg.hosts[e!!.key] = e to it } else Modifier)
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }

@@ -259,7 +259,8 @@ switch on Android 12+ (device-only, off by default).
   Time slots have the same colour as events, with the slot icon in front of the title (also on
   month chips; Wim, 2026-12-09); an event or time slot shown as free (Beschikbaar) has a dashed
   border, a busy one a solid border (Wim, 2026-12-09);
-  planned tasks are a plain surface with a 1.5dp border in the project colour. Today is a primary
+  planned tasks and routine moments are a plain surface with a 1.5dp border in their colour in
+  every view: Dag, 3 dagen, Week, Maand and Planning (`plannedLook`, Wim, 2026-12-18). Today is a primary
   circle; the current time is an error-coloured line with a dot.
 - Month: weeks are separated by a hairline, not a box per day; the chosen day is a
   secondaryContainer tile with 12dp corners.

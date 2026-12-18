@@ -3346,3 +3346,13 @@ N9, `docs/audit/2026-12-18-notifications/`). Wim chose (decision card) to declar
 which Android grants at install to apps whose core function is a calendar or reminders, on the phone
 and the watch; `SCHEDULE_EXACT_ALARM` stays for Android 12 only (`maxSdkVersion="32"`). The code
 still checks `canScheduleExactAlarms()` and falls back to inexact alarms.
+
+## 2026-12-18: planned tasks and routines are outlined in every phone view
+
+Wim noticed that on the phone the month filled planned tasks and routines with their colour, while
+Dag, 3 dagen and Week drew them outlined (and Planning gave them a light fill). He chose (decision
+card) "outlined everywhere": in Maand and Planning too, a planned task or routine moment is now a
+plain surface with a 1.5dp border in its colour (`plannedLook` in `ui/calendar/PlannedLook.kt`),
+so it never looks like an event, which stays filled. This replaces the 2026-12-17 choice to fill
+routine chips in the month. The PC and website already drew them alike in every view (light fill,
+dashed border) and are unchanged.

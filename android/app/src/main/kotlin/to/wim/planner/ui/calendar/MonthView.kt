@@ -186,7 +186,7 @@ fun MonthView(
                                 .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
                             when (val item = bar.item) {
                                 is AgendaItem -> MonthChip(item, model, place)
-                                is CalMoment -> RoutineChip(item, drag, place.height(MONTH_CHIP), filled = true)
+                                is CalMoment -> RoutineChip(item, drag, place.height(MONTH_CHIP))
                             }
                         }
                         layout.hidden.forEachIndexed { col, n ->
@@ -272,8 +272,9 @@ private fun DayTile(
 }
 
 /**
- * One item in the month: its title on a chip filled with its colour (as Google Calendar); a time
- * slot with the slot icon in front and a task with a check icon (Wim, 2026-12-09).
+ * One item in the month: an event or time slot on a chip filled with its colour (as Google
+ * Calendar), a time slot with the slot icon in front (Wim, 2026-12-09). A planned task is outlined
+ * with a check icon, as in Dag and Week ([plannedLook], Wim, 2026-12-18).
  */
 @Composable
 private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
@@ -281,20 +282,27 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
     // A past event fades as in the other views (issue #229; Wim, 2026-12-09); an open task never does.
     val past = Agenda.past(a, model.now, model.zone)
     val fill = pastColor(color, past)
-    val text = if (past) pastText(true) else if (color.luminance() > 0.5f) Color.Black else Color.White
+    val task = a.task != null
+    val shape = RoundedCornerShape(4.dp)
+    val text = when {
+        past -> pastText(true)
+        task -> MaterialTheme.colorScheme.onSurface
+        fill.luminance() > 0.5f -> Color.Black
+        else -> Color.White
+    }
+    val look = if (task) Modifier.plannedLook(fill, MaterialTheme.colorScheme.surfaceContainerLowest, shape) else Modifier.clip(shape).background(fill)
     Row(
-        modifier.height(MONTH_CHIP).clip(RoundedCornerShape(4.dp))
-            .background(fill)
+        modifier.height(MONTH_CHIP).then(look)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (a.overdue) {
-            // Planned before today and not done (Wim, 2026-12-08): on a chip filled with its colour
-            // red text can't be read, so a dot in the error colour stands where the check icon is.
+            // Planned before today and not done (Wim, 2026-12-08): a dot in the error colour stands
+            // where the check icon is (the chip is too small for the old date).
             Box(Modifier.size(9.dp).border(1.dp, text, CircleShape).padding(1.dp).background(MaterialTheme.colorScheme.error, CircleShape))
             Spacer(Modifier.width(3.dp))
-        } else if (a.task != null) {
-            Icon(Icons.Outlined.CheckCircleOutline, null, tint = text, modifier = Modifier.size(11.dp))
+        } else if (task) {
+            Icon(Icons.Outlined.CheckCircleOutline, null, tint = if (past) text else blockAccent(fill), modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         } else if (a.slot) {
             Icon(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.kind_slot), tint = text, modifier = Modifier.size(11.dp))
