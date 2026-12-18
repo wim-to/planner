@@ -3691,6 +3691,34 @@ h3.project-head {
     min-width: 0;
     gap: 2px;
 }
+/* Meldingen (Wim, 2026-12-18): a switch for this device carries a computer beside it; the part's own
+   switch on top of its page stands out (Android's main switch). */
+.device-row .sq {
+    flex: none;
+}
+.device-row.indent {
+    padding-left: 34px;
+}
+.device-mark {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-2);
+}
+.setting-row.main-switch {
+    min-height: 56px;
+    padding: 8px 20px;
+    border-color: transparent;
+    border-radius: 28px;
+    background: var(--plan-bg);
+    color: var(--plan-text);
+    font-weight: 600;
+}
+.setting-row.main-switch + .setting-row {
+    margin-top: 0;
+}
+.setting-row.main-switch .device-mark {
+    color: var(--plan-text);
+}
 .setting-row-hint {
     font-size: 12px;
     color: var(--text-2);
