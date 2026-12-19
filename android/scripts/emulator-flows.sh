@@ -1178,6 +1178,9 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   sleep 1
   adb shell input motionevent UP $x $dy
   sleep 3
+  # The Stand-up has guests: moving it asks whether Google mails them.
+  tap "Niet mailen" > /dev/null || true
+  sleep 1.5
   shot "$FLOW-after"
   late=$($UI find "$OUT/ui.xml" "22:00") || late=
   moved=$($UI find "$OUT/ui.xml" Stand-up) || moved=
