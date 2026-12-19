@@ -29,6 +29,19 @@ function fakeGoogle(answers) {
   return { calls, fetchImpl };
 }
 
+/** The sealed request and the browser cookie from Planner's consent page. */
+async function consentOf(page) {
+  const html = await page.text();
+  const consent = html.match(/name="consent" value="([^"]+)"/)[1];
+  const cookie = page.headers.get('Set-Cookie').match(/^mcp_consent=([^;]+)/)[1];
+  return { html, consent, cookie };
+}
+const allowRequest = (consent, cookie) => new Request(`${ORIGIN}/mcp/authorize`, {
+  method: 'POST',
+  body: new URLSearchParams({ consent }).toString(),
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: `mcp_consent=${cookie}` } : {}) },
+});
+
 async function register(redirectUris = [CLAUDE]) {
   const response = await handleRequest(postJson('/mcp/register', { redirect_uris: redirectUris, client_name: 'Claude', token_endpoint_auth_method: 'none' }), env);
   return { response, body: await response.json() };
@@ -39,8 +52,11 @@ async function signIn({ redirect = CLAUDE, google = [[200, { access_token: 'g-ac
   const { body: client } = await register([CLAUDE, 'http://localhost/callback']);
   const challenge = await challengeFor(VERIFIER);
   const params = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', state: 'claude-state' });
-  const toGoogle = await handleRequest(get(`/mcp/authorize?${params}`), env);
-  assert.equal(toGoogle.status, 302);
+  const page = await handleRequest(get(`/mcp/authorize?${params}`), env);
+  assert.equal(page.status, 200);
+  const { consent, cookie } = await consentOf(page);
+  const toGoogle = await handleRequest(allowRequest(consent, cookie), env);
+  assert.equal(toGoogle.status, 303);
   const googleUrl = new URL(toGoogle.headers.get('Location'));
   const fake = fakeGoogle(google);
   const back = await handleRequest(get(`/auth/google/callback?code=google-code&state=${encodeURIComponent(googleUrl.searchParams.get('state'))}`), env, fake.fetchImpl);
@@ -69,11 +85,11 @@ test('/mcp without a sign-in answers 401 with where to sign in', async () => {
   assert.match(forged.headers.get('WWW-Authenticate'), /error="invalid_token"/);
 });
 
-test('only Claude\'s redirect addresses can register', async () => {
-  const ok = await register([CLAUDE, 'http://127.0.0.1/callback', 'http://localhost:3118/callback']);
+test('any https or loopback address can register; plain http, https localhost and none cannot', async () => {
+  const ok = await register([CLAUDE, 'http://127.0.0.1/callback', 'http://localhost:3118/callback', 'https://agent.meta.ai/api/hatch/oauth/callback', 'https://chatgpt.com/connector_platform_oauth_redirect']);
   assert.equal(ok.response.status, 201);
   assert.equal(ok.body.token_endpoint_auth_method, 'none');
-  for (const bad of [['https://evil.example/callback'], ['https://claude.ai.evil.example/api/mcp/auth_callback'], ['http://claude.ai/api/mcp/auth_callback'], []]) {
+  for (const bad of [['http://claude.ai/api/mcp/auth_callback'], ['https://localhost/callback'], ['https://a.example/cb#frag'], ['https://user:pw@a.example/cb'], ['ftp://a.example/cb'], []]) {
     const { response } = await register(bad);
     assert.equal(response.status, 400, JSON.stringify(bad));
   }
@@ -92,12 +108,29 @@ test('a loopback address matches on any port; others match exactly', () => {
   assert.ok(!allowedRedirect('http://user:pw@localhost/callback'));
 });
 
-test('ChatGPT\'s return addresses are allowed, look-alikes are not', () => {
-  assert.ok(allowedRedirect('https://chatgpt.com/connector_platform_oauth_redirect'));
-  assert.ok(allowedRedirect('https://chatgpt.com/connector/oauth/abc_DEF-123'));
-  assert.ok(!allowedRedirect('https://chatgpt.com/connector/oauth/abc/../../evil'));
-  assert.ok(!allowedRedirect('https://chatgpt.com.evil.example/connector_platform_oauth_redirect'));
-  assert.ok(!allowedRedirect('https://chatgpt.com/other'));
+test('authorize first shows Planner\'s consent page with the app and where it returns', async () => {
+  const muse = 'https://agent.meta.ai/api/hatch/oauth/callback';
+  const { body: client } = await register([muse]);
+  const challenge = await challengeFor(VERIFIER);
+  const params = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: muse, code_challenge: challenge, code_challenge_method: 'S256', state: 'muse-state' });
+  const page = await handleRequest(get(`/mcp/authorize?${params}`, { 'Accept-Language': 'nl-BE' }), env);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
+  assert.match(page.headers.get('Set-Cookie'), /HttpOnly; Secure; SameSite=Strict/);
+  const { html, consent, cookie } = await consentOf(page);
+  assert.match(html, /agent\.meta\.ai/);
+  assert.match(html, /Toestaan/);
+  assert.match(html, /error=access_denied&amp;state=muse-state/);
+  // Allowing needs the same browser: no cookie, another cookie or a changed form is refused.
+  assert.equal((await handleRequest(allowRequest(consent, null), env)).status, 400);
+  assert.equal((await handleRequest(allowRequest(consent, 'other'), env)).status, 400);
+  assert.equal((await handleRequest(allowRequest(`${consent}x`, cookie), env)).status, 400);
+  const toGoogle = await handleRequest(allowRequest(consent, cookie), env);
+  assert.equal(toGoogle.status, 303);
+  assert.match(toGoogle.headers.get('Set-Cookie'), /^mcp_consent=; .*Max-Age=0/);
+  const state = await verifyState(new URL(toGoogle.headers.get('Location')).searchParams.get('state'), SECRET);
+  assert.equal(state.r, muse);
+  assert.equal(state.cs, 'muse-state');
 });
 
 test('authorize opens Google\'s main sign-in with the Claude request in the signed state', async () => {

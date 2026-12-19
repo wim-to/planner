@@ -25,7 +25,7 @@ claude mcp add --transport http planner https://planner.wim.to/mcp
 
 Then run `/mcp` in Claude Code and choose Authenticate.
 
-**ChatGPT (and other assistants with MCP connectors):** add a custom connector (in ChatGPT: Settings → Apps & Connectors, developer mode) with the same address and OAuth sign-in. The server accepts ChatGPT's return addresses (`https://chatgpt.com/connector_platform_oauth_redirect` and `https://chatgpt.com/connector/oauth/<id>`); other web assistants need their return address added to `HOSTED_REDIRECTS` in `worker/src/mcpauth.js`.
+**ChatGPT, Meta's Muse and other assistants with MCP connectors:** add a custom connector (in ChatGPT: Settings → Apps & Connectors, developer mode) with the same address and OAuth sign-in. Any https return address can register, so before Google's sign-in Planner shows which app asks and the address the sign-in goes back to, with Toestaan (Allow) and Weigeren (Deny). Only allow an app you just added yourself.
 
 To disconnect, remove the connector in Claude. To end every Claude sign-in at once, remove
 Planner's access in your Google Account (https://myaccount.google.com/permissions); the apps then
@@ -75,11 +75,12 @@ the per-device notification settings belong to each device and have no tool.
   database, rounding) and the Windows app's `lib/`.
 - `worker/src/mcpauth.js`: the sign-in. The worker is the OAuth server Claude registers with
   (Dynamic Client Registration) and signs you in with Google's main sign-in, through the redirect
-  address Google already knows (`/auth/google/callback`), so nothing changes in Google Cloud. Only
-  Claude's own redirect addresses (`https://claude.ai/api/mcp/auth_callback`,
-  `https://claude.com/api/mcp/auth_callback` and Claude Code's `http://localhost` /
-  `http://127.0.0.1` on any port) are accepted, so the sign-in can't hand your Planner to another
-  website. PKCE (S256) is required.
+  address Google already knows (`/auth/google/callback`), so nothing changes in Google Cloud. Any
+  https redirect address and a local client's `http://localhost` / `http://127.0.0.1` on any port
+  can register. Because any website could, `/mcp/authorize` first shows a consent page with the
+  app's name and the host the sign-in returns to; Allow posts a sealed copy of the checked request
+  back, bound to that browser by a short-lived cookie (`mcp_consent`, HttpOnly, SameSite=Strict), and
+  only then goes to Google. Deny returns `access_denied` to the app. PKCE (S256) is required.
 - Nothing is stored for it. The client id, the code and the tokens are sealed with `STATE_SECRET`
   (AES-GCM, label `planner-mcp:`): Claude holds opaque text with your Google access and renewal
   tokens inside, which only this worker can open. The access token lasts as long as the Google
