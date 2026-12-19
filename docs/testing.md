@@ -55,8 +55,6 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - the block menu: a long press let go on a meeting or a plain event (held with a wobbling finger)
   no longer offers "Omzetten naar projecttijd" or "Kopiëren als projecttijd", and the event's end
   handle dragged an hour down shows the new end;
-- complete and undo (flow `complete-undo`): a task ticked off in Taken leaves the list, and Ongedaan
-  maken in its message brings it back;
 - time zones (flow `time-zone`): an all-day event (Kerstmis) stays on 25 December when the phone's
   time zone changes from Brussels to New York (while the app is open and after a restart) and to
   Tokyo, as it does in Google Calendar;
