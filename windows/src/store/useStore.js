@@ -32,7 +32,7 @@ import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from 
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
-import { formatTime } from '../lib/format.js';
+import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { createPlacesClient, placesLocale } from '../lib/places.js';
@@ -1770,9 +1770,7 @@ export const useStore = create((set, get) => {
         await get().leaveHosts(task, hosts);
         // "Mail beantwoorden ingepland op vr 19 dec 10:30", as Android's snackbar: also a changed
         // end time in the task panel says what was saved (AI testers, 2026-12-19).
-        const at = new Date(start);
-        const day = at.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
-        const when = allDay ? day : `${day} ${formatTime(at, get().settings.timeFormat)}`;
+        const when = plannedWhen(new Date(start), r.pe && !allDay ? new Date(r.pe) : null, allDay, intlLocale(get().settings.lang), get().settings.timeFormat);
         get().pushUndo(t('undo.plannedAt', { title: task.title || t('event.untitled'), when }), () => get().restoreUndo(before));
       }
       return ok;

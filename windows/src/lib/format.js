@@ -45,6 +45,18 @@ export function formatTime(d, timeFormat = TIME_FORMATS[0]) {
   return `${pad(h)}:${m}`;
 }
 
+/**
+ * When a task was planned, for its toast: "vr 19 dec 10:30–11:30" (the end only when it has one and
+ * it lies after the start), the day alone for a whole day. As Android's Format.plannedWhen: a changed
+ * end time also reads as saved (AI testers, 2026-12-19).
+ */
+export function plannedWhen(start, end, allDay, locale, timeFormat = TIME_FORMATS[0]) {
+  const day = start.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+  if (allDay) return day;
+  const until = end && end > start ? `–${formatTime(end, timeFormat)}` : '';
+  return `${day} ${formatTime(start, timeFormat)}${until}`;
+}
+
 /** The label of an hour line in the calendar: 14:00, or with 12h the short 2 PM (the column is narrow). */
 export function hourLabel(hour, timeFormat = TIME_FORMATS[0]) {
   if (timeFormat !== '12h') return `${pad(hour)}:00`;

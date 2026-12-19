@@ -988,6 +988,17 @@ internal fun HideKeyboard() {
     }
 }
 
+/**
+ * Closes the keyboard right in the tap that opens a picker, before the picker's window exists: the
+ * effect in [HideKeyboard] alone came too late on the phone (AI testers, 2026-12-19, round 6).
+ */
+@Composable
+internal fun rememberHideKeyboard(): () -> Unit {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    return remember(focus, keyboard) { { keyboard?.hide(); focus.clearFocus() } }
+}
+
 /** Material's date picker in a dialog, the dates as UTC midnight as the picker expects. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1023,8 +1034,9 @@ private val PickerPadding = PaddingValues(start = 12.dp, end = 16.dp)
 @Composable
 fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
+    val hide = rememberHideKeyboard()
     OutlinedButton(
-        onClick = { open = true },
+        onClick = { hide(); open = true },
         shapes = ButtonDefaults.shapes(),
         contentPadding = PickerPadding,
         modifier = modifier.semantics { contentDescription = "$label: $text" },
@@ -1040,8 +1052,9 @@ fun DatePickerButton(label: String, day: LocalDate?, text: String, onPick: (Loca
 @Composable
 fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, text: String = Format.minuteLabel(minute)) {
     var open by remember { mutableStateOf(false) }
+    val hide = rememberHideKeyboard()
     OutlinedButton(
-        onClick = { open = true },
+        onClick = { hide(); open = true },
         shapes = ButtonDefaults.shapes(),
         contentPadding = PickerPadding,
         modifier = modifier.semantics { contentDescription = "$label: $text" },
@@ -1214,8 +1227,9 @@ fun PlainTextField(
 @Composable
 fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
+    val hide = rememberHideKeyboard()
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
         contentAlignment = if (end) Alignment.CenterEnd else Alignment.CenterStart,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge, color = if (day == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
     if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false }, onClear = if (day != null) onClear else null)
@@ -1225,9 +1239,10 @@ fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -
 @Composable
 fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
+    val hide = rememberHideKeyboard()
     val text = Format.minuteLabel(minute)
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
         contentAlignment = Alignment.CenterEnd,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
     if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false }, onClear = onClear)

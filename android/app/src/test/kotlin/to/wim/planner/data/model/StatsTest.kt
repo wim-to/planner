@@ -80,6 +80,13 @@ class StatsTest {
     }
 
     @Test
+    fun timeCountsAnEntryThatStartsJustAfterNow() {
+        // A timer started after one whose end was rounded up to 10:15 starts after now (10:00), as in the list.
+        val entries = listOf(TimeEntry("1", "a", "", at(16, 10, 15), at(16, 10, 30)))
+        assertEquals(15L, Stats.time(entries, projects, week, nowMs, zone).value)
+    }
+
+    @Test
     fun timeThisWeekInvoicedPerProject() {
         val entries = listOf(
             TimeEntry("1", "a", "", at(14, 9), at(14, 11), invoiced = true),

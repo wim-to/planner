@@ -1487,7 +1487,7 @@ class PlannerRepository(
                 }
             }
             val undo: (suspend () -> Unit)? = snapshot?.let { snap -> { restore(snap) } }
-            if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo, allDay = plan.allDay))
+            if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo, allDay = plan.allDay, end = if (plan.noEnd) null else plan.end))
             return true
         } catch (e: Exception) {
             replaceTask(task)

@@ -98,6 +98,12 @@ test('more than five parts fold the smallest into Overig', () => {
   assert.deepEqual(foldParts([{ key: 'x', value: 0 }, { key: 'y', value: 2 }]), [{ key: 'y', value: 2 }]);
 });
 
+test('Tijd: an entry that starts just after now counts, as in the list', () => {
+  // A timer started after one whose end was rounded up to 10:15 starts after now (10:00).
+  const entries = [{ id: 1, projectId: 'a', start: at(16, 10, 15), end: at(16, 10, 30) }];
+  assert.equal(timeStats(entries, projects, statsWindow({ kind: 'week' }, NOW, 1), NOW).value, 15);
+});
+
 test('Tijd: minutes this week, last week up to now, invoiced, per project', () => {
   const w = statsWindow({ kind: 'week' }, NOW, 1);
   const entries = [

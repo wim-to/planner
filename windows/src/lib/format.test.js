@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockText, clockTyped, datePlaceholder, dayTyped, dayText, formatDate, formatShortDate, formatTime, hourLabel, parseClock, parseDay, stepClock } from './format.js';
+import { clockText, clockTyped, datePlaceholder, dayTyped, dayText, formatDate, formatShortDate, formatTime, hourLabel, parseClock, parseDay, plannedWhen, stepClock } from './format.js';
 
 const d = new Date(2026, 10, 9, 14, 5);
 
@@ -120,4 +120,12 @@ test('a date or time being typed is only used once it is finished', () => {
   assert.equal(clockTyped('02:30 PM', '12h'), true);
   assert.equal(clockTyped('14:30', '24h'), true);
   assert.equal(clockTyped('14:3', '24h'), false);
+});
+
+test('a planned task\'s toast names its day, start and end; a whole day only its day', () => {
+  const a = new Date(2026, 11, 18, 10, 30);
+  const b = new Date(2026, 11, 18, 11, 30);
+  assert.equal(plannedWhen(a, b, false, 'nl-BE'), 'vr 18 dec 10:30–11:30');
+  assert.equal(plannedWhen(a, null, false, 'nl-BE'), 'vr 18 dec 10:30');
+  assert.equal(plannedWhen(a, b, true, 'nl-BE'), 'vr 18 dec');
 });

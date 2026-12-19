@@ -129,4 +129,12 @@ class FormatTest {
         assertEquals("do 10 dec", Format.plannedWhen(start, allDay = true))
         org.junit.Assert.assertTrue(Format.plannedWhen(start, allDay = false).startsWith("do 10 dec "))
     }
+
+    @Test
+    fun `a planned task's snackbar names its start and end`() {
+        Locale.setDefault(Locale.forLanguageTag("nl-BE"))
+        val start = LocalDate.of(2026, 12, 10).atTime(10, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val text = Format.plannedWhen(start, allDay = false, end = start + 3_600_000L)
+        org.junit.Assert.assertTrue(text, text.startsWith("do 10 dec ") && text.contains("–"))
+    }
 }
