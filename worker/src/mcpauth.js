@@ -196,14 +196,6 @@ async function register(request, env, now) {
   });
 }
 
-/** Sends the browser back to Claude with an OAuth error (only once the redirect address is known to be good). */
-function backWithError(redirectUri, state, error) {
-  const url = new URL(redirectUri);
-  url.searchParams.set('error', error);
-  if (state) url.searchParams.set('state', state);
-  return Response.redirect(url.toString(), 302);
-}
-
 async function authorize(request, env, now) {
   const url = new URL(request.url);
   const params = url.searchParams;
@@ -212,12 +204,12 @@ async function authorize(request, env, now) {
   const redirectUri = params.get('redirect_uri');
   // Without a known client and a matching address there is nowhere safe to send an error.
   if (!client || !redirectMatches(redirectUri, client.r)) return messagePage(400, 'badRequest', language);
+  // Anyone can register an https address, so nothing goes there before the person chose Allow or
+  // Deny: a bad request shows a page here instead of an error redirect (no open redirect).
   const state = params.get('state');
-  if (state && state.length > MAX_FIELD) return backWithError(redirectUri, null, 'invalid_request');
-  if (params.get('response_type') !== 'code') return backWithError(redirectUri, state, 'unsupported_response_type');
   const challenge = params.get('code_challenge');
-  if (params.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge || '')) return backWithError(redirectUri, state, 'invalid_request');
-  if (!SERVICES.google.clientId(env) || !SERVICES.google.clientSecret(env)) return backWithError(redirectUri, state, 'server_error');
+  if ((state && state.length > MAX_FIELD) || params.get('response_type') !== 'code' || params.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge || '')) return messagePage(400, 'badRequest', language);
+  if (!SERVICES.google.clientId(env) || !SERVICES.google.clientSecret(env)) return messagePage(503, 'badRequest', language);
 
   // Which app asks and where it returns, before Google's sign-in. The form carries the checked
   // request sealed, bound to this browser by a cookie, so a link to the Allow step can't be passed on.
@@ -241,6 +233,9 @@ function cookieOf(request, name) {
   return null;
 }
 
+/** The cookie that ties Google's way back to the browser that pressed Allow ([allow], [mcpCallback]). */
+const GOOGLE_COOKIE = 'mcp_google';
+
 /** Allow on the page: Google's main sign-in, with the app's request in the signed state. */
 async function allow(request, env, now) {
   const url = new URL(request.url);
@@ -249,7 +244,10 @@ async function allow(request, env, now) {
   const consent = form && (await unsealMcp(form.consent, 'consent', env.STATE_SECRET, now));
   const nonce = cookieOf(request, 'mcp_consent');
   if (!consent || !nonce || (await challengeFor(nonce)) !== consent.b) return messagePage(400, 'expired', language);
-  const googleState = await signState({ s: 'google', p: 'mcp', r: consent.r, cs: consent.cs, cc: consent.cc, ci: consent.ci, exp: now + AUTHORIZE_TTL_MS }, env.STATE_SECRET);
+  // Google's way back is bound to this browser too: a passed-on Google sign-in link would otherwise
+  // send someone else's sign-in to the app that made the link.
+  const back = base64url(crypto.getRandomValues(new Uint8Array(24)));
+  const googleState = await signState({ s: 'google', p: 'mcp', r: consent.r, cs: consent.cs, cc: consent.cc, ci: consent.ci, gb: await challengeFor(back), exp: now + AUTHORIZE_TTL_MS }, env.STATE_SECRET);
   const google = new URL(SERVICES.google.authorizeUrl);
   google.searchParams.set('client_id', SERVICES.google.clientId(env));
   google.searchParams.set('redirect_uri', `${url.origin}/auth/google/callback`);
@@ -260,7 +258,11 @@ async function allow(request, env, now) {
   google.searchParams.set('access_type', 'offline');
   google.searchParams.set('prompt', 'select_account consent');
   google.searchParams.set('include_granted_scopes', 'true');
-  return new Response(null, { status: 303, headers: { Location: google.toString(), 'Set-Cookie': 'mcp_consent=; Path=/mcp/authorize; Max-Age=0; HttpOnly; Secure; SameSite=Strict', 'Cache-Control': 'no-store' } });
+  const headers = new Headers({ Location: google.toString(), 'Cache-Control': 'no-store' });
+  headers.append('Set-Cookie', 'mcp_consent=; Path=/mcp/authorize; Max-Age=0; HttpOnly; Secure; SameSite=Strict');
+  // Lax: Google's redirect back is a top-level navigation from another site.
+  headers.append('Set-Cookie', `${GOOGLE_COOKIE}=${back}; Path=/auth/google/callback; Max-Age=${AUTHORIZE_TTL_MS / 1000}; HttpOnly; Secure; SameSite=Lax`);
+  return new Response(null, { status: 303, headers });
 }
 
 /** The Google account id (`sub`) in a Google ID token straight from Google's token endpoint, or null. */
@@ -280,11 +282,14 @@ export function subFromIdToken(idToken) {
  */
 export async function mcpCallback(request, env, stateData, fetchImpl = fetch, now = Date.now()) {
   const url = new URL(request.url);
+  // Only in the browser that pressed Allow; anywhere else nothing goes to the app.
+  const bound = cookieOf(request, GOOGLE_COOKIE);
+  if (!bound || typeof stateData.gb !== 'string' || (await challengeFor(bound)) !== stateData.gb) return messagePage(400, 'expired', request.headers.get('Accept-Language'));
   const back = (params) => {
     const target = new URL(stateData.r);
     for (const [k, v] of Object.entries(params)) target.searchParams.set(k, v);
     if (stateData.cs) target.searchParams.set('state', stateData.cs);
-    return Response.redirect(target.toString(), 302);
+    return new Response(null, { status: 302, headers: { Location: target.toString(), 'Set-Cookie': `${GOOGLE_COOKIE}=; Path=/auth/google/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax`, 'Cache-Control': 'no-store' } });
   };
   const code = url.searchParams.get('code');
   if (!code) return back({ error: url.searchParams.get('error') === 'access_denied' ? 'access_denied' : 'server_error' });

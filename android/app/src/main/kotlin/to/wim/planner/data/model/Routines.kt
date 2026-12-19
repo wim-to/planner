@@ -723,7 +723,11 @@ object Routines {
             val log = picked[i]
             if (log != null && (log.state == "done" || log.state == "skipped")) return@mapIndexed MomentState(time, log.state, log)
             var late = key < today
-            if (key == today && time != null) {
+            val plannedAt = log?.time?.takeIf { log.state == "planned" }
+            if (key == today && plannedAt != null) {
+                // Planned at its own time (later than the moment, say): late an hour after that time.
+                late = nowMin >= minutes(plannedAt) + MISSED_AFTER_MIN
+            } else if (key == today && time != null) {
                 val next = moments.getOrNull(i + 1)
                 late = nowMin >= minutes(time) + MISSED_AFTER_MIN || (next != null && nowMin >= minutes(next))
             }

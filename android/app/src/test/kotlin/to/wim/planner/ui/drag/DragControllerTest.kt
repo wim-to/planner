@@ -100,4 +100,19 @@ class DragControllerTest {
         assertFalse(drag.covered(Offset(5f, 500f)))
         assertTrue(drag.covered(Offset(5f, 900f)))
     }
+
+    @Test
+    fun aDropAsksTheTargetsAgainWhereTheFingerIsAfterTheListScrolledOn() {
+        val drag = DragController()
+        val drops = mutableListOf<DropHit?>()
+        drag.onDrop = { _, h -> drops += h }
+        var day = LocalDate.of(2026, 12, 3)
+        drag.register("grid") { DropHit.AllDay(day) }
+        val src = Any()
+        drag.start(DragItem.EventItem(event), Offset(1f, 1f), src)
+        // The list scrolled on under a still finger and no refresh came yet: the drop goes where the finger is now.
+        day = LocalDate.of(2026, 12, 4)
+        drag.end(src)
+        assertEquals(listOf<DropHit?>(DropHit.AllDay(LocalDate.of(2026, 12, 4))), drops)
+    }
 }

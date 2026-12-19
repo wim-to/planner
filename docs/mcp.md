@@ -80,7 +80,11 @@ the per-device notification settings belong to each device and have no tool.
   can register. Because any website could, `/mcp/authorize` first shows a consent page with the
   app's name and the host the sign-in returns to; Allow posts a sealed copy of the checked request
   back, bound to that browser by a short-lived cookie (`mcp_consent`, HttpOnly, SameSite=Strict), and
-  only then goes to Google. Deny returns `access_denied` to the app. PKCE (S256) is required.
+  only then goes to Google. Google's way back is bound to the same browser by a second cookie
+  (`mcp_google`, HttpOnly, SameSite=Lax, path `/auth/google/callback`): a Google sign-in link passed
+  on to someone else ends on an "expired" page and sends nothing to the app. A bad request shows a
+  page instead of an error redirect, so a registered address is never reached before Allow or Deny.
+  Deny returns `access_denied` to the app. PKCE (S256) is required.
 - Nothing is stored for it. The client id, the code and the tokens are sealed with `STATE_SECRET`
   (AES-GCM, label `planner-mcp:`): Claude holds opaque text with your Google access and renewal
   tokens inside, which only this worker can open. The access token lasts as long as the Google

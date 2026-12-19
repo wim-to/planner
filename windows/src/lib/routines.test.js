@@ -108,6 +108,12 @@ test('moment states: done by time, open, missed an hour later or when the next m
   assert.equal(momentStates(pills, day(14), planned, at('14T07:00'))[0].state, 'planned');
 });
 
+test('a moment planned later in the day is missed an hour after its planned time, not the original one', () => {
+  const later = [{ ...done('r1', 14, '11:00'), state: 'planned' }];
+  assert.deepEqual(momentStates(pills, day(14), later, at('14T10:00')).map((s) => s.state), ['planned', 'open']);
+  assert.deepEqual(momentStates(pills, day(14), later, at('14T12:01')).map((s) => s.state), ['missed', 'open']);
+});
+
 test('count routines: progress in the period, the day page a +1 adds to', () => {
   const logs = [done('r3', 14, null, 1), done('r3', 16, null, 1), done('r3', 13, null, 2), done('r2', 14, null, 5)];
   assert.deepEqual(countProgress(sport, day(16), logs, 1), { done: 2, target: 3, from: '2026-12-14', to: '2026-12-21' });

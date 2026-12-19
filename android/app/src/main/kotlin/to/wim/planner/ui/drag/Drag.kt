@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.PinnableContainer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.remember
@@ -160,7 +162,8 @@ class DragController {
     fun end(source: Any = Unit) {
         if (owner != source) return
         val i = item ?: return
-        val h = hit
+        // Asked again: a list or the hours may have scrolled on under a still finger since the last move.
+        val h = resolve(position)
         clear()
         onDrop(i, h.takeUnless { it == DropHit.Cancel })
     }
@@ -216,8 +219,21 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
     val currentGrab = rememberUpdatedState(grab)
     // A long press let go near where it began is a hold (the menu), not a drag.
     val travel = remember { HoldTracker() }
+    // A row of a lazy list (Planning, Taken) would be disposed once it scrolls out of view under the
+    // held item, which cancelled the drag: it stays pinned (composed) while its own drag runs.
+    val pinnable = LocalPinnableContainer.current
+    val pin = remember { arrayOfNulls<PinnableContainer.PinnedHandle>(1) }
+    fun unpin() {
+        pin[0]?.release()
+        pin[0] = null
+    }
     // A source that leaves the screen mid-drag can no longer follow the finger: drop nothing.
-    DisposableEffect(controller) { onDispose { controller.cancel(token) } }
+    DisposableEffect(controller) {
+        onDispose {
+            unpin()
+            controller.cancel(token)
+        }
+    }
     this
         .onGloballyPositioned { coords[0] = it }
         .pointerInput(controller) {
@@ -228,6 +244,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                     val at = c?.localToWindow(local) ?: local
                     travel.start(at.x, at.y)
                     if (c != null && i != null && controller.start(i, at, token, currentGrab.value?.invoke(local) ?: 0.0)) {
+                        if (pin[0] == null) pin[0] = pinnable?.pin()
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 },
@@ -247,6 +264,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                     }
                 },
                 onDragEnd = {
+                    unpin()
                     val h = hold.value
                     if (h != null && controller.owns(token) && travel.isHold(viewConfiguration.touchSlop)) {
                         controller.cancel(token)
@@ -255,7 +273,10 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                         controller.end(token)
                     }
                 },
-                onDragCancel = { controller.cancel(token) },
+                onDragCancel = {
+                    unpin()
+                    controller.cancel(token)
+                },
             )
         }
 }
