@@ -64,7 +64,8 @@ sealed interface Notice {
     /** Events of a calendar file were added. */
     data class EventsAdded(val count: Int) : Notice
 
-    data object TimerStopped : Notice
+    /** A timer was stopped; [undo] lets it run on (null when there is nothing to undo). */
+    data class TimerStopped(val undo: (suspend () -> Unit)? = null) : Notice
 
     /** "Ongedaan maken" was tapped and done: confirmed like every finished action. */
     data object Undone : Notice

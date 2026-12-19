@@ -218,7 +218,7 @@ object Format {
         Notice.ImportNone -> res.getString(R.string.notice_import_none)
         Notice.EventNotFound -> res.getString(R.string.notice_event_not_found)
         is Notice.EventsAdded -> res.getQuantityString(R.plurals.notice_events_added, n.count, n.count)
-        Notice.TimerStopped -> res.getString(R.string.notice_timer_stopped)
+        is Notice.TimerStopped -> res.getString(R.string.notice_timer_stopped)
         Notice.Undone -> res.getString(R.string.notice_undone)
         Notice.TimerSwitched -> res.getString(R.string.notice_timer_switched)
         Notice.TimerAlreadyRunning -> res.getString(R.string.notice_timer_already_running)

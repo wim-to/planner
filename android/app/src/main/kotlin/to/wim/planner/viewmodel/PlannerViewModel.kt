@@ -1824,7 +1824,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         stopTimer(p.running) {
             viewModelScope.launch {
                 val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId, p.open)
-                _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped)
+                _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped())
             }
         }
     }

@@ -2825,7 +2825,8 @@ class PlannerRepository(
                         Unit
                     }
                 }
-                _notices.emit(if (stopping) Notice.TimerStopped else Notice.TimerSaved(undo))
+                // "Ongedaan maken" after a stop lets the timer run on from its own start (Wim, 2026-12-19).
+                _notices.emit(if (stopping) Notice.TimerStopped(if (entry.running) ({ resumeEntry(entry); Unit }) else null) else Notice.TimerSaved(undo))
             }
             true
         } catch (e: Exception) {
@@ -3078,12 +3079,46 @@ class PlannerRepository(
                 val d = st.data.copy(togglRaw = list)
                 st.copy(data = d, toggl = togglOf(d))
             }
-            _notices.emit(Notice.TimerStopped)
+            _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
             entry.copy(running = false, end = maxOf(entry.start, end))
         } catch (e: Exception) {
             report(e, Service.TOGGL)
             null
         }
+    }
+
+    /**
+     * Undoes a Notion stop: [entry] (as it ran) gets its start back, no end and the running status,
+     * and is this device's timer again. Answers false when Notion refused it.
+     */
+    suspend fun resumeEntry(entry: TimeEntry): Boolean {
+        val cfg = _settings.value.project(entry.projectId)?.time ?: return false
+        val running = entry.copy(running = true, end = null)
+        return try {
+            notionOf(cfg).updatePage(entry.id, TimeTracking.resumeProperties(cfg, statusType(cfg), entry.start, zone()))
+            recentlyStopped.remove(entry.id)
+            recentlyStarted[entry.id] = clock()
+            replaceEntries { list -> list.map { if (it.id == entry.id) running else it } }
+            _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
+            true
+        } catch (e: Exception) {
+            report(e, Service.NOTION)
+            false
+        }
+    }
+
+    /**
+     * Undoes a Toggl stop: Toggl can't run a stopped entry again, so the same timer starts anew from
+     * the old start and the stopped entry goes. Answers false when the new timer did not start.
+     */
+    private suspend fun resumeToggl(entry: TimeEntry, id: Long, workspace: Long, acct: String): Boolean {
+        startTogglTimer(entry.projectId, entry.description, start = entry.start, from = entry) ?: return false
+        runCatching { toggl.account(acct).deleteEntry(workspace, id) }.onFailure { report(it as? Exception ?: return@onFailure, Service.TOGGL) }
+        _state.update { st ->
+            val d = st.data.copy(togglRaw = Toggl.remove(st.data.togglRaw, id))
+            st.copy(data = d, toggl = togglOf(d))
+        }
+        return true
     }
 
     /** Deletes a Toggl entry in Toggl and from the shown list. */

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -426,4 +426,13 @@ test('Timer aan taak koppelen: on picks the task relation, off clears it and Ver
   assert.equal(withTaskLink({ taskRelation: null }, ['Klant'], true).taskRelation, 'Klant');
   const off = withTaskLink({ taskRelation: 'Taak', taskRequired: true }, ['Taak'], false);
   assert.deepEqual([off.taskRelation, off.taskRequired], [null, false]);
+});
+
+test('undoing a stop writes the old start, no end and the running status', () => {
+  const cfg = { date: 'Datum', status: 'Status', running: 'Bezig', done: 'Klaar' };
+  const props = resumeProperties(cfg, 'status', new Date(2026, 10, 28, 9, 3));
+  assert.deepEqual(Object.keys(props).sort(), ['Datum', 'Status']);
+  assert.equal(props.Datum.date.end, undefined);
+  assert.match(props.Datum.date.start, /^2026-11-28T09:03:00/);
+  assert.deepEqual(props.Status, { status: { name: 'Bezig' } });
 });

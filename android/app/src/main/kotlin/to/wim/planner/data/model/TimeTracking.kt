@@ -302,6 +302,17 @@ object TimeTracking {
         return JsonObject(props)
     }
 
+    /**
+     * Properties that undo a stop ("Ongedaan maken" after "Timer gestopt"): the exact start again, no
+     * end and the running status, so the timer goes on as before (web `resumeProperties`).
+     */
+    fun resumeProperties(cfg: TimeConfig, statusType: String, start: Long, zone: ZoneId): JsonObject = JsonObject(
+        mapOf(
+            cfg.date to jsonOf("date" to mapOf("start" to Dates.offsetIso(start, zone))),
+            cfg.status to statusValue(statusType, cfg.running),
+        ),
+    )
+
     /** Properties written at Stop (or when a logged entry is edited). */
     fun stopProperties(
         cfg: TimeConfig,
