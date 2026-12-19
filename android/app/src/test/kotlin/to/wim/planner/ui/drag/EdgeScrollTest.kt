@@ -1,6 +1,7 @@
 package to.wim.planner.ui.drag
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +42,12 @@ class EdgeScrollTest {
         assertEquals(1000f, EdgeScroll.coveredBottom(300f, 1000f, 5f, 48f) { it >= 800f }!!, 0f)
         // The finger on the folded list itself: that takes the drop, nothing scrolls.
         assertNull(EdgeScroll.coveredBottom(850f, 1000f, 5f, 48f) { it >= 800f })
+    }
+
+    @Test
+    fun passingThroughAnEdgeDoesNotScrollOnlyStayingThere() {
+        assertFalse(EdgeScroll.dwelt(-1L, 5_000_000_000L))
+        assertFalse(EdgeScroll.dwelt(1_000_000_000L, 1_100_000_000L))
+        assertTrue(EdgeScroll.dwelt(1_000_000_000L, 1_000_000_000L + EdgeScroll.DWELL_NANOS))
     }
 }

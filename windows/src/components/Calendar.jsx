@@ -71,7 +71,7 @@ import {
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
-import { edgeStep } from "../lib/edgeScroll.js";
+import { dwelt, edgeStep } from "../lib/edgeScroll.js";
 import {
     canDragEvent,
     dropAllDay,
@@ -360,18 +360,26 @@ function useDragEdgeScroll(scroller, max) {
         let y = null;
         let x = null;
         let frame = 0;
-        const tick = () => {
+        // When the pointer came into an edge: passing through it doesn't scroll, only staying does.
+        let since = null;
+        const tick = (now) => {
             frame = 0;
             const el = scroller.current;
-            if (!el || y == null || !isDragging()) return;
-            const r = el.getBoundingClientRect();
-            if (x < r.left || x > r.right) return;
-            const step = edgeStep(y, r.top, r.bottom, 48, max);
-            if (!step) return;
+            const r = el && el.getBoundingClientRect();
+            const step =
+                el && y != null && isDragging() && x >= r.left && x <= r.right
+                    ? edgeStep(y, r.top, r.bottom, 48, max)
+                    : 0;
+            if (!step) {
+                since = null;
+                return;
+            }
+            if (since == null) since = now;
+            frame = requestAnimationFrame(tick);
+            if (!dwelt(since, now)) return;
             const before = el.scrollTop;
             el.scrollTop += step;
             if (el.scrollTop !== before) retarget();
-            frame = requestAnimationFrame(tick);
         };
         const move = (e) => {
             x = e.clientX;

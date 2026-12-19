@@ -16,5 +16,11 @@ export function edgeStep(y, top, bottom, edge, max) {
     return 0;
 }
 
+/** How long the pointer stays in an edge before it scrolls (ms): passing through on the way to the all-day row doesn't. */
+export const DWELL_MS = 250;
+
+/** Whether a pointer that came into an edge at `since` (ms; null: not in one) has stayed long enough at `now`. */
+export const dwelt = (since, now) => since != null && now - since >= DWELL_MS;
+
 // A quarter of full speed as the pointer enters the edge, full speed at the very end.
 const speed = (depth) => 0.25 + 0.75 * Math.min(1, Math.max(0, depth));

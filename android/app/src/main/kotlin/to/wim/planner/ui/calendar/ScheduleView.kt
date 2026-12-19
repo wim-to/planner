@@ -196,18 +196,23 @@ fun ScheduleView(
         val probe = with(LocalDensity.current) { 4.dp.toPx() }
         LaunchedEffect(drag.dragging) {
             var moved = false
+            // When the finger came into an edge: passing through it doesn't scroll, only staying there a moment does.
+            var since = -1L
             while (drag.dragging) {
-                withFrameNanos { }
+                val now = withFrameNanos { it }
                 // The days moved under a finger held still: what lies under it now.
                 if (moved) drag.refresh()
                 moved = false
-                val c = area[0]?.takeIf { it.isAttached } ?: continue
-                val b = c.boundsInWindow()
-                val p = drag.position
-                if (p.x !in b.left..b.right) continue
-                val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edge) { y -> drag.covered(Offset(p.x, y)) } ?: continue
-                val by = EdgeScroll.step(p.y, b.top, bottom, edge, step)
-                if (by != 0f) moved = listState.scrollBy(by) != 0f
+                val by = run {
+                    val c = area[0]?.takeIf { it.isAttached } ?: return@run 0f
+                    val b = c.boundsInWindow()
+                    val p = drag.position
+                    if (p.x !in b.left..b.right) return@run 0f
+                    val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edge) { y -> drag.covered(Offset(p.x, y)) } ?: return@run 0f
+                    EdgeScroll.step(p.y, b.top, bottom, edge, step)
+                }
+                if (by == 0f) since = -1L else if (since < 0L) since = now
+                if (by != 0f && EdgeScroll.dwelt(since, now)) moved = listState.scrollBy(by) != 0f
             }
         }
     }

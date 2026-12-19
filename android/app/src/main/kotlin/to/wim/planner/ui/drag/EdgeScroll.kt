@@ -39,6 +39,12 @@ object EdgeScroll {
         return bottom
     }
 
+    /** How long a finger stays in an edge before it scrolls: passing through on the way to the all-day row or the list doesn't. */
+    const val DWELL_NANOS = 250_000_000L
+
+    /** Whether a finger that came into an edge at [since] (frame time, nanoseconds; negative: not in one) has stayed there long enough at [now]. */
+    fun dwelt(since: Long, now: Long): Boolean = since >= 0L && now - since >= DWELL_NANOS
+
     // A quarter of full speed as the finger enters the edge, full speed at the very end.
     private fun speed(depth: Float): Float = 0.25f + 0.75f * depth.coerceIn(0f, 1f)
 }

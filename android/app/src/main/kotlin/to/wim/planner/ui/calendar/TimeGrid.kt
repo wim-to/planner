@@ -776,18 +776,24 @@ fun TimeGrid(
             val probe = with(density) { 4.dp.toPx() }
             LaunchedEffect(drag.dragging) {
                 var moved = false
+                // When the finger came into an edge: passing through it on the way to the all-day row
+                // or the list doesn't scroll, only staying there a moment does.
+                var since = -1L
                 while (drag.dragging) {
-                    withFrameNanos { }
+                    val now = withFrameNanos { it }
                     // The hours moved under a finger held still: what lies under it now.
                     if (moved) drag.refresh()
                     moved = false
-                    val c = grid[0]?.takeIf { it.isAttached } ?: continue
-                    val b = c.boundsInWindow()
-                    val p = drag.position
-                    if (p.x < b.left + gutterPx || p.x > b.right) continue
-                    val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edgePx) { y -> drag.covered(Offset(p.x, y)) } ?: continue
-                    val by = EdgeScroll.step(p.y, b.top, bottom, edgePx, edgeStep)
-                    if (by != 0f) moved = scroll.scrollBy(by) != 0f
+                    val by = run {
+                        val c = grid[0]?.takeIf { it.isAttached } ?: return@run 0f
+                        val b = c.boundsInWindow()
+                        val p = drag.position
+                        if (p.x < b.left + gutterPx || p.x > b.right) return@run 0f
+                        val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edgePx) { y -> drag.covered(Offset(p.x, y)) } ?: return@run 0f
+                        EdgeScroll.step(p.y, b.top, bottom, edgePx, edgeStep)
+                    }
+                    if (by == 0f) since = -1L else if (since < 0L) since = now
+                    if (by != 0f && EdgeScroll.dwelt(since, now)) moved = scroll.scrollBy(by) != 0f
                 }
             }
             val outline = MaterialTheme.colorScheme.outlineVariant

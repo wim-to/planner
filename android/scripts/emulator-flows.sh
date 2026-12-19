@@ -720,9 +720,11 @@ if [ -n "$at" ] && [ -n "$lies" ]; then
   sleep 3
   dump
   got=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly - 200)) $((ly + 200))) || got=
+  # A third all-day item folds the row to two lines and "+2": then the notice tells the day without a time.
+  [ -n "$got" ] || got=$($UI texts "$OUT/ui.xml" | grep -E '^Offerte uitwerken ingepland op [^:]*$') || got=
   shot "$FLOW-after"
   if [ -n "$got" ]; then
-    result OK dropped "the task is in the all-day row (y ${got#* }, the row at $ly)" "$FLOW-after.png"
+    result OK dropped "the task is in the all-day row ($got, the row at $ly)" "$FLOW-after.png"
   else
     result FAIL dropped "the task isn't in the all-day row (the row at y $ly)" "$FLOW-after.png"
   fi
@@ -1136,11 +1138,17 @@ fi
 # the Stand-up, which earlier flows look for at 9:00.
 FLOW=drag-edge
 demo_start "view=day\ntheme=light\nlang=nl\n"
-# The hours scrolled to their start, so the evening is off screen.
+# The hours scrolled to their start, then slowly down until the Stand-up shows: the evening is off screen.
 adb shell input swipe 300 900 300 1700 300; sleep 1
 adb shell input swipe 300 900 300 1700 300; sleep 1.5
 dump
 at=$($UI find "$OUT/ui.xml" Stand-up) || at=
+for try in 1 2 3 4 5 6; do
+  [ -n "$at" ] && break
+  adb shell input swipe 300 1300 300 1000 1500; sleep 1.5
+  dump
+  at=$($UI find "$OUT/ui.xml" Stand-up) || at=
+done
 if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   shot "$FLOW-before"
   x=${at% *}; y=${at#* }
