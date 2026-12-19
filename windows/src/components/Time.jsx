@@ -292,7 +292,7 @@ export function TimeFilterButton() {
 }
 
 /** One entry of a Tijd column: description and where it is kept, date and times, duration, actions. */
-function TimeCard({ e, color }) {
+function TimeCard({ e, color, showDay = true }) {
   const t = useT();
   const locale = useLocale();
   const dur = useDuration();
@@ -316,7 +316,8 @@ function TimeCard({ e, color }) {
         <div className="meta">
           <PlaceIcon place={isToggl ? 'toggl' : 'notion'} />
           <span className="ellipsis">
-            {fmtDate(e.start, locale)} {fmtTime(e.start)}–{e.running ? t('time.now') : e.end ? fmtTime(e.end) : ''}
+            {/* Under Vandaag or Gisteren the day is not repeated, so the times fit (AI testers, 2026-12-19; Android too). */}
+            {showDay ? `${fmtDate(e.start, locale)} ` : ''}{fmtTime(e.start)}–{e.running ? t('time.now') : e.end ? fmtTime(e.end) : ''}
           </span>
         </div>
       </button>
@@ -519,7 +520,7 @@ export function TimeBoard() {
                     <span className="col-total">{dur(c.minutes)}</span>
                   </FoldHeading>
                   {!shut && c.entries.map((e) => (
-                    <TimeCard key={e.id} e={e} color={colorOf(e)} />
+                    <TimeCard key={e.id} e={e} color={colorOf(e)} showDay={c.bucket !== 'today' && c.bucket !== 'yesterday'} />
                   ))}
                 </section>
               );

@@ -310,13 +310,13 @@ private fun LazyListScope.timeBlock(
         return
     }
     itemsIndexed(c.entries, key = { _, e -> c.key + ":" + e.id }, contentType = { _, _ -> "entry" }) { i, e ->
-        TileItem(i, c.entries.size) { EntryCard(e, model, vm, hour, onOpenEntry, onDelete, showProject = c.bucket != null) }
+        TileItem(i, c.entries.size) { EntryCard(e, model, vm, hour, onOpenEntry, onDelete, showProject = c.bucket != null, showDay = c.bucket != TimeBucket.TODAY && c.bucket != TimeBucket.YESTERDAY) }
     }
 }
 
 /** One entry: title, where it is kept, date and times ("nu" while running), duration and its actions. */
 @Composable
-private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, hour: String, onOpenEntry: (TimeEntry) -> Unit, onDelete: (TimeEntry) -> Unit, showProject: Boolean = false) {
+private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, hour: String, onOpenEntry: (TimeEntry) -> Unit, onDelete: (TimeEntry) -> Unit, showProject: Boolean = false, showDay: Boolean = true) {
     val context = LocalContext.current
     val title = e.description.ifBlank { stringResource(R.string.no_title) }
     val end = e.end ?: if (e.running) model.now else null
@@ -342,7 +342,8 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
                     PlaceIcon(if (e.readOnly) Place.TOGGL else Place.NOTION, Modifier.size(20.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " " + times + if (large) " · $length" else "",
+                        // Under Vandaag or Gisteren the day is not repeated, so the times fit (AI testers, 2026-12-19).
+                        (if (!showDay) "" else Format.dayMedium(Dates.dayOf(e.start, model.zone)) + " ") + times + if (large) " · $length" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = if (large) 2 else 1,
