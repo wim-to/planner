@@ -202,3 +202,10 @@ test("a field value is cleared in its own picker, never with a ✕ beside it (Wi
     }
     assert.deepEqual(bad, []);
 });
+
+test("a narrow block leaves a slot task's own time out, so its title keeps the width (audit 2026-12-19, A1)", () => {
+    const css = read("../index.css");
+    const narrow = css.slice(css.indexOf("@container (max-width: 72px)", css.indexOf("/* A narrow block (Week on a small screen")));
+    const block = narrow.slice(0, narrow.indexOf("@container", 10));
+    assert.match(block, /\.block-task \.own-time\s*\{\s*display: none;/);
+});

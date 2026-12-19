@@ -1402,6 +1402,10 @@ select.input {
     .block:not(:has(ol)) .bm {
         display: none;
     }
+    /* A task's own time in its slot goes too: the title keeps the width (as on the phone). */
+    .block .block-task .own-time {
+        display: none;
+    }
 }
 @container (max-width: 48px) {
     .block .bm-end,
