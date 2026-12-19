@@ -727,6 +727,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         )
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = maxWidth >= 840.dp
+            // The views fit in the calendar's bar beside its icons only on a really wide screen: a
+            // tablet held sideways has them in a row under the bar, as a phone (the AI testers lost
+            // search and settings off the bar's end).
+            val viewsInBar = wide && maxWidth >= VIEWS_IN_BAR_WIDTH
             // The list tab last chosen: on a phone it stays built under the calendar (KeepTabs).
             val lastList = remember { arrayOf(MainTab.TASKS) }
             if (main != MainTab.CALENDAR) lastList[0] = main
@@ -784,13 +788,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         // A phone has the views as a row under this bar (calendarTop); the filter keeps its own icon.
                         // Reset zoom only while Dag, 3 dagen or Week is pinched away from the normal height,
                         // beside the views (as on the PC).
-                        if (wide) {
+                        if (viewsInBar) {
                             ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
                         }
                         CalendarFilterButton(calIds, settings, calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
                         // On a phone Vandaag is at the end of the views' row (calendarTop); here an icon, only while today is out of view.
-                        if (wide && !todayShown) IconTooltip(stringResource(R.string.today)) { IconButton(onClick = vm::today, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today)) } }
+                        if (viewsInBar && !todayShown) IconTooltip(stringResource(R.string.today)) { IconButton(onClick = vm::today, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today)) } }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
                         if (wide) {
                             IconTooltip(stringResource(R.string.previous)) { IconButton(onClick = { vm.step(false) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.previous)) } }
@@ -806,7 +810,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val calendarTop: @Composable () -> Unit = {
                 Column {
                     calendarBar()
-                    if (!wide) {
+                    if (!viewsInBar) {
                         // Planning - Maand - Week - 3 dagen - Dag, then Vandaag at the end of the row (Wim,
                         // 2026-12-16), instead of a floating button over the calendar. It stays in its place
                         // and is only dimmed (disabled) while today is already in view.
@@ -1613,6 +1617,9 @@ private fun DrawerFilterSheet(
 }
 
 /** The views (Planning, Maand, Week, 3 dagen, Dag) as a connected button group, in the app bar of a wide window. */
+/** The width from which the calendar's views fit in its top bar (rail, calendar and the 360 dp list). */
+private val VIEWS_IN_BAR_WIDTH = 1360.dp
+
 @Composable
 private fun ViewSwitch(current: CalView, onChoose: (CalView) -> Unit, modifier: Modifier = Modifier) {
     ConnectedChoice(

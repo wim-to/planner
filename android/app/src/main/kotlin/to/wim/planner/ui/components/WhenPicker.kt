@@ -175,6 +175,7 @@ fun WhenPickerDialog(
     clear: Pair<String, () -> Unit>? = null,
     rules: WhenRules = WhenRules(),
 ) {
+    HideKeyboard()
     var f by remember { mutableStateOf(initial.copy(day = initial.day ?: today)) }
     var part by remember { mutableStateOf(WhenPart.DAY) }
     // The picker takes its first weekday from the locale; the "fw" keyword sets Planner's own.

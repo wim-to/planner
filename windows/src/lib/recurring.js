@@ -181,6 +181,15 @@ export function deleteQuestion(ev, t) {
   return { title: t('event.deleteTitle'), body: t('event.deleteBody', { title: ev.title || t('event.untitled') }), options: [{ value: 'this', label: t('common.delete'), danger: true }], ...(notify ? { check: { label: t('event.deleteNotify') } } : {}), cancel: true };
 }
 
+/**
+ * The answer to deleteQuestion as { scope, notify }: the dialog answers the bare value, or
+ * { value, check } when it had the guests checkbox (components/ui.jsx ConfirmDialog).
+ */
+export function deleteAnswer(answer) {
+  if (answer && typeof answer === 'object') return { scope: answer.value, notify: !!answer.check };
+  return { scope: answer, notify: false };
+}
+
 const gone = (e) => e && (e.status === 404 || e.status === 410);
 
 /**

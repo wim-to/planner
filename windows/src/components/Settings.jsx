@@ -150,13 +150,15 @@ export function Settings({ onClose, start = null }) {
   ].filter(Boolean);
   const current = pages.find((x) => x.id === page);
   const titleOf = (x) => (x ? x.title : t('settings.title'));
+  // A project's page is titled with its name as it is now: a new project's as soon as it is typed.
+  const subTitle = (x) => (x.kind === 'project' && s.projects.find((p) => p.id === x.id)?.name) || x.title;
   return (
     <SidePanel
       className="settings-panel"
-      title={sub ? sub.title : titleOf(current)}
+      title={sub ? subTitle(sub) : titleOf(current)}
       onClose={onClose}
       onBack={current || sub ? back : null}
-      backLabel={sub ? (subs.length > 1 ? subs[subs.length - 2].title : titleOf(current)) : t('settings.title')}
+      backLabel={sub ? (subs.length > 1 ? subTitle(subs[subs.length - 2]) : titleOf(current)) : t('settings.title')}
     >
       <OpenSub.Provider value={openSub}>
         {sub ? (

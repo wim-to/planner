@@ -44,7 +44,7 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
-import { deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { deleteAnswer, deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
 import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
@@ -1413,8 +1413,8 @@ export const useStore = create((set, get) => {
       // One question: the scope for a repeating event, with "Email the guests" when it has guests.
       const answer = await get().ask(deleteQuestion(ev, t));
       if (!answer) return;
-      const scope = answer.value;
-      const sendUpdates = answer.check ? 'all' : 'none';
+      const { scope, notify } = deleteAnswer(answer);
+      const sendUpdates = notify ? 'all' : 'none';
       await get().eventWrite(async () => {
         if (scope === 'this') {
           // Already deleted elsewhere (404/410): it only leaves the view.

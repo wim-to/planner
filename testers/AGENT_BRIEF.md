@@ -75,6 +75,12 @@ No shell variables (`D=…`, `$D`) and no loops: those are refused. `sleep N` is
    is done or planned again: that is how Planner shows work that is behind, not a bug.
    Runs often happen at night: read the clock on the screen (the status bar, the current-time line) before calling a
    default time such as 00:30 or a view that opens around midnight wrong; it may simply be the time.
+   More of Planner's own choices, not bugs: ticking a task off asks "Complete task?" first on every
+   device (the owner's rule), and the message after it still offers Undo. A done task leaves the
+   lists and search (it lives on in Notion, ClickUp or Google). The summary card on top of Tasks,
+   Routines and Time has its own period (This week unless changed with its own button) and counts
+   what falls in that period, so it can differ from the list under it. A new all-day event is
+   "Free" by default, as in Google Calendar. Tasks in a time slot share the slot's times.
 5. Feedback: does every action say it worked (a short message, with Undo when it can be undone)?
    Does an action that can't be undone ask first?
    A message with Undo stays about 6 seconds, shorter than one of your turns. To try Undo, note

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteSeries, followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
+import { deleteAnswer, deleteSeries, followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -158,4 +158,10 @@ test('deleteSeries: deletes or ends the series; a series Google no longer has on
   assert.deepEqual(calls.pop(), ['remove', 's']);
   assert.equal(await deleteSeries(fake({ [ev.id]: ev }, { status: 404 }), ev, 'all', 'none', 'gone'), true);
   await assert.rejects(deleteSeries(fake({ [ev.id]: ev }), ev, 'following', 'none', 'gone'), /gone/);
+});
+
+test('deleteAnswer: the bare answer of a question without the guests checkbox is the scope too', () => {
+  assert.deepEqual(deleteAnswer('this'), { scope: 'this', notify: false });
+  assert.deepEqual(deleteAnswer({ value: 'all', check: true }), { scope: 'all', notify: true });
+  assert.deepEqual(deleteAnswer({ value: 'this', check: false }), { scope: 'this', notify: false });
 });
