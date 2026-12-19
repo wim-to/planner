@@ -591,6 +591,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.TaskCreated -> n.undo
                 is Notice.NoteChanged -> n.undo
                 is Notice.TimerSaved -> n.undo
+                is Notice.TimerStopped -> n.undo
                 is Notice.TaskCompleted -> n.undo
                 is Notice.TasksCompleted -> n.undo
                 is Notice.RoutineTicked -> n.undo

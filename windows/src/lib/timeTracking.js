@@ -172,6 +172,17 @@ export function startProperties(cfg, statusType, { description, start, taskPageI
   return props;
 }
 
+/**
+ * Properties that undo a stop ("Ongedaan maken" after "Timer gestopt", Wim 2026-12-19): the exact
+ * start again, no end and the running status, so the timer goes on as before (Android resumeProperties).
+ */
+export function resumeProperties(cfg, statusType, start) {
+  return {
+    [cfg.date]: { date: { start: offsetISO(start) } },
+    [cfg.status]: statusValue(statusType, cfg.running),
+  };
+}
+
 /** Properties that stop an entry: rounded range and the done status. */
 export function stopProperties(cfg, statusType, { start, end, description, opdrachtId = null, extra = {} }) {
   const r = roundEntry(start, end, cfg.roundingMinutes);

@@ -55,6 +55,14 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `undoing a stop writes the old start, no end and the running status`() {
+        val props = TimeTracking.resumeProperties(cfg, "status", at("09:03"), zone)
+        assertEquals("""{"date":{"start":"2026-11-28T09:03:00+01:00"}}""", props["Datum"].toString())
+        assertEquals("""{"status":{"name":"Bezig"}}""", props["Status"].toString())
+        assertEquals(2, props.size)
+    }
+
+    @Test
     fun `a stopped entry is invoiced at once only when the project says so`() {
         val inv = cfg.copy(invoiced = "Gefactureerd")
         assertEquals("Klaar", inv.stoppedStatus)

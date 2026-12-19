@@ -2168,7 +2168,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        ("Afspraak opgeslagen", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
        "Antwoord verstuurd", ...). Errors stay in a toast/snackbar with Opnieuw proberen where a
        retry helps. "Timer wisselen" says it once, "Timer gewisseld" when the new timer runs (not
-       "Timer gestopt" first); ▶ on the task whose timer already runs asks nothing and says "Deze
+"Timer gestopt" first). "Timer gestopt" has Ongedaan maken: the timer runs on from its own
+       start (Notion: the same entry gets its start back, no end and the running status; Toggl, which
+       can't restart an entry, starts the same timer anew from that start and drops the stopped one;
+       Wim, 2026-12-19, both apps); ▶ on the task whose timer already runs asks nothing and says "Deze
        timer loopt al" (2026-12-11, both apps). Every timer that starts opens its own panel
        (Windows/web) or screen (Android), whatever started it: ▶ on a task or an entry, the
        new-timer form (not on Android since 2026-12-16: the timer bar shows it), "Timer wisselen", a Toggl timer (Wim, 2026-12-11: "Bij het starten van een

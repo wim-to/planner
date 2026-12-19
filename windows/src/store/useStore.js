@@ -31,7 +31,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -2637,6 +2637,51 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    /**
+     * Undoes a stop: `entry` (as it ran) gets its start back, no end and the running status. Toggl
+     * can't run a stopped entry again, so there the same timer starts anew from the old start and the
+     * stopped entry goes. Answers false when it failed.
+     */
+    async resumeTimer(entry) {
+      const project = get().settings.projects.find((p) => p.id === entry.projectId);
+      if (entry.togglId) {
+        const cfg = project && project.toggl;
+        if (!cfg) return false;
+        const acct = acctOf(cfg);
+        try {
+          const body = togglStartBody({ workspaceId: entry.workspaceId, description: entry.description || '', projectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: typeof entry.billable === 'boolean' ? entry.billable : undefined, start: new Date(entry.start) });
+          const raw = await TG(acct).startEntry(entry.workspaceId, body);
+          try {
+            await TG(entry.acct).deleteEntry(entry.workspaceId, entry.togglId);
+          } catch {
+            // The stopped entry stays; the timer runs on all the same.
+          }
+          const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
+          const [back] = mapTogglEntries([raw], list, {}, acct);
+          const swap = (l) => replaceTogglEntry(l.filter((e) => e.id !== entry.id), back.id, back);
+          if (back) set((s) => ({ togglEntries: swap(s.togglEntries), timeBoard: { ...s.timeBoard, entries: swap(s.timeBoard.entries) } }));
+          return true;
+        } catch (e) {
+          toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+          return false;
+        }
+      }
+      if (!project || !project.time) return false;
+      const cfg = project.time;
+      try {
+        await timeN(project).update(entry.id, resumeProperties(cfg, get().timeStatusType[project.id] || 'status', entry.start));
+        recentlyStopped.delete(entry.id);
+        recentlyStarted.set(entry.id, Date.now());
+        const running = { ...entry, running: true, end: null };
+        set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? running : e)) }));
+        timerPush?.started(running);
+        await Promise.all([get().loadTime(), get().loadRecent()]);
+        return true;
+      } catch (e) {
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      }
+    },
     /** Stops a running Toggl timer now. */
     async stopTogglTimer(entry) {
       try {
@@ -2644,7 +2689,7 @@ export const useStore = create((set, get) => {
         const end = raw && raw.stop ? new Date(raw.stop) : new Date();
         const stopped = { ...entry, running: false, end };
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, stopped), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, stopped) } }));
-        toast(t('timer.stopped'));
+        get().pushUndo(t('timer.stopped'), () => get().resumeTimer(entry));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -3080,7 +3125,11 @@ export const useStore = create((set, get) => {
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));
         if (entry.running) timerPush?.stopped(entry.id);
-        if (!quiet) toast(t('timer.stopped'));
+        // "Ongedaan maken" lets the timer run on from its own start (Wim, 2026-12-19; Android too).
+        if (!quiet) {
+          if (entry.running) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(entry));
+          else toast(t('timer.stopped'));
+        }
         await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
