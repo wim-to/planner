@@ -90,6 +90,9 @@ always write the report, with what you saw so far.
    "Free" by default, as in Google Calendar. Tasks in a time slot share the slot's times.
    On the phone the demo runs without network on purpose: the cloud icon with a number in the top
    bar ("Offline … N changes will be sent") is expected there, and changes still apply.
+   Because ClickUp needs the network to look up a list's done status, the phone demo's ClickUp
+   tasks ("Homepage ontwerp", "Contactformulier testen", "SEO-check") can't be ticked off there:
+   tapping their circle opens the task. Tick off the Notion tasks to test completing.
    A task stays under "Late" while its deadline has passed, also when it is planned later: the
    planning is when you work on it, not a new deadline. Changing the start of an event or time
    entry moves it and keeps its length, as in Google Calendar; change the end to make it longer.
