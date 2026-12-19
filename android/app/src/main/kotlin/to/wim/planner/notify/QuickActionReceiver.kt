@@ -314,7 +314,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         /**
          * A button on the watch's copy of a reminder ([WatchAction.QUICK], Wim 2026-12-18): what the
          * same button on the phone does, without its Ongedaan maken (the watch shows what it did).
-         * Voltooien completes at once: the watch asked first. The phone's own notification of it goes.
+         * Voltooien completes at once (the watch asked first; a done status still to choose it asks too).
+     * The phone's own notification of it goes.
          */
         suspend fun fromWatch(app: PlannerApp, action: WatchAction): WatchResult {
             fun answer(ok: Boolean, problem: String? = WatchResult.FAILED) = WatchResult(action.id, ok, if (ok) null else problem)
@@ -348,12 +349,9 @@ class QuickActionReceiver : BroadcastReceiver() {
                 QuickAction.COMPLETE -> {
                     val ids = QuickActions.completeIds(QuickActions.completeTarget(r).removePrefix("complete:"))
                     val tasks = ids.mapNotNull { t -> repo.state.value.data.tasks.firstOrNull { it.id == t } }
-                    when {
-                        tasks.isEmpty() -> answer(false, WatchResult.GONE)
-                        // A done status to choose: only the app asks that.
-                        tasks.any { !repo.canComplete(it) || repo.completeChoices(it).isNotEmpty() } -> answer(false, WatchResult.ON_PHONE)
-                        else -> answer(tasks.map { runCatching { repo.completeTask(it) }.getOrDefault(false) }.all { it })
-                    }
+                    // A done status to choose: the watch asks which one and sends it along.
+                    if (tasks.isEmpty()) answer(false, WatchResult.GONE)
+                    else to.wim.planner.watch.WatchActions.complete(app, action, tasks)
                 }
                 QuickAction.TOMORROW -> {
                     val zone = ZoneId.systemDefault()

@@ -14,6 +14,7 @@
     <string name="done_started">Timer avviato</string>
     <string name="done_stopped">Timer fermato</string>
     <string name="problem_on_phone">Completa sul telefono</string>
+    <string name="pick_status">Scegli uno stato</string>
     <string name="problem_failed">Non è riuscito</string>
     <string name="problem_gone">Non più trovato</string>
     <string name="problem_unreachable">Telefono non raggiungibile</string>

@@ -343,6 +343,8 @@ data class WatchAction(
     val source: String? = null,
     /** [QUICK]: the button ([WatchNotice.BUTTONS]); [target] is then the notice's [WatchNotice.reminder]. */
     val button: String? = null,
+    /** [COMPLETE] or [QUICK] Voltooien: the done status picked on the watch after [WatchResult.CHOOSE]. */
+    val status: String? = null,
 ) {
     companion object {
         const val STOP = "stop"
@@ -365,8 +367,19 @@ data class WatchAction(
 
 /** The phone's answer to a [WatchAction]. [problem]: one of the constants below, null when [ok]. */
 @Serializable
-data class WatchResult(val id: String, val ok: Boolean, val problem: String? = null) {
+data class WatchResult(
+    val id: String,
+    val ok: Boolean,
+    val problem: String? = null,
+    /** [CHOOSE]: the done statuses to pick from. */
+    val choices: List<String> = emptyList(),
+) {
     companion object {
+        /**
+         * Ticking off needs a done status that isn't chosen yet ([choices]): the watch asks which one
+         * and sends the action again with it ([WatchAction.status], Wim 2026-12-19).
+         */
+        const val CHOOSE = "choose"
         /** Something still has to be filled in: only Planner on the phone can do it. */
         const val ON_PHONE = "on_phone"
         /** The service refused or could not be reached. */
@@ -569,6 +582,16 @@ object ReminderRules {
         id in scheduled || (parts.isNotEmpty() && scheduled.containsAll(parts))
 
     /**
+     * The watches to hand a reminder to: those that say their Planner app can show notifications
+     * ([WatchCodec.WATCH_CAPABILITY]). When none says so, the connected watches that set alarms for
+     * reminders of their own ([showing]: a non-empty [WatchCodec.SCHEDULED_PATH] item, which a watch
+     * only writes while it may show notifications), as the watch finds the phone (PR 372, Wim
+     * 2026-12-19: Voltooien on the phone's copy asked on the phone).
+     */
+    fun noticeNodes(capable: Collection<String>, connected: Collection<String>, showing: Collection<String>): List<String> =
+        if (capable.isNotEmpty()) capable.distinct() else connected.filter { it in showing }.distinct()
+
+    /**
      * The other device took away the notification for the reminders [gone] (swiped, tapped or a
      * button, Wim 2026-12-18): a notification here for [id] (combined from [parts]) goes too when it
      * is that one, or everything it reminds of is in [gone]. A combined one with a reminder more
@@ -640,4 +663,31 @@ object WatchCodec {
     fun scheduled(bytes: ByteArray): WatchScheduled? = runCatching { json.decodeFromString(WatchScheduled.serializer(), bytes.decodeToString()) }.getOrNull()
 
     fun notice(bytes: ByteArray): WatchNotice? = runCatching { json.decodeFromString(WatchNotice.serializer(), bytes.decodeToString()) }.getOrNull()
+}
+
+/**
+ * Ticking tasks off from the watch (its task screen or a reminder's Voltooien): what the phone does
+ * with what it knows ([can]: every task can be ticked off; [choices]: per task the done statuses its
+ * database still asks for, empty when it has one). Plain, so it is tested on the JVM.
+ */
+object WatchComplete {
+    sealed interface Step
+    /** Tick them off ([status] for the tasks that ask). */
+    data class Go(val status: String?) : Step
+    /** The watch asks which done status first. */
+    data class Choose(val choices: List<String>) : Step
+    /** Only Planner on the phone can do it ([WatchResult.ON_PHONE]). */
+    data object OnPhone : Step
+
+    fun step(can: Boolean, choices: List<List<String>>, status: String?): Step {
+        if (!can) return OnPhone
+        val asks = choices.filter { it.isNotEmpty() }.distinct()
+        return when {
+            asks.isEmpty() -> Go(null)
+            // Databases that differ: one list can't answer both.
+            asks.size > 1 -> OnPhone
+            status != null && status in asks.single() -> Go(status)
+            else -> Choose(asks.single())
+        }
+    }
 }

@@ -15,6 +15,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timelapse
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -307,6 +309,23 @@ fun PickTargetScreen(snapshot: WatchSnapshot?, draft: Draft, back: () -> Unit) {
         header { stringResource(R.string.pick_project) }
         snapshot?.targets.orEmpty().forEach { t ->
             item { Choice(t.name, draft.target == t.key, secondary = t.list, icon = { DotIcon(t.color) }) { draft.target = t.key; back() } }
+        }
+    }
+}
+
+/**
+ * The done status for a task whose Notion database has none chosen yet (after "Taak voltooien?"):
+ * picking one ticks it off, and the phone keeps it as that database's choice. Back leaves it open.
+ */
+@Composable
+fun PickStatusScreen(phone: Phone, back: () -> Unit) {
+    val choices = remember { phone.choosing?.choices.orEmpty() }
+    // Swiped back without a pick: nothing is sent.
+    DisposableEffect(Unit) { onDispose { phone.choosing = null } }
+    ListScreen {
+        header(maxLines = 2) { stringResource(R.string.pick_status) }
+        choices.forEach { status ->
+            item { Choice(status, false) { phone.choose(status); back() } }
         }
     }
 }
