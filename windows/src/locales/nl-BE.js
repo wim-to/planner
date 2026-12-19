@@ -26,8 +26,6 @@ export default {
   'toast.signInFailedReason': 'Aanmelden bij {service} is niet gelukt ({reason}).',
   'toast.expired': 'De aanmelding bij {service} is verlopen. Meld je opnieuw aan in Instellingen.',
   'toast.saveFailed': 'Niet opgeslagen: {error}',
-  'toast.followedOne': '1 taak mee verplaatst',
-  'toast.followedMany': '{n} taken mee verplaatst',
 
 
   'signin.title': 'Meld je aan bij Google',

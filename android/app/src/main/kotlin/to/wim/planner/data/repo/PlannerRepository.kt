@@ -1334,8 +1334,9 @@ class PlannerRepository(
     )
 
     /**
-     * Tasks follow a slot or meeting that moved (also when it was moved in Google Calendar
-     * itself); links to meetings that are gone are dropped (spec section 4).
+     * Tasks follow a meeting that moved (also when it was moved in Google Calendar itself); links to
+     * meetings that are gone are dropped (spec section 4). A slot's tasks keep their own time: one
+     * planned outside its slot is no longer in it, and nothing plans it back (Wim, 2026-12-19).
      */
     private suspend fun followMovedHosts(from: Long, to: Long) {
         val m = _state.value.membership
@@ -1393,8 +1394,12 @@ class PlannerRepository(
      * into, [index]: its place in a slot or meeting (rows as drawn). [keepHosts]: only move the planning (a task following
      * its slot or meeting), leave slot lists and meeting links alone.
      */
-    suspend fun planTask(task: Task, planned: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
+    suspend fun planTask(task: Task, asked: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
         val z = zone()
+        // Into a slot: a task whose own time lies inside the slot keeps it, else it gets the slot's
+        // times (Wim, 2026-12-19; Windows/web: slotJoinPlan). Also when it moves within its own slot.
+        val into = if (keepHosts || asked == null) null else event(hostKey)?.takeIf { isSlot(it) }
+        val planned = into?.let { Slots.joinPlan(task, it.start, it.end, z) } ?: asked
         if (task.planIn == TaskDates.NOTION && task.planProp == null) {
             _notices.emit(Notice.NoPlanningProperty)
             return false
@@ -1469,7 +1474,9 @@ class PlannerRepository(
                 } else if (_planning.value.meetings.containsKey(task.meetingKey)) {
                     dropLink(task.meetingKey)
                 }
-                if (oldHost != null && isSlot(oldHost) && oldHost.key != newHost?.key) {
+                // Planned at another time inside its slot's window it stays in that slot (Wim, 2026-12-19).
+                val staysIn = newHost == null && oldHost != null && Slots.inWindow(plan, Planning.noEnd(task), oldHost.start, oldHost.end)
+                if (oldHost != null && isSlot(oldHost) && oldHost.key != newHost?.key && !staysIn) {
                     // Out of its slot: the slot keeps its length, or turns back into a task with one left.
                     leaveSlot(oldHost, task, oldMembers)
                 }
@@ -1528,10 +1535,25 @@ class PlannerRepository(
         replaceEvent(slot.copy(description = desc, end = end ?: slot.end))
         try {
             cal(slot.calendarId).patch(slot.calendarId, slot.id, JsonObject(fields), zone())?.let(::replaceEvent)
-            if (end != null) for (t in tasks) planTask(currentTask(t), Plan(slot.start, end, false), keepHosts = true, quiet = true)
+            // Its tasks move along and stay inside it, each keeping its own time where it can ([Slots.follow]).
+            if (end != null) followSlot(tasks, slot.start, slot.end, slot.start, end)
         } catch (e: Exception) {
             replaceEvent(was)
             report(e, Service.GOOGLE)
+        }
+    }
+
+    /**
+     * A slot moved or changed length from [fromStart]..[fromEnd] to [toStart]..[toEnd]: [tasks] (the
+     * ones it held) move along and stay inside it ([Slots.follow]; Windows/web: planSlotTasks).
+     */
+    private suspend fun followSlot(tasks: List<Task>, fromStart: Long, fromEnd: Long, toStart: Long, toEnd: Long) {
+        val z = zone()
+        for (t in tasks) {
+            val cur = currentTask(t)
+            if (cur.done || !Slots.inWindow(cur, fromStart, fromEnd, z)) continue
+            val p = Slots.follow(cur, fromStart, fromEnd, toStart, toEnd, z) ?: continue
+            if (p != Planning.planOf(cur, z)?.copy(noEnd = Planning.noEnd(cur))) planTask(cur, p, keepHosts = true, quiet = true)
         }
     }
 
@@ -1548,7 +1570,9 @@ class PlannerRepository(
         if (dissolve != null) {
             val rest = members.firstOrNull { it.id == dissolve.first }
             deleteEvent(cur, notify = false, quiet = true)
-            if (rest != null) planTask(currentTask(rest), Plan(cur.start, cur.start + dissolve.second * Dates.MINUTE, false), keepHosts = true, quiet = true)
+            // A task with a time of its own in the slot keeps it; else it starts at the slot's start for its own length.
+            val own = rest != null && Slots.inWindow(rest, cur.start, cur.end, zone()) && Slots.ownTime(rest, cur.start, cur.end, zone()) != null
+            if (rest != null && !own) planTask(currentTask(rest), Plan(cur.start, cur.start + dissolve.second * Dates.MINUTE, false), keepHosts = true, quiet = true)
             return
         }
         writeSlotTasks(cur, members.filter { it.id != task.id }, end = r.end.takeIf { it != cur.end })
@@ -1656,7 +1680,9 @@ class PlannerRepository(
         replaceEvent(e.copy(start = start, end = end, startDate = null, endDate = null))
         try {
             cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, GoogleCalendarClient.asDates(e), z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
-            for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
+            // A slot's tasks move along, each keeping its own time in it; a meeting's get its times.
+            if (isSlot(e)) followSlot(kids, e.start, e.end, start, end)
+            else for (t in kids) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
             val moved = event(e.key) ?: e.copy(start = start, end = end)
             if (!quiet) _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify) })
             return true
@@ -1789,7 +1815,11 @@ class PlannerRepository(
         val desc = Slots.format(project.name, tasks.map { it.title to it.url }, minutes)
         val snap = capture(tasks)
         val ev = createEvent(cal, EventDraft(project.name, start, end, false, desc, free = free ?: project.slotFree, colorId = GoogleCalendarClient.nearestColor(project.color)), quiet = true, extra = Slots.projectProp(project.id)) ?: return null
-        for (t in tasks) planTask(t, Plan(start, end, false), keepHosts = true, quiet = true)
+        // Each keeps its own time where that lies inside the new slot, else it gets the slot's times.
+        for (t in tasks) {
+            val p = Slots.joinPlan(t, start, end, zone())
+            if (p != Planning.planOf(t, zone())?.copy(noEnd = Planning.noEnd(t))) planTask(t, p, keepHosts = true, quiet = true)
+        }
         // Ongedaan maken takes the slot away and gives its tasks their planning back (spec 4.4, as the PC).
         if (!quiet) _notices.emit(Notice.SlotCreated { restore(snap, listOf(ev)) })
         return ev
@@ -1821,7 +1851,7 @@ class PlannerRepository(
         if (slot != null) {
             // Joins the slot at the end; the slot keeps its length.
             val snap = capture(listOf(task), listOf(slot))
-            if (!planTask(task, Plan(slot.start, slot.end, false), slot.key, null, quiet = true)) return
+            if (!planTask(task, Slots.joinPlan(task, slot.start, slot.end, zone()), slot.key, null, quiet = true)) return
             _notices.emit(Notice.Merged { restore(snap) })
             return
         }
@@ -1852,7 +1882,9 @@ class PlannerRepository(
         val kids = _state.value.membership.members[slot.key].orEmpty()
         val info = Slots.parse(slot, _settings.value)
         val snap = capture(kids, listOf(slot))
-        val plan = BlockMenu.sequence(slot.start, kids.map { it.id }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
+        // A task with a time of its own in the slot keeps it; the others follow one another from its start.
+        val own = kids.filter { Slots.ownTime(it, slot.start, slot.end, zone()) != null }.map { it.id }.toSet()
+        val plan = BlockMenu.sequence(slot.start, kids.map { it.id }.filter { it !in own }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
         if (!deleteEvent(slot, notify = false, quiet = true)) return
         for ((id, s, en) in plan) kids.firstOrNull { it.id == id }?.let { planTask(currentTask(it), Plan(s, en, false), keepHosts = true, quiet = true) }
         _notices.emit(Notice.SlotAction("split") { restore(snap) })
@@ -1932,7 +1964,16 @@ class PlannerRepository(
                 }
                 else -> splitSeries(e, JsonObject(fields), send)
             }
-            if (!draft.allDay) for (t in kids) {
+            if (!draft.allDay && isSlot(e)) {
+                // A slot's tasks: one it held moves along with it; one added in the dialog joins it
+                // at its own time when that lies inside, else at the slot's times ([Slots.joinPlan]).
+                val held = kids.filter { Slots.inWindow(it, e.start, e.end, z) }
+                followSlot(held, e.start, e.end, draft.start, draft.end)
+                for (t in kids - held.toSet()) {
+                    val p = Slots.joinPlan(t, draft.start, draft.end, z)
+                    if (p != Planning.planOf(t, z)?.copy(noEnd = Planning.noEnd(t))) planTask(currentTask(t), p, keepHosts = true, quiet = true)
+                }
+            } else if (!draft.allDay) for (t in kids) {
                 val p = Planning.planOf(t, z)
                 if (p == null || p.start != draft.start || p.end != draft.end) planTask(t, Plan(draft.start, draft.end, false), keepHosts = true, quiet = true)
             }

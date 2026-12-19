@@ -408,7 +408,8 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpenTask(t) }.then(rowDrag).padding(start = 24.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Text("· " + t.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // In a slot: the time the task has of its own there, before its title (Wim, 2026-12-19).
+                Text("· " + listOfNotNull(Format.slotOwnTime(a, t), t.title).joinToString(" "), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

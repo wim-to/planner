@@ -613,12 +613,28 @@ project that exists in `plannerProject` (in any calendar, since 2026-12-17, so a
 calendar or moved to one stays a slot), or is in some project's slot calendar with the slot
 description or a project's name as its title (Windows/web `isSlot`, Android `Slots.isSlot`).
 
-**Tasks in a slot** (every app, the same rule): a task listed in a slot is inside it only while it
-is open, timed and planned on the slot's day, and in one slot at most. Planned at another time
-that day, it follows the slot: the app plans it at the slot's times (only the start for a task with
-a start and no end) once per session, and says "1 task moved along" / "{n} tasks moved along".
-A task planned on another day shows there and not in the slot. Windows/web `slotMembership` (used
-by `dayBlocks` and `followSlots`), Android `MembershipRules.compute`.
+**Tasks in a slot** (every app, the same rule; Wim, 2026-12-19): a task keeps a planning of its
+own inside its slot, e.g. 15:00-16:00 in a slot of 10:00-17:00. A task listed in a slot is inside it
+only while it is open and its planning lies inside the slot's window (timed, starting at or after
+the slot's start and ending by its end; a task with only a start counts by its start, before the
+slot's end), and in one slot at most. Its row in the slot shows that time before its title ("15:00")
+when it differs from the slot's times (the day grid, the Agenda list, the slot's panel or dialog
+with start and end, the widgets and the watch). Planned outside the window (another time that day,
+another day, whole days, not at all), it shows at its own planning and not in the slot, and nothing
+plans it back. Windows/web `slotMembership` / `inSlotWindow` / `slotOwnTime`, Android
+`MembershipRules.compute` / `Slots.inWindow` / `Slots.ownTime`.
+- **Joining** (dropped on the slot, its "Taak toevoegen" row, the new slot form, merged into one): a
+  task whose planning already lies inside the window keeps it; any other is planned at the slot's
+  times (`slotJoinPlan`, `Slots.joinPlan`).
+- **Planned again in Planner** (dragged in the grid, the task's panel or dialog): at a time inside its
+  slot's window it stays in the slot; anywhere else it leaves it, as before.
+- **The slot moves or changes length** (dragged, resized, its times edited, Lengte aanpassen, a task
+  leaving): every task it held moves along by as much as the slot's start moved and stays inside the
+  new window, pushed in at the edge; a task that had the slot's times, or is as long as the slot or
+  longer, gets the slot's times; one without an end keeps having none (`followSlot`, `Slots.follow`).
+- **Opsplitsen**: a task with a time of its own keeps it; the others follow one another from the
+  slot's start. With one task left the slot turns back into that task: one with a time of its own
+  keeps it.
 
 **Recognising events** (one function per platform: Windows/web `eventKind` / `eventProjectId` in
 `lib/planning.js`, Android `EventKinds`), in this order: a planned routine moment
@@ -1216,8 +1232,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
   in the block menu fits it to its tasks). With one task left the slot turns back into that planned
   task, for its own length (unknown: the slot's). However a task joins a slot (dropped on it, its
-  "Taak toevoegen" row, the new slot form), it is planned at the slot's times, so Taken's Niet
-  ingepland no longer lists it (Wim, 2026-12-11: the PC planned only a task moved within its slot). So a short slot still shows all its tasks (both
+  "Taak toevoegen" row, the new slot form), it is planned in it, so Taken's Niet ingepland no longer
+  lists it (Wim, 2026-12-11: the PC planned only a task moved within its slot): at its own time when
+  that lies inside the slot, else at the slot's times (Wim, 2026-12-19, "Tasks in a slot" above). So a short slot still shows all its tasks (both
   apps, same rule: `chipLayout` / `ChipLayout`): with room for every task and the time, one task per
   line under the time; with room for the tasks only, the time goes; with more tasks than lines,
   they share the lines side by side, equally wide (the first lines take one more, a chip sharing

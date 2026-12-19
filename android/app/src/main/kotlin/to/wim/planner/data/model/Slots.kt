@@ -3,6 +3,7 @@ package to.wim.planner.data.model
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.ZoneId
 
 /**
  * What a time slot's description says: its project, its tasks in order (spec section 4) and each
@@ -149,6 +150,62 @@ object Slots {
      * slot turns back into that planned task. Same rule as slotAfterLeave on Windows and the web.
      */
     data class Leave(val ids: List<String>, val end: Long, val dissolve: Pair<String, Int>?)
+
+    /**
+     * Whether a task's own planning [plan] lies inside a slot's window [start]..[end] (Wim,
+     * 2026-12-19: a task keeps its own time in its slot, e.g. 15:00 in a slot of 10:00-17:00): timed,
+     * starting at or after the slot's start and ending by its end. A task that keeps only a start
+     * ([noEnd]) counts by its start, which has to fall before the slot's end. Windows/web: inSlotWindow.
+     */
+    fun inWindow(plan: Plan?, noEnd: Boolean, start: Long, end: Long): Boolean {
+        if (plan == null || plan.allDay) return false
+        if (plan.start < start || plan.start >= end) return false
+        return noEnd || plan.end <= end
+    }
+
+    fun inWindow(task: Task, start: Long, end: Long, zone: ZoneId): Boolean = inWindow(Planning.planOf(task, zone), Planning.noEnd(task), start, end)
+
+    /**
+     * The time [task] has of its own in a slot [start]..[end], to show on its row (its end ignored
+     * when it has none), or null when it simply has the slot's times. Windows/web: slotOwnTime.
+     */
+    fun ownTime(task: Task, start: Long, end: Long, zone: ZoneId): Plan? {
+        val p = Planning.planOf(task, zone) ?: return null
+        if (p.allDay) return null
+        val noEnd = Planning.noEnd(task)
+        val same = p.start == start && (noEnd || p.end == end)
+        return if (same) null else p.copy(noEnd = noEnd)
+    }
+
+    /**
+     * The planning a task gets as it joins a slot [start]..[end] (Wim, 2026-12-19): its own when
+     * that lies inside the slot's window (a task at 15:00 dropped on a slot of 10:00-17:00 stays at
+     * 15:00), else the slot's times. Windows/web: slotJoinPlan.
+     */
+    fun joinPlan(task: Task, start: Long, end: Long, zone: ZoneId): Plan {
+        val p = Planning.planOf(task, zone)
+        return if (p != null && inWindow(p, Planning.noEnd(task), start, end)) p.copy(noEnd = Planning.noEnd(task)) else Plan(start, end, false)
+    }
+
+    /**
+     * Where a slot's task goes when its slot moves or changes length from [fromStart]..[fromEnd] to
+     * [toStart]..[toEnd]: it moves along by as much as the start moved and stays inside the new
+     * window, pushed in at the edge; a task as long as the slot or longer (or one that had the slot's
+     * times) gets the slot's times. A task without an end keeps having none. Null for a task without
+     * a timed planning. Windows/web: followSlot.
+     */
+    fun follow(task: Task, fromStart: Long, fromEnd: Long, toStart: Long, toEnd: Long, zone: ZoneId): Plan? {
+        val p = Planning.planOf(task, zone) ?: return null
+        if (p.allDay) return null
+        val noEnd = Planning.noEnd(task)
+        val len = if (noEnd) 0L else p.end - p.start
+        val whole = p.start == fromStart && (noEnd || p.end == fromEnd)
+        if (whole || len >= toEnd - toStart) return Plan(toStart, toEnd, false, noEnd = noEnd)
+        // A task without an end keeps at least a quarter of an hour of its slot after its start.
+        val last = if (noEnd) maxOf(toStart, toEnd - 15 * Dates.MINUTE) else toEnd - len
+        val s0 = (p.start + (toStart - fromStart)).coerceAtLeast(toStart).coerceAtMost(last)
+        return Plan(s0, if (noEnd) s0 + Dates.HOUR else s0 + len, false, noEnd = noEnd)
+    }
 
     fun afterLeave(start: Long, end: Long, ids: List<String>, minutes: Map<String, Int>, id: String): Leave {
         if (id !in ids) return Leave(ids, end, null)

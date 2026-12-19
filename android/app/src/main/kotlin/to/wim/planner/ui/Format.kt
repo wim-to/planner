@@ -12,6 +12,7 @@ import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.Planning
+import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.repo.LoadError
 import to.wim.planner.data.repo.Notice
@@ -54,6 +55,13 @@ object Format {
 
     /** A short date for list rows: weekday, day and month, the year only when it isn't this year ("zo 29/11"). */
     fun range(start: Long, end: Long): String = time(start) + "–" + time(end)
+
+    /**
+     * The time task [t] has of its own in time slot [a] ("15:00"), shown before its title; null
+     * when it has the slot's times or [a] is no slot (Wim, 2026-12-19; desktop: OwnTime).
+     */
+    fun slotOwnTime(a: AgendaItem, t: Task): String? =
+        if (!a.slot) null else Slots.ownTime(t, a.start, a.end, zone)?.let { time(it.start) }
 
     /** An agenda item's time: only the start for a task planned in Google Tasks, which has no end. */
     fun range(a: AgendaItem): String = if (Planning.noEnd(a.task)) time(a.start) else range(a.start, a.end)

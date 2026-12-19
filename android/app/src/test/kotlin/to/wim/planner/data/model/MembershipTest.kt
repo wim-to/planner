@@ -27,13 +27,22 @@ class MembershipTest {
     )
 
     @Test
-    fun `slot tasks follow the description order and its time`() {
+    fun `slot tasks follow the description order and keep their own time inside it (Wim, 2026-12-19)`() {
         val desc = Slots.format("Algemeen", listOf("B" to "https://www.notion.so/$b", "A" to "https://www.notion.so/$a"))
         val tasks = listOf(task(a, iso("09:00"), iso("11:00")), task(b, iso("09:30"), iso("10:00")))
         val m = MembershipRules.compute(listOf(slot(desc)), tasks, settings, emptyMap(), zone)
         assertEquals(listOf(b, a), m.members["slots|s1"]!!.map { it.id })
-        assertEquals(listOf(b), m.corrections.map { it.first.id })
-        assertEquals(Plan(at("09:00"), at("11:00"), false), m.corrections[0].second)
+        assertTrue(m.corrections.isEmpty())
+    }
+
+    @Test
+    fun `a slot task planned outside the slot on its day is not in it and not planned back`() {
+        val desc = Slots.format("Algemeen", listOf("A" to "https://www.notion.so/$a", "B" to "https://www.notion.so/$b"))
+        val tasks = listOf(task(a, iso("10:30"), iso("11:30")), task(b, iso("08:00"), iso("08:30")))
+        val m = MembershipRules.compute(listOf(slot(desc)), tasks, settings, emptyMap(), zone)
+        assertTrue(m.members["slots|s1"]!!.isEmpty())
+        assertEquals(null, m.hostOf[a])
+        assertTrue(m.corrections.isEmpty())
     }
 
     @Test

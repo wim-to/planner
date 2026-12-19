@@ -3419,3 +3419,23 @@ Because any website can then register, `/mcp/authorize` shows Planner's own cons
 Google's sign-in. Nothing new is stored. Cloudflare's Browser Integrity Check blocked non-browser
 clients on `/mcp` (error 1010); a zone WAF rule skips it for `planner.wim.to` paths `/mcp*` and
 `/.well-known/oauth*`.
+
+## 2026-12-19: A task keeps its own time inside its time slot
+
+Wim: "I want to be able to add a task to a timeslot (eg 10-17 h) and yet have the task have a
+planning time that is different but within that window (eg 15h)." Until now every task in a slot
+was planned at the slot's times, and a task at another time on the slot's day was planned back
+(2026-12-11, 2026-12-15). Now, on the phone, PC and website alike (widgets and watch show it too):
+- A task is in its slot while its own planning lies inside the slot's window. Its row shows that
+  time ("15:00") when it differs from the slot's.
+- Dropped on (or added to) a slot, a task whose time already lies inside keeps it; any other gets
+  the slot's times, as before. Planned again in Planner at a time inside the window, it stays in
+  the slot; anywhere else it leaves the slot.
+- A time outside the window, set elsewhere (Notion, ClickUp, Google): the task shows at that time
+  and is no longer in the slot. Planner no longer plans it back ("taken mee verplaatst" on load is
+  gone for slots; it stays for meetings). Chosen over replanning because the task's own planning is
+  what the person set last, as for a task moved to another day.
+- A slot moved or resized in Planner takes its tasks along by as much as its start moved, kept
+  inside the new window. A slot moved in Google Calendar itself no longer pulls its tasks along on
+  the same day (before, they followed); its tasks show at their own times.
+- No format change: the slot description and the planning document stay as they are.

@@ -1351,6 +1351,16 @@ select.input {
     background: color-mix(in srgb, var(--surface) 75%, transparent);
     color: var(--text);
 }
+/* A slot task's own time before its title (Wim, 2026-12-19), as on Android. */
+.own-time {
+    flex: none;
+    margin-right: 4px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+}
+.block-task .own-time {
+    margin-right: 0;
+}
 .block-task .task-icon {
     flex: none;
     width: 14px;
