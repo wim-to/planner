@@ -579,10 +579,12 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
   const timed = [];
   // Holidays, birthdays, a whole day away and the working location: the day line (lib/dayLabels.js).
   const labels = [];
-  // At least 15 minutes high, counted from where the block starts on this day.
+  // At least 15 minutes high, counted from where the block starts on this day; `shownEnd` is the
+  // real end, for a text that names the time (the Agenda list: "15:00 – 15:10", not 15:15).
   const clip = (start, end) => {
     const from = start < d0 ? 0 : minutesOfDay(start);
-    return { start: from, end: end >= d1 ? 1440 : Math.max(minutesOfDay(end), from + 15) };
+    const to = end >= d1 ? 1440 : minutesOfDay(end);
+    return { start: from, end: Math.max(to, from + 15), shownEnd: to };
   };
   // Which slot holds which task (Android: Membership): only the slots of this day can hold a task planned on it.
   const members = slotMembership({ events: events.filter((ev) => ev.start < d1 && ev.end > d0), tasks, projects });

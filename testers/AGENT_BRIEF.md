@@ -91,6 +91,14 @@ always write the report, with what you saw so far.
    A task stays under "Late" while its deadline has passed, also when it is planned later: the
    planning is when you work on it, not a new deadline. Changing the start of an event or time
    entry moves it and keeps its length, as in Google Calendar; change the end to make it longer.
+   The timer bar and the + button float over the bottom of the screen (the owner's choice): scroll
+   a row clear of them before you tap it, as a person would; report covering only when the last
+   row can't be scrolled clear. Settings save as you change them (no Save button, no message). The
+   summary card shows numbers only; its rows are not buttons. "Start" on a task opens the timer
+   form filled in, to check before it runs; with a timer running it asks to switch, and the old
+   timer's required fields are asked then. The editor of a running timer already marks those
+   fields in red as a reminder; saving still works. The settings section "Windows" is named after
+   the system.
 5. Feedback: does every action say it worked (a short message, with Undo when it can be undone)?
    Does an action that can't be undone ask first?
    A message with Undo stays about 6 seconds (the owner's choice), shorter than one of your turns.

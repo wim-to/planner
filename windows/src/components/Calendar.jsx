@@ -2308,7 +2308,7 @@ function ScheduleEntry({ block, day, t }) {
         ? t("cal.allDay")
         : isTask && block.noEnd
           ? fmtTime(atMinutes(day, block.start))
-          : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.end))}`;
+          : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.shownEnd ?? block.end))}`;
     const tasks = block.tasks || [];
     return (
         <button

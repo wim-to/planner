@@ -850,6 +850,14 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   }, [info, asked, entry.extraValues]);
   const missing = info ? missingRequired(info.defs, extra) : [];
   const needDesc = project && project.time.descriptionRequired;
+  // Once the asked fields show, the first of them gets the focus: that is what the stop waits for
+  // (the title was focused, AI testers 2026-12-19).
+  const firstAsked = asked && asked.length > 0;
+  useEffect(() => {
+    if (!firstAsked) return;
+    const field = document.querySelector('#stop-form [aria-required="true"]');
+    if (field) field.focus();
+  }, [firstAsked]);
   const submit = (e) => {
     e.preventDefault();
     setTried(true);
