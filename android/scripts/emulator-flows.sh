@@ -1131,6 +1131,17 @@ else
 fi
 
 # ------------------------------------------------------------------ crashes
+# Voltooien on a task in Taken, then Ongedaan maken in its message: the task is back in the list
+# (the AI testers found it stayed gone).
+FLOW=complete-undo
+open_list 01 Taken
+check_tap 02 "Facturen nakijken voltooien"
+check_tap 03 Voltooien
+check_gone 04 "Facturen nakijken voltooien" 0.5
+check_tap 05 "Ongedaan maken"
+check_text 06 "Facturen nakijken voltooien" 5
+to_calendar 07
+
 FLOW=health
 dump
 if $UI find "$OUT/ui.xml" "Offline" --contains > /dev/null; then

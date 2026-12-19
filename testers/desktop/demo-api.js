@@ -185,8 +185,9 @@
       return { object: 'page', id, url: `https://www.notion.so/${id}`, parent: { type: 'database_id', database_id: db }, created_time: new Date().toISOString(), last_edited_time: new Date().toISOString(), archived: false, properties: { Naam: v.title(title), Status: v.status(status, color), Planning: v.date(ps, pe), Deadline: v.date(dl), Toegewezen: v.people(n % 2 === 0 ? [WIM] : []) } };
     };
     const pages = [
-      task(1, 'Offerte uitwerken', DB1, { ps: iso(t, 10), pe: iso(t, 11), dl: ymd(addDays(t, 2)) }),
-      task(2, 'Mail beantwoorden', DB1, { ps: iso(t, 11), pe: iso(t, 12) }),
+      // In the time slot e2: a task in a slot has the slot's times (else Planner corrects them at start).
+      task(1, 'Offerte uitwerken', DB1, { ps: iso(t, 10), pe: iso(t, 12), dl: ymd(addDays(t, 2)) }),
+      task(2, 'Mail beantwoorden', DB1, { ps: iso(t, 10), pe: iso(t, 12) }),
       task(3, 'Presentatie voorbereiden voor de stuurgroep van volgende week', DB1, { dl: ymd(addDays(t, -1)) }),
       task(4, 'Facturen nakijken', DB3, { dl: ymd(t) }),
       task(5, 'Belastingaangifte', DB3, { dl: ymd(addDays(t, 5)), status: 'Bezig', color: 'blue' }),

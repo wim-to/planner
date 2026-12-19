@@ -979,9 +979,46 @@ function ItemChip({ block, past, drag, firstDay, span }) {
                     (calendars.find((c) => c.id === ev.calId) || {})
                         .writable !== false,
                 )));
+    // The right-click menu (and Shift+F10), as on the blocks in the hour grid.
+    const writable =
+        !!ev &&
+        (calendars.find((c) => c.id === ev.calId) || {}).writable !== false &&
+        (ev.organizerSelf || !ev.hasGuests);
+    const eventCtx = useContextMenu(() => {
+        if (!ev) return [];
+        const s = useStore.getState();
+        const timer = eventTimer(ev, {
+            projects: s.settings.projects,
+            slotProject: block.kind === "slot" ? block.project || "" : null,
+        });
+        const label = {
+            open: t("menu.open"),
+            timer: t("menu.timer"),
+            openGoogle: t("event.openGoogle"),
+            delete: t("common.delete"),
+        };
+        const run = {
+            open,
+            timer: () => s.startTimer(timer),
+            openGoogle: () => s.platform.openExternal(ev.htmlLink),
+            delete: () => s.deleteEvent(ev),
+        };
+        return eventMenu({ timer: !!timer, link: ev.htmlLink, writable }).map(
+            (id) => ({ id, label: label[id], run: run[id] }),
+        );
+    }, title);
+    const taskCtx = useTaskMenu(
+        block.type === "task" ? block.task : null,
+        open,
+    );
+    const ctx = ev ? eventCtx : taskCtx;
     return (
+        <>
+        {ctx.menu}
         <button
             type="button"
+            onContextMenu={ctx.props.onContextMenu}
+            onKeyDown={ctx.props.onKeyDown}
             className={`chip-ev${past ? " past" : ""}${location ? " loc" : ""}${block.kind === "slot" ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
@@ -1028,6 +1065,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
                 title
             )}
         </button>
+        </>
     );
 }
 

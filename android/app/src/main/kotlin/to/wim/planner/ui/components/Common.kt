@@ -974,10 +974,25 @@ val LocalWeekStart = staticCompositionLocalOf { 1 }
 
 internal val FIRST_WEEKDAY = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
+/**
+ * Closes the keyboard as a picker opens: a title typed just before would otherwise keep it open
+ * over the picker's OK and Cancel (AI testers, 2026-12-19).
+ */
+@Composable
+internal fun HideKeyboard() {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focus.clearFocus()
+        keyboard?.hide()
+    }
+}
+
 /** Material's date picker in a dialog, the dates as UTC midnight as the picker expects. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit, onClear: (() -> Unit)? = null) {
+    HideKeyboard()
     // The picker takes its first weekday from the locale; the "fw" keyword sets Planner's own.
     val base = LocalConfiguration.current.locales[0]
     val weekStart = LocalWeekStart.current
@@ -1042,6 +1057,7 @@ fun TimePickerButton(label: String, minute: Int, onPick: (Int) -> Unit, modifier
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePickerDialogFor(label: String, minute: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, onClear: (() -> Unit)? = null) {
+    HideKeyboard()
     val state = rememberTimePickerState(minute / 60, minute % 60, is24Hour = Format.timeFormat != "12h")
     AlertDialog(
         onDismissRequest = onDismiss,
