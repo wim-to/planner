@@ -206,16 +206,21 @@ fun TimeBoard(
                     }
                 }
             } else {
-                // Only blocks with time in the period (Wim, 2026-12-16: no row of empty projects); nothing at all: one line.
+                // Only blocks with time in the period (Wim, 2026-12-16: no row of empty projects); nothing at all:
+                // the same empty state as Taken and Routines (PC/web too), one line while it loads.
                 val shown = result.columns.filter { it.entries.isNotEmpty() }
                 if (shown.isEmpty()) {
                     item(key = "none", contentType = "none") {
-                        Text(
-                            stringResource(if (board.loading) R.string.loading else R.string.period_none),
-                            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (board.loading) {
+                            Text(
+                                stringResource(R.string.loading),
+                                Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            EmptyState(Icons.Outlined.Timer, stringResource(R.string.period_none))
+                        }
                     }
                 }
                 shown.forEach { c -> timeBlock(c, model, vm, board.loading, hour, collapsed = c.key in view.timeCollapsed, listColor, onOpenEntry, onDelete = { confirmDelete = it }) }

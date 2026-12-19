@@ -487,7 +487,20 @@ export function TimeBoard() {
           </div>
         ) : (
           <div className="cols">
-            {!shown.length && <p className="muted small bucket-empty">{board.loading ? t('common.loading') : t('period.none')}</p>}
+            {/* No time in the period: the same empty state as Taken and Routines (icon, text in the middle). */}
+            {!shown.length &&
+              (board.loading ? (
+                <p className="empty" role="status">
+                  {t('common.loading')}
+                </p>
+              ) : (
+                <div className="empty">
+                  <span className="empty-icon" aria-hidden="true">
+                    <Timer24Regular />
+                  </span>
+                  <p>{t('period.none')}</p>
+                </div>
+              ))}
             {shown.map((c) => {
               const name = c.bucket ? t(`timeBucket.${c.bucket}`) : c.project ? c.project.name : t('slot.noProject');
               const key = columnKey(c);
