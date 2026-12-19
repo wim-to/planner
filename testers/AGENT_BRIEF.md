@@ -60,6 +60,8 @@ always write the report, with what you saw so far.
 - The screen list may say `NO LABEL` (a control a screen reader can't name), `small WxH`, `COVERED`,
   `LAYOUT: … wider than the window`, `ERRORS in the page` or `CRASH`. Look at those on the
   screenshot and report them (accessibility: minor, unless it stops a task).
+  The calendar keeps the day or week before and after ready off screen, so the list can name items
+  of another day: trust the screenshot for what is shown.
 
 ## What to check
 1. The first screen after start: is it clear what you see and what to do?

@@ -2683,7 +2683,8 @@ function TimePanel({ id, onClose }) {
                     saveNow(`x:${name}`)
                 }
                 invalid={running ? missing : []}
-                showAll={tried}
+                // A running timer shows at once what its Stop will ask for, as on Android (AI testers, 2026-12-19).
+                showAll={tried || running}
             />
         </SidePanel>
     );
