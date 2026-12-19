@@ -66,14 +66,17 @@ class StructureTest {
     }
 
     @Test
-    fun `a slot task with only a start keeps it and only moves when its start differs`() {
+    fun `a slot task with only a start counts by its start`() {
         val desc = Slots.format("Algemeen", listOf("A" to "https://www.notion.so/$a"))
         val task = Task(id = a, kind = SourceKind.NOTION, url = "https://www.notion.so/x-$a", projectId = "p1", sourceKey = "notion:db", title = "A", planProp = "Plan", ps = iso("09:00"), pe = null)
         val same = MembershipRules.compute(listOf(slot(desc)), listOf(task), settings, emptyMap(), zone)
         assertEquals(listOf(a), same.members["slots|s1"]!!.map { it.id })
         assertTrue(same.corrections.isEmpty())
-        val moved = MembershipRules.compute(listOf(slot(desc)), listOf(task.copy(ps = iso("08:30"))), settings, emptyMap(), zone)
-        assertEquals(listOf(a), moved.corrections.map { it.first.id })
+        val inside = MembershipRules.compute(listOf(slot(desc)), listOf(task.copy(ps = iso("10:45"))), settings, emptyMap(), zone)
+        assertEquals(listOf(a), inside.members["slots|s1"]!!.map { it.id })
+        val before = MembershipRules.compute(listOf(slot(desc)), listOf(task.copy(ps = iso("08:30"))), settings, emptyMap(), zone)
+        assertTrue(before.members["slots|s1"]!!.isEmpty())
+        assertTrue(before.corrections.isEmpty())
     }
 
     @Test

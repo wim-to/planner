@@ -56,6 +56,7 @@ import {
     eventShown,
     blockPast,
     eventFadeAt,
+    slotOwnTime,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
@@ -1796,6 +1797,7 @@ function Block({ block, hourH, now, snap }) {
                                         className="task-icon"
                                         aria-hidden="true"
                                     />
+                                    <OwnTime task={task} block={block} />
                                     <span className="ellipsis">
                                         {task.title}
                                     </span>
@@ -1820,6 +1822,15 @@ function Block({ block, hourH, now, snap }) {
             )}
         </div>
     );
+}
+
+/**
+ * The time a task in a time slot has of its own, before its title ("15:00"), as on Android; nothing
+ * when it simply has the slot's times (lib/planning.js slotOwnTime; Wim, 2026-12-19).
+ */
+function OwnTime({ task, block }) {
+    const own = block.kind === "slot" && block.event ? slotOwnTime(task, block.event) : null;
+    return own ? <span className="own-time">{fmtTime(own.start)}</span> : null;
 }
 
 function MonthGrid({ days, anchor }) {
@@ -2358,9 +2369,14 @@ function ScheduleEntry({ block, day, t }) {
                             onPointerDown={(e) => taskDown(e, task)}
                         >
                             {ins === i && <div className="ins" />}
-                            {task.missing
-                                ? task.title || t("slot.unknownTask")
-                                : task.title}
+                            {task.missing ? (
+                                task.title || t("slot.unknownTask")
+                            ) : (
+                                <>
+                                    <OwnTime task={task} block={block} />
+                                    {task.title}
+                                </>
+                            )}
                         </li>
                     ))}
                     {ins === tasks.length && tasks.length > 0 && <div className="ins" />}

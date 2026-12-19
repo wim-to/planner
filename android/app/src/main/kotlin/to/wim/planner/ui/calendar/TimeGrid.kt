@@ -1539,7 +1539,9 @@ private fun EventBlock(
     val oneLine = if (lay != null) inline else compact
     val chip: @Composable (Int, Task, Modifier, Boolean) -> Unit = { i, t, m, alone ->
         if (!alone && insertAt == i) Box(Modifier.width(3.dp).height(SLOT_ROW).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
-        TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow)
+        // In a slot: the time the task has of its own there, before its title (Wim, 2026-12-19).
+        val own = if (slot) Slots.ownTime(t, e.start, e.end, model.zone)?.start else null
+        TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow, ownStart = own)
     }
     Column(
         modifier.clip(shape).background(fill).awayStripes(e, color).then(outline)
@@ -1677,6 +1679,8 @@ private fun TaskChip(
     hostKey: String,
     onOpenTask: (Task) -> Unit,
     narrow: Boolean = false,
+    /** The task's own start in its slot, shown before its title; null when it has the slot's times. */
+    ownStart: Long? = null,
 ) {
     Row(
         modifier.height(SLOT_ROW).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f))
@@ -1691,6 +1695,10 @@ private fun TaskChip(
         // Narrow: the chip's light surface already marks a task, so the title gets the width.
         if (!narrow) {
             Icon(Icons.Outlined.TaskAlt, null, tint = accent, modifier = Modifier.size(11.dp))
+            Spacer(Modifier.width(3.dp))
+        }
+        if (ownStart != null) {
+            Text(Format.time(ownStart), color = fg.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
             Spacer(Modifier.width(3.dp))
         }
         Text(t.title, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

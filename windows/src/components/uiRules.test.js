@@ -107,10 +107,14 @@ test("no question words as labels", () => {
     assert.deepEqual(found, [], "a string is only a question word (docs/ui-rules.md)");
 });
 
-test("a task added to a time slot gets the slot's time, not only a moved one (Wim, 2026-12-11)", () => {
+test("a task added to a time slot is planned in it, not only a moved one (Wim, 2026-12-11; own time inside it kept, 2026-12-19)", () => {
     const store = read("../store/useStore.js");
     const body = store.slice(store.indexOf("async addToSlot("), store.indexOf("async reorderSlot("));
-    assert.match(body, /if \(saved\) await get\(\)\.setPlanning\(task, offsetISO\(saved\.start\), offsetISO\(saved\.end\)\)/);
+    assert.match(body, /const plan = get\(\)\.slotJoinPlan\(mine, saved\);/);
+    assert.match(body, /await get\(\)\.setPlanning\(mine, plan\.ps, plan\.pe\)/);
+    // slotJoinPlan: the task's own planning inside the slot, else the slot's times.
+    const join = store.slice(store.indexOf("slotJoinPlan(task, ev) {"), store.indexOf("slotJoinPlan(task, ev) {") + 220);
+    assert.match(join, /return \{ ps: offsetISO\(ev\.start\), pe: offsetISO\(ev\.end\) \}/);
 });
 
 test("a panel's parts never shrink: the kind tabs of Nieuw stay visible above a long form (UX-1)", () => {

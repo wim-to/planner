@@ -916,7 +916,12 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
         if (inside.isNotEmpty()) {
             header(maxLines = 2) { stringResource(if (item.slot) R.string.slot_tasks else R.string.meeting_tasks) }
             inside.forEach { task ->
-                item { TaskButton(task) { open(Routes.task(task.id)) } }
+                // In a slot: its own time there before its project (Wim, 2026-12-19).
+                val slotItem = item
+                item {
+                    val own = WatchView.slotOwnTime(slotItem, task, ZoneId.systemDefault(), LocalTimeFormat.current)
+                    TaskButton(task, secondary = listOfNotNull(own, task.project).joinToString(" · ").ifEmpty { null }) { open(Routes.task(task.id)) }
+                }
             }
         }
     }

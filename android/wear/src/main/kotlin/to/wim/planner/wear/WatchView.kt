@@ -64,6 +64,18 @@ object WatchView {
     fun range(start: Long, end: Long, noEnd: Boolean, zone: ZoneId, format: String?): String =
         if (noEnd) clock(start, zone, format) else clock(start, zone, format) + "–" + clock(end, zone, format)
 
+    /**
+     * The time [task] has of its own in time slot [item] ("15:00–16:00"), or null when it has the
+     * slot's times, is not timed or [item] is no slot (Wim, 2026-12-19; phone: Slots.ownTime).
+     */
+    fun slotOwnTime(item: to.wim.planner.watch.WatchItem, task: to.wim.planner.watch.WatchTask, zone: ZoneId, format: String?): String? {
+        val start = task.planStart ?: return null
+        if (!item.slot || task.planAllDay) return null
+        val end = task.planEnd ?: start
+        if (start == item.start && (task.planNoEnd || end == item.end)) return null
+        return range(start, end, task.planNoEnd || task.planEnd == null, zone, format)
+    }
+
     /** A day as the phone's lists write it (Format.dayMedium): "za 5 dec", without abbreviation dots. */
     fun dayMedium(day: LocalDate, locale: Locale): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")
 

@@ -83,12 +83,6 @@ export function parseSlot(description, title = '') {
 export const slotTaskOpen = (task) => !!task && !task.done;
 
 /**
- * The tasks a moved or resized time slot plans again: the open ones only. A completed task keeps
- * its place in the slot's list but its planning is left alone (Android: Membership.members).
- */
-export const slotTasksToPlan = (keys, find) => keys.map(find).filter(slotTaskOpen);
-
-/**
  * A slot's items with the open ones first and the completed ones after them, each in its own order
  * (`open(item)` tells which). Every write keeps this order, so the rows drawn in the calendar (the
  * open ones) are the first items and a drop index counts the same in both (Android: Slots.openFirst).
@@ -211,40 +205,82 @@ export const isMeeting = (ev) => !!ev.hasGuests;
 export const hostsTasks = (ev, projects) => !!ev && !isSlot(ev, projects) && statusKind(ev) !== 'away' && statusKind(ev) !== 'location' && (isMeeting(ev) || !ev.allDay);
 
 /**
+ * Whether a task's own planning lies inside a time slot's window (Wim, 2026-12-19): timed (not for
+ * whole days), starting at or after the slot's start and ending by its end. A task that keeps only a
+ * start (noEnd) counts by its start, which has to fall before the slot's end. Android: Slots.inWindow.
+ */
+export function inSlotWindow(task, ev) {
+  const tt = task && taskTimes(task);
+  if (!tt || tt.allDay || !ev) return false;
+  const start = new Date(ev.start).getTime();
+  const end = new Date(ev.end).getTime();
+  const s = tt.start.getTime();
+  if (s < start || s >= end) return false;
+  return noEnd(task) || tt.end.getTime() <= end;
+}
+
+/**
+ * The time a task in a slot has of its own, to show on its row, or null when it simply has the slot's
+ * times (start and end, or the start for a task without an end). Android: Slots.ownTime.
+ */
+export function slotOwnTime(task, ev) {
+  const tt = task && taskTimes(task);
+  if (!tt || tt.allDay || !ev) return null;
+  const same = tt.start.getTime() === new Date(ev.start).getTime() && (noEnd(task) || tt.end.getTime() === new Date(ev.end).getTime());
+  return same ? null : { start: tt.start, end: noEnd(task) ? null : tt.end };
+}
+
+/**
+ * Where a slot's task goes when its slot moves or changes length from `from` to `to` ({start, end}):
+ * it moves along by as much as the start moved and stays inside the new window, pushed in at the
+ * edge; a task as long as the slot or longer (or one that had the slot's times) gets the slot's
+ * times. A task without an end keeps having none. Returns {ps, pe}, or null for a task without a
+ * timed planning. Android: Slots.follow.
+ */
+export function followSlot(task, from, to) {
+  const tt = task && taskTimes(task);
+  if (!tt || tt.allDay) return null;
+  const f0 = new Date(from.start).getTime();
+  const f1 = new Date(from.end).getTime();
+  const t0 = new Date(to.start).getTime();
+  const t1 = new Date(to.end).getTime();
+  const open = noEnd(task);
+  const len = open ? 0 : tt.end - tt.start;
+  const whole = tt.start.getTime() === f0 && (open || tt.end.getTime() === f1);
+  if (whole || len >= t1 - t0) return { ps: offsetISO(new Date(t0)), pe: open ? null : offsetISO(new Date(t1)) };
+  // A task without an end keeps at least a quarter of an hour of its slot after its start.
+  const last = open ? Math.max(t0, t1 - 15 * 60000) : t1 - len;
+  const s = Math.min(Math.max(tt.start.getTime() + (t0 - f0), t0), last);
+  return { ps: offsetISO(new Date(s)), pe: open ? null : offsetISO(new Date(s + len)) };
+}
+
+/**
  * Which time slot holds which task (Android: MembershipRules.compute, the slot part). A slot's
  * description lists its tasks, but the task's own planning decides: a task is in the slot only while
- * it is open and planned on the slot's day (at a time, not for the whole day); planned on another day
- * or not planned at all, it is not drawn in the slot (it shows at its own planning instead). A task
- * listed in two slots of its day is in the first. A member whose planning differs from the slot's
- * times follows the slot: `corrections` lists it with the planning to write (a task that keeps only a
- * start is compared by its start). `events`: the loaded events; only slots count.
- * Returns {members: {blockId: [task]}, hostOf: {taskKey: blockId}, corrections: [{task, ps, pe}]},
- * blockId = "ev:<calId>:<eventId>" as in dayBlocks.
+ * it is open and its planning lies inside the slot's window (inSlotWindow; Wim, 2026-12-19: a task
+ * keeps its own time in its slot, e.g. 15:00 in a slot of 10:00-17:00). Planned outside the window,
+ * on another day, for whole days or not at all, it is not drawn in the slot (it shows at its own
+ * planning instead) and nothing plans it back. A task listed in two slots is in the first.
+ * `events`: the loaded events; only slots count.
+ * Returns {members: {blockId: [task]}, hostOf: {taskKey: blockId}}, blockId = "ev:<calId>:<eventId>" as in dayBlocks.
  */
 export function slotMembership({ events, tasks, projects }) {
   const byKey = Object.fromEntries((tasks || []).map((t) => [t.key, t]));
   const members = {};
   const hostOf = {};
-  const corrections = [];
   for (const ev of events || []) {
     if (!isSlot(ev, projects)) continue;
     const id = `ev:${ev.calId}:${ev.id}`;
     const list = [];
     for (const key of parseSlot(ev.description, ev.title).keys) {
       const task = byKey[key];
-      if (!slotTaskOpen(task) || hostOf[key]) continue;
-      const tt = taskTimes(task);
-      if (!tt || tt.allDay || !sameDay(tt.start, ev.start)) continue;
+      if (!slotTaskOpen(task) || hostOf[key] || !inSlotWindow(task, ev)) continue;
       hostOf[key] = id;
       list.push(task);
-      const start = new Date(ev.start);
-      const end = new Date(ev.end);
-      const off = tt.start.getTime() !== start.getTime() || (!noEnd(task) && tt.end.getTime() !== end.getTime());
-      if (off) corrections.push({ task, ps: offsetISO(start), pe: offsetISO(end) });
     }
     members[id] = list;
   }
-  return { members, hostOf, corrections };
+  return { members, hostOf };
 }
 
 /** How long a planning Planner keeps for a task that is no longer loaded stays (days after it ended). */
@@ -606,7 +642,7 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
       const project = slotProject(ev, projects);
       block.project = project ? project.name : parseSlot(ev.description, ev.title).project;
       block.projectId = project ? project.id : null;
-      // Only the tasks the slot holds now (slotMembership): open, and still planned on the slot's day.
+      // Only the tasks the slot holds now (slotMembership): open, and planned inside its window.
       block.tasks = members.members[block.id] || [];
     } else if (hostsTasks(ev, projects)) {
       block.tasks = meetingTasks(meetings, ev, byKey);

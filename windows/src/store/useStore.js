@@ -30,7 +30,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTasksToPlan, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotMembership, slotProject, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -349,8 +349,6 @@ export const useStore = create((set, get) => {
     docs.planning.change(planning);
   };
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
-  // Slot corrections already written this session ("<task key>@<ps>-<pe>", followSlots).
-  const followedSlots = new Set();
   const shownRange = () => {
     const s = get();
     const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
@@ -786,7 +784,6 @@ export const useStore = create((set, get) => {
         get().loadRoutines().finally(part('routines')),
       ]);
       await get().reconcileMeetings();
-      await get().followSlots();
       get().ensureRoutineSeries();
       get().migratePlannedRoutines();
       get().scheduleNotifications();
@@ -1345,7 +1342,7 @@ export const useStore = create((set, get) => {
         if (changes.calId && changes.calId !== ev.calId) saved = await api.google.move(ev.calId, ev.id, changes.calId);
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
-        if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(saved);
+        if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(ev, saved);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
         if (back) get().pushUndo(t(eventUndoLabel(changes)), () => get().saveEvent(get().currentEvent(saved) || saved, { ...back, noUndo: true }));
@@ -1765,7 +1762,9 @@ export const useStore = create((set, get) => {
     async planAt(task, start, minutes, allDay = false) {
       const r = allDay ? planRange(start, null, true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
       const before = get().captureUndo([task.key]);
-      const hosts = get().hostsOf(task);
+      const now = get().hostsOf(task);
+      // Planned at another time inside its slot's window it stays in that slot (Wim, 2026-12-19); anywhere else it leaves it.
+      const hosts = { ...now, slots: now.slots.filter(({ ev }) => allDay || !inSlotWindow({ ...task, ps: r.ps, pe: r.pe }, ev)) };
       const ok = await get().setPlanning(task, r.ps, r.pe);
       if (ok) {
         await get().leaveHosts(task, hosts);
@@ -2111,7 +2110,7 @@ export const useStore = create((set, get) => {
         const body = { description, ...prop, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
         const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
-        if (times) await get().planSlotTasks(saved);
+        if (times) await get().planSlotTasks(ev, saved);
         return saved;
       });
     },
@@ -2159,8 +2158,13 @@ export const useStore = create((set, get) => {
       const items = dropIntoList(now, { key: task.key, title: task.title, url: task.url, minutes, done: false }, at);
       const saved = await get().writeSlot(cur, items);
       // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
-      // + row or the new-slot form kept no planning and stayed under Niet ingepland). Android: planTask.
-      if (saved) await get().setPlanning(task, offsetISO(saved.start), offsetISO(saved.end));
+      // + row or the new-slot form kept no planning and stayed under Niet ingepland), unless the task's
+      // own time already lies inside the slot: then it keeps it (Wim, 2026-12-19). Android: planTask.
+      if (saved) {
+        const mine = findTask(task.key) || task;
+        const plan = get().slotJoinPlan(mine, saved);
+        if (plan.ps !== mine.ps || plan.pe !== (mine.pe || null)) await get().setPlanning(mine, plan.ps, plan.pe);
+      }
     },
     /** A task added to a slot from the slot's own panel, with Ongedaan maken (spec 4.4). */
     async addToSlotUndoable(task, ev, index) {
@@ -2183,7 +2187,8 @@ export const useStore = create((set, get) => {
       if (r.dissolve) {
         const rest = findTask(r.dissolve.key);
         await get().removeEventQuietly(cur);
-        if (slotTaskOpen(rest)) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, r.dissolve.minutes)));
+        // A task with a time of its own in the slot keeps it; else it starts at the slot's start for its own length.
+        if (slotTaskOpen(rest) && !(inSlotWindow(rest, cur) && slotOwnTime(rest, cur))) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, r.dissolve.minutes)));
         return;
       }
       await get().writeSlot(cur, r.items, undefined, r.end.getTime() !== cur.end.getTime() ? { start: cur.start, end: r.end } : null);
@@ -2198,11 +2203,27 @@ export const useStore = create((set, get) => {
         if (parseSlot(ev.description).keys.includes(task.key)) await get().leaveSlot(task, ev);
       }
     },
-    /** A slot moved: its tasks follow. */
-    async planSlotTasks(ev) {
-      for (const task of slotTasksToPlan(parseSlot(ev.description).keys, findTask)) {
-        await get().setPlanning(task, offsetISO(ev.start), offsetISO(ev.end));
+    /**
+     * A slot moved or changed length from `from` to `ev`: the tasks it held move along and stay
+     * inside it, each keeping its own time where it can (lib/planning.js followSlot; Android: Slots.follow).
+     * A task listed but planned outside the old slot (on another day, say) is left alone.
+     */
+    async planSlotTasks(from, ev) {
+      for (const key of parseSlot(ev.description).keys) {
+        const task = findTask(key);
+        if (!slotTaskOpen(task) || !inSlotWindow(task, from)) continue;
+        const to = followSlot(task, from, ev);
+        if (to && (to.ps !== task.ps || to.pe !== (task.pe || null))) await get().setPlanning(task, to.ps, to.pe);
       }
+    },
+    /**
+     * The planning a task gets as it joins slot `ev` (Wim, 2026-12-19): its own when that lies inside
+     * the slot's window (a task at 15:00 dropped on a slot of 10:00-17:00 stays at 15:00), else the
+     * slot's times. Android: Slots.joinPlan.
+     */
+    slotJoinPlan(task, ev) {
+      if (inSlotWindow(task, ev)) return { ps: task.ps, pe: task.pe || null };
+      return { ps: offsetISO(ev.start), pe: offsetISO(ev.end) };
     },
     /**
      * The calendar `project` keeps its time slots in (lib/slotCal.js). A project that never chose one
@@ -2228,7 +2249,12 @@ export const useStore = create((set, get) => {
         return null;
       }
       const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color), ...slotProjectProp(project) });
-      if (ev) for (const it of tasks) if (findTask(it.key)) await get().setPlanning(findTask(it.key), offsetISO(ev.start), offsetISO(ev.end));
+      for (const it of ev ? tasks : []) {
+        const task = findTask(it.key);
+        if (!task) continue;
+        const plan = get().slotJoinPlan(task, ev);
+        if (plan.ps !== task.ps || plan.pe !== (task.pe || null)) await get().setPlanning(task, plan.ps, plan.pe);
+      }
       return ev;
     },
 
@@ -2355,8 +2381,13 @@ export const useStore = create((set, get) => {
     async splitSlot(ev) {
       const items = get().slotItems(ev);
       const before = get().captureUndo(items.map((x) => x.key));
-      // Only the open tasks are planned; the completed ones go with the slot.
-      const plan = slotSequence(ev.start, items.filter((x) => !x.done), Math.round((ev.end - ev.start) / 60000));
+      // Only the open tasks are planned; the completed ones go with the slot. A task with a time of its
+      // own in the slot keeps it; the others follow one another from its start.
+      const own = (x) => {
+        const task = findTask(x.key);
+        return !!task && inSlotWindow(task, ev) && !!slotOwnTime(task, ev);
+      };
+      const plan = slotSequence(ev.start, items.filter((x) => !x.done && !own(x)), Math.round((ev.end - ev.start) / 60000));
       if (!(await get().removeEventQuietly(ev))) return;
       for (const p of plan) {
         const task = findTask(p.key);
@@ -2408,22 +2439,6 @@ export const useStore = create((set, get) => {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };
       set({ planning });
       docs.planning.change(planning);
-    },
-    /**
-     * After loading: a task in a time slot follows the slot's time (lib/planning.js slotMembership;
-     * Android: followMovedHosts). Only where Planner can write the time, and each correction once per
-     * session, so a service that keeps the time differently is not written again and again.
-     */
-    async followSlots() {
-      const { corrections } = slotMembership({ events: get().events, tasks: allTasks(), projects: get().settings.projects });
-      let moved = 0;
-      for (const c of corrections) {
-        const id = `${c.task.key}@${c.ps}-${c.pe}`;
-        if (followedSlots.has(id) || get().planAccess(c.task) !== 'all') continue;
-        followedSlots.add(id);
-        if (await get().setPlanning(c.task, c.ps, c.pe)) moved++;
-      }
-      if (moved) toast(moved === 1 ? t('toast.followedOne') : t('toast.followedMany', { n: moved }));
     },
     /**
      * After loading: planning follows moved meetings; links to gone meetings are dropped. A link

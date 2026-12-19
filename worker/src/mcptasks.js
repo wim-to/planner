@@ -315,7 +315,7 @@ export function taskTools(h) {
       name: 'plan_task',
       title: 'Plan task',
       description:
-        "Plans a task on a day (whole day) or at a time, as dragging it onto the calendar in Planner does, or takes it off the calendar with remove. It is written where the task keeps its planning: the Notion planning field, ClickUp's due date or Google Tasks' date when that is the planning, else Planner's own planning. Google Tasks keeps only the day. A task in a time slot stays in it on the slot's day.",
+        "Plans a task on a day (whole day) or at a time, as dragging it onto the calendar in Planner does, or takes it off the calendar with remove. It is written where the task keeps its planning: the Notion planning field, ClickUp's due date or Google Tasks' date when that is the planning, else Planner's own planning. Google Tasks keeps only the day. A task in a time slot stays in it while its new time lies inside the slot's window.",
       inputSchema: {
         type: 'object',
         properties: {

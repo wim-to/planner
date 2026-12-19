@@ -47,6 +47,8 @@ import {
     stepItem,
     taskTimes,
     eventShown,
+    inSlotWindow,
+    slotOwnTime,
 } from "../lib/planning.js";
 import { propText } from "../lib/notion.js";
 import { pageKey } from "../lib/facets.js";
@@ -443,7 +445,7 @@ function LinkedSection({ title, add, children }) {
  * The tasks of a time slot or a meeting, in their order: open, up, down (the keyboard way to the
  * drag in the calendar) and remove. Both kinds use the same rows, inside a LinkedSection.
  */
-function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null }) {
+function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null, slot = null }) {
     const t = useT();
     const projects = useStore((s) => s.settings.projects);
     // A slot's completed tasks (`done`) come last, checked and struck through; they keep their place
@@ -459,6 +461,8 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null }) 
                         ? projects.find((p) => p.id === task.projectId)
                         : null;
                 const deadline = task.deadline;
+                // In a time slot: the time the task has of its own there ("15:00 – 16:00"), as on Android (Wim, 2026-12-19).
+                const own = slot && !it.done && it.task && inSlotWindow(it.task, slot) ? slotOwnTime(it.task, slot) : null;
                 return (
                 <li key={it.key} className={it.done ? "list-row done" : "list-row"}>
                     {/* Two lines, as on the phone: the title, then its deadline and project (docs/design.md). */}
@@ -478,8 +482,13 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null }) 
                                 {it.title || t("slot.unknownTask")}
                             </span>
                         </span>
-                        {(deadline || project) && (
+                        {(deadline || project || own) && (
                             <span className="row linked-meta">
+                                {own && (
+                                    <span className="muted small own-time">
+                                        {own.end ? `${fmtTime(own.start)} – ${fmtTime(own.end)}` : fmtTime(own.start)}
+                                    </span>
+                                )}
                                 {/* Its deadline label, as in Taken (Wim, 2026-12-12). */}
                                 {deadline && (
                                     <DeadlineChip value={deadline} done={!!it.done} />
@@ -1199,6 +1208,7 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <LinkedTasks
                         items={items}
+                        slot={ev}
                         ownProject={
                             (settings.projects.find(
                                 (p) => p.name === form.project,

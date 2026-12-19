@@ -586,7 +586,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 AvailabilityRow(free, canEdit) { free = it }
             }
             FormDivider()
-            SlotTasks(slotTasks, slotDone, model = model, onOpenTask = onOpenTask, onAdd = { picking = true })
+            SlotTasks(slotTasks, slotDone, model = model, slot = existing, onOpenTask = onOpenTask, onAdd = { picking = true })
         } else {
             SectionTitle(stringResource(R.string.field_calendar), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
@@ -957,7 +957,7 @@ internal fun <T> MultiMenuRow(
  * checked and struck through, without a handle: they keep their place at the end.
  */
 @Composable
-private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
+private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDone>, model: CalendarModel, slot: CalEvent?, onOpenTask: (Task) -> Unit, onAdd: () -> Unit) {
     LinkedSection(stringResource(R.string.slot_tasks), stringResource(R.string.slot_add_task), onAdd = onAdd) {
     val tile = LocalTileColor.current
     slotTasks.forEachIndexed { i, t ->
@@ -972,6 +972,8 @@ private fun SlotTasks(slotTasks: MutableList<Task>, slotDone: MutableList<SlotDo
                 removeLabel = stringResource(R.string.remove_from_slot),
                 onRemove = { slotTasks.removeAt(i) },
                 onOpen = { onOpenTask(t) },
+                // The time it has of its own in the slot ("15:00 – 16:00"), as on desktop (Wim, 2026-12-19).
+                own = slot?.takeIf { Slots.inWindow(t, it.start, it.end, model.zone) }?.let { Slots.ownTime(t, it.start, it.end, model.zone) },
             )
         }
     }
@@ -1039,14 +1041,20 @@ private fun TaskOrderRow(
     removeLabel: String,
     onRemove: () -> Unit,
     onOpen: () -> Unit,
+    /** Its own time in its slot; null when it has the slot's times (or is in a meeting). */
+    own: Plan? = null,
 ) {
     val project = model.settings.project(task.projectId)
     val deadline = task.deadlineFull ?: task.deadline
     ListItem(
         headlineContent = { Text(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (project == null && deadline == null) null else {
+        supportingContent = if (project == null && deadline == null && own == null) null else {
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (own != null) {
+                        Text(if (own.noEnd) Format.time(own.start) else Format.time(own.start) + " – " + Format.time(own.end), maxLines = 1)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     // Its deadline label, as in Taken (Wim, 2026-12-12).
                     if (deadline != null) {
                         DeadlineChip(deadline, model.now, model.zone)

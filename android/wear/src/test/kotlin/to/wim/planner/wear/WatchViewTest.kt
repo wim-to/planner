@@ -259,4 +259,13 @@ class WatchViewTest {
         assertEquals(MainActivity.SCREEN_ROUTINES, WatchView.noticeScreen("routine:gone", snap))
         assertEquals("abc", WatchView.routineKey("a-b-c/2026-12-07/"))
     }
+
+    @Test
+    fun `a slot task shows its own time only when it differs from the slot's`() {
+        val slot = WatchItem("s", "Werk", at("10:00"), at("17:00"), slot = true)
+        assertEquals("15:00–16:00", WatchView.slotOwnTime(slot, WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
+        assertNull(WatchView.slotOwnTime(slot, WatchTask("t", "T", planStart = at("10:00"), planEnd = at("17:00")), zone, null))
+        assertEquals("15:00", WatchView.slotOwnTime(slot, WatchTask("t", "T", planStart = at("15:00"), planNoEnd = true), zone, null))
+        assertNull(WatchView.slotOwnTime(slot.copy(slot = false), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
+    }
 }

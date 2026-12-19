@@ -26,8 +26,6 @@ export default {
   'toast.signInFailedReason': 'No se pudo iniciar sesión en {service} ({reason}).',
   'toast.expired': 'Tu sesión de {service} ha caducado. Vuelve a iniciar sesión en Ajustes.',
   'toast.saveFailed': 'No guardado: {error}',
-  'toast.followedOne': '1 tarea se ha movido también',
-  'toast.followedMany': '{n} tareas se han movido también',
 
 
   'signin.title': 'Inicia sesión con Google',

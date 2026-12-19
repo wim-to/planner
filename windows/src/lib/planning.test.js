@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { keepTimeOnDay, openFirst, slotTaskOpen, slotTasksToPlan, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { keepTimeOnDay, openFirst, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -742,12 +742,44 @@ test('blockPast: a past event fades, an open task only after its day', async () 
   assert.equal(blockPast({ type: 'event', kind: 'meeting', event: { end: new Date(2026, 11, 10, 11, 0) }, tasks: [] }, now), true);
 });
 
-test('a moved time slot re-plans only its open tasks, never a completed one (B2)', () => {
-  const tasks = { a: { key: 'a', done: false }, b: { key: 'b', done: true } };
-  assert.deepEqual(
-    slotTasksToPlan(['a', 'b', 'gone'], (k) => tasks[k]).map((t) => t.key),
-    ['a'],
-  );
+test('followSlot: a moved or resized slot takes its tasks along, inside its new window', () => {
+  const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
+  const from = { start: at(10), end: at(17) };
+  const task = (ps, pe, extra = {}) => ({ key: 'n:x', ps, pe, ...extra });
+  // Moved an hour later: a task at 15:00-16:00 goes to 16:00-17:00.
+  assert.deepEqual(followSlot(task('2026-12-21T15:00:00+01:00', '2026-12-21T16:00:00+01:00'), from, { start: at(11), end: at(18) }), { ps: '2026-12-21T16:00:00+01:00', pe: '2026-12-21T17:00:00+01:00' });
+  // Shortened to 10:00-15:30: the task is pushed back in at the end, keeping its length.
+  assert.deepEqual(followSlot(task('2026-12-21T15:00:00+01:00', '2026-12-21T16:00:00+01:00'), from, { start: at(10), end: at(15, 30) }), { ps: '2026-12-21T14:30:00+01:00', pe: '2026-12-21T15:30:00+01:00' });
+  // A task that had the slot's times keeps having them; one longer than the new slot gets them too.
+  assert.deepEqual(followSlot(task('2026-12-21T10:00:00+01:00', '2026-12-21T17:00:00+01:00'), from, { start: at(9), end: at(12) }), { ps: '2026-12-21T09:00:00+01:00', pe: '2026-12-21T12:00:00+01:00' });
+  assert.deepEqual(followSlot(task('2026-12-21T11:00:00+01:00', '2026-12-21T15:00:00+01:00'), from, { start: at(10), end: at(12) }), { ps: '2026-12-21T10:00:00+01:00', pe: '2026-12-21T12:00:00+01:00' });
+  // To another day: the same time of day there.
+  assert.deepEqual(followSlot(task('2026-12-21T15:00:00+01:00', '2026-12-21T16:00:00+01:00'), from, { start: new Date(2026, 11, 22, 10), end: new Date(2026, 11, 22, 17) }), { ps: '2026-12-22T15:00:00+01:00', pe: '2026-12-22T16:00:00+01:00' });
+  // A task without an end keeps having none.
+  assert.deepEqual(followSlot(task('2026-12-21T15:00:00+01:00', null, { planWhere: 'service' }), from, { start: at(12), end: at(19) }), { ps: '2026-12-21T17:00:00+01:00', pe: null });
+  // Whole days or no planning: nothing to follow.
+  assert.equal(followSlot(task('2026-12-21', null), from, from), null);
+  assert.equal(followSlot(task(null, null), from, from), null);
+});
+
+test('inSlotWindow and slotOwnTime: a task keeps its own time inside its slot', () => {
+  const ev = { start: new Date(2026, 11, 21, 10), end: new Date(2026, 11, 21, 17) };
+  const task = (ps, pe, extra = {}) => ({ key: 'n:x', ps, pe, ...extra });
+  assert.equal(inSlotWindow(task('2026-12-21T15:00:00+01:00', '2026-12-21T16:00:00+01:00'), ev), true);
+  assert.equal(inSlotWindow(task('2026-12-21T10:00:00+01:00', '2026-12-21T17:00:00+01:00'), ev), true);
+  assert.equal(inSlotWindow(task('2026-12-21T16:30:00+01:00', '2026-12-21T17:30:00+01:00'), ev), false);
+  assert.equal(inSlotWindow(task('2026-12-21T09:30:00+01:00', '2026-12-21T10:30:00+01:00'), ev), false);
+  assert.equal(inSlotWindow(task('2026-12-21T18:00:00+01:00', '2026-12-21T19:00:00+01:00'), ev), false);
+  assert.equal(inSlotWindow(task('2026-12-21', null), ev), false);
+  assert.equal(inSlotWindow(task(null, null), ev), false);
+  // Only a start: counted by its start, which falls before the slot's end.
+  assert.equal(inSlotWindow(task('2026-12-21T16:45:00+01:00', null, { planWhere: 'service' }), ev), true);
+  assert.equal(inSlotWindow(task('2026-12-21T17:00:00+01:00', null, { planWhere: 'service' }), ev), false);
+  assert.equal(slotOwnTime(task('2026-12-21T10:00:00+01:00', '2026-12-21T17:00:00+01:00'), ev), null);
+  assert.equal(slotOwnTime(task('2026-12-21T10:00:00+01:00', null, { planWhere: 'service' }), ev), null);
+  const own = slotOwnTime(task('2026-12-21T15:00:00+01:00', '2026-12-21T16:00:00+01:00'), ev);
+  assert.deepEqual([own.start.getHours(), own.end.getHours()], [15, 16]);
+  assert.equal(slotOwnTime(task('2026-12-21T15:00:00+01:00', null, { planWhere: 'service' }), ev).end, null);
 });
 
 test('dayBlocks: a routine planned in Google Calendar is as long as its event (Wim, 2026-12-16: 10:00-11:30 drawn as a thin bar)', () => {
@@ -800,7 +832,7 @@ test('keepTimeOnDay: a task with only a start keeps having no end; whole-day or 
   assert.equal(keepTimeOnDay({ ps: null, pe: null }, new Date(2026, 11, 15), 60), null);
 });
 
-import { eventKind, eventProjectId, prunePlans, slotMembership, slotProject, slotProjectProp } from './planning.js';
+import { eventKind, eventProjectId, followSlot, inSlotWindow, prunePlans, slotMembership, slotOwnTime, slotProject, slotProjectProp } from './planning.js';
 
 test('slotProject: the project id on the event first, so a renamed project keeps its slots', () => {
   const projects = [{ id: 'pw', name: 'Werk (nieuw)', slotCal: 'planner' }, { id: 'pi', name: 'Intern', slotCal: 'planner' }];
@@ -831,26 +863,28 @@ test('eventKind: one answer for what an event is; eventProjectId reads a slot li
   assert.equal(eventProjectId(plain, SLOT_PROJECTS), 'p9');
 });
 
-test('slotMembership: a task moved to another day leaves the slot; one at another time on its day follows it', () => {
-  const slot = { id: 's1', calId: 'planner', title: 'Werk', start: new Date(2026, 10, 30, 13), end: new Date(2026, 10, 30, 15), allDay: false, hasGuests: false, description: slotDescription('Werk', [notionTask, clickTask]) };
+test('slotMembership: a task keeps its own time inside its slot; planned outside it, it is not in the slot', () => {
+  const slot = { id: 's1', calId: 'planner', title: 'Werk', start: new Date(2026, 10, 30, 10), end: new Date(2026, 10, 30, 17), allDay: false, hasGuests: false, description: slotDescription('Werk', [notionTask, clickTask]) };
+  const inside = { ...notionTask, ps: '2026-11-30T15:00:00+01:00', pe: '2026-11-30T16:00:00+01:00' };
+  const later = { ...clickTask, ps: '2026-11-30T18:00:00+01:00', pe: '2026-11-30T19:00:00+01:00' };
+  const m = slotMembership({ events: [slot], tasks: [inside, later], projects: SLOT_PROJECTS });
+  assert.deepEqual(m.members['ev:planner:s1'].map((x) => x.key), [notionTask.key]);
+  assert.deepEqual(Object.keys(m.hostOf), [notionTask.key]);
+  assert.equal(m.corrections, undefined);
+  // In the calendar: the task at 18:00 shows at its own planning, once, and nothing plans it back.
+  const mon = dayBlocks({ day: new Date(2026, 10, 30), events: [slot], tasks: [inside, later], meetings: {}, projects: SLOT_PROJECTS });
+  assert.deepEqual(mon.timed.filter((b) => b.type === 'task').map((b) => b.id), [`task:${clickTask.key}`]);
+  assert.deepEqual(mon.timed.find((b) => b.kind === 'slot').tasks.map((x) => x.key), [notionTask.key]);
+  // Moved to another day: shown there, not in the slot.
   const moved = { ...notionTask, ps: '2026-12-01T09:00:00+01:00', pe: '2026-12-01T10:00:00+01:00' };
-  const later = { ...clickTask, ps: '2026-11-30T16:00:00+01:00', pe: '2026-11-30T17:00:00+01:00' };
-  const m = slotMembership({ events: [slot], tasks: [moved, later], projects: SLOT_PROJECTS });
-  assert.deepEqual(m.members['ev:planner:s1'].map((x) => x.key), [clickTask.key]);
-  assert.deepEqual(Object.keys(m.hostOf), [clickTask.key]);
-  assert.deepEqual(m.corrections.map((c) => [c.task.key, c.ps, c.pe]), [[clickTask.key, '2026-11-30T13:00:00+01:00', '2026-11-30T15:00:00+01:00']]);
-  // In the calendar: the moved task shows at its own planning on its own day, not twice.
-  const mon = dayBlocks({ day: new Date(2026, 10, 30), events: [slot], tasks: [moved, later], meetings: {}, projects: SLOT_PROJECTS });
-  assert.deepEqual(mon.timed.filter((b) => b.type === 'task').length, 0);
-  assert.deepEqual(mon.timed.find((b) => b.kind === 'slot').tasks.map((x) => x.key), [clickTask.key]);
   const tue = dayBlocks({ day: new Date(2026, 11, 1), events: [slot], tasks: [moved, later], meetings: {}, projects: SLOT_PROJECTS });
   assert.deepEqual(tue.timed.map((b) => b.id), [`task:${notionTask.key}`]);
   // Not planned or planned for the whole day: not in the slot either.
   const none = slotMembership({ events: [slot], tasks: [{ ...notionTask }, { ...clickTask, ps: '2026-11-30' }], projects: SLOT_PROJECTS });
   assert.deepEqual(none.members['ev:planner:s1'], []);
-  // A task that keeps only a start is compared by its start: no correction when that is the slot's.
-  const startOnly = { ...clickTask, ps: '2026-11-30T13:00:00+01:00', pe: null, planWhere: 'service' };
-  assert.deepEqual(slotMembership({ events: [slot], tasks: [startOnly], projects: SLOT_PROJECTS }).corrections, []);
+  // A task that keeps only a start is counted by its start.
+  const startOnly = { ...clickTask, ps: '2026-11-30T16:30:00+01:00', pe: null, planWhere: 'service' };
+  assert.deepEqual(slotMembership({ events: [slot], tasks: [startOnly], projects: SLOT_PROJECTS }).members['ev:planner:s1'].map((x) => x.key), [clickTask.key]);
 });
 
 test('prunePlans: only long-past plannings of tasks that are no longer loaded go', () => {

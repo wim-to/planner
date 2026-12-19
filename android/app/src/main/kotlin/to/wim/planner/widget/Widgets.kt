@@ -699,7 +699,9 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
         Row(GlanceModifier.fillMaxWidth().height(17.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
             Box(GlanceModifier.size(6.dp).cornerRadius(3.dp).background(tint(settings.project(t.projectId)?.color ?: a.color))) {}
             Spacer(GlanceModifier.width(6.dp))
-            Text(t.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+            // In a slot: the time the task has of its own there, before its title (Wim, 2026-12-19).
+            val own = Format.slotOwnTime(a, t)
+            Text(listOfNotNull(own, t.title.ifBlank { ctx.getString(R.string.no_title) }).joinToString(" "), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
     }
 }

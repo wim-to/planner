@@ -26,8 +26,6 @@ export default {
   'toast.signInFailedReason': 'Accesso a {service} non riuscito ({reason}).',
   'toast.expired': 'Il tuo accesso a {service} è scaduto. Accedi di nuovo in Impostazioni.',
   'toast.saveFailed': 'Non salvato: {error}',
-  'toast.followedOne': '1 attività spostata insieme',
-  'toast.followedMany': '{n} attività spostate insieme',
 
 
   'signin.title': 'Accedi con Google',

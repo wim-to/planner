@@ -26,8 +26,6 @@ export default {
   'toast.signInFailedReason': 'Die Anmeldung bei {service} hat nicht geklappt ({reason}).',
   'toast.expired': 'Deine Anmeldung bei {service} ist abgelaufen. Melde dich in den Einstellungen erneut an.',
   'toast.saveFailed': 'Nicht gespeichert: {error}',
-  'toast.followedOne': '1 Aufgabe mitverschoben',
-  'toast.followedMany': '{n} Aufgaben mitverschoben',
 
 
   'signin.title': 'Mit Google anmelden',
