@@ -700,24 +700,36 @@ function DayHead({ day, today, total, onOpen, count = 1 }) {
     const newHere = dateTap(count) === "newAllDay";
     // Holding the date makes a whole-day item too, as in the month and on the phone (Wim, 2026-12-18).
     const held = useRef(false);
+    const touch = useRef(false);
     const press = useMemo(() => createLongPress(() => openAllDay(openPanel, day)), [openPanel, day]);
     useEffect(() => () => press.cancel(), [press]);
     return (
         <div
             ref={ref}
             className={`day-head ${today ? "today" : ""}`}
+            onPointerDownCapture={(e) => {
+                touch.current = e.pointerType === "touch";
+                held.current = false;
+            }}
             onContextMenu={(e) => {
                 e.preventDefault();
+                // A touch hold on the date already opened it ([press]); the browser's menu comes too.
+                if (touch.current && e.target.closest("button")) return;
                 openAllDay(openPanel, day);
             }}
         >
             <button
                 type="button"
-                aria-label={day.toLocaleDateString(locale, {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                })}
+                aria-label={[
+                    day.toLocaleDateString(locale, {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                    }),
+                    newHere ? t("cal.newAllDay") : null,
+                ]
+                    .filter(Boolean)
+                    .join(", ")}
                 // In Dag the date makes a whole-day item; elsewhere it opens Dag (Wim, 2026-12-18, lib/dateTap.js).
                 title={newHere ? t("cal.newAllDay") : undefined}
                 onPointerDown={(e) => e.button === 0 && e.isPrimary && press.down(e.clientX, e.clientY)}

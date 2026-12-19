@@ -32,14 +32,25 @@ fun rememberGoogleSignIn(vm: PlannerViewModel, browser: () -> Unit): GoogleSignI
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    // Busy until the server answered, so a second tap doesn't start a second sign-in.
+    fun complete(code: String) = vm.completeNativeSignIn(code, otherwise = browser, done = { busy = false })
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        busy = false
-        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val code = runCatching { Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data).serverAuthCode }.getOrNull()
-        if (code != null) vm.completeNativeSignIn(code) else browser()
+        val code = if (result.resultCode == Activity.RESULT_OK) {
+            runCatching { Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data).serverAuthCode }.getOrNull()
+        } else {
+            null
+        }
+        when {
+            code != null -> complete(code)
+            else -> {
+                busy = false
+                if (result.resultCode == Activity.RESULT_OK) browser()
+            }
+        }
     }
     val start: () -> Unit = start@{
         val activity = context as? Activity ?: return@start browser()
+        if (busy) return@start
         busy = true
         scope.launch {
             val config = vm.nativeSignIn()
@@ -59,7 +70,7 @@ fun rememberGoogleSignIn(vm: PlannerViewModel, browser: () -> Unit): GoogleSignI
                         val pending = r.pendingIntent
                         when {
                             r.hasResolution() && pending != null -> launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-                            r.serverAuthCode != null -> { busy = false; vm.completeNativeSignIn(r.serverAuthCode!!) }
+                            r.serverAuthCode != null -> complete(r.serverAuthCode!!)
                             else -> { busy = false; browser() }
                         }
                     }

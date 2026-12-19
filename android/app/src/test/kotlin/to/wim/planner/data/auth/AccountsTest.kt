@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -475,17 +476,21 @@ class AccountsTest {
         val taken = mutableListOf<MainSignIn>()
         accounts.beforeMainSignIn = { taken += it }
         api.exchangeResult = AuthResult.Success(Tokens("g", "gr", now + 3_600_000, "an@x.be"))
-        accounts.completeNativeSignIn("4/code")
+        assertTrue(accounts.completeNativeSignIn("4/code"))
         assertEquals("native 4/code", api.calls.single())
         assertEquals(AccountState(AccountStatus.CONNECTED, "an@x.be"), accounts.state(Service.GOOGLE))
         assertEquals("gr", store.load(Service.GOOGLE)!!.refreshToken)
         assertEquals(listOf(MainSignIn.NEW), taken)
         assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
-        // A refused code leaves nothing behind.
+        // A refused code leaves nothing behind and hands over to the browser sign-in, without an error.
         api.exchangeResult = AuthResult.Refused("invalid_grant")
-        accounts.completeNativeSignIn("used")
-        assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, "invalid_grant"), events.last())
+        assertFalse(accounts.completeNativeSignIn("used"))
+        assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
         assertEquals("gr", store.load(Service.GOOGLE)!!.refreshToken)
+        // No network: the browser can't help either, so the error shows.
+        api.exchangeResult = AuthResult.Failed("offline")
+        assertTrue(accounts.completeNativeSignIn("later"))
+        assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, "offline"), events.last())
         job.cancel()
     }
 

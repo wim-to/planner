@@ -14,3 +14,12 @@ export function dayOpenTarget() {
 export function dayBackTo(from, anchor, earlier) {
   return from !== dayOpenTarget(from) ? { view: from, anchor } : earlier || null;
 }
+
+/**
+ * Whether the mouse's back button or Alt+Left goes back to the view a day was opened from
+ * ([dayBackTo]): on the Kalender tab with nothing on top of it (a panel, a question, onboarding or
+ * Help), and not while typing.
+ */
+export function backAllowed({ main, panel, confirm, blocked, backTo, typing }) {
+  return main === 'calendar' && !panel && !confirm && !blocked && !typing && !!backTo;
+}

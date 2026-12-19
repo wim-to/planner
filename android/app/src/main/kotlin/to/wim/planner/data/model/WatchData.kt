@@ -345,6 +345,27 @@ object WatchData {
             .map { WatchReminder(it.at, notice(it, text(it), title(it), buttons(it), stored(it))) },
     )
 
+    /** What a data item for the watch may hold (Play services refuses more than 100 KB). */
+    const val MAX_REMINDER_BYTES = 90 * 1024
+
+    /**
+     * [r] within [max] bytes ([size]): a list too big for the Data Layer was refused, and the watch
+     * kept following an old one. First the furthest reminders lose their buttons (and the stored
+     * reminder those need), then the furthest ones go.
+     */
+    fun fit(r: WatchReminders, size: (WatchReminders) -> Int, max: Int = MAX_REMINDER_BYTES): WatchReminders {
+        if (size(r) <= max) return r
+        val list = r.list.toMutableList()
+        var out = r
+        for (i in list.indices.reversed()) {
+            list[i] = list[i].copy(notice = list[i].notice.copy(actions = emptyList(), reminder = null))
+            out = r.copy(list = list.toList())
+            if (size(out) <= max) return out
+        }
+        while (out.list.isNotEmpty() && size(out) > max) out = out.copy(list = out.list.dropLast(1))
+        return out
+    }
+
     /** The same reminders apart from when they were built: nothing to send again. */
     fun same(a: WatchReminders?, b: WatchReminders): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)
 

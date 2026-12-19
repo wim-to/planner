@@ -49,15 +49,15 @@ object NotifyRestore {
      * Routine reminders ([past], computed from [LATE_ROUTINE_MS] ago) whose time passed before [now]
      * without showing: the phone was off or Planner was stopped. One per moment (the latest), only
      * where nothing of that moment showed ([fired]; null the very first time: nothing) or is still
-     * to come ([coming]), and only while the moment is still open ([open]). They come a moment
-     * after [now]. Low-supply and count reminders don't come late.
+     * to come ([coming]), only from [since] on ([Reminders.firedSince]), and only while the moment
+     * is still open ([open]). They come a moment after [now]. Low-supply and count reminders don't come late.
      */
-    fun lateRoutines(past: List<Reminder>, coming: List<Reminder>, fired: Set<String>?, now: Long, open: (Reminder) -> Boolean): List<Reminder> {
+    fun lateRoutines(past: List<Reminder>, coming: List<Reminder>, fired: Set<String>?, now: Long, since: Long = Long.MIN_VALUE, open: (Reminder) -> Boolean): List<Reminder> {
         if (fired == null) return emptyList()
         val shown = fired.mapNotNullTo(HashSet()) { momentOf(it) }
         val ahead = coming.flatMap { Reminders.partIds(it) }.mapNotNullTo(HashSet()) { momentOf(it) }
         return past
-            .filter { it.kind == ReminderKind.ROUTINE && it.at < now }
+            .filter { it.kind == ReminderKind.ROUTINE && it.at < now && it.at >= since }
             .mapNotNull { r -> momentOf(r.id)?.let { it to r } }
             .filter { (m, _) -> m !in shown && m !in ahead }
             .groupBy({ it.first }, { it.second })

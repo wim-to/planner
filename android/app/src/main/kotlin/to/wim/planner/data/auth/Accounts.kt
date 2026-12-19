@@ -201,13 +201,19 @@ class Accounts(
 
     /**
      * Finishes the main Google sign-in made with Google Play services instead of the browser
-     * ([AuthApi.exchangeNative]): the same as a browser sign-in from there on.
+     * ([AuthApi.exchangeNative]): the same as a browser sign-in from there on. False when the server
+     * or Google refused the code: then the browser sign-in should take over.
      */
-    suspend fun completeNativeSignIn(code: String) {
-        when (val r = api.exchangeNative(code)) {
-            is AuthResult.Success -> keepLocal(Service.GOOGLE, r.tokens)
-            is AuthResult.Refused -> _events.emit(AccountEvent.SignInFailed(Service.GOOGLE, r.error))
-            is AuthResult.Failed -> _events.emit(AccountEvent.SignInFailed(Service.GOOGLE, r.message))
+    suspend fun completeNativeSignIn(code: String): Boolean = when (val r = api.exchangeNative(code)) {
+        is AuthResult.Success -> {
+            keepLocal(Service.GOOGLE, r.tokens)
+            true
+        }
+        // Refused (the code, or the app not set up in Google Cloud): the browser sign-in may still work.
+        is AuthResult.Refused -> false
+        is AuthResult.Failed -> {
+            _events.emit(AccountEvent.SignInFailed(Service.GOOGLE, r.message))
+            true
         }
     }
 

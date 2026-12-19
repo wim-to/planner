@@ -13,6 +13,7 @@ import androidx.core.content.edit
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
+import to.wim.planner.data.model.Reminders
 
 /**
  * Schedules the computed reminders as alarms (exact where the system allows it, else inexact)
@@ -27,17 +28,16 @@ object Alarms {
     private const val FIRED_KEEP_MS = 3 * 24 * 60 * 60_000L
 
     /**
-     * The ids of the notifications shown lately; null the very first time (then nothing late is
-     * shown, since what the version before showed is unknown) and from then on a set.
+     * The ids of the notifications shown lately, with the time from which on they are known
+     * ([Reminders.firedSince]). The very first time that time is [now]: what the version before
+     * showed is unknown, so nothing that passed before comes late.
      */
-    fun fired(ctx: Context): Set<String>? {
+    fun fired(ctx: Context, now: Long = System.currentTimeMillis()): Pair<Set<String>, Long> {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getStringSet(KEY_FIRED, null)
-        if (raw == null) {
-            prefs.edit { putStringSet(KEY_FIRED, emptySet()) }
-            return null
-        }
-        return raw.mapTo(HashSet()) { it.substringBefore('\t') }
+        val kept = Reminders.startFired(raw, now)
+        if (raw == null) prefs.edit { putStringSet(KEY_FIRED, kept) }
+        return Reminders.firedIds(kept) to Reminders.firedSince(kept)
     }
 
     /** Notes that [id] was shown; entries older than a few days are dropped. */
@@ -54,6 +54,7 @@ object Alarms {
     /** Reminder notifications that show as "<id>\t<shown at>\t<reminder>", to bring back after a restart, a stop or a crash. */
     private const val KEY_SHOWING = "showing"
     private val lock = Any()
+    private val scheduleLock = Any()
 
     /** A reminder kept in [key] with its time (due for a snooze, shown for one that shows). */
     data class Kept(val reminder: Reminder, val time: Long)
@@ -143,10 +144,15 @@ object Alarms {
 
     /** Replaces the scheduled alarms with [reminders]. */
     fun schedule(ctx: Context, reminders: List<Reminder>) {
+        // One at a time: two runs that read the same old ids could each cancel only part of them.
+        synchronized(scheduleLock) { scheduleNow(ctx, reminders) }
+    }
+
+    private fun scheduleNow(ctx: Context, reminders: List<Reminder>) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val old = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty()
-        val keep = reminders.sortedBy { it.at }.take(to.wim.planner.data.model.Reminders.MAX_ALARMS)
+        val keep = reminders.sortedBy { it.at }.take(Reminders.MAX_ALARMS)
         val now = keep.map { it.id }.toSet()
         (old - now).forEach { am.cancel(pending(ctx, null, it)) }
         for (r in keep) {
@@ -162,7 +168,7 @@ object Alarms {
             }
         }
         prefs.edit { putStringSet(KEY_IDS, now) }
-        renew(ctx, am, to.wim.planner.data.model.Reminders.renewAt(keep, reminders.size, System.currentTimeMillis()))
+        renew(ctx, am, Reminders.renewAt(keep, reminders.size, System.currentTimeMillis()))
         // Snoozes again: Android forgets every alarm on a restart and when Planner is stopped.
         val time = System.currentTimeMillis()
         snoozed(ctx).forEach { setSnooze(ctx, it.reminder, to.wim.planner.data.model.NotifyRestore.snoozeAt(it.time, time)) }
