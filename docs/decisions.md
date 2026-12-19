@@ -3401,3 +3401,13 @@ notifications; `ReminderRules.noticeNodes`). And a Notion database without "Stat
 and with several done statuses answered "Rond af op je telefoon": the phone now answers `CHOOSE`
 with the statuses (`WatchResult.choices`, `WatchComplete.step`), the watch shows "Kies een status"
 and sends the action again with `WatchAction.status`; the phone keeps it as the database's choice.
+
+## 2026-12-19: MCP sign-in for any assistant, with a consent page
+
+Wim wanted Meta's Muse, ChatGPT and other assistants to connect to Planner's MCP server, not only
+Claude. Registration now accepts any https redirect address (plus loopback for local clients).
+Because any website can then register, `/mcp/authorize` shows Planner's own consent page first
+(which app, which host the sign-in returns to, Allow/Deny), bound to the browser by a cookie, before
+Google's sign-in. Nothing new is stored. Cloudflare's Browser Integrity Check blocked non-browser
+clients on `/mcp` (error 1010); a zone WAF rule skips it for `planner.wim.to` paths `/mcp*` and
+`/.well-known/oauth*`.

@@ -113,7 +113,7 @@ test('initialize, server/discover, tools/list and notifications', async () => {
   assert.ok(discover.body.result.supportedVersions.includes('2026-07-28'));
   const list = await rpc(env, token, fetch, 'tools/list');
   const names = list.body.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ['list_calendars', 'list_events', 'create_event', 'update_event', 'delete_event', 'list_projects', 'list_tasks', 'get_running_timers', 'start_timer', 'stop_timer', 'list_routines', 'mark_routine', 'plan_routine', 'restock_routine', 'routine_history']);
+  assert.deepEqual(names, ['list_calendars', 'list_events', 'create_event', 'update_event', 'delete_event', 'respond_to_invite', 'list_projects', 'list_tasks', 'complete_task', 'plan_task', 'get_running_timers', 'start_timer', 'stop_timer', 'list_time_entries', 'list_routines', 'mark_routine', 'plan_routine', 'restock_routine', 'routine_history']);
   for (const tool of list.body.result.tools) {
     assert.equal(tool.inputSchema.type, 'object');
     assert.equal(tool.run, undefined);
@@ -353,4 +353,261 @@ test('helpers: dates, rounding, ids and rules', () => {
     { title: 'due', done: false, deadline: '2026-12-20', planning: null },
     { title: 'due, planned', done: false, deadline: '2026-12-20', planning: { start: '2026-12-15' } },
   ]).map((t) => t.title), ['due, planned', 'due', 'planned early']);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Events: what they are for Planner, invitations and reminders
+
+test('list_events says what each event is for Planner, your answer and its reminders', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}calendars/me%40gmail.com/events?`]: () => [
+      200,
+      {
+        items: [
+          { id: 'm1', summary: 'Overleg', start: { dateTime: '2026-12-09T10:00:00+01:00' }, end: { dateTime: '2026-12-09T11:00:00+01:00' }, attendees: [{ email: 'me@gmail.com', self: true, responseStatus: 'needsAction' }, { email: 'x@y.be', organizer: true }], reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }, { method: 'email', minutes: 60 }] } },
+          { id: 'r1', summary: 'Sertraline', start: { dateTime: '2026-12-09T08:00:00+01:00' }, end: { dateTime: '2026-12-09T08:15:00+01:00' }, extendedProperties: { private: { plannerRoutine: 'abc' } }, reminders: { useDefault: true } },
+          { id: 'o1', summary: 'Weg', eventType: 'outOfOffice', start: { dateTime: '2026-12-09T13:00:00+01:00' }, end: { dateTime: '2026-12-09T17:00:00+01:00' } },
+          { id: 'e1', summary: 'Tandarts', start: { dateTime: '2026-12-09T16:00:00+01:00' }, end: { dateTime: '2026-12-09T16:30:00+01:00' }, extendedProperties: { private: { plannerProject: 'p2' } } },
+        ],
+      },
+    ],
+    [`GET ${CAL}calendars/planner%40group/events?`]: () => [
+      200,
+      { items: [{ id: 's1', summary: 'Klant A', description: 'Tijdslot van de Planner\nProject: Klant A\n1. Offerte (45 min)\nhttps://www.notion.so/Offerte-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', start: { dateTime: '2026-12-09T09:00:00+01:00' }, end: { dateTime: '2026-12-09T12:00:00+01:00' } }] },
+    ],
+    [`GET ${CAL}users/me/calendarList?`]: () => [200, { items: [{ id: 'me@gmail.com', summary: 'Me', primary: true, accessRole: 'owner', selected: true, timeZone: TZ }, { id: 'planner@group', summary: 'Planner', accessRole: 'owner', selected: true }] }],
+  });
+  const result = await callTool(env, token, fake.fetchImpl, 'list_events', { start: '2026-12-09' });
+  assert.equal(result.isError, false, result.text);
+  const by = Object.fromEntries(result.data.events.map((e) => [e.event_id, e]));
+  assert.equal(by.s1.kind, 'time_slot');
+  assert.equal(by.s1.project, 'Klant A');
+  assert.deepEqual(by.s1.tasks, [{ task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', title: 'Offerte' }]);
+  assert.equal(by.s1.description, undefined, 'a slot gives its tasks instead of its description');
+  assert.equal(by.m1.kind, 'meeting');
+  assert.equal(by.m1.your_response, 'not answered');
+  assert.deepEqual(by.m1.reminders, [10]);
+  assert.equal(by.r1.kind, 'routine');
+  assert.equal(by.r1.routine_id, 'abc');
+  assert.equal(by.r1.reminders, 'calendar default');
+  assert.equal(by.o1.kind, 'out_of_office');
+  assert.equal(by.e1.kind, 'event');
+  assert.equal(by.e1.project, 'Thuis');
+});
+
+test('respond_to_invite changes only your own answer and tells the organizer', async () => {
+  const { env, token } = await setup();
+  const event = { id: 'm1', summary: 'Overleg', start: { dateTime: '2026-12-09T10:00:00+01:00' }, end: { dateTime: '2026-12-09T11:00:00+01:00' }, attendees: [{ email: 'me@gmail.com', self: true, responseStatus: 'needsAction' }, { email: 'x@y.be', organizer: true, responseStatus: 'accepted' }] };
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}calendars/me%40gmail.com/events/m1`]: () => [200, event],
+    [`PATCH ${CAL}calendars/me%40gmail.com/events/m1`]: (body) => [200, { ...event, ...body }],
+  });
+  const result = await callTool(env, token, fake.fetchImpl, 'respond_to_invite', { calendar_id: 'me@gmail.com', event_id: 'm1', response: 'maybe' });
+  assert.equal(result.isError, false, result.text);
+  const patch = fake.calls.find((c) => c.method === 'PATCH');
+  assert.ok(patch.url.endsWith('?sendUpdates=all'));
+  assert.deepEqual(patch.body.attendees.map((a) => a.responseStatus), ['tentative', 'accepted']);
+  assert.equal(result.data.answered.your_response, 'maybe');
+  const wrong = await callTool(env, token, fake.fetchImpl, 'respond_to_invite', { calendar_id: 'me@gmail.com', event_id: 'm1', response: 'later' });
+  assert.equal(wrong.isError, true);
+});
+
+test('create_event and update_event set reminders; e-mail reminders stay', async () => {
+  const { env, token } = await setup();
+  const current = { id: 'e1', summary: 'X', start: { dateTime: '2026-12-09T10:00:00+01:00' }, end: { dateTime: '2026-12-09T11:00:00+01:00' }, reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 1440 }, { method: 'popup', minutes: 5 }] } };
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`POST ${CAL}calendars/work%40group/events`]: (body) => [200, { id: 'new', ...body }],
+    [`GET ${CAL}calendars/work%40group/events/e1`]: () => [200, current],
+    [`PATCH ${CAL}calendars/work%40group/events/e1`]: (body) => [200, { ...current, ...body }],
+  });
+  const created = await callTool(env, token, fake.fetchImpl, 'create_event', { title: 'Call', start: '2026-12-09T10:00', calendar_id: 'work@group', reminder_minutes: [30, 10] });
+  assert.equal(created.isError, false, created.text);
+  assert.deepEqual(fake.calls.find((c) => c.method === 'POST').body.reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }, { method: 'popup', minutes: 30 }] });
+  assert.deepEqual(created.data.created.reminders, [10, 30]);
+  const updated = await callTool(env, token, fake.fetchImpl, 'update_event', { calendar_id: 'work@group', event_id: 'e1', reminder_minutes: [60] });
+  assert.deepEqual(fake.calls.find((c) => c.method === 'PATCH').body.reminders, { useDefault: false, overrides: [{ method: 'email', minutes: 1440 }, { method: 'popup', minutes: 60 }] });
+  assert.equal(updated.isError, false);
+  const back = await callTool(env, token, fake.fetchImpl, 'update_event', { calendar_id: 'work@group', event_id: 'e1', default_reminders: true });
+  assert.deepEqual(fake.calls.filter((c) => c.method === 'PATCH').pop().body.reminders, { useDefault: true });
+  assert.equal(back.isError, false);
+  const tooMany = await callTool(env, token, fake.fetchImpl, 'create_event', { title: 'x', start: '2026-12-09', reminder_minutes: [1, 2, 3, 4, 5, 6] });
+  assert.equal(tooMany.isError, true);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Tasks: ticking off and planning
+
+const TASK_DB = {
+  id: 'db-tasks',
+  properties: {
+    Naam: { type: 'title' },
+    Gepland: { type: 'date' },
+    Deadline: { type: 'date' },
+    Status: { type: 'status', status: { options: [{ id: 'o1', name: 'Te doen' }, { id: 'o2', name: 'Klaar' }, { id: 'o3', name: 'Geannuleerd' }], groups: [{ name: 'To-do', option_ids: ['o1'] }, { name: 'Complete', option_ids: ['o2', 'o3'] }] } },
+  },
+};
+const TASK_PAGE = { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', parent: { database_id: 'db-tasks' }, properties: { Naam: { type: 'title', title: [{ plain_text: 'Offerte' }] }, Status: { type: 'status', status: { name: 'Te doen' } } } };
+
+function taskServices(extra = {}) {
+  return fakeServices({
+    ...GOOGLE,
+    'GET https://api.notion.com/v1/pages/aaaaaaaa': () => [200, TASK_PAGE],
+    'GET https://api.notion.com/v1/databases/db-tasks': () => [200, TASK_DB],
+    'PATCH https://api.notion.com/v1/pages/aaaaaaaa': (body) => [200, { ...TASK_PAGE, properties: { ...TASK_PAGE.properties, ...body.properties } }],
+    'GET https://www.googleapis.com/tasks/v1/lists/list1/tasks/t1': () => [200, { id: 't1', title: 'Boodschappen', status: 'needsAction' }],
+    'PATCH https://www.googleapis.com/tasks/v1/lists/list1/tasks/t1': (body) => [200, { id: 't1', title: 'Boodschappen', ...body }],
+    ...extra,
+  });
+}
+
+const storedDoc = async (env, doc) => (await env.SYNC.get(storageKey('1234', doc), 'json')).data;
+
+test('complete_task asks for the done status when several fit, uses it and keeps it', async () => {
+  const { env, token } = await setup();
+  const fake = taskServices();
+  const ask = await callTool(env, token, fake.fetchImpl, 'complete_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' });
+  assert.equal(ask.isError, true);
+  assert.match(ask.text, /several done statuses \(Klaar, Geannuleerd\)/);
+  assert.ok(!fake.calls.some((c) => c.method === 'PATCH'), 'never guesses');
+  const done = await callTool(env, token, fake.fetchImpl, 'complete_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', status: 'klaar' });
+  assert.equal(done.isError, false, done.text);
+  assert.deepEqual(fake.calls.find((c) => c.method === 'PATCH').body.properties, { Status: { status: { name: 'Klaar' } } });
+  assert.equal((await storedDoc(env, 'settings')).projects[0].sources[0].doneStatus, 'Klaar', 'kept as the source\'s Status bij voltooien');
+  const again = taskServices();
+  const next = await callTool(env, token, again.fetchImpl, 'complete_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' });
+  assert.equal(next.data.completed.status, 'Klaar');
+});
+
+test('complete_task completes a Google task and a ClickUp task', async () => {
+  const { env, token } = await setup();
+  const g = taskServices();
+  const gt = await callTool(env, token, g.fetchImpl, 'complete_task', { task_id: 'gtasks:t1' });
+  assert.equal(gt.isError, false, gt.text);
+  assert.deepEqual(g.calls.find((c) => c.method === 'PATCH').body, { status: 'completed' });
+
+  const settings = structuredClone(SETTINGS);
+  settings.projects[1].sources.push({ type: 'clickup', level: 'list', id: 'L1', title: 'Lijst' });
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  await env.SYNC.put(tokenKey('1234', 'clickup'), await seal(JSON.stringify({ access_token: 'cu-token' }), SECRET));
+  const cu = fakeServices({
+    'GET https://api.clickup.com/api/v2/task/abc': () => [200, { id: 'abc', name: 'Factuur', status: { status: 'open', type: 'open' }, list: { id: 'L1' } }],
+    'GET https://api.clickup.com/api/v2/list/L1': () => [200, { statuses: [{ status: 'open', type: 'open' }, { status: 'complete', type: 'closed' }, { status: 'klaar', type: 'done' }] }],
+    'PUT https://api.clickup.com/api/v2/task/abc': (body) => [200, body],
+  });
+  const done = await callTool(env, token, cu.fetchImpl, 'complete_task', { task_id: 'clickup:abc' });
+  assert.equal(done.isError, false, done.text);
+  assert.deepEqual(cu.calls.find((c) => c.method === 'PUT').body, { status: 'klaar' }, 'done before closed');
+  const unknown = await callTool(env, token, cu.fetchImpl, 'complete_task', { task_id: 'abc' });
+  assert.match(unknown.text, /starts with notion:/);
+});
+
+test('plan_task writes the planning where the task keeps it and leaves its meeting', async () => {
+  const { env, token } = await setup();
+  await env.SYNC.put(storageKey('1234', 'planning'), JSON.stringify({ updatedAt: 1, data: { plans: {}, meetings: { 'notion:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': { cal: 'me@gmail.com', ev: 'm1' } } } }));
+  const fake = taskServices();
+  const timed = await callTool(env, token, fake.fetchImpl, 'plan_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', date: '2026-12-10', start: '14:00', end: '15:30' });
+  assert.equal(timed.isError, false, timed.text);
+  assert.deepEqual(fake.calls.find((c) => c.method === 'PATCH').body.properties, { Gepland: { date: { start: '2026-12-10T14:00:00+01:00', end: '2026-12-10T15:30:00+01:00' } } });
+  assert.deepEqual((await storedDoc(env, 'planning')).meetings, {}, 'planned on its own, it leaves the meeting');
+
+  const day = await callTool(env, token, fake.fetchImpl, 'plan_task', { task_id: 'gtasks:t1', date: '2026-12-11', start: '09:00' });
+  assert.equal(day.isError, false, day.text);
+  assert.deepEqual(fake.calls.filter((c) => c.method === 'PATCH').pop().body, { due: '2026-12-11T00:00:00.000Z' });
+  assert.match(day.data.note, /only the day/);
+
+  // A Notion source without a planning field: Planner keeps the plan itself.
+  const settings = structuredClone(SETTINGS);
+  settings.projects[0].sources[0] = { type: 'notion', db: 'db-tasks', title: 'Taken', manual: true, planning: null, deadline: 'Deadline' };
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  const own = await callTool(env, token, taskServices().fetchImpl, 'plan_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', date: '2026-12-12', last_day: '2026-12-13' });
+  assert.equal(own.isError, false, own.text);
+  assert.deepEqual((await storedDoc(env, 'planning')).plans['aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'], { ps: '2026-12-12', pe: '2026-12-13' });
+  await callTool(env, token, taskServices().fetchImpl, 'plan_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', remove: true });
+  assert.equal((await storedDoc(env, 'planning')).plans['aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'], undefined);
+  const bad = await callTool(env, token, fake.fetchImpl, 'plan_task', { task_id: 'gtasks:t1', date: '2026-12-11', start: '10:00', end: '09:00' });
+  assert.match(bad.text, /after start/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Time: entries of a period, and Toggl timers
+
+const TOGGL = 'https://api.track.toggl.com/api/v9/';
+
+async function withToggl(env) {
+  const settings = structuredClone(SETTINGS);
+  settings.projects[0].weekGoal = 20;
+  settings.projects[0].time.invoiced = 'Gefactureerd';
+  settings.projects.push({ id: 'p4', name: 'Bureau', sources: [], toggl: { workspaceId: 7, scope: 'client', id: 70 } });
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  await env.SYNC.put(tokenKey('1234', 'toggl'), await seal(JSON.stringify({ access_token: 'tg-key' }), SECRET));
+}
+
+test('list_time_entries gives Notion and Toggl entries with totals and the weekly goal', async () => {
+  const { env, token } = await setup();
+  await withToggl(env);
+  const fake = fakeServices({
+    ...GOOGLE,
+    'GET https://api.notion.com/v1/databases/db-time': () => [200, { properties: { Naam: { type: 'title' }, Datum: { type: 'date' }, Status: { type: 'select' } } }],
+    'POST https://api.notion.com/v1/databases/db-time/query': () => [
+      200,
+      { results: [{ id: 'e-1', properties: { Naam: { title: [{ plain_text: 'Offerte' }] }, Datum: { date: { start: '2026-12-07T09:00:00+01:00', end: '2026-12-07T11:00:00+01:00' } }, Status: { select: { name: 'Gefactureerd' } } } }] },
+    ],
+    [`GET ${TOGGL}me/time_entries?`]: () => [
+      200,
+      [
+        { id: 11, workspace_id: 7, project_id: 700, description: 'Overleg', start: '2026-12-07T13:00:00Z', stop: '2026-12-07T13:45:00Z', duration: 2700, billable: true },
+        { id: 12, workspace_id: 7, project_id: 999, description: 'Ander', start: '2026-12-07T14:00:00Z', stop: '2026-12-07T15:00:00Z', duration: 3600 },
+      ],
+    ],
+    [`GET ${TOGGL}workspaces/7/projects`]: () => [200, [{ id: 700, name: 'Website', client_id: 70 }, { id: 999, name: 'Privé', client_id: 99 }]],
+  });
+  const result = await callTool(env, token, fake.fetchImpl, 'list_time_entries', { start: '2026-12-07', end: '2026-12-13' });
+  assert.equal(result.isError, false, result.text);
+  assert.deepEqual(result.data.entries.map((e) => [e.source, e.description, e.minutes]), [['notion', 'Offerte', 120], ['toggl', 'Overleg', 45]]);
+  assert.equal(result.data.entries[0].invoiced, true);
+  assert.equal(result.data.entries[1].toggl_project, 'Website');
+  assert.deepEqual(result.data.totals.map((t) => [t.project, t.minutes, t.week_goal_hours]), [['Klant A', 120, 20], ['Bureau', 45, undefined]]);
+  const auth = fake.calls.find((c) => c.url.startsWith(TOGGL)).headers.Authorization;
+  assert.equal(auth, `Basic ${btoa('tg-key:api_token')}`);
+  const query = fake.calls.find((c) => c.url.endsWith('db-time/query')).body.filter.and;
+  assert.deepEqual(query.map((f) => Object.values(f.date)[0]), ['2026-12-07T00:00:00+01:00', '2026-12-14T00:00:00+01:00']);
+});
+
+test('start_timer and stop_timer work with Toggl Track', async () => {
+  const { env, token } = await setup();
+  await withToggl(env);
+  const running = { id: 21, workspace_id: 7, project_id: 700, description: 'Overleg', start: '2026-12-08T09:00:00Z', duration: -1 };
+  const fake = fakeServices({
+    ...GOOGLE,
+    'GET https://api.notion.com/v1/databases/db-time': () => [200, { properties: { Naam: { type: 'title' }, Datum: { type: 'date' }, Status: { type: 'select' } } }],
+    'POST https://api.notion.com/v1/databases/db-time/query': () => [200, { results: [] }],
+    [`GET ${TOGGL}me/time_entries/current`]: () => [200, running],
+    [`GET ${TOGGL}workspaces/7/projects`]: () => [200, [{ id: 700, name: 'Website', client_id: 70, billable: true }]],
+    [`POST ${TOGGL}workspaces/7/time_entries`]: (body) => [200, { id: 22, ...body }],
+    [`PATCH ${TOGGL}workspaces/7/time_entries/21/stop`]: () => [200, { ...running, stop: '2026-12-08T09:07:00Z', duration: 420 }],
+    [`PUT ${TOGGL}workspaces/7/time_entries/21`]: (body) => [200, { ...running, ...body }],
+  });
+  const list = await callTool(env, token, fake.fetchImpl, 'get_running_timers');
+  assert.deepEqual(list.data.running.map((e) => [e.entry_id, e.project, e.running]), [['toggl:21', 'Bureau', true]]);
+
+  const started = await callTool(env, token, fake.fetchImpl, 'start_timer', { project: 'Bureau', description: 'Mails' });
+  assert.equal(started.isError, false, started.text);
+  const body = fake.calls.find((c) => c.method === 'POST' && c.url.startsWith(TOGGL)).body;
+  assert.deepEqual([body.project_id, body.billable, body.duration, body.description, body.created_with], [700, true, -1, 'Mails', 'Planner']);
+  assert.ok(!fake.calls.some((c) => c.url.endsWith('/stop')), 'Toggl stops the same account\'s timer itself');
+  const linked = await callTool(env, token, fake.fetchImpl, 'start_timer', { project: 'Bureau', task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' });
+  assert.equal(linked.isError, true);
+
+  const stopped = await callTool(env, token, fake.fetchImpl, 'stop_timer');
+  assert.equal(stopped.isError, false, stopped.text);
+  assert.equal(stopped.data.stopped.running, false);
+  assert.ok(fake.calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/21/stop')));
+  const at = await callTool(env, token, fake.fetchImpl, 'stop_timer', { entry_id: 'toggl:21', end: '2026-12-08T10:30' });
+  assert.equal(at.isError, false, at.text);
+  const put = fake.calls.find((c) => c.method === 'PUT').body;
+  assert.deepEqual([put.stop, put.duration], ['2026-12-08T09:30:00Z', 1800]);
 });
