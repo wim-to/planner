@@ -1,0 +1,10 @@
+{"score": 5, "issues": [
+{"title": "Kreis einer ClickUp-Aufgabe (Homepage ontwerp) öffnet den Editor statt 'Aufgabe erledigen?'", "severity": "major", "screen": "Aufgaben", "screens": ["07", "09", "19", "21"], "platform": "android"},
+{"title": "Kreis der überfälligen Aufgabe direkt unter der klebenden Überschrift reagiert nicht; Tipp landet vermutlich auf der Karte darunter", "severity": "minor", "screen": "Aufgaben", "screens": ["22", "23"], "platform": "android"},
+{"title": "Rückgängig nicht verifiziert: Meldung nach Erledigen verschwindet schnell, bei großer Schrift knapp", "severity": "minor", "screen": "Aufgaben", "screens": ["05", "06", "07"], "platform": "android"},
+{"title": "Klebende Überschrift 'Überfällig' schneidet Karte ab und überdeckt Bedienelemente", "severity": "minor", "screen": "Aufgaben", "screens": ["04", "06", "20"], "platform": "android"},
+{"title": "Übersichtskarte füllt bei 1,5x Schrift fast den ganzen Bildschirm, Text vom Timerbalken abgeschnitten", "severity": "minor", "screen": "Aufgaben", "screens": ["02", "03"], "platform": "android"},
+{"title": "Wochenansicht bei 1,5x Schrift stark abgeschnitten, Elemente ohne Label, Timerbalken verdeckt Zeitleiste", "severity": "minor", "screen": "Kalender Woche", "screens": ["01"], "platform": "android"},
+{"title": "Karte 'Facturen nakijken' ohne Timer-Start-Pfeil, anders als andere Karten", "severity": "cosmetic", "screen": "Aufgaben", "screens": ["04"], "platform": "android"},
+{"title": "Lange Aufgaben- und Projektnamen abgeschnitten, nicht vollständig lesbar", "severity": "cosmetic", "screen": "Aufgaben", "screens": ["02", "04", "06"], "platform": "android"}
+]}

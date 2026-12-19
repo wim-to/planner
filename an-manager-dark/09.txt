@@ -1,0 +1,18 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 540,811 size 1080x1031 (scrollable)
+- View "End date: Sun 20 Dec" @ 500,304 size 622x17
+- View "End: 15:00" @ 903,304 size 185x17
+- TextView "Calendar" @ 183,390 size 198x71
+- TextView "Calendar" @ 275,490 size 172x55
+- TextView "Wim" @ 245,558 size 113x80
+- TextView "Busy" @ 427,703 size 110x71
+- TextView "Free" @ 796,703 size 98x71
+- TextView "Project" @ 257,835 size 137x55
+- TextView "None" @ 255,903 size 133x80
+- TextView "Color" @ 241,1007 size 104x55
+- TextView "Calendar color" @ 373,1075 size 368x80
+- View "Add guests" @ 592,1245 size 807x164
+- TextView "Add guests" @ 331,1245 size 285x80
+- View "Close" @ 95,212 size 63x63
+- TextView "Create" @ 923,1422 size 146x71

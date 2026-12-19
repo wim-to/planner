@@ -1,0 +1,9 @@
+{"score": 7, "issues": [
+{"title": "Tabs in paneel 'Nuevo' overlappen en 'Temporizador' is afgekapt", "severity": "minor", "screen": "Nuevo panel", "screens": ["19"], "platform": "desktop"},
+{"title": "Nieuw project wordt direct aangemaakt als 'Proyecto nuevo' zonder bevestiging of Guardar/Cancelar", "severity": "minor", "screen": "Ajustes > Proyectos", "screens": ["09", "10", "12"], "platform": "desktop"},
+{"title": "Filter Fecha 'Planificación' in Tareas geeft geen zichtbare verandering/uitleg", "severity": "minor", "screen": "Tareas filter", "screens": ["22", "23"], "platform": "desktop"},
+{"title": "Geen feedback bij wijzigen week-begin/uren; week springt zonder uitleg", "severity": "cosmetic", "screen": "Ajustes > Apariencia", "screens": ["04", "07"], "platform": "desktop"},
+{"title": "Notificaciones toont '4 de 4 calendarios' terwijl Calendarios '5 de 5 visibles' toont", "severity": "cosmetic", "screen": "Ajustes > Notificaciones", "screens": ["15", "03"], "platform": "desktop"},
+{"title": "Copia de seguridad zonder uitleg bij Exportar/Importar", "severity": "cosmetic", "screen": "Ajustes > Copia de seguridad", "screens": ["18"], "platform": "desktop"},
+{"title": "Kleine klikdoelen in kalender (84x16, 28x16, 6px tijdbalkjes)", "severity": "cosmetic", "screen": "Calendario", "screens": ["01"], "platform": "desktop"}
+]}

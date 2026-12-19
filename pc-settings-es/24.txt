@@ -1,0 +1,85 @@
+Window 1280x800, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 278,26 (text="Calendario Tareas Rutinas Tiempo")
+- tab "Calendario" @ 115,26 (checked=true)
+- tab "Tareas" @ 235,26 (checked=false)
+- tab "Rutinas" @ 343,26 (checked=false)
+- tab "Tiempo" @ 454,26 (checked=false)
+- timer "Temporizador en marcha" @ 1001,26 (text="00:44:46")
+- button "00:44:46" @ 992,26
+- button "Detener" @ 1047,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26 (text="W")
+- main "Calendario" @ 430,426 (text="Hoy 19 dic – 15 ene 2027 Agenda Mes Semana 3 días Día Diciembre de 2026 Sáb 19 V")
+- button "Hoy" @ 40,78
+- button "Anterior" @ 92,78
+- button "Siguiente" @ 132,78
+- h1 "19 dic – 15 ene 2027" @ 280,77
+- button "19 dic – 15 ene 2027, Elige una fecha" @ 280,77 (text="19 dic – 15 ene 2027")
+- radiogroup "Vista" @ 631,78 (text="Agenda Mes Semana 3 días Día")
+- radio "Agenda" @ 497,78 (checked=true)
+- radio "Mes" @ 567,78 (checked=false)
+- radio "Semana" @ 640,78 (checked=false)
+- radio "3 días" @ 720,78 (checked=false)
+- radio "Día" @ 782,78 (checked=false)
+- button "Filtrar calendario" @ 832,78
+- h3 "Diciembre de 2026" @ 462,125 (small 764x19)
+- button "sábado, 19 de diciembre" @ 44,360 (text="Sáb 19")
+- button "Verjaardag Lies Todo el día" @ 462,183
+- button "Kerstvakantie Todo el día" @ 462,251
+- button "Stand-up 09:00 – 09:15" @ 462,311
+- button "Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden" @ 462,378
+- button "Lunch met Sarah en de rest van het team 12:30 – 13:30" @ 462,451
+- button "Kort 15:00 – 15:10" @ 462,510
+- button "Sporten, 18:30, Planificado" @ 462,556 (text="Sporten , Planificado 18:30")
+- button "domingo, 20 de diciembre" @ 44,736 (text="Dom 20")
+- button "Kerstvakantie Todo el día" @ 462,618
+- button "Teamdag in Gent Todo el día" @ 462,686
+- button "Sporten, 07:00, Planificado" @ 462,740 (text="Sporten , Planificado 07:00")
+- button "Tandarts 08:30 – 09:00" @ 462,789
+- aside "Tareas, tiempo o rutinas" @ 1070,426 (text="Tareas Proyectos Klant Delta 12 h 01 por planificar Website herwerken Administra")
+- h2 "Tareas" @ 899,77 (small 59x20)
+- button "Filtrar lista" @ 1258,78
+- div "Tareas, tiempo o rutinas" @ 1071,452 (text="Proyectos Klant Delta 12 h 01 por planificar Website herwerken Administratie met")
+- section "Proyectos" @ 1071,184 (text="Proyectos Klant Delta 12 h 01 por planificar Website herwerken Administratie met")
+- h3 "Proyectos" @ 1071,125 (small 395x19)
+- button "Klant Delta 12 h 01 por planificar" @ 970,167
+- button "Website herwerken" @ 1171,167
+- button "Administratie met een heel lange projectnaam" @ 970,226
+- button "Marketing" @ 1171,226
+- section "Atrasadas" @ 1071,326 (text="Atrasadas 1 Presentatie voorbereiden voor de stuurgroep van volgende week Klant ")
+- h3 "Atrasadas 1" @ 1071,275 (small 395x19)
+- button "Completar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 912,310
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Fecha límite vie, 18 dic" @ 1065,339 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta 1 día ")
+- img "Fecha límite" @ 1026,369 (small 16x16)
+- button "Planificar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1217,339
+- button "Iniciar temporizador para Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1249,339
+- section "Hoy" @ 1071,567 (text="Hoy 5 Facturen nakijken Administratie met een heel lange projectnaam hoy Medicat")
+- h3 "Hoy 5" @ 1071,410 (small 395x19)
+- button "Completar Facturen nakijken" @ 912,444
+- button "Facturen nakijken, Fecha límite sáb, 19 dic" @ 1081,453 (text="Facturen nakijken Administratie met een heel lange projectnaam hoy")
+- img "Fecha límite" @ 1186,463 (small 16x16)
+- button "Planificar Facturen nakijken" @ 1249,453
+- button "Hecho: Medicatie" @ 912,506
+- button "Medicatie Todos los días · 08:00, 20:00 · Gezondheid" @ 1065,514
+- button "Omitir Medicatie" @ 1217,514
+- button "Planificar Medicatie" @ 1249,514
+- button "Hecho: Vitamine D" @ 912,568
+- button "Vitamine D Todos los días · 08:00 · Gezondheid" @ 1065,576
+- button "Omitir Vitamine D" @ 1217,576
+- button "Planificar Vitamine D" @ 1249,576
+- button "Hecho: Planten water geven" @ 912,630
+- button "Planten water geven mié, sáb · 18:00 · Huis" @ 1065,638
+- button "Omitir Planten water geven" @ 1217,638
+- button "Planificar Planten water geven" @ 1249,638
+- button "Una vez más: Glas water" @ 912,692
+- button "Glas water 6× al día" @ 1081,700
+- button "Planificar Glas water" @ 1249,700
+- section "Mañana" @ 1071,788 (text="Mañana 1 Homepage ontwerp Website herwerken mañana")
+- h3 "Mañana 1" @ 1071,757 (small 395x19)
+- button "Completar Homepage ontwerp" @ 912,791
+- button "Homepage ontwerp, Fecha límite dom, 20 dic" @ 1081,800 (text="Homepage ontwerp Website herwerken mañana")
+- button "Planificar Homepage ontwerp" @ 1249,800

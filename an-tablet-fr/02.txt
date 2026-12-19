@@ -1,0 +1,83 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- View "" @ 800,1272 size 1280x2015 (scrollable)
+- View "Aperçu" @ 800,603 size 1216x644
+- TextView "Cette semaine · 14–20 déc" @ 447,345 size 342x40
+- TextView "3" @ 252,429 size 41x88
+- TextView "ouvertes" @ 376,437 size 175x56
+- TextView "0 sur 3 terminées" @ 343,493 size 223x40
+- TextView "·" @ 467,493 size 9x40
+- TextView "1 en retard" @ 549,493 size 138x40
+- View "Filtrer l’aperçu" @ 1256,345 size 48x48
+- TextView "Klant Delta" @ 800,621 size 1048x48
+- TextView "1" @ 1350,621 size 20x48
+- TextView "Administratie met een heel lange projectnaam" @ 800,701 size 1048x48
+- TextView "1" @ 1350,701 size 20x48
+- TextView "Website herwerken" @ 800,781 size 1048x48
+- TextView "1" @ 1350,781 size 20x48
+- TextView "0 planifiées · 3 pas encore" @ 448,873 size 336x40
+- TextView "En retard" @ 282,993 size 117x40
+- TextView "1" @ 377,993 size 16x32
+- Button "Terminer Presentatie voorbereiden voor de stuurgroep van volgende week" @ 252,1095 size 96x96
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 791,1073 size 974x48
+- TextView "Klant Delta" @ 395,1121 size 127x32
+- View "Échéance" @ 497,1121 size 28x28
+- TextView "1 jour de retard" @ 607,1121 size 181x32
+- View "Démarrer le minuteur pour Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1344,1095 size 48x48
+- TextView "Aujourd’hui" @ 298,1213 size 149x40
+- TextView "1" @ 409,1213 size 16x32
+- Button "Terminer Facturen nakijken" @ 252,1315 size 96x96
+- TextView "Facturen nakijken" @ 438,1293 size 269x48
+- TextView "Administratie met een heel lange projectnaam" @ 596,1341 size 529x32
+- View "Échéance" @ 899,1341 size 28x28
+- TextView "aujourd’hui" @ 984,1341 size 131x32
+- TextView "Demain" @ 273,1433 size 98x40
+- TextView "1" @ 358,1433 size 16x32
+- View "Terminer Homepage ontwerp" @ 252,1535 size 96x96
+- TextView "Homepage ontwerp" @ 452,1513 size 297x48
+- TextView "Website herwerken" @ 441,1561 size 218x32
+- View "Échéance" @ 588,1561 size 28x28
+- TextView "demain" @ 651,1561 size 87x32
+- TextView "Semaine prochaine" @ 347,1653 size 247x40
+- TextView "2" @ 507,1653 size 16x32
+- Button "Terminer Offerte uitwerken" @ 252,1755 size 96x96
+- TextView "Offerte uitwerken" @ 436,1733 size 265x48
+- TextView "Klant Delta" @ 395,1781 size 127x32
+- View "Échéance" @ 497,1781 size 28x28
+- TextView "lun 21 déc" @ 578,1781 size 123x32
+- View "Planifiée" @ 690,1781 size 28x28
+- TextView "sam 19 déc 10:00–11:00" @ 857,1781 size 294x32
+- View "Démarrer le minuteur pour Offerte uitwerken" @ 1344,1755 size 48x48
+- Button "Terminer Belastingaangifte" @ 252,1887 size 96x96
+- TextView "Belastingaangifte" @ 437,1865 size 267x48
+- TextView "Administratie met een heel lange projectnaam" @ 596,1913 size 529x32
+- View "Échéance" @ 899,1913 size 28x28
+- TextView "jeu 24 déc" @ 980,1913 size 123x32
+- TextView "Sans échéance" @ 321,2005 size 195x40
+- TextView "5" @ 455,2005 size 16x32
+- Button "Terminer Mail beantwoorden" @ 252,2097 size 96x77
+- TextView "Mail beantwoorden" @ 449,2085 size 291x48
+- TextView "Klant Delta" @ 395,2126 size 127x19
+- View "Planifiée" @ 497,2127 size 28x17
+- TextView "sam 19 déc 11:00–12:00" @ 664,2126 size 294x19
+- View "Démarrer le minuteur pour Mail beantwoorden" @ 1344,2107 size 48x48
+- View "Terminer SEO-check" @ 252,2235 size 96x89
+- TextView "SEO-check" @ 385,2217 size 163x48
+- TextView "Website herwerken" @ 441,2264 size 218x31
+- View "Planifiée" @ 588,2265 size 28x28
+- TextView "dim 20 déc" @ 674,2264 size 132x31
+- TextView "Tâches" @ 103,201 size 143x56
+- View "Filtrer les tâches" @ 1256,201 size 48x48
+- View "Hors ligne. Dernière mise à jour à 16:34. 4 modifications seront envoyées dès le retour de la connexion." @ 1352,201 size 48x48
+- TextView "4" @ 1368,189 size 15x32
+- View "Rechercher" @ 1448,201 size 48x48
+- View "Paramètres" @ 1544,201 size 56x56
+- TextView "W" @ 1544,201 size 27x40
+- TextView "Calendrier" @ 193,2392 size 121x32
+- TextView "Tâches" @ 597,2392 size 85x32
+- TextView "Routines" @ 1001,2392 size 103x32
+- TextView "Temps" @ 1405,2392 size 79x32
+- TextView "Offerte uitwerken" @ 239,2168 size 222x40
+- TextView "0:42:38" @ 183,2212 size 110x48
+- View "Arrêter" @ 1352,2192 size 48x48
+- View "Nouvelle tâche" @ 1512,2192 size 48x48

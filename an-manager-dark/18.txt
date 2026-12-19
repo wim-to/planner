@@ -1,0 +1,23 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- EditText "Project" @ 540,231 size 996x164 (focused)
+- View "Back" @ 105,231 size 63x63
+- View "Clear" @ 975,231 size 63x63
+- View "" @ 540,925 size 1080x1183 (scrollable)
+- TextView "Tasks" @ 150,432 size 132x71
+- TextView "Facturen nakijken" @ 453,553 size 444x80
+- TextView "Administratie met een heel lange projectnaam" @ 450,628 size 438x71
+- TextView "·" @ 689,628 size 41x71
+- View "Deadline" @ 728,628 size 37x37
+- TextView "Sat 19 Dec" @ 874,628 size 244x71
+- TextView "Belastingaangifte" @ 452,752 size 442x80
+- TextView "Administratie met een heel lange projectnaam" @ 444,827 size 427x71
+- TextView "·" @ 678,827 size 41x71
+- View "Deadline" @ 717,827 size 37x37
+- TextView "Thu 24 Dec" @ 868,827 size 255x71
+- TextView "Archief opruimen" @ 447,951 size 433x80
+- TextView "Administratie met een heel lange projectnaam" @ 613,1026 size 765x71
+- TextView "Backup controleren" @ 475,1150 size 488x80
+- TextView "Administratie met een heel lange projectnaam" @ 613,1225 size 765x71
+- TextView "Events" @ 158,1383 size 149x71
+- TextView "Project review" @ 409,1490 size 357x53

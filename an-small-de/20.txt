@@ -1,0 +1,43 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- View "" @ 360,634 size 720x876 (scrollable)
+- Button "Presentatie voorbereiden voor de stuurgroep van volgende week erledigen" @ 92,238 size 96x96
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 360,222 size 432x53
+- TextView "Klant Delta" @ 268,277 size 192x48
+- View "Fälligkeit" @ 170,337 size 28x28
+- TextView "1 Tag überfällig" @ 326,337 size 273x48
+- View "Timer für Presentatie voorbereiden voor de stuurgroep van volgende week starten" @ 624,238 size 48x48
+- TextView "Morgen" @ 142,446 size 156x63
+- TextView "1" @ 259,447 size 23x48
+- View "Homepage ontwerp erledigen" @ 92,605 size 96x96
+- TextView "Homepage ontwerp" @ 357,546 size 427x69
+- TextView "Website herwerken" @ 335,609 size 326x48
+- View "Fälligkeit" @ 170,669 size 28x28
+- TextView "morgen" @ 256,669 size 133x48
+- TextView "Nächste Woche" @ 221,778 size 315x63
+- TextView "2" @ 418,779 size 23x48
+- Button "Offerte uitwerken erledigen" @ 92,969 size 96x96
+- TextView "Offerte uitwerken" @ 333,878 size 379x69
+- TextView "Klant Delta" @ 268,941 size 192x48
+- View "Fälligkeit" @ 170,1001 size 28x28
+- TextView "Mo 21 Dez" @ 282,1001 size 185x48
+- View "Eingeplant" @ 170,1061 size 28x21
+- TextView "Sa 19 Dez 10:00–11:00" @ 377,1056 size 374x31
+- View "Timer für Offerte uitwerken starten" @ 624,969 size 48x48
+- TextView "Überfällig" @ 162,259 size 197x63
+- TextView "1" @ 300,260 size 23x48
+- TextView "Aufgaben" @ 149,131 size 234x69
+- View "Aufgaben filtern" @ 376,132 size 48x48
+- View "Offline. Zuletzt aktualisiert um 16:34. 4 Änderungen werden gesendet, sobald wieder eine Verbindung besteht." @ 472,132 size 48x48
+- TextView "4" @ 491,114 size 22x44
+- View "Suchen" @ 568,132 size 48x48
+- View "Einstellungen" @ 664,132 size 56x56
+- TextView "W" @ 664,132 size 41x56
+- TextView "Kalender" @ 83,1184 size 155x48
+- TextView "Aufgaben" @ 268,1184 size 168x48
+- TextView "Routinen" @ 452,1184 size 156x48
+- TextView "Zeit" @ 635,1184 size 69x48
+- TextView "Offerte uitwerken" @ 276,939 size 296x63
+- TextView "0:45:57" @ 208,1005 size 160x69
+- View "Stoppen" @ 472,974 size 48x48
+- View "Neue Aufgabe" @ 632,984 size 48x48

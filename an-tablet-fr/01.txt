@@ -1,0 +1,122 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- View "lundi 14 décembre" @ 196,417 size 212x80
+- TextView "lun" @ 170,417 size 36x32
+- TextView "14" @ 216,417 size 34x40
+- View "mardi 15 décembre" @ 412,417 size 212x80
+- TextView "mar" @ 386,417 size 46x32
+- TextView "15" @ 437,417 size 34x40
+- View "mercredi 16 décembre" @ 628,417 size 212x80
+- TextView "mer" @ 602,417 size 46x32
+- TextView "16" @ 653,417 size 34x40
+- View "jeudi 17 décembre" @ 844,417 size 212x80
+- TextView "jeu" @ 818,417 size 36x32
+- TextView "17" @ 864,417 size 34x40
+- View "vendredi 18 décembre, 2 h 30 enregistré" @ 1060,417 size 212x80
+- TextView "ven" @ 1034,415 size 42x28
+- TextView "18" @ 1083,413 size 34x32
+- View "samedi 19 décembre, 1 h 41 enregistré" @ 1276,417 size 212x80
+- TextView "sam" @ 1250,415 size 50x28
+- TextView "19" @ 1303,413 size 34x32
+- View "dimanche 20 décembre" @ 1492,417 size 212x80
+- TextView "dim" @ 1466,415 size 45x28
+- TextView "20" @ 1517,413 size 34x32
+- TextView "2 h 30" @ 1074,477 size 68x32
+- TextView "1 h 41" @ 1290,467 size 68x12
+- TextView "Kerstvakantie" @ 1252,511 size 149x12
+- TextView "Verjaardag Lies" @ 1279,565 size 137x32
+- TextView "Teamdag in Gent" @ 1484,477 size 181x32
+- TextView "SEO-check" @ 1451,565 size 114x32
+- ScrollView "" @ 800,1339 size 1600x1497 (scrollable)
+- TextView "10:00" @ 44,598 size 64x15
+- TextView "11:00" @ 44,694 size 64x32
+- TextView "12:00" @ 44,798 size 64x32
+- TextView "13:00" @ 44,902 size 64x32
+- TextView "14:00" @ 44,1006 size 64x32
+- TextView "15:00" @ 44,1110 size 64x32
+- TextView "16:00" @ 44,1214 size 64x32
+- TextView "17:00" @ 44,1318 size 64x32
+- TextView "18:00" @ 44,1422 size 64x32
+- TextView "19:00" @ 44,1526 size 64x32
+- TextView "20:00" @ 44,1630 size 64x32
+- TextView "21:00" @ 44,1734 size 64x32
+- TextView "22:00" @ 44,1838 size 64x32
+- TextView "23:00" @ 44,1942 size 64x32
+- View "Événement: Overleg 14/12, 09:30–10:30" @ 191,614 size 202x47
+- TextView "09:30–10:30" @ 169,598 size 142x15
+- View "Événement: Werkblok, 13:00–15:00" @ 191,1004 size 202x204
+- TextView "Werkblok" @ 189,922 size 110x32
+- TextView "13:00–15:00" @ 169,954 size 142x32
+- View "Événement: Overleg 15/12, 09:30–10:30" @ 407,614 size 202x47
+- TextView "09:30–10:30" @ 385,598 size 142x15
+- View "Événement: Werkblok, 13:00–15:00" @ 407,1004 size 202x204
+- TextView "Werkblok" @ 405,922 size 110x32
+- TextView "13:00–15:00" @ 385,954 size 142x32
+- View "Événement avec invités: Klantgesprek, 16:00–17:00" @ 407,1264 size 202x100
+- TextView "Klantgesprek" @ 425,1234 size 150x32
+- TextView "16:00–17:00" @ 385,1266 size 142x32
+- View "Événement: Overleg 16/12, 09:30–10:30" @ 623,614 size 202x47
+- TextView "09:30–10:30" @ 601,598 size 142x15
+- View "Événement: Werkblok, 13:00–15:00" @ 623,1004 size 202x204
+- TextView "Werkblok" @ 621,922 size 110x32
+- TextView "13:00–15:00" @ 601,954 size 142x32
+- View "Événement: Overleg 17/12, 09:30–10:30" @ 839,614 size 202x47
+- TextView "09:30–10:30" @ 817,598 size 142x15
+- View "Événement: Workshop, 13:00–16:00" @ 787,1056 size 99x308
+- TextView "Workshop" @ 787,918 size 91x28
+- View "Événement: Werkblok, 13:00–15:00" @ 890,1004 size 99x204
+- TextView "Werkblok" @ 890,918 size 91x28
+- View "Événement: Overleg 18/12, 09:30–10:30" @ 1055,614 size 202x47
+- TextView "09:30–10:30" @ 1033,598 size 142x15
+- View "Événement: Werkblok, 13:00–15:00" @ 1055,1004 size 202x204
+- TextView "Werkblok" @ 1053,922 size 110x32
+- TextView "13:00–15:00" @ 1033,954 size 142x32
+- View "Événement avec invités: Klantgesprek, 16:00–17:00" @ 1055,1264 size 202x100
+- TextView "Klantgesprek" @ 1073,1234 size 150x32
+- TextView "16:00–17:00" @ 1033,1266 size 142x32
+- View "Mails, 09:00–11:30" @ 1163,643 size 96x201
+- View "Temps de projet: Klant Delta, 10:00–12:00" @ 1271,692 size 202x203
+- TextView "Klant Delta" @ 1278,610 size 129x32
+- TextView "10:00–12:00" @ 1249,629 size 142x6
+- TextView "Offerte uitwerken" @ 1296,670 size 124x12
+- TextView "Mail beantwoorden" @ 1296,724 size 124x32
+- View "Événement: Lunch met Sarah en de rest van het team, 12:30–13:30" @ 1271,900 size 202x100
+- TextView "Lunch met Sarah en de rest van het team" @ 1289,870 size 150x32
+- TextView "12:30–13:30" @ 1249,902 size 142x32
+- View "Événement: Kort, 15:00–15:10" @ 1271,1126 size 202x32
+- TextView "Kort" @ 1239,1126 size 51x32
+- View "Sporten, 18:30, Planifié" @ 1271,1490 size 202x32
+- TextView "Sporten" @ 1251,1490 size 82x32
+- TextView "18:30" @ 1332,1490 size 64x32
+- View "Offerte uitwerken, 15:51–16:33" @ 1379,1233 size 96x96
+- View "Événement avec invités: Overleg roadmap Q1, 14:00–15:30" @ 1487,1082 size 202x152
+- TextView "Overleg roadmap Q1" @ 1505,1026 size 150x32
+- TextView "14:00–15:30" @ 1465,1058 size 142x32
+- TextView "Décembre" @ 133,201 size 203x56
+- View "Filtrer l’agenda" @ 1256,201 size 48x48
+- View "Hors ligne. Dernière mise à jour à 16:34. 4 modifications seront envoyées dès le retour de la connexion." @ 1352,201 size 48x48
+- TextView "4" @ 1368,189 size 15x32
+- View "Rechercher" @ 1448,201 size 48x48
+- View "Paramètres" @ 1544,201 size 56x56
+- TextView "W" @ 1544,201 size 27x40
+- View "Affichage" @ 760,313 size 1456x96
+- TextView "Planning" @ 208,313 size 114x40
+- TextView "Mois" @ 501,313 size 63x40
+- TextView "Semaine" @ 794,313 size 112x40
+- TextView "3 jours" @ 1116,313 size 89x40
+- TextView "Jour" @ 1377,313 size 60x40
+- View "Aujourd’hui" @ 1544,313 size 48x48
+- View "Poignée de déplacement" @ 800,2128 size 192x80
+- View "" @ 748,2216 size 1176x96 (scrollable)
+- TextView "Klant Delta · 15 h 49" @ 373,2216 size 258x40
+- TextView "Website herwerken" @ 724,2216 size 245x40
+- TextView "Administratie met een heel lange projectnaam" @ 1141,2216 size 389x40
+- View "Filtrer la liste" @ 1384,2216 size 48x48
+- TextView "Calendrier" @ 193,2392 size 121x32
+- TextView "Tâches" @ 597,2392 size 85x32
+- TextView "Routines" @ 1001,2392 size 103x32
+- TextView "Temps" @ 1405,2392 size 79x32
+- TextView "Offerte uitwerken" @ 239,1976 size 222x40
+- TextView "0:42:01" @ 183,2020 size 110x48
+- View "Arrêter" @ 1352,2000 size 48x48
+- View "Nouveau" @ 1512,2000 size 48x48

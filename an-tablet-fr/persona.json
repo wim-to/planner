@@ -1,0 +1,12 @@
+{
+  "id": "an-tablet-fr",
+  "profile": "Camille, 29, consultant in Lyon, uses a tablet in landscape on her desk.",
+  "goal": "Start a timer for 'Offerte uitwerken' (stop the running one first if asked), edit the start time of a past time entry, and look at the week view in landscape.",
+  "lang": "fr",
+  "locale": "fr-FR",
+  "theme": "light",
+  "font_scale": 1.0,
+  "size": "1600x2560",
+  "density": 320,
+  "platform": "android"
+}

@@ -1,0 +1,48 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "" @ 540,1211 size 1080x1831 (scrollable)
+- View "Overzicht" @ 540,740 size 996x847
+- TextView "Deze week · 14–20 dec" @ 342,401 size 378x53
+- TextView "3" @ 122,512 size 54x116
+- TextView "open" @ 234,522 size 127x74
+- TextView "0 van 3 afgerond" @ 234,596 size 278x53
+- TextView "·" @ 389,596 size 11x53
+- TextView "1 te laat" @ 474,596 size 136x53
+- View "Overzicht filteren" @ 839,402 size 63x63
+- TextView "Klant Delta" @ 539,764 size 773x63
+- TextView "1" @ 960,764 size 27x63
+- TextView "Administratie met een heel lange projectnaam" @ 539,869 size 773x63
+- TextView "1" @ 960,869 size 27x63
+- TextView "Website herwerken" @ 539,974 size 773x63
+- TextView "1" @ 960,974 size 27x63
+- TextView "1 ingepland · 2 nog niet" @ 351,1095 size 386x53
+- TextView "Te laat" @ 139,1253 size 111x53
+- TextView "1" @ 242,1254 size 21x42
+- Button "Presentatie voorbereiden voor de stuurgroep van volgende week voltooien" @ 121,1448 size 126x126
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 540,1388 size 702x126
+- TextView "Klant Delta" @ 307,1482 size 163x42
+- View "Deadline" @ 439,1482 size 37x37
+- TextView "1 dag te laat" @ 561,1482 size 191x42
+- View "Ingepland" @ 223,1545 size 37x37
+- TextView "zo 20 dec 09:00–10:00" @ 426,1545 size 352x42
+- View "Timer starten voor Presentatie voorbereiden voor de stuurgroep van volgende week" @ 954,1448 size 63x63
+- View "" @ 540,1923 size 996x12 (NO LABEL)
+- View "Homepage ontwerp voltooien" @ 121,2099 size 126x55
+- TextView "Homepage ontwerp" @ 384,2101 size 391x52
+- TextView "Taken" @ 120,212 size 155x74
+- View "Taken filteren" @ 628,212 size 63x63
+- View "Offline. Laatst bijgewerkt om 16:32. 5 wijzigingen worden verstuurd zodra er verbinding is." @ 754,212 size 63x63
+- TextView "5" @ 775,197 size 19x42
+- View "Zoeken" @ 880,212 size 63x63
+- View "Instellingen" @ 1007,213 size 74x74
+- TextView "W" @ 1007,213 size 34x53
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week ingepland op zo 20 dec 09:00–10:00" @ 366,1763 size 584x212
+- TextView "Ongedaan maken" @ 853,1751 size 284x53
+- TextView "Kalender" @ 127,2274 size 136x42
+- TextView "Taken" @ 403,2274 size 92x42
+- TextView "Routines" @ 677,2274 size 135x42
+- TextView "Tijd" @ 952,2274 size 59x42
+- TextView "Offerte uitwerken" @ 313,1980 size 288x53
+- TextView "0:44:01" @ 242,2038 size 147x63
+- View "Stoppen" @ 754,2012 size 63x63
+- View "Nieuwe taak" @ 964,2011 size 63x63

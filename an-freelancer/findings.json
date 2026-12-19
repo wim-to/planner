@@ -1,0 +1,7 @@
+{"score": 7, "issues": [
+{"title": "Taak inplannen: veel stappen, geen standaardduur en geen zicht op vrije uren in de planningsdialoog", "severity": "minor", "screen": "Taakeditor > Planning", "screens": ["05","06","08","09","10"], "platform": "android"},
+{"title": "Timer stoppen toont alleen 'Timer gestopt' zonder Undo", "severity": "minor", "screen": "Kalender", "screens": ["16"], "platform": "android"},
+{"title": "Weekweergave bevat een view zonder label (NO LABEL)", "severity": "minor", "screen": "Week view", "screens": ["01"], "platform": "android"},
+{"title": "Datumkiezer: weekdagletters M D W D V Z Z dubbelzinnig", "severity": "cosmetic", "screen": "Datumkiezer", "screens": ["05"], "platform": "android"},
+{"title": "Kalender opent op huidig uur; ochtend van vandaag verborgen tot scrollen", "severity": "cosmetic", "screen": "Dag view", "screens": ["02"], "platform": "android"}
+]}

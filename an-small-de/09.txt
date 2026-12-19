@@ -1,0 +1,22 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 360,638 size 720x885 (scrollable)
+- EditText "Homepage ontwerp" @ 360,265 size 592x139
+- View "Titel" @ 360,265 size 592x139
+- TextView "Website herwerken" @ 293,366 size 387x63
+- View "ClickUp" @ 527,367 size 48x48
+- TextView "Fälligkeit" @ 155,493 size 182x63
+- View "So 20 Dez" @ 253,597 size 219x96
+- TextView "So 20 Dez" @ 253,597 size 219x69
+- ImageView "Fälligkeit" @ 491,597 size 28x28
+- TextView "morgen" @ 577,597 size 133x48
+- TextView "Planung" @ 147,732 size 166x63
+- TextView "Tag" @ 184,830 size 81x69
+- View "Tag: Nicht eingeplant" @ 330,913 size 372x96
+- TextView "Nicht eingeplant" @ 338,913 size 356x69
+- View "Planner" @ 632,871 size 48x48
+- TextView "Eigenschaften" @ 208,1040 size 289x63
+- View "Schließen" @ 72,132 size 48x48
+- View "In ClickUp öffnen" @ 664,132 size 48x48
+- TextView "Löschen" @ 287,1156 size 172x63
+- TextView "Speichern" @ 554,1156 size 203x63

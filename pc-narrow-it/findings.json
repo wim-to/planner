@@ -1,0 +1,7 @@
+{"score": 7, "issues": [
+{"title": "Overlappende afspraken (Overlap A/B/C) ~17px breed en onleesbaar in 3-dagenweergave in smal venster", "severity": "minor", "screen": "Calendario 3 giorni", "screens": ["01"], "platform": "desktop"},
+{"title": "Kalender krijgt weinig hoogte in smal venster; kleine afspraakblokken, huidige tijd niet zichtbaar", "severity": "minor", "screen": "Calendario", "screens": ["01", "02", "03"], "platform": "desktop"},
+{"title": "Actief tablabel 'Calendario' afgekapt tot 'Calend...'", "severity": "cosmetic", "screen": "Onderbalk", "screens": ["01", "02", "03"], "platform": "desktop"},
+{"title": "Attività: kolom 'Domani' half buiten beeld, geen aanwijzing voor horizontaal scrollen", "severity": "minor", "screen": "Attività", "screens": ["10"], "platform": "desktop"},
+{"title": "Uitgeschakelde knop zonder label naast weergavekeuze; tijdregistratiebalken maar 6px breed", "severity": "minor", "screen": "Calendario", "screens": ["01"], "platform": "desktop"}
+]}

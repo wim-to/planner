@@ -1,0 +1,8 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- EditText "Project review" @ 540,231 size 996x164 (focused)
+- View "Back" @ 105,231 size 63x63
+- View "Clear" @ 975,231 size 63x63
+- TextView "Events" @ 158,432 size 149x71
+- TextView "Project review" @ 409,553 size 357x80
+- TextView "Sun 20 Dec, 14:00–15:00" @ 514,628 size 566x71

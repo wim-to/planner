@@ -1,0 +1,12 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Termine und Projektzeit" @ 317,438 size 506x69
+- TextView "4 von 4 Kalendern" @ 244,504 size 361x63
+- TextView "Aufgaben" @ 167,606 size 207x69
+- TextView "Geplante Zeit und Fälligkeit" @ 320,704 size 512x126
+- TextView "Routinen" @ 159,837 size 191x69
+- TextView "An" @ 92,903 size 56x63
+- TextView "Lang laufender Timer" @ 291,1005 size 455x69
+- TextView "Nach 8 Stunden" @ 223,1071 size 319x63
+- View "Zurück" @ 72,132 size 48x48
+- TextView "Benachrichtigungen" @ 291,296 size 518x76

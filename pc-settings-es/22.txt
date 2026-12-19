@@ -1,0 +1,59 @@
+Window 1280x800, focus on: Filtrar tareas
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 278,26 (text="Calendario Tareas Rutinas Tiempo")
+- tab "Calendario" @ 115,26 (checked=false)
+- tab "Tareas" @ 235,26 (checked=true)
+- tab "Rutinas" @ 343,26 (checked=false)
+- tab "Tiempo" @ 454,26 (checked=false)
+- timer "Temporizador en marcha" @ 961,26 (text="00:44:35")
+- button "00:44:35" @ 952,26
+- button "Detener" @ 1007,26
+- button "Filtrar tareas" @ 1052,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26 (text="W")
+- main "Tareas" @ 640,426 (text="Esta semana · 13–19 dic 2 abiertas 2 de 4 hechas · 1 con retraso 0 planificadas ")
+- section "Resumen" @ 640,145 (text="Esta semana · 13–19 dic 2 abiertas 2 de 4 hechas · 1 con retraso 0 planificadas ")
+- section "Atrasadas" @ 162,322 (text="Atrasadas 1 Presentatie voorbereiden voor de stuurgroep van volgende week Klant ")
+- h3 "Atrasadas 1" @ 162,258
+- button "Completar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 45,295
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Fecha límite vie, 18 dic" @ 165,334 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta 1 día ")
+- img "Fecha límite" @ 156,374 (small 16x16)
+- button "Iniciar temporizador para Presentatie voorbereiden voor de stuurgroep van volgende week" @ 285,334
+- section "Hoy" @ 474,292 (text="Hoy 1 Facturen nakijken Administratie met een heel lange projectnaam hoy")
+- h3 "Hoy 1" @ 474,258
+- button "Completar Facturen nakijken" @ 357,295
+- button "Facturen nakijken, Fecha límite sáb, 19 dic" @ 494,304 (text="Facturen nakijken Administratie met een heel lange projectnaam hoy")
+- img "Fecha límite" @ 568,314 (small 16x16)
+- section "Mañana" @ 786,292 (text="Mañana 1 Homepage ontwerp Website herwerken mañana")
+- h3 "Mañana 1" @ 786,258
+- button "Completar Homepage ontwerp" @ 669,295
+- button "Homepage ontwerp, Fecha límite dom, 20 dic" @ 806,304 (text="Homepage ontwerp Website herwerken mañana")
+- img "Fecha límite" @ 831,314 (small 16x16)
+- dialog "Filtrar tareas" @ 1070,426 (text="Filtrar tareas Agrupar Por fecha Por proyecto Planificación Sin planificar Todas")
+- h2 "Filtrar tareas" @ 1053,78 (small 351x23)
+- button "Cerrar" @ 1252,78
+- radiogroup "Agrupar" @ 991,158 (text="Por fecha Por proyecto")
+- radio "Por fecha" @ 927,158 (checked=true)
+- radio "Por proyecto" @ 1040,158 (checked=false)
+- radiogroup "Planificación" @ 977,226 (text="Sin planificar Todas")
+- radio "Sin planificar" @ 942,226 (checked=false)
+- radio "Todas" @ 1041,226 (checked=true)
+- radiogroup "Fecha" @ 1001,295 (text="Fecha límite Planificación")
+- radio "Fecha límite" @ 938,295 (checked=true)
+- radio "Planificación" @ 1061,295 (checked=false)
+- combobox "Periodo" @ 1071,363 (text="Todo")
+- input:checkbox "on" @ 889,432 (checked=true, small 16x16)
+- input:checkbox "on" @ 889,464 (checked=true, small 16x16)
+- input:checkbox "on" @ 889,496 (checked=true, small 16x16)
+- input:checkbox "on" @ 889,528 (checked=true, small 16x16)
+- input:checkbox "on" @ 889,596 (checked=false, small 16x16)
+- input:checkbox "on" @ 889,628 (checked=false, small 16x16)
+- input:checkbox "on" @ 889,697 (checked=false, small 16x16)
+- input:checkbox "on" @ 889,729 (checked=false, small 16x16)
+- button "Listo" @ 901,774
+- button "Borrar" @ 959,774 (disabled)
+- button "Guardar como predeterminado" @ 1129,774 (disabled)
+(19 more elements are behind the open dialog)

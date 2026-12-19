@@ -1,0 +1,103 @@
+Window 480x820
+Elements (centre x,y in CSS pixels; click there):
+- timer "Timer in corso" @ 265,26 (text="00:42:50")
+- button "00:42:50" @ 256,26
+- button "Ferma" @ 309,26
+- button "Cerca (Ctrl+K)" @ 348,26
+- button "Nuovo" @ 384,26
+- button "Aggiorna" @ 420,26
+- button "Impostazioni" @ 456,26 (text="W")
+- nav "Sezioni" @ 240,787 (text="Calendario Attività Routine Tempo")
+- button "Calendario" @ 60,786
+- button "Attività" @ 180,786
+- button "Routine" @ 300,786
+- button "Tempo" @ 420,786
+- main "Calendario" @ 240,239 (text="19 – 21 dic Programma Mese Settimana 3 giorni Giorno Sab 19 1 h 43 Dom 20 Lun 21")
+- button "Precedente" @ 24,76
+- button "Successivo" @ 60,76
+- h1 "19 – 21 dic" @ 131,76
+- button "19 – 21 dic, Scegli una data" @ 131,76 (text="19 – 21 dic")
+- button "Filtra calendario" @ 456,76
+- radiogroup "Vista" @ 211,122 (text="Programma Mese Settimana 3 giorni Giorno")
+- radio "Programma" @ 61,120 (checked=false)
+- radio "Mese" @ 143,120 (checked=false)
+- radio "Settimana" @ 221,120 (checked=false)
+- radio "3 giorni" @ 308,120 (checked=true)
+- radio "Giorno" @ 381,120 (checked=false)
+- button "" @ 449,120 (disabled)
+- button "sabato 19 dicembre" @ 96,163 (text="Sab 19")
+- button "domenica 20 dicembre" @ 235,163 (text="Dom 20")
+- button "lunedì 21 dicembre" @ 368,163 (text="Lun 21")
+- button "Kerstvakantie" @ 260,217 (small 405x20)
+- button "Verjaardag Lies" @ 124,239 (small 132x20)
+- button "Teamdag in Gent" @ 329,239 (small 269x20)
+- button "Planten water geven, Tutto il giorno, Pianificato" @ 397,261 (text="Planten water geven , Pianificato", small 132x20)
+- group "sabato 19 dicembre" @ 124,484 (COVERED by something else, text="Stand-up Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden Lunch met")
+- group "Stand-up" @ 122,374 (small 125x20)
+- button "Stand-up, 09:00 – 09:15, Evento con invitati" @ 124,374 (text="Stand-up", small 107x18)
+- group "Klant Delta" @ 122,443 (COVERED by something else, text="Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden")
+- button "Klant Delta, 10:00 – 12:00, Tempo di progetto" @ 124,422 (text="Klant Delta 10:00 – 12:00")
+- button "Offerte uitwerken" @ 124,448 (COVERED by something else, small 107x16)
+- button "Mail beantwoorden" @ 124,466 (COVERED by something else, small 107x16)
+- group "Lunch met Sarah en de rest van het team" @ 122,523 (COVERED by something else, text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- button "Lunch met Sarah en de rest van het team, 12:30 – 13:30" @ 124,522 (COVERED by something else, text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- group "Kort" @ 122,614 (COVERED by something else, small 125x20)
+- button "Kort, 15:00 – 15:10" @ 124,614 (COVERED by something else, text="Kort", small 107x18)
+- button "Sporten, 18:30, Pianificato – 18:45" @ 124,754 (COVERED by something else, text="Sporten , Pianificato", small 107x18)
+- div "Tempo registrato" @ 189,484 (COVERED by something else, small 6x960)
+- button "Voce di tempo: Offerte uitwerken" @ 189,344 (small 6x40)
+- button "Voce di tempo: Offerte uitwerken" @ 189,649 (COVERED by something else, small 6x28)
+- group "domenica 20 dicembre" @ 260,484 (COVERED by something else, text="Sporten , Pianificato Tandarts Overleg roadmap Q1 14:00 – 15:30")
+- button "Sporten, 07:00, Pianificato – 07:15" @ 260,294 (text="Sporten , Pianificato", small 107x18)
+- group "Tandarts" @ 258,354 (small 125x20)
+- button "Tandarts, 08:30 – 09:00" @ 260,354 (text="Tandarts", small 107x18)
+- group "Overleg roadmap Q1" @ 258,593 (COVERED by something else, text="Overleg roadmap Q1 14:00 – 15:30")
+- button "Overleg roadmap Q1, 14:00 – 15:30, Evento con invitati" @ 260,582 (COVERED by something else, text="Overleg roadmap Q1 14:00 – 15:30")
+- div "Tempo registrato" @ 326,484 (COVERED by something else, small 6x960)
+- group "lunedì 21 dicembre" @ 397,484 (COVERED by something else, text="Overleg 21/12 09:30 – 10:30 Overlap A Overlap B Overlap C Werkblok 13:00 – 15:00")
+- group "Overleg 21/12" @ 394,403 (text="Overleg 21/12 09:30 – 10:30")
+- button "Overleg 21/12, 09:30 – 10:30" @ 396,402 (text="Overleg 21/12 09:30 – 10:30")
+- group "Overlap A" @ 349,463 (COVERED by something else)
+- button "Overlap A, 11:00 – 12:00" @ 351,455 (COVERED by something else, text="Overlap A", small 17x16)
+- group "Overlap B" @ 394,483 (COVERED by something else)
+- button "Overlap B, 11:30 – 12:30" @ 396,475 (COVERED by something else, text="Overlap B", small 17x16)
+- group "Overlap C" @ 439,498 (COVERED by something else)
+- button "Overlap C, 11:45 – 13:00" @ 441,485 (COVERED by something else, text="Overlap C", small 17x16)
+- group "Werkblok" @ 394,563 (COVERED by something else, text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 396,542 (COVERED by something else, text="Werkblok 13:00 – 15:00")
+- group "Backup controleren" @ 394,623 (COVERED by something else, text="Backup controleren 15:00 – 16:00")
+- button "Backup controleren, 15:00 – 16:00" @ 396,622 (COVERED by something else, text="Backup controleren 15:00 – 16:00")
+- group "Klantgesprek" @ 394,663 (COVERED by something else, text="Klantgesprek 16:00 – 17:00")
+- button "Klantgesprek, 16:00 – 17:00, Evento con invitati" @ 396,662 (COVERED by something else, text="Klantgesprek 16:00 – 17:00")
+- div "Tempo registrato" @ 462,484 (COVERED by something else, small 6x960)
+- section "Attività, tempo o routine" @ 240,589 (text="Attività Progetti Klant Delta 12 h 03 da pianificare Website herwerken Administr")
+- h2 "Attività" @ 42,451 (small 67x20)
+- button "Filtra elenco" @ 424,452
+- button "Comprimi elenco" @ 458,452
+- div "Attività, tempo o routine" @ 240,616 (text="Progetti Klant Delta 12 h 03 da pianificare Website herwerken Administratie met ")
+- section "Progetti" @ 240,526 (text="Progetti Klant Delta 12 h 03 da pianificare Website herwerken Administratie met ")
+- h3 "Progetti" @ 240,496 (small 456x19)
+- button "Klant Delta 12 h 03 da pianificare" @ 86,538
+- button "Website herwerken" @ 240,538
+- button "Administratie met een heel lange projectnaam" @ 394,538
+- section "In ritardo" @ 240,629 (text="In ritardo 1 Presentatie voorbereiden voor de stuurgroep van volgende week Klant")
+- h3 "In ritardo 1" @ 240,588 (small 456x19)
+- button "In ritardo 1" @ 240,588 (small 456x19)
+- button "Completa Presentatie voorbereiden voor de stuurgroep van volgende week" @ 51,622
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Scadenza ven 18 dic" @ 234,641 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta 1 gior")
+- img "Scadenza" @ 165,661 (small 16x16)
+- button "Pianifica Presentatie voorbereiden voor de stuurgroep van volgende week" @ 417,641
+- button "Avvia timer per Presentatie voorbereiden voor de stuurgroep van volgende week" @ 449,641
+- section "Oggi" @ 240,828 (COVERED by something else, text="Oggi 4 Medicatie Ogni giorno · 08:00, 20:00 · Gezondheid Vitamine D Ogni giorno ")
+- h3 "Oggi 4" @ 240,702 (COVERED by something else, small 456x19)
+- button "Oggi 4" @ 240,702 (COVERED by something else, small 456x19)
+- button "Fatto: Medicatie" @ 51,737
+- button "Medicatie Ogni giorno · 08:00, 20:00 · Gezondheid" @ 234,745
+- button "Salta Medicatie" @ 417,745
+- button "Pianifica Medicatie" @ 449,745
+- button "Fatto: Vitamine D" @ 51,799 (COVERED by something else)
+- button "Vitamine D Ogni giorno · 08:00 · Gezondheid" @ 234,807 (COVERED by something else)
+- button "Salta Vitamine D" @ 417,807 (COVERED by something else)
+- button "Pianifica Vitamine D" @ 449,807 (COVERED by something else)
+- status "Attività completata Annulla" @ 240,718
+- button "Annulla" @ 315,718

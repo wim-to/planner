@@ -1,0 +1,23 @@
+Window 480x820, focus on: Timer in corso
+Elements (centre x,y in CSS pixels; click there):
+- dialog "Timer in corso" @ 240,410 (text="Timer in corso Klant Delta In corso · 00:43:01 Attività Offerte uitwerken Giorno")
+- h2 "Timer in corso" @ 223,26 (small 411x23)
+- button "Chiudi" @ 452,26
+- textarea "Titolo" @ 241,85 (value="Offerte uitwerken", text="Offerte uitwerken")
+- img "Notion" @ 118,128 (small 16x16)
+- button "Offerte uitwerken" @ 241,192
+- input:text "19/12/2026" @ 133,273
+- button "Scegli una data" @ 220,273
+- input:text "15:46" @ 295,273
+- input:text "Adesso" @ 402,273
+- select "Nessuno Ontwerp Bouw Oplevering" @ 241,355 (value="Nessuno", options=[Nessuno | Ontwerp | Bouw | Oplevering])
+- alert "Compila questo campo." @ 241,384 (small 447x19)
+- input:checkbox "on" @ 29,423 (checked=true, small 16x16)
+- input:text "" @ 241,492
+- button "Ferma" @ 66,794
+- button "Salva" @ 157,794 (disabled)
+- button "Apri in Notion" @ 412,794
+- button "Scarta timer" @ 448,794
+- status "Annullato" @ 240,716
+- button "Chiudi" @ 281,716
+(99 more elements are behind the open dialog)

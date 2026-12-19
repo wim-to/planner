@@ -1,0 +1,52 @@
+Window 1280x800, focus on: Filtrar tareas (algunos ocultos)
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Secciones" @ 278,26 (text="Calendario Tareas Rutinas Tiempo")
+- tab "Calendario" @ 115,26 (checked=false)
+- tab "Tareas" @ 235,26 (checked=true)
+- tab "Rutinas" @ 343,26 (checked=false)
+- tab "Tiempo" @ 454,26 (checked=false)
+- timer "Temporizador en marcha" @ 961,26 (text="00:44:40")
+- button "00:44:40" @ 952,26
+- button "Detener" @ 1007,26
+- button "Filtrar tareas (algunos ocultos)" @ 1052,26
+- button "Buscar (Ctrl+K)" @ 1092,26
+- button "Nuevo" @ 1132,26
+- button "Actualizar" @ 1172,26
+- button "Minitemporizador" @ 1212,26
+- button "Ajustes" @ 1252,26 (text="W")
+- main "Tareas" @ 640,426 (text="Esta semana · 13–19 dic 2 abiertas 2 de 4 hechas · 1 con retraso 0 planificadas ")
+- section "Resumen" @ 640,145 (text="Esta semana · 13–19 dic 2 abiertas 2 de 4 hechas · 1 con retraso 0 planificadas ")
+- button "Filtrar resumen" @ 1242,90
+- section "Atrasadas" @ 162,322 (text="Atrasadas 1 Presentatie voorbereiden voor de stuurgroep van volgende week Klant ")
+- h3 "Atrasadas 1" @ 162,258
+- button "Completar Presentatie voorbereiden voor de stuurgroep van volgende week" @ 45,295
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Fecha límite vie, 18 dic" @ 165,334 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta 1 día ")
+- img "Fecha límite" @ 156,374 (small 16x16)
+- button "Iniciar temporizador para Presentatie voorbereiden voor de stuurgroep van volgende week" @ 285,334
+- section "Hoy" @ 474,292 (text="Hoy 1 Facturen nakijken Administratie met een heel lange projectnaam hoy")
+- h3 "Hoy 1" @ 474,258
+- button "Completar Facturen nakijken" @ 357,295
+- button "Facturen nakijken, Fecha límite sáb, 19 dic" @ 494,304 (text="Facturen nakijken Administratie met een heel lange projectnaam hoy")
+- img "Fecha límite" @ 568,314 (small 16x16)
+- section "Mañana" @ 786,292 (text="Mañana 1 Homepage ontwerp Website herwerken mañana")
+- h3 "Mañana 1" @ 786,258
+- button "Completar Homepage ontwerp" @ 669,295
+- button "Homepage ontwerp, Fecha límite dom, 20 dic" @ 806,304 (text="Homepage ontwerp Website herwerken mañana")
+- img "Fecha límite" @ 831,314 (small 16x16)
+- section "La semana que viene" @ 1098,323 (text="La semana que viene 2 Offerte uitwerken Klant Delta lun, 21 dic sáb, 19 dic 10:0")
+- h3 "La semana que viene 2" @ 1098,258
+- button "Completar Offerte uitwerken" @ 981,295
+- button "Offerte uitwerken, Fecha límite lun, 21 dic, planificada" @ 1101,304 (text="Offerte uitwerken Klant Delta lun, 21 dic sáb, 19 dic 10:00–12:00")
+- img "Fecha límite" @ 1092,314 (small 16x16)
+- img "planificada" @ 1196,313 (small 16x16)
+- button "Iniciar temporizador para Offerte uitwerken" @ 1221,304
+- button "Completar Belastingaangifte" @ 981,357
+- button "Belastingaangifte, Fecha límite jue, 24 dic" @ 1118,366 (text="Belastingaangifte Administratie met een heel lange projectnaam jue, 24 dic")
+- img "Fecha límite" @ 1154,376 (small 16x16)
+- section "Sin fecha límite" @ 1410,413 (text="Sin fecha límite 5 Mail beantwoorden Klant Delta sáb, 19 dic 10:00–12:00 Backup ")
+- h3 "Sin fecha límite 5" @ 1410,258
+- button "Completar Mail beantwoorden" @ 1293,295
+- button "Completar Backup controleren" @ 1293,357
+- button "Completar Contactformulier testen" @ 1293,419
+- button "Completar SEO-check" @ 1293,479
+- button "Completar Archief opruimen" @ 1293,539

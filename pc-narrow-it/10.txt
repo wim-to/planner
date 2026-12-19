@@ -1,0 +1,31 @@
+Window 480x820, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- timer "Timer in corso" @ 229,26 (text="00:43:22")
+- button "00:43:22" @ 220,26
+- button "Ferma" @ 273,26
+- button "Filtra attività" @ 312,26
+- button "Cerca (Ctrl+K)" @ 348,26
+- button "Nuovo" @ 384,26
+- button "Aggiorna" @ 420,26
+- button "Impostazioni" @ 456,26 (text="W")
+- nav "Sezioni" @ 240,787 (text="Calendario Attività Routine Tempo")
+- button "Calendario" @ 60,786
+- button "Attività" @ 180,786
+- button "Routine" @ 300,786
+- button "Tempo" @ 420,786
+- main "Attività" @ 240,403 (text="Questa settimana · 14–20 dic 2 aperte 3 di 5 fatte · 1 in ritardo 0 pianificate ")
+- section "Riepilogo" @ 240,196 (text="Questa settimana · 14–20 dic 2 aperte 3 di 5 fatte · 1 in ritardo 0 pianificate ")
+- button "Filtra riepilogo" @ 442,90
+- button "Comprimi" @ 442,124
+- section "In ritardo" @ 192,414 (text="In ritardo 1 Presentatie voorbereiden voor de stuurgroep van volgende week Klant")
+- h3 "In ritardo 1" @ 192,360
+- button "In ritardo 1" @ 192,359 (small 336x19)
+- button "Completa Presentatie voorbereiden voor de stuurgroep van volgende week" @ 45,397
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Scadenza ven 18 dic" @ 195,426 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta 1 gior")
+- img "Scadenza" @ 159,456 (small 16x16)
+- button "Avvia timer per Presentatie voorbereiden voor de stuurgroep van volgende week" @ 345,426
+- section "Domani" @ 564,394 (text="Domani 1 Homepage ontwerp Website herwerken domani")
+- h3 "Domani 1" @ 564,360
+- button "Domani 1" @ 564,359 (small 336x19)
+- button "Completa Homepage ontwerp" @ 417,397
+- button "Homepage ontwerp, Scadenza dom 20 dic" @ 584,406 (text="Homepage ontwerp Website herwerken domani")

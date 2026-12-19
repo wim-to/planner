@@ -1,0 +1,6 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Email the guests?" @ 456,1010 size 547x93
+- TextView "This event has guests. Should Google send them an email about the change?" @ 540,1205 size 714x213
+- TextView "Email" @ 793,1438 size 124x71
+- TextView "Don’t email" @ 502,1438 size 248x71

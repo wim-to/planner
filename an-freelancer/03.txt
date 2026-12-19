@@ -1,0 +1,55 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "" @ 540,1211 size 1080x1831 (scrollable)
+- View "Overzicht" @ 540,740 size 996x847
+- TextView "Deze week · 14–20 dec" @ 342,401 size 378x53
+- TextView "3" @ 122,512 size 54x116
+- TextView "open" @ 234,522 size 127x74
+- TextView "0 van 3 afgerond" @ 234,596 size 278x53
+- TextView "·" @ 389,596 size 11x53
+- TextView "1 te laat" @ 474,596 size 136x53
+- View "Overzicht filteren" @ 839,402 size 63x63
+- TextView "Klant Delta" @ 539,764 size 773x63
+- TextView "1" @ 960,764 size 27x63
+- TextView "Administratie met een heel lange projectnaam" @ 539,869 size 773x63
+- TextView "1" @ 960,869 size 27x63
+- TextView "Website herwerken" @ 539,974 size 773x63
+- TextView "1" @ 960,974 size 27x63
+- TextView "0 ingepland · 3 nog niet" @ 351,1095 size 386x53
+- TextView "Te laat" @ 139,1253 size 111x53
+- TextView "1" @ 242,1254 size 21x42
+- Button "Presentatie voorbereiden voor de stuurgroep van volgende week voltooien" @ 121,1417 size 126x126
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 540,1388 size 702x126
+- TextView "Klant Delta" @ 307,1482 size 163x42
+- View "Deadline" @ 439,1482 size 37x37
+- TextView "1 dag te laat" @ 561,1482 size 191x42
+- View "Timer starten voor Presentatie voorbereiden voor de stuurgroep van volgende week" @ 954,1417 size 63x63
+- TextView "Vandaag" @ 155,1600 size 142x53
+- TextView "1" @ 273,1601 size 21x42
+- Button "Facturen nakijken voltooien" @ 121,1759 size 126x126
+- TextView "Facturen nakijken" @ 363,1703 size 349x63
+- TextView "Administratie met een heel lange projectnaam" @ 565,1761 size 678x42
+- View "Deadline" @ 223,1819 size 37x37
+- TextView "vandaag" @ 314,1819 size 128x42
+- TextView "Morgen" @ 147,1924 size 126x27
+- TextView "1" @ 257,1927 size 21x21
+- View "Homepage ontwerp voltooien" @ 121,2068 size 126x118
+- TextView "Homepage ontwerp" @ 384,2043 size 391x63
+- TextView "Website herwerken" @ 366,2106 size 281x42
+- View "Deadline" @ 557,2106 size 37x37
+- TextView "morgen" @ 642,2106 size 117x42
+- TextView "Taken" @ 120,212 size 155x74
+- View "Taken filteren" @ 628,212 size 63x63
+- View "Offline. Laatst bijgewerkt om 16:32. 4 wijzigingen worden verstuurd zodra er verbinding is." @ 754,212 size 63x63
+- TextView "4" @ 775,197 size 19x42
+- View "Zoeken" @ 880,212 size 63x63
+- View "Instellingen" @ 1007,213 size 74x74
+- TextView "W" @ 1007,213 size 34x53
+- TextView "Kalender" @ 127,2274 size 136x42
+- TextView "Taken" @ 403,2274 size 92x42
+- TextView "Routines" @ 677,2274 size 135x42
+- TextView "Tijd" @ 952,2274 size 59x42
+- TextView "Offerte uitwerken" @ 313,1980 size 288x53
+- TextView "0:42:46" @ 242,2038 size 147x63
+- View "Stoppen" @ 754,2012 size 63x63
+- View "Nieuwe taak" @ 964,2011 size 63x63

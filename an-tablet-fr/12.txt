@@ -1,0 +1,118 @@
+Screen 1600x2560 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Calendrier" @ 216,616 size 121x32
+- TextView "Tâches" @ 216,736 size 85x32
+- TextView "Routines" @ 216,856 size 103x32
+- TextView "Temps" @ 216,976 size 79x32
+- View "lundi 14 décembre" @ 616,328 size 184x80
+- TextView "lun" @ 590,328 size 36x32
+- TextView "14" @ 636,328 size 34x40
+- View "mardi 15 décembre" @ 804,328 size 184x80
+- TextView "mar" @ 778,328 size 46x32
+- TextView "15" @ 829,328 size 34x40
+- View "mercredi 16 décembre" @ 992,328 size 184x80
+- TextView "mer" @ 966,328 size 46x32
+- TextView "16" @ 1017,328 size 34x40
+- View "jeudi 17 décembre" @ 1180,328 size 184x80
+- TextView "jeu" @ 1154,328 size 36x32
+- TextView "17" @ 1200,328 size 34x40
+- View "vendredi 18 décembre, 2 h 30 enregistré" @ 1368,328 size 184x80
+- TextView "ven" @ 1342,326 size 42x28
+- TextView "18" @ 1391,324 size 34x32
+- View "samedi 19 décembre, 1 h 44 enregistré" @ 1556,328 size 184x80
+- TextView "sam" @ 1530,326 size 50x28
+- TextView "19" @ 1583,324 size 34x32
+- View "dimanche 20 décembre" @ 1744,328 size 184x80
+- TextView "dim" @ 1718,326 size 45x28
+- TextView "20" @ 1769,324 size 34x32
+- TextView "2 h 30" @ 1382,388 size 68x32
+- TextView "1 h 44" @ 1570,378 size 68x12
+- TextView "Kerstvakantie" @ 1546,422 size 149x12
+- TextView "Verjaardag Lies" @ 1556,476 size 168x32
+- TextView "Teamdag in Gent" @ 1744,388 size 168x32
+- View "" @ 1744,465 size 184x74 (NO LABEL)
+- ScrollView "" @ 1136,919 size 1404x834 (scrollable)
+- TextView "15:00" @ 478,511 size 64x18
+- TextView "16:00" @ 478,608 size 64x32
+- TextView "17:00" @ 478,712 size 64x32
+- TextView "18:00" @ 478,816 size 64x32
+- TextView "19:00" @ 478,920 size 64x32
+- TextView "20:00" @ 478,1024 size 64x32
+- TextView "21:00" @ 478,1128 size 64x32
+- TextView "22:00" @ 478,1232 size 64x32
+- TextView "23:00" @ 478,1328 size 64x16
+- View "Événement avec invités: Klantgesprek, 16:00–17:00" @ 799,658 size 174x100
+- TextView "Klantgesprek" @ 817,628 size 122x32
+- TextView "16:00–17:00" @ 791,660 size 142x32
+- View "Événement: Workshop, 13:00–16:00" @ 1130,553 size 85x102
+- View "Événement avec invités: Klantgesprek, 16:00–17:00" @ 1363,658 size 174x100
+- TextView "Klantgesprek" @ 1381,628 size 122x32
+- TextView "16:00–17:00" @ 1355,660 size 142x32
+- View "Événement: Kort, 15:00–15:10" @ 1551,520 size 174x32
+- TextView "Kort" @ 1533,520 size 51x32
+- View "Sporten, 18:30, Planifié" @ 1551,884 size 174x32
+- TextView "Sporten" @ 1531,884 size 54x32
+- TextView "18:30" @ 1598,884 size 64x32
+- View "Offerte uitwerken, 15:51–16:36" @ 1645,629 size 96x96
+- View "Événement avec invités: Overleg roadmap Q1, 14:00–15:30" @ 1739,527 size 174x50
+- TextView "Offerte uitwerken" @ 673,1384 size 222x40
+- TextView "0:44:23" @ 617,1428 size 110x48
+- View "Arrêter" @ 1734,1408 size 48x48
+- View "" @ 2148,336 size 616x96 (scrollable)
+- TextView "Klant Delta · 15 h 46" @ 2053,336 size 258x40
+- TextView "Website herwerken" @ 2369,336 size 174x40
+- View "Filtrer la liste" @ 2504,336 size 48x48
+- View "" @ 2200,940 size 720x1080 (scrollable)
+- Button "Terminer Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1968,596 size 96x96
+- TextView "Presentatie voorbereiden voor de stuurgroep van volgende week" @ 2170,554 size 300x96
+- TextView "Klant Delta" @ 2111,622 size 127x32
+- View "Échéance" @ 2046,666 size 28x28
+- TextView "1 jour de retard" @ 2156,666 size 181x32
+- View "Planifier Presentatie voorbereiden voor de stuurgroep van volgende week" @ 2368,596 size 48x48
+- View "Démarrer le minuteur pour Presentatie voorbereiden voor de stuurgroep van volgende week" @ 2464,596 size 48x48
+- TextView "Aujourd’hui" @ 1978,756 size 149x40
+- TextView "5" @ 2089,756 size 16x32
+- Button "Terminer Facturen nakijken" @ 1968,876 size 96x96
+- TextView "Facturen nakijken" @ 2154,834 size 269x48
+- TextView "Administratie met een heel lange projectnaam" @ 2232,878 size 368x32
+- View "Échéance" @ 2046,922 size 28x28
+- TextView "aujourd’hui" @ 2131,922 size 131x32
+- View "Planifier Facturen nakijken" @ 2464,876 size 48x48
+- Button "Fait : Medicatie" @ 1968,1026 size 96x96
+- TextView "Medicatie" @ 2095,1008 size 150x48
+- TextView "Tous les jours · 08:00, 20:00" @ 2170,1052 size 300x32
+- View "Passer Medicatie" @ 2368,1026 size 48x48
+- View "Planifier Medicatie" @ 2464,1026 size 48x48
+- Button "Fait : Vitamine D" @ 1968,1158 size 96x96
+- TextView "Vitamine D" @ 2103,1140 size 166x48
+- TextView "Tous les jours · 08:00" @ 2141,1184 size 243x32
+- View "Passer Vitamine D" @ 2368,1158 size 48x48
+- View "Planifier Vitamine D" @ 2464,1158 size 48x48
+- Button "Fait : Planten water geven" @ 1968,1308 size 96x96
+- TextView "Planten water geven" @ 2170,1290 size 300x96
+- TextView "mer, sam · 18:00" @ 2114,1358 size 188x32
+- View "Passer Planten water geven" @ 2368,1308 size 48x48
+- View "Planifier Planten water geven" @ 2464,1318 size 48x28
+- Button "Une fois de plus : Glas water" @ 1968,1450 size 96x80
+- TextView "Glas water" @ 2101,1440 size 162x48
+- TextView "8× par jour" @ 2081,1474 size 123x12
+- View "Planifier Glas water" @ 2464,1457 size 48x46
+- TextView "En retard" @ 1962,452 size 117x40
+- TextView "1" @ 2057,452 size 16x32
+- TextView "Décembre" @ 567,112 size 203x56
+- View "Filtrer l’agenda" @ 2024,112 size 48x48
+- View "Hors ligne. Dernière mise à jour à 16:35. 5 modifications seront envoyées dès le retour de la connexion." @ 2120,112 size 48x48
+- TextView "5" @ 2136,100 size 15x32
+- View "Précédent" @ 2216,112 size 48x48
+- View "Suivant" @ 2312,112 size 48x48
+- View "Rechercher" @ 2408,112 size 48x48
+- View "Paramètres" @ 2504,112 size 56x56
+- TextView "W" @ 2504,112 size 27x40
+- View "Affichage" @ 1388,224 size 2119x96
+- TextView "Planning" @ 586,224 size 114x40
+- TextView "Mois" @ 1013,224 size 63x40
+- TextView "Semaine" @ 1437,224 size 112x40
+- TextView "3 jours" @ 1907,224 size 89x40
+- TextView "Jour" @ 2286,224 size 60x40
+- View "Aujourd’hui" @ 2504,224 size 48x48
+- View "Nouveau" @ 2472,1248 size 48x48

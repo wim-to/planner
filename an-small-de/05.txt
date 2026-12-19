@@ -1,0 +1,6 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Aufgabe erledigen?" @ 359,475 size 489x75
+- TextView "Facturen nakijken" @ 291,576 size 353x63
+- TextView "Erledigen" @ 477,707 size 190x63
+- TextView "Abbrechen" @ 462,810 size 219x63

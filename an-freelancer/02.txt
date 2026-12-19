@@ -1,0 +1,51 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "zaterdag 19 december, 1 u 41 geregistreerd" @ 598,495 size 958x105
+- TextView "za" @ 564,493 size 37x37
+- TextView "19" @ 620,490 size 42x43
+- TextView "1 u 41" @ 616,562 size 87x16
+- TextView "Verjaardag Lies" @ 237,620 size 215x16
+- TextView "Kerstvakantie" @ 224,678 size 189x16
+- ScrollView "" @ 540,1299 size 1080x1151 (scrollable)
+- TextView "15:00" @ 60,740 size 79x32
+- TextView "16:00" @ 60,872 size 79x42
+- TextView "17:00" @ 60,1009 size 79x42
+- TextView "18:00" @ 60,1146 size 79x42
+- TextView "19:00" @ 60,1283 size 79x42
+- TextView "20:00" @ 60,1420 size 79x42
+- TextView "21:00" @ 60,1557 size 79x42
+- TextView "22:00" @ 60,1694 size 79x42
+- TextView "23:00" @ 60,1831 size 79x42
+- View "Afspraak: Kort, 15:00–15:10" @ 589,748 size 940x41
+- TextView "Kort" @ 210,748 size 66x41
+- View "Sporten, 18:30, Ingepland" @ 589,1225 size 940x41
+- TextView "Sporten" @ 233,1225 size 120x41
+- TextView "18:30" @ 343,1225 size 79x41
+- View "Offerte uitwerken, 15:50–16:32" @ 1043,886 size 73x126
+- TextView "December" @ 174,212 size 263x74
+- View "Agenda filteren" @ 628,212 size 63x63
+- View "Offline. Laatst bijgewerkt om 16:32. 4 wijzigingen worden verstuurd zodra er verbinding is." @ 754,212 size 63x63
+- TextView "4" @ 775,197 size 19x42
+- View "Zoeken" @ 880,212 size 63x63
+- View "Instellingen" @ 1007,213 size 74x74
+- TextView "W" @ 1007,213 size 34x53
+- View "Weergave" @ 487,359 size 890x126
+- TextView "Planning" @ 150,359 size 144x53
+- TextView "Maand" @ 351,359 size 112x53
+- TextView "Week" @ 522,359 size 91x53
+- TextView "3 dagen" @ 704,359 size 130x53
+- TextView "Dag" @ 870,359 size 65x53
+- View "Vandaag" @ 1006,359 size 63x63
+- View "Sleepgreep" @ 540,1927 size 252x105
+- View "" @ 471,2043 size 943x126 (scrollable)
+- TextView "Klant Delta · 15 u 49" @ 274,2043 size 328x53
+- TextView "Website herwerken" @ 725,2043 size 313x53
+- View "Lijst filteren" @ 1006,2043 size 63x63
+- TextView "Kalender" @ 127,2274 size 136x42
+- TextView "Taken" @ 403,2274 size 92x42
+- TextView "Routines" @ 677,2274 size 135x42
+- TextView "Tijd" @ 952,2274 size 59x42
+- TextView "Offerte uitwerken" @ 313,1728 size 288x53
+- TextView "0:42:33" @ 242,1786 size 147x63
+- View "Stoppen" @ 754,1760 size 63x63
+- View "Nieuw" @ 964,1759 size 63x63

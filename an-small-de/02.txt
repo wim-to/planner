@@ -1,0 +1,35 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- View "" @ 360,634 size 720x876 (scrollable)
+- View "Übersicht" @ 360,588 size 656x753
+- TextView "Diese Woche · 14–20 Dez" @ 302,276 size 372x63
+- TextView "3" @ 92,360 size 41x88
+- TextView "offen" @ 193,361 size 128x69
+- TextView "0 von 3 erledigt" @ 227,435 size 311x63
+- TextView "·" @ 398,435 size 14x63
+- TextView "1 überfällig" @ 527,435 size 229x63
+- View "Übersicht filtern" @ 536,276 size 48x48
+- TextView "Klant Delta" @ 355,575 size 479x69
+- TextView "1" @ 625,575 size 29x69
+- TextView "Administratie met een heel lange projectnaam" @ 355,655 size 479x69
+- TextView "1" @ 625,655 size 29x69
+- TextView "Website herwerken" @ 355,735 size 479x69
+- TextView "1" @ 625,735 size 29x69
+- TextView "0 eingeplant · 3 noch nicht" @ 384,870 size 528x126
+- TextView "Überfällig" @ 162,1042 size 197x59
+- TextView "1" @ 300,1045 size 23x48
+- TextView "Aufgaben" @ 149,131 size 234x69
+- View "Aufgaben filtern" @ 376,132 size 48x48
+- View "Offline. Zuletzt aktualisiert um 16:34. 4 Änderungen werden gesendet, sobald wieder eine Verbindung besteht." @ 472,132 size 48x48
+- TextView "4" @ 491,114 size 22x44
+- View "Suchen" @ 568,132 size 48x48
+- View "Einstellungen" @ 664,132 size 56x56
+- TextView "W" @ 664,132 size 41x56
+- TextView "Kalender" @ 83,1184 size 155x48
+- TextView "Aufgaben" @ 268,1184 size 168x48
+- TextView "Routinen" @ 452,1184 size 156x48
+- TextView "Zeit" @ 635,1184 size 69x48
+- TextView "Offerte uitwerken" @ 276,939 size 296x63
+- TextView "0:42:32" @ 208,1005 size 160x69
+- View "Stoppen" @ 472,974 size 48x48
+- View "Neue Aufgabe" @ 632,984 size 48x48

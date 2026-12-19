@@ -1,0 +1,51 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Saturday 19 December, 1 h 41 logged" @ 598,495 size 958x105
+- TextView "Sat" @ 564,490 size 65x44
+- TextView "19" @ 634,488 size 58x48
+- TextView "1 h 41" @ 617,559 size 114x22
+- TextView "Verjaardag Lies" @ 272,619 size 284x17
+- TextView "Kerstvakantie" @ 254,677 size 249x17
+- ScrollView "" @ 540,1299 size 1080x1151 (scrollable)
+- TextView "15:00" @ 50,746 size 100x45
+- TextView "16:00" @ 50,878 size 100x55
+- TextView "17:00" @ 50,1015 size 100x55
+- TextView "18:00" @ 50,1152 size 100x55
+- TextView "19:00" @ 50,1289 size 100x55
+- TextView "20:00" @ 50,1426 size 100x55
+- TextView "21:00" @ 50,1563 size 100x55
+- TextView "22:00" @ 50,1700 size 100x55
+- TextView "23:00" @ 50,1837 size 100x55
+- View "Event: Kort, 15:00–15:10" @ 589,748 size 940x41
+- TextView "Kort" @ 219,748 size 84x41
+- View "Sporten, 18:30, Planned" @ 589,1225 size 940x41
+- TextView "Sporten" @ 249,1225 size 153x41
+- TextView "18:30" @ 389,1225 size 104x41
+- View "Offerte uitwerken, 15:50–16:32" @ 1043,886 size 73x126
+- TextView "December" @ 191,212 size 297x84
+- View "Filter calendar" @ 628,212 size 63x63
+- View "Offline. Last updated at 16:32. 4 changes will be sent once you are back online." @ 754,212 size 63x63
+- TextView "4" @ 777,190 size 24x55
+- View "Search" @ 880,212 size 63x63
+- View "Settings" @ 1007,213 size 74x74
+- TextView "W" @ 1007,213 size 45x71
+- View "View" @ 487,359 size 890x126
+- View "Schedule" @ 105,359 size 53x53
+- View "Month" @ 236,359 size 53x53
+- View "Week" @ 367,359 size 53x53
+- View "3 days" @ 498,359 size 53x53
+- TextView "Day" @ 749,359 size 84x71
+- View "Today" @ 1006,359 size 63x63
+- View "Drag handle" @ 540,1927 size 252x105
+- View "" @ 471,2043 size 943x126 (scrollable)
+- TextView "Klant Delta · 15 h 49" @ 333,2043 size 446x71
+- TextView "Website herwerken" @ 815,2043 size 256x71
+- View "Filter list" @ 1006,2043 size 63x63
+- TextView "Calendar" @ 127,2274 size 175x55
+- TextView "Tasks" @ 403,2274 size 116x55
+- TextView "Routines" @ 678,2274 size 172x55
+- TextView "Time" @ 953,2274 size 98x55
+- TextView "Offerte uitwerken" @ 364,1717 size 391x71
+- TextView "0:42:01" @ 261,1793 size 184x80
+- View "Stop" @ 754,1758 size 63x63
+- View "New" @ 964,1759 size 63x63

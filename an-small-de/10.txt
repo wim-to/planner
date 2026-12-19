@@ -1,0 +1,13 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 360,802 size 720x860 (scrollable)
+- TextView "Kalender" @ 159,574 size 190x69
+- TextView "4 von 4 sichtbar" @ 195,688 size 262x126
+- TextView "Projekte" @ 483,574 size 178x69
+- TextView "3 Projekte" @ 496,719 size 204x63
+- TextView "Konten" @ 219,865 size 151x69
+- TextView "Google Kalender, Notion, ClickUp, Toggl Track" @ 400,963 size 512x126
+- TextView "KI-Assistenten" @ 301,1102 size 315x69
+- TextView "Benachrichtigungen" @ 357,1205 size 427x54
+- View "Zurück" @ 72,132 size 48x48
+- TextView "Einstellungen" @ 207,296 size 350x76

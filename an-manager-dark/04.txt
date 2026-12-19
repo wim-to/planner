@@ -1,0 +1,14 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Close" @ 540,1200 size 1080x2400
+- View "Event" @ 786,959 size 63x63
+- TextView "Event" @ 907,960 size 136x80
+- View "Project time" @ 624,1117 size 63x63
+- TextView "Project time" @ 826,1118 size 298x80
+- View "Task" @ 805,1275 size 63x63
+- TextView "Task" @ 916,1276 size 117x80
+- View "Routine" @ 734,1433 size 63x63
+- TextView "Routine" @ 881,1434 size 188x80
+- View "Timer" @ 778,1591 size 63x63
+- TextView "Timer" @ 903,1592 size 144x80
+- View "Close" @ 964,1759 size 53x53

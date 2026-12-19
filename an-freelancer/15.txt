@@ -1,0 +1,6 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "Kiezen…" @ 163,1506 size 136x53
+- TextView "Ontwerp" @ 164,1632 size 139x53
+- TextView "Bouw" @ 141,1758 size 93x53
+- TextView "Oplevering" @ 183,1884 size 176x53

@@ -1,0 +1,77 @@
+Screen 1080x2400 px
+Elements (centre x,y in screen pixels; tap there):
+- View "Monday 14 December" @ 187,495 size 132x105
+- TextView "Mon" @ 157,495 size 72x49
+- TextView "14" @ 226,496 size 50x62
+- View "Tuesday 15 December" @ 325,495 size 132x105
+- TextView "Tue" @ 291,495 size 61x49
+- TextView "15" @ 359,496 size 50x62
+- View "Wednesday 16 December" @ 463,495 size 132x105
+- TextView "Wed" @ 432,495 size 71x49
+- TextView "16" @ 501,496 size 50x62
+- View "Thursday 17 December" @ 601,495 size 132x105
+- TextView "Thu" @ 567,495 size 62x49
+- TextView "17" @ 635,496 size 50x62
+- View "Friday 18 December, 2 h 30 logged" @ 739,495 size 132x105
+- TextView "Fri" @ 705,491 size 44x41
+- TextView "18" @ 764,488 size 50x47
+- View "Saturday 19 December, 1 h 41 logged" @ 877,495 size 132x105
+- TextView "Sat" @ 843,491 size 55x41
+- TextView "19" @ 908,488 size 50x47
+- View "Sunday 20 December" @ 1014,495 size 131x105
+- TextView "Sun" @ 981,491 size 62x41
+- TextView "20" @ 1049,488 size 50x47
+- TextView "2h30" @ 752,574 size 82x49
+- TextView "1h41" @ 889,560 size 82x20
+- TextView "Kerstvakantie" @ 882,632 size 127x43
+- TextView "Verjaardag Lies" @ 874,677 size 111x17
+- TextView "Teamdag in Gent" @ 1012,574 size 111x43
+- View "" @ 1012,676 size 133x96 (NO LABEL)
+- ScrollView "" @ 540,1299 size 1080x1151 (scrollable)
+- TextView "15:00" @ 53,743 size 94x39
+- TextView "16:00" @ 53,875 size 94x49
+- TextView "17:00" @ 53,1012 size 94x49
+- TextView "18:00" @ 53,1149 size 94x49
+- TextView "19:00" @ 53,1286 size 94x49
+- TextView "20:00" @ 53,1423 size 94x49
+- TextView "21:00" @ 53,1560 size 94x49
+- TextView "22:00" @ 53,1697 size 94x49
+- TextView "23:00" @ 53,1834 size 94x49
+- View "Event with guests: Klantgesprek, 16:00–17:00" @ 318,929 size 119x131
+- TextView "Klantgesprek" @ 318,888 size 109x43
+- View "Event: Workshop, 13:00–16:00" @ 563,791 size 56x135
+- View "Event with guests: Klantgesprek, 16:00–17:00" @ 732,929 size 119x131
+- TextView "Klantgesprek" @ 732,888 size 109x43
+- View "Event: Kort, 15:00–15:10" @ 870,748 size 119x41
+- TextView "Kort" @ 851,748 size 71x41
+- View "Sporten, 18:30, Planned" @ 870,1225 size 119x41
+- TextView "Sporten" @ 889,1225 size 72x41
+- View "Offerte uitwerken, 15:50–16:32" @ 940,886 size 126x126
+- View "Event with guests: Overleg roadmap Q1, 14:00–15:30" @ 1008,757 size 119x66
+- TextView "December" @ 191,212 size 297x84
+- View "Filter calendar" @ 628,212 size 63x63
+- View "Offline. Last updated at 16:32. 4 changes will be sent once you are back online." @ 754,212 size 63x63
+- TextView "4" @ 777,190 size 24x55
+- View "Search" @ 880,212 size 63x63
+- View "Settings" @ 1007,213 size 74x74
+- TextView "W" @ 1007,213 size 45x71
+- View "View" @ 487,359 size 890x126
+- View "Schedule" @ 105,359 size 53x53
+- View "Month" @ 236,359 size 53x53
+- TextView "Week" @ 487,359 size 123x71
+- View "3 days" @ 738,359 size 53x53
+- View "Day" @ 869,359 size 53x53
+- View "Today" @ 1006,359 size 63x63
+- View "Drag handle" @ 540,1927 size 252x105
+- View "" @ 471,2043 size 943x126 (scrollable)
+- TextView "Klant Delta · 15 h 49" @ 333,2043 size 446x71
+- TextView "Website herwerken" @ 815,2043 size 256x71
+- View "Filter list" @ 1006,2043 size 63x63
+- TextView "Calendar" @ 127,2274 size 175x55
+- TextView "Tasks" @ 403,2274 size 116x55
+- TextView "Routines" @ 678,2274 size 172x55
+- TextView "Time" @ 953,2274 size 98x55
+- TextView "Offerte uitwerken" @ 364,1717 size 391x71
+- TextView "0:42:01" @ 261,1793 size 184x80
+- View "Stop" @ 754,1758 size 63x63
+- View "New" @ 964,1759 size 63x63

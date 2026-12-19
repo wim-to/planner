@@ -1,0 +1,9 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- TextView "System" @ 164,192 size 152x63
+- TextView "Nederlands" @ 204,288 size 233x63
+- TextView "English" @ 162,384 size 148x63
+- TextView "Français" @ 174,480 size 173x63
+- TextView "Deutsch" @ 171,576 size 166x63
+- TextView "Español" @ 169,672 size 162x63
+- TextView "Italiano" @ 163,768 size 151x63

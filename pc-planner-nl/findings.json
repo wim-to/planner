@@ -1,0 +1,6 @@
+{"score": 8, "issues": [
+{"title": "Gesleepte taak krijgt 2 uur (11:15-13:15) en overlapt Werkblok zonder waarschuwing", "severity": "minor", "screen": "Week view", "screens": ["02", "03"], "platform": "desktop"},
+{"title": "Toast 'Timer gestopt' heeft geen Undo", "severity": "minor", "screen": "Timer stoppen", "screens": ["13"], "platform": "desktop"},
+{"title": "Tijdregistraties in de kalender zijn 6 px brede balkjes, moeilijk te zien en te raken", "severity": "minor", "screen": "Week view", "screens": ["16"], "platform": "desktop"},
+{"title": "Taak ingepland in het verleden staat alleen als rood hele-dag-item, niet in de takenlijst rechts", "severity": "cosmetic", "screen": "Takenlijst", "screens": ["01", "16"], "platform": "desktop"}
+]}

@@ -1,0 +1,10 @@
+{
+  "id": "pc-dark-en",
+  "profile": "Priya, 31, developer in Dublin on a laptop, dark mode, keyboard first.",
+  "goal": "Use search (Ctrl+K) to find 'Klantgesprek', open the month view, create an all-day event next Friday, delete it again and undo the delete. Check the keyboard shortcuts list (?).",
+  "lang": "en",
+  "theme": "dark",
+  "width": 1366,
+  "height": 768,
+  "platform": "desktop"
+}

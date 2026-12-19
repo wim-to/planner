@@ -1,0 +1,7 @@
+{"score": 7, "issues": [
+{"title": "Start op taak met al lopende timer geeft alleen toast 'Ce minuteur est déjà en cours'; taakrij toont niet dat de timer loopt", "severity": "minor", "screen": "Tâches", "screens": ["02", "03"], "platform": "android"},
+{"title": "Tijd wijzigen alleen via klokwijzerplaat met kleine doelen; geen toetsenbordinvoer", "severity": "cosmetic", "screen": "Time entry editor", "screens": ["06", "07", "08"], "platform": "android"},
+{"title": "Element zonder label (NO LABEL) in de weekweergave bij zondag 20 (SEO-check)", "severity": "minor", "screen": "Week view landscape", "screens": ["12"], "platform": "android"},
+{"title": "Zwevende + knop dekt actieknoppen van een rij in het takenpaneel (liggend); scrollen niet getest", "severity": "minor", "screen": "Week view landscape", "screens": ["12"], "platform": "android"},
+{"title": "Tablet: smalle inhoudskolom in staand en afgekapte titels in weekweergave terwijl er ruimte is", "severity": "cosmetic", "screen": "Tasks / Week view", "screens": ["02", "04", "12"], "platform": "android"}
+]}

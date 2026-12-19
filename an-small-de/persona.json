@@ -1,0 +1,12 @@
+{
+  "id": "an-small-de",
+  "profile": "Jonas, 58, accountant in Köln on a small, older phone with the largest text size. Careful, reads everything.",
+  "goal": "Find the tasks of the project 'Administratie…', mark 'Facturen nakijken' as done, undo it, and check the settings (language, theme, notifications).",
+  "lang": "de",
+  "locale": "de-DE",
+  "theme": "light",
+  "font_scale": 1.5,
+  "size": "720x1280",
+  "density": 320,
+  "platform": "android"
+}

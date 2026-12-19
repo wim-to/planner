@@ -1,0 +1,58 @@
+Window 1920x1080, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Plaatsen" @ 336,26 (text="Kalender Taken Routines Tijd")
+- tab "Kalender" @ 186,26 (checked=false)
+- tab "Taken" @ 296,26 (checked=false)
+- tab "Routines" @ 406,26 (checked=false)
+- tab "Tijd" @ 507,26 (checked=true)
+- button "Tijd filteren" @ 1692,26
+- button "Zoeken (Ctrl+K)" @ 1732,26
+- button "Nieuw" @ 1772,26
+- button "Vernieuwen" @ 1812,26
+- button "Mini-timer" @ 1852,26
+- button "Instellingen" @ 1892,26 (text="W")
+- main "Tijd" @ 960,566 (text="Deze week · 14–20 dec 8 u 15 8 u 15 meer dan vorige week Klant Delta 8 u 15 / 20")
+- section "Overzicht" @ 960,131 (text="Deze week · 14–20 dec 8 u 15 8 u 15 meer dan vorige week Klant Delta 8 u 15 / 20")
+- button "Overzicht filteren" @ 1882,90
+- section "Vandaag, 2 u 00" @ 232,322 (text="Vandaag 3 2 u 00 Mail beantwoorden 15 min 16:30–16:45 Offerte uitwerken 45 min 1")
+- h3 "Vandaag 3 2 u 00" @ 232,229
+- button "Mail beantwoorden 15 min 16:30–16:45" @ 185,275
+- img "Notion" @ 41,285 (small 16x16)
+- button "Openen in Notion" @ 361,275
+- button "Verwijderen" @ 393,275
+- button "Opnieuw starten met dezelfde gegevens" @ 425,275
+- button "Offerte uitwerken 45 min 15:45–16:30" @ 185,335
+- img "Notion" @ 41,345 (small 16x16)
+- button "Openen in Notion" @ 361,335
+- button "Verwijderen" @ 393,335
+- button "Opnieuw starten met dezelfde gegevens" @ 425,335
+- button "Offerte uitwerken 1 u 00 08:00–09:00" @ 185,395
+- img "Notion" @ 41,405 (small 16x16)
+- button "Openen in Notion" @ 361,395
+- button "Verwijderen" @ 393,395
+- button "Opnieuw starten met dezelfde gegevens" @ 425,395
+- section "Gisteren, 4 u 00" @ 684,292 (text="Gisteren 2 4 u 00 Klantgesprek Vandenberghe 1 u 30 14:00–15:30 Mails 2 u 30 09:0")
+- h3 "Gisteren 2 4 u 00" @ 684,229
+- button "Klantgesprek Vandenberghe 1 u 30 14:00–15:30" @ 637,275
+- img "Notion" @ 493,285 (small 16x16)
+- button "Openen in Notion" @ 813,275
+- button "Verwijderen" @ 845,275
+- button "Opnieuw starten met dezelfde gegevens" @ 877,275
+- button "Mails 2 u 30 09:00–11:30" @ 637,335
+- img "Notion" @ 493,345 (small 16x16)
+- button "Openen in Notion" @ 813,335
+- button "Verwijderen" @ 845,335
+- button "Opnieuw starten met dezelfde gegevens" @ 877,335
+- section "Eerder deze week, 2 u 15" @ 1136,292 (text="Eerder deze week 2 2 u 15 Teamoverleg sprint 14 1 u 00 do 17 dec 09:00–10:00 Fac")
+- h3 "Eerder deze week 2 2 u 15" @ 1136,229
+- button "Teamoverleg sprint 14 1 u 00 do 17 dec 09:00–10:00" @ 1089,275
+- img "Notion" @ 945,285 (small 16x16)
+- button "Openen in Notion" @ 1265,275
+- button "Verwijderen" @ 1297,275
+- button "Opnieuw starten met dezelfde gegevens" @ 1329,275
+- button "Facturen controleren 1 u 15 ma 14 dec 10:00–11:15" @ 1089,335
+- img "Notion" @ 945,345 (small 16x16)
+- button "Openen in Notion" @ 1265,335
+- button "Verwijderen" @ 1297,335
+- button "Opnieuw starten met dezelfde gegevens" @ 1329,335
+- button "Oudere registraties laden" @ 960,460

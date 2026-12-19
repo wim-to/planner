@@ -1,0 +1,139 @@
+Window 1366x768
+Elements (centre x,y in CSS pixels; click there):
+- tablist "Places" @ 339,26 (text="Calendar Tasks Routines Time")
+- tab "Calendar" @ 186,26 (checked=true)
+- tab "Tasks" @ 294,26 (checked=false)
+- tab "Routines" @ 403,26 (checked=false)
+- tab "Time" @ 509,26 (checked=false)
+- timer "Running timer" @ 1019,26 (text="Offerte uitwerken 00:42:49")
+- button "Offerte uitwerken 00:42:49" @ 1010,26
+- button "Stop" @ 1133,26
+- button "Search (Ctrl+K)" @ 1178,26
+- button "New" @ 1218,26
+- button "Refresh" @ 1258,26
+- button "Mini timer" @ 1298,26
+- button "Settings" @ 1338,26 (text="W")
+- main "Calendar" @ 473,410 (text="Today 14 – 20 Dec 2026 Schedule Month Week 3 days Day Mon 14 1 h 15 Tue 15 Wed 1")
+- button "Today" @ 48,78
+- button "Previous" @ 107,78
+- button "Next" @ 147,78
+- h1 "14 – 20 Dec 2026" @ 278,77
+- button "14 – 20 Dec 2026, Choose a date" @ 278,77 (text="14 – 20 Dec 2026")
+- radiogroup "View" @ 708,78 (text="Schedule Month Week 3 days Day")
+- radio "Schedule" @ 571,78 (checked=false)
+- radio "Month" @ 656,78 (checked=false)
+- radio "Week" @ 728,78 (checked=true)
+- radio "3 days" @ 800,78 (checked=false)
+- radio "Day" @ 866,78 (checked=false)
+- button "Filter calendar" @ 918,78
+- button "Monday 14 December" @ 97,123 (text="Mon 14")
+- button "Tuesday 15 December" @ 220,123 (text="Tue 15")
+- button "Wednesday 16 December" @ 348,123 (text="Wed 16")
+- button "Thursday 17 December" @ 471,123 (text="Thu 17")
+- button "Friday 18 December" @ 592,123 (text="Fri 18")
+- button "Saturday 19 December" @ 719,123 (text="Sat 19")
+- button "Sunday 20 December" @ 846,123 (text="Sun 20")
+- button "Kerstvakantie" @ 806,177 (small 246x20)
+- button "Verjaardag Lies" @ 743,199 (small 121x20)
+- button "Teamdag in Gent" @ 868,199 (small 121x20)
+- group "Monday 14 December" @ 119,427 (text="Overleg 14/12 09:30 – 10:30 Werkblok 13:00 – 15:00")
+- group "Overleg 14/12" @ 116,344 (text="Overleg 14/12 09:30 – 10:30")
+- button "Overleg 14/12, 09:30 – 10:30" @ 118,343 (text="Overleg 14/12 09:30 – 10:30")
+- group "Werkblok" @ 116,508 (text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 118,486 (text="Werkblok 13:00 – 15:00")
+- div "Logged time" @ 178,427 (small 6x984)
+- button "Time entry: Facturen controleren" @ 178,371 (small 6x51)
+- group "Tuesday 15 December" @ 244,427 (text="Overleg 15/12 09:30 – 10:30 Werkblok 13:00 – 15:00 Klantgesprek 16:00 – 17:00")
+- group "Overleg 15/12" @ 241,344 (text="Overleg 15/12 09:30 – 10:30")
+- button "Overleg 15/12, 09:30 – 10:30" @ 243,343 (text="Overleg 15/12 09:30 – 10:30")
+- group "Werkblok" @ 241,508 (text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 243,486 (text="Werkblok 13:00 – 15:00")
+- group "Klantgesprek" @ 241,610 (text="Klantgesprek 16:00 – 17:00")
+- button "Klantgesprek, 16:00 – 17:00, Event with guests" @ 243,609 (text="Klantgesprek 16:00 – 17:00")
+- div "Logged time" @ 303,427 (small 6x984)
+- group "Wednesday 16 December" @ 369,427 (text="Overleg 16/12 09:30 – 10:30 Werkblok 13:00 – 15:00")
+- group "Overleg 16/12" @ 366,344 (text="Overleg 16/12 09:30 – 10:30")
+- button "Overleg 16/12, 09:30 – 10:30" @ 368,343 (text="Overleg 16/12 09:30 – 10:30")
+- group "Werkblok" @ 366,508 (text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 368,486 (text="Werkblok 13:00 – 15:00")
+- div "Logged time" @ 428,427 (small 6x984)
+- group "Thursday 17 December" @ 494,427 (text="Overleg 17/12 09:30 – 10:30 Workshop Werkblok")
+- group "Overleg 17/12" @ 491,344 (text="Overleg 17/12 09:30 – 10:30")
+- button "Overleg 17/12, 09:30 – 10:30" @ 493,343 (text="Overleg 17/12 09:30 – 10:30")
+- group "Workshop" @ 460,528
+- button "Workshop, 13:00 – 16:00" @ 462,479 (text="Workshop", small 34x16)
+- group "Werkblok" @ 522,508
+- button "Werkblok, 13:00 – 15:00" @ 524,479 (text="Werkblok", small 34x16)
+- div "Logged time" @ 553,427 (small 6x984)
+- button "Time entry: Teamoverleg sprint 14" @ 553,324 (small 6x41)
+- group "Friday 18 December" @ 619,427 (text="Overleg 18/12 09:30 – 10:30 Werkblok 13:00 – 15:00 Klantgesprek 16:00 – 17:00")
+- group "Overleg 18/12" @ 616,344 (text="Overleg 18/12 09:30 – 10:30")
+- button "Overleg 18/12, 09:30 – 10:30" @ 618,343 (text="Overleg 18/12 09:30 – 10:30")
+- group "Werkblok" @ 616,508 (text="Werkblok 13:00 – 15:00")
+- button "Werkblok, 13:00 – 15:00" @ 618,486 (text="Werkblok 13:00 – 15:00")
+- group "Klantgesprek" @ 616,610 (text="Klantgesprek 16:00 – 17:00")
+- button "Klantgesprek, 16:00 – 17:00, Event with guests" @ 618,609 (text="Klantgesprek 16:00 – 17:00")
+- div "Logged time" @ 678,427 (small 6x984)
+- button "Time entry: Mails" @ 678,355 (small 6x103)
+- button "Time entry: Klantgesprek Vandenberghe" @ 678,540 (small 6x62)
+- group "Saturday 19 December" @ 744,427 (text="Stand-up Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden Lunch met")
+- group "Stand-up" @ 741,314 (small 114x20)
+- button "Stand-up, 09:00 – 09:15, Event with guests" @ 743,314 (text="Stand-up", small 96x18)
+- group "Klant Delta" @ 741,385 (text="Klant Delta 10:00 – 12:00 Offerte uitwerken Mail beantwoorden")
+- button "Klant Delta, 10:00 – 12:00, Project time" @ 743,363 (text="Klant Delta 10:00 – 12:00")
+- button "Offerte uitwerken" @ 743,389 (small 96x16)
+- button "Mail beantwoorden" @ 743,407 (small 96x16)
+- group "Lunch met Sarah en de rest van het team" @ 741,467 (text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- button "Lunch met Sarah en de rest van het team, 12:30 – 13:30" @ 743,466 (text="Lunch met Sarah en de rest van het team 12:30 – 13:30")
+- group "Kort" @ 741,560 (small 114x20)
+- button "Kort, 15:00 – 15:10" @ 743,560 (text="Kort", small 96x18)
+- button "Sporten, 18:30, Planned – 18:45" @ 743,703 (text="Sporten , Planned", small 96x18)
+- div "Logged time" @ 803,427 (small 6x984)
+- button "Time entry: Offerte uitwerken" @ 803,283 (small 6x41)
+- button "Time entry: Offerte uitwerken" @ 803,596 (small 6x29)
+- group "Sunday 20 December" @ 869,427 (text="Sporten , Planned Tandarts Overleg roadmap Q1 14:00 – 15:30")
+- button "Sporten, 07:00, Planned – 07:15" @ 868,232 (text="Sporten , Planned", small 96x18)
+- group "Tandarts" @ 866,293 (small 114x20)
+- button "Tandarts, 08:30 – 09:00" @ 868,293 (text="Tandarts", small 96x18)
+- group "Overleg roadmap Q1" @ 866,539 (text="Overleg roadmap Q1 14:00 – 15:30")
+- button "Overleg roadmap Q1, 14:00 – 15:30, Event with guests" @ 868,527 (text="Overleg roadmap Q1 14:00 – 15:30")
+- div "Logged time" @ 928,427 (small 6x984)
+- aside "Tasks, time or routines" @ 1156,410 (text="Tasks Projects Klant Delta 12 h 03 to plan Website herwerken Administratie met e")
+- h2 "Tasks" @ 981,77 (small 51x20)
+- button "Filter list" @ 1344,78
+- div "Tasks, time or routines" @ 1157,436 (text="Projects Klant Delta 12 h 03 to plan Website herwerken Administratie met een hee")
+- section "Projects" @ 1157,184 (text="Projects Klant Delta 12 h 03 to plan Website herwerken Administratie met een hee")
+- h3 "Projects" @ 1157,125 (small 395x19)
+- button "Klant Delta 12 h 03 to plan" @ 1056,167
+- button "Website herwerken" @ 1257,167
+- button "Administratie met een heel lange projectnaam" @ 1056,226
+- section "Overdue" @ 1157,326 (text="Overdue 1 Presentatie voorbereiden voor de stuurgroep van volgende week Klant De")
+- h3 "Overdue 1" @ 1157,275 (small 395x19)
+- button "Complete Presentatie voorbereiden voor de stuurgroep van volgende week" @ 998,310
+- button "Presentatie voorbereiden voor de stuurgroep van volgende week, Deadline Fri 18 Dec" @ 1151,339 (text="Presentatie voorbereiden voor de stuurgroep van volgende week Klant Delta 1 day ")
+- img "Deadline" @ 1112,369 (small 16x16)
+- button "Plan Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1303,339
+- button "Start timer for Presentatie voorbereiden voor de stuurgroep van volgende week" @ 1335,339
+- section "Today" @ 1157,567 (text="Today 5 Facturen nakijken Administratie met een heel lange projectnaam today Med")
+- h3 "Today 5" @ 1157,410 (small 395x19)
+- button "Complete Facturen nakijken" @ 998,444
+- button "Facturen nakijken, Deadline Sat 19 Dec" @ 1167,453 (text="Facturen nakijken Administratie met een heel lange projectnaam today")
+- img "Deadline" @ 1259,463 (small 16x16)
+- button "Plan Facturen nakijken" @ 1335,453
+- button "Done: Medicatie" @ 998,506
+- button "Medicatie Every day · 08:00, 20:00 · Gezondheid" @ 1151,514
+- button "Skip Medicatie" @ 1303,514
+- button "Plan Medicatie" @ 1335,514
+- button "Done: Vitamine D" @ 998,568
+- button "Vitamine D Every day · 08:00 · Gezondheid" @ 1151,576
+- button "Skip Vitamine D" @ 1303,576
+- button "Plan Vitamine D" @ 1335,576
+- button "Done: Planten water geven" @ 998,630
+- button "Planten water geven Wed, Sat · 18:00 · Huis" @ 1151,638
+- button "Skip Planten water geven" @ 1303,638
+- button "Plan Planten water geven" @ 1335,638
+- button "One more time: Glas water" @ 998,692
+- button "Glas water 6× a day" @ 1167,700
+- button "Plan Glas water" @ 1335,700
+- section "Tomorrow" @ 1157,788 (text="Tomorrow 1 Homepage ontwerp Website herwerken tomorrow")
+- h3 "Tomorrow 1" @ 1157,757 (small 395x19)

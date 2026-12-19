@@ -1,0 +1,10 @@
+Window 480x820, focus on: select
+Elements (centre x,y in CSS pixels; click there):
+- dialog "Ferma timer" @ 240,410 (text="Ferma timer Notion ha bisogno di qualche dato in più. Fase * obbligatorio Nessun")
+- h2 "Ferma timer" @ 223,26 (small 411x23)
+- button "Chiudi" @ 452,26
+- textarea "Titolo" @ 241,85 (value="Offerte uitwerken", text="Offerte uitwerken")
+- select "Nessuno Ontwerp Bouw Oplevering" @ 241,190 (value="Nessuno", options=[Nessuno | Ontwerp | Bouw | Oplevering])
+- button "Ferma" @ 66,794
+- button "Scarta timer" @ 448,794
+(99 more elements are behind the open dialog)

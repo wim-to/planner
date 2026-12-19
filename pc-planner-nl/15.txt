@@ -1,0 +1,7 @@
+Window 1920x1080, focus on: button
+Elements (centre x,y in CSS pixels; click there):
+- dialog "Registratie verwijderen? De pagina gaat in Notion naar de prullenbak. Annuleren " @ 960,540
+- h2 "Registratie verwijderen?" @ 960,500
+- button "Annuleren" @ 977,577
+- button "Verwijderen" @ 1100,577
+(56 more elements are behind the open dialog)

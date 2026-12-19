@@ -1,0 +1,6 @@
+{"score": 8, "issues": [
+{"title": "Date field in event form inserts typed digits into the existing text instead of replacing it (19/1225122026/2026)", "severity": "minor", "screen": "New event form", "screens": ["06", "07"], "platform": "desktop"},
+{"title": "Search results not chronological (upcoming ascending, then past descending) with no heading; identical titles only distinguishable by date", "severity": "cosmetic", "screen": "Search", "screens": ["02"], "platform": "desktop"},
+{"title": "Date format dd/mm/yyyy in event panel differs from 'Mon 21 Dec' style elsewhere in the English UI", "severity": "cosmetic", "screen": "Event panel", "screens": ["03", "05"], "platform": "desktop"},
+{"title": "Narrow overlapping events in week view get truncated titles ('Ov', 'Workshl')", "severity": "cosmetic", "screen": "Week view", "screens": ["01", "03"], "platform": "desktop"}
+]}

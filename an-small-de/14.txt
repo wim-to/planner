@@ -1,0 +1,16 @@
+Screen 720x1280 px
+Elements (centre x,y in screen pixels; tap there):
+- ScrollView "" @ 360,714 size 720x1036 (scrollable)
+- TextView "System" @ 161,331 size 152x63
+- TextView "Hell" @ 360,331 size 80x63
+- TextView "Dunkel" @ 558,331 size 139x63
+- TextView "Dynamische Farben" @ 274,465 size 420x69
+- TextView "Farben deines Hintergrundbilds verwenden" @ 292,594 size 456x189
+- TextView "Sprache und Zeit" @ 234,784 size 341x63
+- TextView "Sprache" @ 231,882 size 175x69
+- TextView "Deutsch" @ 227,948 size 166x63
+- TextView "Woche beginnt am" @ 341,1050 size 395x69
+- TextView "Montag" @ 221,1116 size 155x63
+- TextView "Datumsformat" @ 297,1208 size 307x48
+- View "Zurück" @ 72,132 size 48x48
+- TextView "Darstellung" @ 266,131 size 277x69
