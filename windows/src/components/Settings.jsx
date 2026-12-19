@@ -510,6 +510,13 @@ function Accounts() {
                 return (
                   <div key={a.acct} className="list-row">
                     {svc === 'google' ? openRow(a, accountLabel(t, svc, a), label) : <span className="grow ellipsis">{label}</span>}
+                    {/* As on the phone: an expired account signs in again from its row; a Notion workspace opens
+                        Notion's page picker again to share more or fewer pages (was a hint under the list). */}
+                    {svc !== 'google' && (a.expired || svc === 'notion') && (
+                      <button type="button" className="btn small" disabled={!google || !!signingIn} onClick={() => add(svc)}>
+                        {t(a.expired ? 'account.signInAgain' : 'account.choosePages')}
+                      </button>
+                    )}
                     <button type="button" className="btn small" onClick={() => disconnect(svc, a)}>
                       {t('account.disconnect')}
                     </button>
@@ -533,7 +540,6 @@ function Accounts() {
                 )
               )}
               {svc !== 'google' && !google && <span className="muted small">{t('account.needsGoogle')}</span>}
-              {svc === 'notion' && google && list.length > 0 && <span className="muted small">{t('account.notionPagesHint')}</span>}
             </div>
           </div>
         );
