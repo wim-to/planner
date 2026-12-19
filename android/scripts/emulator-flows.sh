@@ -1149,6 +1149,12 @@ for try in 1 2 3 4 5 6; do
   dump
   at=$($UI find "$OUT/ui.xml" Stand-up) || at=
 done
+# Clear of the timer bar and "+" that float over the bottom of the hours.
+if [ -n "$at" ] && [ "${at#* }" -gt 1200 ]; then
+  adb shell input swipe 300 1200 300 800 1500; sleep 1.5
+  dump
+  at=$($UI find "$OUT/ui.xml" Stand-up) || at=
+fi
 if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   shot "$FLOW-before"
   x=${at% *}; y=${at#* }
@@ -1156,16 +1162,15 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   sleep 1
   adb shell input motionevent MOVE $x $((y + 20))
   sleep 1
-  # Where the folded list (the cancel area) starts: just above it lies the bottom edge of the hours.
-  dump
-  cancel=$($UI find "$OUT/ui.xml" "Laat hier los om te annuleren" --last) || cancel=
-  ty=1650
-  [ -n "$cancel" ] && ty=$(( ${cancel#* } - 150 ))
+  # Just above the shut list under the calendar (its project chips) lies the bottom edge of the hours.
+  chip=$($UI find "$OUT/ui.xml" "Website herwerken" --contains) || chip=
+  ty=1750
+  [ -n "$chip" ] && ty=$(( ${chip#* } - 230 ))
   for i in 1 2 3 4 5 6 7 8 9 10; do
     adb shell input motionevent MOVE $x $((y + 20 + (ty - y - 20) * i / 10))
   done
   # Held still near the edge: the hours scroll on to their end.
-  sleep 5
+  sleep 8
   adb exec-out screencap -p > "$OUT/shots/$FLOW-held.png"
   adb shell input motionevent UP $x $ty
   sleep 3
