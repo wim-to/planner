@@ -1130,6 +1130,50 @@ else
   result FAIL shortcuts "launcher shortcuts not in the app's language: $labels"
 fi
 
+# ------------------------------------------------------------------ dragging to the edge of the hours
+# A block held near the bottom of the hours scrolls them on, so a later hour can be reached; the
+# drop lands where the finger is after the scroll (2026-12-19). Last of the item flows: it moves
+# the Stand-up, which earlier flows look for at 9:00.
+FLOW=drag-edge
+demo_start "view=day\ntheme=light\nlang=nl\n"
+# The hours scrolled to their start, so the evening is off screen.
+adb shell input swipe 300 900 300 1700 300; sleep 1
+adb shell input swipe 300 900 300 1700 300; sleep 1.5
+dump
+at=$($UI find "$OUT/ui.xml" Stand-up) || at=
+if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
+  shot "$FLOW-before"
+  x=${at% *}; y=${at#* }
+  adb shell input motionevent DOWN $x $y
+  sleep 1
+  adb shell input motionevent MOVE $x $((y + 20))
+  sleep 1
+  # Where the folded list (the cancel area) starts: just above it lies the bottom edge of the hours.
+  dump
+  cancel=$($UI find "$OUT/ui.xml" "Laat hier los om te annuleren" --last) || cancel=
+  ty=1650
+  [ -n "$cancel" ] && ty=$(( ${cancel#* } - 150 ))
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input motionevent MOVE $x $((y + 20 + (ty - y - 20) * i / 10))
+  done
+  # Held still near the edge: the hours scroll on to their end.
+  sleep 5
+  adb exec-out screencap -p > "$OUT/shots/$FLOW-held.png"
+  adb shell input motionevent UP $x $ty
+  sleep 3
+  shot "$FLOW-after"
+  late=$($UI find "$OUT/ui.xml" "22:00") || late=
+  moved=$($UI find "$OUT/ui.xml" Stand-up) || moved=
+  if [ -n "$late" ] && [ -n "$moved" ] && [ "${moved#* }" -gt "${late#* }" ]; then
+    result OK scrolled "the hours scrolled on and the Stand-up landed late (y ${moved#* }, 22:00 at ${late#* })" "$FLOW-after.png"
+  else
+    result FAIL scrolled "the hours didn't scroll on or the drop missed (22:00 ${late:-not shown}, Stand-up ${moved:-not shown})" "$FLOW-after.png"
+  fi
+else
+  shot "$FLOW-missing"
+  result FAIL setup "not on screen: Stand-up (${at:-no}) or the evening already shown" "$FLOW-missing.png"
+fi
+
 # ------------------------------------------------------------------ crashes
 FLOW=health
 dump

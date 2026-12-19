@@ -79,4 +79,25 @@ class DragControllerTest {
         drag.start(DragItem.EventItem(event), Offset.Zero, src)
         assertNull(drag.hit)
     }
+
+    @Test
+    fun aListScrolledUnderAStillFingerGivesTheNewHit() {
+        val drag = DragController()
+        var day = LocalDate.of(2026, 12, 3)
+        drag.register("grid") { DropHit.AllDay(day) }
+        val src = Any()
+        drag.start(DragItem.EventItem(event), Offset(5f, 5f), src)
+        day = LocalDate.of(2026, 12, 4)
+        drag.refresh()
+        assertEquals(DropHit.AllDay(LocalDate.of(2026, 12, 4)), drag.hit)
+    }
+
+    @Test
+    fun onlyWhatLiesOverTheCalendarCovers() {
+        val drag = DragController()
+        drag.register("grid") { DropHit.AllDay(LocalDate.of(2026, 12, 3)) }
+        drag.register("taken") { p -> if (p.y > 800f) DropHit.Taken else null }
+        assertFalse(drag.covered(Offset(5f, 500f)))
+        assertTrue(drag.covered(Offset(5f, 900f)))
+    }
 }
