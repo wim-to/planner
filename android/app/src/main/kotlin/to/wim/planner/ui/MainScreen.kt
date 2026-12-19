@@ -1604,13 +1604,15 @@ private fun DrawerFilterSheet(
                 CheckRow(title = src.title.ifBlank { p.name }, checked = key !in hidden, onChange = { on -> toggle(key, on) }, color = hexColor(p.color), padding = PaddingValues())
             }
         }
+        // The categories, and Geen categorie last when some routines have none (as on the PC).
         val categories = remember(routines, settings.routineCatOrder) {
-            to.wim.planner.data.model.Routines.categories(routines.filter { !it.paused }, to.wim.planner.data.model.RoutineOrder.of(settings))
+            PanelFilter.drawerCategories(routines, to.wim.planner.data.model.RoutineOrder.of(settings))
         }
+        val noCategory = stringResource(R.string.routine_no_category)
         if (categories.isNotEmpty()) FilterSection(stringResource(R.string.routine_categories), list = true) {
             categories.forEach { cat ->
                 val key = PanelFilter.routineCategoryKey(cat)
-                CheckRow(title = cat, checked = key !in hidden, onChange = { on -> toggle(key, on) }, color = hexColor(settings.routines?.cats?.get(cat)?.color), padding = PaddingValues())
+                CheckRow(title = cat.ifEmpty { noCategory }, checked = key !in hidden, onChange = { on -> toggle(key, on) }, color = hexColor(settings.routines?.cats?.get(cat)?.color), padding = PaddingValues())
             }
         }
     }

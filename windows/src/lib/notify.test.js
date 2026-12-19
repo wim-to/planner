@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lateRoutines, allDayMoment, buildSchedule, firedIds, startFired, firedSince, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify } from './notify.js';
+import { lateRoutines, allDayMoment, buildSchedule, firedIds, startFired, firedSince, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, remindsFromCalendar } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -333,4 +333,19 @@ test('fired: a device that starts keeping them never shows what passed before ag
   // Routines the same way.
   const past = [{ id: 'rt:a:2026-11-28:07:50:0', at: NOW - 600000, kind: 'routine' }];
   assert.deepEqual(lateRoutines(past, [], firedIds(kept), later, () => true, firedSince(kept)), []);
+});
+
+test('a time slot reminds also when its slot calendar is off in Settings, as on the phone', () => {
+  const projects = [{ id: 'p1', name: 'Werk', slotCal: 'slots' }];
+  const settings = { cal: { slots: { on: false }, other: { on: false } }, projects };
+  const slot = { calId: 'slots', id: 's1', title: 'Werk', description: '', start: new Date(NOW + 3600000), end: new Date(NOW + 7200000) };
+  const plain = { calId: 'slots', id: 'e1', title: 'Tandarts', description: '', start: new Date(NOW + 3600000), end: new Date(NOW + 7200000) };
+  const off = { calId: 'other', id: 'e2', title: 'Werk', description: '', start: new Date(NOW + 3600000), end: new Date(NOW + 7200000) };
+  assert.equal(remindsFromCalendar(settings, slot), true);
+  assert.equal(remindsFromCalendar(settings, plain), false);
+  assert.equal(remindsFromCalendar(settings, off), false);
+  assert.equal(remindsFromCalendar({ cal: {}, projects }, off), true);
+  const calendars = [{ id: 'slots', defaultReminders: [{ method: 'popup', minutes: 10 }] }];
+  const s = buildSchedule({ events: [slot, plain], calendars, isVisible: (id, ev) => remindsFromCalendar(settings, ev), notify: {}, now: NOW });
+  assert.deepEqual(s.map((x) => x.title), ['Werk']);
 });

@@ -505,3 +505,16 @@ test('a load keeps the tick-offs that wait in the offline queue', () => {
   assert.deepEqual(out.map((l) => l.id), ['local-1', 'r11408:00']);
   assert.deepEqual(keepWaitingLogs(loaded, [], () => true), loaded);
 });
+
+test('Blijven herinneren: a moment keeps reminding after it counts as missed, until midnight or done', () => {
+  const keep = normalizeRoutine({ id: 'r5', name: 'Medicatie', times: ['20:00'], keep: true });
+  const times = (now, logs = []) => routineReminders([keep], logs, now, 6 * 3600000).map((r) => new Date(r.at).toTimeString().slice(0, 5));
+  // Planned again at 21:10 (more than an hour after 20:00): the repeats go on.
+  assert.deepEqual(times(at('14T21:10')), ['21:30', '22:00', '22:30', '23:00', '23:30']);
+  assert.deepEqual(times(at('14T21:10'), [done('r5', 14, '20:00')]), []);
+  // Without Blijven herinneren nothing comes once its time passed.
+  assert.deepEqual(routineReminders([{ ...keep, keep: false }], [], at('14T21:10'), 6 * 3600000), []);
+  // A missed moment of an earlier time stops where the next time of the day takes over.
+  const twice = normalizeRoutine({ id: 'r8', name: 'Pillen', times: ['08:00', '20:00'], keep: true });
+  assert.deepEqual(routineReminders([twice], [], at('14T21:10'), 3 * 3600000).map((r) => `${r.time} ${new Date(r.at).toTimeString().slice(0, 5)}`), ['20:00 21:30', '20:00 22:00', '20:00 22:30', '20:00 23:00', '20:00 23:30']);
+});

@@ -2,7 +2,7 @@
 // Settings key `notify` in the synced settings.
 
 import { addDays, dayStart, isDateOnly, parseAny, ymd } from './dates.js';
-import { carriesOver, taskTimes } from './planning.js';
+import { carriesOver, isSlot, taskTimes } from './planning.js';
 
 export const LEADS = [0, 5, 10, 15, 30, 60, 1440];
 export const LONG_RUNNING = [0, 4, 8, 10];
@@ -122,6 +122,15 @@ export function combineSchedule(items, projectName = () => '') {
   return out;
 }
 
+/**
+ * Whether an event's reminders can come at all: its calendar is on in Settings, or it is a project's
+ * time slot (a slot calendar is part of Planner even when switched off there, and Meldingen lists
+ * it). Android: Reminders.build's `visible`.
+ */
+export function remindsFromCalendar(settings, ev) {
+  return settings?.cal?.[ev.calId]?.on !== false || isSlot(ev, settings?.projects);
+}
+
 /** Popup reminder minutes of an event: its own overrides, or its calendar's defaults. */
 export function eventReminderMinutes(ev, calendarDefaults = []) {
   const r = ev.reminders || { useDefault: true };
@@ -189,6 +198,8 @@ export function daysUntil(day, now) {
 
 /**
  * Every notification due in [now, now + horizonMs): [{id, at, kind, title, when, target}].
+ * `isVisible(calId, ev)`: whether the event's calendar is part of Planner (on in Settings, or the
+ * event is a project's time slot: Android Reminders.build).
  * kind: 'event' | 'birthday' | 'planning' | 'overdue' | 'deadline' | 'longRunning'. target: {type, ...} for the panel.
  * An open task whose planning ended before a day is notified again on that day, at the all-day
  * time, as 'overdue' (issue #216): every day until it is ticked off or planned again. Only a task
@@ -214,7 +225,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   if (n.events) {
     const defaults = Object.fromEntries(calendars.map((c) => [c.id, c.defaultReminders || []]));
     for (const ev of events) {
-      if (ev.eventType === 'birthday' || ev.eventType === 'workingLocation' || !isVisible(ev.calId) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
+      if (ev.eventType === 'birthday' || ev.eventType === 'workingLocation' || !isVisible(ev.calId, ev) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
       for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
         add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
@@ -223,7 +234,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   if (n.birthdays) {
     for (const ev of events) {
       // Birthdays follow their own switch only, not a calendar's (Wim, 2026-12-18: Verjaardagen under Afspraken).
-      if (ev.eventType !== 'birthday' || !isVisible(ev.calId) || ev.status === 'cancelled') continue;
+      if (ev.eventType !== 'birthday' || !isVisible(ev.calId, ev) || ev.status === 'cancelled') continue;
       for (const { minutes, at } of birthdayMoments(ev, n)) {
         add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at, kind: 'birthday', title: ev.title, when: ev.start.getTime(), allDay: true, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }

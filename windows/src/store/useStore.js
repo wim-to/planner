@@ -46,7 +46,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteAnswer, deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, routineNotifyOn } from '../lib/notify.js';
+import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
@@ -1520,7 +1520,7 @@ export const useStore = create((set, get) => {
       // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
       // What comes on this device is this device's choice (Wim, 2026-12-18; lib/deviceNotify.js).
       const muted = deviceMutedTaskKeys(s.settings.projects, s.tasks, dn);
-      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired, since });
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id, ev) => remindsFromCalendar(s.settings, ev), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired, since });
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
       notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },
@@ -1619,6 +1619,8 @@ export const useStore = create((set, get) => {
       const valid = new Set(settings.projects.flatMap((p) => p.sources.map((_, i) => sourceId(p, i))));
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => valid.has(k))) }));
       saveCache();
+      // The reminders follow the tasks at once (a task done, moved or new elsewhere), not a poll later.
+      get().scheduleNotifications();
       // Plannings Planner keeps for tasks that are done or gone and long past (lib/planning.js prunePlans).
       if (complete) {
         const plans = prunePlans(get().planning.plans, allTasks().map((x) => x.id), new Date());
@@ -1938,6 +1940,8 @@ export const useStore = create((set, get) => {
         const now = new Date();
         set((s) => ({ doneTasks: { ...s.doneTasks, list: [...s.doneTasks.list.filter((x) => x.key !== task.key), { ...task, done: true, justDone: true, doneAt: task.src === 'notion' ? null : String(now.getTime()), edited: now.toISOString() }] } }));
         saveCache();
+        // A done task's coming reminder goes at once (done tasks never notify).
+        get().scheduleNotifications();
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');

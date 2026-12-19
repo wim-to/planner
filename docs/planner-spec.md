@@ -797,7 +797,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   toolbar, a dot while something is hidden) lists every calendar of every account (all of them
   load) and filters the calendar only. Its **Opslaan als standaard** switches the hidden calendars
   off in the synced `cal.<id>.on` (which forms and reminders follow) for every device. The drawer's
-  filter lists the projects (`p:`), the task sources (`s:`) and the routine categories (`rc:`) and
+  filter lists the projects (`p:`), the task sources (`s:`) and the routine categories (`rc:`, with
+  Geen categorie `rc:` last when some routines have none; 2026-12-19 on the phone too) and
   filters only the drawer's list and chips, never the grid; its default is `listDefaults.drawer`.
   Taken, Routines and Tijd each have a filter button (phone: in the top bar; PC and web: at the
   end of the place's toolbar row) with Groeperen and the period too. The calendar filter's title is
@@ -1120,7 +1121,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   **Reminders** (Wim, 2026-12-13/14): a routine with Herinneren reminds at each of its times
   that is still open or planned (and at a moment planned at another time or day), with Blijven
   herinneren again every 30 minutes for the rest of the day (Wim, 2026-12-14; until midnight, or
-  until the routine's next open moment that day takes over), until it is done or skipped. Each
+  until the routine's next open moment that day takes over), until it is done or skipped; also
+  once the moment counts as missed an hour after its time (2026-12-19: the repeats used to stop
+  there as soon as the reminders were planned again). Each
   new reminder takes the place of the earlier notification of the same moment (phone, watch,
   Windows and website), so only the newest shows; a combined one goes only when the new one covers
   all its routines (Wim, 2026-12-14). On the phone
@@ -1713,7 +1716,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   while the page is open. Settings section "Meldingen":
   - **Afspraken** (first, Wim 2026-12-05; then Verjaardagen, Taken, Timer): switch "Afspraken en tijdsloten", one global switch (default on). When on, Planner follows each
     event's own Google reminders (`reminders.useDefault` → that calendar's `defaultReminders`
-    from `calendarList`; method `popup` only), for visible calendars only. A link "Herinneringen
+    from `calendarList`; method `popup` only), for visible calendars only (a project's time slot also when its calendar is off in Settings › Agenda's, as Meldingen lists it; 2026-12-19 on the PC and website too). A link "Herinneringen
     aanpassen in Google Agenda" opens https://calendar.google.com/calendar/r/settings.
   - **Verjaardagen** (second, and only while a Verjaardagen calendar is on; Wim, 2026-12-05):
     Google does not give its own birthday notification setting to apps (a birthday comes with
@@ -2099,7 +2102,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   widgets on phone"; set on the watch only): a Filter button at the foot of Kalender and Taken, with
   "6 van 8 zichtbaar", opens one list of switches: Agenda's (the calendars a widget can show, in the
   phone's order), Projecten and, with two or more in use, Routinecategorieën (Geen categorie last;
-  what is off leaves the Routines page). What is off leaves the whole watch: its appointments and slots, its
+  what is off leaves the Routines page, and a planned routine's event doesn't show as a plain
+  appointment either; a category that is off stays in the list, also with fewer than two left). What is off leaves the whole watch: its appointments and slots, its
   tasks and logged time, also on the tiles and complications; the running timer always stays and
   reminders don't change. The choice is kept on the watch and handed to the phone over the Data
   Layer, also later when they meet again; the phone leaves those out before it builds what it sends,

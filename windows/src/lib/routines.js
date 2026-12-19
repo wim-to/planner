@@ -940,7 +940,11 @@ export function routineReminders(routines, logs, now = new Date(), horizonMs = 2
         const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(behind.slice(0, 2)), Number(behind.slice(3, 5))).getTime();
         if (at >= start && at < end) out.push({ id: `rt:${id}:${key}:${behind}:c`, at, routine: r, day: key, time: behind, count: true, left: countLeft(r, day, logs, weekStart) });
       }
-      const open = [...times].filter(([, state]) => state === 'open' || state === 'planned').map(([time]) => time).sort();
+      // With Blijven herinneren a moment keeps reminding for the rest of the day until it is done or
+      // skipped (Wim, 2026-12-14), also once it counts as missed (an hour after its time): else the
+      // repeats stopped after an hour, as soon as the reminders were planned again.
+      const today = key === ymd(now);
+      const open = [...times].filter(([, state]) => state === 'open' || state === 'planned' || (r.keep && today && state === 'missed')).map(([time]) => time).sort();
       const midnight = addDays(day, 1).getTime();
       open.forEach((time, i) => {
         const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(time.slice(0, 2)), Number(time.slice(3, 5))).getTime();
