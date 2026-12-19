@@ -1284,7 +1284,7 @@ export const useStore = create((set, get) => {
         if (!choice) return null;
         sendUpdates = choice;
       } else if (ev.hasGuests && !styleOnly) {
-        const choice = await get().ask({ title: t('notify.title'), body: t('notify.body'), options: [{ value: 'none', label: t('notify.no'), primary: true }, { value: 'all', label: t('notify.yes') }], cancel: true });
+        const choice = await get().ask({ title: t('notify.title'), body: t('notify.body'), options: [{ value: 'all', label: t('notify.yes'), primary: true }, { value: 'none', label: t('notify.no') }], cancel: true });
         if (!choice) return null;
         sendUpdates = choice;
       }
@@ -1768,7 +1768,12 @@ export const useStore = create((set, get) => {
       const ok = await get().setPlanning(task, r.ps, r.pe);
       if (ok) {
         await get().leaveHosts(task, hosts);
-        get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
+        // "Mail beantwoorden ingepland op vr 19 dec 10:30", as Android's snackbar: also a changed
+        // end time in the task panel says what was saved (AI testers, 2026-12-19).
+        const at = new Date(start);
+        const day = at.toLocaleDateString(intlLocale(get().settings.lang), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+        const when = allDay ? day : `${day} ${formatTime(at, get().settings.timeFormat)}`;
+        get().pushUndo(t('undo.plannedAt', { title: task.title || t('event.untitled'), when }), () => get().restoreUndo(before));
       }
       return ok;
     },
@@ -2963,7 +2968,7 @@ export const useStore = create((set, get) => {
 
     /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
     // One start at a time: a double click on ▶ makes one time entry, not two (audit 2026-12-16).
-    startTimer: oneAtATime(async ({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null }) => {
+    startTimer: oneAtATime(async ({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null, switched = false }) => {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) {
         toast(t('timer.noConfig'), 'error');
@@ -3009,7 +3014,8 @@ export const useStore = create((set, get) => {
         set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry], activeTimerId: entry.id, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty()) }));
         // A timer started offline is told to the phones once it has its real id (remapId).
         if (!isTempId(entry.id)) timerPush?.started(entry);
-        if (current) toast(t('timer.switched'));
+        // `switched`: started from the stop panel after "Timer wisselen?" (the old timer needed input first).
+        if (current || switched) toast(t('timer.switched'));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');

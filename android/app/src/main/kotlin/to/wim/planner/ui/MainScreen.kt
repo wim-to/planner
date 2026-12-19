@@ -1341,8 +1341,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             onDismissRequest = { moveAsk = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
-            confirmButton = { TextButton(onClick = { moveAsk = null; save(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
-            dismissButton = { TextButton(onClick = { moveAsk = null; save(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
+            // Email on the confirm side, as when guests are invited and as Google Calendar (AI testers, 2026-12-19).
+            confirmButton = { TextButton(onClick = { moveAsk = null; save(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
+            dismissButton = { TextButton(onClick = { moveAsk = null; save(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
 }

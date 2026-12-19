@@ -114,3 +114,20 @@ class PhoneTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FindTextTest(unittest.TestCase):
+    XML = """<hierarchy><node text="" content-desc="" bounds="[0,0][720,1280]">
+<node text="Aufgabe erledigt" content-desc="" bounds="[20,780][400,840]"/>
+<node text="Rückgängig" content-desc="" bounds="[420,780][650,840]"/>
+<node text="" content-desc="Einstellungen" bounds="[640,100][690,160]"/>
+<node text="Leer" content-desc="" bounds="[0,0][0,0]"/>
+</node></hierarchy>"""
+
+    def test_text_and_label(self):
+        self.assertEqual(phone.find_text(self.XML, "Rückgängig"), (535, 810))
+        self.assertEqual(phone.find_text(self.XML, " einstellungen "), (665, 130))
+
+    def test_missing_or_invisible(self):
+        self.assertIsNone(phone.find_text(self.XML, "Undo"))
+        self.assertIsNone(phone.find_text(self.XML, "Leer"))

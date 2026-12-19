@@ -206,6 +206,7 @@ export default {
   'undo.moved': 'Moved',
   'undo.deleted': 'Event deleted',
   'undo.planned': 'Planned',
+  'undo.plannedAt': '{title} planned on {when}',
   'undo.unplanned': 'Removed from the plan',
   'undo.status': 'Status changed',
   'undo.merged': 'Put in project time',

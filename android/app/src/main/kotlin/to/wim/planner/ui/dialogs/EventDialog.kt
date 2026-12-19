@@ -708,8 +708,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             onDismissRequest = { askNotify = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
-            confirmButton = { TextButton(onClick = { askNotify = null; go(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
-            dismissButton = { TextButton(onClick = { askNotify = null; go(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
+            // Email on the confirm side, as when guests are invited and as Google Calendar (AI testers, 2026-12-19).
+            confirmButton = { TextButton(onClick = { askNotify = null; go(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
+            dismissButton = { TextButton(onClick = { askNotify = null; go(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
     askInvite?.let { go ->

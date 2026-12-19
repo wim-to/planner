@@ -22,6 +22,8 @@ Android (positions in screen pixels, as `screen` prints them)
 - See the screen: `python3 testers/android/phone.py screen RESULTS NN` (NN = 01, 02 …). Read the
   PNG it writes, then the element list.
 - `python3 testers/android/phone.py tap X Y | longpress X Y | swipe X1 Y1 X2 Y2 [ms]`
+- `python3 testers/android/phone.py taptext "Text"`: taps the element with exactly that text or label
+  (for an Undo that is gone before you could read its position)
 - `python3 testers/android/phone.py type "text"` (tap the field first) and
   `python3 testers/android/phone.py key back|home|enter|delete`
 - `python3 testers/android/phone.py rotate landscape|portrait`, `… relaunch` (data stays)
@@ -41,6 +43,9 @@ RESULTS is your results folder (given below).
 
 Use the commands exactly as written above, one or more per Bash call joined with `&&` or `;`.
 No shell variables (`D=…`, `$D`) and no loops: those are refused. `sleep N` is allowed to wait.
+Don't pipe the screen list into `sed`, `tail` or other filters: they are refused too. Read the
+whole list. If a command is refused anyway, don't stop: go on with the allowed commands, and
+always write the report, with what you saw so far.
 
 ## Rules
 - Take a screenshot after EVERY action and look at it before the next one. Number them in order.
@@ -81,12 +86,21 @@ No shell variables (`D=…`, `$D`) and no loops: those are refused. `sleep N` is
    Routines and Time has its own period (This week unless changed with its own button) and counts
    what falls in that period, so it can differ from the list under it. A new all-day event is
    "Free" by default, as in Google Calendar. Tasks in a time slot share the slot's times.
+   On the phone the demo runs without network on purpose: the cloud icon with a number in the top
+   bar ("Offline … N changes will be sent") is expected there, and changes still apply.
+   A task stays under "Late" while its deadline has passed, also when it is planned later: the
+   planning is when you work on it, not a new deadline. Changing the start of an event or time
+   entry moves it and keeps its length, as in Google Calendar; change the end to make it longer.
 5. Feedback: does every action say it worked (a short message, with Undo when it can be undone)?
    Does an action that can't be undone ask first?
-   A message with Undo stays about 6 seconds, shorter than one of your turns. To try Undo, note
-   where Undo appears on a screenshot, then do the action and tap that spot in ONE call, e.g.
-   `… tap X Y && sleep 1 && … tap UX UY && … screen RESULTS NN`. Report it as too short only if
-   that fails too.
+   A message with Undo stays about 6 seconds (the owner's choice), shorter than one of your turns.
+   So do the action and the Undo in ONE call. When the action asks first ("Complete task?"),
+   take the screenshot of that question, then in one call tap its button and Undo, e.g. phone:
+   `… tap X Y && sleep 1 && python3 testers/android/phone.py taptext "Undo" && sleep 1 && … screen RESULTS NN`
+   (use Undo's word in the persona's language: "Ongedaan maken", "Rückgängig", "Annuler" …);
+   PC: `… click X Y && sleep 1 && … click UX UY && … screen RESULTS NN` with Undo's spot from an
+   earlier message (bottom of the window). A tap on Undo in a later call comes too late: report
+   Undo as broken only if it fails within one call.
 6. Error and empty states: wrong input, empty fields, nothing found.
 
 ## Final report
