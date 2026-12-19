@@ -106,7 +106,7 @@ export class AccountWriter {
 }
 
 /** A save through the account's writer, or null when it can't be reached. */
-async function saveThroughWriter(env, sub, key, data, base, now) {
+export async function saveThroughWriter(env, sub, key, data, base, now) {
   try {
     const stub = env.WRITER.get(env.WRITER.idFromName(sub));
     const response = await stub.fetch('https://writer/', {

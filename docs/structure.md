@@ -33,8 +33,8 @@ planner/
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
 │                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks (advanced)
 │                                     test: unofficial Android sign-in and Tasks sync), places.js (Google Maps place
-│                                     suggestions for an event's location), mcp.js + mcptools.js + mcproutines.js + mcpauth.js
-│                                     (MCP server for Claude, its tools, its routine tools and its sign-in, docs/mcp.md), routinesources.js
+│                                     suggestions for an event's location), mcp.js + mcptools.js + mcptasks.js + mcptime.js + mcproutines.js + mcpauth.js
+│                                     (MCP server for Claude, its tools, its task, time and routine tools and its sign-in, docs/mcp.md), routinesources.js
 │                                     (every project's routine databases, as the phone's RoutineSources), page.js
 │                                     (browser pages), tests
 ├── windows/                          The Electron app, and the React UI shared with the website

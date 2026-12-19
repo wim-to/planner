@@ -36,15 +36,19 @@ ask you to sign in again too.
 | Tool | What it does |
 | --- | --- |
 | `list_calendars` | Your calendars (main and extra Google accounts), which Planner shows, which can be changed and which projects keep their time slots in each |
-| `list_events` | Events in a period (at most two months), from the calendars Planner shows or the ones named |
-| `create_event` | A new event; a day without a time makes an all-day event |
-| `update_event` | Changes the title, times, description or location; a moved event keeps its length |
+| `list_events` | Events in a period (at most two months), from the calendars Planner shows or the ones named. Each says what it is for Planner (`kind`: time slot with its project and tasks, planned routine, meeting, out of office, focus time, working location or event, the same rule as the apps, `docs/planner-spec.md` section 4), your answer to an invitation and its own reminders |
+| `create_event` | A new event; a day without a time makes an all-day event; optionally its own reminders |
+| `update_event` | Changes the title, times, description, location or reminders; a moved event keeps its length; e-mail reminders stay as Google has them |
 | `delete_event` | Deletes an event (Claude is told to ask first) |
+| `respond_to_invite` | Yes, no or maybe on an invitation, as in Planner: only your own answer changes and Google tells the organizer |
 | `list_projects` | Planner's projects, their task sources, their time slot calendar and busy/free, and how they track time |
 | `list_tasks` | Open tasks (or also recent completed ones) of every project or one project, from Notion, ClickUp and Google Tasks, with status, planning and deadline |
-| `get_running_timers` | The timers running in the projects' Notion time databases |
-| `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`) |
-| `stop_timer` | Stops the running timer, rounded as the project rounds, optionally with a description and an end time |
+| `complete_task` | Ticks a task off as Voltooien does: Google Tasks completed, ClickUp the list's done (else closed) status, Notion the source's "Status bij voltooien" or the only status of its Complete group. With several and none chosen it never guesses: Claude asks you, passes `status`, and Planner keeps it as the source's choice (synced, as when you answer in the app) |
+| `plan_task` | Plans a task on a day (whole day, optionally to a last day) or at a time, or takes it off the calendar, as dragging it in Planner does: written to the Notion planning field, ClickUp's or Google Tasks' date when that is the planning, else Planner's own planning document. Google Tasks keeps only the day. A task linked to a meeting leaves it; a task in a time slot stays in it on the slot's day |
+| `get_running_timers` | The timers running in the projects' Notion time databases and in Toggl Track |
+| `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`). A Toggl project starts a Toggl timer with the project's Toggl project and its billable default, as the apps do |
+| `stop_timer` | Stops the running timer, Notion rounded as the project rounds (and invoiced at once when the project says so), optionally with a description and an end time; a Toggl timer is stopped in Toggl |
+| `list_time_entries` | The time tracked in a period (Notion and Toggl), with each project's total, its weekly goal and, for Notion, whether an entry is invoiced |
 | `list_routines` | The routines (medication, habits) of every project's routine databases, each with its project, today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply |
 | `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine; uses up or gives back supply as the apps do |
 | `plan_routine` | Plans a routine on a day and time as an event in its project's Projecttijd calendar (else its category's), or takes it out again |
@@ -54,14 +58,18 @@ ask you to sign in again too.
 Times without an offset are in your own time zone (that of your main Google calendar). A timer
 started or stopped from Claude shows on your phone like one from the PC (timer notification).
 
-Not yet: Toggl timers, creating or changing tasks, planning a task into a time slot and Google Tasks
-times. They can be added as tools later.
+Not (yet): creating tasks or changing their title or deadline, putting a task into a time slot,
+Google Tasks times (a time on a Google task) and editing time entries. Notifications, snoozing and
+the per-device notification settings belong to each device and have no tool.
 
 ## How it works
 
 - `worker/src/mcp.js`: the MCP endpoint (Streamable HTTP, JSON answers, no sessions; the 2025
   protocol versions and 2026-07-28).
-- `worker/src/mcptools.js`: the tools; the routine tools are in `mcproutines.js`, which reads every
+- `worker/src/mcptools.js`: the tools; ticking off and planning tasks are in `mcptasks.js` (a plan
+  Planner keeps itself, a removed meeting link and a chosen done status are saved in the synced
+  documents through the account's writer, as a device saves them), the time entries and Toggl
+  timers in `mcptime.js`, the routine tools in `mcproutines.js`, which reads every
   project's routine databases (`projects[].routineSources`, else the one shared pair) through
   `routinesources.js`, the phone's `RoutineSources` rules. They follow `docs/planner-spec.md` (task sources, the time
   database, rounding) and the Windows app's `lib/`.
@@ -76,7 +84,7 @@ times. They can be added as tools later.
   (AES-GCM, label `planner-mcp:`): Claude holds opaque text with your Google access and renewal
   tokens inside, which only this worker can open. The access token lasts as long as the Google
   token in it (about an hour); Claude renews it with the refresh token, and gets a new one each time.
-- A tool call makes at most 45 calls to Google, Notion and ClickUp (Workers Free allows 50 per
+- A tool call makes at most 45 calls to Google, Notion, ClickUp and Toggl (Workers Free allows 50 per
   request); a bigger question gets an answer that asks for fewer calendars or one project.
 
 ## Test it
