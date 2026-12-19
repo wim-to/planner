@@ -46,7 +46,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
-import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, routineNotifyOn } from '../lib/notify.js';
+import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
@@ -1500,7 +1500,11 @@ export const useStore = create((set, get) => {
       const notify = effectiveNotify(s.settings, dn);
       // Routine moments remind too (their own "Herinneren"), with the reminders of the calendar and tasks.
       const toItem = (r) => ({ id: r.id, group: r.routine.category || '', at: r.at, kind: r.supply ? 'routineSupply' : r.count ? 'routineCount' : 'routine', left: r.supply ? `${formatStock(r.routine.supply.stock, intlLocale(s.settings.lang))} ${r.routine.supply.unit}`.trim() : r.left, title: r.routine.name, when: new Date(`${r.day}T${r.time}:00`).getTime(), allDay: false, target: { type: 'routine', id: r.routine.id } });
-      const fired = firedIds(readFired());
+      // The very first time (a new device or version) only what passes from now on can come late.
+      const kept = startFired(readFired(), now);
+      if (readFired() === null) writeFired(kept);
+      const fired = firedIds(kept);
+      const since = firedSince(kept);
       const routinesOn = s.routines.loaded && s.settings.routines;
       const remindersFrom = (from, horizon) => routineReminders(s.routines.list, s.routineLogs(), new Date(from), horizon, s.settings.weekStart).filter((r) => routineNotifyOn(notify, r));
       const coming = routinesOn ? remindersFrom(now, undefined).map(toItem) : [];
@@ -1511,14 +1515,12 @@ export const useStore = create((set, get) => {
         return m?.state === 'open' || m?.state === 'planned';
       };
       const routineItems = routinesOn
-        ? [...coming, ...lateRoutines(remindersFrom(now - LATE_ROUTINE_MS, LATE_ROUTINE_MS).filter((r) => !r.supply && !r.count).map((r) => ({ ...toItem(r), day: r.day, time: r.time })), coming, fired, now, stillOpen)]
+        ? [...coming, ...lateRoutines(remindersFrom(now - LATE_ROUTINE_MS, LATE_ROUTINE_MS).filter((r) => !r.supply && !r.count).map((r) => ({ ...toItem(r), day: r.day, time: r.time })), coming, fired, now, stillOpen, since)]
         : [];
       // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
       // What comes on this device is this device's choice (Wim, 2026-12-18; lib/deviceNotify.js).
       const muted = deviceMutedTaskKeys(s.settings.projects, s.tasks, dn);
-      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired });
-      // The very first time nothing comes late; from then on what showed is kept.
-      if (readFired() === null) writeFired({});
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id) => s.calOn(id), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired, since });
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
       notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },

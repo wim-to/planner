@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { MAX_DEVICES, devicesKey, timerMessage } from './push.js';
+import { MAX_DEVICES, MAX_RETRIES, devicesKey, timerMessage } from './push.js';
 import { clearAccessToken, readServiceAccount, signedAssertion } from './fcm.js';
 import { notionIndexKey } from './tokens.js';
 
@@ -382,4 +382,13 @@ test('a change message is tried once more after a hiccup; without Firebase at al
   clearAccessToken();
   const down = fakeServices({ tokenFailures: 2 });
   assert.equal((await ping(down.fetchImpl)).status, 503);
+});
+
+test('while Firebase fails, only a few sends are tried again, so a request stays within the subrequest budget', async () => {
+  env.STATE_SECRET = 'state-secret';
+  const down = fakeServices({ fcmFailures: 1000 });
+  for (let i = 0; i < MAX_DEVICES; i += 1) await call('PUT', '/push/devices', 'good-alice', { token: `phone-${i}` }, down.fetchImpl);
+  const { token } = await (await call('GET', '/push/watch', 'good-alice', undefined, down.fetchImpl)).json();
+  await handleRequest(new Request(`${ORIGIN}/push/calendar`, { method: 'POST', headers: { 'X-Goog-Channel-Token': token, 'X-Goog-Resource-State': 'exists' } }), env, down.fetchImpl);
+  assert.equal(down.fcmCalls(), MAX_DEVICES + MAX_RETRIES);
 });

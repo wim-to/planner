@@ -186,7 +186,10 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   as the item has not started yet and no later reminder for it is still to come. The phone keeps
   the ids of the reminders it showed in the last 3 days (`fired` in `planner_alarms`, device-only),
   so none is shown twice. A routine's reminder that never showed (the phone was off) comes the same
-  way while its moment is still open (looked for up to 6 hours back).
+  way while its moment is still open (looked for up to 6 hours back). The kept ids start with the
+  time keeping began (`@since`): the very first time (a new device, or the first start of a version
+  that keeps them) nothing that passed before comes late, since whether it showed is unknown. The
+  PC and website do the same (`planner.notifyFired` in local storage, `lib/notify.js`).
 - **After a restart, a stopped app or a crash** (Android, `NotifyRestore`, `notify/Restore.kt`):
   Android forgets alarms and shown notifications. The phone keeps, in `planner_alarms`
   (device-only, not backed up), the snoozed reminders (`snoozed`, set again with every reschedule,

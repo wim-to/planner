@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -1317,11 +1318,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     val deviceNotify: StateFlow<String?> = device.values.map { it[DeviceKeys.NOTIFY] }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** One change of this phone's notification switches at a time: two quick taps both read the old ones. */
+    private val deviceNotifyLock = kotlinx.coroutines.sync.Mutex()
+
     /** Changes this phone's notification switches; the reminders follow ([to.wim.planner.notify.Background.watch]). */
     fun setDeviceNotify(change: (to.wim.planner.data.model.DeviceNotify) -> to.wim.planner.data.model.DeviceNotify) {
         viewModelScope.launch {
-            val now = to.wim.planner.data.model.DeviceNotify.of(device.get(DeviceKeys.NOTIFY), repo.settings.value)
-            device.set(DeviceKeys.NOTIFY, change(now).encode())
+            deviceNotifyLock.withLock {
+                val now = to.wim.planner.data.model.DeviceNotify.of(device.get(DeviceKeys.NOTIFY), repo.settings.value)
+                device.set(DeviceKeys.NOTIFY, change(now).encode())
+            }
         }
     }
 
@@ -1442,9 +1448,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** The web client id and scopes for a sign-in through Google Play services; null: use the browser. */
     suspend fun nativeSignIn(): to.wim.planner.data.auth.NativeSignIn? = accounts.nativeConfig()
 
-    /** Finishes a sign-in through Google Play services with the code it gave. */
-    fun completeNativeSignIn(code: String) {
-        container.appScope.launch { accounts.completeNativeSignIn(code) }
+    /**
+     * Finishes a sign-in through Google Play services with the code it gave, then calls [done];
+     * when the server or Google refused the code, [otherwise] (the browser sign-in).
+     */
+    fun completeNativeSignIn(code: String, otherwise: () -> Unit, done: () -> Unit) {
+        container.appScope.launch {
+            val ok = accounts.completeNativeSignIn(code)
+            done()
+            if (!ok) otherwise()
+        }
     }
 
     /** What the setup screen shows ([FirstRun.rows]). */

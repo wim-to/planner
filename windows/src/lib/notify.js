@@ -194,18 +194,19 @@ export function daysUntil(day, now) {
  * time, as 'overdue' (issue #216): every day until it is ticked off or planned again. Only a task
  * without a deadline (`carriesOver`, Wim 2026-12-12): one with a deadline has its deadline notice.
  */
-export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000, fired = null }) {
+export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000, fired = null, since = -Infinity }) {
   const n = normalizeNotify(notify);
   const end = now + horizonMs;
   const out = [];
   // A reminder whose moment passed while Planner was closed or the PC slept, for something that is
   // still ahead: it comes now instead of never, once ([fired]: the ids shown lately; null the very
-  // first time, then nothing comes late). Per item only the latest passed one, and not when that one showed. The same rule as Android's Reminders.build.
+  // first time, then nothing comes late). Per item only the latest passed one, and not when that one showed. Only
+  // reminders from [since] on ([firedSince]): what showed before this device kept track is unknown. The same rule as Android's Reminders.build.
   const late = new Map();
   const add = (item) => {
     const t = item.at.getTime();
     if (t >= now && t < end) out.push({ ...item, at: t });
-    else if (fired && t < now && t >= now - LATE_LOOKBACK_MS && item.when > now) {
+    else if (fired && t < now && t >= now - LATE_LOOKBACK_MS && t >= since && item.when > now) {
       const key = JSON.stringify(item.target);
       if (!late.has(key) || late.get(key).at < t) late.set(key, { ...item, at: t });
     }
@@ -270,9 +271,27 @@ export const LATE_DELAY_MS = 2000;
 /** How long a shown reminder's id is remembered ([buildSchedule]'s `fired`). */
 export const FIRED_KEEP_MS = 3 * 86400000;
 
+/** The key in what [markFired] keeps that holds when this device started keeping it ([startFired]). */
+const FIRED_SINCE = '@since';
+
 /** The ids of the reminders shown lately, from what [markFired] kept; null when nothing was kept yet. */
 export function firedIds(kept) {
-  return kept && typeof kept === 'object' ? new Set(Object.keys(kept)) : null;
+  return kept && typeof kept === 'object' ? new Set(Object.keys(kept).filter((k) => k !== FIRED_SINCE)) : null;
+}
+
+/**
+ * What to keep the very first time ([kept] null, a new device or the first start of a version that
+ * keeps them): nothing shown yet, from [now] on. Reminders that passed before are not known to have
+ * shown or not, so they never come late ([firedSince]); a later start sees the ones shown since.
+ */
+export function startFired(kept, now) {
+  return kept && typeof kept === 'object' ? kept : { [FIRED_SINCE]: now };
+}
+
+/** From when on [kept] knows what showed: a passed reminder before that never comes late. */
+export function firedSince(kept) {
+  const at = kept && typeof kept === 'object' ? kept[FIRED_SINCE] : undefined;
+  return typeof at === 'number' ? at : -Infinity;
 }
 
 /** Notes that the reminders [ids] showed at [now]; ids older than [FIRED_KEEP_MS] are dropped. */
@@ -297,17 +316,17 @@ function routineMomentOf(id) {
  * Routine reminders ([past], from [LATE_ROUTINE_MS] ago) whose time passed before [now] while the
  * PC slept or Planner was closed: one per moment (the latest), only where nothing of that moment
  * showed ([fired]; null the very first time: nothing) or is still to come ([coming]), and only while
- * the moment is still open ([open]). They come a moment after [now]. Low supply and count reminders
- * don't come late. The same rule as Android's NotifyRestore.lateRoutines.
+ * the moment is still open ([open]), and from [since] on ([firedSince]). They come a moment after
+ * [now]. Low supply and count reminders don't come late. The same rule as Android's NotifyRestore.lateRoutines.
  */
-export function lateRoutines(past, coming, fired, now, open) {
+export function lateRoutines(past, coming, fired, now, open, since = -Infinity) {
   if (!fired) return [];
   const shown = new Set([...fired].map(routineMomentOf).filter(Boolean));
   const ahead = new Set(coming.flatMap((c) => (c.parts || [c]).map((p) => routineMomentOf(p.id))).filter(Boolean));
   const latest = new Map();
   for (const r of past) {
     const m = routineMomentOf(r.id);
-    if (!m || r.at >= now || shown.has(m) || ahead.has(m)) continue;
+    if (!m || r.at >= now || r.at < since || shown.has(m) || ahead.has(m)) continue;
     if (!latest.has(m) || latest.get(m).at < r.at) latest.set(m, r);
   }
   return [...latest.values()].filter(open).map((r) => ({ ...r, at: now + LATE_DELAY_MS })).sort((a, b) => (a.id < b.id ? -1 : 1));

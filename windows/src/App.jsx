@@ -40,6 +40,7 @@ import { RoutinesBoard } from "./components/Routines.jsx";
 import { parseYMD, periodTitle, shiftAnchor, todayInView, viewRange } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
+import { backAllowed } from "./lib/dayOpen.js";
 import { intlLocale, resolveLang } from "./i18n.js";
 import {
     BrandMark,
@@ -361,11 +362,19 @@ function useShortcuts({ blocked, openHelp }) {
     }, []);
 
     // Back after a day clicked in Planning, Maand, Week or 3 dagen (Wim, 2026-12-17, as on the phone):
-    // the mouse's back button or Alt+Left, on the Kalender tab with no panel open.
+    // the mouse's back button or Alt+Left, on the Kalender tab with nothing on top ([backAllowed]).
     useEffect(() => {
         const ok = () => {
             const s = useStore.getState();
-            return s.device.main === "calendar" && !s.panel && s.backTo;
+            const el = document.activeElement;
+            return backAllowed({
+                main: s.device.main,
+                panel: s.panel,
+                confirm: s.confirm,
+                blocked: ref.current.blocked,
+                backTo: s.backTo,
+                typing: !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)),
+            });
         };
         const onMouse = (e) => {
             if (e.button === 3 && ok()) {

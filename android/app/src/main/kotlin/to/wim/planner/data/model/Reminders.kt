@@ -67,7 +67,8 @@ object Reminders {
      * Every notification due in [now, now + horizon). With [fired] (the ids already shown), one
      * whose moment passed while the thing itself still lies ahead comes now instead of never: a
      * task planned in Google Tasks for noon that the phone only heard of at 11:50 (Wim, 2026-12-05).
-     * Per item only the latest passed one, and only when that one didn't show.
+     * Per item only the latest passed one, and only when that one didn't show, and only from [since]
+     * on ([firedSince]): what showed before the phone kept track is unknown.
      */
     fun build(
         data: ScheduleInput,
@@ -76,6 +77,7 @@ object Reminders {
         zone: ZoneId,
         horizon: Long = 2 * Dates.DAY,
         fired: Set<String>? = null,
+        since: Long = Long.MIN_VALUE,
     ): List<Reminder> {
         val n = settings.notify
         val end = now + horizon
@@ -84,7 +86,7 @@ object Reminders {
         fun add(r: Reminder) {
             if (r.at in now until end) {
                 out.add(r)
-            } else if (fired != null && r.at < now && r.at >= now - LATE_LOOKBACK_MS && r.whenMs > now) {
+            } else if (fired != null && r.at < now && r.at >= now - LATE_LOOKBACK_MS && r.at >= since && r.whenMs > now) {
                 val other = late[r.target]
                 if (other == null || r.at > other.at) late[r.target] = r
             }
@@ -240,6 +242,23 @@ object Reminders {
     /** The longest the reminders go without being planned again from what the phone has stored. */
     const val RENEW_MS = 6 * Dates.HOUR
 
+    /** The entry in the kept shown reminders ("<id>\t<time>") that holds when the phone started keeping them. */
+    const val FIRED_SINCE = "@since"
+
+    /** The ids of the reminders shown lately, from the kept "<id>\t<time>" entries. */
+    fun firedIds(kept: Set<String>): Set<String> = kept.mapTo(HashSet()) { it.substringBefore('\t') }.apply { remove(FIRED_SINCE) }
+
+    /** From when on [kept] knows what showed ([startFired]): a passed reminder before that never comes late. */
+    fun firedSince(kept: Set<String>): Long =
+        kept.firstOrNull { it.substringBefore('\t') == FIRED_SINCE }?.substringAfter('\t', "")?.toLongOrNull() ?: Long.MIN_VALUE
+
+    /**
+     * What to keep the very first time ([kept] null: a new phone or the first start of a version
+     * that keeps them): nothing shown yet, from [now] on. Whether the reminders that passed before
+     * showed is unknown, so they never come late ([firedSince]).
+     */
+    fun startFired(kept: Set<String>?, now: Long): Set<String> = kept ?: setOf("$FIRED_SINCE\t$now")
+
     /**
      * When the reminders are planned again from the stored data, without a network or the periodic
      * refresh (which Doze can hold back for hours, and which waits for a network): within
@@ -248,7 +267,8 @@ object Reminders {
     fun renewAt(kept: List<Reminder>, total: Int, now: Long): Long {
         val cap = now + RENEW_MS
         if (total <= kept.size || kept.isEmpty()) return cap
-        return minOf(cap, maxOf(kept.maxOf { it.at }, now + Dates.MINUTE))
+        // A minute after the last one, so that one has shown and is marked before the renewal looks for missed ones.
+        return minOf(cap, maxOf(kept.maxOf { it.at } + Dates.MINUTE, now + Dates.MINUTE))
     }
 
     /**

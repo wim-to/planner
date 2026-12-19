@@ -142,6 +142,24 @@ class RemindersTest {
     }
 
     @Test
+    fun `a phone that starts keeping shown reminders never shows what passed before again`() {
+        val kept = Reminders.startFired(null, now - Dates.MINUTE)
+        assertTrue(Reminders.startFired(kept, now) === kept)
+        assertTrue(Reminders.firedIds(kept).isEmpty())
+        // Passed before the phone kept track (the version before may have shown it): not again.
+        val ev = listOf(event("a", "08:05"))
+        assertTrue(Reminders.build(ScheduleInput(calendars, ev, emptyList(), emptyList()), settings, now, zone, fired = Reminders.firedIds(kept), since = Reminders.firedSince(kept)).isEmpty())
+        // Passed after: comes late.
+        val since = now - 20 * Dates.MINUTE
+        assertEquals(listOf("ev:work|a:10"), Reminders.build(ScheduleInput(calendars, ev, emptyList(), emptyList()), settings, now, zone, fired = emptySet(), since = since).map { it.id })
+        assertEquals(Long.MIN_VALUE, Reminders.firedSince(setOf("x\t1")))
+        assertEquals(setOf("x"), Reminders.firedIds(kept + "x\t1"))
+        val pill = Reminder("rt:p:2026-11-28:07:55:0", now - 5 * Dates.MINUTE, ReminderKind.ROUTINE, "", 0, false, "")
+        assertTrue(NotifyRestore.lateRoutines(listOf(pill), emptyList(), emptySet(), now, Reminders.firedSince(kept)) { true }.isEmpty())
+        assertEquals(1, NotifyRestore.lateRoutines(listOf(pill), emptyList(), emptySet(), now, since) { true }.size)
+    }
+
+    @Test
     fun `no late reminder once the item has started or while one for it is still to come`() {
         assertTrue(late(listOf(event("gone", "07:59")), fired = emptySet()).isEmpty())
         val r = late(listOf(event("b", "08:20", reminders = listOf(30, 5))), fired = emptySet())
@@ -159,7 +177,8 @@ class RemindersTest {
         val r = (0 until 3).map { Reminder("r$it", now + (it + 1) * Dates.HOUR, ReminderKind.EVENT, "", 0, false, "") }
         assertEquals(now + Reminders.RENEW_MS, Reminders.renewAt(r, 3, now))
         assertEquals(now + Reminders.RENEW_MS, Reminders.renewAt(emptyList(), 0, now))
-        assertEquals(now + 3 * Dates.HOUR, Reminders.renewAt(r, 10, now))
+        // A minute after the last alarm set, so that one has shown before the renewal looks for missed ones.
+        assertEquals(now + 3 * Dates.HOUR + Dates.MINUTE, Reminders.renewAt(r, 10, now))
         val far = r.map { it.copy(at = it.at + Dates.DAY) }
         assertEquals(now + Reminders.RENEW_MS, Reminders.renewAt(far, 10, now))
     }

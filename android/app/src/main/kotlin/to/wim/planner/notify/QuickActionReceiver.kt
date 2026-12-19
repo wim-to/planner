@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.model.Planning
@@ -54,15 +55,22 @@ class QuickActionReceiver : BroadcastReceiver() {
         // A button answers the reminder: it doesn't come back after a restart (unless it shows again).
         Alarms.gone(app, id)
         // Swiped away or a button: the watch's copy goes too (Wim, 2026-12-18). Not for Ongedaan maken.
-        if (intent.action != ACTION_UNDO) app.appScope.launch { WatchSync.dismiss(app, Notifications.dismissIds(r)) }
+        val dismiss = if (intent.action != ACTION_UNDO) Notifications.dismissIds(r) else null
         when (intent.action) {
-            ACTION_DISMISSED -> return
-            ACTION_SNOOZE -> {
-                Notifications.cancelReminder(app, id)
-                snooze(app, r)
+            ACTION_DISMISSED, ACTION_SNOOZE -> {
+                if (intent.action == ACTION_SNOOZE) {
+                    Notifications.cancelReminder(app, id)
+                    snooze(app, r)
+                }
+                // Kept alive until the watch heard it, else a stopped process left the watch's copy.
+                val pending = goAsync()
+                app.appScope.launch {
+                    try { withTimeoutOrNull(4_000) { WatchSync.dismiss(app, dismiss.orEmpty()) } } finally { pending.finish() }
+                }
                 return
             }
         }
+        if (dismiss != null) app.appScope.launch { WatchSync.dismiss(app, dismiss) }
         val done = goAsync()
         app.appScope.launch {
             try {
@@ -308,8 +316,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         }
 
         /** The names of [r]'s buttons ([actionsFor]) for the watch's copy ([WatchData.notice] keeps those that work there). */
-        fun buttonNames(app: PlannerApp, r: Reminder): List<String> =
-            runCatching { actionsFor(app, r).actions.map { it.name } }.getOrDefault(emptyList())
+        fun buttonNames(app: PlannerApp, r: Reminder, ahead: to.wim.planner.data.repo.PlannerState? = null): List<String> =
+            runCatching { actionsFor(app, r, ahead).actions.map { it.name } }.getOrDefault(emptyList())
 
         /**
          * A button on the watch's copy of a reminder ([WatchAction.QUICK], Wim 2026-12-18): what the
@@ -365,9 +373,8 @@ class QuickActionReceiver : BroadcastReceiver() {
                     if (!store.ready()) return answer(false, WatchResult.ON_PHONE)
                     if (!store.state.value.loaded || store.state.value.error != null) store.load()
                     val state = if (button == QuickAction.SKIP) "skipped" else "done"
-                    val ok = (if (r.combined) r.parts else listOf(r)).map { tickRoutine(app, it, state) }.all { it }
-                    if (ok) Background.update(app)
-                    answer(ok)
+                    // The reminders follow once the watch has its answer (WatchListener).
+                    answer((if (r.combined) r.parts else listOf(r)).map { tickRoutine(app, it, state) }.all { it })
                 }
                 // Deelnemen, Route and Inplannen open something on the phone; the watch doesn't show them.
                 else -> answer(false)
@@ -381,7 +388,7 @@ class QuickActionReceiver : BroadcastReceiver() {
         }
 
         /** The buttons [r] gets now, with what the loaded data says about its event or task. */
-        fun actionsFor(app: PlannerApp, r: Reminder): Notifications.Buttons {
+        fun actionsFor(app: PlannerApp, r: Reminder, ahead: to.wim.planner.data.repo.PlannerState? = null): Notifications.Buttons {
             val repo = app.repository
             return when {
                 // Several routines of one category: Alles gedaan, Later, Alles overslaan.
@@ -393,7 +400,8 @@ class QuickActionReceiver : BroadcastReceiver() {
                 }
                 r.target.startsWith("event:") -> {
                     val key = r.target.removePrefix("event:")
-                    val st = repo.withAhead(repo.state.value)
+                    // [ahead]: the caller's, when it builds the buttons of many reminders at once.
+                    val st = ahead ?: repo.withAhead(repo.state.value)
                     val e = st.data.events.firstOrNull { it.key == key }
                     val location = e?.location?.takeIf { it.isNotBlank() }
                     val join = e?.joinUrl?.takeIf { it.isNotBlank() }

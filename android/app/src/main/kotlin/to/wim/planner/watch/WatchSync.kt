@@ -125,7 +125,9 @@ object WatchSync {
     /** Puts the coming reminders on the Data Layer for the watch's own alarms, when they changed. */
     suspend fun reminders(context: Context, reminders: WatchReminders) {
         if (WatchData.same(lastReminders, reminders)) return
-        val request = PutDataRequest.create(WatchCodec.REMINDERS_PATH).setData(WatchCodec.encode(reminders)).setUrgent()
+        val request = PutDataRequest.create(WatchCodec.REMINDERS_PATH)
+            .setData(WatchCodec.encode(WatchData.fit(reminders, { WatchCodec.encode(it).size })))
+            .setUrgent()
         if (runCatching { Wearable.getDataClient(context).putDataItem(request).await() }.isSuccess) lastReminders = reminders
     }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lateRoutines, allDayMoment, buildSchedule, firedIds, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify } from './notify.js';
+import { lateRoutines, allDayMoment, buildSchedule, firedIds, startFired, firedSince, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -311,4 +311,26 @@ test('late: only reminders missed in the last day, so one shown long ago never c
   const run = (alerts) => buildSchedule({ events: [bday], calendars: [], notify: { birthdayAlerts: alerts }, now: NOW, fired: new Set() });
   assert.deepEqual(run([{ days: 7, time: '09:00' }]), []);
   assert.equal(run([{ days: 2, time: '07:00' }]).length, 1);
+});
+
+test('fired: a device that starts keeping them never shows what passed before again', () => {
+  const ev = { id: 'm', calId: 'c', title: 'Meeting', start: new Date(NOW + 20 * 60000), end: new Date(NOW + 80 * 60000), reminders: { overrides: [{ method: 'popup', minutes: 30 }] } };
+  const later = NOW + 60000;
+  // The first start: nothing kept yet. What started keeping is from now on.
+  const kept = startFired(null, NOW);
+  assert.equal(startFired(kept, later), kept);
+  assert.deepEqual([...firedIds(kept)], []);
+  // A minute later the reminder 30 minutes before (10 minutes ago, shown by the version before) doesn't come again.
+  const run = (k, now) => buildSchedule({ events: [ev], calendars: [], notify: {}, now, fired: firedIds(k), since: firedSince(k) });
+  assert.deepEqual(run(kept, later), []);
+  // One that passed after keeping started, and didn't show, still comes late.
+  const ev2 = { ...ev, id: 'n', start: new Date(NOW + 40 * 60000), reminders: { overrides: [{ method: 'popup', minutes: 30 }] } };
+  const s = buildSchedule({ events: [ev2], calendars: [], notify: {}, now: NOW + 15 * 60000, fired: firedIds(kept), since: firedSince(kept) });
+  assert.deepEqual(s.map((x) => [x.id, x.at]), [['ev:c:n:30', NOW + 15 * 60000 + LATE_DELAY_MS]]);
+  // Kept from before this rule: everything known.
+  assert.equal(firedSince({ a: 1 }), -Infinity);
+  assert.equal(firedSince(markFired(kept, ['x'], later)), NOW);
+  // Routines the same way.
+  const past = [{ id: 'rt:a:2026-11-28:07:50:0', at: NOW - 600000, kind: 'routine' }];
+  assert.deepEqual(lateRoutines(past, [], firedIds(kept), later, () => true, firedSince(kept)), []);
 });

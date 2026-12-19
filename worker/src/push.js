@@ -31,8 +31,9 @@
 // phones are filed under that Google account in KV (binding SYNC, key `dev:<googleSub>`). Stored:
 // only each phone's FCM token and when it last registered, at most MAX_DEVICES. Timer details are
 // passed on to Firebase and not kept. Without the FCM_SERVICE_ACCOUNT secret nothing is sent and
-// /push/timer answers {sent: 0}. Subrequests per call (Workers Free: 50): one tokeninfo (cached),
-// one Google token exchange (cached) and one send per phone, so at most 12.
+// /push/timer answers {sent: 0}. Subrequests per account (Workers Free: 50 per request): one
+// tokeninfo (cached), one Google token exchange (cached, tried twice), one send per phone and at most
+// MAX_RETRIES sends again: at most 14, and a Notion change reaches at most 4 accounts.
 
 import { accessToken, readServiceAccount, sendToDevice } from './fcm.js';
 import { googleUser } from './sync.js';
@@ -43,6 +44,9 @@ const WATCH_PURPOSE = 'calendar-watch:';
 
 /** A Google account with more phones than this keeps the ones that registered most recently. */
 export const MAX_DEVICES = 10;
+
+/** Sends tried once more per account after a hiccup: while Firebase is down, more would only use up the request's subrequests. */
+export const MAX_RETRIES = 1;
 const MAX_FIELD = 500;
 const MAX_IDS = 20;
 const MAX_ID = 64;
@@ -149,9 +153,12 @@ async function sendToAccount(env, sub, message, { priority, collapseKey, ttl }, 
     return null;
   }
   const send = (d) => sendToDevice({ account, accessToken: token, deviceToken: d.token, data: message, priority, collapseKey, ttl }, fetchImpl).catch(() => 'failed');
+  let retries = MAX_RETRIES;
   const results = await Promise.all(devices.map(async (d) => {
     const first = await send(d);
-    return first === 'failed' ? send(d) : first;
+    if (first !== 'failed' || retries <= 0) return first;
+    retries -= 1;
+    return send(d);
   }));
   if (results.includes('failed')) console.warn('push: a message did not reach', results.filter((r) => r === 'failed').length, 'phone(s)');
   if (results.includes('gone')) {

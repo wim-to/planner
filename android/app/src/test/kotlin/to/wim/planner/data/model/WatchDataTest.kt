@@ -380,4 +380,29 @@ class WatchDataTest {
         // Without routines nothing changes.
         assertNull(build(data).days.single().items.single().routine)
     }
+
+    @Test
+    fun `reminders too big for the Data Layer lose the furthest buttons first, then the furthest reminders`() {
+        val big = "x".repeat(3000)
+        val list = (0 until 64).map { i ->
+            to.wim.planner.watch.WatchReminder(1_000L + i, WatchNotice(id = "r$i", kind = WatchNotice.TASK, title = "T$i", text = "", whenMs = 0, target = "task:$i", actions = listOf(WatchNotice.SNOOZE), reminder = big))
+        }
+        val all = to.wim.planner.watch.WatchReminders(at = 1, list = list)
+        val size = { r: to.wim.planner.watch.WatchReminders -> WatchCodec.encode(r).size }
+        assertTrue(size(all) > WatchData.MAX_REMINDER_BYTES)
+        val fit = WatchData.fit(all, size)
+        assertTrue(size(fit) <= WatchData.MAX_REMINDER_BYTES)
+        assertEquals(64, fit.list.size)
+        assertEquals(big, fit.list.first().notice.reminder)
+        assertNull(fit.list.last().notice.reminder)
+        assertTrue(fit.list.last().notice.actions.isEmpty())
+        // Small enough already: as it was.
+        val small = all.copy(list = list.take(3))
+        assertTrue(WatchData.fit(small, size) === small)
+        // Too big even without: the furthest go.
+        val huge = all.copy(list = list.map { it.copy(notice = it.notice.copy(title = big)) })
+        val cut = WatchData.fit(huge, size)
+        assertTrue(cut.list.size < 64 && size(cut) <= WatchData.MAX_REMINDER_BYTES)
+        assertEquals("r0", cut.list.first().notice.id)
+    }
 }

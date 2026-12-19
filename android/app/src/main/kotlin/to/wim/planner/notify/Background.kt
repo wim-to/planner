@@ -92,15 +92,16 @@ object Background {
     suspend fun update(app: PlannerApp) {
         val repo = app.repository
         // The coming days too, not only the range the app last showed.
-        val d = repo.withAhead(repo.state.value).data
+        val withAhead = repo.withAhead(repo.state.value)
+        val d = withAhead.data
         // Which notifications come is this phone's own choice (Wim, 2026-12-18); the watch gets this list too.
         val settings = DeviceNotify.of(app.device.get(DeviceKeys.NOTIFY), repo.settings.value).applyTo(repo.settings.value)
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        // The ids shown lately (null the very first time): what didn't show while the phone was off comes late.
-        val fired = Alarms.fired(app)
+        // The ids shown lately, and since when: what didn't show while the phone was off comes late.
+        val (fired, since) = Alarms.fired(app, now)
         val reminders = if (app.accounts.isConnected(Service.GOOGLE)) {
-            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = fired)
+            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = fired, since = since)
         } else {
             emptyList()
         }
@@ -116,7 +117,7 @@ object Background {
         val late = routines?.let {
             val local = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
             val past = Reminders.routines(Routines.reminders(it.list, it.all, local.minusNanos(NotifyRestore.LATE_ROUTINE_MS * 1_000_000), zone, NotifyRestore.LATE_ROUTINE_MS, settings.weekStart), zone, settings.notify)
-            NotifyRestore.lateRoutines(past, coming, fired, now) { r -> NotifyRestore.stillOpen(NotifyRestore.momentState(r, it.list, it.all, local)) }
+            NotifyRestore.lateRoutines(past, coming, fired, now, since) { r -> NotifyRestore.stillOpen(NotifyRestore.momentState(r, it.list, it.all, local)) }
         }.orEmpty()
         Alarms.schedule(app, oneEach(reminders + coming + late))
         // The watch gets the coming days' reminders for its own alarms, so they also come while the
@@ -134,7 +135,7 @@ object Background {
                 now,
                 { Notifications.reminderTitle(app, it) },
                 // The same buttons as the phone's notification (Wim, 2026-12-18).
-                { QuickActionReceiver.buttonNames(app, it) },
+                { QuickActionReceiver.buttonNames(app, it, withAhead) },
                 { Alarms.encode(it) },
             ),
         )
