@@ -1539,8 +1539,9 @@ private fun EventBlock(
     val oneLine = if (lay != null) inline else compact
     val chip: @Composable (Int, Task, Modifier, Boolean) -> Unit = { i, t, m, alone ->
         if (!alone && insertAt == i) Box(Modifier.width(3.dp).height(SLOT_ROW).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
-        // In a slot: the time the task has of its own there, before its title (Wim, 2026-12-19).
-        val own = if (slot) Slots.ownTime(t, e.start, e.end, model.zone)?.start else null
+        // In a slot: the time the task has of its own there, before its title (Wim, 2026-12-19). A
+        // narrow column keeps its width for the title; the time is in the slot's dialog.
+        val own = if (slot && !narrow) Slots.ownTime(t, e.start, e.end, model.zone)?.start else null
         TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow, ownStart = own)
     }
     Column(
