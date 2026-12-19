@@ -216,3 +216,11 @@ export async function deleteSeries(google, ev, scope, sendUpdates, goneMessage) 
   }
   return false;
 }
+
+/**
+ * The panel after events were deleted ([went] tells which): it closes when it shows one of them and
+ * stays otherwise, so a delete from a chip's menu doesn't close another item's panel with its edits.
+ */
+export function panelAfterDelete(panel, went) {
+  return panel && panel.type === 'event' && went({ calId: panel.calId, id: panel.id }) ? null : panel;
+}

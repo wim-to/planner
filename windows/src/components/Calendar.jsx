@@ -353,9 +353,10 @@ function kindIcon(kind) {
 /**
  * While something is dragged and held near the top or bottom of `scroller` (the hours, the Planning
  * list), it scrolls on, faster the closer to the edge, up to `max` pixels a frame; what lies under
- * the pointer is asked again as it moves under a pointer held still (as on the phone).
+ * the pointer is asked again as it moves under a pointer held still (as on the phone). `gutter`:
+ * the hour labels at the left, which don't scroll it.
  */
-function useDragEdgeScroll(scroller, max) {
+function useDragEdgeScroll(scroller, max, gutter = 0) {
     useEffect(() => {
         let y = null;
         let x = null;
@@ -367,7 +368,7 @@ function useDragEdgeScroll(scroller, max) {
             const el = scroller.current;
             const r = el && el.getBoundingClientRect();
             const step =
-                el && y != null && isDragging() && x >= r.left && x <= r.right
+                el && y != null && isDragging() && x >= r.left + gutter && x <= r.right
                     ? edgeStep(y, r.top, r.bottom, 48, max)
                     : 0;
             if (!step) {
@@ -391,7 +392,7 @@ function useDragEdgeScroll(scroller, max) {
             window.removeEventListener("pointermove", move);
             if (frame) cancelAnimationFrame(frame);
         };
-    }, [scroller, max]);
+    }, [scroller, max, gutter]);
 }
 
 function useHourHeight(scroller, hours) {
@@ -543,8 +544,8 @@ function TimeGrid({ days }) {
     const hourH = zoomedHour(useHourHeight(scroller, hours), zoom);
     const anchor = useGridZoom(scroller, hourH);
     // Held near the top or bottom of the hours while dragging, they scroll on, so an hour off
-    // screen can be reached.
-    useDragEdgeScroll(scroller, 6);
+    // screen can be reached. Not over the hour labels (56 px), as on the phone.
+    useDragEdgeScroll(scroller, 6, 56);
     const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
     const totals = useMemo(
         () => totalsByDay(entries, new Date(now), ymd),

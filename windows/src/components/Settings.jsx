@@ -45,6 +45,7 @@ import { taskDbProps, templateSource } from '../lib/taskTemplate.js';
 import { weekGoalFromField } from '../lib/weekGoal.js';
 import { sourceColor, withSourceColor } from '../lib/sourceColor.js';
 import { slotCalOf } from '../lib/slotCal.js';
+import { accountRowAction } from '../lib/accountRow.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
@@ -512,11 +513,11 @@ function Accounts() {
                 return (
                   <div key={a.acct} className="list-row">
                     {svc === 'google' ? openRow(a, accountLabel(t, svc, a), label) : <span className="grow ellipsis">{label}</span>}
-                    {/* As on the phone: an expired account signs in again from its row; a Notion workspace opens
-                        Notion's page picker again to share more or fewer pages (was a hint under the list). */}
-                    {svc !== 'google' && (a.expired || svc === 'notion') && (
+                    {/* As on the phone: an expired account (an extra Google account too) signs in again from its
+                        row; a Notion workspace opens Notion's page picker again to share more or fewer pages. */}
+                    {accountRowAction(svc, a) && (
                       <button type="button" className="btn small" disabled={!google || !!signingIn} onClick={() => add(svc)}>
-                        {t(a.expired ? 'account.signInAgain' : 'account.choosePages')}
+                        {t(accountRowAction(svc, a) === 'signInAgain' ? 'account.signInAgain' : 'account.choosePages')}
                       </button>
                     )}
                     <button type="button" className="btn small" onClick={() => disconnect(svc, a)}>
