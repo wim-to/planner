@@ -1172,7 +1172,11 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   # Held still near the edge: the hours scroll on to their end.
   sleep 8
   adb exec-out screencap -p > "$OUT/shots/$FLOW-held.png"
-  adb shell input motionevent UP $x $ty
+  # Then up to the evening, clear of the timer bar that floats over the last hour, and let go there.
+  dy=$((ty - 450))
+  for i in 1 2 3 4 5; do adb shell input motionevent MOVE $x $((ty + (dy - ty) * i / 5)); done
+  sleep 1
+  adb shell input motionevent UP $x $dy
   sleep 3
   shot "$FLOW-after"
   late=$($UI find "$OUT/ui.xml" "22:00") || late=
