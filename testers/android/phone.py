@@ -6,6 +6,8 @@ time. Standard library only; it calls adb.
                                                             the persona and opens the app in demo mode
   python3 testers/android/phone.py screen DIR NN           screenshot DIR/NN.png + what is on screen
   python3 testers/android/phone.py tap X Y | longpress X Y
+  python3 testers/android/phone.py taptext "Text"            taps the element with exactly that text or
+                                                            label (an Undo that is gone in a few seconds)
   python3 testers/android/phone.py swipe X1 Y1 X2 Y2 [MS]
   python3 testers/android/phone.py type "text"              types into the focused field
   python3 testers/android/phone.py key back | home | enter | delete | recents
@@ -90,6 +92,22 @@ def describe(xml_text, size=None):
     if others:
         lines.append(f"Other apps on screen: {', '.join(others)}")
     return "\n".join(lines)
+
+
+def find_text(xml_text, text):
+    """The centre of the first node whose text or label is exactly [text] (case and spaces ignored)."""
+    want = " ".join(text.split()).casefold()
+    for n in ET.fromstring(xml_text).iter("node"):
+        m = BOUNDS.match(n.get("bounds", ""))
+        if not m:
+            continue
+        x1, y1, x2, y2 = (int(v) for v in m.groups())
+        if x2 <= x1 or y2 <= y1:
+            continue
+        for value in (n.get("text", ""), n.get("content-desc", "")):
+            if " ".join(value.split()).casefold() == want:
+                return (x1 + x2) // 2, (y1 + y2) // 2
+    return None
 
 
 def ui_xml():
@@ -184,6 +202,13 @@ def main(argv):
         screen(args[0], args[1] if len(args) > 1 else "00")
     elif cmd == "tap":
         adb("shell", "input", "tap", args[0], args[1])
+    elif cmd == "taptext":
+        text = " ".join(args)
+        at = find_text(ui_xml(), text)
+        if at is None:
+            raise SystemExit(f'Nothing with the text "{text}" on screen.')
+        adb("shell", "input", "tap", str(at[0]), str(at[1]))
+        print(f'Tapped "{text}" at {at[0]},{at[1]}.')
     elif cmd == "longpress":
         adb("shell", "input", "swipe", args[0], args[1], args[0], args[1], "900")
     elif cmd == "swipe":

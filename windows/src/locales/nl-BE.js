@@ -206,6 +206,7 @@ export default {
   'undo.moved': 'Verplaatst',
   'undo.deleted': 'Afspraak verwijderd',
   'undo.planned': 'Ingepland',
+  'undo.plannedAt': '{title} ingepland op {when}',
   'undo.unplanned': 'Uit de planning gehaald',
   'undo.status': 'Status gewijzigd',
   'undo.merged': 'In projecttijd gezet',

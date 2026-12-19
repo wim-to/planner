@@ -855,10 +855,11 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
     setTried(true);
     if (!info || missing.length) return;
     run(async () => {
-      if (!(await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra }))) return;
+      // With a timer to start after it, the stop is quiet: one "Timer gewisseld" says both (as without this panel).
+      if (!(await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra, quiet: !!then }))) return;
       onClose();
       // "Timer wisselen?": the timer that was asked for starts now that this one is stopped.
-      if (then) await startTimer(then);
+      if (then) await startTimer({ ...then, switched: true });
     });
   };
   return (
