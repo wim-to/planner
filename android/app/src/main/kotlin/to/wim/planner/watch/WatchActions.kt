@@ -59,9 +59,7 @@ object WatchActions {
 
             WatchAction.COMPLETE -> {
                 val task = data.tasks.firstOrNull { it.id == action.target } ?: return answer(false, WatchResult.GONE)
-                // Not possible here, or the phone has to ask which done status (no choice made yet).
-                if (!repo.canComplete(task) || repo.completeChoices(task).isNotEmpty()) return answer(false, WatchResult.ON_PHONE)
-                answer(repo.completeTask(task), WatchResult.FAILED)
+                complete(app, action, listOf(task))
             }
 
             WatchAction.NEW_EVENT -> {
@@ -120,6 +118,27 @@ object WatchActions {
         Background.Stop.ON_PHONE -> WatchResult.ON_PHONE
         Background.Stop.FAILED -> WatchResult.FAILED
         Background.Stop.GONE -> WatchResult.GONE
+    }
+
+    /**
+     * Ticks [tasks] off for the watch ([WatchAction.COMPLETE], a reminder's Voltooien): the watch
+     * asked first. A database without its done status chosen: the watch asks which one
+     * ([WatchResult.CHOOSE]) and sends it along; the phone keeps it as that database's choice, as its
+     * own "Taak voltooien?" does (Wim 2026-12-19: no more "Rond af op je telefoon" for that).
+     */
+    suspend fun complete(app: PlannerApp, action: WatchAction, tasks: List<Task>): WatchResult {
+        val repo = app.repository
+        val choices = tasks.map { repo.completeChoices(it) }
+        return when (val step = WatchComplete.step(tasks.all { repo.canComplete(it) }, choices, action.status)) {
+            WatchComplete.OnPhone -> WatchResult(action.id, false, WatchResult.ON_PHONE)
+            is WatchComplete.Choose -> WatchResult(action.id, false, WatchResult.CHOOSE, step.choices)
+            is WatchComplete.Go -> {
+                val ok = tasks.zip(choices).map { (t, asks) ->
+                    runCatching { repo.completeTask(t, step.status.takeIf { asks.isNotEmpty() }) }.getOrDefault(false)
+                }.all { it }
+                WatchResult(action.id, ok, if (ok) null else WatchResult.FAILED)
+            }
+        }
     }
 
     private fun answerOf(id: String, problem: String?) = WatchResult(id, problem == null, problem)

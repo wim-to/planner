@@ -48,6 +48,9 @@ data class Answer(val key: String, val response: String, val label: String)
 /** A [button] on the reminder [notice] that waits for its question. */
 data class Quick(val notice: WatchNotice, val button: String)
 
+/** A Voltooien the phone can only do with a done status: [action] goes again with the one picked from [choices]. */
+data class Choosing(val action: WatchAction, val done: Int, val onOk: () -> Unit, val choices: List<String>)
+
 /** A timer to start; [title] for the "Timer wisselen?" question. */
 data class StartRequest(val kind: String, val id: String, val title: String)
 
@@ -67,9 +70,23 @@ class Phone(private val scope: CoroutineScope, private val context: Context) {
             busy = true
             val result = WatchStore.send(context, action)
             busy = false
+            // The database has no done status chosen yet: ask which one here (as the phone's "Taak voltooien?").
+            if (result.problem == WatchResult.CHOOSE && result.choices.isNotEmpty()) {
+                choosing = Choosing(action, done, onOk, result.choices)
+                return@launch
+            }
             outcome = Outcome(result.ok, if (result.ok) done else problem(result.problem))
             if (result.ok) onOk()
         }
+    }
+
+    /** Waiting for a done status to be picked ([Routes.PICK_STATUS]). */
+    var choosing by mutableStateOf<Choosing?>(null)
+
+    fun choose(status: String) {
+        val c = choosing ?: return
+        choosing = null
+        send(c.action.copy(id = WatchStore.newId(), status = status), c.done, c.onOk)
     }
 
     /** Waiting for "Antwoord versturen?". */
@@ -189,6 +206,7 @@ object Routes {
     const val PICK_CALENDAR = "pick/calendar"
     const val PICK_TARGET = "pick/target"
     const val FILTER = "filter"
+    const val PICK_STATUS = "pick/status"
     fun task(id: String) = "task/${android.net.Uri.encode(id)}"
     fun item(key: String) = "item/${android.net.Uri.encode(key)}"
     const val ROUTINE = "routine/{key}"
@@ -244,6 +262,10 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
             }
         }
 
+        LaunchedEffect(phone.choosing) {
+            if (phone.choosing != null && nav.currentDestination?.route != Routes.PICK_STATUS) nav.navigate(Routes.PICK_STATUS)
+        }
+
         // The phone app's language and clock format, which can differ from the watch's own.
         val phoneContext = remember(context, snapshot?.lang) { PhoneLook.context(context, snapshot) }
         CompositionLocalProvider(
@@ -282,6 +304,7 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 composable(Routes.PICK_CALENDAR) { PickCalendarScreen(snapshot, draft, back) }
                 composable(Routes.PICK_TARGET) { PickTargetScreen(snapshot, draft, back) }
                 composable(Routes.FILTER) { FilterScreen(snapshot) }
+                composable(Routes.PICK_STATUS) { PickStatusScreen(phone, back) }
             }
         }
 

@@ -159,14 +159,33 @@ object WatchSync {
     suspend fun notice(context: Context, notice: WatchNotice): Boolean =
         withTimeoutOrNull(NOTICE_TIMEOUT_MS) {
             runCatching {
-                val nodes = Wearable.getCapabilityClient(context)
-                    .getCapability(WatchCodec.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await().nodes
+                val capable = Wearable.getCapabilityClient(context)
+                    .getCapability(WatchCodec.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE).await().nodes.map { it.id }
+                // Wear OS can lose a capability for a while: then the connected watches that show their own.
+                val nodes = if (capable.isNotEmpty()) capable else ReminderRules.noticeNodes(
+                    capable,
+                    Wearable.getNodeClient(context).connectedNodes.await().map { it.id },
+                    showingWatches(context),
+                )
                 val bytes = WatchCodec.encode(notice)
                 nodes.count { node ->
-                    runCatching { Wearable.getMessageClient(context).sendMessage(node.id, WatchCodec.NOTICE_PATH, bytes).await() }.isSuccess
+                    runCatching { Wearable.getMessageClient(context).sendMessage(node, WatchCodec.NOTICE_PATH, bytes).await() }.isSuccess
                 } > 0
             }.getOrDefault(false)
         } ?: false
+
+    /** The watches whose [WatchCodec.SCHEDULED_PATH] item lists reminders: their Planner app shows notifications. */
+    private suspend fun showingWatches(context: Context): Set<String> {
+        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(WatchCodec.SCHEDULED_PATH).build()
+        val items = Wearable.getDataClient(context).getDataItems(uri).await()
+        return try {
+            items.mapNotNullTo(HashSet()) { item ->
+                item.uri.host?.takeIf { item.data?.let { WatchCodec.scheduled(it) }?.ids.orEmpty().isNotEmpty() }
+            }
+        } finally {
+            items.release()
+        }
+    }
 
     /** A reminder's alarm may run about ten seconds; the phone's notification must still come in time. */
     private const val NOTICE_TIMEOUT_MS = 4_000L

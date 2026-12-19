@@ -3389,3 +3389,15 @@ copies to the watch, so it never covered these. Now each app tells the other: a 
 button sends `WatchDismiss` (its id and the reminders it stands for) on `/planner/dismiss`, and the
 other side cancels the matching notification (`ReminderRules.dismissedBy`; a combined one only when
 all its reminders went). The watch also keeps its own alarm for those reminders quiet.
+
+## 2026-12-19: Voltooien from the watch is confirmed on the watch
+
+Wim: Voltooien on a watch notification made him confirm on the phone. Two causes. When Wear OS
+had lost the watch app's `planner_watch_notices` capability for a while (as with the phone's
+capability, PR 372), the phone left its own notification to Android's copy on the watch, whose
+Voltooien opens "Taak voltooien?" on the phone. The phone now falls back to the connected watches
+whose `/planner/scheduled` item lists reminders (a watch only writes ids while it may show
+notifications; `ReminderRules.noticeNodes`). And a Notion database without "Status bij voltooien"
+and with several done statuses answered "Rond af op je telefoon": the phone now answers `CHOOSE`
+with the statuses (`WatchResult.choices`, `WatchComplete.step`), the watch shows "Kies een status"
+and sends the action again with `WatchAction.status`; the phone keeps it as the database's choice.

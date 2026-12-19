@@ -14,6 +14,7 @@
     <string name="done_started">Minuteur démarré</string>
     <string name="done_stopped">Minuteur arrêté</string>
     <string name="problem_on_phone">Terminez sur votre téléphone</string>
+    <string name="pick_status">Choisissez un statut</string>
     <string name="problem_failed">Échec</string>
     <string name="problem_gone">Introuvable</string>
     <string name="problem_unreachable">Téléphone injoignable</string>
