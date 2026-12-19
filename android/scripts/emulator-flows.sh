@@ -1178,13 +1178,17 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   sleep 1
   adb shell input motionevent UP $x $dy
   sleep 3
+  # The Stand-up has guests: moving it asks whether Google mails them.
+  tap "Niet mailen" > /dev/null || true
+  sleep 1.5
   shot "$FLOW-after"
-  late=$($UI find "$OUT/ui.xml" "22:00") || late=
+  # The "Afspraak verplaatst" toast can cover the late hours, so compare with 19:00 (the Stand-up starts in the morning).
+  late=$($UI find "$OUT/ui.xml" "19:00") || late=
   moved=$($UI find "$OUT/ui.xml" Stand-up) || moved=
   if [ -n "$late" ] && [ -n "$moved" ] && [ "${moved#* }" -gt "${late#* }" ]; then
-    result OK scrolled "the hours scrolled on and the Stand-up landed late (y ${moved#* }, 22:00 at ${late#* })" "$FLOW-after.png"
+    result OK scrolled "the hours scrolled on and the Stand-up landed late (y ${moved#* }, 19:00 at ${late#* })" "$FLOW-after.png"
   else
-    result FAIL scrolled "the hours didn't scroll on or the drop missed (22:00 ${late:-not shown}, Stand-up ${moved:-not shown})" "$FLOW-after.png"
+    result FAIL scrolled "the hours didn't scroll on or the drop missed (19:00 ${late:-not shown}, Stand-up ${moved:-not shown})" "$FLOW-after.png"
   fi
 else
   shot "$FLOW-missing"
