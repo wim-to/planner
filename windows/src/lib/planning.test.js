@@ -869,3 +869,10 @@ test('prunePlans: only long-past plannings of tasks that are no longer loaded go
   const dashed = { 'abcd-ef12': { ps: '2026-01-01', pe: null } };
   assert.equal(prunePlans(dashed, ['ABCDEF12'], today), dashed);
 });
+
+test('a short event is drawn 15 minutes high but keeps its real end for the Agenda text', () => {
+  const short = meeting(new Date(2026, 10, 30, 15), new Date(2026, 10, 30, 15, 10), { hasGuests: false });
+  const { timed } = dayBlocks({ day: new Date(2026, 10, 30), events: [short], tasks: [], meetings: {}, projects: SLOT_PROJECTS });
+  assert.equal(timed[0].end, 915);
+  assert.equal(timed[0].shownEnd, 910);
+});

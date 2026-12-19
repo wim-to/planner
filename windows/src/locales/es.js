@@ -904,7 +904,7 @@ export default {
   'stats.invoiced': '{a} facturado · {b} aún no',
   'stats.open': 'abiertas',
   'stats.doneOf': '{a} de {b} hechas',
-  'stats.overdue': '{n} atrasadas',
+  'stats.overdue': '{n} con retraso',
   'stats.planned': '{a} planificadas · {b} aún no',
   'stats.moments': '{a} de {b} veces',
   'stats.missed': '{n} perdidas',

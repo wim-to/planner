@@ -1187,7 +1187,7 @@
     <string name="time_scope_uninvoiced">Sin facturar</string>
     <string name="stats_open">abiertas</string>
     <string name="stats_done_of">%1$d de %2$d hechas</string>
-    <string name="stats_overdue">%1$d atrasadas</string>
+    <string name="stats_overdue">%1$d con retraso</string>
     <string name="stats_planned">%1$d planificadas · %2$d aún no</string>
     <string name="stats_moments">%1$d de %2$d veces</string>
     <string name="stats_missed">%1$d perdidas</string>
