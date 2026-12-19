@@ -338,6 +338,8 @@
     <string name="hours_from">Day starts at</string>
     <string name="place_google">Google Calendar</string>
     <string name="place_notion">Notion</string>
+    <!-- The Google sign-in as an account (Accounts, the settings summary), named as on the PC: it is more than the calendar. -->
+    <string name="service_google" translatable="false">Google</string>
     <string name="place_clickup">ClickUp</string>
     <string name="place_gtasks">Google Tasks</string>
     <string name="source_add_gtasks">Add Google Tasks</string>
