@@ -57,9 +57,11 @@ object WatchData {
         /**
          * The routines and their log ([RoutinesState]) whose planned moments the Kalender page shows
          * as routines ([Agenda.withRoutines], Wim 2026-12-17), already without the watch's hidden
-         * categories; [series] the routines planned as a series. Empty: none.
+         * categories; [series] the routines planned as a series. Null while Routines is not set up or
+         * not loaded (the events show as they are); empty when the Filter hides every routine (a planned
+         * routine's event then still stays out, as in the widgets).
          */
-        routineList: List<Routine> = emptyList(),
+        routineList: List<Routine>? = null,
         routineLogs: List<RoutineLog> = emptyList(),
         series: Set<String> = emptySet(),
     ): WatchSnapshot {
@@ -68,7 +70,7 @@ object WatchData {
         val today = Dates.dayOf(now, zone)
         val input = ScheduleInput(d.calendars, d.events, d.tasks, d.entries)
         val days = Agenda.upcoming(now, DAYS, input, st.membership, settings, zone).let { list ->
-            if (routineList.isEmpty()) list
+            if (routineList == null) list
             else Agenda.withRoutines(list, DAYS, routineList, routineLogs, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, series)
         }
         val canTime = { t: Task -> settings.project(t.projectId)?.time?.ready == true }
@@ -224,6 +226,18 @@ object WatchData {
                 WatchTarget(p.id, src.key, p.name, src.title.takeIf { it.isNotBlank() && it != p.name }, p.color)
             },
         )
+    }
+
+    /**
+     * The routine categories the watch's Filter offers: those of the routines that aren't paused, in
+     * the user's [order], "" (Geen categorie) last; none with fewer than two. A category the watch
+     * hides ([hidden]) always stays in the list, so it can be shown again (as a widget's Categorieën).
+     */
+    fun filterCategories(routines: List<Routine>, order: RoutineOrder, hidden: Collection<String>): List<String> {
+        val live = routines.filter { !it.paused }
+        val cats = Routines.categories(live, order) + if (live.any { it.category.isEmpty() }) listOf("") else emptyList()
+        if (cats.size < 2 && hidden.isEmpty()) return emptyList()
+        return cats + hidden.filter { it !in cats }.sorted()
     }
 
     /** The watch's Routines page from the widget's rows ([Routines.widgetRows]), each with [Routines.rowDetail]. */

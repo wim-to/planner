@@ -46,10 +46,10 @@ object WatchSync {
             scope = scope,
             routines = routines(app, scope),
             // Planned routines on the Kalender page, as the phone's calendar and the widgets show them.
-            routineList = routineState(app)?.let { scope.routines(it.list) }.orEmpty(),
+            routineList = routineState(app)?.let { scope.routines(it.list) },
             routineLogs = routineState(app)?.all.orEmpty(),
             series = routineState(app)?.series.orEmpty(),
-        ).copy(filterCategories = categories(app))
+        ).copy(filterCategories = categories(app, scope.hiddenCategories))
         if (!force && WatchData.same(last, snapshot)) return
         val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
@@ -75,14 +75,15 @@ object WatchSync {
     private fun routineState(app: PlannerApp): to.wim.planner.data.repo.RoutinesState? =
         app.routines.state.value.takeIf { app.routines.ready() && it.loaded }
 
-    /** The routine categories the watch's Filter offers, "Geen categorie" last; none with fewer than two. */
-    private fun categories(app: PlannerApp): List<to.wim.planner.watch.WatchOption> {
+    /**
+     * The routine categories the watch's Filter offers ([WatchData.filterCategories]): "Geen categorie"
+     * last; none with fewer than two, unless the watch hides one ([hidden]), which it can then show again.
+     */
+    private fun categories(app: PlannerApp, hidden: Set<String>): List<to.wim.planner.watch.WatchOption> {
         val store = app.routines
         val st = store.state.value
         if (!store.ready() || !st.loaded) return emptyList()
-        val list = st.list.filter { !it.paused }
-        val cats = to.wim.planner.data.model.Routines.categories(list, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value)) + if (list.any { it.category.isEmpty() }) listOf("") else emptyList()
-        if (cats.size < 2) return emptyList()
+        val cats = WatchData.filterCategories(st.list, to.wim.planner.data.model.RoutineOrder.of(app.repository.settings.value), hidden)
         val none = app.inAppLanguage().getString(R.string.routine_no_category)
         return cats.map { to.wim.planner.watch.WatchOption(it, it.ifEmpty { none }) }
     }

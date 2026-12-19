@@ -356,6 +356,22 @@ class RoutinesTest {
         assertEquals(listOf("21:00 21:00", "21:00 21:30", "22:00 22:00", "22:00 22:30", "22:00 23:00", "22:00 23:30"), shown(emptyList()))
     }
 
+    @Test
+    fun `Blijven herinneren - a moment keeps reminding after it counts as missed, until midnight or done`() {
+        val zone = ZoneId.of("Europe/Brussels")
+        val keep = Routines.normalize(Routine(id = "r5", name = "Medicatie", times = listOf("20:00"), keep = true))
+        fun times(r: Routine, logs: List<RoutineLog> = emptyList(), h: Long = 6) = Routines.reminders(listOf(r), logs, at(14, 21, 10), zone, h * 3_600_000L)
+            .map { "${it.time} " + java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalTime() }
+        // Planned again at 21:10 (more than an hour after 20:00): the repeats go on.
+        assertEquals(listOf("20:00 21:30", "20:00 22:00", "20:00 22:30", "20:00 23:00", "20:00 23:30"), times(keep))
+        assertEquals(emptyList<String>(), times(keep, listOf(done("r5", 14, "20:00"))))
+        // Without Blijven herinneren nothing comes once its time passed.
+        assertEquals(emptyList<String>(), times(keep.copy(keep = false)))
+        // A missed moment of an earlier time stops where the next time of the day takes over.
+        val twice = Routines.normalize(Routine(id = "r8", name = "Pillen", times = listOf("08:00", "20:00"), keep = true))
+        assertEquals(listOf("20:00 21:30", "20:00 22:00", "20:00 22:30", "20:00 23:00", "20:00 23:30"), times(twice, h = 3))
+    }
+
     @Test fun `count routines - one reminder on the last day of the period, only when behind`() {
         // 2026-12-14 is a Monday; the week (from Monday) ends on Sunday 20 December.
         assertEquals("20:00", Routines.COUNT_REMIND_AT)

@@ -198,4 +198,15 @@ class PanelFilterTest {
         // The default as it is: nothing changes.
         assertEquals(s, PanelFilter.saveCalendarDefault(s, listOf("a", "b", "off"), setOf("off")))
     }
+
+    @Test
+    fun `the drawer's filter offers Geen categorie when some routines have none, as on the PC`() {
+        fun r(id: String, cat: String, paused: Boolean = false) = to.wim.planner.data.model.Routine(id = id, name = id, category = cat, paused = paused)
+        val order = to.wim.planner.data.model.RoutineOrder()
+        assertEquals(listOf("Medicatie", ""), PanelFilter.drawerCategories(listOf(r("a", "Medicatie"), r("b", "")), order))
+        // Only routines without a category: no categories to pick.
+        assertEquals(emptyList<String>(), PanelFilter.drawerCategories(listOf(r("b", "")), order))
+        // Paused routines don't count.
+        assertEquals(listOf("Medicatie"), PanelFilter.drawerCategories(listOf(r("a", "Medicatie"), r("b", "", paused = true), r("c", "Sport", paused = true)), order))
+    }
 }

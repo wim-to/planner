@@ -153,6 +153,17 @@ object PanelFilter {
 
     fun routineCategoryKey(category: String): String = ROUTINE_CATEGORY + category.trim()
 
+    /**
+     * The routine categories the drawer's filter offers: those of the routines that aren't paused, in
+     * the user's [order], then "" (Geen categorie) when some have none; nothing without a named one.
+     * Windows: DrawerFilterPanel in CalendarFilter.jsx.
+     */
+    fun drawerCategories(routines: List<to.wim.planner.data.model.Routine>, order: to.wim.planner.data.model.RoutineOrder): List<String> {
+        val live = routines.filter { !it.paused }
+        val named = to.wim.planner.data.model.Routines.categories(live, order)
+        return if (named.isNotEmpty() && live.any { it.category.isBlank() }) named + "" else named
+    }
+
     /** Whether the drawer lists the routines in [category]. */
     fun routineShown(hidden: Set<String>, category: String): Boolean = routineCategoryKey(category) !in hidden
 

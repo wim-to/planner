@@ -382,6 +382,34 @@ class WatchDataTest {
     }
 
     @Test
+    fun `the watch's Filter keeps a hidden category, also when fewer than two are left`() {
+        fun r(id: String, cat: String, paused: Boolean = false) = Routine(id = id, name = id, category = cat, paused = paused)
+        val order = RoutineOrder()
+        assertEquals(listOf("Medicatie", "Sport", ""), WatchData.filterCategories(listOf(r("a", "Sport"), r("b", "Medicatie"), r("c", "")), order, emptyList()))
+        // One category (a paused routine doesn't count): no group.
+        assertEquals(emptyList<String>(), WatchData.filterCategories(listOf(r("a", "Sport"), r("b", "Medicatie", paused = true)), order, emptyList()))
+        // But one the watch hides stays, so it can be switched on again.
+        assertEquals(listOf("Sport", "Medicatie"), WatchData.filterCategories(listOf(r("a", "Sport")), order, listOf("Medicatie")))
+        assertEquals(listOf("Sport"), WatchData.filterCategories(listOf(r("a", "Sport")), order, listOf("Sport")))
+    }
+
+    @Test
+    fun `a planned routine's event stays out when the watch's Filter hides every routine`() {
+        val werk = CalendarInfo("werk", "Werk", color = "#7986CB")
+        val events = listOf(
+            CalEvent("werk", "e1", "Overleg", start = at("11:00"), end = at("12:00")),
+            CalEvent("werk", "e2", "Sporten", start = at("18:00"), end = at("18:30"), routineId = "r3"),
+        )
+        val data = PlannerData(calendars = listOf(werk), events = events)
+        fun titles(routines: List<Routine>?) = WatchData.build(PlannerState(data = data), settings, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true }, routineList = routines)
+            .days.single().items.map { it.title }
+        // Every category hidden on the watch: no routine, and not its event as a plain one either.
+        assertEquals(listOf("Overleg"), titles(emptyList()))
+        // Routines not set up or not loaded yet: the events show as they are.
+        assertEquals(listOf("Overleg", "Sporten"), titles(null))
+    }
+
+    @Test
     fun `reminders too big for the Data Layer lose the furthest buttons first, then the furthest reminders`() {
         val big = "x".repeat(3000)
         val list = (0 until 64).map { i ->

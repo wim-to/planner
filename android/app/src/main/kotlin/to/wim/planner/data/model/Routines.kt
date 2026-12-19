@@ -1166,7 +1166,11 @@ object Routines {
                     val at = day.atTime(minutes(behind) / 60, minutes(behind) % 60).atZone(zone).toInstant().toEpochMilli()
                     if (at in start until end) out += Due("rt:${r.key}:$key:$behind:c", at, r, key, behind, count = true, left = countLeft(r, day, logs, weekStart))
                 }
-                val open = times.filter { it.value == "open" || it.value == "planned" }.keys.sorted()
+                // With Blijven herinneren a moment keeps reminding for the rest of the day until it is done
+                // or skipped (Wim, 2026-12-14), also once it counts as missed (an hour after its time): else
+                // the repeats stopped after an hour, as soon as the reminders were planned again. Windows: the same.
+                val today = day == now.toLocalDate()
+                val open = times.filter { it.value == "open" || it.value == "planned" || (r.keep && today && it.value == "missed") }.keys.sorted()
                 val midnight = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 open.forEachIndexed { i, time ->
                     val base = day.atTime(minutes(time) / 60, minutes(time) % 60).atZone(zone).toInstant().toEpochMilli()
