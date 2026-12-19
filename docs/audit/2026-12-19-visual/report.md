@@ -22,6 +22,13 @@ Skill: visual-ux-development (antislop for the look, Material 3 for the phone, w
 
 - Week/3 dagen: blocks that share a narrow column cut their title without an ellipsis ("Works"); same on the phone.
 - Routines summary: categories without their own colour all use the project colour, so their bar parts look alike (the legend still names them). Giving categories a colour in Instellingen fixes it.
-- Accounts: the phone names the Google section "Google Agenda", the PC "Google".
 - Routines summary: the phone shows "77 %" (small unit), the PC "79%".
 - Routine history grid has no day labels, so it's not clear which square is today.
+
+## Second round (main at 0ff2570, after PRs 396-405)
+
+PC and website at 1280 (light), 1024 (dark), 820 (tablet) and 390; phone, widgets, watch and notifications in the emulator on the branch (watch 25/25, notifications passed, phone 212 OK and 41 known stale steps, no crash). No new Medium or High finding.
+
+| Id | Platform | Finding | Severity | Status |
+| --- | --- | --- | --- | --- |
+| V6 | Phone | Accounts named the Google section and the settings summary "Google Agenda", the PC "Google"; the sign-in is more than the calendar | Low | FIXED: "Google" on the phone too |

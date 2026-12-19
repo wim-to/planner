@@ -153,7 +153,7 @@ object Format {
     )
 
     fun service(res: Resources, s: Service?): String = when (s) {
-        Service.GOOGLE -> res.getString(R.string.place_google)
+        Service.GOOGLE -> res.getString(R.string.service_google)
         Service.NOTION -> res.getString(R.string.place_notion)
         Service.CLICKUP -> res.getString(R.string.place_clickup)
         Service.TOGGL -> res.getString(R.string.place_toggl)
