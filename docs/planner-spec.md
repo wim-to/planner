@@ -1171,6 +1171,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned
   for that whole day; also with the hours scrolled down, the hidden hours never take it), onto Taken (unplans), reorder inside a slot with an insertion line.
+  Held near the top or bottom of the hours (Dag, 3 dagen, Week) for a moment (passing through on the
+  way to the all-day row doesn't count), they scroll on, faster the closer to the edge, so an hour off screen can be reached; on a phone the bottom edge lies where the folded
+  list starts (2026-12-19, every platform; `EdgeScroll.kt`, `lib/edgeScroll.js`). What lies under a
+  finger or pointer held still is asked again as the hours or the Planning list scroll under it.
+  On the website a finger drags too: once the hold lifted the item, the page and the list under it
+  no longer scroll with the finger (which cancelled the drag before, 2026-12-19).
   **Planning** (the list view) drags the same way on every platform (Wim, 2026-12-14): tasks,
   routine moments and events you may move are picked up there too and go onto a day of the list,
   a slot or meeting card (at the row under the pointer; its own tasks drag out of it), Taken or the

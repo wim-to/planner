@@ -7,6 +7,22 @@ import { useEffect, useRef } from 'react';
 const targets = new Map();
 let nextId = 1;
 let active = null;
+// The running drag's own retarget (see retarget below), null without one.
+let reaim = null;
+
+// A touch held until the item lifted belongs to the drag: the browser must not scroll the page or
+// the list under it, which cancels the pointer (pointercancel) and with it the drag. Only a touch
+// move that hasn't started a scroll yet can be stopped, which is the case after a hold. Listening
+// from the start: the browser decides when a touch begins whether anything may stop its moves.
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'touchmove',
+    (ev) => {
+      if (active && ev.cancelable) ev.preventDefault();
+    },
+    { passive: false },
+  );
+}
 
 export function useDropTarget(handlers) {
   const ref = useRef(null);
@@ -43,10 +59,15 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
   let over = null;
   let holdTimer = null;
   let cancelled = false;
+  // Touch: whether the finger moved since the hold lifted the item.
+  let moved = false;
+  // The pointer's last place, for a retarget while it stands still.
+  let last = { x: startX, y: startY };
 
   const begin = () => {
     dragging = true;
     active = payload;
+    reaim = () => !cancelled && aim(last);
     ghost = document.createElement('div');
     ghost.className = 'drag-ghost';
     ghost.textContent = label || '';
@@ -68,16 +89,21 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
       begin();
     }
     ev.preventDefault();
+    if (touch && !moved) moved = Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 6;
     ghost.style.left = `${ev.clientX + 12}px`;
     ghost.style.top = `${ev.clientY + 12}px`;
-    const t = targetAt(ev.clientX, ev.clientY, payload);
+    last = point(ev);
+    aim(last);
+  };
+  const aim = (at) => {
+    const t = targetAt(at.x, at.y, payload);
     if (over && (!t || t.id !== over.id)) {
       over.el.classList.remove('drop-target');
       over.handlers.onLeave && over.handlers.onLeave();
     }
     if (t) {
       t.el.classList.add('drop-target');
-      t.handlers.onHover && t.handlers.onHover(point(ev), payload, t.el);
+      t.handlers.onHover && t.handlers.onHover(at, payload, t.el);
       over = t;
     } else over = null;
   };
@@ -99,8 +125,18 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
       cleanup();
     }
   };
+  // A hold that doesn't move opens the item's menu, as before; once the finger moved the long
+  // press belongs to the drag and opens nothing.
+  const menu = (ev) => {
+    if (!dragging) return;
+    if (moved) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    } else cancel();
+  };
   function cleanup() {
     clearTimeout(holdTimer);
+    window.removeEventListener('contextmenu', menu, true);
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', cancel);
@@ -114,13 +150,17 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     document.body.classList.remove(`dragging-${payload.type}`);
     document.body.style.userSelect = '';
     active = null;
+    reaim = null;
     over = null;
   }
   const cancel = () => {
     cancelled = true;
     cleanup();
   };
-  if (touch) holdTimer = setTimeout(() => !cancelled && begin(), 350);
+  if (touch) {
+    holdTimer = setTimeout(() => !cancelled && begin(), 350);
+    window.addEventListener('contextmenu', menu, true);
+  }
   window.addEventListener('pointermove', move, { passive: false });
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', cancel);
@@ -128,3 +168,9 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
 }
 
 export const isDragging = () => !!active;
+
+/**
+ * Asks the targets again with the pointer where it is: the hours or a list scrolled on under a
+ * pointer held still (near an edge), so another time or day lies under it now.
+ */
+export const retarget = () => reaim && reaim();

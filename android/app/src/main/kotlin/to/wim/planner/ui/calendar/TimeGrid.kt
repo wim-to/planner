@@ -151,6 +151,9 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
+import to.wim.planner.ui.drag.EdgeScroll
 
 /** Everything the calendar draws. */
 data class CalendarModel(
@@ -319,6 +322,10 @@ private const val HOUR_MAX_SCALE = 1.3f
 
 /** A sideways flick at least this fast always moves on (as Compose's own pager). */
 private val FLING = 400.dp
+
+/** How near the top or bottom of the hours a dragged item scrolls them on, and how fast at most (per frame). */
+private val EDGE = 48.dp
+private val EDGE_STEP = 6.dp
 private val SLOT_ROW = 22.dp
 /** The title line of an event block (with its top padding): [ChipLayout] counts the lines under it. */
 private val SLOT_TITLE = 20.dp
@@ -760,6 +767,34 @@ fun TimeGrid(
                 val h = GridScroll.openHour(today in days, Dates.minuteOfDay(model.now, zone), model.settings.hoursFrom, model.settings.hoursTo)
                 scroll.scrollTo((h * hourPx).toInt())
                 placed = true
+            }
+            // Held near the top or bottom of the hours while dragging, they scroll on, so an hour off
+            // screen can be reached (as Planning does with its days). The edge at the bottom lies where
+            // the folded list starts to cover the hours on a phone.
+            val edgePx = with(density) { EDGE.toPx() }
+            val edgeStep = with(density) { EDGE_STEP.toPx() }
+            val probe = with(density) { 4.dp.toPx() }
+            LaunchedEffect(drag.dragging) {
+                var moved = false
+                // When the finger came into an edge: passing through it on the way to the all-day row
+                // or the list doesn't scroll, only staying there a moment does.
+                var since = -1L
+                while (drag.dragging) {
+                    val now = withFrameNanos { it }
+                    // The hours moved under a finger held still: what lies under it now.
+                    if (moved) drag.refresh()
+                    moved = false
+                    val by = run {
+                        val c = grid[0]?.takeIf { it.isAttached } ?: return@run 0f
+                        val b = c.boundsInWindow()
+                        val p = drag.position
+                        if (p.x < b.left + gutterPx || p.x > b.right) return@run 0f
+                        val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edgePx) { y -> drag.covered(Offset(p.x, y)) } ?: return@run 0f
+                        EdgeScroll.step(p.y, b.top, bottom, edgePx, edgeStep)
+                    }
+                    if (by == 0f) since = -1L else if (since < 0L) since = now
+                    if (by != 0f && EdgeScroll.dwelt(since, now)) moved = scroll.scrollBy(by) != 0f
+                }
             }
             val outline = MaterialTheme.colorScheme.outlineVariant
             // The time under the fingers of a pinch: the scroll keeps it there once the grid has its new height.

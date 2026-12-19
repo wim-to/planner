@@ -66,6 +66,8 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - project chips (flow `chips`): a finger that keeps pulling the project chips on top of the list
   past their start leaves the row as it was (no stretch at the edge), compared pixel by pixel with
   `emulator_ui.py band-diff`, and a swipe still scrolls to the last chip;
+- dragging to the edge of the hours (flow `drag-edge`): the Stand-up held just above the folded list
+  scrolls the hours on to the evening, and it lands there;
 - the day and time picker (flow `when`): on a new task's Planning, the start tab shows the dial
   with "Hele dag" in the action row next to Annuleren (on a line above it at 200% text), and
   "Hele dag" returns to the day tab;
@@ -224,6 +226,7 @@ All tests are unit tests. Windows and website: 385 tests across 47 files (`src/`
 | `src/lib/longPress.test.js` | Holding a day in the month: still for half a second runs once and the release is no click, a quick release is a click, moving more than 8 px or a cancel stops it, the day column under the pointer |
 | `src/lib/dateTap.test.js` | A date above the hours makes a whole-day item in Dag and opens Dag in 3 dagen and Week |
 | `src/lib/dates.test.js` | Local-time ISO with offset, date-only days, week and month ranges with any weekday as the first day (0 = Sunday to 6 = Saturday), the period title |
+| `src/lib/edgeScroll.test.js` | Dragging near the top or bottom of the hours or Planning scrolls that way, faster nearer the end; nothing outside them or in a part too short, passing through doesn't scroll (same cases as Android's `EdgeScrollTest`) |
 | `src/lib/allDayZone.test.js` | Travelling: an all-day event loaded in Brussels keeps its dates in New York and Tokyo (the same as loading it there), there and back again, timed events keep their moment, nothing moves in the same zone or from an unknown one, a day on the night the clocks change (same cases as Android's `AllDayZoneTest`) |
 | `src/lib/loadedSpan.test.js` | The weeks kept loaded next to a new load (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead; the load guard: an older load never overwrites a newer one or a change made here meanwhile |
 | `src/lib/planFields.test.js` | The task's Wanneer fields: a day plans, no day unplans, no start is the whole day, an end at midnight, an end before the start and half-typed fields refused, a start keeping the length, quick days, the project's coming time slots, what Opslaan saves (`planChange`), the planning a new task is made with (`newTaskPlan`), a half-typed date ignored (`typedDay`) |
@@ -318,7 +321,8 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `RequiredFieldsRuleTest` | Required fields (`docs/ui-rules.md`): marked only by the shared `requiredLabel` (an asterisk after the name); a hand-built " *" label or a "… is verplicht" placeholder fails the test |
 | `FiltersApplyRuleTest` | Filters apply at once (`docs/ui-rules.md`): the filter sheets (`PanelFilterSheet.kt`, the Agenda's `CalendarFilterSheet`) keep no draft state, and Klaar is only `onDismiss` |
 | `ListReorderTest` | Where a dragged row of a slot's tasks lands |
-| `DragControllerTest` | One drag at a time (a second source can't start, move or end it), no drop target left after a cancel, the cancel zone drops nothing, a list leaving doesn't remove another list's target |
+| `DragControllerTest` | One drag at a time (a second source can't start, move or end it), no drop target left after a cancel, the cancel zone drops nothing, a list leaving doesn't remove another list's target, a list scrolled under a still finger gives the new hit, only what lies over the calendar covers it |
+| `EdgeScrollTest` | Held near the top or bottom of the hours or Planning they scroll that way, faster nearer the end; nothing over the all-day row, the folded list or in a part too short; the bottom edge lies where the folded list starts; passing through an edge doesn't scroll, only staying there |
 | `SheetFlingGuardTest` | A fling that ends in the drawer's list leaves the resting sheet alone; a sheet the finger dragged still settles |
 | `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest`, `SwipeBaseTest`, `SwipeColumnsTest`, `SwipeSlopTest`, `LoadedSpanTest` | An answer of the view model to an earlier swipe never pulls the grid back (`SwipeEchoes`); The grid swipe moves its own first day at once and only follows another first day from outside (endless swiping, also across the new year); whether a finger is a sideways swipe (the direction moved most, also after one big move on a slow frame; held still it is a long press); how far a swipe goes (a quick short flick always moves one step its way); The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device; the weeks kept loaded (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead |
 | `FabPlacementTest` | + rides up with the Taken sheet, never below its place |

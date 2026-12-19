@@ -720,9 +720,11 @@ if [ -n "$at" ] && [ -n "$lies" ]; then
   sleep 3
   dump
   got=$($UI find "$OUT/ui.xml" "Offerte uitwerken" --between $((ly - 200)) $((ly + 200))) || got=
+  # A third all-day item folds the row to two lines and "+2": then the notice tells the day without a time.
+  [ -n "$got" ] || got=$($UI texts "$OUT/ui.xml" | grep -E '^Offerte uitwerken ingepland op [^:]*$') || got=
   shot "$FLOW-after"
   if [ -n "$got" ]; then
-    result OK dropped "the task is in the all-day row (y ${got#* }, the row at $ly)" "$FLOW-after.png"
+    result OK dropped "the task is in the all-day row ($got, the row at $ly)" "$FLOW-after.png"
   else
     result FAIL dropped "the task isn't in the all-day row (the row at y $ly)" "$FLOW-after.png"
   fi
@@ -1128,6 +1130,65 @@ elif echo "$labels" | grep -q "Taken" && echo "$labels" | grep -q "Nieuwe taak";
   result OK shortcuts "launcher shortcuts in Dutch: $labels"
 else
   result FAIL shortcuts "launcher shortcuts not in the app's language: $labels"
+fi
+
+# ------------------------------------------------------------------ dragging to the edge of the hours
+# A block held near the bottom of the hours scrolls them on, so a later hour can be reached; the
+# drop lands where the finger is after the scroll (2026-12-19). Last of the item flows: it moves
+# the Stand-up, which earlier flows look for at 9:00.
+FLOW=drag-edge
+demo_start "view=day\ntheme=light\nlang=nl\n"
+# The hours scrolled to their start, then slowly down until the Stand-up shows: the evening is off screen.
+adb shell input swipe 300 900 300 1700 300; sleep 1
+adb shell input swipe 300 900 300 1700 300; sleep 1.5
+dump
+at=$($UI find "$OUT/ui.xml" Stand-up) || at=
+for try in 1 2 3 4 5 6; do
+  [ -n "$at" ] && break
+  adb shell input swipe 300 1300 300 1000 1500; sleep 1.5
+  dump
+  at=$($UI find "$OUT/ui.xml" Stand-up) || at=
+done
+# Clear of the timer bar and "+" that float over the bottom of the hours.
+if [ -n "$at" ] && [ "${at#* }" -gt 1200 ]; then
+  adb shell input swipe 300 1200 300 800 1500; sleep 1.5
+  dump
+  at=$($UI find "$OUT/ui.xml" Stand-up) || at=
+fi
+if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
+  shot "$FLOW-before"
+  x=${at% *}; y=${at#* }
+  adb shell input motionevent DOWN $x $y
+  sleep 1
+  adb shell input motionevent MOVE $x $((y + 20))
+  sleep 1
+  # Just above the shut list under the calendar (its project chips) lies the bottom edge of the hours.
+  chip=$($UI find "$OUT/ui.xml" "Website herwerken" --contains) || chip=
+  ty=1750
+  [ -n "$chip" ] && ty=$(( ${chip#* } - 230 ))
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input motionevent MOVE $x $((y + 20 + (ty - y - 20) * i / 10))
+  done
+  # Held still near the edge: the hours scroll on to their end.
+  sleep 8
+  adb exec-out screencap -p > "$OUT/shots/$FLOW-held.png"
+  # Then up to the evening, clear of the timer bar that floats over the last hour, and let go there.
+  dy=$((ty - 450))
+  for i in 1 2 3 4 5; do adb shell input motionevent MOVE $x $((ty + (dy - ty) * i / 5)); done
+  sleep 1
+  adb shell input motionevent UP $x $dy
+  sleep 3
+  shot "$FLOW-after"
+  late=$($UI find "$OUT/ui.xml" "22:00") || late=
+  moved=$($UI find "$OUT/ui.xml" Stand-up) || moved=
+  if [ -n "$late" ] && [ -n "$moved" ] && [ "${moved#* }" -gt "${late#* }" ]; then
+    result OK scrolled "the hours scrolled on and the Stand-up landed late (y ${moved#* }, 22:00 at ${late#* })" "$FLOW-after.png"
+  else
+    result FAIL scrolled "the hours didn't scroll on or the drop missed (22:00 ${late:-not shown}, Stand-up ${moved:-not shown})" "$FLOW-after.png"
+  fi
+else
+  shot "$FLOW-missing"
+  result FAIL setup "not on screen: Stand-up (${at:-no}) or the evening already shown" "$FLOW-missing.png"
 fi
 
 # ------------------------------------------------------------------ crashes

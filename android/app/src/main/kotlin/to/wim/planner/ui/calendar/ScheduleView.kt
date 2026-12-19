@@ -78,6 +78,7 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
+import to.wim.planner.ui.drag.EdgeScroll
 
 /**
  * "Planning": one list without end either way, as Google Calendar's schedule: near its end four
@@ -187,21 +188,31 @@ fun ScheduleView(
             }
             onDispose { drag.unregister("schedule") }
         }
-        // Held near the top or bottom edge of the list, it scrolls on, so a later or earlier day can be reached.
+        // Held near the top or bottom edge of the list, it scrolls on, so a later or earlier day can be
+        // reached; faster the closer to the edge. On a phone the folded list over the calendar's
+        // bottom is where the edge lies.
         val edge = with(LocalDensity.current) { 56.dp.toPx() }
         val step = with(LocalDensity.current) { 12.dp.toPx() }
+        val probe = with(LocalDensity.current) { 4.dp.toPx() }
         LaunchedEffect(drag.dragging) {
+            var moved = false
+            // When the finger came into an edge: passing through it doesn't scroll, only staying there a moment does.
+            var since = -1L
             while (drag.dragging) {
-                withFrameNanos { }
-                val c = area[0]?.takeIf { it.isAttached } ?: continue
-                val b = c.boundsInWindow()
-                val y = drag.position.y
-                if (drag.position.x in b.left..b.right && drag.hit != DropHit.Taken && drag.hit != DropHit.Routines && drag.hit != DropHit.Cancel) {
-                    when {
-                        y in b.top..(b.top + edge) -> listState.scrollBy(-step)
-                        y in (b.bottom - edge)..b.bottom -> listState.scrollBy(step)
-                    }
+                val now = withFrameNanos { it }
+                // The days moved under a finger held still: what lies under it now.
+                if (moved) drag.refresh()
+                moved = false
+                val by = run {
+                    val c = area[0]?.takeIf { it.isAttached } ?: return@run 0f
+                    val b = c.boundsInWindow()
+                    val p = drag.position
+                    if (p.x !in b.left..b.right) return@run 0f
+                    val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edge) { y -> drag.covered(Offset(p.x, y)) } ?: return@run 0f
+                    EdgeScroll.step(p.y, b.top, bottom, edge, step)
                 }
+                if (by == 0f) since = -1L else if (since < 0L) since = now
+                if (by != 0f && EdgeScroll.dwelt(since, now)) moved = listState.scrollBy(by) != 0f
             }
         }
     }

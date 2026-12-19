@@ -88,6 +88,11 @@ sealed interface DropHit {
 /** Long-press drag across the Taken sheet and the calendar. Positions are window coordinates. */
 @Stable
 class DragController {
+    private companion object {
+        /** The targets that lie over the calendar and win over it (see [resolve]). */
+        val COVERS = listOf("cancel", "taken", "routines")
+    }
+
     var item by mutableStateOf<DragItem?>(null)
         private set
     var position by mutableStateOf(Offset.Zero)
@@ -164,6 +169,21 @@ class DragController {
         if (owner != source) return
         clear()
     }
+
+    /**
+     * Asks the targets again with the finger where it is: a list or the hours scrolled on under a
+     * finger held still (near an edge), so another time or day lies under it now.
+     */
+    fun refresh() {
+        if (item == null) return
+        hit = resolve(position)
+    }
+
+    /**
+     * Whether something that lies over the calendar takes [p]: the cancel zone, or Taken or the
+     * Routines side (on a phone the folded list over the calendar's bottom).
+     */
+    fun covered(p: Offset): Boolean = COVERS.any { targets[it]?.invoke(p) != null }
 
     /** Whether [source] lifted the item being dragged now. */
     fun owns(source: Any): Boolean = item != null && owner == source

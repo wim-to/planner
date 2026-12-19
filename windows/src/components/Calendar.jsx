@@ -70,7 +70,8 @@ import {
     typeOn,
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
-import { isDragging, startDrag, useDropTarget } from "../dnd.js";
+import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
+import { dwelt, edgeStep } from "../lib/edgeScroll.js";
 import {
     canDragEvent,
     dropAllDay,
@@ -349,6 +350,50 @@ function kindIcon(kind) {
     return <CalendarLtr16Regular className={cls} style={KIND_ICON} aria-hidden="true" />;
 }
 
+/**
+ * While something is dragged and held near the top or bottom of `scroller` (the hours, the Planning
+ * list), it scrolls on, faster the closer to the edge, up to `max` pixels a frame; what lies under
+ * the pointer is asked again as it moves under a pointer held still (as on the phone).
+ */
+function useDragEdgeScroll(scroller, max) {
+    useEffect(() => {
+        let y = null;
+        let x = null;
+        let frame = 0;
+        // When the pointer came into an edge: passing through it doesn't scroll, only staying does.
+        let since = null;
+        const tick = (now) => {
+            frame = 0;
+            const el = scroller.current;
+            const r = el && el.getBoundingClientRect();
+            const step =
+                el && y != null && isDragging() && x >= r.left && x <= r.right
+                    ? edgeStep(y, r.top, r.bottom, 48, max)
+                    : 0;
+            if (!step) {
+                since = null;
+                return;
+            }
+            if (since == null) since = now;
+            frame = requestAnimationFrame(tick);
+            if (!dwelt(since, now)) return;
+            const before = el.scrollTop;
+            el.scrollTop += step;
+            if (el.scrollTop !== before) retarget();
+        };
+        const move = (e) => {
+            x = e.clientX;
+            y = e.clientY;
+            if (!frame && isDragging()) frame = requestAnimationFrame(tick);
+        };
+        window.addEventListener("pointermove", move);
+        return () => {
+            window.removeEventListener("pointermove", move);
+            if (frame) cancelAnimationFrame(frame);
+        };
+    }, [scroller, max]);
+}
+
 function useHourHeight(scroller, hours) {
     const [h, setH] = useState(48);
     useEffect(() => {
@@ -497,6 +542,9 @@ function TimeGrid({ days }) {
     const zoom = useStore((s) => s.device.gridZoom);
     const hourH = zoomedHour(useHourHeight(scroller, hours), zoom);
     const anchor = useGridZoom(scroller, hourH);
+    // Held near the top or bottom of the hours while dragging, they scroll on, so an hour off
+    // screen can be reached.
+    useDragEdgeScroll(scroller, 6);
     const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
     const totals = useMemo(
         () => totalsByDay(entries, new Date(now), ymd),
@@ -2089,37 +2137,7 @@ function ScheduleList({ start }) {
     }, [len, data.loadedRange, moreSchedule]);
     // While something is dragged and held near the top or bottom edge, the list scrolls on, so a
     // later or earlier day can be reached (as on the phone).
-    useEffect(() => {
-        let y = null;
-        let x = null;
-        let frame = 0;
-        const tick = () => {
-            frame = 0;
-            const el = scroller.current;
-            if (!el || y == null || !isDragging()) return;
-            const r = el.getBoundingClientRect();
-            if (x < r.left || x > r.right) return;
-            const step =
-                y < r.top + 48 && y >= r.top - 8
-                    ? -12
-                    : y > r.bottom - 48 && y <= r.bottom + 8
-                      ? 12
-                      : 0;
-            if (!step) return;
-            el.scrollTop += step;
-            frame = requestAnimationFrame(tick);
-        };
-        const move = (e) => {
-            x = e.clientX;
-            y = e.clientY;
-            if (!frame && isDragging()) frame = requestAnimationFrame(tick);
-        };
-        window.addEventListener("pointermove", move);
-        return () => {
-            window.removeEventListener("pointermove", move);
-            if (frame) cancelAnimationFrame(frame);
-        };
-    }, []);
+    useDragEdgeScroll(scroller, 12);
     return (
         <div
             className="schedule"
