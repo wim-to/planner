@@ -44,7 +44,7 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
-import { deleteAnswer, deleteQuestion, deleteSeries, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
 import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
@@ -1424,7 +1424,8 @@ export const useStore = create((set, get) => {
         } else await deleteSeries(api.google, ev, scope, sendUpdates, t('recurring.seriesGone'));
         // The occurrence, and the series' other occurrences that went with it.
         const went = (x) => (x.calId === ev.calId && x.id === ev.id) || (scope !== 'this' && x.calId === ev.calId && x.recurringEventId === ev.recurringEventId && (scope === 'all' || x.start >= ev.start));
-        set((s) => ({ events: s.events.filter((x) => !went(x)), panel: null }));
+        // Another item's panel stays open (a delete from a chip's menu), with its edits.
+        set((s) => ({ events: s.events.filter((x) => !went(x)), panel: panelAfterDelete(s.panel, (p) => (p.calId === ev.calId && p.id === ev.id) || s.events.some((x) => x.calId === p.calId && x.id === p.id && went(x))) }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
         // Undo only puts back a single event without guests (a new copy); otherwise only a toast confirms it.
         if (scope === 'this' && !ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: asDates(ev), transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, location: isStatus(ev) ? undefined : ev.location || undefined, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));

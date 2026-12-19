@@ -141,6 +141,12 @@ class RoutinesTest {
         assertEquals("planned", Routines.momentStates(pills, day(14), listOf(done("r1", 14, "08:00", state = "planned")), at(14, 7)).first().state)
     }
 
+    @Test fun `a moment planned later in the day is missed an hour after its planned time, not the original one`() {
+        val later = listOf(done("r1", 14, "11:00", state = "planned"))
+        assertEquals(listOf("planned", "open"), states(pills, 14, later, at(14, 10)))
+        assertEquals(listOf("missed", "open"), states(pills, 14, later, at(14, 12, 1)))
+    }
+
     @Test fun `count routines - progress in the period, the day page a +1 adds to`() {
         val logs = listOf(done("r3", 14), done("r3", 16), done("r3", 13, count = 2), done("r2", 14, count = 5))
         assertEquals(CountProgress(2, 3, "2026-12-14", "2026-12-21"), Routines.countProgress(sport, day(16), logs, 1))

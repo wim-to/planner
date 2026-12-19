@@ -856,7 +856,8 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   const firstAsked = asked && asked.length > 0;
   useEffect(() => {
     if (!firstAsked) return;
-    const field = document.querySelector('#stop-form [aria-required="true"]');
+    // Within the asked fields only: a required description's title field comes first in the form.
+    const field = document.querySelector('#stop-form .asked-fields :is(input, select, textarea, button)');
     if (field) field.focus();
   }, [firstAsked]);
   const submit = (e) => {
@@ -881,7 +882,11 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
             <Select value={opdracht} onChange={setOpdracht} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}
-        {asked && asked.length > 0 && <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />}
+        {asked && asked.length > 0 && (
+          <div className="asked-fields" style={{ display: 'contents' }}>
+            <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />
+          </div>
+        )}
         <PanelActions
           danger={
             <IconButton label={t('timer.discard')} className="icon-btn danger" disabled={busy} onClick={async () => (await deleteEntry(entry)) && onClose()}>

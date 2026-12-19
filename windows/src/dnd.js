@@ -3,6 +3,7 @@
 // under it. Targets register with useDropTarget(handlers); the innermost target that takes the
 // payload wins (a planned task's block lets a task through to the day under it).
 import { useEffect, useRef } from 'react';
+import { pressEnd } from './lib/dragHold.js';
 
 const targets = new Map();
 let nextId = 1;
@@ -61,6 +62,8 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
   let cancelled = false;
   // Touch: whether the finger moved since the hold lifted the item.
   let moved = false;
+  // Touch: the browser's long press asked for the item's menu while it was lifted ([pressEnd]).
+  let menuAsked = null;
   // The pointer's last place, for a retarget while it stands still.
   let last = { x: startX, y: startY };
 
@@ -71,7 +74,11 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     ghost = document.createElement('div');
     ghost.className = 'drag-ghost';
     ghost.textContent = label || '';
+    // Under the finger from the start, with its target shown, also before the finger moves.
+    ghost.style.left = `${last.x + 12}px`;
+    ghost.style.top = `${last.y + 12}px`;
     document.body.appendChild(ghost);
+    aim(last);
     if (source) source.classList.add('dragging');
     document.body.classList.add(`dragging-${payload.type}`);
     document.body.style.userSelect = 'none';
@@ -108,14 +115,17 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     } else over = null;
   };
   const up = (ev) => {
-    const wasDragging = dragging;
+    const end = pressEnd({ touch, dragging, moved, menuAsked: !!menuAsked });
     const target = over;
+    const asked = menuAsked;
     cleanup();
-    if (!wasDragging) {
+    if (end === 'click') {
       if (onClick && !cancelled) onClick(ev);
-      return;
-    }
-    if (target) target.handlers.onDrop && target.handlers.onDrop(point(ev), payload, target.el);
+    } else if (end === 'menu') {
+      // The menu the hold asked for, now that it is clear no drag was meant.
+      const at = source || document.elementFromPoint(asked.clientX, asked.clientY);
+      if (at) at.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: asked.clientX, clientY: asked.clientY }));
+    } else if (end === 'drop' && target) target.handlers.onDrop && target.handlers.onDrop(point(ev), payload, target.el);
   };
   const key = (ev) => {
     if (ev.key === 'Escape') {
@@ -125,14 +135,13 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
       cleanup();
     }
   };
-  // A hold that doesn't move opens the item's menu, as before; once the finger moved the long
-  // press belongs to the drag and opens nothing.
+  // While an item is lifted the browser's long-press menu waits: a hold that ends without moving
+  // opens the item's menu at release ([pressEnd]); once the finger moved it belongs to the drag.
   const menu = (ev) => {
     if (!dragging) return;
-    if (moved) {
-      ev.preventDefault();
-      ev.stopPropagation();
-    } else cancel();
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!moved) menuAsked = { clientX: ev.clientX, clientY: ev.clientY };
   };
   function cleanup() {
     clearTimeout(holdTimer);

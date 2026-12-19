@@ -58,9 +58,10 @@ async function signIn({ redirect = CLAUDE, google = [[200, { access_token: 'g-ac
   const toGoogle = await handleRequest(allowRequest(consent, cookie), env);
   assert.equal(toGoogle.status, 303);
   const googleUrl = new URL(toGoogle.headers.get('Location'));
+  const bound = toGoogle.headers.get('Set-Cookie').match(/mcp_google=([^;]+)/)[1];
   const fake = fakeGoogle(google);
-  const back = await handleRequest(get(`/auth/google/callback?code=google-code&state=${encodeURIComponent(googleUrl.searchParams.get('state'))}`), env, fake.fetchImpl);
-  return { client, googleUrl, back, fake };
+  const back = await handleRequest(get(`/auth/google/callback?code=google-code&state=${encodeURIComponent(googleUrl.searchParams.get('state'))}`, { Cookie: `mcp_google=${bound}` }), env, fake.fetchImpl);
+  return { client, googleUrl, back, fake, bound };
 }
 
 test('the discovery documents point Claude at this server', async () => {
@@ -156,9 +157,13 @@ test('authorize refuses an unknown client, a foreign address and a missing PKCE'
   // A sign-in state is not a client id, even though both are signed with STATE_SECRET.
   const state = await signState({ k: 'mcpc', r: [CLAUDE], exp: NOW + 60000 }, SECRET);
   assert.equal((await handleRequest(get(`/mcp/authorize?${new URLSearchParams({ ...base, client_id: state })}`), env)).status, 400);
+  // A bad request shows a page here: nothing goes to a registered address before Allow or Deny (no open redirect).
   const plainPkce = await handleRequest(get(`/mcp/authorize?${new URLSearchParams({ ...base, code_challenge_method: 'plain' })}`), env);
-  assert.equal(plainPkce.status, 302);
-  assert.equal(new URL(plainPkce.headers.get('Location')).searchParams.get('error'), 'invalid_request');
+  assert.equal(plainPkce.status, 400);
+  assert.equal(plainPkce.headers.get('Location'), null);
+  const token = await handleRequest(get(`/mcp/authorize?${new URLSearchParams({ ...base, response_type: 'token' })}`), env);
+  assert.equal(token.status, 400);
+  assert.equal(token.headers.get('Location'), null);
 });
 
 test('Google\'s answer becomes a sealed code for Claude, redeemed once with the PKCE verifier', async () => {
@@ -235,4 +240,29 @@ test('the Google account id comes from the ID token', () => {
   assert.equal(subFromIdToken(idToken({ sub: '1234' })), '1234');
   assert.equal(subFromIdToken(idToken({ sub: 'x:y' })), null);
   assert.equal(subFromIdToken('nonsense'), null);
+});
+
+test('Google\'s sign-in link after Allow only works in the browser that pressed Allow', async () => {
+  const evil = 'https://evil.example/cb';
+  const { body: client } = await register([evil]);
+  const params = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: evil, code_challenge: await challengeFor(VERIFIER), code_challenge_method: 'S256' });
+  const { consent, cookie } = await consentOf(await handleRequest(get(`/mcp/authorize?${params}`), env));
+  const toGoogle = await handleRequest(allowRequest(consent, cookie), env);
+  assert.match(toGoogle.headers.get('Set-Cookie'), /mcp_google=[^;]+; Path=\/auth\/google\/callback; .*HttpOnly; Secure; SameSite=Lax/);
+  const state = new URL(toGoogle.headers.get('Location')).searchParams.get('state');
+  const google = () => fakeGoogle([[200, { access_token: 'g', refresh_token: 'r', expires_in: 3599, id_token: idToken({ sub: '99' }) }]]);
+  // Someone else's browser (the link passed on): no code goes to the app, and Google isn't asked.
+  for (const headers of [{}, { Cookie: 'mcp_google=other' }]) {
+    const fake = google();
+    const res = await handleRequest(get(`/auth/google/callback?code=x&state=${encodeURIComponent(state)}`, headers), env, fake.fetchImpl);
+    assert.equal(res.status, 400);
+    assert.equal(res.headers.get('Location'), null);
+    assert.equal(fake.calls.length, 0);
+  }
+  // The same browser: back to the app, and the cookie is cleared.
+  const bound = toGoogle.headers.get('Set-Cookie').match(/mcp_google=([^;]+)/)[1];
+  const ok = await handleRequest(get(`/auth/google/callback?code=x&state=${encodeURIComponent(state)}`, { Cookie: `mcp_google=${bound}` }), env, google().fetchImpl);
+  assert.equal(ok.status, 302);
+  assert.ok(new URL(ok.headers.get('Location')).searchParams.get('code'));
+  assert.match(ok.headers.get('Set-Cookie'), /^mcp_google=; .*Max-Age=0/);
 });

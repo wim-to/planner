@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteAnswer, deleteSeries, followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
+import { panelAfterDelete, deleteAnswer, deleteSeries, followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -164,4 +164,14 @@ test('deleteAnswer: the bare answer of a question without the guests checkbox is
   assert.deepEqual(deleteAnswer('this'), { scope: 'this', notify: false });
   assert.deepEqual(deleteAnswer({ value: 'all', check: true }), { scope: 'all', notify: true });
   assert.deepEqual(deleteAnswer({ value: 'this', check: false }), { scope: 'this', notify: false });
+});
+
+test('a delete closes only the panel of a deleted event', () => {
+  const went = (e) => e.calId === 'c' && e.id === 'a';
+  assert.equal(panelAfterDelete({ type: 'event', calId: 'c', id: 'a' }, went), null);
+  const other = { type: 'event', calId: 'c', id: 'b' };
+  assert.equal(panelAfterDelete(other, went), other);
+  const task = { type: 'task', key: 'n:1' };
+  assert.equal(panelAfterDelete(task, went), task);
+  assert.equal(panelAfterDelete(null, went), null);
 });
