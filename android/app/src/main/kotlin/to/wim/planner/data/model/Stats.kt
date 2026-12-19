@@ -121,12 +121,12 @@ object Stats {
 
     private fun local(ms: Long, zone: ZoneId): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), zone)
 
-    private fun endOf(w: StatsWindow, now: LocalDateTime): LocalDateTime = minOf(w.to, now.plusNanos(1_000_000))
-
-    /** Tijd: minutes in the period (up to now), in the stretch before, invoiced, and per project. An entry counts at its start. */
+    /**
+     * Tijd: minutes in the period, in the stretch before, invoiced, and per project. An entry counts at
+     * its start, also a little after now: a timer started after one whose end was rounded up (as the list).
+     */
     fun time(entries: List<TimeEntry>, projects: List<Project>, w: StatsWindow, now: Long, zone: ZoneId): TimeStats {
-        val nowAt = local(now, zone)
-        val end = endOf(w, nowAt)
+        val end = w.to
         val known = projects.map { it.id }.toSet()
         var minutes = 0L
         var prev = 0L

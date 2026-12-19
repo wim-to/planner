@@ -138,11 +138,12 @@ export function foldParts(parts, max = STATS_MAX) {
 const inWin = (d, a, b) => !!d && !!a && d >= a && d < b;
 
 /**
- * Tijd: minutes in the period (up to now), minutes in the stretch before, the invoiced minutes and
- * the parts per project. An entry counts in the period its start falls in, as Tijd's columns do.
+ * Tijd: minutes in the period, minutes in the stretch before, the invoiced minutes and the parts per
+ * project. An entry counts in the period its start falls in, as Tijd's columns do, also when it starts
+ * a little after now: a timer started after one whose end was rounded up (AI testers, 2026-12-19).
  */
 export function timeStats(entries, projects, win, now = new Date()) {
-  const end = new Date(Math.min(win.to.getTime(), now.getTime() + 1));
+  const end = win.to;
   let minutes = 0;
   let prev = 0;
   let invoiced = 0;
