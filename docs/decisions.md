@@ -3402,6 +3402,14 @@ and with several done statuses answered "Rond af op je telefoon": the phone now 
 with the statuses (`WatchResult.choices`, `WatchComplete.step`), the watch shows "Kies een status"
 and sends the action again with `WatchAction.status`; the phone keeps it as the database's choice.
 
+## 2026-12-19: Text in the phone's week and month grids grows to 1.15x at most
+
+The AI testers on phones with text at 1.3x and 1.5x found the week and month views unreadable:
+day numbers, sums and titles were cut to a few letters in columns of a few millimetres. In a grid
+with several days side by side (`TimeGrid` with more than one day, `MonthView`) the text now grows
+with the phone's setting up to 1.15x (`calendar/DenseText.kt`), as Google Calendar does. The day
+view, lists, forms, settings and the PC keep the full text size.
+
 ## 2026-12-19: MCP sign-in for any assistant, with a consent page
 
 Wim wanted Meta's Muse, ChatGPT and other assistants to connect to Planner's MCP server, not only

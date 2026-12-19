@@ -100,6 +100,7 @@ fun MonthView(
     onCreateDay: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    DenseText(true) {
     val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = java.time.Instant.ofEpochMilli(model.now).atZone(model.zone).toLocalDate()
     // Only the weeks that hold a day of the month: five most months, so each day gets more room.
@@ -206,6 +207,7 @@ fun MonthView(
                 }
             }
         }
+    }
     }
 }
 

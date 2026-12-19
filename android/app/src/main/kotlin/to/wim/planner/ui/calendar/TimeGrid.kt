@@ -398,6 +398,8 @@ fun TimeGrid(
     zoom: Float = 1f,
     onZoom: (Float) -> Unit = {},
 ) {
+    // Several days side by side: text limited so day numbers and titles still fit (DenseText.kt).
+    DenseText(days.size > 1) {
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     // The grid always holds the whole day, as on the PC; "Dag begint om" only sets where it opens.
@@ -916,6 +918,7 @@ fun TimeGrid(
                 }
             }
         }
+    }
     }
 }
 
