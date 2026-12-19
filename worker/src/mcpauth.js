@@ -7,9 +7,12 @@
 //   GET  /.well-known/oauth-protected-resource[/mcp]   which server signs in for /mcp (RFC 9728)
 //   GET  /.well-known/oauth-authorization-server       this server's endpoints (RFC 8414)
 //   POST /mcp/register    Dynamic Client Registration (RFC 7591): the client id is the signed list
-//                         of its redirect addresses; only Claude's addresses are accepted
-//   GET  /mcp/authorize   checks the request (PKCE S256 only) and opens Google's sign-in, with the
-//                         Claude request in the signed `state`; Google comes back to
+//                         of its redirect addresses: https addresses and a local loopback address
+//   GET  /mcp/authorize   checks the request (PKCE S256 only) and shows which app asks and where the
+//                         sign-in returns, with Allow and Deny (Wim, 2026-12-19: every assistant,
+//                         not only Claude; audit 2026-12-19 F13)
+//   POST /mcp/authorize   Allow: opens Google's sign-in, with the app's request in the signed
+//                         `state`; Google comes back to
 //                         /auth/google/callback (the address Google already knows), which calls
 //                         `mcpCallback` below
 //   POST /mcp/token       authorization_code (with the PKCE verifier) or refresh_token
@@ -21,7 +24,7 @@
 // remove Planner's access at https://myaccount.google.com/permissions (that ends every sign-in).
 
 import { exchangeToken, GOOGLE_SCOPES, SERVICES, signState, verifyState, challengeFor } from './oauth.js';
-import { messagePage } from './page.js';
+import { consentPage, messagePage } from './page.js';
 
 /** The MCP endpoint's path. */
 export const MCP_PATH = '/mcp';
@@ -35,17 +38,20 @@ export const CLIENT_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const ACCESS_MARGIN_S = 60;
 
 /**
- * Where a sign-in may return: Claude's apps (claude.ai on the web, Desktop, mobile), ChatGPT's
- * connectors and a local client's loopback address on any port (RFC 8252, Claude Code). Any other
- * address is refused, so the sign-in can't be used to hand someone's Planner to another website.
+ * Where a sign-in may return: any https address (claude.ai, ChatGPT, Meta's Muse and other web
+ * assistants; Wim, 2026-12-19) and a local client's loopback address on any port (RFC 8252, Claude
+ * Code). Because any website can register, Planner shows the app and its address before Google's
+ * sign-in and the person allows it (consentPage); nothing goes back without that.
  */
-export const HOSTED_REDIRECTS = [
-  'https://claude.ai/api/mcp/auth_callback',
-  'https://claude.com/api/mcp/auth_callback',
-  'https://chatgpt.com/connector_platform_oauth_redirect',
-];
-// ChatGPT's per-connector return address: https://chatgpt.com/connector/oauth/<callback id>.
-const CHATGPT_CALLBACK = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
+/** Whether `uri` is an https address another app may use: no user name, no fragment, not this computer. */
+function webAddress(uri) {
+  try {
+    const url = new URL(uri);
+    return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password && !url.hash && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 const encoder = new TextEncoder();
 const MAX_FIELD = 2048;
@@ -109,7 +115,7 @@ function loopback(uri) {
 }
 
 /** Whether Planner lets a sign-in return to `uri` at all. */
-export const allowedRedirect = (uri) => typeof uri === 'string' && uri.length <= MAX_FIELD && (HOSTED_REDIRECTS.includes(uri) || CHATGPT_CALLBACK.test(uri) || loopback(uri));
+export const allowedRedirect = (uri) => typeof uri === 'string' && uri.length <= MAX_FIELD && (webAddress(uri) || loopback(uri));
 
 /**
  * Whether `uri` matches one of the registered `uris`: exactly, or for a loopback address the same
@@ -174,7 +180,7 @@ async function register(request, env, now) {
   }
   const uris = body && body.redirect_uris;
   if (!Array.isArray(uris) || !uris.length || uris.length > 10) return json(400, { error: 'invalid_redirect_uri' });
-  if (!uris.every(allowedRedirect)) return json(400, { error: 'invalid_redirect_uri', error_description: 'Planner only signs in for Claude.' });
+  if (!uris.every(allowedRedirect)) return json(400, { error: 'invalid_redirect_uri', error_description: 'Only https addresses or a local loopback address.' });
   const method = body.token_endpoint_auth_method ?? 'none';
   if (method !== 'none') return json(400, { error: 'invalid_client_metadata', error_description: 'Only public clients (token_endpoint_auth_method none).' });
   const name = typeof body.client_name === 'string' ? body.client_name.slice(0, 100) : null;
@@ -213,10 +219,37 @@ async function authorize(request, env, now) {
   if (params.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge || '')) return backWithError(redirectUri, state, 'invalid_request');
   if (!SERVICES.google.clientId(env) || !SERVICES.google.clientSecret(env)) return backWithError(redirectUri, state, 'server_error');
 
-  const googleState = await signState(
-    { s: 'google', p: 'mcp', r: redirectUri, cs: state || null, cc: challenge, ci: await challengeFor(params.get('client_id')), exp: now + AUTHORIZE_TTL_MS },
+  // Which app asks and where it returns, before Google's sign-in. The form carries the checked
+  // request sealed, bound to this browser by a cookie, so a link to the Allow step can't be passed on.
+  const nonce = base64url(crypto.getRandomValues(new Uint8Array(24)));
+  const consent = await sealMcp(
+    { t: 'consent', r: redirectUri, cs: state || null, cc: challenge, ci: await challengeFor(params.get('client_id')), b: await challengeFor(nonce), exp: now + AUTHORIZE_TTL_MS },
     env.STATE_SECRET,
   );
+  const deny = new URL(redirectUri);
+  deny.searchParams.set('error', 'access_denied');
+  if (state) deny.searchParams.set('state', state);
+  return consentPage({ name: client.n || null, host: new URL(redirectUri).host, consent, denyUrl: deny.toString(), cookie: nonce, acceptLanguage: language });
+}
+
+/** The cookie `name` of a request, or null. */
+function cookieOf(request, name) {
+  for (const part of (request.headers.get('Cookie') || '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return null;
+}
+
+/** Allow on the page: Google's main sign-in, with the app's request in the signed state. */
+async function allow(request, env, now) {
+  const url = new URL(request.url);
+  const language = request.headers.get('Accept-Language');
+  const form = await readForm(request);
+  const consent = form && (await unsealMcp(form.consent, 'consent', env.STATE_SECRET, now));
+  const nonce = cookieOf(request, 'mcp_consent');
+  if (!consent || !nonce || (await challengeFor(nonce)) !== consent.b) return messagePage(400, 'expired', language);
+  const googleState = await signState({ s: 'google', p: 'mcp', r: consent.r, cs: consent.cs, cc: consent.cc, ci: consent.ci, exp: now + AUTHORIZE_TTL_MS }, env.STATE_SECRET);
   const google = new URL(SERVICES.google.authorizeUrl);
   google.searchParams.set('client_id', SERVICES.google.clientId(env));
   google.searchParams.set('redirect_uri', `${url.origin}/auth/google/callback`);
@@ -227,7 +260,7 @@ async function authorize(request, env, now) {
   google.searchParams.set('access_type', 'offline');
   google.searchParams.set('prompt', 'select_account consent');
   google.searchParams.set('include_granted_scopes', 'true');
-  return Response.redirect(google.toString(), 302);
+  return new Response(null, { status: 303, headers: { Location: google.toString(), 'Set-Cookie': 'mcp_consent=; Path=/mcp/authorize; Max-Age=0; HttpOnly; Secure; SameSite=Strict', 'Cache-Control': 'no-store' } });
 }
 
 /** The Google account id (`sub`) in a Google ID token straight from Google's token endpoint, or null. */
@@ -351,12 +384,12 @@ export async function handleMcpAuth(request, env, fetchImpl = fetch, now = Date.
   if (path === '/.well-known/oauth-authorization-server' || path === `/.well-known/oauth-authorization-server${MCP_PATH}`) {
     return request.method === 'GET' ? json(200, authorizationServer(url.origin)) : json(405, { error: 'method_not_allowed' });
   }
-  const route = { register: 'POST', authorize: 'GET', token: 'POST' };
+  const route = { register: ['POST'], authorize: ['GET', 'POST'], token: ['POST'] };
   const match = new RegExp(`^${MCP_PATH}/([a-z]+)$`).exec(path);
   if (!match || !Object.hasOwn(route, match[1])) return null;
-  if (request.method !== route[match[1]]) return json(405, { error: 'method_not_allowed' });
+  if (!route[match[1]].includes(request.method)) return json(405, { error: 'method_not_allowed' });
   if (!env.STATE_SECRET) return json(503, { error: 'not_configured' });
   if (match[1] === 'register') return register(request, env, now);
-  if (match[1] === 'authorize') return authorize(request, env, now);
+  if (match[1] === 'authorize') return request.method === 'GET' ? authorize(request, env, now) : allow(request, env, now);
   return token(request, env, fetchImpl, now);
 }

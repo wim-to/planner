@@ -3409,3 +3409,13 @@ day numbers, sums and titles were cut to a few letters in columns of a few milli
 with several days side by side (`TimeGrid` with more than one day, `MonthView`) the text now grows
 with the phone's setting up to 1.15x (`calendar/DenseText.kt`), as Google Calendar does. The day
 view, lists, forms, settings and the PC keep the full text size.
+
+## 2026-12-19: MCP sign-in for any assistant, with a consent page
+
+Wim wanted Meta's Muse, ChatGPT and other assistants to connect to Planner's MCP server, not only
+Claude. Registration now accepts any https redirect address (plus loopback for local clients).
+Because any website can then register, `/mcp/authorize` shows Planner's own consent page first
+(which app, which host the sign-in returns to, Allow/Deny), bound to the browser by a cookie, before
+Google's sign-in. Nothing new is stored. Cloudflare's Browser Integrity Check blocked non-browser
+clients on `/mcp` (error 1010); a zone WAF rule skips it for `planner.wim.to` paths `/mcp*` and
+`/.well-known/oauth*`.

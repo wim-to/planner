@@ -9,11 +9,14 @@ import { storageKey } from './sync.js';
 import { serviceAccounts, serviceToken } from './tokens.js';
 import { notifyTimer } from './push.js';
 import { routineTools } from './mcproutines.js';
+import { taskTools } from './mcptasks.js';
+import { timeTools, togglAuth } from './mcptime.js';
 
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 export const TASKS_API = 'https://www.googleapis.com/tasks/v1/';
 export const NOTION_API = 'https://api.notion.com/v1/';
 export const CLICKUP_API = 'https://api.clickup.com/api/v2/';
+export const TOGGL_API = 'https://api.track.toggl.com/api/v9/';
 export const NOTION_VERSION = '2022-06-28';
 /** Calls to other services per tool call (Workers Free allows 50 per request). */
 export const CALL_BUDGET = 45;
@@ -118,6 +121,7 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
       const h = { Accept: 'application/json', ...headers };
       if (service === 'notion') Object.assign(h, { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION });
       else if (service === 'clickup') h.Authorization = token;
+      else if (service === 'toggl') h.Authorization = togglAuth(token);
       else h.Authorization = `Bearer ${token}`;
       if (body !== undefined) h['Content-Type'] = 'application/json';
       const response = await fetchImpl(url, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
@@ -126,17 +130,20 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
       if (response.ok) return data;
       if (response.status === 401 && service === 'google' && token === googleToken) throw new AuthError('google');
       const message = data?.error?.message || data?.message || data?.err || (typeof data?.error === 'string' ? data.error : '') || response.statusText || 'error';
-      const names = { google: 'Google', notion: 'Notion', clickup: 'ClickUp' };
+      if (service === 'toggl' && (response.status === 402 || response.status === 429)) throw new ToolError('Toggl allows only a few calls an hour and that limit is reached. Try again later.');
+      const names = { google: 'Google', notion: 'Notion', clickup: 'ClickUp', toggl: 'Toggl' };
       throw new ToolError(`${names[service] || service} answered ${response.status}: ${String(message).slice(0, 300)}`);
     },
     google: (path, init = {}) => ctx.call('google', path.startsWith('https://') ? path : CALENDAR_API + path, { token: googleToken, ...init }),
+    /** Forgets a cached lookup (a document this call just changed). */
+    forget: (key) => cache.delete(key),
     settings: () => once('settings', async () => ((env.SYNC && (await env.SYNC.get(storageKey(sub, 'settings'), 'json'))) || {}).data || {}),
     planning: () => once('planning', async () => ((env.SYNC && (await env.SYNC.get(storageKey(sub, 'planning'), 'json'))) || {}).data || {}),
     /** The token of a kept sign-in; a ToolError when that account isn't connected (any more). */
     serviceToken: (service, acct = '0') =>
       once(`tk:${service}:${acct}`, async () => {
         const token = await serviceToken(env, sub, service, acct || '0', fetchImpl, now, wait);
-        if (!token) throw new ToolError(`${{ notion: 'Notion', clickup: 'ClickUp', google: 'This Google account' }[service] || service} isn't connected to Planner (any more). Connect it in Planner's settings.`);
+        if (!token) throw new ToolError(`${{ notion: 'Notion', clickup: 'ClickUp', toggl: 'Toggl Track', google: 'This Google account' }[service] || service} isn't connected to Planner (any more). Connect it in Planner's settings.`);
         return token;
       }),
     /** The Google accounts: the main one first, then the extra ones: [{acct, label, token()}]. */
@@ -204,9 +211,120 @@ export function calendarShown(entry, settings) {
   return entry.selected !== false && (entry.selected === true || !!entry.primary);
 }
 
-/** An event as Claude sees it. */
-export function eventOut(e, calendarId) {
+// What an event is for Planner (docs/planner-spec.md, section 4, "Recognising events"; Windows/web
+// lib/planning.js eventKind, Android EventKinds), so Claude can tell time slots, planned routines
+// and meetings from other events.
+
+export const SLOT_HEADER = 'Tijdslot van de Planner';
+const STATUS_KINDS = { outOfOffice: 'out_of_office', focusTime: 'focus_time', workingLocation: 'working_location' };
+const lower = (x) => String(x || '').trim().toLowerCase();
+const privateProps = (e) => (e && e.extendedProperties && e.extendedProperties.private) || {};
+
+/** A slot's "Project:" line and its tasks' links (lib/planning.js parseSlot, the parts Claude needs). */
+export function parseSlot(description) {
+  const text = String(description || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?(p|div|li|ol|ul)[^>]*>/gi, '\n')
+    .replace(/<a [^>]*href="([^"]*)"[^>]*>[^<]*<\/a>/gi, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&');
+  let project = null;
+  const tasks = [];
+  let pending = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const m = /^project:\s*(.+)$/i.exec(line);
+    if (m && project === null) project = m[1].trim();
+    const numbered = /^\d+\.\s+(.*?)(?:\s*\(\d{1,4}\s*min\))?$/.exec(line);
+    if (numbered) pending = numbered[1];
+    for (const part of line.split(/\s+/)) {
+      let id = null;
+      const cu = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i.exec(part);
+      const gt = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i.exec(part);
+      if (cu) id = `clickup:${cu[1]}`;
+      else if (gt) id = `gtasks:${gt[1]}`;
+      else if (/notion\.(so|site|com)\//i.test(part)) {
+        const n = /([0-9a-f]{32})(?![0-9a-f])/i.exec(part.replace(/-/g, ''));
+        if (n) id = `notion:${notionPageId(n[1])}`;
+      }
+      if (id && !tasks.some((t) => t.task_id === id)) {
+        tasks.push({ task_id: id, title: pending || '' });
+        pending = null;
+      }
+    }
+  }
+  return { project, tasks };
+}
+
+const hasGuests = (e) => (e.attendees || []).some((a) => !a.self);
+
+/** Whether an event is one of Planner's time slots (lib/planning.js isSlot). */
+export function isSlot(e, calendarId, projects) {
+  if (!e || hasGuests(e) || (e.start && e.start.date) || STATUS_KINDS[e.eventType]) return false;
+  const pid = privateProps(e).plannerProject;
+  const header = String(e.description || '').includes(SLOT_HEADER);
+  if (pid && header && projects.some((p) => p.id === pid)) return true;
+  const users = projects.filter((p) => p.slotCal && p.slotCal === calendarId);
+  if (!users.length) return false;
+  if (header) return true;
+  const title = lower(e.summary);
+  return !!title && users.some((p) => lower(p.name) === title);
+}
+
+/** A slot's project (lib/planning.js slotProject): the id on the event, the Project: line, the title, the one project of that calendar. */
+export function slotProjectOf(e, calendarId, projects) {
+  const pid = privateProps(e).plannerProject;
+  const byId = pid && projects.find((p) => p.id === pid);
+  if (byId) return byId;
+  const named = (name) => (lower(name) && projects.find((p) => lower(p.name) === lower(name))) || null;
+  const line = parseSlot(e.description).project;
+  if (line) return named(line);
+  const byTitle = named(e.summary);
+  if (byTitle) return byTitle;
+  const users = projects.filter((p) => p.slotCal && p.slotCal === calendarId);
+  return users.length === 1 ? users[0] : null;
+}
+
+/** 'routine', 'out_of_office', 'focus_time', 'working_location', 'time_slot', 'meeting' or 'event'. */
+export function eventKind(e, calendarId, projects = []) {
+  if (privateProps(e).plannerRoutine) return 'routine';
+  if (STATUS_KINDS[e.eventType]) return STATUS_KINDS[e.eventType];
+  if (isSlot(e, calendarId, projects)) return 'time_slot';
+  return hasGuests(e) ? 'meeting' : 'event';
+}
+
+/** An event's own popup reminders in minutes, or 'calendar default' (lib/eventReminders.js ownMinutes). */
+export function remindersOut(reminders) {
+  if (!reminders || reminders.useDefault !== false) return 'calendar default';
+  return [...new Set((reminders.overrides || []).filter((r) => r && r.method === 'popup' && Number.isInteger(r.minutes)).map((r) => r.minutes))].sort((a, b) => a - b);
+}
+
+/**
+ * Google's `reminders` for `minutes` (null: the calendar's defaults), keeping the e-mail reminders of
+ * `current`; at most 5 in all (lib/eventReminders.js remindersBody).
+ */
+export function remindersBody(minutes, current) {
+  if (minutes === null) return { useDefault: true };
+  const keep = current && current.useDefault === false ? (current.overrides || []).filter((r) => r && r.method !== 'popup') : [];
+  const list = [...new Set(minutes)].sort((a, b) => a - b).slice(0, Math.max(0, 5 - keep.length));
+  return { useDefault: false, overrides: [...keep, ...list.map((m) => ({ method: 'popup', minutes: m }))] };
+}
+
+/** An event as Claude sees it; with the projects, also what it is for Planner. */
+export function eventOut(e, calendarId, projects = null) {
   const allDay = !!(e.start && e.start.date);
+  const self = (e.attendees || []).find((a) => a.self);
+  let planner = {};
+  if (projects) {
+    const kind = eventKind(e, calendarId, projects);
+    const project = kind === 'time_slot' ? slotProjectOf(e, calendarId, projects) : projects.find((p) => p.id === privateProps(e).plannerProject) || null;
+    planner = {
+      kind,
+      ...(project ? { project: project.name || '', project_id: project.id } : {}),
+      ...(kind === 'routine' ? { routine_id: privateProps(e).plannerRoutine } : {}),
+      ...(kind === 'time_slot' && parseSlot(e.description).tasks.length ? { tasks: parseSlot(e.description).tasks } : {}),
+    };
+  }
   return {
     calendar_id: calendarId,
     event_id: e.id,
@@ -215,12 +333,16 @@ export function eventOut(e, calendarId) {
     // An all-day event's last day (Google's end is the day after).
     end: allDay ? (e.end?.date ? new Date(Date.parse(`${e.end.date}T00:00:00Z`) - DAY).toISOString().slice(0, 10) : e.start.date) : e.end?.dateTime || null,
     all_day: allDay,
+    ...planner,
     ...(e.location ? { location: e.location } : {}),
-    ...(e.description ? { description: String(e.description).slice(0, 1000) } : {}),
+    ...(e.description && planner.kind !== 'time_slot' ? { description: String(e.description).slice(0, 1000) } : {}),
     ...(e.recurringEventId ? { recurring: true } : {}),
     ...(e.attendees && e.attendees.length ? { guests: e.attendees.length } : {}),
+    // Your own answer to an invitation (respond_to_invite changes it).
+    ...(self && hasGuests(e) ? { your_response: { needsAction: 'not answered', accepted: 'yes', declined: 'no', tentative: 'maybe' }[self.responseStatus] || self.responseStatus || 'not answered', ...(self.organizer ? { you_organize: true } : {}) } : {}),
+    ...(e.reminders ? { reminders: remindersOut(e.reminders) } : {}),
     ...(e.status && e.status !== 'confirmed' ? { status: e.status } : {}),
-    ...(e.eventType && e.eventType !== 'default' ? { kind: e.eventType } : {}),
+    ...(e.eventType && e.eventType !== 'default' && !STATUS_KINDS[e.eventType] ? { google_type: e.eventType } : {}),
     link: e.htmlLink || null,
   };
 }
@@ -283,7 +405,7 @@ async function listEvents(args, ctx) {
     chosen.map(async ({ entry, account }) => {
       const token = await account.token();
       const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events?${query}`, { token });
-      return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id), calendar: entry.summaryOverride || entry.summary || entry.id }));
+      return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id, eventProjects(settings)), calendar: entry.summaryOverride || entry.summary || entry.id }));
     }),
   );
   const startKey = (e) => (e.all_day ? toMoment(e.start, tz) : Date.parse(e.start));
@@ -299,8 +421,10 @@ async function createEvent(args, ctx) {
   const body = { summary: args.title.trim(), ...eventTimes(args, tz) };
   if (typeof args.description === 'string') body.description = args.description;
   if (typeof args.location === 'string') body.location = args.location;
+  const minutes = reminderArgs(args);
+  if (minutes !== undefined) body.reminders = remindersBody(minutes, null);
   const created = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events`, { method: 'POST', token: await account.token(), body });
-  return { created: eventOut(created, entry.id) };
+  return { created: eventOut(created, entry.id, eventProjects(await ctx.settings())) };
 }
 
 async function updateEvent(args, ctx) {
@@ -312,9 +436,13 @@ async function updateEvent(args, ctx) {
   if (typeof args.title === 'string' && args.title.trim()) body.summary = args.title.trim();
   if (typeof args.description === 'string') body.description = args.description;
   if (typeof args.location === 'string') body.location = args.location;
+  const minutes = reminderArgs(args);
+  let current = null;
+  const read = async () => current || (current = await ctx.call('google', url, { token }));
+  if (minutes !== undefined) body.reminders = remindersBody(minutes, (await read()).reminders);
   if (args.start || args.end || typeof args.all_day === 'boolean') {
     const tz = entry.timeZone || (await ctx.timeZone());
-    const current = await ctx.call('google', url, { token });
+    await read();
     const wasDay = !!current.start?.date;
     const allDay = typeof args.all_day === 'boolean' ? args.all_day : args.start ? undefined : wasDay;
     let { start, end } = args;
@@ -329,7 +457,39 @@ async function updateEvent(args, ctx) {
   }
   if (!Object.keys(body).length) throw new ToolError('Nothing to change.');
   const updated = await ctx.call('google', url, { method: 'PATCH', token, body });
-  return { updated: eventOut(updated, entry.id) };
+  return { updated: eventOut(updated, entry.id, eventProjects(await ctx.settings())) };
+}
+
+/**
+ * The reminders asked for: minutes before the start (a list, [] for none), null for the calendar's
+ * defaults, undefined when not asked. Popups at 0 to 4 weeks, at most 5 (Google's limits).
+ */
+export function reminderArgs(args) {
+  if (args.default_reminders === true) return null;
+  if (args.reminder_minutes === undefined) return undefined;
+  const list = args.reminder_minutes;
+  if (!Array.isArray(list) || list.some((m) => !Number.isInteger(m) || m < 0 || m > 40320)) throw new ToolError('reminder_minutes is a list of whole minutes before the start (0 to 40320).');
+  if (new Set(list).size > 5) throw new ToolError('An event holds at most 5 reminders.');
+  return list;
+}
+
+const ANSWERS = { yes: 'accepted', no: 'declined', maybe: 'tentative' };
+
+/** Your answer to an invitation, as Ja/Nee/Misschien in Planner: only your own entry changes, and Google tells the organizer. */
+async function respondToInvite(args, ctx) {
+  const { entry, account } = await calendarOf(ctx, args.calendar_id);
+  const eventId = checkId(args.event_id, 'event_id');
+  const answer = ANSWERS[String(args.response || '').toLowerCase()];
+  if (!answer) throw new ToolError('response is yes, no or maybe.');
+  const token = await account.token();
+  const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
+  const current = await ctx.call('google', url, { token });
+  const self = (current.attendees || []).find((a) => a.self);
+  if (!self || !(current.attendees || []).some((a) => !a.self)) throw new ToolError(`"${current.summary || ''}" is no invitation to you in this calendar.`);
+  if (self.organizer) throw new ToolError('You organize this event, so there is nothing to answer.');
+  const attendees = current.attendees.map((a) => (a.self ? { ...a, responseStatus: answer } : a));
+  const updated = await ctx.call('google', `${url}?sendUpdates=all`, { method: 'PATCH', token, body: { attendees } });
+  return { answered: eventOut(updated, entry.id, eventProjects(await ctx.settings())) };
 }
 
 async function deleteEvent(args, ctx) {
@@ -355,6 +515,9 @@ export function slotCalOf(settings, p) {
   const v = p && Object.prototype.hasOwnProperty.call(p, 'slotCal') ? p.slotCal : settings.slotCal;
   return typeof v === 'string' && v ? v : null;
 }
+
+/** The projects with the calendar each keeps its time slots in, as the event rules need them. */
+export const eventProjects = (settings) => projectsOf(settings).map((p) => ({ ...p, slotCal: slotCalOf(settings, p) }));
 
 /** The names of the projects whose time slots are in calendar `id`. */
 const slotUsers = (settings, id) => projectsOf(settings).filter((p) => slotCalOf(settings, p) === id).map((p) => p.name || '');
@@ -639,7 +802,7 @@ const extraName = (ep) => (typeof ep === 'string' ? ep : ep && ep.propName);
 async function timeSetup(project, ctx) {
   const cfg = project.time;
   if (!cfg || !cfg.db) {
-    throw new ToolError(project.toggl ? `"${project.name}" tracks time in Toggl Track, which these tools can't start or stop yet.` : `"${project.name}" has no time tracking in Planner.`);
+    throw new ToolError(`"${project.name}" has no time tracking in Planner.`);
   }
   const token = await ctx.serviceToken('notion', cfg.acct || '0');
   const db = await ctx.call('notion', `${NOTION_API}databases/${enc(cfg.db)}`, { token });
@@ -656,6 +819,7 @@ function entryOut(page, cfg, project) {
     entry_id: page.id,
     project_id: project.id,
     project: project.name || '',
+    source: 'notion',
     description: plain(p[cfg.title]?.title),
     start: date?.start || null,
     end: date?.end || null,
@@ -679,23 +843,30 @@ async function runningOf(project, ctx) {
 
 const timeProjects = (settings) => projectsOf(settings).filter((p) => p.time && p.time.db);
 
+/** The running timers, Notion and Toggl, of every project (or one): [{kind: 'notion', page, setup, project} | {kind: 'toggl', raw, acct, project}]. */
 async function allRunning(ctx, settings, projectKey) {
-  const projects = projectKey ? [findProject(settings, projectKey)] : timeProjects(settings);
+  const one = projectKey ? findProject(settings, projectKey) : null;
+  const projects = one ? (one.time && one.time.db ? [one] : []) : timeProjects(settings);
+  if (one && !(one.time && one.time.db) && !one.toggl) throw new ToolError(`"${one.name}" has no time tracking in Planner.`);
   const out = [];
   for (const project of projects) {
     try {
-      out.push(...(await runningOf(project, ctx)));
+      out.push(...(await runningOf(project, ctx)).map((x) => ({ kind: 'notion', ...x })));
     } catch (error) {
       if (projectKey || !(error instanceof ToolError)) throw error;
     }
   }
+  if (!one || one.toggl) out.push(...(await time().togglRunning(ctx, settings, one)));
   return out;
 }
+
+/** A running timer as Claude sees it. */
+const runningOut = (item, ctx) => (item.kind === 'toggl' ? time().togglOut(item, ctx.now) : entryOut(item.page, item.setup.cfg, item.project));
 
 async function getRunningTimers(args, ctx) {
   const settings = await ctx.settings();
   const running = await allRunning(ctx, settings, args.project);
-  return { running: running.map(({ page, setup, project }) => entryOut(page, setup.cfg, project)) };
+  return { running: running.map((item) => runningOut(item, ctx)) };
 }
 
 /** What blocks stopping an entry, as a sentence, or null (timeTracking.js stopBlocker). */
@@ -731,6 +902,12 @@ async function stopOne({ page, setup, project }, ctx, { description, endMs }) {
   return entryOut(updated, cfg, project);
 }
 
+/** Stops one running timer, Notion or Toggl. */
+async function stopAny(item, ctx, { description, endMs, endGiven = false }) {
+  if (item.kind === 'toggl') return time().togglStop(item, ctx, { description, endMs, endGiven });
+  return stopOne(item, ctx, { description, endMs });
+}
+
 /** A Notion page id from a task id ("notion:<id>"), a Notion link or a bare id; null otherwise. */
 export function notionPageId(value) {
   const text = String(value ?? '').trim();
@@ -745,19 +922,34 @@ export function notionPageId(value) {
 async function startTimer(args, ctx) {
   const settings = await ctx.settings();
   const project = findProject(settings, args.project);
-  const setup = await timeSetup(project, ctx);
-  const { cfg, token, props, statusType } = setup;
-  const taskId = args.task_id ? notionPageId(args.task_id) : null;
-  if (args.task_id && !taskId) throw new ToolError('A timer can only be linked to a Notion task (task_id from list_tasks, starting with "notion:").');
-  if (taskId && !cfg.taskRelation) throw new ToolError(`"${project.name}" has no task relation in its time database, so a timer can't be linked to a task.`);
-  if (cfg.taskRequired && cfg.taskRelation && !taskId) throw new ToolError(`A timer of "${project.name}" needs a task: give task_id (list_tasks shows them).`);
+  const toggl = !(project.time && project.time.db) && !!project.toggl;
+  if (toggl && args.task_id) throw new ToolError(`"${project.name}" tracks time in Toggl Track, where a timer isn't linked to a task. Leave task_id out (the description can name the task).`);
+  const setup = toggl ? null : await timeSetup(project, ctx);
+  const { cfg, token, props, statusType } = setup || {};
+  const taskId = !toggl && args.task_id ? notionPageId(args.task_id) : null;
+  if (!toggl) {
+    if (args.task_id && !taskId) throw new ToolError('A timer can only be linked to a Notion task (task_id from list_tasks, starting with "notion:").');
+    if (taskId && !cfg.taskRelation) throw new ToolError(`"${project.name}" has no task relation in its time database, so a timer can't be linked to a task.`);
+    if (cfg.taskRequired && cfg.taskRelation && !taskId) throw new ToolError(`A timer of "${project.name}" needs a task: give task_id (list_tasks shows them).`);
+  }
 
   // As "Timer wisselen?" in Planner: the running timers stop first, unless they should keep running.
   const stopped = [];
   if (!args.keep_running) {
     const running = await allRunning(ctx, settings);
-    for (const item of running) if (stopProblem(item.setup.cfg, item.page, undefined)) throw new ToolError(`The running timer of ${item.project.name} can't stop yet: ${stopProblem(item.setup.cfg, item.page, undefined)} Or start with keep_running.`);
-    for (const item of running) stopped.push(await stopOne(item, ctx, { endMs: ctx.now }));
+    for (const item of running) {
+      const problem = item.kind === 'notion' ? stopProblem(item.setup.cfg, item.page, undefined) : null;
+      if (problem) throw new ToolError(`The running timer of ${item.project.name} can't stop yet: ${problem} Or start with keep_running.`);
+    }
+    for (const item of running) {
+      // Toggl stops the running timer of the same Toggl account itself.
+      if (toggl && item.kind === 'toggl' && (item.acct || '0') === ((project.toggl && project.toggl.acct) || '0')) continue;
+      stopped.push(await stopAny(item, ctx, { endMs: ctx.now }));
+    }
+  }
+  if (toggl) {
+    const started = await time().togglStart(project, String(args.description || '').trim(), ctx);
+    return { started, ...(stopped.length ? { stopped } : {}) };
   }
 
   let description = String(args.description || '').trim();
@@ -784,7 +976,7 @@ async function startTimer(args, ctx) {
   await notifyTimer(
     ctx.env,
     ctx.sub,
-    { event: 'active', entry: { id: page.id, projectId: project.id, start: new Date(Math.floor(ctx.now / 1000) * 1000).toISOString(), description, taskIds: taskId ? [taskId] : [] }, previousEntryId: stopped[0]?.entry_id },
+    { event: 'active', entry: { id: page.id, projectId: project.id, start: new Date(Math.floor(ctx.now / 1000) * 1000).toISOString(), description, taskIds: taskId ? [taskId] : [] }, previousEntryId: stopped.find((x) => x.source !== 'toggl')?.entry_id },
     ctx.fetchImpl,
     ctx.now,
   ).catch(() => null);
@@ -796,8 +988,9 @@ async function stopTimer(args, ctx) {
   const running = await allRunning(ctx, settings, args.project);
   let chosen = running;
   if (args.entry_id) {
-    const id = notionPageId(args.entry_id);
-    chosen = running.filter((r) => notionPageId(r.page.id) === id);
+    const text = String(args.entry_id).trim();
+    const id = notionPageId(text);
+    chosen = running.filter((r) => (r.kind === 'toggl' ? text === `toggl:${r.raw.id}` : id && notionPageId(r.page.id) === id));
     if (!chosen.length) throw new ToolError('That timer isn\'t running. get_running_timers shows the running ones.');
   }
   if (!chosen.length) throw new ToolError('No timer is running.');
@@ -805,11 +998,35 @@ async function stopTimer(args, ctx) {
   const tz = await ctx.timeZone();
   const endMs = args.end ? toMoment(args.end, tz, 'end') : ctx.now;
   const description = typeof args.description === 'string' ? args.description : undefined;
-  return { stopped: await stopOne(chosen[0], ctx, { description, endMs }) };
+  return { stopped: await stopAny(chosen[0], ctx, { description, endMs, endGiven: !!args.end }) };
 }
 
 // ---------------------------------------------------------------------------------------------
 // The tool list
+
+/** The helpers the tools in mcptasks.js and mcptime.js use (passed in, so those modules don't import this one). */
+const HELPERS = {
+  ToolError,
+  NOTION_API,
+  CLICKUP_API,
+  TASKS_API,
+  TOGGL_API,
+  projectsOf: (settings) => projectsOf(settings),
+  findProject: (settings, key) => findProject(settings, key),
+  notionStatus: (db) => notionStatus(db),
+  notionFields: (source, db) => notionFields(source, db),
+  notionPageId: (v) => notionPageId(v),
+  zonedEpoch: (...a) => zonedEpoch(...a),
+  offsetIso: (ms, tz) => offsetIso(ms, tz),
+  toMoment: (v, tz, name) => toMoment(v, tz, name),
+  isDay: (v) => isDay(v),
+  nextDay: (d) => nextDay(d),
+  timeSetup: (project, ctx) => timeSetup(project, ctx),
+  notionEntryOut: (page, cfg, project) => entryOut(page, cfg, project),
+};
+let timeParts = null;
+/** The time tools and Toggl helpers (mcptime.js), made once. */
+const time = () => timeParts || (timeParts = timeTools(HELPERS));
 
 const DATE_TEXT = 'A day (YYYY-MM-DD) or a date and time (YYYY-MM-DDTHH:MM). Without an offset it is in the person\'s time zone.';
 
@@ -825,7 +1042,8 @@ export const TOOLS = [
   {
     name: 'list_events',
     title: 'List events',
-    description: 'Events between start and end, from the calendars Planner shows (or the ones named), sorted by start. Recurring events come as their single occurrences. All-day events give their first and last day.',
+    description:
+      "Events between start and end, from the calendars Planner shows (or the ones named), sorted by start. Recurring events come as their single occurrences. All-day events give their first and last day. kind says what an event is for Planner: time_slot (a project's time slot, with its tasks), routine (a planned routine), meeting (has guests; your_response is your answer), out_of_office, focus_time, working_location or event. reminders: the event's own minutes before its start, or the calendar's defaults.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -854,6 +1072,8 @@ export const TOOLS = [
         calendar_id: { type: 'string', description: 'calendar_id from list_calendars. Default: the main calendar.' },
         description: { type: 'string' },
         location: { type: 'string' },
+        reminder_minutes: { type: 'array', items: { type: 'integer' }, description: 'Its own reminders, in minutes before the start (at most 5; [] for none). For an all-day event, minutes before 00:00 of its day (900 = the day before at 9:00).' },
+        default_reminders: { type: 'boolean', description: "Use the calendar's default reminders again." },
       },
       required: ['title', 'start'],
       additionalProperties: false,
@@ -876,6 +1096,8 @@ export const TOOLS = [
         all_day: { type: 'boolean' },
         description: { type: 'string' },
         location: { type: 'string' },
+        reminder_minutes: { type: 'array', items: { type: 'integer' }, description: 'Its own reminders, in minutes before the start (at most 5; [] for none). For an all-day event, minutes before 00:00 of its day (900 = the day before at 9:00).' },
+        default_reminders: { type: 'boolean', description: "Use the calendar's default reminders again." },
       },
       required: ['calendar_id', 'event_id'],
       additionalProperties: false,
@@ -895,6 +1117,19 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: deleteEvent,
+  },
+  {
+    name: 'respond_to_invite',
+    title: 'Respond to invitation',
+    description: 'Answers an invitation (a meeting in list_events) with yes, no or maybe, as in Planner. Only your own answer changes; Google lets the organizer know.',
+    inputSchema: {
+      type: 'object',
+      properties: { calendar_id: { type: 'string' }, event_id: { type: 'string' }, response: { type: 'string', enum: ['yes', 'no', 'maybe'] } },
+      required: ['calendar_id', 'event_id', 'response'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: respondToInvite,
   },
   {
     name: 'list_projects',
@@ -920,10 +1155,11 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
     run: listTasks,
   },
+  ...taskTools(HELPERS),
   {
     name: 'get_running_timers',
     title: 'Get running timers',
-    description: "The timers that run now in the projects' Notion time databases.",
+    description: "The timers that run now, in the projects' Notion time databases and in Toggl Track.",
     inputSchema: { type: 'object', properties: { project: { type: 'string', description: 'Only this project (id or name).' } }, additionalProperties: false },
     annotations: { readOnlyHint: true },
     run: getRunningTimers,
@@ -931,7 +1167,7 @@ export const TOOLS = [
   {
     name: 'start_timer',
     title: 'Start timer',
-    description: "Starts a timer in a project's Notion time database, optionally linked to a Notion task. As in Planner, running timers stop first unless keep_running.",
+    description: "Starts a timer in a project's Notion time database (optionally linked to a Notion task) or in Toggl Track when the project tracks time there. As in Planner, running timers stop first unless keep_running.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -949,7 +1185,7 @@ export const TOOLS = [
   {
     name: 'stop_timer',
     title: 'Stop timer',
-    description: "Stops the running timer (or the one named), rounded like Planner does for the project, and marks it done.",
+    description: "Stops the running timer (or the one named): a Notion one rounded like Planner does for the project and marked done (or invoiced when the project says so), a Toggl one in Toggl.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -963,6 +1199,7 @@ export const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     run: stopTimer,
   },
+  ...time().tools,
   ...routineTools({ ToolError }),
 ];
 
