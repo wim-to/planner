@@ -2462,7 +2462,12 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 .panel-body > .seg button,
 .panel-contents > .seg button {
     flex: 1 1 auto;
-    min-width: 0;
+    min-width: min-content;
+    /* A long name in a narrow side panel goes onto two lines instead of over its neighbour
+       ("Tiempo de proyecto" in Nuevo, AI testers 2026-12-19). */
+    white-space: normal;
+    line-height: 1.2;
+    padding: 4px 6px;
 }
 /* Five kinds in Nieuw at a phone's width: every name whole, not the last one cut (audit 2026-12-17). */
 @media (max-width: 599px) {

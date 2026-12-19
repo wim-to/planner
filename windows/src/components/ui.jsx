@@ -630,6 +630,7 @@ export function PanelActions({ children, more = null, danger = null }) {
 function useTyped(value, onChange, show, read, complete) {
     const [text, setText] = useState(show(value));
     const focused = useRef(false);
+    const justFocused = useRef(false);
     const shown = show(value);
     // `left` counts the times the field was left: the text then goes back to what the form really
     // holds, also when the form did not take what was typed (an emptied field it has no use for).
@@ -644,7 +645,17 @@ function useTyped(value, onChange, show, read, complete) {
     return {
         text,
         setText,
-        onFocus: () => (focused.current = true),
+        /** Entering the field selects what it holds, so typing a new date or time replaces it (AI testers, 2026-12-19). */
+        onFocus: (e) => {
+            focused.current = true;
+            justFocused.current = true;
+            e?.target?.select?.();
+        },
+        /** The click that focused the field would put the caret back in the text: keep the selection. */
+        onMouseUp: (e) => {
+            if (justFocused.current) e.preventDefault();
+            justFocused.current = false;
+        },
         type: (raw) => {
             setText(raw);
             if (complete(raw)) report(read(raw));
@@ -708,6 +719,7 @@ export function DateInput({
                     setFocused(true);
                     typed.onFocus(e);
                 }}
+                onMouseUp={typed.onMouseUp}
                 onChange={(e) => typed.type(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && typed.settle(false)}
                 onBlur={(e) => {
@@ -777,6 +789,7 @@ export function TimeInput({
             }
             value={typed.text}
             onFocus={typed.onFocus}
+            onMouseUp={typed.onMouseUp}
             onChange={(e) => typed.type(e.target.value)}
             onKeyDown={(e) => {
                 if (e.key === "Enter") typed.settle(false);
