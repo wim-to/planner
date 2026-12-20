@@ -132,6 +132,17 @@ export function linkPickable(tasks, { exclude = [], projectId = null } = {}) {
   return sortTasks(tasks.filter((x) => !x.done && !exclude.includes(x.key) && (!projectId || x.projectId === projectId)));
 }
 
+/**
+ * A slot's or event's task picker (Wim, 2026-12-20): `own` = the open tasks of its project (all open
+ * tasks without one), listed; `more` = the other projects' open tasks, found only by typing. Any task
+ * may join any slot or event, so the list stays short without shutting the others out.
+ */
+export function linkPickerLists(tasks, { exclude = [], projectId = null } = {}) {
+  const open = linkPickable(tasks, { exclude });
+  if (!projectId) return { own: open, more: [] };
+  return { own: open.filter((x) => x.projectId === projectId), more: open.filter((x) => x.projectId !== projectId) };
+}
+
 /** The tasks a new timer of [projectId] can be linked to: the project's open Notion tasks (a time entry links only to a Notion page), deadline then planning. */
 export function timerLinkable(tasks, projectId) {
   if (!projectId) return [];

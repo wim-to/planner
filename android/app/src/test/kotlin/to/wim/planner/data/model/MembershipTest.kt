@@ -89,6 +89,17 @@ class MembershipTest {
     }
 
     @Test
+    fun `a linked task keeps its own time inside its event (Wim, 2026-12-20)`() {
+        val tasks = listOf(task(a, iso("13:00"), iso("14:00")), task(b, iso("15:00"), iso("16:00")))
+        val links = mapOf("notion:$a" to MeetingLink("work", "m1"), "notion:$b" to MeetingLink("work", "m1"))
+        val m = MembershipRules.compute(listOf(meeting("10:15", "15:30")), tasks, settings, links, zone)
+        assertEquals(listOf(a, b), m.members["work|m1"].orEmpty().map { it.id })
+        // Inside it stays; reaching past the end it gets the event's times.
+        assertEquals(b, m.corrections.single().first.id)
+        assertEquals(Plan(at("10:15"), at("15:30"), false), m.corrections.single().second)
+    }
+
+    @Test
     fun `a linked task without a planning is out of the meeting and not planned back (issue 244)`() {
         val tasks = listOf(task(a, null, null))
         val m = MembershipRules.compute(listOf(meeting()), tasks, settings, mapOf("notion:$a" to MeetingLink("work", "m1")), zone)

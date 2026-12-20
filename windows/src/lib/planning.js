@@ -387,7 +387,8 @@ export function checkMeetingLink(event, task) {
   if (!task || !taskTimes(task)) return { action: 'keep' };
   const want = planRange(event.start, event.end, event.allDay);
   const cur = taskTimes(task);
-  const same = cur && (event.allDay ? task.ps === want.ps && (isDateOnly(task.pe) ? task.pe : null) === want.pe : cur.start.getTime() === event.start.getTime() && cur.end.getTime() === event.end.getTime());
+  // A task with a time of its own inside a timed event stays at it (Wim, 2026-12-20, as in a time slot).
+  const same = cur && (event.allDay ? task.ps === want.ps && (isDateOnly(task.pe) ? task.pe : null) === want.pe : inSlotWindow(task, event));
   return same ? { action: 'keep' } : { action: 'move', ...want };
 }
 

@@ -86,5 +86,9 @@ class PlanFormTest {
         assertEquals(listOf("b", "c"), PlanForm.slotChoices(events, settings, "p1", now, null).map { it.id })
         assertEquals(listOf("a", "b", "c"), PlanForm.slotChoices(events, settings, "p1", now, events[1].key).map { it.id })
         assertEquals(emptyList<CalEvent>(), PlanForm.slotChoices(events, settings.copy(projects = settings.projects.map { it.copy(slotCal = null) }), "p1", now, null))
+        // The other projects' coming slots, found by typing in the menu (Wim, 2026-12-20).
+        val more = PlanForm.slotChoicesMore(events, settings, "p1", now).map { it.id }
+        assertTrue("x" in more)
+        assertTrue(more.none { it in setOf("a", "b", "c") })
     }
 }

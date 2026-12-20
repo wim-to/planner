@@ -13,10 +13,12 @@ import { useLayer, useT } from "./ui.jsx";
  * `placeholder`: shown while no option is chosen, and not an option itself (an "add" list).
  * `label`: the accessible name when no visible label wraps the dropdown.
  */
-export function Select({ value, onChange, options, label, placeholder, className = "input", ...rest }) {
+export function Select({ value, onChange, options, more = null, label, placeholder, className = "input", ...rest }) {
     const flat = flatOptions(options);
-    if (searchable(options)) {
-        return <SearchSelect value={value} onChange={onChange} flat={flat} label={label} placeholder={placeholder} className={className} {...rest} />;
+    // `more`: options the list leaves out until you type, then found after `options` (a slot's or
+    // event's picker: its project's tasks, the other projects' only by search; Wim, 2026-12-20).
+    if (more || searchable(options)) {
+        return <SearchSelect value={value} onChange={onChange} flat={flat} more={more ? flatOptions(more) : []} label={label} placeholder={placeholder} className={className} {...rest} />;
     }
     const current = value == null ? "" : String(value);
     const option = (o) => (
@@ -50,7 +52,7 @@ export function Select({ value, onChange, options, label, placeholder, className
     );
 }
 
-function SearchSelect({ value, onChange, flat, label, placeholder, className, id, disabled, required, onBlur, ...rest }) {
+function SearchSelect({ value, onChange, flat, more = [], label, placeholder, className, id, disabled, required, onBlur, ...rest }) {
     const t = useT();
     const uid = useId();
     const [open, setOpen] = useState(false);
@@ -62,7 +64,7 @@ function SearchSelect({ value, onChange, flat, label, placeholder, className, id
     const search = useRef(null);
     const current = value == null ? "" : String(value);
     const chosen = flat.find((o) => o.value === current);
-    const shown = filterOptions(flat, query);
+    const shown = query.trim() ? filterOptions([...flat, ...more], query) : flat;
     const listId = `${uid}-list`;
     const optionId = (i) => `${uid}-o${i}`;
 
