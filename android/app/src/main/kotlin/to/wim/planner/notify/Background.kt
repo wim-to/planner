@@ -113,7 +113,9 @@ object Background {
         // Tasks of the same project and routines of the same category at the same moment: one notification.
         fun oneEach(list: List<Reminder>) = Reminders.combine(list.sortedBy { it.at }) { id -> settings.project(id)?.name }
         // A routine's reminder that never showed (the phone was off) comes now, while its moment is still open.
-        val coming = routineReminders(2 * Dates.DAY)
+        // A snoozed routine moment doesn't repeat ("Blijven herinneren") before its snooze is over.
+        val snoozed = Alarms.snoozed(app).map { it.reminder to it.time }
+        val coming = NotifyRestore.withoutSnoozed(routineReminders(2 * Dates.DAY), snoozed)
         val late = routines?.let {
             val local = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
             val past = Reminders.routines(Routines.reminders(it.list, it.all, local.minusNanos(NotifyRestore.LATE_ROUTINE_MS * 1_000_000), zone, NotifyRestore.LATE_ROUTINE_MS, settings.weekStart), zone, settings.notify)
@@ -126,7 +128,9 @@ object Background {
             Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, horizon = ReminderRules.HORIZON_MS)
         } else {
             emptyList()
-        } + routineReminders(ReminderRules.HORIZON_MS)
+        } + NotifyRestore.withoutSnoozed(routineReminders(ReminderRules.HORIZON_MS), snoozed) +
+            // A snooze comes back on the watch too while the phone is out of reach.
+            snoozed.map { (r, due) -> r.copy(at = due) }
         WatchSync.reminders(
             app,
             WatchData.reminders(

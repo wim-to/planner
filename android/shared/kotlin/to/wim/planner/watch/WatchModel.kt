@@ -416,6 +416,11 @@ data class WatchNotice(
     val actions: List<String> = emptyList(),
     /** The phone's own reminder, as it stores it: sent back with a button, so the phone knows what it is about. */
     val reminder: String? = null,
+    /**
+     * The moment this showing is for (the reminder's time, or when a snooze brings it back); part of
+     * its dismissal id ([WatchCodec.dismissalId]). 0 from a phone app before 3.11.2.
+     */
+    val at: Long = 0,
 ) {
     companion object {
         const val SNOOZE = "SNOOZE"
@@ -655,8 +660,14 @@ object WatchCodec {
     fun snapshot(bytes: ByteArray): WatchSnapshot? = runCatching { json.decodeFromString(WatchSnapshot.serializer(), bytes.decodeToString()) }.getOrNull()
     fun action(bytes: ByteArray): WatchAction? = runCatching { json.decodeFromString(WatchAction.serializer(), bytes.decodeToString()) }.getOrNull()
     fun result(bytes: ByteArray): WatchResult? = runCatching { json.decodeFromString(WatchResult.serializer(), bytes.decodeToString()) }.getOrNull()
-    /** The dismissal id of a reminder's notification on the phone and on the watch: the same on both. */
-    fun dismissalId(reminderId: String) = "planner.reminder.$reminderId"
+    /**
+     * The dismissal id of a reminder's notification on the phone and on the watch: the same on both
+     * for the same showing ([at]: the moment it shows for). Wear OS remembers dismissed ids for days
+     * and takes a new notification with one of them away at once, on the phone and the watch: a
+     * snoozed reminder that came back with its old id vanished (Wim, 2026-12-20). So every showing
+     * (its time, a snooze's return, a moved appointment) has an id of its own.
+     */
+    fun dismissalId(reminderId: String, at: Long = 0) = if (at > 0) "planner.reminder.$reminderId@$at" else "planner.reminder.$reminderId"
 
     fun reminders(bytes: ByteArray): WatchReminders? = runCatching { json.decodeFromString(WatchReminders.serializer(), bytes.decodeToString()) }.getOrNull()
     fun filter(bytes: ByteArray): WatchFilter? = runCatching { json.decodeFromString(WatchFilter.serializer(), bytes.decodeToString()) }.getOrNull()

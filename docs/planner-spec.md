@@ -1843,6 +1843,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     running timer first, as ▶ does; one that needs a description or field says to open the task
     (an event's: to open the appointment).
     Windows and the website have no buttons (see `docs/decisions.md`).
+    A snoozed reminder comes back on the phone and the watch (also on the watch while the phone is
+    out of reach), and a routine moment with "Blijven herinneren" doesn't repeat while it is snoozed.
     A snooze, and a reminder that shows and was not swiped away, tapped or answered, survive a
     restart of the phone, Planner being stopped and a crash: they come back when Planner starts
     again (`docs/architecture.md`, "After a restart").

@@ -64,8 +64,15 @@ class QuickActionReceiver : BroadcastReceiver() {
                 }
                 // Kept alive until the watch heard it, else a stopped process left the watch's copy.
                 val pending = goAsync()
+                val snoozed = intent.action == ACTION_SNOOZE
                 app.appScope.launch {
-                    try { withTimeoutOrNull(4_000) { WatchSync.dismiss(app, dismiss.orEmpty()) } } finally { pending.finish() }
+                    try {
+                        withTimeoutOrNull(4_000) { WatchSync.dismiss(app, dismiss.orEmpty()) }
+                        // Planned again without the snoozed moment's repeats (also the watch's own alarms).
+                        if (snoozed) withTimeoutOrNull(5_000) { app.ensureStarted(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Background.update(app) } }
+                    } finally {
+                        pending.finish()
+                    }
                 }
                 return
             }
@@ -282,13 +289,19 @@ class QuickActionReceiver : BroadcastReceiver() {
          * phone or a stopped Planner doesn't lose it ([Alarms.snooze]).
          */
         fun snooze(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()) {
-            Alarms.snooze(ctx, r, now + QuickActions.snoozeMs(r.kind))
+            val again = QuickActions.snoozed(r, now)
+            Alarms.snooze(ctx, again, again.at)
         }
 
-        /** Shows [r] again as it first came (after a button that did not go through, then with [problem]). */
+        /**
+         * Shows [r] again as it first came (after a button that did not go through, then with
+         * [problem]; or after a restart). As a new showing ([QuickActions.reshown]): the one before
+         * may have been taken away, and Wear OS would take one with its dismissal id away at once.
+         */
         suspend fun show(app: PlannerApp, r: Reminder, problem: String? = null) {
             app.ensureStarted()
-            Notifications.showReminder(app, r, onWatch = localOnly(app, r.id.hashCode()), actions = actionsFor(app, r), problem = problem, quiet = true)
+            val again = QuickActions.reshown(r, System.currentTimeMillis())
+            Notifications.showReminder(app, again, onWatch = localOnly(app, r.id.hashCode()), actions = actionsFor(app, again), problem = problem, quiet = true)
         }
 
         /** The notification [id] shows now stays on the phone (Planner's watch app has its own copy). */

@@ -39,7 +39,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WatchStore.current(this)
-        request.value = opened(intent)
+        // Recreated (Wear OS stops apps in the background) or reopened from Recents, Android hands over
+        // the intent the app was first opened with: a reminder's button or tap, handled then. Doing it
+        // again sent Snooze or a dismissal a second time, and the returned reminder went at once.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (handlesLaunch(savedInstanceState != null, fromRecents)) request.value = opened(intent)
         setContent { PlannerWearApp(request, NotificationsPrompt(notificationsOff) { allowNotifications() }) }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -116,6 +120,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ACTION = "action"
         /** The reminder a button was tapped on ([WatchCodec.encode] of its [WatchNotice]). */
         const val EXTRA_NOTICE = "notice"
+
+        /** Whether the intent the activity starts with is new ([recreated] or [fromRecents]: it was handled before). */
+        fun handlesLaunch(recreated: Boolean, fromRecents: Boolean): Boolean = !recreated && !fromRecents
         const val SCREEN_CALENDAR = "calendar"
         const val SCREEN_TASKS = "tasks"
         const val SCREEN_ROUTINES = "routines"

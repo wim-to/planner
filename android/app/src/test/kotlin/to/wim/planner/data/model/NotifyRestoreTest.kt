@@ -16,6 +16,21 @@ class NotifyRestoreTest {
     private fun reminder(id: String, kind: ReminderKind, whenMs: Long, allDay: Boolean = false, at: Long = whenMs) =
         Reminder(id, at, kind, "x", whenMs, allDay, "task:1")
 
+    @Test fun `a snoozed routine moment does not repeat before its snooze is over`() {
+        val first = reminder("rt:a:2026-12-16:08:00:0", ReminderKind.ROUTINE, at(8))
+        val repeat1 = reminder("rt:a:2026-12-16:08:00:1", ReminderKind.ROUTINE, at(8), at = at(8, 30))
+        val repeat2 = reminder("rt:a:2026-12-16:08:00:2", ReminderKind.ROUTINE, at(8), at = at(9))
+        val other = reminder("rt:b:2026-12-16:08:00:1", ReminderKind.ROUTINE, at(8), at = at(8, 30))
+        val task = reminder("plan:1:a", ReminderKind.PLANNING, at(8, 30))
+        // Snoozed at 8:10, back at 8:40: the 8:30 repeat waits, the 9:00 one and other reminders come.
+        val left = NotifyRestore.withoutSnoozed(listOf(repeat1, repeat2, other, task), listOf(first to at(8, 40)))
+        assertEquals(listOf(repeat2, other, task), left)
+        // A combined one stands for its parts.
+        val grp = Reminder("grp:r:1:", at(8), ReminderKind.ROUTINE, "", at(8), false, "tab:routines", parts = listOf(first))
+        assertEquals(listOf(repeat2, other, task), NotifyRestore.withoutSnoozed(listOf(repeat1, repeat2, other, task), listOf(grp to at(8, 40))))
+        assertEquals(listOf(repeat1), NotifyRestore.withoutSnoozed(listOf(repeat1), emptyList()))
+    }
+
     @Test fun `a task or routine that showed comes back for a day`() {
         val task = reminder("plan:1:a", ReminderKind.PLANNING, at(9))
         assertTrue(NotifyRestore.keep(task, at(9), at(20), zone))

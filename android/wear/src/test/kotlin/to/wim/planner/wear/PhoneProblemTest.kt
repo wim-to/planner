@@ -39,4 +39,11 @@ class PhoneProblemTest {
         // The phone gives a request 20 s to connect and 30 s to read (app data/api/Http.kt).
         assertTrue(WatchStore.ANSWER_MS > 50_000)
     }
+
+    @Test
+    fun aReminderButtonIsNotDoneAgainWhenTheAppIsRecreatedOrReopenedFromRecents() {
+        assertTrue(MainActivity.handlesLaunch(recreated = false, fromRecents = false))
+        org.junit.Assert.assertFalse(MainActivity.handlesLaunch(recreated = true, fromRecents = false))
+        org.junit.Assert.assertFalse(MainActivity.handlesLaunch(recreated = false, fromRecents = true))
+    }
 }

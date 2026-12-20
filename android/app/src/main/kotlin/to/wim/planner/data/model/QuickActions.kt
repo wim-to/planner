@@ -21,6 +21,17 @@ object QuickActions {
     /** How much later Snooze shows a reminder of [kind] again: 15 minutes for events and birthdays, else 30. */
     fun snoozeMs(kind: ReminderKind): Long = if (snoozesShort(kind)) SNOOZE_EVENT_MS else SNOOZE_MS
 
+    /**
+     * [r] snoozed at [now]: the same reminder, due again [snoozeMs] later. Its moment moves with it,
+     * so the notification that comes back has a dismissal id of its own (WatchCodec.dismissalId):
+     * Wear OS takes away a new notification with an id that was dismissed, on the phone and the
+     * watch, and the snoozed one vanished as soon as it came back (Wim, 2026-12-20).
+     */
+    fun snoozed(r: Reminder, now: Long): Reminder = r.copy(at = now + snoozeMs(r.kind))
+
+    /** [r] shown again at [now] (after a button that failed, or a restart): a new showing, so a moment of its own. */
+    fun reshown(r: Reminder, now: Long): Reminder = r.copy(at = if (now > r.at) now else r.at + 1)
+
     /** Events and birthdays keep the short snooze ("Snooze 15 min"), the rest says 30. */
     fun snoozesShort(kind: ReminderKind): Boolean = kind == ReminderKind.EVENT || kind == ReminderKind.BIRTHDAY
 
