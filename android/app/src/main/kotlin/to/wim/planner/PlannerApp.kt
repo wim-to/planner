@@ -1,6 +1,14 @@
 package to.wim.planner
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import to.wim.planner.widget.WidgetWake
+import to.wim.planner.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -312,5 +320,30 @@ class PlannerApp : Application() {
         Notifications.createChannels(this)
         Background.watch(this)
         Alarms.scheduleRefresh(this)
+        watchScreen()
+    }
+
+    /**
+     * Screen on or unlocked: the list widgets are drawn again ([WidgetWake]). Android sends these
+     * two only to a receiver registered while the app runs, not to one in the manifest.
+     */
+    private fun watchScreen() {
+        val wake = WidgetWake()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (!wake.due(SystemClock.elapsedRealtime())) return
+                appScope.launch {
+                    runCatching {
+                        ensureStarted()
+                        Widgets.drawLists(this@PlannerApp)
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 }
