@@ -714,4 +714,14 @@ class RoutinesTest {
         assertTrue(water2.count && water2.canTick && !water2.canSkip)
         assertFalse(Routines.tickState(pills.copy(paused = true), emptyList(), noon).canTick)
     }
+
+    // Wim, 2026-12-20: a planned routine whose moment passed undone is no overdue item: no red, it fades.
+    @Test
+    fun `a missed moment fades in the calendar as a past one`() {
+        assertTrue(Routines.calendarPast("missed"))
+        assertTrue(Routines.calendarPast("done"))
+        assertTrue(Routines.calendarPast("skipped"))
+        assertFalse(Routines.calendarPast("planned"))
+        assertFalse(Routines.calendarPast("open"))
+    }
 }

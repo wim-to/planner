@@ -128,14 +128,10 @@ fun RoutineChip(
 ) {
     val open = LocalRoutineMoment.current
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    val faded = m.state == "done" || m.state == "skipped"
+    // Done, skipped and missed fade as a past item; missed is no overdue item, never red (Wim, 2026-12-20).
+    val faded = Routines.calendarPast(m.state)
     val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, faded)
-    // Missed: the name in the error colour, as an overdue task (Wim, 2026-12-14: no "!").
-    val text = when {
-        m.state == "missed" -> MaterialTheme.colorScheme.error
-        faded -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val text = if (faded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     val state = stringResource(stateName(m.state))
     Row(
         modifier.plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
@@ -160,7 +156,7 @@ fun RoutineChip(
     }
 }
 
-/** Done: a check; skipped: a cross; missed, planned and open: nothing (missed is in the error colour, as an overdue task). */
+/** Done: a check; skipped: a cross; missed, planned and open: nothing (missed only fades, as a past item). */
 @Composable
 private fun StateMark(state: String) {
     val (icon, tint) = when (state) {
@@ -179,7 +175,7 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val state = stringResource(stateName(m.state))
     // As a planned task's item in the list (ScheduleItem): outlined in the category's colour.
-    val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, m.state == "done" || m.state == "skipped")
+    val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, Routines.calendarPast(m.state))
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
             .clickable(role = Role.Button) { open(m) }
@@ -194,7 +190,7 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
             Text(
                 (m.time ?: stringResource(R.string.all_day)) + " · " + state,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (m.state == "missed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         StateMark(m.state)

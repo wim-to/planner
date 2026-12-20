@@ -15,7 +15,7 @@ import {
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
-import { filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
+import { calendarPast, filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
 import { FoldHeading, IconButton, fmtTime, useBusy, useFolded, useT } from './ui.jsx';
 import { categoryFoldKey } from '../lib/fold.js';
@@ -32,11 +32,9 @@ export const routineColor = (r, conf, projects = null) => routinePlace(r, conf, 
 /** "08:00" in the user's time format. */
 const timeText = (hhmm) => fmtTime(new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5))));
 
-const DONE = new Set(['done', 'skipped']);
-
 /**
- * Done and skipped as a small symbol. Missed has none: its name is in the overdue colour, as an
- * overdue task's date (Wim, 2026-12-14: no "!"); the screen reader still hears the state.
+ * Done and skipped as a small symbol. Missed has none and is no overdue item: it fades as a past one,
+ * never in red (Wim, 2026-12-20); the screen reader still hears the state.
  */
 function StateMark({ state }) {
   const t = useT();
@@ -119,7 +117,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
     <div
       ref={ref}
       // Drawn as a planned task (Wim, 2026-12-14): dashed, with the time.
-      className={`block task routine-block ${short ? 'short' : ''} ${DONE.has(m.state) ? 'past' : ''} ${m.state === 'missed' ? 'missed' : ''}`}
+      className={`block task routine-block ${short ? 'short' : ''} ${calendarPast(m.state) ? 'past' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
         height,
@@ -178,7 +176,7 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
   return (
     <button
       type="button"
-      className={`${className} routine-chip${DONE.has(m.state) ? ' past' : ''}${m.state === 'missed' ? ' missed' : ''}`}
+      className={`${className} routine-chip${calendarPast(m.state) ? ' past' : ''}`}
       // Dashed as a planned task's chip (Wim, 2026-12-14).
       style={{ '--c': color, borderStyle: 'dashed' }}
       aria-label={momentLabel(m, t)}
