@@ -3463,7 +3463,7 @@ needs one project).
 ## 2026-12-20: a missed planned routine is not overdue in the calendar
 
 Wim: "Planned routines should not be treated as overdue tasks and get highlighted in the calendar
-when their goal is not met" (a "Fitness" moment of the week before showed in red in Maand). A
+when their goal is not met". A
 planned routine moment that passed undone (missed) is no longer drawn in the overdue colour in any
 calendar view on the phone, PC or website (Dag, 3 dagen, Week, Maand, Planning, the all-day row):
 it fades as a past item, like a done or skipped moment, without a symbol; a screen reader still says
