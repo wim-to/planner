@@ -57,6 +57,7 @@ import {
     blockPast,
     eventFadeAt,
     slotOwnTime,
+    inSlotWindow,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
@@ -1829,7 +1830,7 @@ function Block({ block, hourH, now, snap }) {
  * when it simply has the slot's times (lib/planning.js slotOwnTime; Wim, 2026-12-19).
  */
 function OwnTime({ task, block }) {
-    const own = block.kind === "slot" && block.event ? slotOwnTime(task, block.event) : null;
+    const own = block.event && !block.event.allDay && inSlotWindow(task, block.event) ? slotOwnTime(task, block.event) : null;
     return own ? <span className="own-time">{fmtTime(own.start)}</span> : null;
 }
 

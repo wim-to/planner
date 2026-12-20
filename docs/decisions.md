@@ -3439,3 +3439,13 @@ was planned at the slot's times, and a task at another time on the slot's day wa
   inside the new window. A slot moved in Google Calendar itself no longer pulls its tasks along on
   the same day (before, they followed); its tasks show at their own times.
 - No format change: the slot description and the planning document stay as they are.
+
+## 2026-12-20: Tasks keep their own time in any event, not only in time slots
+
+Wim dropped a task planned inside a recurring event ("Goed Goed studio", an ordinary event) on that
+event and it got the event's start and end: 2026-12-19 had built "keeps its own time" for time
+slots only. Every timed event that holds tasks now follows the same rule on the phone, PC and
+website (widgets and watch show the time too): a task inside keeps its time when it joins, stays
+linked when replanned inside, moves along when the event is moved in Planner, and is only planned at
+the event's times after loading when it lies outside the event.
+

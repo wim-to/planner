@@ -646,6 +646,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                             removeLabel = stringResource(R.string.remove_from_meeting),
                             onRemove = { vm.leaveMeeting(t) },
                             onOpen = { onOpenTask(t) },
+                            own = existing.takeIf { !it.allDay && Slots.inWindow(t, it.start, it.end, model.zone) }?.let { Slots.ownTime(t, it.start, it.end, model.zone) },
                         )
                     }
                 }

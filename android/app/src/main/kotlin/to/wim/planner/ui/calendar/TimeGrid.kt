@@ -1541,7 +1541,7 @@ private fun EventBlock(
         if (!alone && insertAt == i) Box(Modifier.width(3.dp).height(SLOT_ROW).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
         // In a slot: the time the task has of its own there, before its title (Wim, 2026-12-19). A
         // narrow column keeps its width for the title; the time is in the slot's dialog.
-        val own = if (slot && !narrow) Slots.ownTime(t, e.start, e.end, model.zone)?.start else null
+        val own = if (!narrow && !e.allDay && Slots.inWindow(t, e.start, e.end, model.zone)) Slots.ownTime(t, e.start, e.end, model.zone)?.start else null
         TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow, ownStart = own)
     }
     Column(

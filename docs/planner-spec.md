@@ -623,6 +623,14 @@ with start and end, the widgets and the watch). Planned outside the window (anot
 another day, whole days, not at all), it shows at its own planning and not in the slot, and nothing
 plans it back. Windows/web `slotMembership` / `inSlotWindow` / `slotOwnTime`, Android
 `MembershipRules.compute` / `Slots.inWindow` / `Slots.ownTime`.
+**Tasks in an event** follow the same rule (Wim, 2026-12-20): a task linked to a timed event (a
+meeting or any event that holds tasks) whose planning lies inside the event keeps it, also when it
+joins (dropped on it, "Taak koppelen") and when it is planned again inside it in Planner; its row
+shows its time as in a slot. A move of the event in Planner takes its tasks along (followSlot /
+Slots.follow). After loading, only a linked task planned outside its event is planned at the event's
+times (a meeting moved in Google Calendar), as before (`checkMeetingLink`, `MembershipRules`).
+In a narrow block (Week on the phone, events side by side) the time is left out; the dialog or
+panel shows it.
 - **Joining** (dropped on the slot, its "Taak toevoegen" row, the new slot form, merged into one): a
   task whose planning already lies inside the window keeps it; any other is planned at the slot's
   times (`slotJoinPlan`, `Slots.joinPlan`).

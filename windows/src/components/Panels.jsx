@@ -461,8 +461,8 @@ function LinkedTasks({ items, onOpen, onReorder, onRemove, ownProject = null, sl
                         ? projects.find((p) => p.id === task.projectId)
                         : null;
                 const deadline = task.deadline;
-                // In a time slot: the time the task has of its own there ("15:00 – 16:00"), as on Android (Wim, 2026-12-19).
-                const own = slot && !it.done && it.task && inSlotWindow(it.task, slot) ? slotOwnTime(it.task, slot) : null;
+                // In a time slot or event: the time the task has of its own there ("15:00 – 16:00"), as on Android (Wim, 2026-12-19, 2026-12-20).
+                const own = slot && !slot.allDay && !it.done && task.ps && inSlotWindow(task, slot) ? slotOwnTime(task, slot) : null;
                 return (
                 <li key={it.key} className={it.done ? "list-row done" : "list-row"}>
                     {/* Two lines, as on the phone: the title, then its deadline and project (docs/design.md). */}
@@ -1242,6 +1242,7 @@ function EventPanel({ calId, id, onClose }) {
                 >
                     <LinkedTasks
                         items={linked}
+                        slot={ev}
                         ownProject={form.projectId || null}
                         onOpen={(task) =>
                             openPanel({ type: "task", key: task.key })
