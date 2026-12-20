@@ -85,6 +85,11 @@ class NewKindsTest {
         val linked = Task("d".repeat(32), SourceKind.NOTION, "https://notion.so/d", "p1", "notion:db1", "Mail")
         assertEquals(listOf(b, a), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), null))
         assertEquals(listOf(a), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), "p1"))
+        // A slot's or event's picker lists its project's tasks; the other projects' are found by typing (Wim, 2026-12-20).
+        val (own, more) = NewKinds.linkPickerLists(listOf(a, b, done, linked), setOf(linked.id), "p1")
+        assertEquals(listOf(a) to listOf(b), own to more)
+        assertEquals(listOf(a), NewKinds.pickerShown(own, more, ""))
+        assertEquals(listOf(b), NewKinds.pickerShown(own, more, "fact"))
     }
 
     @Test

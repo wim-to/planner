@@ -105,6 +105,24 @@ export function slotChoices(
     return list;
 }
 
+/**
+ * The other projects' time slots that have not ended, soonest first (at most `max`): the Tijdslot
+ * menu finds them only by typing, since any task may join any slot (Wim, 2026-12-20). Android:
+ * PlanForm.slotChoicesMore.
+ */
+export function slotChoicesMore(events, { projects, projectName, now, max = 50 }) {
+    const name = String(projectName || "").toLowerCase();
+    return events
+        .filter(
+            (ev) =>
+                isSlot(ev, projects) &&
+                String(slotProject(ev, projects)?.name || "").toLowerCase() !== name &&
+                new Date(ev.end) > now,
+        )
+        .sort((a, b) => new Date(a.start) - new Date(b.start))
+        .slice(0, max);
+}
+
 const samePlan = (a, b) =>
     a.kind === b.kind &&
     (a.kind === "unplan" ||

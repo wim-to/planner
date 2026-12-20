@@ -25,6 +25,17 @@ object OptionSearch {
         return words.all { it in text }
     }
 
+    /**
+     * What a menu shows for [query]: [options] (filtered when [search]), and once something is typed
+     * also the matches of [more], options found only by typing (another project's; Wim, 2026-12-20).
+     * Windows/web: Select's `more`.
+     */
+    fun <T> shown(options: List<T>, labels: List<String>, more: List<T>, moreLabels: List<String>, query: String, search: Boolean): List<T> = when {
+        !search -> options
+        query.isBlank() -> options
+        else -> filter(options, labels, query) + filter(more, moreLabels, query)
+    }
+
     /** The [options] whose label (same position in [labels]) matches [query], in their order. */
     fun <T> filter(options: List<T>, labels: List<String>, query: String): List<T> =
         options.filterIndexed { i, _ -> matches(labels.getOrElse(i) { "" }, query) }

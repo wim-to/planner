@@ -122,7 +122,7 @@ import {
     deadlineHasTime,
     deadlineValue,
     initialKind,
-    linkPickable,
+    linkPickerLists,
     newItemTransparency,
     offeredKinds,
     taskFieldDefs,
@@ -174,6 +174,7 @@ import {
     planChange,
     planOf,
     slotChoices,
+    slotChoicesMore,
     withDay,
     withStart,
 } from "../lib/planFields.js";
@@ -398,14 +399,12 @@ function GuestEditor({ guests, onChange, own }) {
 function TaskPicker({ exclude, onPick, label, projectId = null }) {
     const tasks = useStore((s) => s.tasks);
     // A slot or meeting gives the task its time: only tasks whose time Planner can write.
-    const list = useMemo(
-        () =>
-            linkPickable(
-                Object.values(tasks).flatMap((v) => v.list),
-                { exclude, projectId },
-            ).filter((x) => useStore.getState().planAccess(x) === "all"),
-        [tasks, exclude, projectId],
-    );
+    const { own, more } = useMemo(() => {
+        const writable = (x) => useStore.getState().planAccess(x) === "all";
+        const lists = linkPickerLists(Object.values(tasks).flatMap((v) => v.list), { exclude, projectId });
+        return { own: lists.own.filter(writable), more: lists.more.filter(writable) };
+    }, [tasks, exclude, projectId]);
+    const list = [...own, ...more];
     return (
         <li className="list-row add-row">
             <Add20Regular aria-hidden="true" />
@@ -417,7 +416,8 @@ function TaskPicker({ exclude, onPick, label, projectId = null }) {
                 onChange={(v) =>
                     v && onPick(list.find((x) => x.key === v))
                 }
-                options={list.map((x) => [x.key, x.title])}
+                options={own.map((x) => [x.key, x.title])}
+                more={more.length ? more.map((x) => [x.key, x.title]) : null}
             />
         </li>
     );
@@ -1618,6 +1618,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
               currentId: saved.slotId || null,
           })
         : [];
+    const moreSlots = slotChoicesMore(events, { projects, projectName: project ? project.name : "", now: new Date(now) }).map((ev) => ({ ev, project: slotProject(ev, projects)?.name || "" }));
     const slotEv = (id) =>
         id
             ? events.find((x) => x.id === id && isSlotEvent(x, projects)) || null
@@ -1938,6 +1939,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                                 onDay={pickDay}
                                 onWhen={(next) => edit({ when: next })}
                                 slots={slots}
+                                moreSlots={moreSlots}
                                 slotId={slotId}
                                 onSlot={pickSlot}
                                 place={

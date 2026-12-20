@@ -491,11 +491,8 @@ fun TimeGrid(
                     val cols = p?.columns ?: 1
                     val left = w * (p?.column ?: 0) / cols
                     val top = yOf(b.start, day, from, to, zone, hourPx)
-                    // A slot only takes tasks of its own project (or any, without one); a task of
-                    // another project drops through to the time under it as a block of its own.
-                    val slotProject = if (model.isSlot(e)) Slots.parse(e, model.settings).projectId else null
-                    val fits = slotProject == null || slotProject == dragged.task.projectId || m.hostOf[dragged.task.id] == b.key
-                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e) && fits)
+                    // A slot takes any task, as an event does (Wim, 2026-12-20; it used to take only its own project's).
+                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e))
                 }
                 areaOf = areas.associateBy { it.key }
                 DropTargets.host(areas, local.x - gutterPx - col * dayW, local.y, slopPx)

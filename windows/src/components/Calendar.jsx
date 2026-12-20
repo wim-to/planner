@@ -1497,18 +1497,10 @@ function Block({ block, hourH, now, snap }) {
         !!host &&
         block.kind !== "away" &&
         (block.kind !== "slot" || writable);
-    // A slot only takes tasks of its own project (or any, when it has none): a task of another project
-    // drops through to the day under it and is planned there as a block of its own.
-    const projectOf = colors.project;
-    const fits = (task) =>
-        block.kind !== "slot" ||
-        !block.project ||
-        (block.tasks || []).some((x) => x.key === task.key) ||
-        String((projectOf(task.projectId) || {}).name || "").toLowerCase() ===
-            block.project.toLowerCase();
+    // A slot takes any task, as an event does (Wim, 2026-12-20; it used to take only its own project's).
     const ref = useDropTarget({
         accepts: (p) =>
-            p.type === "task" && listOk && fits(p.task) && canTime(p.task),
+            p.type === "task" && listOk && canTime(p.task),
         onHover: (pt) => {
             if (!listRef.current)
                 return setIns(block.kind === "slot" ? 0 : null);
@@ -2277,16 +2269,9 @@ function ScheduleEntry({ block, day, t }) {
         !!host &&
         (block.kind !== "slot" ||
             (writable && (ev.organizerSelf || !ev.hasGuests)));
-    const projectOf = colors.project;
-    const fits = (task) =>
-        block.kind !== "slot" ||
-        !block.project ||
-        (block.tasks || []).some((x) => x.key === task.key) ||
-        String((projectOf(task.projectId) || {}).name || "").toLowerCase() ===
-            block.project.toLowerCase();
     const ref = useDropTarget({
         accepts: (p) =>
-            p.type === "task" && listOk && fits(p.task) && canTime(p.task),
+            p.type === "task" && listOk && canTime(p.task),
         onHover: (pt) => {
             if (!listRef.current) return setIns(block.kind === "slot" ? 0 : null);
             const rows = [...listRef.current.querySelectorAll("li")].map(

@@ -674,19 +674,25 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     }
     if (pickingMeeting && existing != null) {
         val linked = model.state.membership.members[existing.key].orEmpty().map { it.id }.toSet()
+        val ok = { t: Task -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL }
+        val meetingPick = NewKinds.linkPickerLists(model.data.tasks, linked, eventProject, model.zone).let { (a, b) -> a.filter(ok) to b.filter(ok) }
         TaskPicker(
             model = model,
             // A meeting gives the task its time: only tasks whose time Planner can write (Wim, 2026-12-04).
-            // An event with a project offers that project's tasks.
-            tasks = NewKinds.linkPickable(model.data.tasks, linked, eventProject, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            // An event with a project lists that project's tasks; the others are found by typing.
+            tasks = meetingPick.first,
+            more = meetingPick.second,
             onPick = { t -> pickingMeeting = false; vm.planTask(t, Plan(existing.start, existing.end, false), existing.key) },
             onDismiss = { pickingMeeting = false },
         )
     }
     if (picking) {
+        val ok = { t: Task -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL }
+        val slotPick = NewKinds.linkPickerLists(model.data.tasks, slotTasks.map { it.id }.toSet(), project, model.zone).let { (a, b) -> a.filter(ok) to b.filter(ok) }
         TaskPicker(
             model = model,
-            tasks = NewKinds.linkPickable(model.data.tasks, slotTasks.map { it.id }.toSet(), project, model.zone).filter { t -> model.taskVisible(t) && vm.repo.planAccess(t) == GtaskTimes.Access.ALL },
+            tasks = slotPick.first,
+            more = slotPick.second,
             onPick = { slotTasks.add(it); picking = false },
             onDismiss = { picking = false },
         )
@@ -882,6 +888,8 @@ internal fun <T> MenuRow(
     leading: (@Composable () -> Unit)? = null,
     optionLeading: (@Composable (T) -> Unit)? = null,
     named: Boolean = true,
+    /** Options found only by typing in the menu's search ([OptionSearch.shown]). */
+    more: List<T> = emptyList(),
     value: @Composable RowScope.() -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -898,7 +906,8 @@ internal fun <T> MenuRow(
             if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val labels = options.map { optionLabel(it) }
-        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels, offset = DpOffset(FormIndent, 0.dp)) { shown ->
+        val moreLabels = more.map { optionLabel(it) }
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels, offset = DpOffset(FormIndent, 0.dp), more = more, moreLabels = moreLabels) { shown ->
             shown.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
@@ -1423,7 +1432,7 @@ private fun NotePicker(choices: suspend () -> List<NoteChoice>, zone: java.time.
 
 /** Choose a task (for a slot or an event), in the order [tasks] come (deadline, then planning: TaskOrder); each with its project and planning, as in Taken. */
 @Composable
-fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit, onNone: (() -> Unit)? = null) {
+fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, onDismiss: () -> Unit, onNone: (() -> Unit)? = null, more: List<Task> = emptyList()) {
     var query by rememberSaveable { mutableStateOf("") }
     val noneLabel = stringResource(R.string.toggl_no_task)
     InputSheet(
@@ -1431,7 +1440,8 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
         onDismiss = onDismiss,
     ) {
         SheetRow(Icons.Rounded.Search) { PlainField(query, { query = it }, stringResource(R.string.search), Modifier.weight(1f)) }
-        val list = remember(tasks, query) { tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) } }
+        // [more]: tasks found only by typing (another project's, for a slot or event; Wim, 2026-12-20).
+        val list = remember(tasks, more, query) { NewKinds.pickerShown(tasks, more, query) }
         if (list.isEmpty()) Text(stringResource(if (query.isBlank()) R.string.tasks_empty else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.heightIn(max = 360.dp)) {
             // Unlinking happens here, in the picker, never with a ✕ beside the task (Wim, 2026-12-16).

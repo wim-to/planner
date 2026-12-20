@@ -25,7 +25,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import to.wim.planner.data.model.EventMove
 import to.wim.planner.data.model.GtaskTimes
-import to.wim.planner.data.model.Slots
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.drag.dragSource
@@ -174,7 +173,7 @@ fun ScheduleView(
                 if (task != null && access(task).takesTime) {
                     hosts.entries.firstOrNull { (key, h) ->
                         val (e, hc) = h
-                        hc.isAttached && hc.boundsInWindow().contains(p) && model.takesTasks(e) && fits(model, e, task, key)
+                        hc.isAttached && hc.boundsInWindow().contains(p) && model.takesTasks(e)
                     }?.let { (key, h) ->
                         // The row it goes before: as many task rows as lie above the finger.
                         val rows = hostRows[key].orEmpty().entries.sortedBy { it.key }.map { it.value }.filter { it.isAttached }
@@ -315,13 +314,6 @@ class Registry(
     val hitHost: String?,
     val access: (Task) -> GtaskTimes.Access = { GtaskTimes.Access.ALL },
 )
-
-/** A slot only takes tasks of its own project (or any, without one), as in the day grid; a meeting takes any. */
-private fun fits(model: CalendarModel, e: CalEvent, task: Task, key: String): Boolean {
-    if (!model.isSlot(e)) return true
-    val project = Slots.parse(e, model.settings).projectId
-    return project == null || project == task.projectId || model.state.membership.hostOf[task.id] == key
-}
 
 /** One item as a card in its colour, like a block in the day view: title, time and the slot's or meeting's tasks. */
 @Composable

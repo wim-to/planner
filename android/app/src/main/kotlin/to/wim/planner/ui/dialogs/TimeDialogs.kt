@@ -94,6 +94,7 @@ import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlanFields
 import to.wim.planner.data.model.PlanForm
+import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeEntry
@@ -787,6 +788,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
     val startOnly = NewKinds.newTaskStartOnly(target?.second)
     val slots = if (dayOnly) emptyList() else PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)
+    // The other projects' slots: found by typing in the Tijdslot menu (Wim, 2026-12-20).
+    val moreSlots = target?.takeUnless { dayOnly }?.let { PlanForm.slotChoicesMore(model.data.events, model.settings, it.first.id, model.now) }.orEmpty()
     val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(if (startOnly) planFields.copy(end = null) else planFields)
     val add = add@{
         val (p, src) = target ?: return@add
@@ -853,7 +856,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 today = Dates.dayOf(model.now, zone),
             )
         }
-        PlanRows(if (startOnly) planFields.copy(end = null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly)
+        PlanRows(if (startOnly) planFields.copy(end = null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly, moreSlots = moreSlots)
         val defs = fields
         if (defs == null) {
             SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }
@@ -879,7 +882,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
  * Vandaag, Morgen and the next week's first day while there is none; and the project's time slots.
  */
 @Composable
-private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel, dayOnly: Boolean = false, withEnd: Boolean = true) {
+private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEvent?, onSlot: (CalEvent?) -> Unit, slots: List<CalEvent>, model: CalendarModel, dayOnly: Boolean = false, withEnd: Boolean = true, moreSlots: List<CalEvent> = emptyList()) {
     val zone = model.zone
     // The day, start and end in one row and one picker (Wim, 2026-12-05); no quick-day chips (Wim: clutter).
     SheetRow(Icons.Outlined.EventAvailable) {
@@ -900,13 +903,16 @@ private fun PlanRows(f: PlanFields, onFields: (PlanFields) -> Unit, slot: CalEve
             today = Dates.dayOf(model.now, zone),
         )
     }
-    if (slots.isNotEmpty()) {
+    if (slots.isNotEmpty() || moreSlots.isNotEmpty()) {
+        // Another project's slot shows its project before its time.
+        val label = { e: CalEvent -> (if (e in moreSlots) model.settings.project(Slots.parse(e, model.settings).projectId)?.name?.let { "$it · " } else null).orEmpty() + slotText(e, zone) }
         SheetRow(null) {
             ChoiceField(
                 label = stringResource(R.string.kind_slot),
-                value = slot?.let { slotText(it, zone) } ?: stringResource(R.string.none),
+                value = slot?.let(label) ?: stringResource(R.string.none),
                 options = listOf<CalEvent?>(null) + slots,
-                optionLabel = { it?.let { e -> slotText(e, zone) } ?: stringResource(R.string.none) },
+                more = moreSlots,
+                optionLabel = { it?.let(label) ?: stringResource(R.string.none) },
                 onChoose = { picked ->
                     onSlot(picked)
                     if (picked != null) onFields(PlanForm.of(Plan(picked.start, picked.end, false), zone))
