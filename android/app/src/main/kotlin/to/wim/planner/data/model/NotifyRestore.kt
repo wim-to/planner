@@ -35,6 +35,23 @@ object NotifyRestore {
         }
     }
 
+    /**
+     * The reminders of [list] that still come while [snoozed] (each reminder with when its snooze
+     * brings it back) wait: a "Blijven herinneren" repeat of a routine moment that was snoozed stays
+     * away until the snooze is over, else it came a few minutes after Snooze was tapped.
+     */
+    fun withoutSnoozed(list: List<Reminder>, snoozed: List<Pair<Reminder, Long>>): List<Reminder> {
+        val until = HashMap<String, Long>()
+        for ((r, due) in snoozed) {
+            for (id in Reminders.partIds(r)) {
+                val m = momentOf(id) ?: continue
+                until[m] = maxOf(until[m] ?: Long.MIN_VALUE, due)
+            }
+        }
+        if (until.isEmpty()) return list
+        return list.filter { r -> Reminders.partIds(r).none { id -> momentOf(id)?.let { m -> until[m]?.let { r.at < it } } == true } }
+    }
+
     /** When a snooze that was due at [at] shows: then, or a moment after [now] when that passed while the phone was off. */
     fun snoozeAt(at: Long, now: Long): Long = maxOf(at, now + Reminders.LATE_DELAY_MS)
 

@@ -3470,3 +3470,23 @@ it fades as a past item, like a done or skipped moment, without a symbol; a scre
 "Gemist". The Routines tab, its 4-week grid, the stats strip and the Routines widget keep showing
 missed in red: there it is a record of how the routine went, not a calendar item. One rule in both
 apps: `calendarPast` (windows `lib/routines.js`) and `Routines.calendarPast` (Android).
+
+## 2026-12-20: Notification audit after a snoozed reminder vanished
+
+Wim: a snoozed routine reminder came back and disappeared at once, on the phone and the watch.
+Cause: every showing of a reminder used the same Wear OS dismissal id (`planner.reminder.<id>`).
+Wear OS keeps dismissed ids for days and removes a new notification that reuses one, on the phone
+and the watch ([Bridging options](https://developer.android.com/training/wearables/notifications/bridger)).
+Snooze took the first notification away, so its return was removed by the system. Fixes:
+- The dismissal id now holds the moment of that showing (`WatchCodec.dismissalId(id, at)`, and
+  `WatchNotice.at` so phone and watch name the same one). A snooze's return, a reminder shown again
+  after a failed button or a restart, and a moved appointment's new reminder each get a new id.
+- The watch app no longer runs the intent it was first opened with again when Wear OS recreates
+  it or it is reopened from Recents (as the phone app already did). Before, a reminder button
+  such as Snooze, or a tap's dismissal, could be sent a second time.
+- A routine moment with "Blijven herinneren" no longer repeats while it is snoozed (phone and the
+  watch's own alarms). Before, a repeat could come a few minutes after Snooze.
+- The watch gets snoozed reminders in its list of coming reminders, so a snooze also comes back on
+  the watch while the phone is out of reach.
+Rejected: keeping one id per reminder (Wear OS gives no way to take an id off its list of
+dismissed ones).

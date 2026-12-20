@@ -198,7 +198,7 @@ class WatchDataTest {
     fun `a reminder goes to the watch with the phone's words, its kind and what a tap opens`() {
         fun r(kind: ReminderKind, target: String) = Reminder("r1", at("09:50"), kind, "Overleg", at("10:00"), false, target)
         val event = WatchData.notice(r(ReminderKind.EVENT, "event:cal|e1"), "10:00")
-        assertEquals(WatchNotice("r1", WatchNotice.EVENT, "Overleg", "10:00", at("10:00"), true, "event:cal|e1"), event)
+        assertEquals(WatchNotice("r1", WatchNotice.EVENT, "Overleg", "10:00", at("10:00"), true, "event:cal|e1", at = at("09:50")), event)
         assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.DEADLINE, "task:t"), "x").kind)
         assertEquals(WatchNotice.TASK, WatchData.notice(r(ReminderKind.PLANNING, "task:t"), "x").kind)
         // Routines have their own channel and icon on the watch too (Wim, 2026-12-14).
@@ -213,6 +213,11 @@ class WatchDataTest {
         assertNull(WatchCodec.notice("nonsense".toByteArray()))
         // Phone and watch name the same dismissal id, so swiping one away clears the other.
         assertEquals("planner.reminder.r1", WatchCodec.dismissalId("r1"))
+        // One per showing: the phone's notice carries the reminder's moment, both sides use it.
+        assertEquals("planner.reminder.r1@5", WatchCodec.dismissalId("r1", 5))
+        val shown = WatchData.notice(r(ReminderKind.EVENT, "event:c|1"), "10:00")
+        assertTrue(shown.at > 0)
+        assertEquals(shown.at, WatchCodec.notice(WatchCodec.encode(shown))?.at)
     }
 
     @Test

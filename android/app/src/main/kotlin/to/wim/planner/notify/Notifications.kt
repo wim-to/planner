@@ -166,8 +166,8 @@ object Notifications {
             .setDeleteIntent(QuickActionReceiver.pending(ctx, QuickActionReceiver.ACTION_DISMISSED, r))
             // Without the watch app's own copy, Android copies this one to the watch ("Open on phone").
             .setLocalOnly(onWatch)
-            // With it, swiping one away clears both.
-            .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id)))
+            // With it, swiping one away clears both. One id per showing: Wear OS drops a new one with a dismissed id.
+            .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id, r.at)))
             // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
             .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, to.wim.planner.data.model.Reminders.partIds(r).toTypedArray()) })
             .setSilent(quiet)

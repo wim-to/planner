@@ -26,6 +26,22 @@ class QuickActionsTest {
     }
 
     @Test
+    fun aSnoozedReminderComesBackAsANewShowingWithItsOwnDismissalId() {
+        val r = Reminder("rt:r1:2026-12-09:19:00:0", now, ReminderKind.ROUTINE, "Pil", now, false, "routine:r1")
+        val again = QuickActions.snoozed(r, now + 60_000)
+        assertEquals(r.id, again.id)
+        assertEquals(now + 60_000 + 30 * Dates.MINUTE, again.at)
+        // Wear OS takes away a notification with a dismissal id that was dismissed: the snooze's differs.
+        org.junit.Assert.assertNotEquals(
+            to.wim.planner.watch.WatchCodec.dismissalId(r.id, r.at),
+            to.wim.planner.watch.WatchCodec.dismissalId(again.id, again.at),
+        )
+        val shown = QuickActions.reshown(r, now + 5_000)
+        assertEquals(now + 5_000, shown.at)
+        assertEquals(r.at + 1, QuickActions.reshown(r, r.at).at)
+    }
+
+    @Test
     fun snoozeIsFifteenMinutesForEventsAndThirtyForTasksAndRoutines() {
         assertEquals(15 * Dates.MINUTE, QuickActions.snoozeMs(ReminderKind.EVENT))
         assertEquals(15 * Dates.MINUTE, QuickActions.snoozeMs(ReminderKind.BIRTHDAY))

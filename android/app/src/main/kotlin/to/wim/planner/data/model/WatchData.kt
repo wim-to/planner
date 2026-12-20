@@ -405,5 +405,6 @@ object WatchData {
         parts = r.parts.map { it.id },
         actions = WatchNotice.onWatch(buttons),
         reminder = stored.takeIf { WatchNotice.onWatch(buttons).isNotEmpty() },
+        at = r.at,
     )
 }

@@ -130,7 +130,7 @@ object Notices {
             .setContentIntent(PendingIntent.getActivity(app, code, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
             .setDeleteIntent(PendingIntent.getBroadcast(app, code, swiped, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(n.id)))
+            .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(n.id, n.at)))
             // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
             .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, ReminderRules.ids(n).toTypedArray()); putString(EXTRA_ID, n.id) })
             // The phone's buttons that work here (Wim, 2026-12-18): each opens the watch app, which
