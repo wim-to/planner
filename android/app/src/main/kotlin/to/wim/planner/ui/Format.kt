@@ -61,7 +61,7 @@ object Format {
      * when it has the slot's times or [a] is no slot (Wim, 2026-12-19; desktop: OwnTime).
      */
     fun slotOwnTime(a: AgendaItem, t: Task): String? =
-        if (!a.slot) null else Slots.ownTime(t, a.start, a.end, zone)?.let { time(it.start) }
+        if (a.allDay || !Slots.inWindow(t, a.start, a.end, zone)) null else Slots.ownTime(t, a.start, a.end, zone)?.let { time(it.start) }
 
     /** An agenda item's time: only the start for a task planned in Google Tasks, which has no end. */
     fun range(a: AgendaItem): String = if (Planning.noEnd(a.task)) time(a.start) else range(a.start, a.end)

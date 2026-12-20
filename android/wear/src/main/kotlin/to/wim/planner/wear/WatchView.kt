@@ -66,11 +66,12 @@ object WatchView {
 
     /**
      * The time [task] has of its own in time slot [item] ("15:00–16:00"), or null when it has the
-     * slot's times, is not timed or [item] is no slot (Wim, 2026-12-19; phone: Slots.ownTime).
+     * slot's times or is not timed; the same in an event holding tasks (Wim, 2026-12-19 and
+     * 2026-12-20; phone: Slots.ownTime).
      */
     fun slotOwnTime(item: to.wim.planner.watch.WatchItem, task: to.wim.planner.watch.WatchTask, zone: ZoneId, format: String?): String? {
         val start = task.planStart ?: return null
-        if (!item.slot || task.planAllDay) return null
+        if (item.allDay || task.planAllDay) return null
         val end = task.planEnd ?: start
         if (start == item.start && (task.planNoEnd || end == item.end)) return null
         return range(start, end, task.planNoEnd || task.planEnd == null, zone, format)

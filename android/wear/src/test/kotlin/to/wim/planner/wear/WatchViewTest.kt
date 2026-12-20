@@ -266,6 +266,8 @@ class WatchViewTest {
         assertEquals("15:00–16:00", WatchView.slotOwnTime(slot, WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
         assertNull(WatchView.slotOwnTime(slot, WatchTask("t", "T", planStart = at("10:00"), planEnd = at("17:00")), zone, null))
         assertEquals("15:00", WatchView.slotOwnTime(slot, WatchTask("t", "T", planStart = at("15:00"), planNoEnd = true), zone, null))
-        assertNull(WatchView.slotOwnTime(slot.copy(slot = false), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
+        // An event holding tasks shows it too (Wim, 2026-12-20); a whole-day one never does.
+        assertEquals("15:00–16:00", WatchView.slotOwnTime(slot.copy(slot = false), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
+        assertNull(WatchView.slotOwnTime(slot.copy(slot = false, allDay = true), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
     }
 }

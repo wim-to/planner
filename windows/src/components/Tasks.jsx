@@ -27,7 +27,7 @@ import {
     TaskListLtr24Regular,
 } from "@fluentui/react-icons";
 import { STATS_PERIOD_FIELD, useStore } from "../store/useStore.js";
-import { deadlineBuckets } from "../lib/planning.js";
+import { deadlineBuckets, slotProject } from "../lib/planning.js";
 import { calendarsByAccount } from "../lib/calendars.js";
 import {
     deadlineHasTime,
@@ -76,6 +76,7 @@ import {
     newTaskPlan,
     planOf,
     slotChoices,
+    slotChoicesMore,
     withDay,
     withStart,
 } from "../lib/planFields.js";
@@ -1132,14 +1133,18 @@ export function TaskForm({
               now: new Date(now),
           })
         : [];
-    const slot = slotId ? slots.find((ev) => ev.id === slotId) || null : null;
+    const moreSlots = target
+        ? slotChoicesMore(events, { projects: slotProjects, projectName: target.project.name, now: new Date(now) }).map((ev) => ({ ev, project: slotProject(ev, slotProjects)?.name || "" }))
+        : [];
+    const anySlot = [...slots, ...moreSlots.map((x) => x.ev)];
+    const slot = slotId ? anySlot.find((ev) => ev.id === slotId) || null : null;
     const plan = planOf(whenShown);
     const pickDay = (day) => {
         setWhen(withDay(when, day));
         if (slot && (!day || ymd(new Date(slot.start)) !== day)) setSlotId("");
     };
     const pickSlot = (id) => {
-        const ev = slots.find((x) => x.id === id);
+        const ev = anySlot.find((x) => x.id === id);
         setSlotId(ev ? id : "");
         if (ev)
             setWhen(
@@ -1276,6 +1281,7 @@ export function TaskForm({
                     onDay={pickDay}
                     onWhen={setWhen}
                     slots={slots}
+                    moreSlots={moreSlots}
                     slotId={slotId}
                     onSlot={pickSlot}
                     access={planAccess}
@@ -1375,6 +1381,8 @@ export function PlanInputs({
     onDay,
     onWhen,
     slots = [],
+    // Other projects' slots, found by typing in the Tijdslot menu (Wim, 2026-12-20), as {ev, project}.
+    moreSlots = [],
     slotId = "",
     onSlot,
     beside = null,
@@ -1467,9 +1475,9 @@ export function PlanInputs({
                     {t("event.endBeforeStart")}
                 </p>
             )}
-            {((slots.length > 0 && !dayOnly) || extra) && (
+            {(((slots.length > 0 || moreSlots.length > 0) && !dayOnly) || extra) && (
                 <div className="grid2">
-                    {slots.length > 0 && !dayOnly && (
+                    {(slots.length > 0 || moreSlots.length > 0) && !dayOnly && (
                         <Field
                             label={t("task.slot")}
                             icon={
@@ -1488,6 +1496,11 @@ export function PlanInputs({
                                         slotLabel(ev),
                                     ]),
                                 ]}
+                                more={
+                                    moreSlots.length
+                                        ? moreSlots.map(({ ev, project }) => [ev.id, `${project ? `${project} · ` : ""}${slotLabel(ev)}`])
+                                        : null
+                                }
                             />
                         </Field>
                     )}

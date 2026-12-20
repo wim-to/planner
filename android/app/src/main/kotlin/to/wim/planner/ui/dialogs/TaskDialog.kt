@@ -91,6 +91,7 @@ import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlanChange
 import to.wim.planner.data.model.PlanFields
 import to.wim.planner.data.model.PlanForm
+import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
@@ -440,6 +441,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         }
         if (loaded && !failed) {
             val slots = PlanForm.slotChoices(model.data.events, model.settings, task.projectId, model.now, savedSlot?.key)
+            // The other projects' slots: found by typing in the Tijdslot menu (Wim, 2026-12-20).
+            val moreSlots = PlanForm.slotChoicesMore(model.data.events, model.settings, task.projectId, model.now)
             when (task.kind) {
                 SourceKind.NOTION -> {
                     // The deadline keeps an optional time (Notion does).
@@ -450,6 +453,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     WhenSection(
                         task, model, planDraft, slots, meeting,
                         deadline = dlDay,
+                        moreSlots = moreSlots,
                         hasDeadline = dlProp != null,
                         onDeadline = { d, m -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, m, zone) } },
                         ownMinutes = { vm.repo.ownMinutes(task) },
@@ -462,6 +466,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 SourceKind.GTASKS -> WhenSection(
                     task, model, planDraft, slots, meeting,
                     deadline = gtDue,
+                    moreSlots = moreSlots,
                     hasDeadline = !task.calendarOnly,
                     onDeadline = { d, _ -> gtDue = d },
                     ownMinutes = { vm.repo.ownMinutes(task) },
@@ -473,6 +478,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 SourceKind.CLICKUP -> WhenSection(
                     task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { d, m -> cuDue = d; cuDueMin = m }, { vm.repo.ownMinutes(task) }, cuDueMin, true, planAccess,
                     openPicker = planFirst,
+                    moreSlots = moreSlots,
                     extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
                         {
                             // ClickUp's start date and time estimate, read-only in the planning card.
@@ -666,6 +672,8 @@ private fun WhenSection(
     extra: (@Composable () -> Unit)? = null,
     /** Opened with the calendar button: the planning picker opens at once. */
     openPicker: Boolean = false,
+    /** Other projects' slots, found by typing in the Tijdslot menu. */
+    moreSlots: List<CalEvent> = emptyList(),
 ) {
     val zone = model.zone
     val f = draft.fields
@@ -779,12 +787,13 @@ private fun WhenSection(
         // Where the planning is kept.
         if (planPlace != null) PlaceIcon(planPlace)
     }
-    if (slots.isNotEmpty() && !dayOnly) {
+    if ((slots.isNotEmpty() || moreSlots.isNotEmpty()) && !dayOnly) {
         MenuRow(
             icon = Icons.AutoMirrored.Outlined.ListAlt,
             label = stringResource(R.string.kind_slot),
             options = listOf<CalEvent?>(null) + slots,
-            optionLabel = { it?.let { e -> slotLabel(e, zone) } ?: stringResource(R.string.none) },
+            more = moreSlots,
+            optionLabel = { it?.let { e -> slotLabel(e, zone, if (e in moreSlots) model.settings.project(Slots.parse(e, model.settings).projectId)?.name else null) } ?: stringResource(R.string.none) },
             onChoose = { picked ->
                 val was = draft.slot
                 draft.slot = picked
@@ -796,7 +805,7 @@ private fun WhenSection(
                 }
             },
             enabled = true,
-        ) { Text(draft.slot?.let { slotLabel(it, zone) } ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        ) { Text(draft.slot?.let { slotLabel(it, zone, if (it in moreSlots) model.settings.project(Slots.parse(it, model.settings).projectId)?.name else null) } ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
     if (meeting != null && !draft.leaveMeeting) {
         FormRow(Icons.Outlined.Groups) {
@@ -825,8 +834,8 @@ private fun ReadOnlyRow(icon: ImageVector, label: String, value: String, place: 
     }
 }
 
-private fun slotLabel(e: CalEvent, zone: ZoneId): String =
-    Format.dayMedium(Dates.dayOf(e.start, zone)) + ", " + Format.minuteLabel(Dates.minuteOfDay(e.start, zone)) + "–" + Format.minuteLabel(Dates.minuteOfDay(e.end, zone).let { if (it == 0) 24 * 60 else it } % (24 * 60))
+private fun slotLabel(e: CalEvent, zone: ZoneId, project: String? = null): String =
+    (project?.let { "$it · " } ?: "") + Format.dayMedium(Dates.dayOf(e.start, zone)) + ", " + Format.minuteLabel(Dates.minuteOfDay(e.start, zone)) + "–" + Format.minuteLabel(Dates.minuteOfDay(e.end, zone).let { if (it == 0) 24 * 60 else it } % (24 * 60))
 
 /** Tijd: logged time for this task against what is planned, its entries, and a play button that opens the new-timer form with the task filled in (as on the PC). */
 @Composable

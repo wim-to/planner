@@ -7,6 +7,7 @@ import {
     planChange,
     planOf,
     slotChoices,
+    slotChoicesMore,
     typedDay,
     withDay,
     withStart,
@@ -181,6 +182,10 @@ test("slot choices: the project’s coming slots, soonest first, plus the curren
         }).map((e) => e.id),
         ["a", "b", "c"],
     );
+    // The other projects' coming slots, found by typing in the menu (Wim, 2026-12-20).
+    const more = slotChoicesMore(events, { projects, projectName: "Van Dam", now }).map((e) => e.id);
+    assert.ok(more.includes("x"));
+    assert.ok(!more.includes("b") && !more.includes("c") && !more.includes("a"));
     assert.deepEqual(
         slotChoices(events, {
             projects: [{ id: "p1", name: "Van Dam", slotCal: null }],

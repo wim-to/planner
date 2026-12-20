@@ -31,4 +31,13 @@ class OptionSearchTest {
         assertEquals(listOf(1, 3), OptionSearch.filter(options, labels, "plan"))
         assertEquals(options, OptionSearch.filter(options, labels, ""))
     }
+
+    @Test
+    fun `options found only by typing come after the listed ones (Wim, 2026-12-20)`() {
+        val own = listOf("Offerte")
+        val more = listOf("Factuur", "Offerte Ander")
+        assertEquals(own, OptionSearch.shown(own, own, more, more, "", search = true))
+        assertEquals(listOf("Offerte", "Offerte Ander"), OptionSearch.shown(own, own, more, more, "offerte", search = true))
+        assertEquals(listOf("Factuur"), OptionSearch.shown(own, own, more, more, "fact", search = true))
+    }
 }

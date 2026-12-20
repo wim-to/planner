@@ -3440,6 +3440,26 @@ was planned at the slot's times, and a task at another time on the slot's day wa
   the same day (before, they followed); its tasks show at their own times.
 - No format change: the slot description and the planning document stay as they are.
 
+## 2026-12-20: Tasks keep their own time in any event, not only in time slots
+
+Wim dropped a task planned inside a recurring event ("Goed Goed studio", an ordinary event) on that
+event and it got the event's start and end: 2026-12-19 had built "keeps its own time" for time
+slots only. Every timed event that holds tasks now follows the same rule on the phone, PC and
+website (widgets and watch show the time too): a task inside keeps its time when it joins, stays
+linked when replanned inside, moves along when the event is moved in Planner, and is only planned at
+the event's times after loading when it lies outside the event.
+
+
+## 2026-12-20: Any task joins any slot; pickers show the own project first
+
+Wim: a task can be added to any event, but slots only took tasks of their own project. Dragging a
+task onto a slot now links it whatever its project (phone grid and Agenda, PC/web grid). To keep the
+pickers short, a slot's or event's task picker and the task form's Tijdslot menu list only the
+project's own tasks and slots; other projects' tasks and slots that haven't ended are found by
+typing in the search. Still per project, on purpose: the timer/time entry task picker (a time entry
+belongs to its project's time database) and merging two loose tasks into a new slot (a new slot
+needs one project).
+
 ## 2026-12-20: a missed planned routine is not overdue in the calendar
 
 Wim: "Planned routines should not be treated as overdue tasks and get highlighted in the calendar

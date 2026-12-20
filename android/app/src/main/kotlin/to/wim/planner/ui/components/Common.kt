@@ -457,12 +457,15 @@ fun <T> ChoiceField(
     isError: Boolean = false,
     groupOf: ((T) -> String?)? = null,
     icon: ImageVector? = null,
+    /** Options found only by typing in the menu's search ([OptionSearch.shown]). */
+    more: List<T> = emptyList(),
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth()) {
         ChoiceFace(label, value, enabled, isError, icon, trailing, contentPadding) { open = true }
         val labels = options.map { optionLabel(it) }
-        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels) { shown ->
+        val moreLabels = more.map { optionLabel(it) }
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels, more = more, moreLabels = moreLabels) { shown ->
             shown.forEachIndexed { i, o ->
                 val group = groupOf?.invoke(o)
                 if (group != null && (i == 0 || groupOf.invoke(shown[i - 1]) != group)) {
@@ -536,9 +539,11 @@ fun <T> OptionsMenu(
     labels: List<String>,
     modifier: Modifier = Modifier,
     offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp),
+    more: List<T> = emptyList(),
+    moreLabels: List<String> = emptyList(),
     content: @Composable ColumnScope.(shown: List<T>) -> Unit,
 ) {
-    val search = OptionSearch.searchable(options.size)
+    val search = OptionSearch.searchable(options.size) || more.isNotEmpty()
     var query by remember(expanded) { mutableStateOf("") }
     DropdownMenu(expanded, onDismissRequest = onDismissRequest, modifier = modifier, offset = offset) {
         if (search) {
@@ -557,7 +562,7 @@ fun <T> OptionsMenu(
                 )
             }
         }
-        val shown = if (search) OptionSearch.filter(options, labels, query) else options
+        val shown = OptionSearch.shown(options, labels, more, moreLabels, query, search)
         if (search && shown.isEmpty()) {
             Text(
                 stringResource(R.string.search_no_results),

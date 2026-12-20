@@ -51,6 +51,16 @@ test('meeting links: a moved meeting moves the task, a gone or declined one drop
   assert.deepEqual(checkMeetingLink(meeting(new Date(), new Date(), { selfDeclined: true }), task), { action: 'drop' });
 });
 
+test('meeting links: a task with its own time inside the event keeps it (Wim, 2026-12-20)', () => {
+  const ev = meeting(new Date(2026, 11, 21, 10, 15), new Date(2026, 11, 21, 15, 30));
+  const inside = { ...notionTask, ps: '2026-12-21T13:00:00+01:00', pe: '2026-12-21T14:00:00+01:00' };
+  assert.deepEqual(checkMeetingLink(ev, inside), { action: 'keep' });
+  const startOnly = { ...notionTask, ps: '2026-12-21T15:00:00+01:00', pe: null };
+  assert.deepEqual(checkMeetingLink(ev, startOnly), { action: 'keep' });
+  const over = { ...notionTask, ps: '2026-12-21T15:00:00+01:00', pe: '2026-12-21T16:00:00+01:00' };
+  assert.deepEqual(checkMeetingLink(ev, over), { action: 'move', ps: '2026-12-21T10:15:00+01:00', pe: '2026-12-21T15:30:00+01:00' });
+});
+
 test('meeting links: a task whose planning was taken away is not planned back at the meeting (#244)', () => {
   const ev = meeting(new Date(2026, 11, 10, 14), new Date(2026, 11, 10, 16));
   const loose = { ...notionTask, ps: null, pe: null };

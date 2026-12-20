@@ -86,6 +86,21 @@ object NewKinds {
     fun linkPickable(tasks: List<Task>, linkedIds: Set<String>, projectId: String?, zone: ZoneId = ZoneId.systemDefault()): List<Task> =
         TaskOrder.sorted(tasks.filter { !it.done && it.id !in linkedIds && (projectId == null || it.projectId == projectId) }, zone)
 
+    /**
+     * A slot's or event's task picker (Wim, 2026-12-20): first = the open tasks of [projectId] (all
+     * open tasks without one), listed; second = the other projects' open tasks, found only by typing.
+     * Any task may join any slot or event. Windows/web: linkPickerLists.
+     */
+    fun linkPickerLists(tasks: List<Task>, linkedIds: Set<String>, projectId: String?, zone: ZoneId = ZoneId.systemDefault()): Pair<List<Task>, List<Task>> {
+        val open = linkPickable(tasks, linkedIds, null, zone)
+        if (projectId == null) return open to emptyList()
+        return open.partition { it.projectId == projectId }
+    }
+
+    /** What a task picker shows for [query]: [own] while nothing is typed, else the matches of [own] then [more]. */
+    fun pickerShown(own: List<Task>, more: List<Task>, query: String): List<Task> =
+        if (query.isBlank()) own else (own + more).filter { it.title.contains(query.trim(), ignoreCase = true) }
+
     /** A new event's usual length in minutes: a picked time, and a project dropped from the drawer (Wim, 2026-12-16). */
     const val DEFAULT_MINUTES = 60
 

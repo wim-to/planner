@@ -85,4 +85,12 @@ object PlanForm {
         val cur = currentKey?.let { k -> own.firstOrNull { it.key == k } }
         return if (cur != null && cur !in list) listOf(cur) + list else list
     }
+
+    /**
+     * The other projects' time slots that have not ended, soonest first (at most [max]): the task
+     * form's Tijdslot menu finds them only by typing, since any task may join any slot (Wim,
+     * 2026-12-20). Windows/web: slotChoicesMore.
+     */
+    fun slotChoicesMore(events: List<CalEvent>, settings: PlannerSettings, projectId: String?, now: Long, max: Int = 50): List<CalEvent> =
+        events.filter { Slots.isSlot(it, settings) && Slots.parse(it, settings).projectId != projectId && it.end > now }.sortedBy { it.start }.take(max)
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, plusKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, plusKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, linkPickerLists, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Projecttijd, Taak, Routine and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'routine', 'timer']);
@@ -124,6 +124,9 @@ test('the + row of a slot or event offers only open tasks that are not linked ye
   assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'] }), [b, a]);
   assert.deepEqual(linkPickable([a, b, done, linked], { exclude: ['d'], projectId: 'p1' }), [a]);
   assert.deepEqual(linkPickable([a, done]), [a]);
+  // A slot's or event's picker lists its project's tasks; the other projects' are found by typing (Wim, 2026-12-20).
+  assert.deepEqual(linkPickerLists([a, b, done, linked], { exclude: ['d'], projectId: 'p1' }), { own: [a], more: [b] });
+  assert.deepEqual(linkPickerLists([a, b, done, linked], { exclude: ['d'] }), { own: [b, a], more: [] });
 });
 
 test('the + row of a slot or event lists its tasks by deadline, then planning (Wim, 2026-12-11)', () => {

@@ -1343,6 +1343,7 @@ export const useStore = create((set, get) => {
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
         if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(ev, saved);
+        else if (changes.start && !saved.allDay) await get().planEventTasks(ev, saved);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
         if (back) get().pushUndo(t(eventUndoLabel(changes)), () => get().saveEvent(get().currentEvent(saved) || saved, { ...back, noUndo: true }));
@@ -1763,8 +1764,11 @@ export const useStore = create((set, get) => {
       const r = allDay ? planRange(start, null, true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
       const before = get().captureUndo([task.key]);
       const now = get().hostsOf(task);
-      // Planned at another time inside its slot's window it stays in that slot (Wim, 2026-12-19); anywhere else it leaves it.
-      const hosts = { ...now, slots: now.slots.filter(({ ev }) => allDay || !inSlotWindow({ ...task, ps: r.ps, pe: r.pe }, ev)) };
+      // Planned at another time inside its slot's or event's window it stays in it (Wim, 2026-12-19
+      // and 2026-12-20); anywhere else it leaves it.
+      const inside = (ev) => !!ev && !allDay && !ev.allDay && inSlotWindow({ ...task, ps: r.ps, pe: r.pe }, ev);
+      const linked = now.link && get().events.find((x) => x.calId === now.link.cal && x.id === now.link.ev);
+      const hosts = { slots: now.slots.filter(({ ev }) => !inside(ev)), link: inside(linked) ? null : now.link };
       const ok = await get().setPlanning(task, r.ps, r.pe);
       if (ok) {
         await get().leaveHosts(task, hosts);
@@ -2217,6 +2221,20 @@ export const useStore = create((set, get) => {
       }
     },
     /**
+     * An event with tasks moved or changed length from `from` to `ev` in Planner: its tasks move along
+     * and stay inside it, each keeping its own time where it can, as in a time slot (Wim, 2026-12-20;
+     * Android: moveEvent). A task linked but planned outside the old event is left to reconcileMeetings.
+     */
+    async planEventTasks(from, ev) {
+      for (const [key, link] of Object.entries(get().planning.meetings || {})) {
+        if (!link || link.cal !== from.calId || link.ev !== from.id) continue;
+        const task = findTask(key);
+        if (!task || task.done || from.allDay || !inSlotWindow(task, from)) continue;
+        const to = followSlot(task, from, ev);
+        if (to && (to.ps !== task.ps || to.pe !== (task.pe || null))) await get().setPlanning(task, to.ps, to.pe);
+      }
+    },
+    /**
      * The planning a task gets as it joins slot `ev` (Wim, 2026-12-19): its own when that lies inside
      * the slot's window (a task at 15:00 dropped on a slot of 10:00-17:00 stays at 15:00), else the
      * slot's times. Android: Slots.joinPlan.
@@ -2415,12 +2433,15 @@ export const useStore = create((set, get) => {
     async linkMeeting(task, ev, index) {
       const before = get().captureUndo([task.key]);
       const cur = get().planning.meetings;
-      const { meetings, plan } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
+      const { meetings, plan: theirs } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
       const planning = { ...get().planning, meetings };
       set({ planning });
       docs.planning.change(planning);
       await get().removeFromAllSlots(task);
-      await get().setPlanning(task, plan.ps, plan.pe);
+      // A task whose own time lies inside the event keeps it (Wim, 2026-12-20, as in a time slot).
+      const mine = findTask(task.key) || task;
+      const plan = !ev.allDay && inSlotWindow(mine, ev) ? { ps: mine.ps, pe: mine.pe || null } : theirs;
+      if (plan.ps !== mine.ps || plan.pe !== (mine.pe || null)) await get().setPlanning(mine, plan.ps, plan.pe);
       get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
     },
     /** A task taken out of a meeting in its panel (✕ on its row), with Ongedaan maken (spec 4.4). */

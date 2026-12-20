@@ -105,7 +105,8 @@ object MembershipRules {
             val p = Planning.planOf(t, zone) ?: continue
             hostOf[t.id] = ev.key
             members.getOrPut(ev.key) { mutableListOf() } += t
-            if (p.allDay || p.start != ev.start || p.end != ev.end) corrections += t to Plan(ev.start, ev.end, false)
+            // A task with a time of its own inside the event stays at it, as in a time slot (Wim, 2026-12-20).
+            if (!Slots.inWindow(p, Planning.noEnd(t), ev.start, ev.end)) corrections += t to Plan(ev.start, ev.end, false)
         }
 
         // Order: slots by their description, meetings by order number, then planning start, then title.

@@ -491,11 +491,8 @@ fun TimeGrid(
                     val cols = p?.columns ?: 1
                     val left = w * (p?.column ?: 0) / cols
                     val top = yOf(b.start, day, from, to, zone, hourPx)
-                    // A slot only takes tasks of its own project (or any, without one); a task of
-                    // another project drops through to the time under it as a block of its own.
-                    val slotProject = if (model.isSlot(e)) Slots.parse(e, model.settings).projectId else null
-                    val fits = slotProject == null || slotProject == dragged.task.projectId || m.hostOf[dragged.task.id] == b.key
-                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e) && fits)
+                    // A slot takes any task, as an event does (Wim, 2026-12-20; it used to take only its own project's).
+                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e))
                 }
                 areaOf = areas.associateBy { it.key }
                 DropTargets.host(areas, local.x - gutterPx - col * dayW, local.y, slopPx)
@@ -1541,7 +1538,7 @@ private fun EventBlock(
         if (!alone && insertAt == i) Box(Modifier.width(3.dp).height(SLOT_ROW).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
         // In a slot: the time the task has of its own there, before its title (Wim, 2026-12-19). A
         // narrow column keeps its width for the title; the time is in the slot's dialog.
-        val own = if (slot && !narrow) Slots.ownTime(t, e.start, e.end, model.zone)?.start else null
+        val own = if (!narrow && !e.allDay && Slots.inWindow(t, e.start, e.end, model.zone)) Slots.ownTime(t, e.start, e.end, model.zone)?.start else null
         TaskChip(t, m, accent, fg, grip = alone && model.takesTasks(e) && !narrow, drags = model.takesTasks(e), drag, e.key, onOpenTask, narrow = narrow, ownStart = own)
     }
     Column(
