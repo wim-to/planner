@@ -3459,3 +3459,14 @@ project's own tasks and slots; other projects' tasks and slots that haven't ende
 typing in the search. Still per project, on purpose: the timer/time entry task picker (a time entry
 belongs to its project's time database) and merging two loose tasks into a new slot (a new slot
 needs one project).
+
+## 2026-12-20: a missed planned routine is not overdue in the calendar
+
+Wim: "Planned routines should not be treated as overdue tasks and get highlighted in the calendar
+when their goal is not met" (a "Fitness" moment of the week before showed in red in Maand). A
+planned routine moment that passed undone (missed) is no longer drawn in the overdue colour in any
+calendar view on the phone, PC or website (Dag, 3 dagen, Week, Maand, Planning, the all-day row):
+it fades as a past item, like a done or skipped moment, without a symbol; a screen reader still says
+"Gemist". The Routines tab, its 4-week grid, the stats strip and the Routines widget keep showing
+missed in red: there it is a record of how the routine went, not a calendar item. One rule in both
+apps: `calendarPast` (windows `lib/routines.js`) and `Routines.calendarPast` (Android).

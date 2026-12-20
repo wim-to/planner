@@ -1101,10 +1101,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   as a task without an end; without a time it is in the all-day row (and in the month and the Planning
   list as a planned task is). A routine's **icon takes its category's colour** everywhere
   (Routines, the drawer, calendar, widgets, watch; Wim, 2026-12-14; since 2026-12-16 inside the tick circle, in its project's colour when its routine databases belong to a project); a symbol beside the name says done (check) or skipped (cross);
-  a missed one has its name in the overdue colour, as an overdue task's date, without a symbol
-  (Wim, 2026-12-14: no "!", also not in the widget, on the watch or in the 4-week grid, where a
-  missed day has the error fill and border); done and skipped ones fade. A planned page on a past day
-  is missed. Planning: the drawer lists the active routines with the tasks (see "Four places");
+  a missed one has no symbol (Wim, 2026-12-14: no "!", also not in the widget, on the watch or in
+  the 4-week grid, where a missed day has the error fill and border). In the calendar a missed moment
+  is no overdue item: it is never drawn in the overdue colour and fades as done and skipped ones do
+  (Wim, 2026-12-20). A planned page on a past day is missed. Planning: the drawer lists the active routines with the tasks (see "Four places");
   a routine dragged from there onto the grid is planned at that time (a new event, see below), onto a day (the all-day row, a month day, a Planning day) for that day without a
   time (a moment moved to another Planning day keeps its time). A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,

@@ -1247,6 +1247,13 @@ object Routines {
     /** Whether a widget or watch row has a missed moment today: its second line is in the error colour. */
     fun rowLate(row: WidgetRoutine): Boolean = row.count == null && !row.finished && row.states.any { it.state == "missed" }
 
+    /**
+     * Whether a planned moment in the calendar looks past (faded): done, skipped or missed. A missed
+     * moment is no overdue item: it fades as a past one, never in red (Wim, 2026-12-20). Windows:
+     * calendarPast in lib/routines.js.
+     */
+    fun calendarPast(state: String): Boolean = state == "done" || state == "skipped" || state == "missed"
+
     fun nextMoment(states: List<MomentState>): MomentState? =
         states.firstOrNull { it.state == "open" || it.state == "planned" } ?: states.firstOrNull { it.state == "missed" }
 

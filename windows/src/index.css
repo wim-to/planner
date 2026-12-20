@@ -4379,21 +4379,14 @@ fieldset > legend.section-title {
     flex: 1;
 }
 /* A planned routine looks like a planned task (Wim, 2026-12-14): the block, chip and Planning item
-   keep their own shape, dashed as a task's; only the icon, the state mark and a missed moment differ. */
+   keep their own shape, dashed as a task's; only the icon and the state mark differ. A missed one fades as a
+   past one, never red (Wim, 2026-12-20). */
 .routine-block .bt,
 .routine-chip {
     display: flex;
     align-items: center;
     gap: 4px;
     min-width: 0;
-}
-.routine-block.missed,
-.routine-chip.missed {
-    border-color: var(--late-text);
-}
-.routine-block.missed .ellipsis,
-.routine-chip.missed .ellipsis {
-    color: var(--late-text);
 }
 .rt-icon {
     display: inline-flex;
