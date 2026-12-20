@@ -3490,3 +3490,18 @@ Snooze took the first notification away, so its return was removed by the system
   the watch while the phone is out of reach.
 Rejected: keeping one id per reminder (Wear OS gives no way to take an id off its list of
 dismissed ones).
+
+## 2026-12-20: The list widgets are drawn again at unlock
+
+Wim: the Planning widget sometimes disappears. Since Android 16 QPR1 the home screen on Pixel
+phones (Wim's is a Pixel 9a) sometimes drops a widget's scrolling list while the phone is locked
+and shows it empty until the app draws it again; other apps' list widgets, Google Tasks' own
+included, were hit the same way ([tasks/tasks#3847](https://github.com/tasks/tasks/issues/3847)).
+Planning and Agenda en taken are the two Planner widgets with such a list. While the app runs,
+`PlannerApp` now listens for unlock (`ACTION_USER_PRESENT`; Android sends it only to a receiver
+registered at run time) and draws those two widgets again with `Widgets.drawLists`, from what is
+already loaded (no network, no sync), at most once every two minutes (`WidgetWake`). Wim asked
+about battery: that is two widget drawings of a few dozen milliseconds per unlock at most. No new
+permission or dependency. Rejected: also at every screen on (the screen turns on far more often
+than the phone is unlocked, for notifications too), drawing every widget (the others have no list)
+and a receiver in the manifest (Android doesn't deliver this to one).
