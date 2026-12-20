@@ -27,13 +27,31 @@ const NOTION_HOST_RE = /notion\.(so|site|com)\//i;
 const CLICKUP_RE = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i;
 const GTASKS_RE = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i;
 
+/**
+ * The API id of a Google task from the id in its link. Google's webViewLink holds a shorter web id
+ * (tasks.google.com/task/Xk7_qR2mVb9cT4Lw) whose base64 is the API id (WGs3X3FSMm1WYjljVDRMdw); a
+ * link Planner made itself (lib/gtasks.js taskUrl) already holds the API id: that one decodes to
+ * such a web id and is kept. Without this a Google task in a time slot counted as completed
+ * (2026-12-20). Android: GoogleTasks.apiId; worker: mcptools.js gtasksApiId.
+ */
+export function gtasksApiId(linkId) {
+  const id = String(linkId || '');
+  try {
+    const b64 = id.replace(/-/g, '+').replace(/_/g, '/');
+    if (/^[A-Za-z0-9_-]{8,}$/.test(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)))) return id;
+  } catch {
+    // Not base64: a web id.
+  }
+  return btoa(id).replace(/=+$/, '');
+}
+
 /** A task key from one description line, or null. */
 export function keyFromUrl(line) {
   const s = String(line || '');
   const cu = CLICKUP_RE.exec(s);
   if (cu) return taskKey('clickup', cu[1]);
   const gt = GTASKS_RE.exec(s);
-  if (gt) return taskKey('gtasks', gt[1]);
+  if (gt) return taskKey('gtasks', gtasksApiId(gt[1]));
   if (NOTION_HOST_RE.test(s)) {
     // Notion writes the id with or without dashes.
     const n = NOTION_RE.exec(s.replace(/-/g, ''));

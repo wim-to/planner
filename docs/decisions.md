@@ -3442,7 +3442,7 @@ was planned at the slot's times, and a task at another time on the slot's day wa
 
 ## 2026-12-20: Tasks keep their own time in any event, not only in time slots
 
-Wim dropped a task planned inside a recurring event ("Goed Goed studio", an ordinary event) on that
+A task planned inside a recurring event (an ordinary event, not a slot) was dropped on that
 event and it got the event's start and end: 2026-12-19 had built "keeps its own time" for time
 slots only. Every timed event that holds tasks now follows the same rule on the phone, PC and
 website (widgets and watch show the time too): a task inside keeps its time when it joins, stays

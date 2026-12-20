@@ -220,6 +220,21 @@ const STATUS_KINDS = { outOfOffice: 'out_of_office', focusTime: 'focus_time', wo
 const lower = (x) => String(x || '').trim().toLowerCase();
 const privateProps = (e) => (e && e.extendedProperties && e.extendedProperties.private) || {};
 
+/**
+ * The API id of a Google task from the id in its link: Google's webViewLink holds a web id whose
+ * base64 is the API id; a fallback link already holds the API id (windows/src/lib/planning.js gtasksApiId).
+ */
+export function gtasksApiId(linkId) {
+  const id = String(linkId || '');
+  try {
+    const b64 = id.replace(/-/g, '+').replace(/_/g, '/');
+    if (/^[A-Za-z0-9_-]{8,}$/.test(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)))) return id;
+  } catch {
+    // Not base64: a web id.
+  }
+  return btoa(id).replace(/=+$/, '');
+}
+
 /** A slot's "Project:" line and its tasks' links (lib/planning.js parseSlot, the parts Claude needs). */
 export function parseSlot(description) {
   const text = String(description || '')
@@ -242,7 +257,7 @@ export function parseSlot(description) {
       const cu = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i.exec(part);
       const gt = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i.exec(part);
       if (cu) id = `clickup:${cu[1]}`;
-      else if (gt) id = `gtasks:${gt[1]}`;
+      else if (gt) id = `gtasks:${gtasksApiId(gt[1])}`;
       else if (/notion\.(so|site|com)\//i.test(part)) {
         const n = /([0-9a-f]{32})(?![0-9a-f])/i.exec(part.replace(/-/g, ''));
         if (n) id = `notion:${notionPageId(n[1])}`;

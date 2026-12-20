@@ -18,6 +18,24 @@ object GoogleTasks {
 
     fun fallbackUrl(id: String) = "https://tasks.google.com/task/$id"
 
+    /**
+     * The API id of a task from the id in its link. Google's `webViewLink` holds a shorter web id
+     * (`tasks.google.com/task/Xk7_qR2mVb9cT4Lw`) whose base64 is the API id (`WGs3X3FSMm1WYjljVDRMdw`);
+     * a link Planner made itself ([fallbackUrl]) already holds the API id: that one decodes to such a web id
+     * and is kept. Without this a Google task in a time slot counted as completed (2026-12-20).
+     * Windows/web: planning.js gtasksApiId; worker: mcptools.js.
+     */
+    fun apiId(linkId: String): String {
+        val decoded = runCatching {
+            val b64 = linkId.replace('-', '+').replace('_', '/')
+            String(java.util.Base64.getDecoder().decode(b64 + "=".repeat((4 - b64.length % 4) % 4)), Charsets.ISO_8859_1)
+        }.getOrNull()
+        if (decoded != null && WEB_ID.matches(decoded)) return linkId
+        return java.util.Base64.getEncoder().withoutPadding().encodeToString(linkId.toByteArray(Charsets.UTF_8))
+    }
+
+    private val WEB_ID = Regex("[A-Za-z0-9_-]{8,}")
+
     /** Google Tasks itself: where a task without a link of its own opens. */
     const val HOME = "https://tasks.google.com/"
 

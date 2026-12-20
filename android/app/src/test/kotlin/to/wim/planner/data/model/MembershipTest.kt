@@ -64,6 +64,17 @@ class MembershipTest {
     }
 
     @Test
+    fun `an open google task joined through its own link stays open in the slot (2026-12-20)`() {
+        // Google's link holds the web id, the task the API id: the slot must still find the open task.
+        val g = task("gtasks:WGs3X3FSMm1WYjljVDRMdw", iso("10:00"), null, title = "Bellen")
+            .copy(kind = SourceKind.GTASKS, url = "https://tasks.google.com/task/Xk7_qR2mVb9cT4Lw?sa=6")
+        val desc = Slots.format("Algemeen", listOf(g.title to g.url))
+        val m = MembershipRules.compute(listOf(slot(desc)), listOf(g), settings, emptyMap(), zone)
+        assertEquals(listOf(g.id), m.members["slots|s1"]!!.map { it.id })
+        assertEquals(null, m.done["slots|s1"])
+    }
+
+    @Test
     fun `a slot task planned on another day is not inside the slot`() {
         val desc = Slots.format("Algemeen", listOf("A" to "https://www.notion.so/$a"))
         val tasks = listOf(task(a, "2026-11-29T09:00:00+01:00", "2026-11-29T10:00:00+01:00"))

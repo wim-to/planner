@@ -4,7 +4,7 @@ import { handleRequest } from './index.js';
 import { sealMcp } from './mcpauth.js';
 import { storageKey } from './sync.js';
 import { seal, tokenKey } from './tokens.js';
-import { clickUpDue, eventTimes, notionPageId, offsetIso, roundEntry, sortTasks, stopProblem, stoppedStatus, toMoment, calendarShown, notionFields } from './mcptools.js';
+import { clickUpDue, eventTimes, gtasksApiId, parseSlot, notionPageId, offsetIso, roundEntry, sortTasks, stopProblem, stoppedStatus, toMoment, calendarShown, notionFields } from './mcptools.js';
 
 const ORIGIN = 'https://planner.example.dev';
 const SECRET = 's'.repeat(40);
@@ -610,4 +610,11 @@ test('start_timer and stop_timer work with Toggl Track', async () => {
   assert.equal(at.isError, false, at.text);
   const put = fake.calls.find((c) => c.method === 'PUT').body;
   assert.deepEqual([put.stop, put.duration], ['2026-12-08T09:30:00Z', 1800]);
+});
+
+test('a Google task in a slot is read by its API id, from Google\'s link or the fallback link (2026-12-20)', () => {
+  assert.equal(gtasksApiId('Xk7_qR2mVb9cT4Lw'), 'WGs3X3FSMm1WYjljVDRMdw');
+  assert.equal(gtasksApiId('WGs3X3FSMm1WYjljVDRMdw'), 'WGs3X3FSMm1WYjljVDRMdw');
+  const desc = 'Tijdslot van de Planner\n\nTaken:\n1. Bellen\nhttps://tasks.google.com/task/Xk7_qR2mVb9cT4Lw?sa=6';
+  assert.deepEqual(parseSlot(desc).tasks, [{ task_id: 'gtasks:WGs3X3FSMm1WYjljVDRMdw', title: 'Bellen' }]);
 });
