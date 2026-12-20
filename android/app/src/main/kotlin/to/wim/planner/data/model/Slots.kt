@@ -98,7 +98,7 @@ object Slots {
      * Project by its `Project:` line (a name no project has: none), else the event title as project
      * name, else the one project that keeps its slots in [calendarId]; task ids from Notion
      * URLs (notion.so, notion.site or notion.com; 32 hex, dashed or not), `app.clickup.com/t/<id>`
-     * URLs (as "cu:<id>") and `tasks.google.com/task/<id>` URLs (as "gtasks:<id>"), in order,
+     * URLs (as "cu:<id>") and `tasks.google.com/task/<id>` URLs (as "gtasks:<API id>", [GoogleTasks.apiId]), in order,
      * without repeats.
      */
     fun parse(description: String, title: String, settings: PlannerSettings, calendarId: String? = null): SlotInfo {
@@ -123,7 +123,7 @@ object Slots {
                 val id = when {
                     m.groupValues[1].isNotEmpty() -> notionUrlId(m.groupValues[1]) ?: return@forEach
                     m.groupValues[2].isNotEmpty() -> "cu:" + m.groupValues[2]
-                    else -> GoogleTasks.key(m.groupValues[3])
+                    else -> GoogleTasks.key(GoogleTasks.apiId(m.groupValues[3]))
                 }
                 if (id !in ids) {
                     ids.add(id)

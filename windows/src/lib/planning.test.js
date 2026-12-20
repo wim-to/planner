@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
-import { isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 import { keepTimeOnDay, openFirst, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
@@ -28,8 +28,11 @@ test('slot description: project from the title, team ids, dashed ids and HTML fr
   assert.equal(parsed.project, 'Klant X');
   assert.deepEqual(parsed.keys, ['clickup:86xyz', notionTask.key]);
   assert.equal(keyFromUrl('https://example.com/1a2b3c4d5e6f708192a3b4c5d6e7f809'), null);
-  assert.equal(keyFromUrl('https://tasks.google.com/task/aB3_x-9Z?sa=6'), 'gtasks:aB3_x-9Z');
-  assert.equal(keyFromUrl('https://tasks.google.com/task/q1'), taskKey('gtasks', 'q1'));
+  // Google's own link holds the web id (its base64 is the API id); Planner's fallback link the API id (2026-12-20).
+  assert.equal(keyFromUrl('https://tasks.google.com/task/Xk7_qR2mVb9cT4Lw?sa=6'), 'gtasks:WGs3X3FSMm1WYjljVDRMdw');
+  assert.equal(keyFromUrl('https://tasks.google.com/task/nInvrfv6HeeEz0gb'), taskKey('gtasks', 'bkludnJmdjZIZWVFejBnYg'));
+  assert.equal(keyFromUrl('https://tasks.google.com/task/WGs3X3FSMm1WYjljVDRMdw'), 'gtasks:WGs3X3FSMm1WYjljVDRMdw');
+  assert.equal(gtasksApiId('bkludnJmdjZIZWVFejBnYg'), 'bkludnJmdjZIZWVFejBnYg');
 });
 
 const meeting = (start, end, extra = {}) => ({ id: 'ev1', calId: 'work', title: 'Overleg', start, end, allDay: false, hasGuests: true, status: 'confirmed', ...extra });

@@ -3442,7 +3442,7 @@ was planned at the slot's times, and a task at another time on the slot's day wa
 
 ## 2026-12-20: Tasks keep their own time in any event, not only in time slots
 
-Wim dropped a task planned inside a recurring event ("Goed Goed studio", an ordinary event) on that
+A task planned inside a recurring event (an ordinary event, not a slot) was dropped on that
 event and it got the event's start and end: 2026-12-19 had built "keeps its own time" for time
 slots only. Every timed event that holds tasks now follows the same rule on the phone, PC and
 website (widgets and watch show the time too): a task inside keeps its time when it joins, stays
@@ -3463,7 +3463,7 @@ needs one project).
 ## 2026-12-20: a missed planned routine is not overdue in the calendar
 
 Wim: "Planned routines should not be treated as overdue tasks and get highlighted in the calendar
-when their goal is not met" (a "Fitness" moment of the week before showed in red in Maand). A
+when their goal is not met". A
 planned routine moment that passed undone (missed) is no longer drawn in the overdue colour in any
 calendar view on the phone, PC or website (Dag, 3 dagen, Week, Maand, Planning, the all-day row):
 it fades as a past item, like a done or skipped moment, without a symbol; a screen reader still says

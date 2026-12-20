@@ -116,8 +116,24 @@ class GoogleTasksTest {
     @Test
     fun `a google tasks url in a slot description is read as gtasks id`() {
         val settings = PlannerSettings(projects = listOf(Project("p1", "Algemeen", "#3949AB")))
-        val text = Slots.format("Algemeen", listOf("Bellen" to "https://tasks.google.com/task/Ab_c-9", "Offerte" to "https://app.clickup.com/t/86abc"))
-        assertEquals(listOf("gtasks:Ab_c-9", "cu:86abc"), Slots.parse(text, "x", settings).taskIds)
+        // Google's own link holds the web id; Planner's fallback link the API id: both read as the API id.
+        val text = Slots.format(
+            "Algemeen",
+            listOf(
+                "Bellen" to "https://tasks.google.com/task/Xk7_qR2mVb9cT4Lw?sa=6",
+                "Offerte" to "https://app.clickup.com/t/86abc",
+                "Mailen" to "https://tasks.google.com/task/bkludnJmdjZIZWVFejBnYg",
+            ),
+        )
+        assertEquals(listOf("gtasks:WGs3X3FSMm1WYjljVDRMdw", "cu:86abc", "gtasks:bkludnJmdjZIZWVFejBnYg"), Slots.parse(text, "x", settings).taskIds)
+    }
+
+    @Test
+    fun `the id in a google tasks link becomes the api id`() {
+        assertEquals("WGs3X3FSMm1WYjljVDRMdw", GoogleTasks.apiId("Xk7_qR2mVb9cT4Lw"))
+        assertEquals("bkludnJmdjZIZWVFejBnYg", GoogleTasks.apiId("nInvrfv6HeeEz0gb"))
+        assertEquals("WGs3X3FSMm1WYjljVDRMdw", GoogleTasks.apiId("WGs3X3FSMm1WYjljVDRMdw"))
+        assertEquals("bkludnJmdjZIZWVFejBnYg", GoogleTasks.apiId("bkludnJmdjZIZWVFejBnYg"))
     }
 
     @Test
