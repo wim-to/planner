@@ -324,8 +324,8 @@ class PlannerApp : Application() {
     }
 
     /**
-     * Screen on or unlocked: the list widgets are drawn again ([WidgetWake]). Android sends these
-     * two only to a receiver registered while the app runs, not to one in the manifest.
+     * Unlocked: the list widgets are drawn again from what is loaded ([WidgetWake]). Android sends
+     * this only to a receiver registered while the app runs, not to one in the manifest.
      */
     private fun watchScreen() {
         val wake = WidgetWake()
@@ -340,10 +340,7 @@ class PlannerApp : Application() {
                 }
             }
         }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_USER_PRESENT)
-        }
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 }

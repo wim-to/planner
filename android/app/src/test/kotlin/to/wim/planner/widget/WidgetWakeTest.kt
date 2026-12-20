@@ -6,23 +6,23 @@ import org.junit.Test
 
 class WidgetWakeTest {
     @Test
-    fun `the first screen on draws the list widgets`() {
+    fun `the first unlock draws the list widgets`() {
         assertTrue(WidgetWake().due(10_000))
     }
 
     @Test
-    fun `screen on and unlock right after it draw them once`() {
+    fun `unlocking again within two minutes draws nothing`() {
         val wake = WidgetWake()
         assertTrue(wake.due(10_000))
         assertFalse(wake.due(11_500))
-        assertFalse(wake.due(12_999))
+        assertFalse(wake.due(129_999))
     }
 
     @Test
-    fun `the next unlock draws them again`() {
+    fun `an unlock two minutes later draws them again`() {
         val wake = WidgetWake()
         assertTrue(wake.due(10_000))
-        assertTrue(wake.due(13_000))
+        assertTrue(wake.due(130_000))
         assertTrue(wake.due(600_000))
     }
 

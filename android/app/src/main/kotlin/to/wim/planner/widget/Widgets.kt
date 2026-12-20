@@ -121,7 +121,7 @@ object Widgets {
         for ((widget, receiver) in all()) draw(ctx, widget, receiver)
     }
 
-    /** Draws the widgets that hold a scrolling list again (screen on or unlock, [WidgetWake]). */
+    /** Draws the widgets that hold a scrolling list again (at unlock, [WidgetWake]). */
     suspend fun drawLists(ctx: Context) {
         draw(ctx, PlanningWidget(), PlanningWidgetReceiver::class.java)
         draw(ctx, OverviewWidget(), OverviewWidgetReceiver::class.java)
