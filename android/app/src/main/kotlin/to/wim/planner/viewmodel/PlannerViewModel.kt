@@ -1379,6 +1379,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         container.appScope.launch { accounts.completeSignIn(service, code, state, error) }
     }
 
+    /** Sends the changes made offline now, before the question to sign out. */
+    fun sendWaiting() {
+        viewModelScope.launch { repo.flushOutbox() }
+    }
+
     /**
      * Disconnects one account ([acct], null = the default one). Signing out of the main Google
      * account ([Accounts.MAIN]) signs this phone out of everything; another account is
@@ -1389,6 +1394,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (main) {
                 container.signOutMain()
+                doneJob?.cancel()
+                _doneTasks.value = DoneTasks()
                 // The filters named projects of the account that left.
                 _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap())
             } else {

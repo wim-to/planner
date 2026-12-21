@@ -399,6 +399,12 @@ object Notifications {
             .build()
     }
 
+    /** Signing out: every notification of the account goes, with its snoozes and the alarms to come. */
+    fun forget(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancelAll()
+        Alarms.forget(ctx)
+    }
+
     fun hideTimer(ctx: Context) {
         NotificationManagerCompat.from(ctx).cancel(TIMER_ID)
     }

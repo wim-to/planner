@@ -605,6 +605,11 @@
     <string name="action_sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión en Planner?</string>
     <string name="sign_out_body">Vuelves a la pantalla de inicio. Tus tareas y eventos siguen en su propio servicio.</string>
+    <plurals name="sign_out_unsent">
+        <item quantity="one">%1$d cambio aún no se ha enviado y se perderá.</item>
+        <item quantity="many">%1$d cambios aún no se han enviado y se perderán.</item>
+        <item quantity="other">%1$d cambios aún no se han enviado y se perderán.</item>
+    </plurals>
     <string name="account_add">Añadir cuenta</string>
     <string name="account_disconnect_title">¿Desconectar %1$s?</string>
     <string name="account_disconnect_text">Esta cuenta se desconecta en todos tus dispositivos. Los proyectos que la usan dejan de cargarla.</string>

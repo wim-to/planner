@@ -159,6 +159,10 @@ class PlannerApp : Application() {
         routinesCache.write("")
         device.clearAccountKeys()
         profile.clear()
+        // Its reminders too: those that show, the snoozed ones and the alarms that were set.
+        runCatching { Notifications.forget(this) }
+        // Not awaited: it draws the widgets, which wait for [ensureStarted].
+        appScope.launch { runCatching { Background.update(this@PlannerApp) } }
         device.set(DeviceKeys.SIGNING_OUT, null)
     }
 
@@ -286,11 +290,13 @@ class PlannerApp : Application() {
             registered = DeviceRegisteredPushToken(device),
         )
         // Another Google account than this phone had (or one it can't tell): it starts empty.
-        accounts.beforeMainSignIn = { kind ->
+        accounts.beforeMainSignIn = { kind, email ->
             ensureStarted()
-            if (kind == MainSignIn.UNKNOWN) repository.clear() else repository.forgetLoaded()
+            if (kind == MainSignIn.UNKNOWN) repository.clear()
+            repository.claim(email)
             if (kind == MainSignIn.UNKNOWN) device.clearAccountKeys()
             if (kind == MainSignIn.UNKNOWN) profile.clear()
+            if (kind == MainSignIn.UNKNOWN) runCatching { Notifications.forget(this) }
         }
         // Registered while signed in with Google (settings sync); again after every Google sign-in.
         // Demo mode has no real account to register with the Planner server.

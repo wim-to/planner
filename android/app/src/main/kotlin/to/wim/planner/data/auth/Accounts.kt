@@ -106,7 +106,13 @@ class Accounts(
      * Called just before a main Google sign-in is kept, unless it is the same account signing in
      * again after its sign-in expired: what this phone still holds must not reach the new account.
      */
-    var beforeMainSignIn: suspend (MainSignIn) -> Unit = {}
+    var beforeMainSignIn: suspend (MainSignIn, email: String?) -> Unit = { _, _ -> }
+
+    /** Changes with every main account that leaves or comes: an answer asked for before belongs to the old one. */
+    @Volatile private var session = 0
+
+    /** Accounts ("service:acct") disconnected while a list was under way: that list may still have them. */
+    private val justGone = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     private val _lists = MutableStateFlow(Service.entries.associateWith(::infosOf))
     /** Every account per service; for Google the main account ([MAIN]) first. */
@@ -232,7 +238,11 @@ class Accounts(
         }
         if (service == Service.GOOGLE) {
             val known = previous?.label?.contains('@') == true && tokens.workspaceName?.contains('@') == true
-            if (previous == null) beforeMainSignIn(MainSignIn.NEW) else if (!known) beforeMainSignIn(MainSignIn.UNKNOWN)
+            val kind = if (previous == null) MainSignIn.NEW else if (!known) MainSignIn.UNKNOWN else null
+            if (kind != null) {
+                session++
+                beforeMainSignIn(kind, tokens.workspaceName)
+            }
         }
         save(service, acct, tokens, previous)
         _events.emit(AccountEvent.SignedIn(service))
@@ -265,9 +275,12 @@ class Accounts(
             return AddResult.Failed(e.message ?: "network")
         }
         val account = NewAccount(tokens, who?.key, who?.label ?: tokens.workspaceName)
+        val at = session
         return when (val r = withGoogle { srv.add(it, service, account, clock()) }) {
             is ServerResult.Ok -> {
+                if (at != session) return AddResult.Refused(GOOGLE_REQUIRED)
                 val acct = r.value.acct
+                justGone -= "${service.id}:$acct"
                 // A disconnect of this id still waiting for the server would remove it again.
                 store.loadUnlinks(service).takeIf { acct in it }?.let { store.saveUnlinks(service, it - acct) }
                 adopt(service, acct, r.value, announce = false)
@@ -292,11 +305,13 @@ class Accounts(
     suspend fun disconnect(service: Service, acct: String = defaultAcct(service)) {
         val srv = server
         if (service == Service.GOOGLE && acct == MAIN) {
+            session++
             for (s in Service.entries) {
                 for (a in store.accts(s)) if (a != MAIN) remove(s, a)
                 store.saveUnlinks(s, emptySet())
             }
         } else if (srv != null && onServer(service, acct)) {
+            justGone += "${service.id}:$acct"
             val done = runSuspendCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok
             val pending = store.loadUnlinks(service)
             store.saveUnlinks(service, if (done) pending - acct else pending + acct)
@@ -353,7 +368,10 @@ class Accounts(
                 expire(service, id, current)
                 return@withLock null
             }
-            when (val r = api.refresh(service, rt)) {
+            val answer = api.refresh(service, rt)
+            // Signed out, or signed in again, while the answer was under way: it is not this sign-in's any more.
+            if (store.load(service, id)?.let { it.refreshToken == rt && it.accessToken == current.accessToken } != true) return@withLock null
+            when (val r = answer) {
                 is AuthResult.Success -> {
                     save(service, id, r.tokens, previous = current)
                     r.tokens.accessToken
@@ -402,6 +420,8 @@ class Accounts(
 
     /** One sync with the server: null when it worked, otherwise why not. */
     private suspend fun doSync(srv: TokenServer): String? {
+        val at = session
+        justGone.clear()
         for (s in Service.entries) {
             for (acct in store.loadUnlinks(s)) {
                 val r = withGoogle { srv.delete(it, s, acct) }
@@ -411,10 +431,13 @@ class Accounts(
         }
         val listed = withGoogle { srv.list(it) }
         val answer = (listed as? ServerResult.Ok)?.value ?: return reason(listed)
+        // The list of an account that signed out meanwhile.
+        if (at != session) return null
         val missing = HashSet<String>()
         for (s in Service.entries) {
             val entries = answer.accounts[s].orEmpty()
             for (entry in entries) {
+                if ("${s.id}:${entry.acct}" in justGone) continue
                 val local = store.load(s, entry.acct)
                 val same = local != null && local.server && !local.expired &&
                     local.accessToken == entry.accessToken && local.expiresAt == entry.expiresAt &&
@@ -422,6 +445,7 @@ class Accounts(
                 if (!same) adopt(s, entry.acct, entry)
             }
             for (acct in store.accts(s)) {
+                if (at != session) return null
                 if (acct == MAIN || entries.any { it.acct == acct }) continue
                 val local = store.load(s, acct) ?: continue
                 when {
@@ -449,7 +473,9 @@ class Accounts(
             val latest = store.load(service, acct)
             return latest?.takeIf { !it.expired && it.accessToken != failedToken }?.accessToken
         }
-        return when (val r = withGoogle { srv.refresh(it, service, acct, failedToken) }) {
+        val answer = withGoogle { srv.refresh(it, service, acct, failedToken) }
+        if (store.load(service, acct) == null) return null // Disconnected meanwhile.
+        return when (val r = answer) {
             is ServerResult.Ok -> adopt(service, acct, r.value)
             ServerResult.Gone -> {
                 store.load(service, acct)?.let { expire(service, acct, it) }
@@ -471,6 +497,7 @@ class Accounts(
 
     private suspend fun upload(srv: TokenServer, service: Service, acct: String, account: StoredAccount): Boolean {
         val r = withGoogle { srv.upload(it, service, acct, account, clock()) }
+        if (store.load(service, acct) == null) return false // Disconnected meanwhile.
         if (r is ServerResult.Ok) adopt(service, acct, r.value)
         return r is ServerResult.Ok
     }

@@ -12,6 +12,8 @@ data class SyncState(
     val local: JsonObject = JsonObject(emptyMap()),
     val base: JsonObject? = null,
     val baseUpdatedAt: Long = 0,
+    /** Whose document this is ([DocSyncer.ownerOf] the main account's address); null: not known. */
+    val owner: String? = null,
 ) {
     val dirty: Boolean get() = local != (base ?: JsonObject(emptyMap()))
 }
@@ -54,6 +56,27 @@ class DocSyncer(
     private val stateLock = Mutex()
 
     suspend fun current(): JsonObject = store.load().local
+
+    /**
+     * The account with [owner] signs in on a phone without one. A document that was synced with
+     * another account (Android put back a backup of it) or with one nobody knows is forgotten:
+     * merged, its settings would end up in this account. True when that happened. A document that
+     * was never synced was made here without an account and goes along.
+     */
+    suspend fun claim(owner: String?): Boolean = lock.withLock {
+        stateLock.withLock {
+            val s = store.load()
+            val other = s.baseUpdatedAt > 0 && (owner == null || s.owner != owner)
+            store.save(if (other) SyncState(owner = owner) else s.copy(owner = owner))
+            other
+        }
+    }
+
+    /** Notes whose document this is while that account is signed in (also for one from before this was kept). */
+    suspend fun own(owner: String) = stateLock.withLock {
+        val s = store.load()
+        if (s.owner != owner) store.save(s.copy(owner = owner))
+    }
 
     /** Forgets the document and its sync state (sign-out): the next account starts as a fresh install. */
     suspend fun clear() = lock.withLock { stateLock.withLock { store.save(SyncState()) } }
@@ -102,6 +125,13 @@ class DocSyncer(
         val local = normalize(s.local)
         val base = normalize(s.base ?: defaults)
         val merged = if (s.local.isEmpty() || local == base) remote.data else merge(normalize(remote.data), local, base)
-        return SyncState(local = merged, base = remote.data, baseUpdatedAt = remote.updatedAt)
+        return SyncState(local = merged, base = remote.data, baseUpdatedAt = remote.updatedAt, owner = s.owner)
+    }
+
+    companion object {
+        /** An account's address as kept with its documents: a hash, because the settings go into Android's backup. */
+        fun ownerOf(email: String?): String? = email?.trim()?.lowercase()?.takeIf { '@' in it }?.let {
+            java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) }
+        }
     }
 }

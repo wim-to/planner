@@ -61,7 +61,8 @@ pass-through.
   offline; changes made without a connection, until they are sent; the view and date you last used; the project you last started a timer for; which reminders are scheduled; and, while signed in
   with Google, the push address the server has for the phone. Your sign-ins, the copy, the waiting changes, the push
   address and the reminders are never included in Android's backup or phone-to-phone transfer. Your
-  settings can be, if you turned Android's backup on. Uninstalling the app deletes everything.
+  settings can be, if you turned Android's backup on (with a fingerprint of your account address, not the
+  address itself, so they never end up in another account). Uninstalling the app deletes everything.
   Signing out of your main Google account removes the synced documents' copy, the copy of what
   was last loaded and the waiting changes from the phone, as on the other devices.
 - **Reminders and widgets** are worked out on the phone from that copy. Every 15 minutes, when there
