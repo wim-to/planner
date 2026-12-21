@@ -15,7 +15,7 @@ data class EventEdit(
     fun removes(e: CalEvent): Boolean =
         e.key == removeKey || (
             series != null && e.calendarId == series.first && e.recurringEventId == series.second &&
-                (seriesFrom == null || e.start >= seriesFrom)
+                (seriesFrom == null || (e.originalStart ?: e.start) >= seriesFrom)
             )
 }
 

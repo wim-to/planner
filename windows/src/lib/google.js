@@ -157,6 +157,7 @@ export function toGoogleRaw(ev) {
     eventType: ev.eventType,
     ...statusProps(ev.eventType, ev),
     recurringEventId: ev.recurringEventId || undefined,
+    originalStartTime: ev.originalStart ? { dateTime: ev.originalStart.toISOString() } : undefined,
     recurrence: ev.recurrence || undefined,
     visibility: ev.visibility && ev.visibility !== 'default' ? ev.visibility : undefined,
     conferenceData: ev.conferenceData || undefined,

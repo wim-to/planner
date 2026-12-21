@@ -1,9 +1,15 @@
 package to.wim.planner.data.model
 
+import kotlinx.serialization.json.JsonObject
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 /** Which part of a repeating event an edit or delete applies to (spec: "Also in this release" 3). */
 enum class SeriesScope { THIS, FOLLOWING, ALL }
@@ -24,9 +30,12 @@ object Recurrence {
     fun scopeChoices(following: Boolean): List<SeriesScope> =
         listOfNotNull(SeriesScope.THIS, SeriesScope.FOLLOWING.takeIf { following }, SeriesScope.ALL)
 
-    /** The master's recurrence lines, ended just before [instanceStart] (UNTIL replaces COUNT and an older UNTIL). */
-    fun endBefore(lines: List<String>, instanceStart: Long): List<String> {
-        val until = UNTIL_FORMAT.format(Instant.ofEpochMilli(instanceStart - 1000))
+    /**
+     * The master's recurrence lines, ended just before [instanceStart] (UNTIL replaces COUNT and an
+     * older UNTIL). An all-day series ends on the day before: Google asks a day there, not a moment.
+     */
+    fun endBefore(lines: List<String>, instanceStart: Long, allDay: Boolean, zone: ZoneId): List<String> {
+        val until = until(instanceStart - 1000, allDay, zone)
         return lines.map { line ->
             if (!line.startsWith("RRULE:")) return@map line
             val parts = line.removePrefix("RRULE:").split(';').filter { p ->
@@ -77,6 +86,59 @@ object Recurrence {
             }
             line.startsWith("EXDATE") || line.startsWith("RDATE") -> null
             else -> line
+        }
+    }
+
+    /** Whether [e] is the first occurrence of its series [master]: "this and following" is then the whole series. */
+    fun isFirst(e: CalEvent, master: JsonObject, zone: ZoneId): Boolean {
+        val first = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), zone) ?: return false
+        return (e.originalStart ?: e.start) <= first
+    }
+
+    private val DAYS = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+
+    /** An RRULE UNTIL as a local date and time. A day counts in full: its midnight for a series that starts at 0:00, else its last second. */
+    private fun readUntil(value: String, start: LocalDateTime, zone: ZoneId): LocalDateTime? = runCatching {
+        if ('T' !in value) return@runCatching LocalDate.parse(value, UNTIL_DAY).let { if (start.toLocalTime() == LocalTime.MIDNIGHT) it.atStartOfDay() else it.atTime(23, 59, 59) }
+        val at = LocalDateTime.parse(value.removeSuffix("Z"), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
+        if (value.endsWith("Z")) at.atZone(ZoneOffset.UTC).withZoneSameInstant(zone).toLocalDateTime() else at
+    }.getOrNull()
+
+    /** "2TU" (or "-1TU") for the day of the month [to] is, in the way [value] counted [from]; null when [value] isn't [from]'s day. */
+    private fun movedNth(value: String, from: LocalDate, to: LocalDate): String? {
+        val m = Regex("([+-]?)(\\d)([A-Z]{2})").matchEntire(value) ?: return null
+        if (m.groupValues[3] != DAYS[from.dayOfWeek.value - 1]) return null
+        val nth = if (m.groupValues[1] == "-" && to.dayOfMonth > to.lengthOfMonth() - 7) -1 else (to.dayOfMonth + 6) / 7
+        return "$nth${DAYS[to.dayOfWeek.value - 1]}"
+    }
+
+    /**
+     * The recurrence of a series whose first occurrence moves from [from] to [to], as days or times
+     * ([allDay]). The days in the rule move along (every Monday becomes every Wednesday, the 14th
+     * the 16th): Google keeps the rule as it is written, so without this the series stays on its
+     * old days beside a first occurrence on the new one. An UNTIL moves by the same amount, so the
+     * series keeps as many occurrences, and takes the form Google asks ([until]). Windows: moveRecurrence.
+     */
+    fun move(lines: List<String>, from: Long, to: Long, allDay: Boolean, zone: ZoneId): List<String> {
+        val a = Instant.ofEpochMilli(from).atZone(zone).toLocalDateTime()
+        val b = Instant.ofEpochMilli(to).atZone(zone).toLocalDateTime()
+        val days = ChronoUnit.DAYS.between(a.toLocalDate(), b.toLocalDate())
+        return lines.map { line ->
+            if (!line.startsWith("RRULE:")) return@map line
+            val parts = line.removePrefix("RRULE:").split(';').filter { it.isNotEmpty() }.map { it.substringBefore('=').uppercase() to it.substringAfter('=').uppercase() }
+            val freq = parts.firstOrNull { it.first == "FREQ" }?.second
+            "RRULE:" + parts.joinToString(";") { (k, v) ->
+                val value = when {
+                    k == "UNTIL" -> readUntil(v, a, zone)?.plus(Duration.between(a, b))?.let { until(it.atZone(zone).toInstant().toEpochMilli(), allDay, zone) }
+                    days == 0L -> null
+                    k == "BYDAY" && freq == "WEEKLY" -> v.split(',').joinToString(",") { d -> DAYS.indexOf(d).let { if (it < 0) d else DAYS[Math.floorMod(it + days, 7)] } }
+                    k == "BYDAY" && (freq == "MONTHLY" || freq == "YEARLY") -> movedNth(v, a.toLocalDate(), b.toLocalDate())
+                    k == "BYMONTHDAY" && v == a.dayOfMonth.toString() -> b.dayOfMonth.toString()
+                    k == "BYMONTH" && v == a.monthValue.toString() -> b.monthValue.toString()
+                    else -> null
+                }
+                "$k=${value ?: v}"
+            }
         }
     }
 

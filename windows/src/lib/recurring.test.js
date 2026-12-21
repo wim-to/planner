@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { panelAfterDelete, deleteAnswer, deleteSeries, followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, lastOccurrence, scopeQuestion, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
+import { panelAfterDelete, deleteAnswer, deleteSeries, followingRecurrence, followingSeriesBody, canNotifyOnDelete, deleteQuestion, hasCount, isFirst, lastOccurrence, moveRecurrence, scopeQuestion, shiftSeriesTimes, occurrencesBefore, splitRecurrence, untilAt } from './recurring.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -174,4 +174,76 @@ test('a delete closes only the panel of a deleted event', () => {
   const task = { type: 'task', key: 'n:1' };
   assert.equal(panelAfterDelete(task, went), task);
   assert.equal(panelAfterDelete(null, went), null);
+});
+
+test('a series moved to another day takes the days of its rule along', () => {
+  const mon = new Date(2026, 10, 2, 10, 0);
+  const wed = new Date(2026, 10, 4, 10, 0);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO'], mon, wed), ['RRULE:FREQ=WEEKLY;BYDAY=WE']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR'], mon, wed), ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,SU']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=WE'], wed, new Date(2026, 9, 30, 10, 0)), ['RRULE:FREQ=WEEKLY;BYDAY=FR'], 'also back, over a month');
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYMONTHDAY=2'], mon, wed), ['RRULE:FREQ=MONTHLY;BYMONTHDAY=4']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYDAY=1MO'], mon, new Date(2026, 10, 10, 10, 0)), ['RRULE:FREQ=MONTHLY;BYDAY=2TU']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYDAY=-1MO'], new Date(2026, 10, 30, 10, 0), new Date(2026, 10, 27, 10, 0)), ['RRULE:FREQ=MONTHLY;BYDAY=-1FR']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=2'], mon, new Date(2026, 11, 5, 10, 0)), ['RRULE:FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=5']);
+  // Another time on the same day, and lines that are no rule, keep the days.
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T090000Z'], mon, new Date(2026, 10, 2, 15, 0)), ['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T090000Z']);
+  assert.deepEqual(moveRecurrence(null, mon, wed), []);
+});
+
+test('the end of a moved series moves along, so it keeps as many occurrences', () => {
+  const from = new Date(2026, 10, 2, 10, 0);
+  // Ended just before 30 November 10:00; two hours earlier there may be none at 8:00 that day.
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;UNTIL=20261130T085959Z'], from, new Date(2026, 10, 2, 8, 0)), ['RRULE:FREQ=WEEKLY;UNTIL=20261130T065959Z']);
+  // To days and back: a day for an all-day series, else a moment.
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;UNTIL=20261130T085959Z'], from, new Date(2026, 10, 2), true), ['RRULE:FREQ=WEEKLY;UNTIL=20261129']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=DAILY;UNTIL=20261130'], new Date(2026, 10, 2), from), ['RRULE:FREQ=DAILY;UNTIL=20261130T090000Z']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=DAILY;UNTIL=20261130'], from, from), ['RRULE:FREQ=DAILY;UNTIL=20261130T225959Z'], 'a day in the rule of a timed series counts in full');
+});
+
+test('a series edited over a clock change keeps its length on the clock', () => {
+  // Three all-day days over the change to winter time last 73 hours, in the series three days.
+  const series = { start: new Date(2026, 8, 5), end: new Date(2026, 8, 8) };
+  const moved = shiftSeriesTimes(series, { start: new Date(2026, 9, 23) }, new Date(2026, 9, 24), new Date(2026, 9, 27));
+  assert.deepEqual([moved.start, moved.end], [new Date(2026, 8, 6), new Date(2026, 8, 9)]);
+});
+
+test('"this and following" keeps every edit and what the old series carried', () => {
+  const start = new Date(2026, 10, 30, 14, 0);
+  const end = new Date(2026, 10, 30, 15, 0);
+  const conferenceData = { conferenceId: 'abc-defg-hij' };
+  const series = { title: 'A', description: '', location: 'Zaal 2', transparency: 'opaque', rawAttendees: [], colorId: '5', autoColor: '5', projectId: 'p1', noteId: 'n1', noteTitle: 'Notes', routineId: 'r1', conferenceData, reminders: { useDefault: true } };
+  const kept = followingSeriesBody(series, { start, end, recurrence: [] });
+  assert.deepEqual(kept.extendedProperties.private, { plannerProject: 'p1', plannerAutoColor: '5', plannerNote: 'n1', plannerNoteTitle: 'Notes', plannerRoutine: 'r1' });
+  assert.deepEqual(kept.conferenceData, conferenceData);
+  const changes = { location: 'Zaal 3', reminders: { useDefault: false, overrides: [] }, colorId: null, extendedProperties: { private: { plannerProject: 'p2', plannerAutoColor: '' } } };
+  const edited = followingSeriesBody(series, { changes, start, end, recurrence: [] });
+  assert.equal(edited.location, 'Zaal 3');
+  assert.deepEqual(edited.reminders, changes.reminders);
+  assert.equal('colorId' in edited, false);
+  assert.deepEqual(edited.extendedProperties.private, { plannerProject: 'p2', plannerNote: 'n1', plannerNoteTitle: 'Notes', plannerRoutine: 'r1' });
+  // Focus time stays focus time.
+  const focus = followingSeriesBody({ ...series, eventType: 'focusTime', autoDecline: true, declineMessage: 'Later' }, { start, end, recurrence: [] });
+  assert.equal(focus.eventType, 'focusTime');
+  assert.equal(focus.focusTimeProperties.declineMessage, 'Later');
+  assert.equal('attendees' in focus, false);
+});
+
+test('deleting from a moved occurrence on ends the series where that occurrence stood', async () => {
+  const sent = [];
+  const google = { event: async () => ({ id: 's', recurrence: ['RRULE:FREQ=WEEKLY'], allDay: false }), patch: async (_c, _id, body) => sent.push(body.recurrence) };
+  // Planned on 21 December, moved on its own to the 23rd.
+  await deleteSeries(google, { calId: 'c', id: 'i', recurringEventId: 's', start: new Date(2026, 11, 23, 10), originalStart: new Date(2026, 11, 21, 10) }, 'following', 'none', 'gone');
+  assert.deepEqual(sent, [['RRULE:FREQ=WEEKLY;UNTIL=20261221T085959Z']]);
+});
+
+test('from the first occurrence on is the whole series', async () => {
+  const start = new Date(2026, 11, 21, 10);
+  const series = { id: 's', recurrence: ['RRULE:FREQ=WEEKLY'], start, allDay: false };
+  const ev = { calId: 'c', id: 'i', recurringEventId: 's', start: new Date(2026, 11, 22, 10), originalStart: start };
+  assert.equal(isFirst(series, ev), true);
+  assert.equal(isFirst(series, { ...ev, originalStart: new Date(2026, 11, 28, 10) }), false);
+  const removed = [];
+  await deleteSeries({ event: async () => series, remove: async (_c, id) => removed.push(id) }, ev, 'following', 'none', 'gone');
+  assert.deepEqual(removed, ['s']);
 });

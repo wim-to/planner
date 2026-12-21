@@ -2174,7 +2174,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      the whole old series, so the new series gets COUNT minus the occurrences before the split
      (counted from Google's list of the series' instances, deleted ones included), or, when that
      can't be counted, an UNTIL at the old series' last occurrence. The new series keeps the old
-     one's place, guests, colour, reminders, visibility and free/busy.
+     one's place, guests, colour, reminders, visibility, free/busy, project, linked note, routine and
+     video call. Moving "all" or "this and following" to another day moves the days in the rule along
+     (2026-12-22); from the first occurrence on is the whole series.
      **Herhalen** (Wim, 2026-12-21; phone, PC and web): a new Afspraak has a repeat field with the date
      and times: Herhaalt niet, Elke dag, Elke week, Elke maand, Elk jaar. Elke week shows the weekdays;
      the start's own day is always one of them, and until a day is chosen the rule follows a moved

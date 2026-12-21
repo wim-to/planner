@@ -2,20 +2,22 @@ package to.wim.planner.data.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import to.wim.planner.data.api.GoogleCalendarClient
 import java.time.Instant
 
 class RecurrenceTest {
+    private val zone = java.time.ZoneId.of("Europe/Brussels")
     private val start = Instant.parse("2026-12-03T09:00:00Z").toEpochMilli()
 
     @Test
     fun `the old series ends one second before the instance, replacing COUNT and an older UNTIL`() {
         assertEquals(
             listOf("RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261203T085959Z"),
-            Recurrence.endBefore(listOf("RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=TH"), start),
+            Recurrence.endBefore(listOf("RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=TH"), start, false, zone),
         )
         assertEquals(
             listOf("EXDATE;TZID=Europe/Brussels:20261126T100000", "RRULE:FREQ=DAILY;UNTIL=20261203T085959Z"),
-            Recurrence.endBefore(listOf("EXDATE;TZID=Europe/Brussels:20261126T100000", "RRULE:FREQ=DAILY;UNTIL=20271231T000000Z"), start),
+            Recurrence.endBefore(listOf("EXDATE;TZID=Europe/Brussels:20261126T100000", "RRULE:FREQ=DAILY;UNTIL=20271231T000000Z"), start, false, zone),
         )
     }
 
@@ -72,5 +74,67 @@ class RecurrenceTest {
     fun `the scope question offers this, following and all, without following when it can't split`() {
         assertEquals(listOf(SeriesScope.THIS, SeriesScope.FOLLOWING, SeriesScope.ALL), Recurrence.scopeChoices(true))
         assertEquals(listOf(SeriesScope.THIS, SeriesScope.ALL), Recurrence.scopeChoices(false))
+    }
+
+    private fun at(date: String, hour: Int = 10) = java.time.LocalDate.parse(date).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+
+    @Test
+    fun `an all-day series ends on a day, not at a moment`() {
+        assertEquals(listOf("RRULE:FREQ=WEEKLY;UNTIL=20261202"), Recurrence.endBefore(listOf("RRULE:FREQ=WEEKLY"), at("2026-12-03", 0), true, zone))
+    }
+
+    @Test
+    fun `a series moved to another day takes the days of its rule along`() {
+        fun move(rule: String, from: String, to: String, hour: Int = 10) = Recurrence.move(listOf("RRULE:$rule"), at(from), at(to, hour), false, zone).single().removePrefix("RRULE:")
+        assertEquals("FREQ=WEEKLY;BYDAY=WE", move("FREQ=WEEKLY;BYDAY=MO", "2026-11-02", "2026-11-04"))
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,SU", move("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR", "2026-11-02", "2026-11-04"))
+        assertEquals("FREQ=WEEKLY;BYDAY=FR", move("FREQ=WEEKLY;BYDAY=WE", "2026-11-04", "2026-10-30"))
+        assertEquals("FREQ=MONTHLY;BYMONTHDAY=4", move("FREQ=MONTHLY;BYMONTHDAY=2", "2026-11-02", "2026-11-04"))
+        assertEquals("FREQ=MONTHLY;BYDAY=2TU", move("FREQ=MONTHLY;BYDAY=1MO", "2026-11-02", "2026-11-10"))
+        assertEquals("FREQ=MONTHLY;BYDAY=-1FR", move("FREQ=MONTHLY;BYDAY=-1MO", "2026-11-30", "2026-11-27"))
+        assertEquals("FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=5", move("FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=2", "2026-11-02", "2026-12-05"))
+        assertEquals("FREQ=WEEKLY;BYDAY=MO", move("FREQ=WEEKLY;BYDAY=MO", "2026-11-02", "2026-11-02", 15))
+    }
+
+    @Test
+    fun `the end of a moved series moves along, so it keeps as many occurrences`() {
+        fun move(rule: String, from: Long, to: Long, allDay: Boolean = false) = Recurrence.move(listOf("RRULE:$rule"), from, to, allDay, zone).single().removePrefix("RRULE:")
+        val from = at("2026-11-02")
+        assertEquals("FREQ=WEEKLY;UNTIL=20261130T065959Z", move("FREQ=WEEKLY;UNTIL=20261130T085959Z", from, at("2026-11-02", 8)))
+        assertEquals("FREQ=WEEKLY;UNTIL=20261129", move("FREQ=WEEKLY;UNTIL=20261130T085959Z", from, at("2026-11-02", 0), allDay = true))
+        assertEquals("FREQ=DAILY;UNTIL=20261130T090000Z", move("FREQ=DAILY;UNTIL=20261130", at("2026-11-02", 0), from))
+        assertEquals("FREQ=DAILY;UNTIL=20261130T225959Z", move("FREQ=DAILY;UNTIL=20261130", from, from))
+    }
+
+    @Test
+    fun `the new series of a split keeps every edit and what the old one carried`() {
+        fun json(text: String) = kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+        val master = json("""{"id":"s","summary":"A","location":"Zaal 2","colorId":"5","conferenceData":{"conferenceId":"abc"},"attendees":[{"email":"an@x.be"}],
+            "extendedProperties":{"private":{"plannerProject":"p1","plannerAutoColor":"5","plannerRoutine":"r1"}}}""")
+        val times = GoogleCalendarClient.times(at("2026-12-03"), at("2026-12-03", 11), false, zone)
+        val edit = json("""{"location":"Zaal 3","colorId":null,"extendedProperties":{"private":{"plannerProject":"p2","plannerAutoColor":""}}}""")
+        val body = GoogleCalendarClient.followingBody(master, times, edit, listOf("RRULE:FREQ=WEEKLY"))
+        assertEquals("Zaal 3", body.s("location"))
+        assertEquals(false, body.containsKey("colorId"))
+        assertEquals(false, body.containsKey("id"))
+        assertEquals("abc", body.o("conferenceData").s("conferenceId"))
+        assertEquals(json("""{"plannerProject":"p2","plannerRoutine":"r1"}"""), body.o("extendedProperties").o("private"))
+        val focus = GoogleCalendarClient.followingBody(json("""{"eventType":"focusTime","focusTimeProperties":{"chatStatus":"doNotDisturb"},"attendees":[]}"""), times, json("{}"), emptyList())
+        assertEquals("focusTime", focus.s("eventType"))
+        assertEquals("doNotDisturb", focus.o("focusTimeProperties").s("chatStatus"))
+        assertEquals(false, focus.containsKey("attendees"))
+    }
+
+    @Test
+    fun `an occurrence knows its place in the series, and the first one is the whole series`() {
+        fun json(text: String) = kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+        val e = GoogleCalendarClient.parseEvent(
+            "c",
+            json("""{"id":"i","recurringEventId":"s","originalStartTime":{"dateTime":"2026-12-21T10:00:00+01:00"},"start":{"dateTime":"2026-12-23T10:00:00+01:00"},"end":{"dateTime":"2026-12-23T11:00:00+01:00"}}"""),
+            zone,
+        )!!
+        assertEquals(at("2026-12-21"), e.originalStart)
+        assertEquals(true, Recurrence.isFirst(e, json("""{"start":{"dateTime":"2026-12-21T10:00:00+01:00"}}"""), zone))
+        assertEquals(false, Recurrence.isFirst(e, json("""{"start":{"dateTime":"2026-12-14T10:00:00+01:00"}}"""), zone))
     }
 }

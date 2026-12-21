@@ -3,7 +3,8 @@
 // recurringEventId (the series); "this and following" starts a new series from the instance and
 // then ends the old series before it with an RRULE UNTIL.
 
-import { asDates, toGoogleTimes } from './google.js';
+import { asDates, toGoogleRaw, toGoogleTimes } from './google.js';
+import { statusFixed } from './statusEvents.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -115,41 +116,100 @@ export function splitRecurrence(series, splitAt, instances = null) {
   return followingRecurrence(recurrence, { last: last && !allDay ? new Date(last.getTime() + 3600000) : last, allDay });
 }
 
+/** The fields a new series takes from the old one: what an edit didn't name stays as it was. */
+const SERIES_FIELDS = ['summary', 'description', 'location', 'transparency', 'attendees', 'colorId', 'reminders', 'visibility', 'conferenceData', 'outOfOfficeProperties', 'focusTimeProperties', 'workingLocationProperties'];
+
 /**
  * The new series of "this and following": what the old series had (place, guests, colour,
- * reminders, visibility, free/busy), with the edited fields of `changes` ({summary, description,
- * transparency, attendees}) on top, from `start` to `end`.
+ * reminders, visibility, free/busy, project, linked note, routine, video call, out of office
+ * settings), with the edited Google fields of `changes` on top, from `start` to `end`.
  */
 export function followingSeriesBody(series, { changes = {}, start, end, allDay = false, recurrence }) {
-  return {
-    summary: changes.summary ?? series.title,
-    description: changes.description ?? series.description,
-    location: series.location,
-    transparency: changes.transparency ?? series.transparency,
-    attendees: changes.attendees || series.rawAttendees,
-    ...(series.colorId ? { colorId: series.colorId } : {}),
-    ...(series.reminders ? { reminders: series.reminders } : {}),
-    ...(series.visibility && series.visibility !== 'default' ? { visibility: series.visibility } : {}),
-    recurrence,
-    ...toGoogleTimes(start, end, allDay),
-  };
+  const old = toGoogleRaw({ ...series, start, end });
+  const body = {};
+  for (const k of SERIES_FIELDS) {
+    const v = changes[k] === undefined ? old[k] : changes[k];
+    if (v !== undefined && v !== null) body[k] = v;
+  }
+  // An empty value clears a property on an event that exists; a new series simply hasn't got it.
+  const priv = Object.entries({ ...old.extendedProperties?.private, ...changes.extendedProperties?.private }).filter(([, v]) => v);
+  if (priv.length) body.extendedProperties = { private: Object.fromEntries(priv) };
+  // Google takes out of office, focus time and a working location only with their fixed fields, without guests or place.
+  const fixed = statusFixed(series.eventType);
+  if (fixed.eventType) {
+    delete body.attendees;
+    delete body.location;
+    delete body.reminders;
+    Object.assign(body, fixed);
+  }
+  return { ...body, ...(recurrence ? { recurrence } : {}), ...toGoogleTimes(start, end, allDay) };
 }
 
 /** The date and time on the clock, as if it were UTC: differences between two of these ignore clock changes. */
 const onClock = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
 
+/** `d` moved by as much as the clock shows between `from` and `to`. */
+const shiftOnClock = (d, from, to) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds() + onClock(to) - onClock(from));
+
 /**
  * For scope 'all' with a time change: shift the series' own start/end by the same amount the
- * instance moved (Google keeps the series' first date). The amount is measured on the clock, not
- * in elapsed time: an instance dragged from Saturday 10:00 to Sunday 10:00 over a clock change
- * moved a day, not 23 or 25 hours.
+ * instance moved (Google keeps the series' first date). The amount and the length are measured on
+ * the clock, not in elapsed time: an instance dragged from Saturday 10:00 to Sunday 10:00 over a
+ * clock change moved a day, not 23 or 25 hours, and a week of all-day stays seven days.
  */
 export function shiftSeriesTimes(series, instance, newStart, newEnd) {
-  const delta = onClock(newStart) - onClock(instance.start);
-  const length = newEnd.getTime() - newStart.getTime();
-  const from = series.start;
-  const s = new Date(from.getFullYear(), from.getMonth(), from.getDate(), from.getHours(), from.getMinutes(), from.getSeconds(), from.getMilliseconds() + delta);
-  return { start: s, end: new Date(s.getTime() + length) };
+  const start = shiftOnClock(series.start, instance.start, newStart);
+  return { start, end: shiftOnClock(start, newStart, newEnd) };
+}
+
+const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+/** An RRULE UNTIL value as a Date, or null when it can't be read. A day counts in full: its midnight for a series that starts at 0:00, else its last second. */
+function readUntil(v, start) {
+  const m = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z?))?$/i.exec(v);
+  if (!m) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0));
+  if (m[4] === undefined && start.getHours() * 60 + start.getMinutes() > 0) return new Date(y, mo - 1, d, 23, 59, 59);
+  return m[7] ? new Date(Date.UTC(y, mo - 1, d, h, mi, s)) : new Date(y, mo - 1, d, h, mi, s);
+}
+
+/** "2TU" (or "-1TU") for the day of the month `to` falls on, in the way `value` counted `from`; null when `value` isn't `from`'s day. */
+function movedNth(value, from, to) {
+  const m = /^([+-]?)(\d)([A-Z]{2})$/.exec(value);
+  if (!m || DAYS.indexOf(m[3]) !== from.getDay()) return null;
+  const monthDays = new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
+  if (m[1] === '-' && to.getDate() > monthDays - 7) return `-1${DAYS[to.getDay()]}`;
+  return `${Math.ceil(to.getDate() / 7)}${DAYS[to.getDay()]}`;
+}
+
+/**
+ * The recurrence of a series whose first occurrence moves from `from` to `to` (Date), as days or
+ * times (`allDay`). The days in the rule move along (every Monday becomes every Wednesday, the
+ * 14th the 16th, the second Monday the second Wednesday): Google keeps the rule as it is written,
+ * so without this the series stays on its old days beside a first occurrence on the new one. An
+ * UNTIL moves by the same amount, so the series keeps as many occurrences, and takes the form
+ * Google asks: a day for an all-day series, else a moment.
+ */
+export function moveRecurrence(recurrence, from, to, allDay = false) {
+  const days = Math.round((Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) / 86400000);
+  return (recurrence || []).map((line) => {
+    if (!/^RRULE:/i.test(line)) return line;
+    const parts = line.slice(6).split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).toUpperCase(), p.slice(p.indexOf('=') + 1).toUpperCase()]);
+    const freq = (parts.find(([k]) => k === 'FREQ') || [])[1];
+    const moved = parts.map(([k, v]) => {
+      if (k === 'UNTIL') {
+        const until = readUntil(v, from);
+        return [k, until ? untilAt(shiftOnClock(until, from, to), allDay) : v];
+      }
+      if (!days) return [k, v];
+      if (k === 'BYDAY' && freq === 'WEEKLY') return [k, v.split(',').map((d) => (DAYS.includes(d) ? DAYS[(((DAYS.indexOf(d) + days) % 7) + 7) % 7] : d)).join(',')];
+      if (k === 'BYDAY' && (freq === 'MONTHLY' || freq === 'YEARLY')) return [k, movedNth(v, from, to) || v];
+      if (k === 'BYMONTHDAY' && v === String(from.getDate())) return [k, String(to.getDate())];
+      if (k === 'BYMONTH' && v === String(from.getMonth() + 1)) return [k, String(to.getMonth() + 1)];
+      return [k, v];
+    });
+    return `RRULE:${moved.map(([k, v]) => `${k}=${v}`).join(';')}`;
+  });
 }
 
 /**
@@ -190,6 +250,9 @@ export function deleteAnswer(answer) {
   return { scope: answer, notify: false };
 }
 
+/** Whether `ev` is the first occurrence of `series`: "this and following" is then the whole series, as a rule can't end before it starts. */
+export const isFirst = (series, ev) => !!series.start && (ev.originalStart || ev.start) <= series.start;
+
 const gone = (e) => e && (e.status === 404 || e.status === 410);
 
 /**
@@ -202,8 +265,8 @@ const gone = (e) => e && (e.status === 404 || e.status === 410);
 export async function deleteSeries(google, ev, scope, sendUpdates, goneMessage) {
   const series = await google.event(ev.calId, ev.recurringEventId);
   if (series) {
-    if (scope === 'all') await google.remove(ev.calId, series.id, sendUpdates);
-    else await google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.start, asDates(series)) }, sendUpdates);
+    if (scope === 'all' || isFirst(series, ev)) await google.remove(ev.calId, series.id, sendUpdates);
+    else await google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, ev.originalStart || ev.start, asDates(series)) }, sendUpdates);
     return false;
   }
   if (!(await google.event(ev.calId, ev.id))) return true;
