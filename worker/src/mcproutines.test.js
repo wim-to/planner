@@ -10,6 +10,11 @@ test('wall time and offsets in the person\'s time zone', () => {
   assert.equal(`${w.getDate()} ${w.getHours()}:${w.getMinutes()}`, '15 0:30');
   assert.equal(offsetOn('2026-12-14', 'Europe/Brussels'), '+01:00');
   assert.equal(offsetOn('2026-07-14', 'Europe/Brussels'), '+02:00');
+  // The clocks go forward at 02:00 on 29 March and back at 03:00 on 25 October 2026.
+  assert.equal(offsetOn('2026-03-29', 'Europe/Brussels', '01:30'), '+01:00');
+  assert.equal(offsetOn('2026-03-29', 'Europe/Brussels', '03:30'), '+02:00');
+  assert.equal(offsetOn('2026-10-25', 'Europe/Brussels', '00:00'), '+02:00');
+  assert.equal(offsetOn('2026-10-25', 'Europe/Brussels', '08:00'), '+01:00');
 });
 
 /** A context with a fake Notion: the routines db (Dutch names), its log and what was written. */

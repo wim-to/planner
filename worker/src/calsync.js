@@ -140,12 +140,53 @@ export function patchFor(existing, wanted) {
   return Object.keys(patch).length ? patch : null;
 }
 
+/** The source calendars of a job. */
+const sourceIds = (job) => (Array.isArray(job.SOURCES) ? job.SOURCES : []).filter((s) => s && typeof s.id === 'string').map((s) => s.id);
+
+/** Every calendar whose events can end up in `calendarId` through the jobs, over any number of steps. */
+function upstreamOf(calendarId, jobs) {
+  const found = new Set();
+  const queue = [calendarId];
+  while (queue.length) {
+    const id = queue.pop();
+    for (const job of jobs) {
+      if (job.DESTINATION_CALENDAR_ID !== id) continue;
+      for (const source of sourceIds(job)) {
+        if (found.has(source)) continue;
+        found.add(source);
+        queue.push(source);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Whether `source`, an event of calendar `calendarId`, is a copy that already comes from the
+ * destination `dest`: with a sync in both directions copying it back would double the event there on
+ * every run. A copy of another calendar's event still goes on to `dest`, except in a circle of three
+ * or more calendars, where a copy doesn't tell where it started.
+ */
+export function comesBack(source, calendarId, dest, jobs, destUids) {
+  const description = source.description || '';
+  for (const job of jobs) {
+    if (job.DESTINATION_CALENDAR_ID !== calendarId) continue;
+    const match = description.match(new RegExp(`${escapeRegExp(job.SYNC_TAG)}\\s*(\\S+)`));
+    if (!match) continue;
+    if (destUids.has(match[1])) return true;
+    const from = sourceIds(job).filter((id) => id !== calendarId);
+    if (from.includes(dest) ? from.every((id) => id === dest) : from.some((id) => upstreamOf(id, jobs).has(dest))) return true;
+  }
+  return false;
+}
+
 /**
  * Works out what one job has to do: which copies to create, patch and delete.
  * `destEvents` are the destination's events in the window, `sources` is
- * [{config, events, ok}] per source calendar (ok=false when it could not be read).
+ * [{config, events, ok}] per source calendar (ok=false when it could not be read) and `jobs` all of
+ * the account's jobs, whose copies are recognised in the sources.
  */
-export function planJob(job, destEvents, sources) {
+export function planJob(job, destEvents, sources, jobs = [job]) {
   const tag = job.SYNC_TAG;
   // The copy's description is `<tag> <iCalUID>`, then a blank line and the source's own description.
   const regex = new RegExp(`${escapeRegExp(tag)}\\s*(\\S+)`);
@@ -162,6 +203,7 @@ export function planJob(job, destEvents, sources) {
   const patch = [];
   // The same meeting can be in two source calendars (both invited): one copy is enough.
   const handled = new Set();
+  const destUids = new Set(destEvents.map((event) => event.iCalUID).filter(Boolean));
   let allOk = true;
   for (const { config, events, ok } of sources) {
     if (!ok) {
@@ -171,6 +213,7 @@ export function planJob(job, destEvents, sources) {
     for (const source of events) {
       if (source.status === 'cancelled' || !source.start) continue;
       if ((source.description || '').includes(tag)) continue;
+      if (comesBack(source, config.id, job.DESTINATION_CALENDAR_ID, jobs, destUids)) continue;
       if (config.skipFreeEvents && source.transparency === 'transparent') continue;
       const wanted = copyOf(source, config, tag);
       const key = `${startMs(wanted)}-${source.iCalUID}`;
@@ -197,6 +240,22 @@ export function runnableJobs(calsync) {
   const jobs = calsync && Array.isArray(calsync.jobs) ? calsync.jobs : [];
   return jobs.filter((job) => job && typeof job.DESTINATION_CALENDAR_ID === 'string' && job.DESTINATION_CALENDAR_ID && typeof job.SYNC_TAG === 'string' && job.SYNC_TAG.length >= 3);
 }
+
+/**
+ * The jobs with the same destination and label together, in their order. They have to be planned as
+ * one: apart, each would see the other's copies as leftovers and delete them on every run.
+ */
+export function jobGroups(jobs) {
+  const groups = new Map();
+  for (const job of jobs) {
+    const key = JSON.stringify([job.DESTINATION_CALENDAR_ID, job.SYNC_TAG]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(job);
+  }
+  return [...groups.values()];
+}
+
+const daysOf = (job) => Math.max(1, parseInt(job.SYNC_DAYS, 10) || 90);
 
 /** Whether a scheduled run is due for an account (one minute of slack for the cron's timing). */
 export function isDue(calsync, state, now) {
@@ -254,10 +313,11 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
     else result.failed += 1;
   };
   try {
-    for (const job of runnableJobs(calsync)) {
-      const days = Math.max(1, parseInt(job.SYNC_DAYS, 10) || 90);
+    const jobs = runnableJobs(calsync);
+    for (const group of jobGroups(jobs)) {
+      const [job] = group;
       const min = new Date(now);
-      const max = new Date(now + days * DAY_MS);
+      const max = new Date(now + Math.max(...group.map(daysOf)) * DAY_MS);
       const dest = job.DESTINATION_CALENDAR_ID;
       const destEvents = await listEvents(call, dest, min, max);
       if (!destEvents) {
@@ -265,17 +325,18 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
         continue;
       }
       const sources = [];
-      for (const config of Array.isArray(job.SOURCES) ? job.SOURCES : []) {
+      const configs = group.flatMap((one) => (Array.isArray(one.SOURCES) ? one.SOURCES : []).map((config) => ({ config, until: now + daysOf(one) * DAY_MS })));
+      for (const { config, until: end } of configs) {
         if (!config || typeof config.id !== 'string' || config.id === dest) continue;
         // Read wider by this source's buffers, then keep the events whose copy is in the window.
         const from = new Date(now - bufferMs(config.bufferAfterH, config.bufferAfterM));
-        const until = new Date(max.getTime() + bufferMs(config.bufferBeforeH, config.bufferBeforeM));
+        const until = new Date(end + bufferMs(config.bufferBeforeH, config.bufferBeforeM));
         const events = await listEvents(call, config.id, from, until);
-        const inWindow = events ? events.filter((event) => copyInWindow(event, config, now, max.getTime(), events.timeZone)) : [];
+        const inWindow = events ? events.filter((event) => copyInWindow(event, config, now, end, events.timeZone)) : [];
         sources.push({ config, events: inWindow, ok: Boolean(events) });
         if (!events) result.ok = false;
       }
-      const plan = planJob(job, destEvents, sources);
+      const plan = planJob(job, destEvents, sources, jobs);
       const none = '?sendUpdates=none';
       for (const body of plan.create) await write(`${calPath(dest)}${none}`, { method: 'POST', body: JSON.stringify(body) }, 'created');
       for (const { id, body } of plan.patch) await write(`${calPath(dest)}/${encodeURIComponent(id)}${none}`, { method: 'PATCH', body: JSON.stringify(body) }, 'updated');
@@ -292,15 +353,15 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
 
 /** Deletes the sync's own copies (label in the description) from a saved destination. */
 export async function clearCopies(calsync, calendarId, accessToken, fetchImpl, { budget = DEFAULT_BUDGET } = {}) {
-  const job = runnableJobs(calsync).find((j) => j.DESTINATION_CALENDAR_ID === calendarId);
-  if (!job) return { status: 404, body: { error: 'not_a_destination' } };
+  const tags = [...new Set(runnableJobs(calsync).filter((j) => j.DESTINATION_CALENDAR_ID === calendarId).map((j) => j.SYNC_TAG))];
+  if (!tags.length) return { status: 404, body: { error: 'not_a_destination' } };
   const { call } = budgeted(fetchImpl, accessToken, budget);
   let deleted = 0;
   let more = false;
   try {
     const events = await listEvents(call, calendarId, new Date('2000-01-01T00:00:00Z'), new Date('2100-01-01T00:00:00Z'));
     if (!events) return { status: 502, body: { error: 'calendar_unreachable' } };
-    const regex = new RegExp(`${escapeRegExp(job.SYNC_TAG)}\\s*\\S+`);
+    const regex = new RegExp(`(?:${tags.map(escapeRegExp).join('|')})\\s*\\S+`);
     for (const event of events) {
       if (!regex.test(event.description || '')) continue;
       const response = await call(`${calPath(calendarId)}/${encodeURIComponent(event.id)}?sendUpdates=none`, { method: 'DELETE' });
@@ -408,9 +469,15 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
       const calsync = await readSettings(env, sub);
       if (!isDue(calsync, state, now)) continue;
       const refreshToken = await unseal(state.rt, env.STATE_SECRET);
-      const renewed = refreshToken
-        ? await exchangeToken('google', env, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl)
-        : { status: 400, body: { error: 'invalid_grant' } };
+      let renewed;
+      try {
+        renewed = refreshToken
+          ? await exchangeToken('google', env, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl)
+          : { status: 400, body: { error: 'invalid_grant' } };
+      } catch {
+        // Google can't be reached: noted for this account, and the ones after it still get their turn.
+        renewed = { status: 502, body: { error: 'service_error' } };
+      }
       budget -= 1;
       if (renewed.status !== 200) {
         // A revoked or expired sign-in: stop and let the app ask to turn the sync on again.
