@@ -191,17 +191,19 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
       clean.body = JSON.stringify({ refresh_token: refreshToken });
     }
     const acct = clean.acct;
+    // Never with the token of an account that signed in while this request waited.
+    const same = auth.alive ? auth.alive() : () => true;
     const token = await auth.token(account, acct);
-    if (!token) return { status: 401, data: { error: 'not_signed_in' } };
+    if (!token || !same()) return { status: 401, data: { error: 'not_signed_in' } };
     let result = await send(service, clean, token);
     const refused = result.status === 401 || (account === 'toggl' && result.status === 403);
     if (refused && (account === 'clickup' || account === 'toggl')) {
       // Only retried when the server has a newer ClickUp token (or Toggl key) than the one that was refused.
       const renewed = await auth.refresh(account, token, acct).catch(() => null);
-      if (renewed && renewed !== token) result = await send(service, clean, renewed);
+      if (renewed && renewed !== token && same()) result = await send(service, clean, renewed);
     } else if (refused) {
       const renewed = await auth.refresh(account, token, acct);
-      if (!renewed) return { status: 401, data: { error: 'not_signed_in' } };
+      if (!renewed || !same()) return { status: 401, data: { error: 'not_signed_in' } };
       result = await send(service, clean, renewed);
     }
     return result;

@@ -178,6 +178,9 @@ export function accountKnown(accounts, service, acct) {
   return list.some((a) => a && a.acct === acct);
 }
 
+// Longer than a write with its check can take (lib/timeoutFetch.js), so a window that closed halfway doesn't hold it for long.
+const SENDING_MS = 2 * 60000;
+
 const replaceIn = (value, from, to) => (value == null ? value : JSON.parse(JSON.stringify(value).split(from).join(to)));
 
 const errorOf = (data) => (data && (data.error?.message || data.message || data.err || (typeof data.error === 'string' ? data.error : null))) || null;
@@ -189,25 +192,39 @@ const errorOf = (data) => (data && (data.error?.message || data.message || data.
  * realId, service, data)` when an item made offline got its real id. `accountExists(service,
  * acct)` says whether a write's account is still on this device (see accountKnown).
  */
-export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, accountExists = () => true, now = Date.now, random = Math.random }) {
+export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, accountExists = () => true, alone = (_name, fn) => fn(), now = Date.now, random = Math.random }) {
+  // `k` names a write: the same one in every window that shares this storage (two tabs, the mini
+  // timer). Writes kept before `k` existed are named after their number.
   const read = () => {
     const s = storage.get(key);
-    return { ops: Array.isArray(s && s.ops) ? s.ops : [], written: (s && s.written) || {} };
+    return { ops: (Array.isArray(s && s.ops) ? s.ops : []).map((o) => (o.k ? o : { ...o, k: `n${o.n}` })), written: { ...(s && s.written) }, ...(s && s.sending ? { sending: s.sending } : {}) };
   };
   let state = read();
+  // The storage is full or blocked: from then on only this window's memory counts.
+  let memoryOnly = false;
+  /** Takes the queue as another window left it; every change starts with it, so none is overwritten. */
+  const load = () => {
+    if (!memoryOnly) state = read();
+  };
   let seq = state.ops.reduce((m, o) => Math.max(m, o.n || 0), 0);
   let flushing = null;
-  // The write being sent right now: nothing is merged into it.
+  // The write being sent right now, by its name: nothing is merged into it. `state.sending` tells
+  // the other windows, for as long as a request can take.
   let inflight = null;
+  const isSending = (o) => o.k === inflight || (!!state.sending && state.sending.k === o.k && Math.abs(now() - state.sending.at) < SENDING_MS);
   const save = () => {
-    if (!state.ops.length) state.written = {};
-    storage.set(key, state.ops.length ? state : null);
+    if (!state.ops.length) {
+      state.written = {};
+      delete state.sending;
+    }
+    if (storage.set(key, state.ops.length ? state : null) === false) memoryOnly = true;
     onChange(state.ops.length);
   };
   const tempId = () => `${TEMP}${Date.now().toString(36)}${Math.floor(random() * 1e9).toString(36)}`;
   const sameTarget = (op, service, target) => op.service === service && target != null && (op.d.target === target || op.temp === target);
 
   function enqueue(service, req, d) {
+    load();
     const at = now();
     const cur = d.target ? current(service, d) : null;
     const name = label(service, req, d) || '';
@@ -216,10 +233,10 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const answer = optimisticAnswer(service, req, d, { tempId: temp, current: cur, now: at });
     // The last queued write for the same item: merge into it where possible.
     const idx = d.target == null ? -1 : state.ops.findLastIndex((o) => sameTarget(o, service, d.target));
-    const last = idx === -1 || state.ops[idx] === inflight ? null : state.ops[idx];
+    const last = idx === -1 || isSending(state.ops[idx]) ? null : state.ops[idx];
     if (last && last.d.action === 'create') {
       if (d.action === 'delete') {
-        state.ops = state.ops.filter((o) => o === inflight || !sameTarget(o, service, d.target));
+        state.ops = state.ops.filter((o) => isSending(o) || !sameTarget(o, service, d.target));
         save();
         return { status: 200, data: answer, queued: true };
       }
@@ -237,7 +254,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       return { status: 200, data: answer, queued: true };
     }
     seq += 1;
-    state.ops.push({ n: seq, service, req, d, at, temp, label: name });
+    state.ops.push({ k: `${at.toString(36)}${Math.floor(random() * 1e9).toString(36)}`, n: seq, service, req, d, at, temp, label: name });
     save();
     return { status: 200, data: answer, queued: true };
   }
@@ -253,6 +270,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       d = { ...d, target: req.body.id };
     }
     const queue = queueKey(service, req);
+    load();
     if (state.ops.some((o) => queueKey(o.service, o.req) === queue)) return enqueue(service, req, d);
     const res = await send(service, req);
     if (res && res.status === 0) return enqueue(service, req, d);
@@ -261,7 +279,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
 
   /** Takes a write out of the queue; a create that will never be sent takes the writes for its item along. */
   function drop(op, withDependents) {
-    state.ops = state.ops.filter((o) => o !== op && !(withDependents && op.temp && JSON.stringify(o.req).includes(op.temp)));
+    load();
+    state.ops = state.ops.filter((o) => o.k !== op.k && !(withDependents && op.temp && JSON.stringify(o.req).includes(op.temp)));
   }
 
   async function replay() {
@@ -269,16 +288,26 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const blocked = new Set();
     const done = new Set();
     let next;
+    const ask = () => {
+      load();
+      return state.ops.find((o) => !done.has(o.k) && !blocked.has(queueKey(o.service, o.req)));
+    };
     // Writes queued while this runs are sent in the same run.
-    while ((next = state.ops.find((o) => !done.has(o) && !blocked.has(queueKey(o.service, o.req))))) {
+    while ((next = ask())) {
       const op = next;
-      done.add(op);
-      inflight = op;
+      done.add(op.k);
+      inflight = op.k;
+      state.sending = { k: op.k, at: now() };
+      save();
       try {
         await replayOne(op, report, blocked);
       } finally {
         inflight = null;
       }
+    }
+    if (state.sending) {
+      delete state.sending;
+      save();
     }
     report.remaining = state.ops.length;
     return report;
@@ -357,15 +386,19 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     save();
   }
 
-  /** Sends the queue again; one run at a time. Returns {sent, conflicts, gone, failed, remaining}. */
+  const nothing = () => ({ sent: 0, conflicts: [], gone: [], failed: [], remaining: state.ops.length });
+
+  /** Sends the queue again; one run at a time, also with several windows open (`alone`). Returns {sent, conflicts, gone, failed, remaining}. */
   function flush() {
-    if (!state.ops.length) return Promise.resolve({ sent: 0, conflicts: [], gone: [], failed: [], remaining: 0 });
-    if (!flushing) flushing = replay().finally(() => (flushing = null));
+    load();
+    if (!state.ops.length) return Promise.resolve(nothing());
+    if (!flushing) flushing = Promise.resolve(alone('planner.outbox', replay, nothing())).finally(() => (flushing = null));
     return flushing;
   }
 
   /** The items with a queued write for a service: id → 'create' | 'update' | 'delete' (the last one). */
   function targets(service) {
+    load();
     const m = new Map();
     for (const o of state.ops) if (o.service === service) m.set(o.d.target ?? o.temp, o.d.action === 'move' ? 'update' : o.d.action);
     return m;
@@ -377,7 +410,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     save();
   }
 
-  return { request, flush, pending, targets, clear, count: () => state.ops.length, list: () => state.ops.map((o) => ({ ...o })), flushing: () => !!flushing };
+  return { request, flush, pending, targets, clear, count: () => (load(), state.ops.length), list: () => state.ops.map((o) => ({ ...o })), flushing: () => !!flushing };
 }
 
 /** A copy of `value` with every `from` in its strings replaced by `to` (dates and other objects kept as they are). */

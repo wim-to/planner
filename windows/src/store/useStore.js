@@ -61,6 +61,7 @@ import { STATS_FILTER_FIELD, normalizeStatsFilter } from '../lib/statsFilter.js'
 import { TIME_BACK_STEP, loadRange, normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
 import { dayBackTo, dayOpenTarget } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
+import { SESSION_ENDED, createSessionGate, isSessionEnded } from '../lib/sessionGate.js';
 import { routinesSlice } from './routinesSlice.js';
 import { clearFilter, filterHidden, saveCalendarDefault, saveDrawerDefault } from '../lib/drawerFilter.js';
 import { applyDefault, defaultOf, withDefault } from '../lib/listDefaults.js';
@@ -73,6 +74,7 @@ let away = false;
 // When poll or refreshAll last loaded everything (lib/poll.js focusRefresh).
 let lastFullLoadAt = null;
 const undo = createUndo();
+const sessionGate = createSessionGate();
 const leaveGuard = createLeaveGuard();
 let notifier = null;
 /** The reminders shown lately on this device ({id: time}), so one missed while Planner was closed comes late, once. */
@@ -226,7 +228,7 @@ export const useStore = create((set, get) => {
     return n <= 0 ? t('notifyMsg.birthdayToday') : n === 1 ? t('notifyMsg.birthdayTomorrow') : t('notifyMsg.birthdayIn', { n });
   };
   // A request that never reached the service gets one translated line instead of the browser's own text ("Failed to fetch").
-  const errText = (e) => (isNetworkError(e) ? t('error.offline') : rawErrText(e));
+  const errText = (e) => (isSessionEnded(e) ? SESSION_ENDED : isNetworkError(e) ? t('error.offline') : rawErrText(e));
   const signInFailedText = (service, error) => {
     const reason = signInReason(error);
     const vars = { service: t(`service.${service}`), reason };
@@ -243,6 +245,8 @@ export const useStore = create((set, get) => {
   };
   // A toast with an `action` ({label, run}, for example Retry) stays until it is used or closed.
   const toast = (text, kind = 'info', action = null) => {
+    // Stopped by signing out: nothing went wrong.
+    if (isSessionEnded(text)) return;
     const id = Math.random().toString(36).slice(2);
     set((s) => ({ toasts: [...s.toasts, { id, text, kind, action }] }));
     if (!action) setTimeout(() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })), kind === 'error' ? 8000 : 4500);
@@ -513,7 +517,11 @@ export const useStore = create((set, get) => {
       return flushRun;
     },
     async reportFlush() {
-      const r = await outbox.flush();
+      const r = await outbox.flush().catch((e) => {
+        if (isSessionEnded(e)) return null;
+        throw e;
+      });
+      if (!r) return null;
       const name = (x) => x.label || t('event.untitled');
       if (r.sent) toast(r.sent === 1 ? t('offline.synced1') : t('offline.synced', { n: r.sent }));
       for (const c of r.conflicts) toast(t('offline.conflict', { title: name(c) }), 'error');
@@ -579,7 +587,7 @@ export const useStore = create((set, get) => {
       // Every request goes through here: answers tell whether this device is online, and writes
       // that get no answer wait in the outbox (the request keeps its account, req.acct).
       const send = async (service, req) => {
-        const res = await platform.request(service, req);
+        const res = await sessionGate.run(platform.request(service, req));
         if (NET_SERVICES.has(service)) get().netResult(res.status !== 0);
         return res;
       };
@@ -591,6 +599,7 @@ export const useStore = create((set, get) => {
         onChange: (pending) => set({ pending }),
         onRemap: (temp, real) => get().remapId(temp, real),
         accountExists: (service, acct) => accountKnown(get().accounts, service, acct),
+        alone: platform.alone,
       });
       set({ pending: outbox.count() });
       const request = outbox.request;
@@ -830,6 +839,11 @@ export const useStore = create((set, get) => {
       }
     },
     cancelSignIn: () => get().platform.cancelSignIn(),
+    /** Before signing out: sends what still waits; how many changes would be lost (0: none). */
+    async unsentChanges() {
+      await Promise.all([get().flushOutbox(), docs.settings.flush(), docs.planning.flush()]).catch(() => {});
+      return (outbox ? outbox.count() : 0) + [docs.settings, docs.planning].filter((d) => d && d.isDirty()).length;
+    },
     /**
      * `signOut('google')`: out of the main account (this device). `signOut(service, acct)`:
      * disconnects that account on every device; what was loaded with it is cleared here.
@@ -895,15 +909,29 @@ export const useStore = create((set, get) => {
     /** Drops what was loaded with the accounts: the offline copy, the writes that waited and what is in memory. */
     forgetLoaded() {
       const { platform } = get();
+      sessionGate.end();
       clearTimeout(cacheTimer);
       cacheTimer = null;
       outbox.clear();
-      for (const key of [CACHE_KEY, OPTIONS_KEY, ACTIVE_TIMER_KEY]) platform.storage.set(key, null);
+      for (const w of colorWrites.values()) {
+        clearTimeout(w.timer);
+        w.cancel();
+      }
+      colorWrites.clear();
+      // The reminders that still would come, and what a click on a shown one opens.
+      notifier?.clear();
+      notifyTargets.clear();
+      notifyParts.clear();
+      for (const key of [CACHE_KEY, OPTIONS_KEY, ACTIVE_TIMER_KEY, FIRED_KEY]) platform.storage.set(key, null);
       clientCache.clear();
       notionMeCache.clear();
       optionCache.clear();
       togglProjectsCache.clear();
       togglBoardLast.clear();
+      togglLast.clear();
+      titlesAsked.clear();
+      contactsLoad = null;
+      undo.clear();
       recentlyStarted.clear();
       recentlyStopped.clear();
       eventsGuard.wrote();
@@ -918,8 +946,13 @@ export const useStore = create((set, get) => {
         calError: null,
         events: [],
         eventErrors: {},
+        loadingEvents: false,
         loadedRange: null,
         tasks: {},
+        doneTasks: { key: null, list: [], loading: false },
+        togglEntries: [],
+        togglErrors: {},
+        contacts: { list: [], reauth: false },
         schemas: {},
         cu: {},
         entries: [],
@@ -1079,7 +1112,9 @@ export const useStore = create((set, get) => {
     async loadCalendars() {
       const extra = (get().accounts.list?.google || []).filter((a) => !a.main && !a.expired);
       const before = get().calendars;
+      const same = sessionGate.mark();
       const [mainResult, ...extraResults] = await Promise.all([undefined, ...extra.map((a) => a.acct)].map((acct) => api.google.calendars(acct).then((calendars) => ({ calendars }), (error) => ({ error }))));
+      if (!same()) return;
       if (mainResult.error) {
         set({ calError: errText(mainResult.error) });
         return;
@@ -2507,6 +2542,7 @@ export const useStore = create((set, get) => {
       const r = range(ahead);
       const loaded = [];
       const timeErrors = {};
+      const same = sessionGate.mark();
       await Promise.all(
         projects.map(async (p) => {
           const cfg = p.time;
@@ -2528,6 +2564,7 @@ export const useStore = create((set, get) => {
           }
         }),
       );
+      if (!same()) return;
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device is covered for a minute.
       const previous = get().entries;
@@ -2573,6 +2610,7 @@ export const useStore = create((set, get) => {
       const to = dayStart(addDays(r.end, 2));
       const byAcct = new Map();
       for (const p of projects) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
+      const same = sessionGate.mark();
       const results = await Promise.all(
         [...byAcct].map(async ([acct, list]) => {
           const key = `${from.toISOString()}|${to.toISOString()}|${list.map((p) => `${p.id}:${p.toggl.workspaceId}:${p.toggl.scope}:${p.toggl.id}`).join(',')}`;
@@ -2590,6 +2628,7 @@ export const useStore = create((set, get) => {
           }
         }),
       );
+      if (!same()) return;
       const ids = new Set(projects.map((p) => p.id));
       set((s) => {
         const errors = { ...s.togglErrors };
@@ -2767,6 +2806,7 @@ export const useStore = create((set, get) => {
       }
       set((s) => ({ recent: { ...s.recent, loading: true } }));
       let error = null;
+      const same = sessionGate.mark();
       const lists = await Promise.all(
         projects.map(async (p) => {
           try {
@@ -2780,6 +2820,7 @@ export const useStore = create((set, get) => {
           }
         }),
       );
+      if (!same()) return;
       set({ recent: { list: mergeRecent([withQueued('notion', lists.flat(), [...get().recent.list, ...get().entries])]), loading: false, error } });
     },
     /**
@@ -2858,6 +2899,7 @@ export const useStore = create((set, get) => {
       if (!missing.length) return;
       for (const [k] of missing) titlesAsked.add(k);
       const found = {};
+      const same = sessionGate.mark();
       for (let i = 0; i < missing.length; i += 4) {
         await Promise.all(
           missing.slice(i, i + 4).map(async ([k, acct]) => {
@@ -2869,7 +2911,7 @@ export const useStore = create((set, get) => {
           }),
         );
       }
-      if (Object.keys(found).length) set((s) => ({ pageTitles: { ...s.pageTitles, ...found } }));
+      if (Object.keys(found).length && same()) set((s) => ({ pageTitles: { ...s.pageTitles, ...found } }));
     },
     /**
      * A Notion task's page text for the task form, read-only (lib/notionBlocks.js): `{ lines, more }`,
@@ -2920,6 +2962,7 @@ export const useStore = create((set, get) => {
       const projectOf = new Map();
       for (const e of entries) for (const id of e.taskIds || []) if (!projectOf.has(id)) projectOf.set(id, e.projectId);
       const found = {};
+      const same = sessionGate.mark();
       for (let i = 0; i < missing.length; i += 4) {
         await Promise.all(
           missing.slice(i, i + 4).map(async (id) => {
@@ -2932,7 +2975,7 @@ export const useStore = create((set, get) => {
           }),
         );
       }
-      set({ linkedTasks: { ...fetched, ...found } });
+      if (same()) set({ linkedTasks: { ...fetched, ...found } });
     },
     /** Save as default on Taken, Routines or Tijd: what the list shows now becomes every device's default (lib/listDefaults.js). */
     saveListDefault(tab) {
@@ -3308,6 +3351,7 @@ export const useStore = create((set, get) => {
         gttTimes = answer.connected ? answer.tasks || {} : null;
         set((s) => ({ gtaskTimes: nextTimesState(s.gtaskTimes, answer) }));
       } catch (e) {
+        if (isSessionEnded(e)) return null;
         // 410: Google no longer accepts any of the sign-ins and the server forgot them.
         if (e.status === 410) {
           gttIndex = null;

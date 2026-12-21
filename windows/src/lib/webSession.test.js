@@ -432,3 +432,41 @@ test('Place suggestions on the web: same-origin server calls with the main Googl
   assert.equal(seen[0][0], `${ORIGIN}/places/autocomplete`);
   assert.equal(seen[0][1].headers.Authorization, 'Bearer g');
 });
+
+test('a renewal that answers after signing out does not sign in again', async () => {
+  const storage = memStorage();
+  storage.set('planner.auth.google', { accessToken: 'a', refreshToken: 'ra', expiresAt: 1 });
+  let answer;
+  const s = createWebSessions({ storage, fetchImpl: (url) => (String(url).endsWith('/auth/google/refresh') ? new Promise((r) => (answer = () => r(reply(200, { access_token: 'a2', expires_in: 60 })))) : Promise.resolve(reply(200, {}))), origin: ORIGIN });
+  const asked = s.request('google', { path: 'users/me/calendarList' });
+  await new Promise((r) => setTimeout(r, 0));
+  await s.signOut('google');
+  answer();
+  assert.equal((await asked).status, 401);
+  assert.equal(storage.get('planner.auth.google'), null);
+  assert.equal(s.accounts().google.connected, false);
+});
+
+test('a tab whose account was replaced in another tab asks and stores nothing, and signs nobody out', async () => {
+  const storage = memStorage();
+  storage.set('planner.auth.google', { accessToken: 'a', refreshToken: 'ra', expiresAt: null, email: 'a@x.com' });
+  const asked = [];
+  const fetchImpl = async (url, init) => {
+    if (String(url).endsWith('/auth/google/token')) return reply(200, { access_token: 'b', refresh_token: 'rb', email: 'b@x.com' });
+    asked.push([String(url), init?.headers?.Authorization]);
+    return reply(200, {});
+  };
+  const first = createWebSessions({ storage, fetchImpl, origin: ORIGIN });
+  const second = createWebSessions({ storage, fetchImpl, origin: ORIGIN });
+  assert.equal(second.stale(), false);
+  await first.signOut('google');
+  assert.equal(second.stale(), true);
+  assert.equal((await first.redeem('google', { code: 'C', state: 'S' }, 'V')).owner, 'new');
+  assert.equal(first.stale(), false);
+  assert.equal(second.stale(), true);
+  assert.equal((await second.request('sync', { method: 'PUT', path: 'settings', body: { data: 'of a' } })).status, 401);
+  await second.signOut('google');
+  assert.equal(storage.get('planner.auth.google').email, 'b@x.com');
+  assert.deepEqual(asked, []);
+  assert.equal((await first.request('sync', { path: 'settings' })).status, 200);
+});

@@ -4,12 +4,12 @@
 // The DOM objects are passed in so this file stays testable.
 import { urlLaunchAction } from '../lib/launchAction.js';
 import { createPkce, readCallback, startUrl } from '../lib/pkce.js';
-import { createWebSessions } from '../lib/webSession.js';
+import { SESSION_KEY, createWebSessions } from '../lib/webSession.js';
 
 const VERIFIER = 'planner.pkce';
 const VERIFIER_TTL = 15 * 60 * 1000;
 
-export function createWebPlatform({ storage, pending, location, history, fetchImpl, cryptoImpl = globalThis.crypto, now = Date.now }) {
+export function createWebPlatform({ storage, pending, location, history, fetchImpl, cryptoImpl = globalThis.crypto, now = Date.now, locks = globalThis.navigator?.locks }) {
   const listeners = new Set();
   const focusListeners = new Set();
   const awayListeners = new Set();
@@ -19,16 +19,32 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
   const N = typeof window !== 'undefined' ? window.Notification : undefined;
   const origin = location.origin;
   const sessions = createWebSessions({ storage, fetchImpl, origin, onChange: (c) => listeners.forEach((cb) => cb(c)) });
+  // Another tab signed out, or in with another account: what this tab holds belongs to no one here
+  // any more. It writes nothing (`ownStorage`), asks nothing (lib/webSession.js) and starts again.
+  let restarting = false;
+  const checkSession = () => {
+    if (!sessions.stale()) return true;
+    if (!restarting) {
+      restarting = true;
+      location.reload?.();
+    }
+    return false;
+  };
+  const ownStorage = { get: storage.get, set: (key, value) => (checkSession() ? storage.set(key, value) : undefined) };
   if (typeof window !== 'undefined') {
-    window.addEventListener('focus', () => focusListeners.forEach((cb) => cb()));
+    const onFocus = () => checkSession() && focusListeners.forEach((cb) => cb());
+    window.addEventListener('storage', (e) => (e.key === SESSION_KEY || e.key === null) && checkSession());
+    window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') focusListeners.forEach((cb) => cb());
+      if (document.visibilityState === 'visible') onFocus();
       else awayListeners.forEach((cb) => cb());
     });
   }
   return {
     kind: 'web',
-    storage,
+    storage: ownStorage,
+    /** Runs `fn` while no other tab does the same job; answers `busy` at once when one does. */
+    alone: (name, fn, busy) => (locks ? locks.request(name, { ifAvailable: true }, (lock) => (lock ? fn() : busy)) : fn()),
     accounts: async () => sessions.accounts(),
     /** Takes every account this Google account has on the server (extra Google, Notion, ClickUp, Toggl). */
     async syncAccounts() {
@@ -53,6 +69,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
     cancelSignIn: async () => {},
     signOut: async (service, acct) => sessions.signOut(service, acct),
     async request(service, req) {
+      checkSession();
       try {
         return await sessions.request(service, req);
       } catch (e) {

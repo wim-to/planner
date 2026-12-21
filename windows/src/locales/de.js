@@ -517,6 +517,8 @@ export default {
   'account.needsGoogle': 'Melde dich zuerst mit Google an',
   'account.signOutTitle': 'Abmelden?',
   'account.signOut': 'Abmelden',
+  'account.unsent1': '1 Änderung wurde noch nicht gesendet und geht verloren.',
+  'account.unsent': '{n} Änderungen wurden noch nicht gesendet und gehen verloren.',
   'account.main': 'Hauptkonto',
   'account.add': 'Konto hinzufügen',
   'account.signInAgain': 'Erneut anmelden',

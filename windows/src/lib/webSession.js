@@ -30,6 +30,8 @@ export const KEYED = ['toggl'];
 export const MAIN = 'main';
 /** An account id the server gives out: "0" or "a" + 10 lowercase letters and digits. */
 export const isAcct = (value) => value === '0' || (typeof value === 'string' && /^a[a-z0-9]{10}$/.test(value));
+/** Which main sign-in the data in this browser belongs to (see createWebSessions). */
+export const SESSION_KEY = 'planner.session';
 const SERVER_SERVICES = ['sync', 'calsync', 'push', 'gtasktimes', 'places'];
 
 /** Toggl's Basic authorization for an API token. */
@@ -128,6 +130,7 @@ export function buildWebUrl(service, origin, path, query) {
  */
 export function createWebSessions({ storage, fetchImpl, origin, now = () => Date.now(), onChange = () => {} }) {
   const refreshing = {};
+  let syncing = null;
   const key = (service) => `planner.auth.${service}`;
   const get = (service) => {
     const s = storage.get(key(service));
@@ -135,6 +138,24 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   };
   const set = (service, session) => storage.set(key(service), session || null);
   const isMain = (service, acct) => service === 'google' && (acct == null || acct === MAIN);
+
+  // Whose data this browser holds: a random id per main sign-in, shared by every tab. A tab keeps
+  // the id it started with; once another tab signed out or in, it no longer reads or writes anything.
+  const newId = () => Math.random().toString(36).slice(2) + now().toString(36);
+  if (get('google') && !storage.get(SESSION_KEY)) storage.set(SESSION_KEY, newId());
+  let mine = storage.get(SESSION_KEY) ?? null;
+  const stale = () => (storage.get(SESSION_KEY) ?? null) !== mine;
+  /** Whether the main account is still the one it was when `alive()` was made (asked after a wait). */
+  const alive = () => {
+    const at = mine;
+    return () => at === mine && !stale();
+  };
+  function switchSession(id) {
+    storage.set(SESSION_KEY, id);
+    mine = storage.get(SESSION_KEY) ?? null;
+    for (const k of Object.keys(refreshing)) delete refreshing[k];
+    syncing = null;
+  }
 
   async function postJson(path, body) {
     const response = await fetchImpl(`${origin}${path}`, {
@@ -242,10 +263,11 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
 
   async function doSync() {
     if (!get('google')) return false;
+    const same = alive();
     for (const service of LINKED) {
       for (const acct of pendingUnlinks(service)) {
         const { status } = await serverCall('DELETE', `${service}/${acct}`);
-        if (status !== 200) return false;
+        if (status !== 200 || !same()) return false;
         storage.set(
           `planner.unlink.${service}`,
           pendingUnlinks(service).filter((x) => x !== acct),
@@ -253,7 +275,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       }
     }
     const { status, data } = await serverCall('GET', '');
-    if (status !== 200 || !data || typeof data !== 'object') return false;
+    if (status !== 200 || !data || typeof data !== 'object' || !same()) return false;
     const expired = Array.isArray(data.expiredAccounts) ? data.expiredAccounts : [];
     for (const service of LINKED) {
       let remote = remoteAccounts(data, service);
@@ -261,6 +283,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       if (legacy && !legacy.server && !remote.some((a) => a.acct === '0')) {
         // Signed in on this device before the server kept sign-ins: hand it over once (with its refresh token).
         const up = await serverCall('PUT', service, uploadBody(legacy, now()));
+        if (!same()) return false;
         if (up.status === 200 && up.data && up.data.access_token) remote = [accountFrom(up.data, '0'), ...remote];
         else continue;
       }
@@ -280,16 +303,23 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     return true;
   }
 
-  let syncing = null;
   /** Takes every account of this Google account from the server (start, focus, after a sign-in). */
   function sync() {
-    if (!syncing) syncing = doSync().finally(() => (syncing = null));
+    if (!syncing) {
+      const run = doSync().finally(() => {
+        if (syncing === run) syncing = null;
+      });
+      syncing = run;
+    }
     return syncing;
   }
 
   /** Hands a new account to the server and keeps its access token. Returns {acct, name}. */
-  async function addAccount(service, body) {
+  async function addAccount(service, body, same) {
+    // Signed out (or into another main account) meanwhile: the new account must not end up there.
+    if (!same()) throw new Error('Sign-in failed (google_required)');
     const { status, data } = await serverCall('POST', service, body);
+    if (!same()) throw new Error('Sign-in failed (google_required)');
     if (status !== 200 || !data || !data.access_token || !isAcct(data.acct)) throw addError(status, data);
     const item = accountFrom(data);
     upsert(service, item);
@@ -314,6 +344,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     if (!SERVICES.includes(service) || KEYED.includes(service)) throw new Error('Unknown service');
     const main = isMain(service) && !add;
     if (!main && !get('google')) throw new Error('Sign-in failed (google_required)');
+    const same = alive();
     const { status, data } = await postJson(`/auth/${service}/token`, { code, state, verifier });
     if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
     if (main) {
@@ -323,6 +354,8 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       if (other) throw new Error(`Sign-in failed (OTHER_MAIN_ACCOUNT ${other})`);
       // Whether what this browser still holds is this account's (the store clears it otherwise).
       const owner = mainOwner(!!get('google') || storage.get('planner.expired.google') === true, signed, session.email);
+      // The same account back after its sign-in expired keeps its data, in every tab.
+      if (owner !== 'same' || !mine) switchSession(newId());
       set('google', session);
       storage.set('planner.expired.google', false);
       storage.set('planner.main.email', session.email || null);
@@ -331,7 +364,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     }
     const body = { ...data };
     if (service === 'clickup') Object.assign(body, await clickUpWho(data.access_token));
-    return addAccount(service, body);
+    return addAccount(service, body, same);
   }
 
   /** Adds a Toggl account with the API token the user typed: Toggl checks it, the server keeps it. */
@@ -340,11 +373,12 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const clean = typeof key === 'string' ? key.trim() : '';
     if (!/^[A-Za-z0-9_-]{8,200}$/.test(clean)) throw new Error('KEY_REFUSED');
     if (!get('google')) throw new Error('Sign-in failed (google_required)');
+    const same = alive();
     const response = await fetchImpl(buildWebUrl(service, origin, 'me'), { headers: { Accept: 'application/json', Authorization: togglAuthorization(clean) } });
     if (response.status === 401 || response.status === 403) throw new Error('KEY_REFUSED');
     if (response.status !== 200) throw new Error(`Toggl: HTTP ${response.status}`);
     const me = await response.json().catch(() => ({}));
-    return addAccount(service, { access_token: clean, account_key: me.id != null ? String(me.id) : null, workspace_name: String(me.email || me.fullname || '').slice(0, 300) });
+    return addAccount(service, { access_token: clean, account_key: me.id != null ? String(me.id) : null, workspace_name: String(me.email || me.fullname || '').slice(0, 300) }, same);
   }
 
   /**
@@ -355,6 +389,9 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   async function signOut(service, acct) {
     if (!SERVICES.includes(service)) throw new Error('Unknown service');
     if (isMain(service, acct)) {
+      // Another tab already signed out, and maybe in again: that account isn't this tab's to sign out.
+      if (stale()) return;
+      switchSession(null);
       // Every other sign-in goes, also one the server never got, and a disconnect that still
       // waited: the next main account must not get the one or lose an account to the other.
       for (const linked of LINKED) {
@@ -370,10 +407,12 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     }
     const id = acct ?? '0';
     if (!isAcct(id)) throw new Error('Invalid account');
+    const same = alive();
     const done = await serverCall('DELETE', `${service}/${id}`).then(
       (result) => result.status === 200,
       () => false,
     );
+    if (!same()) return;
     if (!done) storage.set(`planner.unlink.${service}`, [...new Set([...pendingUnlinks(service), id])]);
     if (id === '0' && LEGACY.includes(service)) set(service, null);
     saveList(
@@ -402,11 +441,13 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   }
 
   async function doRefreshLinked(service, failedToken, acct) {
+    const same = alive();
     let current = findAccount(service, acct);
     if (!current) return null;
     if (current.legacy) {
       // A sign-in from before the server kept them: the sync uploads it first.
       await sync();
+      if (!same()) return null;
       current = findAccount(service, acct);
       if (!current || current.legacy) throw new Error(`Could not renew the ${service} sign-in`);
       if (current.accessToken !== failedToken) return current.accessToken;
@@ -414,10 +455,12 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     if (!SERVER_RENEWS.includes(service)) {
       // ClickUp tokens and Toggl keys don't expire; another device may have connected again with a new one.
       await sync();
+      if (!same()) return null;
       const latest = findAccount(service, acct);
       return latest && latest.accessToken !== failedToken ? latest.accessToken : null;
     }
     const { status, data } = await serverCall('POST', `${service}/${acct}/refresh`, failedToken ? { access_token: failedToken } : {});
+    if (!same()) return null;
     if (status === 200 && data && data.access_token) {
       const item = { ...current, ...accountFrom(data, acct) };
       upsert(service, item);
@@ -431,6 +474,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
   }
 
   async function doRefreshMain() {
+    const same = alive();
     const current = get('google');
     if (!current) return null;
     if (!current.refreshToken) {
@@ -438,6 +482,8 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       return null;
     }
     const { status, data } = await postJson('/auth/google/refresh', { refresh_token: current.refreshToken });
+    // Signed out meanwhile: the renewed token must not sign this device in again.
+    if (!same()) return null;
     if (status === 200 && data.access_token) {
       set('google', sessionFrom('google', data, current, now()));
       return data.access_token;
@@ -456,7 +502,12 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const current = main ? get('google') : findAccount(service, id);
     if (current && failedToken && current.accessToken !== failedToken) return Promise.resolve(current.accessToken);
     const k = `${service}:${id}`;
-    if (!refreshing[k]) refreshing[k] = (main ? doRefreshMain() : doRefreshLinked(service, failedToken, id)).finally(() => delete refreshing[k]);
+    if (!refreshing[k]) {
+      const run = (main ? doRefreshMain() : doRefreshLinked(service, failedToken, id)).finally(() => {
+        if (refreshing[k] === run) delete refreshing[k];
+      });
+      refreshing[k] = run;
+    }
     return refreshing[k];
   }
 
@@ -524,8 +575,11 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
         acct = undefined;
       } else if (!(isAcct(acct) || (account === 'google' && acct === MAIN))) throw new Error('Invalid account');
     }
+    // Never with the token of an account that signed in while this request waited.
+    const same = alive();
+    if (stale()) return { status: 401, data: { error: 'not_signed_in' } };
     const tok = await token(account, acct);
-    if (!tok) return { status: 401, data: { error: 'not_signed_in' } };
+    if (!tok || !same()) return { status: 401, data: { error: 'not_signed_in' } };
     // Turning on the server's calendar sync hands it the Google refresh token (same contract as
     // the Windows main process: the UI asks without a body).
     if (service === 'calsync' && String(req.method || '').toUpperCase() === 'PUT') {
@@ -534,18 +588,19 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       req = { ...req, body: { refresh_token: refreshToken } };
     }
     let result = await send(service, req, tok);
+    if (!same()) return { status: 401, data: { error: 'not_signed_in' } };
     const refused = result.status === 401 || (account === 'toggl' && result.status === 403);
     if (refused && (account === 'clickup' || account === 'toggl')) {
       // Only retried when the server has a newer ClickUp token (or Toggl key) than the one that was refused.
       const renewed = await refresh(account, tok, acct).catch(() => null);
-      if (renewed && renewed !== tok) result = await send(service, req, renewed);
+      if (renewed && renewed !== tok && same()) result = await send(service, req, renewed);
     } else if (refused) {
       const renewed = await refresh(account, tok, acct);
-      if (!renewed) return { status: 401, data: { error: 'not_signed_in' } };
+      if (!renewed || !same()) return { status: 401, data: { error: 'not_signed_in' } };
       result = await send(service, req, renewed);
     }
     return result;
   }
 
-  return { accounts, connectKey, redeem, signOut, refresh, token, request, sync };
+  return { accounts, connectKey, redeem, signOut, refresh, token, request, sync, stale };
 }

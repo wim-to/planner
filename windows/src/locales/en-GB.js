@@ -517,6 +517,8 @@ export default {
   'account.needsGoogle': 'Sign in with Google first',
   'account.signOutTitle': 'Sign out?',
   'account.signOut': 'Sign out',
+  'account.unsent1': '1 change hasn’t been sent yet and will be lost.',
+  'account.unsent': '{n} changes haven’t been sent yet and will be lost.',
   'account.main': 'Main account',
   'account.add': 'Add account',
   'account.signInAgain': 'Sign in again',
