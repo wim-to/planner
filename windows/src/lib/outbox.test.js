@@ -485,3 +485,68 @@ test('queued event patches keep the other extended properties', () => {
   const b = { colorId: '4', extendedProperties: { private: { plannerAutoColor: '' } } };
   assert.deepEqual(mergeBodies(a, b), { colorId: '4', extendedProperties: { private: { plannerProject: 'p1', plannerAutoColor: '' } } });
 });
+
+test('two windows on one queue: neither overwrites the other, and each write is sent once', async () => {
+  const storage = memStorage();
+  let online = false;
+  const { send, calls } = fakeSend((service, req) => (online ? { status: 200, data: { id: `real-${req.body?.n ?? 'x'}` } } : offline()));
+  let busy = false;
+  const alone = async (_name, fn, other) => {
+    if (busy) return other;
+    busy = true;
+    try {
+      return await fn();
+    } finally {
+      busy = false;
+    }
+  };
+  const a = createOutbox({ storage, send, alone });
+  const b = createOutbox({ storage, send, alone });
+  await a.request('notion', { method: 'POST', path: 'pages', body: { n: 1 } });
+  await b.request('notion', { method: 'POST', path: 'pages', body: { n: 2 } });
+  await a.request('notion', { method: 'POST', path: 'pages', body: { n: 3 } });
+  assert.equal(b.count(), 3);
+  online = true;
+  calls.length = 0;
+  const [x, y] = await Promise.all([a.flush(), b.flush()]);
+  assert.equal(x.sent + y.sent, 3);
+  assert.deepEqual(calls.map((c) => c.body.n), [1, 2, 3]);
+  assert.equal(storage.get('planner.outbox'), null);
+  assert.equal(b.count(), 0);
+});
+
+test('a change made in another window while a write is being sent is not merged into it', async () => {
+  const storage = memStorage();
+  let online = false;
+  let during = null;
+  const { send, calls } = fakeSend(async (service, req) => {
+    if (!online) return offline();
+    if (req.method !== 'PATCH') return { status: 200, data: { id: 'p1', last_edited_time: new Date(0).toISOString() } };
+    const run = during;
+    during = null;
+    await run?.();
+    return { status: 200, data: { id: 'p1', last_edited_time: new Date(0).toISOString() } };
+  });
+  const a = createOutbox({ storage, send });
+  const b = createOutbox({ storage, send });
+  const patch = (n) => ({ method: 'PATCH', path: 'pages/p1', body: { properties: { n } } });
+  await a.request('notion', patch(1));
+  online = true;
+  during = () => b.request('notion', patch(2));
+  calls.length = 0;
+  await a.flush();
+  assert.deepEqual(calls.filter((c) => c.method === 'PATCH').map((c) => c.body.properties.n), [1, 2]);
+  assert.equal(a.count(), 0);
+});
+
+test('a storage that is full: the queue goes on in memory', async () => {
+  let online = false;
+  const { send } = fakeSend(() => (online ? { status: 200, data: { id: 'r' } } : offline()));
+  const box = createOutbox({ storage: { get: () => null, set: () => false }, send });
+  await box.request('notion', { method: 'POST', path: 'pages', body: {} });
+  await box.request('notion', { method: 'POST', path: 'pages', body: {} });
+  assert.equal(box.count(), 2);
+  online = true;
+  assert.equal((await box.flush()).sent, 2);
+  assert.equal(box.count(), 0);
+});

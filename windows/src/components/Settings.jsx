@@ -439,7 +439,9 @@ function Accounts() {
     </button>
   );
   const signOutMain = async () => {
-    const ok = await ask({ title: t('account.signOutTitle'), body: t('account.disconnectBody'), options: [{ value: true, label: t('account.signOut'), danger: true }], cancel: true });
+    const lost = await useStore.getState().unsentChanges();
+    const body = lost === 1 ? t('account.unsent1') : lost ? t('account.unsent', { n: lost }) : t('account.disconnectBody');
+    const ok = await ask({ title: t('account.signOutTitle'), body, options: [{ value: true, label: t('account.signOut'), danger: true }], cancel: true });
     if (ok) signOut('google');
   };
   const disconnect = async (svc, a) => {

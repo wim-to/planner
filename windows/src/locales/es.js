@@ -517,6 +517,8 @@ export default {
   'account.needsGoogle': 'Primero inicia sesión con Google',
   'account.signOutTitle': '¿Cerrar sesión?',
   'account.signOut': 'Cerrar sesión',
+  'account.unsent1': '1 cambio aún no se ha enviado y se perderá.',
+  'account.unsent': '{n} cambios aún no se han enviado y se perderán.',
   'account.main': 'Cuenta principal',
   'account.add': 'Añadir cuenta',
   'account.signInAgain': 'Volver a iniciar sesión',

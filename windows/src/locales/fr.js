@@ -517,6 +517,8 @@ export default {
   'account.needsGoogle': 'Connectez-vous d’abord avec Google',
   'account.signOutTitle': 'Se déconnecter ?',
   'account.signOut': 'Se déconnecter',
+  'account.unsent1': '1 modification n’a pas encore été envoyée et sera perdue.',
+  'account.unsent': '{n} modifications n’ont pas encore été envoyées et seront perdues.',
   'account.main': 'Compte principal',
   'account.add': 'Ajouter un compte',
   'account.signInAgain': 'Se reconnecter',

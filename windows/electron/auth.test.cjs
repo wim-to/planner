@@ -493,3 +493,16 @@ test('otherMain only refuses a different address', () => {
   assert.equal(otherMain(null, 'b@x.nl'), null);
   assert.equal(otherMain('a@x.nl', ''), null);
 });
+
+test('a renewal that answers after signing out does not sign in again', async () => {
+  const tokens = withGoogle();
+  tokens.set('google', { accessToken: 'a', refreshToken: 'ra', expiresAt: 1 });
+  let answer;
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: () => new Promise((r) => (answer = () => r({ status: 200, json: async () => ({ access_token: 'a2', expires_in: 60 }) }))) });
+  const asked = auth.token('google');
+  await new Promise((r) => setTimeout(r, 0));
+  await auth.signOut('google');
+  answer();
+  assert.equal(await asked, null);
+  assert.equal(auth.accounts().google.connected, false);
+});

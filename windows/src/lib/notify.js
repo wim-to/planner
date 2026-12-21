@@ -438,6 +438,7 @@ export function createNotifier({ show, setTimer = setTimeout, clearTimer = clear
     clear() {
       for (const t of timers.values()) clearTimer(t.h);
       timers.clear();
+      shown.clear();
     },
     pending: () => [...timers.keys()],
   };

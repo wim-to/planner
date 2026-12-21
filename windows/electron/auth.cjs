@@ -261,6 +261,18 @@ function createAuth({
 }) {
   let pending = null;
   const refreshing = {};
+  let syncing = null;
+  // Goes up with every main sign-in and sign-out: an answer for the account before it is not kept.
+  let session = 0;
+  const alive = () => {
+    const at = session;
+    return () => at === session;
+  };
+  function switchSession() {
+    session += 1;
+    for (const k of Object.keys(refreshing)) delete refreshing[k];
+    syncing = null;
+  }
   const isMain = (service, acct) => service === 'google' && (acct == null || acct === MAIN);
 
   // The local copies.
@@ -351,16 +363,17 @@ function createAuth({
 
   async function doSync() {
     if (!tokens.get('google')) return false;
+    const same = alive();
     for (const service of LINKED) {
       const accts = pendingUnlinks(service);
       for (const acct of accts) {
         const { status } = await serverCall('DELETE', `${service}/${acct}`);
-        if (status !== 200) return false;
+        if (status !== 200 || !same()) return false;
         flags.set(`unlink.${service}`, pendingUnlinks(service).filter((x) => x !== acct));
       }
     }
     const { status, data } = await serverCall('GET', '');
-    if (status !== 200 || !data || typeof data !== 'object') return false;
+    if (status !== 200 || !data || typeof data !== 'object' || !same()) return false;
     const expired = Array.isArray(data.expiredAccounts) ? data.expiredAccounts : [];
     for (const service of LINKED) {
       let remote = remoteAccounts(data, service);
@@ -368,6 +381,7 @@ function createAuth({
       if (legacy && !legacy.server && !remote.some((a) => a.acct === '0')) {
         // Signed in on this PC before the server kept sign-ins: hand it over once (with its refresh token).
         const up = await serverCall('PUT', service, uploadBody(legacy, now()));
+        if (!same()) return false;
         if (up.status === 200 && up.data && up.data.access_token) remote = [accountFrom(up.data, '0'), ...remote];
         else continue;
       }
@@ -387,20 +401,23 @@ function createAuth({
     return true;
   }
 
-  let syncing = null;
   /** Takes every account of this Google account from the server (start, focus, after a sign-in). */
   function sync() {
     if (!syncing) {
-      syncing = doSync().finally(() => {
-        syncing = null;
+      const run = doSync().finally(() => {
+        if (syncing === run) syncing = null;
       });
+      syncing = run;
     }
     return syncing;
   }
 
   /** Hands a new account to the server and keeps its access token. Returns {acct, name}. */
-  async function addAccount(service, body) {
+  async function addAccount(service, body, same) {
+    // Signed out (or into another main account) meanwhile: the new account must not end up there.
+    if (!same()) throw new Error('Sign-in failed (google_required)');
     const { status, data } = await serverCall('POST', service, body);
+    if (!same()) throw new Error('Sign-in failed (google_required)');
     if (status !== 200 || !data || !data.access_token || !isAcct(data.acct)) throw addError(status, data);
     const item = accountFrom(data);
     upsert(service, item);
@@ -433,6 +450,7 @@ function createAuth({
     const main = isMain(service) && !add;
     // Every other account is kept per main Google account, so that one comes first.
     if (!main && !tokens.get('google')) throw new Error('Sign-in failed (google_required)');
+    const same = alive();
     pending?.cancel();
     const { verifier, challenge } = createPkce();
     const listener = listenForCallback({ locale, timeoutMs });
@@ -456,21 +474,22 @@ function createAuth({
       });
       if (status !== 200 || !data.access_token) throw new Error(`Sign-in failed (${data.error || `HTTP ${status}`})`);
       if (main) {
-        const session = sessionFrom('google', data, {}, now());
+        const signedIn = sessionFrom('google', data, {}, now());
         const signed = tokens.get('google')?.email || flags.get('main.email');
-        const other = otherMain(signed, session.email);
+        const other = otherMain(signed, signedIn.email);
         if (other) throw new Error(`Sign-in failed (OTHER_MAIN_ACCOUNT ${other})`);
         // Whether what this PC still holds is this account's (the store clears it otherwise).
-        const owner = mainOwner(!!tokens.get('google') || flags.get('expired.google') === true, signed, session.email);
-        tokens.set('google', session);
+        const owner = mainOwner(!!tokens.get('google') || flags.get('expired.google') === true, signed, signedIn.email);
+        switchSession();
+        tokens.set('google', signedIn);
         flags.set('expired.google', false);
-        flags.set('main.email', session.email || null);
+        flags.set('main.email', signedIn.email || null);
         onChange({ service, acct: MAIN, reason: 'signedIn' });
         return { ...accounts().google, owner };
       }
       const body = { ...data };
       if (service === 'clickup') Object.assign(body, await clickUpWho(data.access_token));
-      return await addAccount(service, body);
+      return await addAccount(service, body, same);
     } finally {
       listener.cancel();
       if (pending === listener) pending = null;
@@ -485,6 +504,7 @@ function createAuth({
     if (!KEYED.includes(service)) throw new Error('Unknown service');
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,200}$/.test(key.trim())) throw new Error('KEY_REFUSED');
     if (!tokens.get('google')) throw new Error('Sign-in failed (google_required)');
+    const same = alive();
     const clean = key.trim();
     let response;
     try {
@@ -500,7 +520,7 @@ function createAuth({
       account_key: me.id != null ? String(me.id) : null,
       workspace_name: String(me.email || me.fullname || '').slice(0, 300),
     };
-    return addAccount(service, body);
+    return addAccount(service, body, same);
   }
 
   function cancelSignIn() {
@@ -515,6 +535,7 @@ function createAuth({
   async function signOut(service, acct) {
     if (!SERVICES.includes(service)) throw new Error('Unknown service');
     if (isMain(service, acct)) {
+      switchSession();
       // Every other sign-in goes, also one the server never got, and a disconnect that still
       // waited: the next main account must not get the one or lose an account to the other.
       for (const linked of LINKED) {
@@ -530,10 +551,12 @@ function createAuth({
     }
     const id = acct ?? '0';
     if (!isAcct(id)) throw new Error('Invalid account');
+    const same = alive();
     const done = await serverCall('DELETE', `${service}/${id}`).then(
       (result) => result.status === 200,
       () => false,
     );
+    if (!same()) return;
     if (!done) flags.set(`unlink.${service}`, [...new Set([...pendingUnlinks(service), id])]);
     if (id === '0' && LEGACY.includes(service)) tokens.set(service, null);
     saveList(
@@ -561,11 +584,13 @@ function createAuth({
   }
 
   async function doRefreshLinked(service, failedToken, acct) {
+    const same = alive();
     let current = findAccount(service, acct);
     if (!current) return null;
     if (current.legacy) {
       // A sign-in from before the server kept them: the sync uploads it first.
       await sync();
+      if (!same()) return null;
       current = findAccount(service, acct);
       if (!current || current.legacy) throw new Error(`Could not renew the ${service} sign-in`);
       if (current.accessToken !== failedToken) return current.accessToken;
@@ -573,10 +598,12 @@ function createAuth({
     if (!SERVER_RENEWS.includes(service)) {
       // ClickUp tokens and Toggl keys don't expire; another device may have connected again with a new one.
       await sync();
+      if (!same()) return null;
       const latest = findAccount(service, acct);
       return latest && latest.accessToken !== failedToken ? latest.accessToken : null;
     }
     const { status, data } = await serverCall('POST', `${service}/${acct}/refresh`, failedToken ? { access_token: failedToken } : {});
+    if (!same()) return null;
     if (status === 200 && data && data.access_token) {
       const item = { ...current, ...accountFrom(data, acct) };
       upsert(service, item);
@@ -590,6 +617,7 @@ function createAuth({
   }
 
   async function doRefreshMain() {
+    const same = alive();
     const current = tokens.get('google');
     if (!current) return null;
     if (!current.refreshToken) {
@@ -599,6 +627,8 @@ function createAuth({
     const { status, data } = await postJson(fetchImpl, new URL('/auth/google/refresh', authUrl), {
       refresh_token: current.refreshToken,
     });
+    // Signed out meanwhile: the renewed token must not sign this device in again.
+    if (!same()) return null;
     if (status === 200 && data.access_token) {
       tokens.set('google', sessionFrom('google', data, current, now()));
       return data.access_token;
@@ -621,9 +651,10 @@ function createAuth({
     if (current && failedToken && current.accessToken !== failedToken) return Promise.resolve(current.accessToken);
     const key = `${service}:${id}`;
     if (!refreshing[key]) {
-      refreshing[key] = (main ? doRefreshMain() : doRefreshLinked(service, failedToken, id)).finally(() => {
-        delete refreshing[key];
+      const run = (main ? doRefreshMain() : doRefreshLinked(service, failedToken, id)).finally(() => {
+        if (refreshing[key] === run) delete refreshing[key];
       });
+      refreshing[key] = run;
     }
     return refreshing[key];
   }
@@ -661,7 +692,7 @@ function createAuth({
   /** The main Google refresh token (for the server's calendar sync only; never sent to the window). */
   const refreshToken = (service) => (service === 'google' ? (tokens.get('google') || {}).refreshToken || null : null);
 
-  return { accounts, signIn, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync };
+  return { accounts, signIn, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync, alive };
 }
 
 module.exports = { AUTH_SERVER_URL, KEYED, LINKED, MAIN, SIGN_IN_CANCELLED, accountFrom, createAuth, createPkce, emailFromIdToken, isAcct, listenForCallback, mainOwner, mergeExpired, otherMain, sessionFrom, togglAuthorization, uploadBody };

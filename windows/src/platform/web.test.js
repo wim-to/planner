@@ -102,3 +102,20 @@ test('an app shortcut of the installed website opens its action once and leaves 
   assert.equal(await plain.p.launchAction(), null);
   assert.equal(plain.replaced.length, 0);
 });
+
+test('a tab whose account changed in another tab writes nothing more and starts again', async () => {
+  const local = memStore();
+  local.setItem('planner.auth.google', JSON.stringify({ accessToken: 'a', refreshToken: 'ra', expiresAt: null }));
+  let reloads = 0;
+  const open = () => createWebPlatform({ storage: localJson(local), pending: memStore(), location: { origin: 'https://planner.wim.to', search: '', reload: () => (reloads += 1) }, history: {}, fetchImpl: async () => ({ status: 200, json: async () => ({}), text: async () => '{}' }) });
+  const one = open();
+  const two = open();
+  two.storage.set('planner.sync.settings', { data: 'of a' });
+  assert.deepEqual(two.storage.get('planner.sync.settings'), { data: 'of a' });
+  await one.signOut('google');
+  one.storage.set('planner.sync.settings', null);
+  two.storage.set('planner.sync.settings', { data: 'of a' });
+  assert.equal(two.storage.get('planner.sync.settings'), null);
+  assert.equal((await two.request('google', { path: 'users/me/calendarList' })).status, 401);
+  assert.equal(reloads, 1);
+});

@@ -517,6 +517,8 @@ export default {
   'account.needsGoogle': 'Prima accedi con Google',
   'account.signOutTitle': 'Uscire?',
   'account.signOut': 'Esci',
+  'account.unsent1': '1 modifica non è ancora stata inviata e andrà persa.',
+  'account.unsent': '{n} modifiche non sono ancora state inviate e andranno perse.',
   'account.main': 'Account principale',
   'account.add': 'Aggiungi account',
   'account.signInAgain': 'Accedi di nuovo',

@@ -1,6 +1,7 @@
 // Routines in the store (docs/planner-spec.md, "Routines"): loaded from and written to the pairs of
 // Notion databases chosen under each project's Routines (lib/routineSources.js). The rules (what is due, done, missed) are
 // in lib/routines.js; here are only the reads and writes, each shown at once and undone on failure.
+import { isSessionEnded } from '../lib/sessionGate.js';
 import { accountConnected } from '../lib/settings.js';
 import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, routinePairs, routineSourcesOf, sourceKey, sourceReady } from '../lib/routineSources.js';
 import { resolveLang } from '../lib/language.js';
@@ -300,6 +301,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
         set({ routines: { list, logs, loading: false, error: null, loaded: true } });
         get().scheduleNotifications?.();
       } catch (e) {
+        if (isSessionEnded(e)) return;
         set((s) => ({ routines: { ...s.routines, loading: false, loaded: true, error: errText(e) } }));
       }
     },

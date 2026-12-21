@@ -1,5 +1,23 @@
 # Technical decisions
 
+## 2026-12-22: One account's data never reaches the next, also with two tabs open
+
+Found in the audit, all around changing the main Google account on one PC or browser:
+
+- **Two tabs of the website.** A tab that stayed open while another tab signed out and in with
+  another account wrote the first account's settings into the second account's document. Every main
+  sign-in now has a random name in the browser (`planner.session`). A tab keeps the name it started
+  with; when it differs it stores nothing, asks nothing and loads again.
+- **A late answer.** A token renewal, account sync or load that was still running at the sign-out
+  signed the device in again or put the old account's data back. The sign-ins check the session after
+  every wait (`alive` in `webSession.js` and `auth.cjs`), and the store ends every running request
+  (`lib/sessionGate.js`).
+- **Reminders** of the account that left still came, because their timers kept running.
+- **Offline changes** (`lib/outbox.js`): two windows overwrote each other's queue or sent it twice.
+  The queue is read again before every change, and one window at a time sends it (Web Locks).
+- **Signing out** first sends what still waits, and the question says how many changes would be lost.
+- **Full storage:** the offline copy (`planner.cache`) makes room for unsent changes.
+
 ## 2026-12-22: Calendar sync in both directions, and several rules into one calendar
 
 Found in the audit: two sync rules into the same calendar shared its label, and each deleted the

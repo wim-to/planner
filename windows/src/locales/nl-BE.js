@@ -517,6 +517,8 @@ export default {
   'account.needsGoogle': 'Meld je eerst aan met Google',
   'account.signOutTitle': 'Uitloggen?',
   'account.signOut': 'Uitloggen',
+  'account.unsent1': '1 wijziging is nog niet verstuurd en gaat verloren.',
+  'account.unsent': '{n} wijzigingen zijn nog niet verstuurd en gaan verloren.',
   'account.main': 'Hoofdaccount',
   'account.add': 'Account toevoegen',
   'account.signInAgain': 'Opnieuw aanmelden',
