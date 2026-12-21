@@ -99,8 +99,8 @@ Data is stored in `%APPDATA%\Planner` (the Dev app: `%APPDATA%\Planner Dev`): th
 
 - **Version:** taken from the tag, or bumped from the latest tag (`patch`, `minor`, `major`). `none` builds without publishing. The Android version code is `major × 10000 + minor × 100 + patch`.
 - **Refuses to publish** from outside `main`, when the tag or release already exists, when the version isn't higher than the previous release, or with no commits since it.
-- **Windows job:** `npm ci`, sets the package version, lint, `npm test`, builds the installer (`dist`, or `dist:dev` for a build-only run), then installs, starts and uninstalls it with `windows/scripts/smoke-test-installer.ps1`.
-- **Android job:** decodes the keystore secret (`android/scripts/decode_keystore.py`), checks the keystore password, alias and key password (`VerifySigningKey.java`) before building, writes `android/keystore.properties`, runs the unit tests and lint, and builds with `-PappVersionName` and `-PappVersionCode`. It builds a debug APK when the secrets are missing and nothing is published.
+- **Windows job:** `npm ci`, sets the package version, builds the installer (`dist`, or `dist:dev` for a build-only run), then installs, starts and uninstalls it with `windows/scripts/smoke-test-installer.ps1`.
+- **Android job:** decodes the keystore secret (`android/scripts/decode_keystore.py`), checks the keystore password, alias and key password (`VerifySigningKey.java`) before building, writes `android/keystore.properties`, and builds with `-PappVersionName` and `-PappVersionCode`. It builds a debug APK when the secrets are missing and nothing is published.
 - **Publish job:** the only job with write access. Creates the tag and the GitHub Release with `gh release create`, attaching `Planner-Setup-x.y.z.exe` with `latest.yml` and its `.blockmap` (what installed apps read to update themselves), `Planner-x.y.z.apk` and `Planner-x.y.z-mapping.txt` (R8's map, to read crash stack traces from the release build).
 - **Version maths** (next version, version code, "is newer") is in `android/scripts/release_version.py`, unit tested, for both apps.
 

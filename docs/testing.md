@@ -15,7 +15,7 @@ npm run build:web   # the website into ../web/dist (CI builds it too)
 
 The tests import only plain modules (`src/lib/`, `src/platform/web.js` with stand-in DOM objects, the Electron-free `electron/*.cjs`), so they run without Electron or a browser. On a fresh checkout, `npm install --ignore-scripts` is enough and skips downloading the Electron binary.
 
-CI (`.github/workflows/ci.yml`) runs lint and `npm test` on every pull request and push to `main`, and the release workflow runs them again before building the installer. A failing test blocks the merge and the release.
+CI (`.github/workflows/ci.yml`) runs lint and `npm test` on every push to `main`, on Dependabot's and on other pull requests. A pull request from a Claude session (branch `claude/…`) skips them, because the session ran them before opening it (`CLAUDE.md`). On a pull request CI runs only the parts it touches (Windows, worker, Android; docs only: nothing). The release workflow doesn't run the tests again: it checks that CI passed on the commit it releases, so a failing test on `main` blocks the release.
 
 **Installer smoke test (Windows, in CI).** On every pull request and before every release, `windows/scripts/smoke-test-installer.ps1` installs the installer silently on a Windows machine, checks the Start menu shortcut, starts the installed app with all Electron fuses on, waits for its window (titled *Planner*), checks it doesn't crash, and uninstalls it. Pull requests use the *Dev* installer, which is attached to the run so it can be tried by hand without touching the real app.
 
@@ -27,7 +27,7 @@ Android, inside `android/`:
 python3 -m unittest discover -s scripts/tests    # scripts (version maths, keystore secret, emulator helper)
 ```
 
-CI runs the script tests, unit tests and lint, then builds the debug and release APKs, so compile and R8 errors fail the check too; the release workflow runs the unit tests and lint again before the signed build. Test and lint reports are attached to every CI run (`android-reports`).
+CI runs the script tests, unit tests and lint (not on a Claude session's pull request, see above), then builds the debug and release APKs, so compile and R8 errors fail the check too. Test and lint reports are attached to every CI run (`android-reports`).
 
 ## Emulator tests (Android)
 

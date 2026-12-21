@@ -1,5 +1,19 @@
 # Technical decisions
 
+## 2026-12-21: Tests and lint run once on GitHub, not at every step
+
+A Claude session runs the tests and lint before it opens a pull request, and CI used to run them
+again on that pull request, again on `main` after the merge and once more in the release workflow.
+Now:
+- A pull request from a Claude session (branch `claude/…`) only builds: the Dev installer, the debug APKs and the website. CI on a pull request also runs only the parts it touches (`windows/`, `worker/`, `android/`; a change to docs alone runs none), decided by a small job in the workflow itself rather than a third-party action.
+- Tests and lint still run on every push to `main` (the check after a merge, which also catches two
+  pull requests that only break together), on Dependabot's pull requests and on anyone else's.
+- The release workflow no longer runs them. It refuses to publish unless CI passed on that commit
+  of `main`, and waits up to 20 minutes while that run is still busy.
+
+Wim's choice, to save Actions minutes and waiting time. Rejected: dropping the check on `main` too
+(nothing would then test Dependabot updates, or pull requests that only break together).
+
 ## 2026-12-18: Advanced settings behind a switch
 
 - Wim's request, phone and PC/website: settings few people need show only after a switch. In

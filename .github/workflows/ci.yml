@@ -5,6 +5,10 @@
 #  - "Android": release-script tests, unit tests, lint, debug + release builds, and the debug
 #    APK attached to the run so it can be tested on a phone.
 #  - "Worker": unit tests of the Planner Cloudflare Worker (worker/: sign-in, sync, website).
+# On a pull request only the parts it touches run ("Changed parts"). Tests and lint run on main,
+# on Dependabot's and on people's pull requests; a pull request from a Claude session (branch
+# claude/...) only builds, because the session ran them before opening it (docs/decisions.md,
+# 2026-12-21).
 name: CI
 
 on:
@@ -22,8 +26,59 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which parts a pull request touches. A push to main, a manual run and any file outside the
+  # known folders run everything; a pull request that only changes docs runs nothing else.
+  changes:
+    name: Changed parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      windows: ${{ steps.parts.outputs.windows }}
+      worker: ${{ steps.parts.outputs.worker }}
+      android: ${{ steps.parts.outputs.android }}
+      checks: ${{ steps.parts.outputs.checks }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide what to run
+        id: parts
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          windows=false worker=false android=false
+          if [ "$EVENT" != "pull_request" ]; then
+            windows=true worker=true android=true
+          else
+            while IFS= read -r file; do
+              case "$file" in
+                windows/*|testers/*) windows=true ;;
+                web/*) windows=true worker=true ;;
+                worker/*) worker=true ;;
+                android/*) android=true ;;
+                docs/*|*.md|LICENSE) ;;
+                *) windows=true worker=true android=true ;;
+              esac
+            done < <(git diff --name-only "$BASE_SHA" HEAD)
+          fi
+          checks=true
+          if [ "$EVENT" = "pull_request" ] && [[ "$HEAD_REF" == claude/* ]]; then checks=false; fi
+          {
+            echo "windows=$windows"
+            echo "worker=$worker"
+            echo "android=$android"
+            echo "checks=$checks"
+          } | tee -a "$GITHUB_OUTPUT"
+
   windows:
     name: Windows checks
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -44,9 +99,11 @@ jobs:
         run: npm ci
 
       - name: Lint
+        if: needs.changes.outputs.checks == 'true'
         run: npm run lint
 
       - name: Unit tests
+        if: needs.changes.outputs.checks == 'true'
         run: npm test
 
       - name: Build the UI
@@ -59,6 +116,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: AI tester tools (testers/, docs/testing.md "AI testers")
+        if: needs.changes.outputs.checks == 'true'
         working-directory: .
         run: |
           node --test testers/desktop/*.test.mjs
@@ -69,6 +127,8 @@ jobs:
   # its own settings, and checks on a real Windows machine that it installs, starts and uninstalls.
   windows-installer:
     name: Windows build
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -148,6 +208,9 @@ jobs:
 
   worker:
     name: Worker
+    needs: changes
+    # Only unit tests, so a Claude session's pull request skips it (see the top of this file).
+    if: needs.changes.outputs.worker == 'true' && needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -167,6 +230,8 @@ jobs:
 
   android:
     name: Android
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -193,12 +258,15 @@ jobs:
           cache-provider: basic
 
       - name: Test release scripts
+        if: needs.changes.outputs.checks == 'true'
         run: python3 -m unittest discover -s scripts/tests -v
 
       - name: Unit tests
+        if: needs.changes.outputs.checks == 'true'
         run: ./gradlew testDebugUnitTest
 
       - name: Lint
+        if: needs.changes.outputs.checks == 'true'
         run: ./gradlew lintDebug
 
       - name: Build debug and release APKs
