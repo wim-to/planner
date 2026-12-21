@@ -90,7 +90,7 @@ Data is stored in `%APPDATA%\Planner` (the Dev app: `%APPDATA%\Planner Dev`): th
 
 ## Release builds (CI)
 
-`.github/workflows/ci.yml` checks every pull request and every push to `main` (an outdated run of the same pull request is cancelled):
+`.github/workflows/ci.yml` checks every pull request and every push to `main` (an outdated run of the same pull request, or of `main` when a newer commit arrives, is cancelled):
 - **Windows checks** (Linux): lint, unit tests, renderer build, website build, and an audit of the packages that ship in the app.
 - **Windows build** (Windows): builds the Dev installer, installs it silently, starts it, checks its window, uninstalls it, and attaches the installer to the run (**Checks → CI → Artifacts**).
 - **Android**: release-script tests, unit tests, lint (errors fail), debug and release builds, and `Planner-<version>-debug.apk` attached to the run. It installs as *Planner Dev* next to the real app. Test and lint reports are attached too.
@@ -98,7 +98,7 @@ Data is stored in `%APPDATA%\Planner` (the Dev app: `%APPDATA%\Planner Dev`): th
 `.github/workflows/release.yml` builds both apps on tag pushes (`v*`) and on **Run workflow**.
 
 - **Version:** taken from the tag, or bumped from the latest tag (`patch`, `minor`, `major`). `none` builds without publishing. The Android version code is `major × 10000 + minor × 100 + patch`.
-- **Refuses to publish** from outside `main`, when the tag or release already exists, when the version isn't higher than the previous release, or with no commits since it.
+- **Refuses to publish** from outside `main`, when the tag or release already exists, when the version isn't higher than the previous release, or with no commits since it, or when CI on that commit of `main` hasn't passed (checked once: still running means run it again later).
 - **Windows job:** `npm ci`, sets the package version, builds the installer (`dist`, or `dist:dev` for a build-only run), then installs, starts and uninstalls it with `windows/scripts/smoke-test-installer.ps1`.
 - **Android job:** decodes the keystore secret (`android/scripts/decode_keystore.py`), checks the keystore password, alias and key password (`VerifySigningKey.java`) before building, writes `android/keystore.properties`, and builds with `-PappVersionName` and `-PappVersionCode`. It builds a debug APK when the secrets are missing and nothing is published.
 - **Publish job:** the only job with write access. Creates the tag and the GitHub Release with `gh release create`, attaching `Planner-Setup-x.y.z.exe` with `latest.yml` and its `.blockmap` (what installed apps read to update themselves), `Planner-x.y.z.apk` and `Planner-x.y.z-mapping.txt` (R8's map, to read crash stack traces from the release build).
