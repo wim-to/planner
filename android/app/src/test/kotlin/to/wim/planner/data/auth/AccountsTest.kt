@@ -193,7 +193,7 @@ class ServerAccountsTest {
         val events = mutableListOf<AccountEvent>()
         val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
         val taken = mutableListOf<MainSignIn>()
-        accounts.beforeMainSignIn = { taken += it }
+        accounts.beforeMainSignIn = { kind, _ -> taken += kind }
         api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "Savoie@X.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
         accounts.completeSignIn("google", "c", "s", null)
@@ -226,12 +226,45 @@ class ServerAccountsTest {
         // The sign-in expired before this phone knew its address.
         store.save(Service.GOOGLE, StoredAccount("g", "gr", null, null, expired = true))
         val taken = mutableListOf<MainSignIn>()
-        accounts.beforeMainSignIn = { taken += it }
+        accounts.beforeMainSignIn = { kind, _ -> taken += kind }
         api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "savoie@x.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
         accounts.completeSignIn("google", "c", "s", null)
         assertEquals(listOf(MainSignIn.UNKNOWN), taken)
         assertEquals("g2", accounts.token(Service.GOOGLE))
+    }
+
+    @Test
+    fun `an answer that comes after signing out brings no sign-in back`() = runBlocking {
+        store.save(Service.GOOGLE, StoredAccount("g", "gr", null, "wim@x.nl"))
+        server.put(Service.NOTION, ServerToken("n1", null, "Werk"))
+        // The list of accounts arrives while the main account signs out.
+        val late = object : TokenServer by server {
+            var before: suspend () -> Unit = {}
+
+            override suspend fun list(google: String) = server.list(google).also { before() }
+
+            override suspend fun refresh(google: String, service: Service, acct: String, failedToken: String?) =
+                ServerResult.Ok(ServerToken("n2", null, "Werk")).also { before() }
+        }
+        val slow = Accounts(store, api, late, identity) { now }
+        late.before = { slow.disconnect(Service.GOOGLE) }
+        slow.syncServer()
+        assertNull(store.load(Service.NOTION))
+        assertEquals(AccountStatus.DISCONNECTED, slow.state(Service.NOTION).status)
+
+        // The same for the renewal of one account that was disconnected meanwhile.
+        store.save(Service.GOOGLE, StoredAccount("g", "gr", null, "wim@x.nl"))
+        store.save(Service.NOTION, StoredAccount("n1", null, null, "Werk", server = true))
+        late.before = { slow.disconnect(Service.NOTION) }
+        assertNull(slow.refresh(Service.NOTION, "n1"))
+        assertNull(store.load(Service.NOTION))
+
+        // A list that still has an account disconnected while it was under way.
+        store.save(Service.NOTION, StoredAccount("n1", null, null, "Werk", server = true))
+        server.put(Service.NOTION, ServerToken("n1", null, "Werk"))
+        slow.syncServer()
+        assertNull(store.load(Service.NOTION))
     }
 
     @Test
@@ -470,11 +503,23 @@ class AccountsTest {
     private val accounts = Accounts(store, api) { now }
 
     @Test
+    fun `a renewal that answers after signing out does not sign in again`() = runBlocking {
+        store.save(Service.GOOGLE, StoredAccount("g", "gr", null, "wim@x.nl"))
+        lateinit var slow: Accounts
+        slow = Accounts(store, object : AuthApi by api {
+            override suspend fun refresh(service: Service, refreshToken: String) = api.refresh(service, refreshToken).also { slow.disconnect(Service.GOOGLE) }
+        }) { now }
+        assertNull(slow.refresh(Service.GOOGLE, "g"))
+        assertNull(store.load(Service.GOOGLE))
+        assertFalse(slow.isConnected(Service.GOOGLE))
+    }
+
+    @Test
     fun `a sign-in from Google Play services is kept as the main account without a verifier`() = runBlocking {
         val events = mutableListOf<AccountEvent>()
         val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
         val taken = mutableListOf<MainSignIn>()
-        accounts.beforeMainSignIn = { taken += it }
+        accounts.beforeMainSignIn = { kind, _ -> taken += kind }
         api.exchangeResult = AuthResult.Success(Tokens("g", "gr", now + 3_600_000, "an@x.be"))
         assertTrue(accounts.completeNativeSignIn("4/code"))
         assertEquals("native 4/code", api.calls.single())

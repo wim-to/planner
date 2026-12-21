@@ -180,4 +180,34 @@ class DocSyncerTest {
         assertEquals(json("""{"theme":"system","lang":"en"}"""), s.sync())
         assertEquals(0, server.puts)
     }
+
+    @Test
+    fun `a backup of another account never reaches the account that signs in`() = runBlocking {
+        val a = DocSyncer.ownerOf("A@x.nl")
+        assertEquals(a, DocSyncer.ownerOf("a@x.nl "))
+        assertEquals(null, DocSyncer.ownerOf("Werk"))
+        val restored = SyncState(json("""{"theme":"dark","lang":"nl"}"""), json("""{"theme":"light"}"""), 9, a)
+
+        // Android put back A's settings with a change that was never sent, and B signs in.
+        val server = FakeServer(SyncedDoc(3, json("""{"theme":"light"}""")))
+        val store = MemoryState(restored)
+        val syncer = syncer(server, store)
+        assertTrue(syncer.claim(DocSyncer.ownerOf("b@x.nl")))
+        assertEquals(json("""{"theme":"light"}"""), syncer.sync())
+        assertEquals(0, server.puts)
+        assertEquals(DocSyncer.ownerOf("b@x.nl"), store.state.owner)
+
+        // From before the owner was kept: nobody knows whose it is.
+        store.state = restored.copy(owner = null)
+        assertTrue(syncer.claim(a))
+        assertEquals(SyncState(owner = a), store.state)
+
+        // The same account again keeps its change, and settings made without an account go along.
+        store.state = restored
+        assertEquals(false, syncer.claim(a))
+        assertEquals(restored, store.state)
+        store.state = SyncState(json("""{"theme":"dark"}"""))
+        assertEquals(false, syncer.claim(a))
+        assertEquals("dark", (store.state.local["theme"] as kotlinx.serialization.json.JsonPrimitive).content)
+    }
 }

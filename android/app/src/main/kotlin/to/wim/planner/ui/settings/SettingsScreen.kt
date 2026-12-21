@@ -1683,9 +1683,12 @@ private fun AccountsSection(
         )
     }
     if (signOut) {
+        // What still waits is sent now; the number that is left counts down while the question stands.
+        LaunchedEffect(Unit) { vm.sendWaiting() }
+        val waiting by vm.waiting.collectAsState()
         ConfirmDialog(
             title = stringResource(R.string.sign_out_title),
-            text = stringResource(R.string.sign_out_body),
+            text = stringResource(R.string.sign_out_body) + if (waiting > 0) "\n\n" + pluralStringResource(R.plurals.sign_out_unsent, waiting, waiting) else "",
             confirm = stringResource(R.string.action_sign_out),
             onConfirm = {
                 signOut = false

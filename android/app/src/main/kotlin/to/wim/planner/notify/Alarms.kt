@@ -122,6 +122,18 @@ object Alarms {
     /** Keeps only [keep] of the shown ones. */
     fun keepShown(ctx: Context, keep: (Kept) -> Boolean) = change(ctx, KEY_SHOWING) { list -> list.filter(keep) }
 
+    /** Signing out: the snoozes and the reminders to come belong to the account that leaves. */
+    fun forget(ctx: Context) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        for (k in snoozed(ctx)) {
+            val i = Intent(ctx, ReminderReceiver::class.java).setAction(SNOOZE_PREFIX + k.reminder.id)
+            am?.cancel(PendingIntent.getBroadcast(ctx, (SNOOZE_PREFIX + k.reminder.id).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+        change(ctx, KEY_SNOOZED) { emptyList() }
+        change(ctx, KEY_SHOWING) { emptyList() }
+        schedule(ctx, emptyList())
+    }
+
     /** Far above the ids WorkManager (used by Glance) hands out, which count up from 0. */
     const val REFRESH_JOB = 0x504C4E52
     /** A one-off refresh soon after a calendar changed elsewhere (push from the Planner server). */

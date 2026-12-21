@@ -592,6 +592,10 @@
     <string name="action_sign_out">Abmelden</string>
     <string name="sign_out_title">Von Planner abmelden?</string>
     <string name="sign_out_body">Du kommst zurück zum Startbildschirm. Deine Aufgaben und Termine bleiben in ihrem eigenen Dienst.</string>
+    <plurals name="sign_out_unsent">
+        <item quantity="one">%1$d Änderung wurde noch nicht gesendet und geht verloren.</item>
+        <item quantity="other">%1$d Änderungen wurden noch nicht gesendet und gehen verloren.</item>
+    </plurals>
     <string name="account_add">Konto hinzufügen</string>
     <string name="account_disconnect_title">%1$s trennen?</string>
     <string name="account_disconnect_text">Dieses Konto wird auf allen deinen Geräten getrennt. Projekte, die es nutzen, laden es nicht mehr.</string>

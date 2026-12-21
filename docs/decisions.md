@@ -1,5 +1,23 @@
 # Technical decisions
 
+## 2026-12-22: Android: a backup, a late answer and reminders stay with their own account
+
+The same audit, on the phone:
+
+- **Backup.** Android puts the settings back on a new phone, but not the sign-in. Someone who then
+  signed in with another account saw the first account's settings, and the next change merged them
+  into theirs. The stored document now notes whose it is (`settings_owner`, a hash of the address,
+  because this file is in the backup). `DocSyncer.claim` forgets a synced document of another or an
+  unknown account; settings made before any sign-in still go along.
+- **A late answer** (token renewal, account list, profile) that arrives after a sign-out or a
+  disconnect is dropped (`Accounts.session`, `justGone`, `ProfileStore.cleared`).
+- **Reminders** of the account that left: those that show, the snoozes and the alarms go at the
+  sign-out (`Notifications.forget`), and the watch gets an empty list.
+- **Signing out** sends what still waits first, and the question says how many changes would be lost.
+- Tasks of an extra account that was disconnected go away; one that has to sign in again keeps them.
+- Not changed: a new Notion or ClickUp item whose answer got lost (timeout) can be made twice when
+  it is sent again. Neither service accepts an id of ours, and losing the item is worse.
+
 ## 2026-12-22: One account's data never reaches the next, also with two tabs open
 
 Found in the audit, all around changing the main Google account on one PC or browser:

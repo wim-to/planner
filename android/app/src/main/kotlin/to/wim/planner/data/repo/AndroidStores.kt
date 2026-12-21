@@ -66,6 +66,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
     private val localKey = stringPreferencesKey("${prefix}_local")
     private val baseKey = stringPreferencesKey("${prefix}_base")
     private val atKey = longPreferencesKey("${prefix}_base_updated_at")
+    private val ownerKey = stringPreferencesKey("${prefix}_owner")
 
     override suspend fun load(): SyncState {
         val p = store.data.first()
@@ -73,6 +74,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
             local = p[localKey]?.let(::parse) ?: JsonObject(emptyMap()),
             base = p[baseKey]?.let(::parse),
             baseUpdatedAt = p[atKey] ?: 0,
+            owner = p[ownerKey],
         )
     }
 
@@ -81,6 +83,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
             p[localKey] = state.local.toString()
             if (state.base != null) p[baseKey] = state.base.toString() else p.remove(baseKey)
             p[atKey] = state.baseUpdatedAt
+            if (state.owner != null) p[ownerKey] = state.owner else p.remove(ownerKey)
         }
     }
 

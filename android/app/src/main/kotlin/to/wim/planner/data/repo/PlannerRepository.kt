@@ -40,6 +40,7 @@ import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.NotionClient
 import to.wim.planner.data.api.NotionSchema
 import to.wim.planner.data.api.TogglClient
+import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AddResult
 import to.wim.planner.data.auth.NotSignedInException
@@ -645,7 +646,14 @@ class PlannerRepository(
         val (calendars, phone) = loadCalendars(old, errors)
         val email = calendars.firstOrNull { it.primary && it.acct == Accounts.MAIN }?.id ?: old.email
         // Not after a sign-out: the address is the old account's, the sign-in may be the next one's.
-        if (session == sessions) email?.let { accounts.setLabel(Service.GOOGLE, it) }
+        if (session == sessions && email != null) {
+            accounts.setLabel(Service.GOOGLE, email)
+            // From now on a restored copy of these documents is known to be this account's ([DocSyncer.claim]).
+            if ("calendars" !in errors) DocSyncer.ownerOf(email)?.let { who ->
+                settingsSync.own(who)
+                planningSync.own(who)
+            }
+        }
 
         val s = _settings.value
         coroutineScope {
@@ -963,11 +971,12 @@ class PlannerRepository(
 
     private data class TaskLoad(val tasks: List<Task>, val schemas: Map<String, NotionSchema>, val users: Map<String, CuUser>)
 
-    /** The signed-in person of each Notion account (for "assigned to me"), asked once per account and run. */
+    /** The signed-in person of each Notion account (for "assigned to me"), asked once per account and run; the key has the label, because another workspace can get the same id. */
     private val notionMeCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private suspend fun notionMe(acct: String?): String? {
-        val key = acct ?: Accounts.FIRST
+        val id = acct ?: Accounts.FIRST
+        val key = "$id|${accounts.accounts(Service.NOTION).firstOrNull { it.acct == id }?.label}"
         notionMeCache[key]?.let { return it }
         return runCatching { notion.account(acct).me() }.getOrNull()?.also { notionMeCache[key] = it }
     }
@@ -1032,7 +1041,9 @@ class PlannerRepository(
                             is GoogleTasksSource -> Service.GOOGLE
                         }
                         errors["src:${p.id}:${src.key}"] = errorOf(e, service, "${p.name}: ${src.title}")
-                        old.tasks.filter { it.sourceKey == src.key && it.projectId == p.id }
+                        // Of an account that was disconnected nothing stays; one that has to sign in again keeps what was loaded.
+                        val gone = e is NotSignedInException && accounts.status(e.service, e.acct) == AccountStatus.DISCONNECTED
+                        if (gone) emptyList() else old.tasks.filter { it.sourceKey == src.key && it.projectId == p.id }
                     }
                 }
             }
@@ -3212,6 +3223,20 @@ class PlannerRepository(
     }
 
     /**
+     * The account with address [email] signs in on a phone without one: nothing loaded stays, and
+     * neither do documents of another account that Android put back from a backup ([DocSyncer.claim]).
+     */
+    suspend fun claim(email: String?) {
+        sessions++
+        settingsJob?.cancel()
+        planningJob?.cancel()
+        val who = DocSyncer.ownerOf(email)
+        if (settingsSync.claim(who)) _settings.value = PlannerSettings()
+        if (planningSync.claim(who)) _planning.value = PlanningDoc()
+        forgetLoaded()
+    }
+
+    /**
      * Forgets what was loaded with the accounts (events, tasks, time entries, contacts, the choices
      * of extra fields, Google's task times), the offline copy and the writes that wait, and keeps
      * the two documents. Also on a start without a Google account: nothing loaded can belong to
@@ -3224,6 +3249,8 @@ class PlannerRepository(
         recentlyStarted.clear()
         recentlyStopped.clear()
         optionCache.clear()
+        notionMeCache.clear()
+        birthYears.clear()
         contactsKey = null
         contactsAt = 0
         _contacts.value = Contacts.State()

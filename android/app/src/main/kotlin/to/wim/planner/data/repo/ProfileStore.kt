@@ -32,6 +32,9 @@ class ProfileStore(
     val state: StateFlow<Avatar> = _state.asStateFlow()
     private val lock = Mutex()
 
+    /** Counts the sign-outs: an answer asked for before one is not kept. */
+    @Volatile private var cleared = 0
+
     /** This phone's copy, once at start. */
     suspend fun start() = lock.withLock {
         val (text, image) = files.read()
@@ -41,6 +44,7 @@ class ProfileStore(
 
     /** Reads the name and photo again; the photo is only fetched again when its address changed or none is kept. */
     suspend fun refresh() {
+        val at = cleared
         val fresh = runCatching { me() }.getOrNull() ?: return
         val url = Profile.sized(fresh.photo, Profile.PHOTO_PX)
         lock.withLock {
@@ -50,6 +54,7 @@ class ProfileStore(
                 url == old.url && old.image != null -> old.image
                 else -> runCatching { photo(url) }.getOrNull() ?: old.image.takeIf { url == old.url }
             }
+            if (at != cleared) return@withLock
             val next = Avatar(fresh.name, url, image)
             _state.value = next
             if (next.name == null && next.url == null) files.write(null, null)
@@ -58,8 +63,11 @@ class ProfileStore(
     }
 
     /** After signing out of the main account. */
-    suspend fun clear() = lock.withLock {
-        _state.value = Avatar()
-        files.write(null, null)
+    suspend fun clear() {
+        cleared++
+        lock.withLock {
+            _state.value = Avatar()
+            files.write(null, null)
+        }
     }
 }

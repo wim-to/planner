@@ -605,6 +605,11 @@
     <string name="action_sign_out">Esci</string>
     <string name="sign_out_title">Uscire da Planner?</string>
     <string name="sign_out_body">Torni alla schermata iniziale. Le tue attività e i tuoi eventi restano nel loro servizio.</string>
+    <plurals name="sign_out_unsent">
+        <item quantity="one">%1$d modifica non è ancora stata inviata e andrà persa.</item>
+        <item quantity="many">%1$d modifiche non sono ancora state inviate e andranno perse.</item>
+        <item quantity="other">%1$d modifiche non sono ancora state inviate e andranno perse.</item>
+    </plurals>
     <string name="account_add">Aggiungi account</string>
     <string name="account_disconnect_title">Scollegare %1$s?</string>
     <string name="account_disconnect_text">Questo account viene scollegato su tutti i tuoi dispositivi. I progetti che lo usano smettono di caricarlo.</string>

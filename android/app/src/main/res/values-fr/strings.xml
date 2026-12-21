@@ -605,6 +605,11 @@
     <string name="action_sign_out">Se déconnecter</string>
     <string name="sign_out_title">Se déconnecter de Planner ?</string>
     <string name="sign_out_body">Vous revenez à l’écran de démarrage. Vos tâches et événements restent dans leur propre service.</string>
+    <plurals name="sign_out_unsent">
+        <item quantity="one">%1$d modification n’a pas encore été envoyée et sera perdue.</item>
+        <item quantity="many">%1$d modifications n’ont pas encore été envoyées et seront perdues.</item>
+        <item quantity="other">%1$d modifications n’ont pas encore été envoyées et seront perdues.</item>
+    </plurals>
     <string name="account_add">Ajouter un compte</string>
     <string name="account_disconnect_title">Déconnecter %1$s ?</string>
     <string name="account_disconnect_text">Ce compte est déconnecté sur tous vos appareils. Les projets qui l’utilisent ne le chargent plus.</string>
