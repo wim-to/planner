@@ -11,6 +11,7 @@ import { notifyTimer } from './push.js';
 import { routineTools } from './mcproutines.js';
 import { taskTools } from './mcptasks.js';
 import { timeTools, togglAuth } from './mcptime.js';
+import { patchTimes } from '../../windows/src/lib/google.js';
 
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 export const TASKS_API = 'https://www.googleapis.com/tasks/v1/';
@@ -22,6 +23,10 @@ export const NOTION_VERSION = '2022-06-28';
 export const CALL_BUDGET = 45;
 const MAX_CALENDARS = 15;
 const MAX_TASKS = 300;
+/** Pages of one task source or calendar per tool call; past it the answer says it is incomplete. */
+const MAX_PAGES = 4;
+/** An event's description is cut to this in list_events. */
+const DESCRIPTION_CUT = 1000;
 const MIN = 60000;
 const DAY = 86400000;
 
@@ -350,7 +355,7 @@ export function eventOut(e, calendarId, projects = null) {
     all_day: allDay,
     ...planner,
     ...(e.location ? { location: e.location } : {}),
-    ...(e.description && planner.kind !== 'time_slot' ? { description: String(e.description).slice(0, 1000) } : {}),
+    ...(e.description && planner.kind !== 'time_slot' ? { description: String(e.description).slice(0, DESCRIPTION_CUT), ...(String(e.description).length > DESCRIPTION_CUT ? { description_truncated: true } : {}) } : {}),
     ...(e.recurringEventId ? { recurring: true } : {}),
     ...(e.attendees && e.attendees.length ? { guests: e.attendees.length } : {}),
     // Your own answer to an invitation (respond_to_invite changes it).
@@ -398,6 +403,19 @@ async function listCalendars(args, ctx) {
   };
 }
 
+/** Reads a list page by page, up to MAX_PAGES: {items, more}, `more` when the service has more than that. */
+async function pages(read) {
+  const items = [];
+  let next;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const answer = await read(next);
+    items.push(...answer.items);
+    next = answer.next;
+    if (!next) return { items, more: false };
+  }
+  return { items, more: true };
+}
+
 async function listEvents(args, ctx) {
   const tz = await ctx.timeZone();
   const from = toMoment(args.start, tz, 'start');
@@ -414,25 +432,31 @@ async function listEvents(args, ctx) {
     chosen = [...calendars.values()].filter((c) => calendarShown(c.entry, settings));
   }
   if (chosen.length > MAX_CALENDARS) throw new ToolError(`That is ${chosen.length} calendars; ask for at most ${MAX_CALENDARS} with calendar_ids.`);
-  const query = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), maxResults: '250' });
+  const query = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), maxResults: '2500' });
   if (typeof args.query === 'string' && args.query.trim()) query.set('q', args.query.trim().slice(0, 200));
+  const problems = [];
   const lists = await Promise.all(
     chosen.map(async ({ entry, account }) => {
       const token = await account.token();
-      const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events?${query}`, { token });
-      return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id, eventProjects(settings)), calendar: entry.summaryOverride || entry.summary || entry.id }));
+      const name = entry.summaryOverride || entry.summary || entry.id;
+      const { items, more } = await pages(async (pageToken) => {
+        const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events?${query}${pageToken ? `&pageToken=${enc(pageToken)}` : ''}`, { token });
+        return { items: data.items || [], next: data.nextPageToken };
+      });
+      if (more) problems.push(`${name}: not all events are listed. Ask for a shorter period.`);
+      return items.filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id, eventProjects(settings)), calendar: name }));
     }),
   );
   const startKey = (e) => (e.all_day ? toMoment(e.start, tz) : Date.parse(e.start));
   const events = lists.flat().sort((a, b) => startKey(a) - startKey(b));
-  return { time_zone: tz, events };
+  return { time_zone: tz, events, ...(problems.length ? { problems } : {}) };
 }
 
 async function createEvent(args, ctx) {
   const { entry, account } = await calendarOf(ctx, args.calendar_id);
   if (!['owner', 'writer'].includes(entry.accessRole)) throw new ToolError(`Planner can't add events to "${entry.summary}".`);
   if (typeof args.title !== 'string' || !args.title.trim()) throw new ToolError('title is missing.');
-  const tz = entry.timeZone || (await ctx.timeZone());
+  const tz = await ctx.timeZone();
   const body = { summary: args.title.trim(), ...eventTimes(args, tz) };
   if (typeof args.description === 'string') body.description = args.description;
   if (typeof args.location === 'string') body.location = args.location;
@@ -449,14 +473,24 @@ async function updateEvent(args, ctx) {
   const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
   const body = {};
   if (typeof args.title === 'string' && args.title.trim()) body.summary = args.title.trim();
-  if (typeof args.description === 'string') body.description = args.description;
   if (typeof args.location === 'string') body.location = args.location;
   const minutes = reminderArgs(args);
   let current = null;
   const read = async () => current || (current = await ctx.call('google', url, { token }));
+  const append = typeof args.append_description === 'string' && args.append_description ? args.append_description : null;
+  if (typeof args.description === 'string' || append) {
+    if (typeof args.description === 'string' && append) throw new ToolError('Give description or append_description, not both.');
+    const had = String((await read()).description || '');
+    // A time slot keeps its project and tasks in the description.
+    if (eventKind(current, entry.id, eventProjects(await ctx.settings())) === 'time_slot') throw new ToolError("This is a time slot: Planner keeps its tasks in the description, so it can't be changed here.");
+    if (append) body.description = had ? `${had}\n${append}` : append;
+    else if (had.length > DESCRIPTION_CUT && args.replace_description !== true) {
+      throw new ToolError('This event has a longer description than list_events shows, and it would be lost. Use append_description to add to it, or replace_description to replace all of it.');
+    } else body.description = args.description;
+  }
   if (minutes !== undefined) body.reminders = remindersBody(minutes, (await read()).reminders);
   if (args.start || args.end || typeof args.all_day === 'boolean') {
-    const tz = entry.timeZone || (await ctx.timeZone());
+    const tz = await ctx.timeZone();
     await read();
     const wasDay = !!current.start?.date;
     const allDay = typeof args.all_day === 'boolean' ? args.all_day : args.start ? undefined : wasDay;
@@ -467,12 +501,20 @@ async function updateEvent(args, ctx) {
       const length = Date.parse(current.end.dateTime) - Date.parse(current.start.dateTime);
       end = offsetIso(toMoment(start, tz, 'start') + length, tz);
     }
+    if (!end && args.start && wasDay && allDay !== false && isDay(String(start).slice(0, 10)) && (allDay === true || isDay(start))) {
+      // So does a moved all-day event, in days.
+      const days = Math.round((Date.parse(current.end.date) - Date.parse(current.start.date)) / DAY);
+      end = new Date(Date.parse(`${String(start).slice(0, 10)}T00:00:00Z`) + (Math.max(1, days) - 1) * DAY).toISOString().slice(0, 10);
+    }
     if (!end && !args.start) end = wasDay ? eventOut(current, entry.id).end : current.end.dateTime;
     Object.assign(body, eventTimes({ start, end, all_day: allDay }, tz));
   }
   if (!Object.keys(body).length) throw new ToolError('Nothing to change.');
-  const updated = await ctx.call('google', url, { method: 'PATCH', token, body });
-  return { updated: eventOut(updated, entry.id, eventProjects(await ctx.settings())) };
+  const updated = await ctx.call('google', url, { method: 'PATCH', token, body: patchTimes(body) });
+  return {
+    updated: eventOut(updated, entry.id, eventProjects(await ctx.settings())),
+    ...(hasGuests(updated) ? { note: 'The guests were not notified of this change.' } : {}),
+  };
 }
 
 /**
@@ -595,23 +637,29 @@ const titleOf = (properties) => {
   return prop ? plain(prop.title) : '';
 };
 
-async function notionTasks(source, project, ctx, plans) {
+async function notionTasks(source, project, ctx, plans, incomplete) {
   const token = await ctx.serviceToken('notion', source.acct || '0');
   const db = await ctx.call('notion', `${NOTION_API}databases/${enc(source.db)}`, { token });
   const status = notionStatus(db);
   const fields = notionFields(source, db);
-  const and = [];
-  if (source.openOnly !== false && status) for (const name of status.done) and.push({ property: status.name, status: { does_not_equal: name } });
+  const mine = [];
   if (source.mine) {
     const people = Object.entries(db.properties || {}).filter(([, p]) => p.type === 'people').map(([n]) => n);
     const who = source.assignee && people.includes(source.assignee) ? source.assignee : people[0];
     const me = who ? (await ctx.call('notion', `${NOTION_API}users/me`, { token }))?.bot?.owner?.user?.id : null;
-    if (who && me) and.push({ property: who, people: { contains: me } });
+    if (who && me) mine.push({ property: who, people: { contains: me } });
+  }
+  // Open tasks, and with completed ones only those changed in the last 90 days (notion.js taskFilter).
+  const open = status ? status.done.map((name) => ({ property: status.name, status: { does_not_equal: name } })) : [];
+  let filter = [...open, ...mine].length ? { and: [...open, ...mine] } : undefined;
+  if (source.openOnly === false && open.length) {
+    const recent = { timestamp: 'last_edited_time', last_edited_time: { on_or_after: new Date(ctx.now - 90 * DAY).toISOString() } };
+    filter = { or: [{ and: [...open, ...mine] }, { and: [recent, ...mine] }] };
   }
   const out = [];
   let cursor;
-  for (let page = 0; page < 3; page += 1) {
-    const body = { page_size: 100, ...(and.length ? { filter: { and } } : {}), ...(cursor ? { start_cursor: cursor } : {}) };
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const body = { page_size: 100, ...(filter ? { filter } : {}), ...(cursor ? { start_cursor: cursor } : {}) };
     const data = await ctx.call('notion', `${NOTION_API}databases/${enc(source.db)}/query`, { method: 'POST', token, body });
     for (const pg of data.results || []) {
       if (pg.archived || pg.in_trash) continue;
@@ -633,6 +681,7 @@ async function notionTasks(source, project, ctx, plans) {
     cursor = data.has_more ? data.next_cursor : null;
     if (!cursor) break;
   }
+  if (cursor) incomplete();
   return out;
 }
 
@@ -646,7 +695,7 @@ export function clickUpDue(due, tz) {
   return new Date(ms).toISOString();
 }
 
-async function clickUpTasks(source, project, ctx, plans) {
+async function clickUpTasks(source, project, ctx, plans, incomplete) {
   const token = await ctx.serviceToken('clickup', source.acct || '0');
   const user = (await ctx.call('clickup', `${CLICKUP_API}user`, { token })).user || {};
   const tz = user.timezone || (await ctx.timeZone());
@@ -663,7 +712,15 @@ async function clickUpTasks(source, project, ctx, plans) {
   for (const path of paths) {
     try {
       const sep = path.includes('?') ? '&' : '?';
-      raw.push(...((await ctx.call('clickup', `${CLICKUP_API}${path}${sep}${base}&page=0`, { token })).tasks || []));
+      const { items, more } = await pages(async (page = 0) => {
+        const data = await ctx.call('clickup', `${CLICKUP_API}${path}${sep}${base}&page=${page}`, { token });
+        const tasks = data.tasks || [];
+        // A full page without last_page may have more; ClickUp gives 100 tasks a page.
+        const last = !tasks.length || (typeof data.last_page === 'boolean' ? data.last_page : tasks.length < 100);
+        return { items: tasks, next: last ? null : page + 1 };
+      });
+      raw.push(...items);
+      if (more) incomplete();
     } catch (error) {
       if (paths.length === 1) throw error;
     }
@@ -694,12 +751,16 @@ export function googleDeadline(deadline) {
   return `${d.year}-${p2(d.month)}-${p2(d.day)}`;
 }
 
-async function googleTasks(source, project, ctx) {
+async function googleTasks(source, project, ctx, incomplete) {
   const token = !source.acct || source.acct === 'main' ? ctx.googleToken : await ctx.serviceToken('google', source.acct);
   const open = source.openOnly !== false;
   const query = new URLSearchParams({ maxResults: '100', showCompleted: String(!open), showHidden: String(!open) });
-  const data = await ctx.call('google', `${TASKS_API}lists/${enc(source.id)}/tasks?${query}`, { token });
-  return (data.items || []).filter((t) => !t.deleted).map((t) => ({
+  const { items, more } = await pages(async (pageToken) => {
+    const data = await ctx.call('google', `${TASKS_API}lists/${enc(source.id)}/tasks?${query}${pageToken ? `&pageToken=${enc(pageToken)}` : ''}`, { token });
+    return { items: data.items || [], next: data.nextPageToken };
+  });
+  if (more) incomplete();
+  return items.filter((t) => !t.deleted).map((t) => ({
     task_id: `gtasks:${t.id}`,
     source: 'google_tasks',
     project: project.name || '',
@@ -728,11 +789,12 @@ async function listTasks(args, ctx) {
   const problems = [];
   for (const project of projects) {
     for (const source of Array.isArray(project.sources) ? project.sources : []) {
-      const s = args.include_done ? { ...source, openOnly: false } : source;
+      const s = { ...source, openOnly: !args.include_done };
+      const incomplete = () => problems.push(`${project.name} (${s.title || s.type}): this list has more tasks than could be read, so some are missing.`);
       try {
-        if (s.type === 'notion' && s.db) tasks.push(...(await notionTasks(s, project, ctx, plans)));
-        else if (s.type === 'clickup' && s.id) tasks.push(...(await clickUpTasks(s, project, ctx, plans)));
-        else if (s.type === 'gtasks' && s.id) tasks.push(...(await googleTasks(s, project, ctx)));
+        if (s.type === 'notion' && s.db) tasks.push(...(await notionTasks(s, project, ctx, plans, incomplete)));
+        else if (s.type === 'clickup' && s.id) tasks.push(...(await clickUpTasks(s, project, ctx, plans, incomplete)));
+        else if (s.type === 'gtasks' && s.id) tasks.push(...(await googleTasks(s, project, ctx, incomplete)));
       } catch (error) {
         if (!(error instanceof ToolError)) throw error;
         problems.push(`${project.name} (${s.title || s.type}): ${error.message}`);
@@ -1099,7 +1161,7 @@ export const TOOLS = [
   {
     name: 'update_event',
     title: 'Update event',
-    description: 'Changes an event. Only the fields given change; a moved event keeps its length unless end is given. For a recurring event this changes one occurrence.',
+    description: 'Changes an event. Only the fields given change; a moved event keeps its length unless end is given. For a recurring event this changes one occurrence. Guests are not notified.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1109,7 +1171,9 @@ export const TOOLS = [
         start: { type: 'string', description: DATE_TEXT },
         end: { type: 'string', description: DATE_TEXT },
         all_day: { type: 'boolean' },
-        description: { type: 'string' },
+        description: { type: 'string', description: 'Replaces the description. To add to it, use append_description.' },
+        append_description: { type: 'string', description: 'Added as a new line under the description the event has.' },
+        replace_description: { type: 'boolean', description: 'Needed to replace a description that list_events shows cut off (description_truncated).' },
         location: { type: 'string' },
         reminder_minutes: { type: 'array', items: { type: 'integer' }, description: 'Its own reminders, in minutes before the start (at most 5; [] for none). For an all-day event, minutes before 00:00 of its day (900 = the day before at 9:00).' },
         default_reminders: { type: 'boolean', description: "Use the calendar's default reminders again." },

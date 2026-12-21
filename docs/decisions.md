@@ -1,5 +1,15 @@
 # Technical decisions
 
+## 2026-12-22: Calendar sync in both directions, and several rules into one calendar
+
+Found in the audit: two sync rules into the same calendar shared its label, and each deleted the
+other's copies on every run; a sync in both directions copied the copies back, so every event
+doubled. Now rules with the same destination and label are planned as one, and a copy is not copied
+to a calendar it comes from: when the event it was made of is in that calendar, or when that
+calendar is the only source it can have. Doubles made before are removed on the next run. In a
+circle of three or more calendars a copy goes one step only, because a copy doesn't say where it
+started. The copies' description keeps the format of the Apps Script.
+
 ## 2026-12-21: A release checks CI once, and CI on main tests only the newest commit
 
 Three changes merged one after another made a release give up: CI ran on `main` for each of them,

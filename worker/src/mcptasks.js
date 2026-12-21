@@ -91,8 +91,12 @@ export async function changeDoc(ctx, doc, mutate, ToolError) {
   const { env, sub } = ctx;
   if (!env.SYNC) throw new ToolError("Planner's server can't save this now.");
   const key = storageKey(sub, doc);
+  // A refused save brings the newest document along. That one is the next start: KV can keep
+  // answering with the version before it for up to a minute.
+  let newest = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const stored = (await env.SYNC.get(key, 'json')) || { updatedAt: 0, data: {} };
+    const read = newest ? null : await env.SYNC.get(key, 'json');
+    const stored = newest || read || { updatedAt: 0, data: {} };
     const data = structuredClone(stored.data || {});
     if (mutate(data) === false) return data;
     if (JSON.stringify(data).length > MAX_BYTES) throw new ToolError(`Planner's ${doc} are full; tidy up in the app first.`);
@@ -103,6 +107,7 @@ export async function changeDoc(ctx, doc, mutate, ToolError) {
       ctx.forget(doc);
       return data;
     }
+    newest = result.body && result.body.data ? result.body : null;
   }
   throw new ToolError('Another device kept saving at the same moment. Try again.');
 }

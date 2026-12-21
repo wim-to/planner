@@ -45,12 +45,17 @@ export function wallNow(ms, tz) {
   return new Date(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute);
 }
 
-/** "+01:00": the offset of [tz] at noon on [day] ("YYYY-MM-DD"). */
-export function offsetOn(day, tz) {
+/** "+01:00": the offset of [tz] at [time] ("HH:MM", default noon) on [day] ("YYYY-MM-DD"). */
+export function offsetOn(day, tz, time = '12:00') {
   const [y, m, d] = day.split('-').map(Number);
-  const at = Date.UTC(y, m - 1, d, 12);
-  const w = wallNow(at, tz);
-  const off = Math.round((Date.UTC(w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes()) - at) / 60000);
+  const [h, mi] = time.split(':').map(Number);
+  const wall = Date.UTC(y, m - 1, d, h, mi);
+  const minutesAt = (ms) => {
+    const w = wallNow(ms, tz);
+    return Math.round((Date.UTC(w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes()) - ms) / 60000);
+  };
+  // The first answer is for the wall time read as UTC; the second for (nearly) the moment itself.
+  const off = minutesAt(wall - minutesAt(wall) * 60000);
   const a = Math.abs(off);
   return `${off < 0 ? '-' : '+'}${p2(Math.floor(a / 60))}:${p2(a % 60)}`;
 }
@@ -162,7 +167,7 @@ async function routineEvents(ctx, calendars, tz, from, to) {
   const ids = [...calendars];
   if (!ids.length || !ctx.calendars) return [];
   const known = await ctx.calendars();
-  const iso = (d) => `${ymdOf(d)}T00:00:00${offsetOn(ymdOf(d), tz)}`;
+  const iso = (d) => `${ymdOf(d)}T00:00:00${offsetOn(ymdOf(d), tz, '00:00')}`;
   const query = new URLSearchParams({ singleEvents: 'true', timeMin: iso(from), timeMax: iso(to), maxResults: '2500' });
   const lists = await Promise.all(
     ids.map(async (id) => {
@@ -198,7 +203,7 @@ export function momentBody(r, place, day, time, tz) {
     ...(place.color ? { colorId: nearestEventColor(place.color) } : {}),
   };
   if (!time) return { ...body, start: { date: day }, end: { date: nextDay(day) } };
-  const start = `${day}T${time}:00${offsetOn(day, tz)}`;
+  const start = `${day}T${time}:00${offsetOn(day, tz, time)}`;
   return { ...body, start: { dateTime: start, timeZone: tz }, end: { dateTime: new Date(Date.parse(start) + place.minutes * 60000).toISOString(), timeZone: tz } };
 }
 

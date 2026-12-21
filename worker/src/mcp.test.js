@@ -618,3 +618,112 @@ test('a Google task in a slot is read by its API id, from Google\'s link or the 
   const desc = 'Tijdslot van de Planner\n\nTaken:\n1. Bellen\nhttps://tasks.google.com/task/Xk7_qR2mVb9cT4Lw?sa=6';
   assert.deepEqual(parseSlot(desc).tasks, [{ task_id: 'gtasks:WGs3X3FSMm1WYjljVDRMdw', title: 'Bellen' }]);
 });
+
+const EV = `${CAL}calendars/me%40gmail.com/events/ev1`;
+const updateWith = async (current, args) => {
+  const { env, token } = await setup();
+  const fake = fakeServices({ ...GOOGLE, [`GET ${EV}`]: () => [200, { id: 'ev1', ...current }], [`PATCH ${EV}`]: (body) => [200, { id: 'ev1', ...current, ...body }] });
+  const result = await callTool(env, token, fake.fetchImpl, 'update_event', { calendar_id: 'primary', event_id: 'ev1', ...args });
+  return { result, sent: fake.calls.find((c) => c.method === 'PATCH')?.body };
+};
+const TIMED = { start: { dateTime: '2026-07-01T10:00:00+02:00' }, end: { dateTime: '2026-07-01T11:00:00+02:00' } };
+
+test('update_event keeps the length of a moved all-day event and can switch between timed and all-day', async () => {
+  const holiday = { start: { date: '2026-07-01' }, end: { date: '2026-07-15' } };
+  const moved = await updateWith(holiday, { start: '2026-07-08' });
+  assert.equal(moved.sent.start.date, '2026-07-08');
+  assert.equal(moved.sent.end.date, '2026-07-22');
+  const toDay = await updateWith(TIMED, { all_day: true, start: '2026-07-02' });
+  assert.deepEqual(toDay.sent.start, { date: '2026-07-02', dateTime: null });
+  assert.deepEqual(toDay.sent.end, { date: '2026-07-03', dateTime: null });
+  const toTimed = await updateWith(holiday, { all_day: false, start: '2026-07-02T09:00' });
+  assert.equal(toTimed.sent.start.date, null);
+  assert.equal(toTimed.sent.end.dateTime, '2026-07-02T10:00:00+02:00');
+});
+
+test('update_event never loses a description it only showed in part, nor a time slot\'s tasks', async () => {
+  const long = 'x'.repeat(1500);
+  const refused = await updateWith({ ...TIMED, description: long }, { description: 'short' });
+  assert.equal(refused.result.isError, true);
+  assert.equal(refused.sent, undefined);
+  assert.equal((await updateWith({ ...TIMED, description: long }, { append_description: 'one more line' })).sent.description, `${long}\none more line`);
+  assert.equal((await updateWith({ ...TIMED, description: long }, { description: 'short', replace_description: true })).sent.description, 'short');
+  assert.equal((await updateWith({ ...TIMED, description: 'old' }, { description: 'new' })).sent.description, 'new');
+  const slot = { ...TIMED, description: 'Tijdslot van de Planner\nProject: Klant A', extendedProperties: { private: { plannerProject: 'p1' } } };
+  const slotted = await updateWith(slot, { append_description: 'hi' });
+  assert.match(slotted.result.text, /time slot/);
+  assert.equal(slotted.sent, undefined);
+});
+
+test('a time without an offset is the person\'s own, also in a calendar with another zone; guests are mentioned', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}users/me/calendarList?`]: () => [200, { items: [{ id: 'ny@group', summary: 'NY', accessRole: 'writer', timeZone: 'America/New_York' }] }],
+    [`POST ${CAL}calendars/ny%40group/events`]: (body) => [200, { id: 'n', ...body }],
+  });
+  await callTool(env, token, fake.fetchImpl, 'create_event', { calendar_id: 'ny@group', title: 'x', start: '2026-12-09T14:00' });
+  assert.equal(fake.calls.find((c) => c.method === 'POST').body.start.dateTime, '2026-12-09T14:00:00+01:00');
+  const guests = await updateWith({ ...TIMED, attendees: [{ email: 'a@b.c' }] }, { title: 'New' });
+  assert.match(guests.result.data.note, /not notified/);
+});
+
+test('list_events and list_tasks read every page and say when something is missing', async () => {
+  const { env, token } = await setup();
+  const event = (id) => ({ id, summary: id, start: { dateTime: '2026-12-08T10:00:00+01:00' }, end: { dateTime: '2026-12-08T11:00:00+01:00' } });
+  const eventsWith = (last) => fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}calendars/me%40gmail.com/events?`]: (_, url) => {
+      const page = Number(new URL(url).searchParams.get('pageToken') || 1);
+      return [200, { items: [event(`e${page}`)], ...(page < last ? { nextPageToken: String(page + 1) } : {}) }];
+    },
+  });
+  const all = await callTool(env, token, eventsWith(2).fetchImpl, 'list_events', { start: '2026-12-08' });
+  assert.deepEqual(all.data.events.map((e) => e.title), ['e1', 'e2']);
+  assert.equal(all.data.problems, undefined);
+  const cut = await callTool(env, token, eventsWith(99).fetchImpl, 'list_events', { start: '2026-12-08' });
+  assert.match(cut.data.problems[0], /not all events/);
+
+  const tasks = fakeServices({
+    ...GOOGLE,
+    'GET https://www.googleapis.com/tasks/v1/lists/list1/tasks': (_, url) => (new URL(url).searchParams.get('pageToken') ? [200, { items: [{ id: 'b', title: 'B' }] }] : [200, { items: [{ id: 'a', title: 'A' }], nextPageToken: 'x' }]),
+  });
+  assert.equal((await callTool(env, token, tasks.fetchImpl, 'list_tasks', { project: 'Thuis' })).data.tasks.length, 2);
+});
+
+test('list_tasks with completed tasks asks Notion for open ones and those changed in the last 90 days', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    'GET https://api.notion.com/v1/databases/db-tasks': () => [200, { properties: { Naam: { type: 'title' }, Status: { type: 'status', status: { options: [{ id: 'o2', name: 'Klaar' }], groups: [{ name: 'Complete', option_ids: ['o2'] }] } } } }],
+    'POST https://api.notion.com/v1/databases/db-tasks/query': () => [200, { results: [], has_more: false }],
+  });
+  await callTool(env, token, fake.fetchImpl, 'list_tasks', { project: 'Klant A', include_done: true });
+  const { filter } = fake.calls.find((c) => c.url.endsWith('/query')).body;
+  assert.equal(filter.or.length, 2);
+  assert.equal(filter.or[1].and[0].last_edited_time.on_or_after.slice(0, 10), '2026-09-09');
+});
+
+test('a second change right after the first is saved although KV still gives the version before', async () => {
+  const { changeDoc } = await import('./mcptasks.js');
+  const key = storageKey('1234', 'planning');
+  const old = { updatedAt: 1, data: { plans: {} } };
+  const newest = { updatedAt: 50, data: { plans: { first: { ps: '2026-12-09' } } } };
+  let saved = null;
+  const env = {
+    SYNC: { get: async () => old },
+    WRITER: {
+      idFromName: (n) => n,
+      get: () => ({
+        fetch: async (_, init) => {
+          const body = JSON.parse(init.body);
+          assert.equal(body.key, key);
+          if (body.base < newest.updatedAt) return Response.json(newest, { status: 409 });
+          saved = body.data;
+          return Response.json({ updatedAt: 60 });
+        },
+      }),
+    },
+  };
+  await changeDoc({ env, sub: '1234', now: NOW, forget() {} }, 'planning', (d) => { d.plans.second = { ps: '2026-12-10' }; }, Error);
+  assert.deepEqual(Object.keys(saved.plans), ['first', 'second']);
+});

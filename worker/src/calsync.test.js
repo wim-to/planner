@@ -366,3 +366,71 @@ test('the cron records a run that broke and carries on', async () => {
   assert.deepEqual(state.result, { ok: false, error: 'service_error' });
   assert.ok(state.rt);
 });
+
+test('two jobs into one calendar with one label keep each other\'s copies', async () => {
+  const jobs = { jobs: [{ DESTINATION_CALENDAR_ID: 'dest', SYNC_DAYS: 30, SYNC_TAG: TAG, SOURCES: [{ id: 'work', ...full }] }, { DESTINATION_CALENDAR_ID: 'dest', SYNC_DAYS: 2, SYNC_TAG: TAG, SOURCES: [{ id: 'home', ...full }] }] };
+  const cals = {
+    dest: [],
+    work: [timed('w', '2026-12-10T09:00:00Z', '2026-12-10T10:00:00Z')],
+    // The second job looks two days ahead: its event of the 10th is left out.
+    home: [timed('h', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z'), timed('late', '2026-12-10T12:00:00Z', '2026-12-10T13:00:00Z')],
+  };
+  const google = fakeGoogle(cals);
+  const first = await runAccount(jobs, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual([first.created, first.deleted], [2, 0]);
+  const second = await runAccount(jobs, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual([second.created, second.updated, second.deleted], [0, 0, 0]);
+  assert.deepEqual(cals.dest.map((event) => event.summary).sort(), ['Event h', 'Event w']);
+});
+
+const job = (from, to, tag, extra = {}) => ({ DESTINATION_CALENDAR_ID: to, SYNC_DAYS: 30, SYNC_TAG: tag, SOURCES: [].concat(from).map((id) => ({ id, ...full, ...extra })) });
+/** Google gives every new event an iCalUID of its own. */
+const withUids = (google) => async (input, init) => {
+  const body = init && init.method === 'POST' && String(input).includes('/events') ? { ...JSON.parse(init.body), iCalUID: `made-${Math.random()}@google.com` } : null;
+  return google.fetchImpl(input, body ? { ...init, body: JSON.stringify(body) } : init);
+};
+
+test('a sync in both directions copies each event once and cleans up the doubles of before', async () => {
+  const jobs = { jobs: [job('a', 'b', 'Sync-111:'), job('b', 'a', 'Sync-222:')] };
+  const cals = { a: [timed('a1', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')], b: [timed('b1', '2026-12-03T09:00:00Z', '2026-12-03T10:00:00Z')] };
+  // A double an earlier version made: the copy of the copy, back in its own calendar.
+  cals.a.push(timed('double', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z', { summary: 'Event a1', description: 'Sync-222: copy-of-a1@google.com' }));
+  const fetchImpl = withUids(fakeGoogle(cals));
+  for (let run = 0; run < 3; run += 1) await runAccount(jobs, 'good-1', fetchImpl, { now: NOW });
+  assert.deepEqual(cals.a.map((event) => event.summary).sort(), ['Event a1', 'Event b1']);
+  assert.deepEqual(cals.b.map((event) => event.summary).sort(), ['Event a1', 'Event b1']);
+});
+
+test('a circle of three calendars does not keep copying, and a copy still goes on to a calendar it does not come from', async () => {
+  const circle = { jobs: [job('a', 'b', 'Sync-111:', { syncMode: 'private' }), job('b', 'c', 'Sync-222:', { syncMode: 'custom', stripDescription: true }), job('c', 'a', 'Sync-333:')] };
+  const cals = { a: [timed('a1', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')], b: [], c: [] };
+  const fetchImpl = withUids(fakeGoogle(cals));
+  for (let run = 0; run < 4; run += 1) await runAccount(circle, 'good-1', fetchImpl, { now: NOW });
+  // Where a copy started can't be told in a circle, so it goes one step and no further.
+  assert.deepEqual([cals.a.length, cals.b.length, cals.c.length], [1, 1, 0]);
+
+  // Work and home into b, and b back to work: work gets home's event, not its own again.
+  const chain = { jobs: [job(['work', 'home'], 'b', 'Sync-111:'), job('b', 'work', 'Sync-222:')] };
+  const two = { work: [timed('w', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')], home: [timed('h', '2026-12-03T09:00:00Z', '2026-12-03T10:00:00Z')], b: [] };
+  const chained = withUids(fakeGoogle(two));
+  for (let run = 0; run < 3; run += 1) await runAccount(chain, 'good-1', chained, { now: NOW });
+  assert.deepEqual(two.work.map((event) => event.summary).sort(), ['Event h', 'Event w']);
+  assert.deepEqual(two.b.map((event) => event.summary).sort(), ['Event h', 'Event w']);
+});
+
+test('a network error at one account\'s sign-in does not stop the accounts after it', async () => {
+  const e = env();
+  for (const sub of ['1', '2']) {
+    e.SYNC.map.set(storageKey(sub, 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+    e.SYNC.map.set(stateKey(sub), JSON.stringify({ rt: await seal(sub === '1' ? 'broken' : 'rt-1', e.STATE_SECRET) }));
+  }
+  const google = fakeGoogle({ dest: [], work: [] });
+  const fetchImpl = async (input, init = {}) => {
+    if (String(init.body || '').includes('broken')) throw new Error('network down');
+    return google.fetchImpl(input, init);
+  };
+  assert.deepEqual(await scheduledCalsync(e, fetchImpl, NOW), { ran: 1 });
+  const first = JSON.parse(e.SYNC.map.get(stateKey('1')));
+  assert.deepEqual(first.result, { ok: false, error: 'service_error' });
+  assert.ok(first.rt, 'the sign-in stays');
+});
