@@ -3,6 +3,7 @@
 // same field never has an icon on one panel and none (or another one) on the next.
 import {
     Alert16Regular,
+    ArrowRepeatAll16Regular,
     ArrowUpRight16Regular,
     Attach16Regular,
     Briefcase16Regular,
@@ -49,6 +50,7 @@ export const FIELD_ICON = {
     link: <Link16Regular />,
     rsvp: <Person16Regular />,
     reminders: <Alert16Regular />,
+    repeat: <ArrowRepeatAll16Regular />,
 };
 
 /** A Notion property's icon by its type, as on the phone (fieldIcon in TimeDialogs.kt). */

@@ -202,6 +202,11 @@
     <string name="notice_import_none">Keine Termine gefunden</string>
     <string name="notice_event_not_found">Termin nicht gefunden</string>
     <string name="event_repeats">Wiederholt sich</string>
+    <string name="event_repeat_none">Wiederholt sich nicht</string>
+    <string name="event_repeat_weekly">Jede Woche</string>
+    <string name="event_repeat_monthly">Jeden Monat</string>
+    <string name="event_repeat_yearly">Jedes Jahr</string>
+    <string name="event_repeat_until">Wiederholen bis</string>
     <string name="import_title">Termine hinzufügen</string>
     <string name="import_add">%1$d hinzufügen</string>
     <string name="notice_sign_in_expired">Melde dich erneut bei %1$s an.</string>

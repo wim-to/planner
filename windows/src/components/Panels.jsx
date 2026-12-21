@@ -100,6 +100,8 @@ import {
     placeName,
     statusKind,
 } from "../lib/statusEvents.js";
+import { NO_REPEAT, repeatProblem, repeatRule } from "../lib/eventRepeat.js";
+import { RepeatFields } from "./RepeatFields.jsx";
 import { TimeFields } from "./TimeFields.jsx";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
@@ -2887,8 +2889,10 @@ function TimeForm({
     const [description, setDescription] = useState(
         prefill ? prefill.description : "",
     );
-    const recurrence =
+    const imported =
         (kind === "event" && prefill && prefill.recurrence) || [];
+    // How a new event repeats (lib/eventRepeat.js); an imported one keeps its file's rule.
+    const [repeat, setRepeat] = useState(NO_REPEAT);
     // `project`: the project a slot is asked for (its card on Tijd), else the first one.
     const [projectName, setProjectName] = useState(
         (settings.projects.find((p) => p.name === project) || settings.projects[0] || {}).name || "",
@@ -2956,11 +2960,12 @@ function TimeForm({
             !!style.projectId ||
             !!style.color ||
             type !== "default" ||
+            repeat !== NO_REPEAT ||
             chosenTransparency !== null ||
             (kind === "slot" && slotTasks.length > 0);
     const slotProjectId =
         (settings.projects.find((p) => p.name === projectName) || {}).id || null;
-    const problem = rangeProblem(when);
+    const problem = rangeProblem(when) || (kind === "event" && repeatProblem(repeat, when.start));
     const submit = (e) => {
         e.preventDefault();
         if (!problem) run(create);
@@ -2995,7 +3000,7 @@ function TimeForm({
                 location: (!status && location.trim()) || undefined,
                 reminders: (!status && reminders) || undefined,
                 description: description.trim() || undefined,
-                recurrence,
+                recurrence: imported.length ? imported : repeatRule(repeat, when.start, when.allDay, status),
                 style: {
                     projectId: style.projectId || null,
                     color: style.color || null,
@@ -3081,8 +3086,11 @@ function TimeForm({
                 {kind === "slot" && !when.allDay && (
                     <SlotGoalBar projectName={projectName} when={when} />
                 )}
-                {recurrence.length > 0 && (
+                {imported.length > 0 && (
                     <p className="muted small">{t("event.repeats")}</p>
+                )}
+                {kind === "event" && !imported.length && (
+                    <RepeatFields value={repeat} onChange={setRepeat} start={when.start} />
                 )}
             </FormCard>
             <FormCard>

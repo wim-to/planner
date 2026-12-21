@@ -67,7 +67,7 @@ export function RoutineIcon({ name, size = 20, routine = null }) {
 }
 
 /** The days a routine repeats on, in the app's language ("ma, wo, vr"). */
-function useDayNames() {
+export function useDayNames() {
   const locale = useLocale();
   return useMemo(() => {
     // 2024-01-01 was a Monday.

@@ -202,6 +202,11 @@
     <string name="notice_import_none">Geen afspraken gevonden</string>
     <string name="notice_event_not_found">Afspraak niet gevonden</string>
     <string name="event_repeats">Herhaalt</string>
+    <string name="event_repeat_none">Herhaalt niet</string>
+    <string name="event_repeat_weekly">Elke week</string>
+    <string name="event_repeat_monthly">Elke maand</string>
+    <string name="event_repeat_yearly">Elk jaar</string>
+    <string name="event_repeat_until">Herhalen tot en met</string>
     <string name="import_title">Afspraken toevoegen</string>
     <string name="import_add">%1$d toevoegen</string>
     <string name="notice_sign_in_expired">Meld je opnieuw aan bij %1$s.</string>

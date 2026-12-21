@@ -1276,6 +1276,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (made > 0) _notices.emit(Notice.EventsAdded(made))
             if (made == events.size) done()
+            if (made > 0 && events.any { it.recurrence.isNotEmpty() }) repo.reloadRange()
         }
     }
 
