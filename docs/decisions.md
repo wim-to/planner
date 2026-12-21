@@ -1,5 +1,24 @@
 # Technical decisions
 
+## 2026-12-22: A repeating event moves with its days, and a split keeps everything
+
+Found in the audit, on the PC, the website and the phone (`lib/recurring.js`, `Recurrence.kt`):
+
+- **Another day.** Google keeps the repeat rule as it is written. Moving "every Monday" to Wednesday
+  for all events moved only the first date, so the series kept coming on Monday. The days in the
+  rule now move by the same number of days (weekdays, the day of the month, "the second Monday"),
+  and so does the end (`UNTIL`), so the series keeps as many occurrences.
+- **This and following** starts a new series. It now takes along the project, the linked meeting
+  note, the routine, the video call and focus time or out of office, and on the PC also the edits
+  to the place, reminders, colour and project that were lost.
+- **A moved occurrence** counts at its own place in the series (`originalStart`), so "this and
+  following" no longer leaves or removes one too many.
+- **From the first occurrence on** is the whole series: a rule can't end before it starts.
+- **All-day series:** the phone ends one on a day (Google refuses a moment), and the length is
+  counted in days on the clock, also when the clock changes in between.
+- **Another calendar (PC and website):** Google moves a series, never one occurrence. "All" moves the
+  series; "this event" makes an event of its own in the other calendar and removes the occurrence.
+
 ## 2026-12-22: Android: a backup, a late answer and reminders stay with their own account
 
 The same audit, on the phone:

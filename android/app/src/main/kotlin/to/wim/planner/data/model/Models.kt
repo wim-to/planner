@@ -65,6 +65,8 @@ data class CalEvent(
     val reminders: List<Int>? = null,
     /** The series this instance belongs to. */
     val recurringEventId: String? = null,
+    /** Where an occurrence stands in its series (epoch ms); it stays when the occurrence is moved on its own. */
+    val originalStart: Long? = null,
     /** Video call link (hangoutLink or a conferenceData video entry point). */
     val joinUrl: String? = null,
     /** The iCalendar UID (Google's iCalUID), which finds the same event in a calendar on the phone. */

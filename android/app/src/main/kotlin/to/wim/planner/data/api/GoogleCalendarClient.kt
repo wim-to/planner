@@ -317,6 +317,39 @@ class GoogleCalendarClient(
             return Dates.parse(t.s("dateTime") ?: t.s("date"), zone)
         }
 
+        /** The fields a new series takes from the old one: what an edit didn't name stays as it was. */
+        private val SERIES_FIELDS = listOf(
+            "summary", "description", "location", "transparency", "colorId", "reminders", "visibility", "attendees",
+            "conferenceData", "outOfOfficeProperties", "focusTimeProperties", "workingLocationProperties",
+        )
+
+        /**
+         * The new series of "this and following": what [master] has (place, guests, colour,
+         * reminders, project, linked note, routine, video call, out of office settings) at [times],
+         * with the edited [fields] on top. Windows: followingSeriesBody.
+         */
+        fun followingBody(master: JsonObject, times: Map<String, JsonElement>, fields: JsonObject, recurrence: List<String>): JsonObject {
+            val out = LinkedHashMap<String, JsonElement>()
+            SERIES_FIELDS.forEach { k -> master[k]?.let { out[k] = it } }
+            out.putAll(times)
+            out.putAll(fields.filterKeys { it != "extendedProperties" })
+            out.values.removeAll { it is JsonNull }
+            // An empty value clears a property on an event that exists; a new series simply hasn't got it.
+            for (scope in listOf("private", "shared")) {
+                val props = LinkedHashMap(master.o("extendedProperties").o(scope).orEmpty() + fields.o("extendedProperties").o(scope).orEmpty())
+                props.values.removeAll { (it as? JsonPrimitive)?.content.isNullOrEmpty() }
+                if (props.isNotEmpty()) out["extendedProperties"] = JsonObject((out["extendedProperties"] as? JsonObject).orEmpty() + (scope to JsonObject(props)))
+            }
+            // Google takes out of office, focus time and a working location only with their fixed fields, without guests or place.
+            val fixed = StatusEvents.fixed(master.s("eventType").orEmpty())
+            if (fixed.isNotEmpty()) {
+                listOf("attendees", "location", "reminders").forEach(out::remove)
+                out.putAll(fixed)
+            }
+            out["recurrence"] = JsonArray(recurrence.map(::JsonPrimitive))
+            return JsonObject(out)
+        }
+
         fun body(d: EventDraft, zone: ZoneId): JsonObject {
             val m = LinkedHashMap<String, JsonElement>()
             m["summary"] = JsonPrimitive(d.title)
@@ -435,6 +468,7 @@ class GoogleCalendarClient(
                 recurring = o.s("recurringEventId") != null,
                 reminders = o.o("reminders")?.let { r -> if (r.b("useDefault") != false) null else popupMinutes(r.a("overrides")) },
                 recurringEventId = o.s("recurringEventId"),
+                originalStart = o.o("originalStartTime")?.let { originalStart(o, zone) },
                 joinUrl = QuickActions.joinUrl(
                     o.s("hangoutLink"),
                     o.o("conferenceData").a("entryPoints").mapNotNull { ep ->
@@ -508,6 +542,7 @@ class GoogleCalendarClient(
             m["organizer"] = jsonOf("self" to e.organizerSelf)
             e.htmlLink?.let { m["htmlLink"] = JsonPrimitive(it) }
             e.recurringEventId?.let { m["recurringEventId"] = JsonPrimitive(it) }
+            e.originalStart?.let { m["originalStartTime"] = jsonOf("dateTime" to Dates.offsetIso(it, zone)) }
             m["reminders"] = e.reminders?.let { r ->
                 jsonOf("useDefault" to false, "overrides" to r.map { mapOf("method" to "popup", "minutes" to it) })
             } ?: jsonOf("useDefault" to true)

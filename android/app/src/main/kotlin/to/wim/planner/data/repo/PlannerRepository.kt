@@ -1959,6 +1959,7 @@ class PlannerRepository(
         val kids = slotTasks ?: _state.value.membership.members[e.key].orEmpty()
         val send = if (notify) "all" else "none"
         val series = e.recurringEventId
+        var seriesNow: JsonObject? = null
         return try {
             // A changed guest list: kept attendees exactly as Google has them, new ones added.
             draft.guests?.let { g ->
@@ -1972,16 +1973,22 @@ class PlannerRepository(
             }
             when {
                 series == null || scope == SeriesScope.THIS -> cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)
-                scope == SeriesScope.ALL -> {
+                scope == SeriesScope.ALL || Recurrence.isFirst(e, cal(e.calendarId).raw(e.calendarId, series).also { seriesNow = it }, z) -> {
                     // Keep the series' own first date: shift its master by as much as this instance moved.
-                    val master = cal(e.calendarId).raw(e.calendarId, series)
+                    val master = seriesNow ?: cal(e.calendarId).raw(e.calendarId, series)
                     val ms = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), z) ?: e.start
                     val moved = Dates.shiftOnClock(ms, e.start, draft.start, z)
                     val all = LinkedHashMap(fields)
-                    if (fields.containsKey("start")) all.putAll(GoogleCalendarClient.times(moved, moved + (draft.end - draft.start), GoogleCalendarClient.asDates(e, draft.allDay), z))
+                    if (fields.containsKey("start")) {
+                        val asDates = GoogleCalendarClient.asDates(e, draft.allDay)
+                        all.putAll(GoogleCalendarClient.times(moved, Dates.shiftOnClock(moved, draft.start, draft.end, z), asDates, z))
+                        // The days in the repeat rule move along with the first date.
+                        val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
+                        Recurrence.move(rules, ms, moved, asDates, z).takeIf { it != rules }?.let { all["recurrence"] = it.toJson() }
+                    }
                     cal(e.calendarId).patch(e.calendarId, series, JsonObject(all), z, send)
                 }
-                else -> splitSeries(e, JsonObject(fields), send)
+                else -> splitSeries(e, seriesNow ?: cal(e.calendarId).raw(e.calendarId, series), JsonObject(fields), send)
             }
             if (!draft.allDay && (isSlot(e) || !e.allDay)) {
                 // A slot's or event's tasks: one it held moves along with it; one added in the dialog
@@ -2092,25 +2099,25 @@ class PlannerRepository(
      * old one had left, then the old series ends before [e]. The new one is made first, so a
      * failure never leaves the series cut short without its second half.
      */
-    private suspend fun splitSeries(e: CalEvent, fields: JsonObject, send: String) {
+    private suspend fun splitSeries(e: CalEvent, master: JsonObject, fields: JsonObject, send: String) {
         val masterId = e.recurringEventId ?: return
         val z = zone()
         val client = cal(e.calendarId)
-        val master = client.raw(e.calendarId, masterId)
         val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
         // A series that ends after a number of times: how many came before, else when the last one is.
         val starts = if (Recurrence.hasCount(rules)) client.instanceStarts(e.calendarId, masterId, z) else null
-        val before = starts?.takeIf { !Recurrence.hasExtraDates(rules) }?.let { Recurrence.occurrencesBefore(it, e.start) }
-        val last = starts?.maxOrNull()?.let { Recurrence.until(it, GoogleCalendarClient.asDates(e), z) }
-        val keep = listOf("summary", "description", "location", "transparency", "colorId", "reminders", "visibility", "attendees")
-        val body = LinkedHashMap<String, JsonElement>()
-        keep.forEach { k -> master[k]?.let { body[k] = it } }
-        body.putAll(GoogleCalendarClient.times(e.start, e.end, GoogleCalendarClient.asDates(e), z))
-        body.putAll(fields)
-        body["recurrence"] = Recurrence.continueFrom(rules, before, last).toJson()
-        val made = client.insertRaw(e.calendarId, JsonObject(body), z, send)
+        // Where the occurrence stands in the series, also when it was moved on its own before.
+        val at = e.originalStart ?: e.start
+        val asDates = master.o("start").s("date") != null
+        val before = starts?.takeIf { !Recurrence.hasExtraDates(rules) }?.let { Recurrence.occurrencesBefore(it, at) }
+        val last = starts?.maxOrNull()?.let { Recurrence.until(it, asDates, z) }
+        val times = GoogleCalendarClient.times(e.start, e.end, GoogleCalendarClient.asDates(e), z) + fields.filterKeys { it == "start" || it == "end" }
+        val start = (times["start"] as? JsonObject).let { Dates.parse(it.s("dateTime") ?: it.s("date"), z) } ?: e.start
+        val next = Recurrence.move(Recurrence.continueFrom(rules, before, last), at, start, (times["start"] as? JsonObject).s("date") != null, z)
+        val body = GoogleCalendarClient.followingBody(master, times, fields, next)
+        val made = client.insertRaw(e.calendarId, body, z, send, conference = body.containsKey("conferenceData"))
         try {
-            client.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), z, send)
+            client.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, at, asDates, z)), z, send)
         } catch (ex: Exception) {
             if (made != null) runSuspendCatching { client.delete(e.calendarId, made.id, send) }
             throw ex
@@ -2131,9 +2138,12 @@ class PlannerRepository(
                     if (!ex.notFound) throw ex
                     null
                 }
-                if (master != null) {
+                // From the first occurrence on is the whole series: a rule can't end before it starts.
+                if (master != null && Recurrence.isFirst(e, master, zone())) {
+                    cal(e.calendarId).delete(e.calendarId, series, send)
+                } else if (master != null) {
                     val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
-                    cal(e.calendarId).patch(e.calendarId, series, jsonOf("recurrence" to Recurrence.endBefore(rules, e.start)), zone(), send)
+                    cal(e.calendarId).patch(e.calendarId, series, jsonOf("recurrence" to Recurrence.endBefore(rules, e.originalStart ?: e.start, master.o("start").s("date") != null, zone())), zone(), send)
                 }
             }
         }
@@ -2141,13 +2151,13 @@ class PlannerRepository(
             clock(),
             removeKey = e.key,
             series = series?.takeIf { scope != SeriesScope.THIS }?.let { e.calendarId to it },
-            seriesFrom = e.start.takeIf { scope == SeriesScope.FOLLOWING },
+            seriesFrom = (e.originalStart ?: e.start).takeIf { scope == SeriesScope.FOLLOWING },
         )
         _state.update { st ->
             val gone = { x: CalEvent ->
                 x.key == e.key || (
                     series != null && x.calendarId == e.calendarId && x.recurringEventId == series &&
-                        (scope == SeriesScope.ALL || (scope == SeriesScope.FOLLOWING && x.start >= e.start))
+                        (scope == SeriesScope.ALL || (scope == SeriesScope.FOLLOWING && (x.originalStart ?: x.start) >= (e.originalStart ?: e.start)))
                     )
             }
             val d = st.data.copy(events = st.data.events.filterNot(gone), ahead = st.data.ahead.filterNot(gone))

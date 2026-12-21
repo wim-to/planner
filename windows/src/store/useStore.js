@@ -44,7 +44,7 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
-import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, hasCount, scopeQuestion, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, hasCount, isFirst, scopeQuestion, moveRecurrence, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
 import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
@@ -1326,6 +1326,7 @@ export const useStore = create((set, get) => {
       }
       return get().eventWrite(async () => {
         const body = {};
+        const moves = !!changes.calId && changes.calId !== ev.calId;
         if (changes.title !== undefined) body.summary = changes.title;
         if (changes.description !== undefined) body.description = changes.description;
         if (changes.location !== undefined) body.location = changes.location;
@@ -1351,20 +1352,26 @@ export const useStore = create((set, get) => {
           const series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
           const attendees = newGuests ? mergeAttendees(series.rawAttendees, newGuests) : null;
-          if (scope === 'all') {
+          if (scope === 'all' || isFirst(series, ev)) {
             if (attendees) body.attendees = attendees;
             if (changes.start) {
               const shifted = shiftSeriesTimes(series, ev, changes.start, changes.end);
               Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay));
+              // The days in the repeat rule move along with the first date.
+              const recurrence = moveRecurrence(series.recurrence, series.start, shifted.start, allDay);
+              if (recurrence.length && JSON.stringify(recurrence) !== JSON.stringify(series.recurrence)) body.recurrence = recurrence;
             }
-            await api.google.patch(ev.calId, series.id, body, sendUpdates);
+            // To the other calendar first: when Google refuses that, nothing has changed yet.
+            const calId = moves ? (await api.google.move(ev.calId, series.id, changes.calId)).calId : ev.calId;
+            if (Object.keys(body).length) await api.google.patch(calId, series.id, body, sendUpdates);
           } else {
             // Where the instance stood in the series, also when it was moved on its own before.
             const splitAt = ev.originalStart || ev.start;
             const instances = hasCount(series.recurrence) ? await api.google.instances(ev.calId, series.id) : null;
-            const recurrence = splitRecurrence(series, splitAt, instances);
+            const start = changes.start || ev.start;
+            const recurrence = moveRecurrence(splitRecurrence(series, splitAt, instances), splitAt, start, allDay);
             // The new series first: when that fails, the old one still holds every occurrence.
-            const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, attendees }, start: changes.start || ev.start, end: changes.end || ev.end, allDay, recurrence }), sendUpdates);
+            const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end: changes.end || ev.end, allDay, recurrence }), sendUpdates);
             try {
               await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, splitAt, asDates(series)) }, sendUpdates);
             } catch (e) {
@@ -1377,8 +1384,20 @@ export const useStore = create((set, get) => {
           set({ panel: null });
           return true;
         }
-        let saved = Object.keys(body).length ? await api.google.patch(ev.calId, ev.id, body, sendUpdates) : ev;
-        if (changes.calId && changes.calId !== ev.calId) saved = await api.google.move(ev.calId, ev.id, changes.calId);
+        let saved = ev;
+        if (moves && ev.recurringEventId) {
+          // Google moves a series, never one of its occurrences: a single copy in the other calendar takes its place.
+          saved = await api.google.insert(changes.calId, followingSeriesBody(ev, { changes: body, start: changes.start || ev.start, end: changes.end || ev.end, allDay }), sendUpdates);
+          try {
+            await api.google.remove(ev.calId, ev.id, sendUpdates);
+          } catch (e) {
+            await api.google.remove(saved.calId, saved.id, sendUpdates).catch(() => {});
+            throw e;
+          }
+        } else {
+          if (Object.keys(body).length) saved = await api.google.patch(ev.calId, ev.id, body, sendUpdates);
+          if (moves) saved = await api.google.move(ev.calId, ev.id, changes.calId);
+        }
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
         if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(ev, saved);
@@ -1460,7 +1479,7 @@ export const useStore = create((set, get) => {
           });
         } else await deleteSeries(api.google, ev, scope, sendUpdates, t('recurring.seriesGone'));
         // The occurrence, and the series' other occurrences that went with it.
-        const went = (x) => (x.calId === ev.calId && x.id === ev.id) || (scope !== 'this' && x.calId === ev.calId && x.recurringEventId === ev.recurringEventId && (scope === 'all' || x.start >= ev.start));
+        const went = (x) => (x.calId === ev.calId && x.id === ev.id) || (scope !== 'this' && x.calId === ev.calId && x.recurringEventId === ev.recurringEventId && (scope === 'all' || (x.originalStart || x.start) >= (ev.originalStart || ev.start)));
         // Another item's panel stays open (a delete from a chip's menu), with its edits.
         set((s) => ({ events: s.events.filter((x) => !went(x)), panel: panelAfterDelete(s.panel, (p) => (p.calId === ev.calId && p.id === ev.id) || s.events.some((x) => x.calId === p.calId && x.id === p.id && went(x))) }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
