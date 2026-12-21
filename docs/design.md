@@ -224,8 +224,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   and Overslaan as an icon button (Hervatten for a paused routine). The whole row except the action opens the routine's panel.
   Weekdays of "Bepaalde dagen" are toggle buttons in a row; the icon is picked from a grid.
 - The tick circle is Fluent's circular checkbox (as Microsoft To Do): a 26 px ring in the item's
-  colour (as the phone's 26 dp), a faint check on hover, filled with a check when done. On a card it sits level with the
-  title's first line (Wim, 2026-12-17: it looked misaligned centred on two lines). Tasks and
+  colour (as the phone's 26 dp), a faint check on hover, filled with a check when done. On a card it is centred
+  on the card, as a routine's row and the phone's rows (Wim, 2026-12-21; before, it sat level with
+  the title's first line). A short block in the calendar keeps a narrow title on one line, cut off. Tasks and
   routines have the same ring, done or not (Wim, 2026-12-17: a 20 px task ring beside a 28 px
   routine ring didn't line up); a routine's 16 px icon sits inside it. Phone-width views are buttons
   with Fluent's small radius, no Material pills.
