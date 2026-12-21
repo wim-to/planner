@@ -2264,7 +2264,7 @@ function GoogleAccountPage({ acct }) {
   const primary = useStore((s) => (s.calendars.find((c) => c.primary && (c.acct || 'main') === 'main') || {}).id);
   const state = useStore((s) => s.gtaskTimes);
   const platform = useStore((s) => s.platform);
-  const { loadGtaskTimes, gtaskTimesChanged, gtaskTimesApi, gtasksLists, gtasksSources, ask, toast } = useStore.getState();
+  const { loadGtaskTimes, gtaskTimesChanged, gtaskTimesApi, gtasksLists, gtasksSources, ask, toast, deleteServerData } = useStore.getState();
   const account = googleAccounts.find((a) => a.acct === acct);
   const email = (account && (account.name || (account.main ? primary : ''))) || '';
   const mine = accountTimes(state, email, account && account.main ? googleAccounts.map((a) => a.name).filter(Boolean) : null);
@@ -2309,6 +2309,13 @@ function GoogleAccountPage({ acct }) {
     } finally {
       setBusy(false);
     }
+  };
+  const forget = async () => {
+    const ok = await ask({ title: t('forget.title'), body: t('forget.body'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+    if (!ok) return;
+    setBusy(true);
+    await deleteServerData();
+    setBusy(false);
   };
   const problem = error || mine.error || (mine.expired ? { status: 410 } : null);
   return (
@@ -2365,6 +2372,16 @@ function GoogleAccountPage({ acct }) {
             </button>
           </div>
         </>
+      )}
+      {account.main && (
+        <div className="list">
+          <div className="list-row">
+            <span className="grow">{t('forget.row')}</span>
+            <button type="button" className="btn small danger" disabled={busy} onClick={forget}>
+              {t('common.delete')}
+            </button>
+          </div>
+        </div>
       )}
     </Section>
   );

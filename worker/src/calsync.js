@@ -404,6 +404,11 @@ async function withLock(env, sub, now, work) {
   }
 }
 
+/** Turns the server's calendar sync off and forgets its last run (forget.js). */
+export async function forgetCalsync(env, sub) {
+  await env.SYNC.delete(stateKey(sub));
+}
+
 export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.now()) {
   const path = new URL(request.url).pathname;
   const route = `${request.method} ${path}`;

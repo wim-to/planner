@@ -207,6 +207,13 @@ async function remove(env, sub, service, acct) {
   }
 }
 
+/** Every sign-in of the account goes (forget.js), also the ones that can't be read any more. */
+export async function removeAllTokens(env, sub) {
+  for (const service of TOKEN_SERVICES) {
+    for (const acct of [...(await loadIndex(env, sub, service)), '0']) await remove(env, sub, service, acct);
+  }
+}
+
 const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at - now < RENEW_EARLY_MS;
 
 /**

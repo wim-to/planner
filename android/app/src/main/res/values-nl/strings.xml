@@ -680,6 +680,11 @@
     <string name="source_dates_deadline_only">De taken staan in Taken volgens hun deadline.</string>
     <string name="source_dates_planning_only">De datum is de planning: deze taken staan alleen in de kalender, niet in Taken of de zijbalk.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="forget_row">Je gegevens op de Planner-server verwijderen</string>
+    <string name="forget_title">Je gegevens op de Planner-server verwijderen?</string>
+    <string name="forget_body">Je instellingen, planning en verbonden accounts worden verwijderd en je wordt uitgelogd. Dit kun je niet ongedaan maken. Je agenda’s, taken en tijdregistraties blijven in hun eigen dienst staan.</string>
+    <string name="forget_done">Je gegevens zijn van de Planner-server verwijderd</string>
+    <string name="forget_failed">Je gegevens zijn niet verwijderd. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="gtt_title">Google Tasks (geavanceerd)</string>
     <string name="gtt_on">Google Tasks (geavanceerd) verbonden</string>
     <string name="gtt_row_on">Google Tasks (geavanceerd)</string>

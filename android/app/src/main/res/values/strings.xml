@@ -682,6 +682,11 @@
     <string name="source_dates_deadline_only">The tasks show in Tasks by their deadline.</string>
     <string name="source_dates_planning_only">The date is the planning: these tasks show in the calendar only, not in Tasks or the sidebar.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="forget_row">Delete your data from Planner’s server</string>
+    <string name="forget_title">Delete your data from Planner’s server?</string>
+    <string name="forget_body">Your settings, planning and connected accounts are deleted, and you are signed out. This can’t be undone. Your calendars, tasks and time entries stay in their own service.</string>
+    <string name="forget_done">Your data is deleted from Planner’s server</string>
+    <string name="forget_failed">Your data wasn’t deleted. Check your connection and try again.</string>
     <string name="gtt_title">Google Tasks (advanced)</string>
     <string name="gtt_on">Google Tasks (advanced) connected</string>
     <string name="gtt_row_on">Google Tasks (advanced)</string>

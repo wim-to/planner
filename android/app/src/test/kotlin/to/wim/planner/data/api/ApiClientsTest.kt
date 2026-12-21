@@ -72,6 +72,17 @@ class ApiClientsTest {
     }
 
     @Test
+    fun `deleting the data on the server is one call, and a failure is not swallowed`() = runBlocking {
+        val store = MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("g", "r", null)) }
+        val answers = mutableListOf(HttpResponse(200, "{}"), HttpResponse(503, "{}"))
+        val http = FakeHttp { _, _, _, _ -> answers.removeAt(0) }
+        val client = SyncClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.GOOGLE))
+        client.deleteAll()
+        assertTrue(http.requests.single().startsWith("DELETE https://planner.wim.to/sync/all"))
+        assertTrue(runCatching { client.deleteAll() }.isFailure)
+    }
+
+    @Test
     fun `google events are parsed, cancelled ones skipped`() {
         val e = GoogleCalendarClient.parseEvent(
             "work",

@@ -1406,14 +1406,28 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (main) {
                 container.signOutMain()
-                doneJob?.cancel()
-                _doneTasks.value = DoneTasks()
-                // The filters named projects of the account that left.
-                _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap())
+                forgetAccountView()
             } else {
                 accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
                 reload(fresh = true)
             }
+        }
+    }
+
+    private fun forgetAccountView() {
+        doneJob?.cancel()
+        _doneTasks.value = DoneTasks()
+        // The filters named projects of the account that left.
+        _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap())
+    }
+
+    /** Deletes the account's data from Planner's server and signs this phone out ([then]: it ended, either way). */
+    fun deleteServerData(then: () -> Unit) {
+        viewModelScope.launch {
+            val done = runSuspendCatching { container.deleteServerData() }.isSuccess
+            if (done) forgetAccountView()
+            then()
+            emit(Notice.ServerDataDeleted(done))
         }
     }
 

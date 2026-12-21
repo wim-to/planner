@@ -1757,6 +1757,7 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
     // Kept in memory only: a sign-in token does not belong in the saved state.
     var token by rememberKept { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf(false) }
+    var forget by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<GtaskTimesException?>(null) }
     var unlinkFailed by remember { mutableStateOf<GttError?>(null) }
@@ -1854,6 +1855,33 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
                 enabled = address.isNotEmpty() && token.isNotBlank() && !busy,
             ) { Text(stringResource(R.string.action_connect)) }
         }
+    }
+    if (acct == Accounts.MAIN) {
+        Spacer(Modifier.height(24.dp))
+        TileGroup {
+            SettingRow(title = stringResource(R.string.forget_row)) {
+                TextButton(
+                    onClick = { forget = true },
+                    shapes = ButtonDefaults.shapes(),
+                    enabled = !busy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.action_delete)) }
+            }
+        }
+    }
+    if (forget) {
+        ConfirmDialog(
+            title = stringResource(R.string.forget_title),
+            text = stringResource(R.string.forget_body),
+            confirm = stringResource(R.string.action_delete),
+            onConfirm = {
+                forget = false
+                busy = true
+                vm.deleteServerData { busy = false }
+            },
+            onDismiss = { forget = false },
+            destructive = true,
+        )
     }
     if (confirm) {
         ConfirmDialog(

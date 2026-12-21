@@ -680,6 +680,11 @@
     <string name="source_dates_deadline_only">Die Aufgaben stehen in Aufgaben nach ihrer Frist.</string>
     <string name="source_dates_planning_only">Das Datum ist die Planung: Diese Aufgaben stehen nur im Kalender, nicht in Aufgaben oder der Seitenleiste.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="forget_row">Deine Daten vom Planner-Server löschen</string>
+    <string name="forget_title">Deine Daten vom Planner-Server löschen?</string>
+    <string name="forget_body">Deine Einstellungen, deine Planung und deine verbundenen Konten werden gelöscht und du wirst abgemeldet. Das lässt sich nicht rückgängig machen. Deine Kalender, Aufgaben und Zeiteinträge bleiben in ihrem eigenen Dienst.</string>
+    <string name="forget_done">Deine Daten sind vom Planner-Server gelöscht</string>
+    <string name="forget_failed">Deine Daten wurden nicht gelöscht. Prüfe deine Verbindung und versuche es noch einmal.</string>
     <string name="gtt_title">Google Tasks (erweitert)</string>
     <string name="gtt_on">Google Tasks (erweitert) verbunden</string>
     <string name="gtt_row_on">Google Tasks (erweitert)</string>

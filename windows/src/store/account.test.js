@@ -20,6 +20,7 @@ function platform() {
     kind: 'web',
     storage: localJson(globalThis.localStorage),
     notes: [],
+    sync: [],
     hold: null,
     release: () => held.splice(0).forEach((f) => f()),
     accounts: async () => google(on),
@@ -28,6 +29,8 @@ function platform() {
     completeSignIn: async () => null,
     async request(service, req) {
       if (p.offline) return { status: 0, data: {} };
+      if (service === 'sync' && req.method !== 'GET' && req.method) p.sync.push(`${req.method} ${req.path}`);
+      if (service === 'sync' && req.method === 'DELETE') return { status: p.refuse ? 503 : 200, data: {} };
       if (p.hold && String(req.path).includes(p.hold)) await new Promise((r) => held.push(r));
       if (!on && !p.hold) return { status: 401, data: {} };
       if (req.path === 'users/me/calendarList') return { status: 200, data: { items: [{ id: 'cal', summary: 'Work', primary: true, accessRole: 'owner' }] } };
@@ -72,4 +75,23 @@ test('signing out: the reminders, a load still running and everything loaded sta
   assert.ok(!s().toasts.some((x) => x.text.includes('session-ended')));
   await new Promise((r) => setTimeout(r, 600));
   assert.deepEqual(p.notes, []);
+});
+
+test('deleting your data from the server: signed out and nothing sent back, or nothing changed at all', async () => {
+  const s = () => useStore.getState();
+  const p = platform();
+  await s().init(p);
+  p.refuse = true;
+  assert.equal(await s().deleteServerData(), false);
+  assert.equal(s().accounts.google.connected, true);
+  assert.ok(s().events.length > 0);
+
+  p.refuse = false;
+  await s().updateSettings((x) => ({ ...x, theme: 'dark' }));
+  p.sync = [];
+  assert.equal(await s().deleteServerData(), true);
+  assert.equal(s().accounts.google.connected, false);
+  assert.deepEqual([s().events, s().settings.theme], [[], 'system']);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.deepEqual(p.sync, ['DELETE all']);
 });

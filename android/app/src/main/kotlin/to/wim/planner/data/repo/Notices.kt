@@ -137,6 +137,9 @@ sealed interface Notice {
     /** Google Tasks times was connected: Google gave [tasks] tasks, [timed] of them with a time. */
     data class GtaskTimesConnected(val tasks: Int, val timed: Int) : Notice
 
+    /** Everything Planner's server kept for the account is deleted ([done]), or nothing was. */
+    data class ServerDataDeleted(val done: Boolean) : Notice
+
     data class SignInFailed(val service: Service, val detail: String) : Notice
 
     data class SignedIn(val service: Service) : Notice

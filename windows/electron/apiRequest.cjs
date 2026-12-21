@@ -39,7 +39,8 @@ const METHODS = {
   clickup: ['GET', 'PUT', 'POST', 'DELETE'],
   // Toggl Track: reading, starting and stopping a timer, and editing or deleting a time entry.
   toggl: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-  sync: ['GET', 'PUT'],
+  // DELETE only for `all`: "Delete your data from Planner's server".
+  sync: ['GET', 'PUT', 'DELETE'],
   calsync: ['GET', 'PUT', 'POST', 'DELETE'],
   push: ['POST'],
   gtasktimes: ['GET', 'POST', 'PUT', 'DELETE'],
@@ -98,7 +99,7 @@ function validate(service, req) {
   if (!METHODS[service].includes(method)) throw new Error('Method not allowed');
   const path = req.path;
   checkPath(service, path);
-  if (service === 'sync' && !SYNC_DOCS.includes(path)) throw new Error('Invalid path');
+  if (service === 'sync' && !(method === 'DELETE' ? path === 'all' : SYNC_DOCS.includes(path))) throw new Error('Invalid path');
   if (service === 'contacts' && !CONTACTS_PATHS.includes(path)) throw new Error('Invalid path');
   if (service === 'calsync' && !CALSYNC.includes(`${method} ${path}`)) throw new Error('Invalid path');
   if (service === 'gtasktimes' && !GTASKTIMES.includes(`${method} ${path}`)) throw new Error('Invalid path');
