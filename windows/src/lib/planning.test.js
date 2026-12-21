@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
-import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 import { keepTimeOnDay, openFirst, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
@@ -323,6 +323,12 @@ test('dropStart: rounds once, after taking off the grab point', () => {
   // Kept inside the day.
   assert.equal(dropStart(-20, 50, 0, 60), 0);
   assert.equal(dropStart(24 * 50, 50, 0, 60), 1380);
+  // 22:00 to 6:00, picked up at 23:00 and put back: it stays where it was, and so does its part after midnight.
+  assert.equal(dropStart(23 * 50, 50, 60, 480, { overMidnight: true }), 1320);
+  assert.equal(dropStart(3 * 50, 50, 300, 480, { overMidnight: true }), -120);
+  assert.equal(dropStart(0, 50, 479, 480, { overMidnight: true }), -465, 'a quarter of an hour stays on the day');
+  assert.equal(overMidnight(new Date(2026, 11, 21, 22), new Date(2026, 11, 22, 6)), true);
+  assert.equal(overMidnight(new Date(2026, 11, 21, 22), new Date(2026, 11, 22)), false);
 });
 
 test('snapTarget: only blocks of the same project that overlap or touch the drop', () => {

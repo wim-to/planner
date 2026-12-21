@@ -1263,19 +1263,23 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _calendarOpen.value = null
     }
 
-    /** Adds the chosen events of a calendar file to [calendarId], without guests. */
-    fun addImported(calendarId: String, events: List<ImportedEvent>, done: () -> Unit) {
+    /**
+     * Adds the chosen events of a calendar file to [calendarId], without guests. [done] gets the ones
+     * that could not be added, so trying again doesn't add the others twice.
+     */
+    fun addImported(calendarId: String, events: List<ImportedEvent>, done: (List<ImportedEvent>) -> Unit) {
         viewModelScope.launch {
-            var made = 0
+            val left = mutableListOf<ImportedEvent>()
             for (e in events) {
                 val draft = EventDraft(
                     title = e.title, start = e.start, end = e.end, allDay = e.allDay,
-                    description = e.description.ifBlank { null }, location = e.location.ifBlank { null }, recurrence = e.recurrence,
+                    description = e.description.ifBlank { null }, location = e.location.ifBlank { null }, recurrence = e.recurrence, timeZone = e.timeZone,
                 )
-                if (repo.createEvent(calendarId, draft, quiet = true) != null) made++
+                if (repo.createEvent(calendarId, draft, quiet = true) == null) left += e
             }
+            val made = events.size - left.size
             if (made > 0) _notices.emit(Notice.EventsAdded(made))
-            if (made == events.size) done()
+            done(left)
             if (made > 0 && events.any { it.recurrence.isNotEmpty() }) repo.reloadRange()
         }
     }

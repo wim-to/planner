@@ -3001,6 +3001,7 @@ function TimeForm({
                 reminders: (!status && reminders) || undefined,
                 description: description.trim() || undefined,
                 recurrence: imported.length ? imported : repeatRule(repeat, when.start, when.allDay, status),
+                timeZone: imported.length ? prefill.timeZone : undefined,
                 style: {
                     projectId: style.projectId || null,
                     color: style.color || null,
@@ -3287,13 +3288,13 @@ function ImportPanel({ events, onClose }) {
     const submit = (e) => {
         e.preventDefault();
         run(async () => {
-            if (
-                await addImported(
-                    calId,
-                    events.filter((_, i) => chosen.has(i)),
-                )
-            )
-                onClose();
+            const left = await addImported(
+                calId,
+                events.filter((_, i) => chosen.has(i)),
+            );
+            if (!left.length) onClose();
+            // Only what failed stays ticked for another try.
+            else setChosen(new Set(left.map((ev) => events.indexOf(ev))));
         });
     };
     const when = (ev) =>

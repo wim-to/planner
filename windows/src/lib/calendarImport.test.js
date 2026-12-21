@@ -106,6 +106,21 @@ test('a repeating event keeps its rules; its changed occurrences are left out', 
   assert.deepEqual(list[0].recurrence, ['RRULE:FREQ=WEEKLY;COUNT=5', 'EXDATE:20261215T100000Z']);
 });
 
+test('a repeating event keeps the time zone it repeats in, with a name Google knows', () => {
+  const event = (tz) => ics('BEGIN:VEVENT', `DTSTART;TZID=${tz}:20261208T090000`, 'RRULE:FREQ=WEEKLY', `EXDATE;TZID=${tz}:20261215T090000`, 'END:VEVENT');
+  const [ny] = parseIcs(event('Eastern Standard Time'));
+  assert.equal(ny.timeZone, 'America/New_York');
+  assert.deepEqual(ny.recurrence, ['RRULE:FREQ=WEEKLY', 'EXDATE;TZID=America/New_York:20261215T090000']);
+  // A name nobody knows is this device's zone, for the start as for the skipped day.
+  const [own] = parseIcs(event('Mijn zone'));
+  assert.equal(own.timeZone, undefined);
+  assert.deepEqual(own.recurrence, ['RRULE:FREQ=WEEKLY', `EXDATE;TZID=${Intl.DateTimeFormat().resolvedOptions().timeZone}:20261215T090000`]);
+  const [once] = parseIcs(ics('BEGIN:VEVENT', 'DTSTART;TZID=America/New_York:20261208T090000', 'END:VEVENT'));
+  assert.equal(once.timeZone, undefined);
+  const link = parseLink('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Call&dates=20261208T090000/20261208T100000&ctz=America/New_York&recur=RRULE:FREQ%3DDAILY');
+  assert.equal(link.events[0].timeZone, 'America/New_York');
+});
+
 test('cancellations and broken events give nothing', () => {
   assert.deepEqual(parseIcs(ics('METHOD:CANCEL', 'BEGIN:VEVENT', 'DTSTART:20261208T100000Z', 'END:VEVENT')), []);
   assert.deepEqual(parseIcs(ics('BEGIN:VEVENT', 'STATUS:CANCELLED', 'DTSTART:20261208T100000Z', 'END:VEVENT')), []);

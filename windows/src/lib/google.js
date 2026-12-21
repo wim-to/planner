@@ -231,10 +231,10 @@ export function patchTimes(body) {
   return out;
 }
 
-/** Google start/end; the time zone is included because recurring events need it. */
-export function toGoogleTimes(start, end, allDay) {
+/** Google start/end; the time zone (this device's, or `tz`) is included because recurring events need it. */
+export function toGoogleTimes(start, end, allDay, tz = zone()) {
   if (allDay) return { start: { date: ymd(start) }, end: { date: ymd(end) } };
-  return { start: { dateTime: offsetISO(start), timeZone: zone() }, end: { dateTime: offsetISO(end), timeZone: zone() } };
+  return { start: { dateTime: offsetISO(start), timeZone: tz }, end: { dateTime: offsetISO(end), timeZone: tz } };
 }
 
 /**

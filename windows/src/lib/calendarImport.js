@@ -114,8 +114,30 @@ function addDays(date, n) {
 }
 
 /**
- * The events in an iCalendar text: [{title, start, end, allDay, location, description, recurrence}],
- * start and end as Dates; an all-day end is the day after the last (as Google has it). A cancellation
+ * An EXDATE or RDATE line with a time zone name Google knows (it refuses Outlook's Windows names);
+ * a name nobody knows is this device's zone, as for the start.
+ */
+function zonedLine(p) {
+  const tz = p.params.TZID;
+  if (!tz) return p.raw;
+  const zone = validZone(tz) || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const params = Object.entries(p.params).filter(([k]) => k !== 'TZID').map(([k, v]) => `;${k}=${v}`);
+  return `${p.name}${params.join('')};TZID=${zone}:${p.value}`;
+}
+
+/**
+ * The zone a repeating event repeats in: 9:00 in New York stays 9:00 there, also in the weeks when
+ * the clock changed on one side only. None for a whole day or a time without a zone.
+ */
+function repeatZone(recurrence, value, tz, allDay) {
+  if (!recurrence.length || allDay) return {};
+  const zone = /Z$/i.test((value || '').trim()) ? 'UTC' : validZone(tz);
+  return zone ? { timeZone: zone } : {};
+}
+
+/**
+ * The events in an iCalendar text: [{title, start, end, allDay, location, description, recurrence,
+ * timeZone}] (timeZone: only for a repeating event with a zone of its own), start and end as Dates; an all-day end is the day after the last (as Google has it). A cancellation
  * (METHOD:CANCEL, STATUS:CANCELLED) and a changed occurrence of a series in the same file are left out.
  */
 export function parseIcs(text) {
@@ -144,7 +166,7 @@ export function parseIcs(text) {
     const inside = stack[stack.length - 1];
     if (inside === 'VCALENDAR' && p.name === 'METHOD') method = p.value.trim().toUpperCase();
     if (inside !== 'VEVENT' || !ev) continue;
-    if (p.name === 'RRULE' || p.name === 'EXDATE' || p.name === 'RDATE') ev.recurrence.push(p.raw);
+    if (p.name === 'RRULE' || p.name === 'EXDATE' || p.name === 'RDATE') ev.recurrence.push(zonedLine(p));
     else if (!(p.name in ev.props)) ev.props[p.name] = p;
   }
   if (method === 'CANCEL') return [];
@@ -176,6 +198,7 @@ export function parseIcs(text) {
       location: props.LOCATION ? unescape(props.LOCATION.value).trim() : '',
       description: props.DESCRIPTION ? unescape(props.DESCRIPTION.value).trim() : '',
       recurrence: e.recurrence,
+      ...repeatZone(e.recurrence, ds.value, ds.params.TZID, start.allDay),
     });
     if (events.length >= MAX_EVENTS) break;
   }
@@ -260,7 +283,7 @@ export function parseLink(raw, now = Date.now()) {
       if (q.get('eid')) return existing(q.get('eid'));
       const when = templateTimes(q.get('dates'), q.get('ctz'), now);
       const recur = q.getAll('recur').filter((r) => /^(RRULE|EXDATE|RDATE)[:;]/i.test(r));
-      return { kind: 'events', events: [{ title: (q.get('text') || '').trim(), ...when, location: (q.get('location') || '').trim(), description: (q.get('details') || '').trim(), recurrence: recur }] };
+      return { kind: 'events', events: [{ title: (q.get('text') || '').trim(), ...when, location: (q.get('location') || '').trim(), description: (q.get('details') || '').trim(), recurrence: recur, ...repeatZone(recur, (q.get('dates') || '').split('/')[0], q.get('ctz'), when.allDay) }] };
     }
     const eid = q.get('eid') || (/\/(?:event|eventedit)\/([A-Za-z0-9_-]+=*)\/?$/.exec(url.pathname) || [])[1];
     if (eid) return existing(eid);
