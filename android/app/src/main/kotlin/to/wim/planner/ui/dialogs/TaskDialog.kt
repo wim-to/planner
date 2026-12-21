@@ -81,6 +81,7 @@ import to.wim.planner.data.model.ClickUpDetails
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DeadlineLabel
 import to.wim.planner.data.model.Facets
+import to.wim.planner.data.model.FormRebase
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NotionBlocks
@@ -136,7 +137,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
-private class TaskForm(task: Task, cuDueMinute: Int?) {
+private class TaskForm(private var task: Task, private var cuDueMinute: Int?) {
     // Notion: the page's own properties. ClickUp: statuses and members of the list.
     var schema by mutableStateOf<NotionSchema?>(null)
     var loaded by mutableStateOf(false)
@@ -154,6 +155,26 @@ private class TaskForm(task: Task, cuDueMinute: Int?) {
     var gtTitle by mutableStateOf(task.title)
     var gtNotes by mutableStateOf(task.notes.orEmpty())
     var gtDue by mutableStateOf(Dates.parseDay(task.deadline))
+
+    /**
+     * The task changed elsewhere while the form is open: a field not touched here takes the new
+     * value ([FormRebase]), so Opslaan never puts the old one back.
+     */
+    fun follow(now: Task, nowDueMinute: Int?) {
+        if (now === task) return
+        val was = task
+        val wasMinute = cuDueMinute
+        task = now
+        cuDueMinute = nowDueMinute
+        cuStatus = FormRebase.field(cuStatus, was.status, now.status)
+        val due = FormRebase.field(cuDue to cuDueMin, Dates.parseDay(was.deadline) to wasMinute, Dates.parseDay(now.deadline) to nowDueMinute)
+        cuDue = due.first
+        cuDueMin = due.second
+        cuPeople = FormRebase.set(cuPeople, was.people.map { it.id }.toSet(), now.people.map { it.id }.toSet())
+        gtTitle = FormRebase.field(gtTitle, was.title, now.title)
+        gtNotes = FormRebase.field(gtNotes, was.notes.orEmpty(), now.notes.orEmpty())
+        gtDue = FormRebase.field(gtDue, Dates.parseDay(was.deadline), Dates.parseDay(now.deadline))
+    }
 }
 
 /** The planning card while the screen is open: the planning fields, the time slot and the meeting link. */
@@ -176,6 +197,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null,
         )
     }
+    LaunchedEffect(task) { form.follow(task, if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null) }
     // What can't be written to the service is read-only (Wim, 2026-12-04). Google Tasks keeps a time
     // only through Google Tasks times, and nothing of a repeating task can change here.
     val gtt by vm.gtaskTimes.collectAsState()
@@ -205,7 +227,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var gtTitle by form::gtTitle
     var gtNotes by form::gtNotes
     var gtDue by form::gtDue
-    var saving by remember { mutableStateOf(false) }
+    var saving by rememberKept { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // Voltooien on a reminder opens the task with this question at once (Wim, 2026-12-17).
     var confirmComplete by rememberSaveable { mutableStateOf(completeFirst && vm.canComplete(task)) }

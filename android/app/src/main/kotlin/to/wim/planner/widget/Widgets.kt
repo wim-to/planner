@@ -167,7 +167,7 @@ object Widgets {
     )
 
     fun open(ctx: Context, target: String) = actionStartActivity(
-        Intent(ctx, MainActivity::class.java).putExtra(Notifications.EXTRA_OPEN, target).setAction("open:$target")
+        MainActivity.tap(ctx).putExtra(Notifications.EXTRA_OPEN, target).setAction("open:$target")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     )
 }

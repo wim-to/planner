@@ -1214,8 +1214,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** An .ics file opened with or shared to Planner: one event opens the new-event form, several the list to add. */
-    fun importIcs(text: String?) {
-        val events = CalendarImport.parseIcs(text, zone)
+    private suspend fun importIcs(text: String?) {
+        // A file of a whole calendar takes a while to read: never on the main thread.
+        val events = withContext(Dispatchers.Default) { CalendarImport.parseIcs(text, zone) }
         if (events.isEmpty()) {
             _notices.tryEmit(Notice.ImportNone)
             return
@@ -1249,13 +1250,20 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         when (val link = CalendarImport.parseLink(url, zone)) {
             is CalendarLink.Events -> _calendarOpen.value = CalendarOpen.New(link.events)
             is CalendarLink.Subscribe -> _calendarOpen.value = CalendarOpen.Subscribe(link.url)
-            is CalendarLink.Existing -> viewModelScope.launch {
-                // The calendars may still be loading when Planner was started by the link.
-                withTimeoutOrNull(15_000) { repo.state.first { it.data.calendars.isNotEmpty() } }
-                val ev = repo.findEvent(link.eventId, link.calendarId)
-                if (ev == null) _notices.emit(Notice.EventNotFound) else _calendarOpen.value = CalendarOpen.Event(ev)
-            }
+            is CalendarLink.Existing -> readEvent(link.eventId, link.calendarId)
             null -> Unit
+        }
+    }
+
+    /** A reminder's or widget's event ([CalEvent.key]) that is not in the loaded weeks. */
+    fun openEvent(key: String) = readEvent(key.substringAfter('|'), key.substringBefore('|'))
+
+    private fun readEvent(eventId: String, calendarId: String?) {
+        viewModelScope.launch {
+            // The calendars may still be loading when Planner was started by the link.
+            withTimeoutOrNull(15_000) { repo.state.first { it.data.calendars.isNotEmpty() } }
+            val ev = repo.findEvent(eventId, calendarId)
+            if (ev == null) _notices.emit(Notice.EventNotFound) else _calendarOpen.value = CalendarOpen.Event(ev)
         }
     }
 

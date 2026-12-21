@@ -112,6 +112,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Only Planner's own taps carry a target: another app could otherwise start or stop a timer.
+        if (!fromPlanner(intent)) return
         // Inplannen on a reminder: the reminder goes once the task is open.
         intent.getIntExtra(Notifications.EXTRA_CANCEL, 0).takeIf { it != 0 }?.let { Notifications.cancelReminder(this, it) }
         // A tapped reminder is read: it doesn't come back after a restart.
@@ -140,6 +142,16 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || uri.host != "auth") return
         vm.completeSignIn(uri.getQueryParameter("service"), uri.getQueryParameter("code"), uri.getQueryParameter("state"), uri.getQueryParameter("error"))
+    }
+
+    private fun fromPlanner(intent: Intent) = intent.component?.className == TAP
+
+    companion object {
+        /** The manifest's alias of this activity that only Planner itself can start. */
+        private const val TAP = "to.wim.planner.TapActivity"
+
+        /** An intent of Planner's own that opens the app at a target ([Notifications.EXTRA_OPEN]). */
+        fun tap(ctx: Context): Intent = Intent().setClassName(ctx, TAP)
     }
 
     override fun onResume() {

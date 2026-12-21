@@ -1,5 +1,22 @@
 # Technical decisions
 
+## 2026-12-22: Android: forms survive a rotation, and only Planner's own taps act
+
+Found in the same audit, on the phone:
+
+- **Taps.** `MainActivity` has to be open to other apps (sign-in links, sharing, calendar files), so
+  any app could also start it with Planner's own extras and start or stop a timer. Those extras now
+  count only through `.TapActivity`, a manifest alias that is not exported; notifications, widgets
+  and launcher shortcuts use it (`MainActivity.tap`).
+- **An event outside the loaded weeks** (a birthday's reminder) is read by itself when it is tapped
+  (`openEvent`), instead of nothing happening.
+- **Rotation.** The routine form, "saving" and what a form was opened with are kept
+  (`rememberKept`), so nothing typed is lost and a save can't be sent twice.
+- **A task changed elsewhere** while its form is open: only the fields changed in the form are saved
+  (`FormRebase`), as the PC already did. Before, saving put a ClickUp status back.
+- **A time entry over midnight** keeps its end on the next day when it is edited
+  (`TimeTracking.editedEnd`).
+
 ## 2026-12-22: Events over midnight, undo of a delete, and calendar files
 
 Found in the same audit, on the PC, the website and the phone:

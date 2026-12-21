@@ -27,6 +27,21 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `an edited entry over midnight keeps the day it ended on`() {
+        val d = LocalDate.of(2026, 11, 28)
+        val ms = { day: Int, hm: String -> Dates.parse("2026-11-${day}T$hm:00", zone)!! }
+        val edit = { day: LocalDate, start: Int, end: Int -> TimeTracking.editedEnd(ms(28, "22:00"), ms(29, "01:30"), day, start, end, zone) }
+        assertEquals(ms(29, "01:30"), edit(d, 22 * 60, 90))
+        assertEquals(ms(29, "01:30"), edit(d, 30, 90))
+        assertEquals(ms(29, "02:00"), edit(d, 22 * 60, 120))
+        assertEquals(ms(28, "23:30"), edit(d, 22 * 60, 23 * 60 + 30))
+        assertEquals(ms(30, "01:30"), edit(d.plusDays(1), 22 * 60, 90))
+        assertNull(edit(d, 60, 60))
+        // A forgotten timer of several days.
+        assertEquals(ms(30, "09:00"), TimeTracking.editedEnd(ms(28, "08:00"), ms(30, "09:00"), d, 8 * 60, 9 * 60, zone))
+    }
+
+    @Test
     fun `start properties hold title, start, running status and the task relation`() {
         val props = TimeTracking.startProperties(cfg, "select", "Offerte", at("09:07") + 12_000, "a".repeat(32), null, zone)
         assertEquals("""{"select":{"name":"Bezig"}}""", props["Status"].toString())

@@ -419,18 +419,18 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var eventTarget by rememberKept { mutableStateOf<EventTarget?>(null) }
     var taskOpen by rememberKept { mutableStateOf<Task?>(null) }
     // Opened with a row's calendar button: the task's planning picker opens at once.
-    var taskPlan by remember { mutableStateOf(false) }
+    var taskPlan by rememberKept { mutableStateOf(false) }
     // Opened with Voltooien on a reminder: "Taak voltooien?" shows at once over the task.
-    var taskComplete by remember { mutableStateOf(false) }
+    var taskComplete by rememberKept { mutableStateOf(false) }
     // Counts each Voltooien so the question also shows when that task (or another) is already open.
-    var completeAsk by remember { mutableIntStateOf(0) }
+    var completeAsk by rememberKept { mutableIntStateOf(0) }
     // Alles voltooien on a combined reminder: its tasks, for "N taken voltooien?".
     var completeMany by remember { mutableStateOf<List<Task>?>(null) }
     // Several events from a calendar file, to pick from.
     var importList by rememberKept { mutableStateOf<List<ImportedEvent>?>(null) }
     var entryOpen by rememberKept { mutableStateOf<TimeEntry?>(null) }
     // "+" → Timer (start now), a time picked in the calendar (the "+" choice at that time) and Timer at that time.
-    var newTimer by rememberSaveable { mutableStateOf(false) }
+    var newTimer by rememberKept { mutableStateOf(false) }
     // The task the new-timer form is filled in with (the play button in a task's panel).
     var newTimerTask by rememberKept { mutableStateOf<Task?>(null) }
     // A timer from an event's "Timer starten": its project, title and task (EventTimer).
@@ -441,20 +441,20 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var newEnd by rememberSaveable { mutableStateOf<Long?>(null) }
     // A tap on the all-day row: [newAt] is that day's midnight and the new item is for the whole day.
     var newAllDay by rememberSaveable { mutableStateOf(false) }
-    var timerAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var timerAt by rememberKept { mutableStateOf<Long?>(null) }
     var pageGone by rememberSaveable { mutableStateOf(false) }
     var quickAdd by rememberKept { mutableStateOf<QuickAdd?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     // The page Settings opens on (the Routines tab's setup opens Routines).
     var settingsStart by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // The routine whose form is open: its id, or "" for a new one.
-    var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    var routineOpen by rememberKept { mutableStateOf<String?>(null) }
     // A new routine made at a time picked in the calendar is planned there ("yyyy-MM-dd" + " HH:mm", or the day alone).
-    var routineNewAt by rememberSaveable { mutableStateOf<String?>(null) }
+    var routineNewAt by rememberKept { mutableStateOf<String?>(null) }
     // A routine moment's menu, and Inplannen… for a routine (and the moment it moves).
     // A routine opened from its moment in the calendar, or with a row's calendar button.
-    var routineMoment by remember { mutableStateOf<CalMoment?>(null) }
-    var routinePlan by remember { mutableStateOf(false) }
+    var routineMoment by rememberKept { mutableStateOf<CalMoment?>(null) }
+    var routinePlan by rememberKept { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf(false) }
     val main = view.main
     // The filter sheet open for Taken (0), Tijd (1), the calendar (2) or Routines (3), or none.
@@ -486,7 +486,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         val t = target ?: return@LaunchedEffect
         val (kind, id) = t.substringBefore(':') to t.substringAfter(':', "")
         when (kind) {
-            "event" -> state.data.events.firstOrNull { it.key == id }?.let { eventTarget = EventTarget.Existing(it) }
+            "event" -> {
+                val ev = state.data.events.firstOrNull { it.key == id }
+                // Outside the loaded weeks (a birthday's reminder far ahead): read by itself.
+                if (ev != null) eventTarget = EventTarget.Existing(ev) else if (state.data.updatedAt != null) vm.openEvent(id)
+            }
             "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskPlan = false; taskComplete = false; taskOpen = it }
             // Voltooien on a reminder (QuickActions.completeTarget): the task with "Taak voltooien?",
             // several with one question for all; a task done or gone meanwhile is left out.

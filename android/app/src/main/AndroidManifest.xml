@@ -171,6 +171,13 @@
 
         <!-- A widget's own calendars and projects (#173): the launcher opens it when a widget is
              placed and on a long press (reconfigure), so it must be exported. -->
+        <!-- Planner's own taps (notifications, widgets, launcher shortcuts): MainActivity acts on their
+             target only when they come through here, because another app can start MainActivity but
+             not this name (MainActivity.fromPlanner). -->
+        <activity-alias
+            android:name=".TapActivity"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"
