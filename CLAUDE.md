@@ -24,9 +24,10 @@ time.
    `cd android && python3 -m unittest discover -s scripts/tests`.
    If you touched `worker/`, run `cd worker && npm test`.
    If you touched `testers/`, run `node --test testers/desktop/*.test.mjs && python3 -m unittest discover -s testers/tests`.
-   Then push and make sure **all** CI jobs on the pull request are green ("Windows checks",
-   "Windows build", "Android", "Worker"). Only CI can build and install the Windows installer; a Linux
-   session cannot.
+   Then push and make sure CI on the pull request is green. It runs only the parts the change
+   touches, and on a `claude/` branch it only builds (no tests or lint), so the runs above are the
+   only ones before the merge; they run again on `main` afterwards. Only CI can build and install
+   the Windows installer; a Linux session cannot.
    **Emulator tests** (the Android app on an emulator, `docs/testing.md`) run only when started.
    Start them on the branch (`gh api -X POST repos/{owner}/{repo}/actions/workflows/emulator.yml/dispatches -f ref=<branch>`)
    only when the owner asks, or when an Android change can't be trusted without a device:
