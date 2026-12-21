@@ -1,5 +1,12 @@
 # Technical decisions
 
+## 2026-12-22: Build tools updated for known security warnings
+
+Vite 6.4.6 (a hole in its development server), semver 7.8.6 and Electron 45.8.2. `electron-updater`
+and `app-builder-lib` still ask for an older semver, so `overrides` in `windows/package.json` gives
+them the fixed one; it can go once they ask for it themselves. What stays open is `tar`, `plist`
+and `minimatch` inside electron-builder: there is no fixed electron-builder 26 yet, they are not in
+the installed app, and they only unpack electron-builder's own downloads on GitHub's build machine.
 ## 2026-12-22: Android: forms survive a rotation, and only Planner's own taps act
 
 Found in the same audit, on the phone:
