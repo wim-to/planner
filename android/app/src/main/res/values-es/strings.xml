@@ -202,6 +202,11 @@
     <string name="notice_import_none">No se han encontrado eventos</string>
     <string name="notice_event_not_found">Evento no encontrado</string>
     <string name="event_repeats">Se repite</string>
+    <string name="event_repeat_none">No se repite</string>
+    <string name="event_repeat_weekly">Todas las semanas</string>
+    <string name="event_repeat_monthly">Todos los meses</string>
+    <string name="event_repeat_yearly">Todos los años</string>
+    <string name="event_repeat_until">Repetir hasta</string>
     <string name="import_title">Añadir eventos</string>
     <string name="import_add">Añadir %1$d</string>
     <string name="notice_sign_in_expired">Vuelve a iniciar sesión en %1$s.</string>

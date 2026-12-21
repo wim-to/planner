@@ -2175,6 +2175,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      (counted from Google's list of the series' instances, deleted ones included), or, when that
      can't be counted, an UNTIL at the old series' last occurrence. The new series keeps the old
      one's place, guests, colour, reminders, visibility and free/busy.
+     **Herhalen** (Wim, 2026-12-21; phone, PC and web): a new Afspraak has a repeat field with the date
+     and times: Herhaalt niet, Elke dag, Elke week, Elke maand, Elk jaar. Elke week shows the weekdays;
+     the start's own day is always one of them, and until a day is chosen the rule follows a moved
+     start. "Herhalen tot en met" is an optional last day that counts in full; before the start it is an
+     error and saving is off. Also for out of office, focus time and a working location, not for a time
+     slot. An event from a calendar file keeps its file's rule. An existing event's rule can't be
+     changed in Planner. After saving, the occurrences load from Google; Ongedaan maken deletes the
+     whole series. Logic: `windows/src/lib/eventRepeat.js`, `android/.../data/model/EventRepeat.kt`.
   4. Confirmations and undo (Wim, 2026-12-09: "juiste vorm voor de juiste actie, consistent"), the
      same on the phone and the PC/website:
      - What can be put back gets no question but a toast/snackbar with "Ongedaan maken" (6 s):

@@ -91,6 +91,13 @@ class CreatedNoticeTest {
         assertNotNull((notices[0] as Notice.EventCreated).undo)
         (notices[0] as Notice.EventCreated).undo!!()
         assertTrue(http.requests.any { it.startsWith("DELETE ") && "/events/e1" in it })
+        // A repeating one: Google answers the series, and undo takes its occurrences away too.
+        val series = draft.copy(recurrence = listOf("RRULE:FREQ=DAILY"))
+        assertNotNull(repo.createEvent("primary", series))
+        http.requests.clear()
+        (notices.last() as Notice.EventCreated).undo!!()
+        assertEquals(1, http.requests.count { it.startsWith("DELETE ") && "/events/e1" in it })
+        assertTrue(repo.state.value.data.events.none { it.id == "e1" || it.recurringEventId == "e1" })
         scope.cancel()
     }
 }

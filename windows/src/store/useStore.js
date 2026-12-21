@@ -54,6 +54,7 @@ import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLo
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
+import { withoutCreated } from '../lib/eventRepeat.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { STATS_FILTER_FIELD, normalizeStatsFilter } from '../lib/statsFilter.js';
@@ -1182,7 +1183,7 @@ export const useStore = create((set, get) => {
      * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
      * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
      */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none' }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none', reload = true }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
         const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}) };
@@ -1190,6 +1191,8 @@ export const useStore = create((set, get) => {
         const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
         const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...(extendedProperties ? { extendedProperties } : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
+        // A repeating event's other occurrences come from Google.
+        if (recurrence && recurrence.length && reload) await get().loadEvents({ quiet: true });
         return ev;
       });
     },
@@ -1241,8 +1244,9 @@ export const useStore = create((set, get) => {
     async addImported(calId, events) {
       let made = 0;
       for (const ev of events) {
-        if (await get().createEvent({ calId, title: ev.title || t('event.untitled'), start: ev.start, end: ev.end, allDay: ev.allDay, description: ev.description || undefined, location: ev.location || undefined, recurrence: ev.recurrence })) made += 1;
+        if (await get().createEvent({ calId, title: ev.title || t('event.untitled'), start: ev.start, end: ev.end, allDay: ev.allDay, description: ev.description || undefined, location: ev.location || undefined, recurrence: ev.recurrence, reload: false })) made += 1;
       }
+      if (made && events.some((ev) => ev.recurrence && ev.recurrence.length)) await get().loadEvents({ quiet: true });
       if (made) toast(t('import.added', { n: made }));
       return made === events.length;
     },
@@ -1435,7 +1439,7 @@ export const useStore = create((set, get) => {
     async removeCreated(ev, sendUpdates = 'none') {
       await get().eventWrite(async () => {
         await api.google.remove(ev.calId, ev.id, sendUpdates);
-        set((s) => ({ events: s.events.filter((x) => !(x.calId === ev.calId && x.id === ev.id)) }));
+        set((s) => ({ events: withoutCreated(s.events, ev) }));
       });
     },
 

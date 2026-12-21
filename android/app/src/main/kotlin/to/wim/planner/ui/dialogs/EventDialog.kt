@@ -123,6 +123,7 @@ import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.EventForm
 import to.wim.planner.data.model.EventReminders
+import to.wim.planner.data.model.EventRepeat
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.GtaskTimes
@@ -220,6 +221,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val imported = (target as? EventTarget.New)?.imported
     val allDay0 = existing?.allDay ?: imported?.allDay ?: (target as EventTarget.New).allDay
     val recurrence = imported?.recurrence.orEmpty()
+    // How a new event repeats (EventRepeat); an imported one keeps its file's rule.
+    var repeatKind by rememberSaveable { mutableStateOf(EventRepeat.NONE) }
+    var repeatDays by rememberSaveable { mutableStateOf("") }
+    var repeatUntil by rememberSaveable { mutableStateOf<String?>(null) }
+    val repeatRule = EventRepeat.Rule(repeatKind, repeatDays.split(',').mapNotNull { it.toIntOrNull() }, repeatUntil?.let(LocalDate::parse))
     val slotInfo = existing?.let { Slots.parse(it, model.settings) }
     val writable = CalendarOrder.sort(model.data.calendars.filter { it.writable }, model.settings)
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
@@ -297,7 +303,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText, repeatKind, repeatDays, repeatUntil).joinToString("\u0001")
     val opened = rememberSaveable { filled }
     val changed = filled != opened
     // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
@@ -307,7 +313,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val ed = LocalDate.parse(endDay)
     val startMs = if (allDay) Dates.startOfDay(d, zone) else Dates.at(d, startMin, zone)
     val endMs = if (allDay) Dates.startOfDay(ed.plusDays(1), zone) else Dates.at(ed, endMin, zone)
-    val valid = endMs > startMs && cal.isNotEmpty()
+    val ends = endMs > startMs
+    val repeatWrong = EventRepeat.problem(repeatRule, d)
+    val valid = ends && !repeatWrong && cal.isNotEmpty()
 
     // Moving the start keeps the length, as in Google Calendar.
     fun moveStart(newStart: Long) {
@@ -356,7 +364,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,
-            recurrence = if (existing == null) recurrence else emptyList(),
+            recurrence = if (existing != null || isSlot) emptyList() else recurrence.ifEmpty { EventRepeat.lines(repeatRule, d, allDay, zone, statusType) },
             statusType = statusType,
             status = status,
             style = EventStyle.Choice(eventProject, eventColor).takeIf {
@@ -571,8 +579,14 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormRow(Icons.Outlined.Repeat) {
                 Text(stringResource(R.string.event_repeats), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             }
+        } else if (existing == null && !isSlot) {
+            RepeatRows(repeatRule, d, wrong = repeatWrong) { r ->
+                repeatKind = r.kind
+                repeatDays = r.days.joinToString(",")
+                repeatUntil = r.until?.toString()
+            }
         }
-        if (!valid && cal.isNotEmpty()) {
+        if (!ends && cal.isNotEmpty()) {
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
         }
         }

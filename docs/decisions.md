@@ -3534,3 +3534,14 @@ about battery: that is two widget drawings of a few dozen milliseconds per unloc
 permission or dependency. Rejected: also at every screen on (the screen turns on far more often
 than the phone is unlocked, for notifications too), drawing every widget (the others have no list)
 and a receiver in the manifest (Android doesn't deliver this to one).
+
+## 2026-12-21: New events can repeat
+
+Wim: "Also can't create recurring events?" Planner could change and delete a repeating event, but only
+a calendar file or a routine could make one. The new-event form now has Herhalen on the phone, the PC
+and the website (spec, "Recurring events"): every day, week (on chosen days), month or year, with an
+optional last day. It writes one RRULE; no new dependency or permission. The start's own weekday can't
+be switched off, because Google shows the first event on its date even when the rule leaves that day
+out. Left out: changing the rule of an existing event (its linked tasks and meeting note hang on
+the event's id, which becomes the series' id), intervals such as every two weeks, and ending after a
+number of times.

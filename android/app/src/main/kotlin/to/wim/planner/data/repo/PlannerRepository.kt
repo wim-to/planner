@@ -1765,7 +1765,10 @@ class PlannerRepository(
     }
 
     /** Reads the calendars of the range the app shows again (a series written or deleted). */
-    suspend fun routineReload() {
+    suspend fun routineReload() = reloadRange()
+
+    /** Loads the range the app shows again, for the occurrences of a series that was just made. */
+    suspend fun reloadRange() {
         val d = _state.value.data
         if (d.rangeTo > d.rangeFrom) refresh(d.rangeFrom, d.rangeTo)
     }
@@ -1783,7 +1786,12 @@ class PlannerRepository(
             }
             // Every save can be undone (spec 4.4): a new event's Ongedaan maken deletes it again, telling
             // the guests only when they were invited.
-            if (!quiet) _notices.emit(if (created is Notice.EventCreated) Notice.EventCreated { deleteEvent(ev, notify, quiet = true) } else created)
+            if (!quiet) _notices.emit(if (created is Notice.EventCreated) Notice.EventCreated {
+                // A repeating event goes with every occurrence: Google answered the series itself.
+                if (draft.recurrence.isEmpty()) deleteEvent(ev, notify, quiet = true) else deleteEvent(ev.copy(recurringEventId = ev.id), notify, SeriesScope.ALL, quiet = true)
+            } else created)
+            // Its other occurrences come from Google (several imported ones load once, after the last).
+            if (!quiet && draft.recurrence.isNotEmpty()) scope.launch { reloadRange() }
         }
     } catch (e: Exception) {
         report(e, Service.GOOGLE)
