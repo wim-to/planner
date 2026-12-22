@@ -26,6 +26,13 @@ class WidgetClockTest {
     fun `the clock shrinks to fit its width and never grows past its own size`() {
         assertEquals(30f, WidgetClock.size(200f, 7, 30f), 0.01f)
         assertEquals(58f / (7 * 0.53f), WidgetClock.size(58f, 7, 18f), 0.01f)
-        assertEquals(10f, WidgetClock.size(5f, 8, 18f), 0.01f)
+        assertEquals(8f, WidgetClock.size(5f, 8, 18f), 0.01f)
+    }
+
+    @Test
+    fun `only whole lines count, and one always shows`() {
+        assertEquals(2, WidgetClock.lines(44f, 16f))
+        assertEquals(1, WidgetClock.lines(44f, 32f))
+        assertEquals(1, WidgetClock.lines(10f, 16f))
     }
 }

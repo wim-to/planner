@@ -306,16 +306,16 @@ private fun Muted(text: String) {
     Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 2)
 }
 
-/** A running timer that ticks by itself (a Chronometer, no refresh every second), on one line in [width] dp. */
+/** A running timer that ticks by itself (a Chronometer, no refresh every second), on one line in [width] by [height] dp. */
 @Composable
-private fun Chrono(e: TimeEntry, width: Float, large: Boolean = false) {
+private fun Chrono(e: TimeEntry, width: Float, large: Boolean = false, height: Float = Float.MAX_VALUE) {
     val ctx = LocalContext.current
     val rv = RemoteViews(ctx.packageName, if (large) R.layout.widget_chronometer_large else R.layout.widget_chronometer)
     val elapsed = System.currentTimeMillis() - e.start
     // h:mm:ss like the timer bar; the service redraws the widget when the first hour is reached.
     rv.setChronometer(R.id.chronometer, SystemClock.elapsedRealtime() - elapsed, WidgetClock.format(elapsed), true)
     val chars = if (elapsed >= 10 * 3_600_000L) 8 else 7
-    rv.setTextViewTextSize(R.id.chronometer, TypedValue.COMPLEX_UNIT_DIP, WidgetClock.size(width, chars, (if (large) 30f else 18f) * ctx.resources.configuration.fontScale))
+    rv.setTextViewTextSize(R.id.chronometer, TypedValue.COMPLEX_UNIT_DIP, WidgetClock.size(width, chars, minOf((if (large) 30f else 18f) * ctx.resources.configuration.fontScale, height / 1.35f)))
     // A RemoteViews text takes the launcher's colour otherwise, which can be dark on a dark widget.
     // Android 12+: a light and a dark colour, so it switches with the phone as the rest does.
     val onSurface = GlanceTheme.colors.onSurface
@@ -1001,19 +1001,27 @@ internal fun NowContent(st: PlannerState, settings: PlannerSettings, now: Long) 
     val wide = size.width >= 250.dp
     val tall = size.height >= 96.dp
     val next = Agenda.next(now, input(st), st.membership, settings, zone)
+    // What fits under each other at the phone's text size: the clock and what comes next go first.
+    val line = 16f * ctx.resources.configuration.fontScale
+    val height = size.height.value - 24f
+    val lines = WidgetClock.lines(height + 4f, line)
+    // Two cells wide: a smaller button, so the clock stays on one line.
+    val narrow = size.width < 130.dp
+    val button = if (narrow) 40.dp else 52.dp
+    val gap = if (narrow) 6.dp else 10.dp
     Frame {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run != null) {
-                StopButton(run, size = 52.dp)
-                Spacer(GlanceModifier.width(10.dp))
+                StopButton(run, size = button)
+                Spacer(GlanceModifier.width(gap))
                 val project = settings.project(run.projectId)
                 Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (lines > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(project?.color))) {}
                         Spacer(GlanceModifier.width(6.dp))
                         Text(run.description.ifBlank { project?.name.orEmpty() }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
                     }
-                    Chrono(run, size.width.value - 24f - 62f - (if (wide) 12f + nextWidth(size.width).value else 0f), large = tall)
+                    Chrono(run, size.width.value - 24f - (button + gap).value - (if (wide) 12f + nextWidth(size.width).value else if (narrow) 10f else 0f), large = tall, height = height - (if (lines > 1) line else 0f))
                 }
             } else {
                 PlayButton(Widgets.open(ctx, "new:timer"), ctx.getString(R.string.timer_start), size = 52.dp, strong = true)
@@ -1043,7 +1051,7 @@ internal fun NowContent(st: PlannerState, settings: PlannerSettings, now: Long) 
             }
             if (wide) {
                 Spacer(GlanceModifier.width(12.dp))
-                NextBlock(next, today, nextWidth(size.width))
+                NextBlock(next, today, nextWidth(size.width), lines)
             }
         }
     }
@@ -1071,19 +1079,19 @@ private fun RecentChip(e: TimeEntry, settings: PlannerSettings) {
 /** How wide [NextBlock] is: narrower on a widget four cells wide, where the running clock needs the room. */
 private fun nextWidth(widget: Dp): Dp = if (widget < 320.dp) 88.dp else 112.dp
 
-/** What comes next, beside the timer: "Volgende", its title and when. */
+/** What comes next, beside the timer: "Volgende", its title and when; with fewer [lines] its title goes first, then when. */
 @Composable
-private fun NextBlock(next: AgendaItem?, today: LocalDate, width: Dp) {
+private fun NextBlock(next: AgendaItem?, today: LocalDate, width: Dp, lines: Int) {
     val ctx = LocalContext.current
     Column(GlanceModifier.width(width).clickable(if (next != null) Widgets.open(ctx, targetOf(next)) else Widgets.openApp(ctx))) {
-        Text(ctx.getString(R.string.widget_next), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        if (lines > 2) Text(ctx.getString(R.string.widget_next), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         if (next == null) {
             Text(ctx.getString(R.string.widget_nothing_next), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
         } else {
             Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             val day = Dates.dayOf(next.start, zone)
             val time = Format.range(next)
-            Text(if (day == today) time else Format.dayMedium(day) + " " + time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+            if (lines > 1) Text(if (day == today) time else Format.dayMedium(day) + " " + time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
     }
 }

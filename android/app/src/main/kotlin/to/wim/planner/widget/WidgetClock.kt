@@ -14,9 +14,12 @@ object WidgetClock {
     /** The text size at which a clock of [chars] bold characters fits [width] on one line, at most [max] (all in dp). */
     fun size(width: Float, chars: Int, max: Float): Float = (width / (chars * CHAR)).coerceIn(MIN_SIZE, max.coerceAtLeast(MIN_SIZE))
 
+    /** How many whole lines of [line] dp fit in [height] dp, at least one. */
+    fun lines(height: Float, line: Float): Int = (height / line).toInt().coerceAtLeast(1)
+
     /** A character of "0:00:00" in bold, on average, as a part of the text size. */
     private const val CHAR = 0.53f
-    private const val MIN_SIZE = 10f
+    private const val MIN_SIZE = 8f
 
     /** True when the timer reached its first hour between [beforeMs] and [nowMs] elapsed, so the widget is redrawn. */
     fun reachedHour(beforeMs: Long, nowMs: Long): Boolean = beforeMs < HOUR && nowMs >= HOUR
