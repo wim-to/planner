@@ -77,6 +77,7 @@ export default {
   'cal.loading': 'Agenda laden…',
   'cal.loadError': 'Agenda kon niet geladen worden: {error}',
   'error.offline': 'Geen verbinding. Controleer je internet.',
+  'error.multiSource': 'Deze Notion-database heeft meerdere gegevensbronnen en dat kan Planner niet lezen. Zet de taken in een database met één gegevensbron.',
   'error.crashed': 'Er ging iets mis met dit scherm. Je gegevens zijn bewaard.',
   'offline.label': 'Offline',
   'offline.title': 'Offline. Laatst bijgewerkt {when}.',

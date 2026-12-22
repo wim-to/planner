@@ -77,6 +77,7 @@ export default {
   'cal.loading': 'Chargement de l’agenda…',
   'cal.loadError': 'Impossible de charger l’agenda : {error}',
   'error.offline': 'Pas de connexion. Vérifiez votre accès à Internet.',
+  'error.multiSource': 'Cette base de données Notion a plusieurs sources de données, ce que Planner ne peut pas lire. Déplacez les tâches dans une base avec une seule source.',
   'error.crashed': 'Un problème est survenu sur cet écran. Vos données sont enregistrées.',
   'offline.label': 'Hors ligne',
   'offline.title': 'Hors ligne. Dernière mise à jour {when}.',

@@ -81,7 +81,8 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             val url = "$base/team/$team/task?" + query(source, me) + "&page=$page"
             val r = caller.obj("GET", url)
             r.a("tasks").forEach { (it as? JsonObject)?.let(out::add) }
-            if (r.b("last_page") != false || r.a("tasks").isEmpty()) break
+            // 100 tasks a page; without last_page a full page may have more.
+            if (r.b("last_page") == true || r.a("tasks").size < 100) break
             page++
         }
         return out
@@ -98,7 +99,8 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             val url = "$base/team/$team/task?" + query(source.copy(openOnly = false), me) + "&date_updated_gt=$since&page=$page"
             val r = caller.obj("GET", url)
             r.a("tasks").forEach { (it as? JsonObject)?.let(out::add) }
-            if (r.b("last_page") != false || r.a("tasks").isEmpty()) break
+            // 100 tasks a page; without last_page a full page may have more.
+            if (r.b("last_page") == true || r.a("tasks").size < 100) break
             page++
         }
         return out

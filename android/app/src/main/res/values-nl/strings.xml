@@ -245,6 +245,7 @@
         <item quantity="other">%1$d wijzigingen versturen…</item>
     </plurals>
     <string name="error_source">%1$s kon niet geladen worden.</string>
+    <string name="error_multi_source">%1$s: deze Notion-database heeft meerdere gegevensbronnen en dat kan Planner niet lezen. Zet de taken in een database met één gegevensbron.</string>
     <string name="error_offline_source">%1$s: offline, de laatst gekende gegevens worden getoond.</string>
     <string name="error_signed_out_source">%1$s: meld je opnieuw aan bij %2$s.</string>
     <string name="error_not_connected_source">%1$s: niet verbonden met %2$s op deze telefoon.</string>

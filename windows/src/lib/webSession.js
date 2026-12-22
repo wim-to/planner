@@ -11,6 +11,7 @@
 // keeps the access tokens it was last given. The server renews Notion and the extra Google
 // accounts; a Notion or ClickUp sign-in made before the server kept them is uploaded once.
 
+import { retryWait } from './retry.js';
 import { mainOwner, otherMain, sessionFrom } from './pkce.js';
 
 const NOTION_VERSION = '2022-06-28';
@@ -128,7 +129,7 @@ export function buildWebUrl(service, origin, path, query) {
  * storage: {get(key), set(key, value)} (JSON values). fetchImpl: fetch. origin: the page origin.
  * onChange({service, acct?, reason}) after sign-in, sign-out or an expired sign-in.
  */
-export function createWebSessions({ storage, fetchImpl, origin, now = () => Date.now(), onChange = () => {} }) {
+export function createWebSessions({ storage, fetchImpl, origin, now = () => Date.now(), onChange = () => {}, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   const refreshing = {};
   let syncing = null;
   const key = (service) => `planner.auth.${service}`;
@@ -540,7 +541,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     return current.accessToken;
   }
 
-  async function send(service, req, tok) {
+  async function sendOnce(service, req, tok) {
     const method = String(req.method || 'GET').toUpperCase();
     const headers = { Accept: 'application/json' };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -560,7 +561,17 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     } catch {
       data = { message: text.slice(0, 300) };
     }
-    return { status: response.status, data };
+    return { status: response.status, data, retryAfter: response.headers?.get?.('retry-after') ?? null };
+  }
+
+  /** One call, again when the service says it is too busy (retry.js), but not once the account changed. */
+  async function send(service, req, tok, same) {
+    for (let attempt = 0; ; attempt += 1) {
+      const result = await sendOnce(service, req, tok);
+      const wait = retryWait(service, result, attempt);
+      if (wait != null) await sleep(wait);
+      if (wait == null || !same()) return { status: result.status, data: result.data };
+    }
   }
 
   /** request(service, {method, path, query, body, acct}): `acct` as in electron/apiRequest.cjs. */
@@ -587,17 +598,17 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       if (!refreshToken) return { status: 401, data: { error: 'not_signed_in' } };
       req = { ...req, body: { refresh_token: refreshToken } };
     }
-    let result = await send(service, req, tok);
+    let result = await send(service, req, tok, same);
     if (!same()) return { status: 401, data: { error: 'not_signed_in' } };
     const refused = result.status === 401 || (account === 'toggl' && result.status === 403);
     if (refused && (account === 'clickup' || account === 'toggl')) {
       // Only retried when the server has a newer ClickUp token (or Toggl key) than the one that was refused.
       const renewed = await refresh(account, tok, acct).catch(() => null);
-      if (renewed && renewed !== tok && same()) result = await send(service, req, renewed);
+      if (renewed && renewed !== tok && same()) result = await send(service, req, renewed, same);
     } else if (refused) {
       const renewed = await refresh(account, tok, acct);
       if (!renewed || !same()) return { status: 401, data: { error: 'not_signed_in' } };
-      result = await send(service, req, renewed);
+      result = await send(service, req, renewed, same);
     }
     return result;
   }

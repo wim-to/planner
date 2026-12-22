@@ -6,7 +6,7 @@
 // Wim 2026-12-06), 'priority', 'tags', 'assignee', 'billable', 'client' and 'prop:<Notion property>'. Relation properties are no filter (Wim, 2026-12-05).
 
 import { PERSON_PREFIX } from './people.js';
-import { COMPLETE_RE } from './notion.js';
+import { completeGroups } from './notion.js';
 import { byDeadline } from './taskOrder.js';
 
 const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
@@ -108,7 +108,7 @@ export function notionStatuses(projects, schemas) {
     const schema = schemas && schemas[src.db];
     const status = schema && (schema.props || []).find((x) => x.type === 'status');
     if (!status) continue;
-    const done = new Set((status.groups || []).filter((g) => COMPLETE_RE.test(g.name)).flatMap((g) => g.optionIds || []));
+    const done = new Set(completeGroups(status.groups).flatMap((g) => g.optionIds || []));
     for (const o of status.options || []) if (o && o.name && !out.includes(o.name) && (src.openOnly === false || !done.has(o.id))) out.push(o.name);
   }
   return out;

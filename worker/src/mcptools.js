@@ -5,6 +5,7 @@
 // The rules follow docs/planner-spec.md (task sources, the time database, rounding) and the
 // Windows app's lib/ (notion.js, clickup.js, gtasks.js, timeTracking.js). See docs/mcp.md.
 
+import { retryWait } from './retry.js';
 import { storageKey } from './sync.js';
 import { serviceAccounts, serviceToken } from './tokens.js';
 import { notifyTimer } from './push.js';
@@ -106,7 +107,7 @@ export function roundEntry(startMs, endMs, step) {
 // Calls to the services
 
 /** The context of one tool call: who it is for, the budgeted `call` and a few cached lookups. */
-export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Date.now(), wait }) {
+export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Date.now(), wait, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   let calls = 0;
   const cache = new Map();
   const once = (key, fn) => {
@@ -121,17 +122,24 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
     fetchImpl,
     /** One call to a service; throws a ToolError with the service's own message when it fails. */
     async call(service, url, { method = 'GET', token, body, headers = {} } = {}) {
-      calls += 1;
-      if (calls > CALL_BUDGET) throw new ToolError('This asks too much at once. Ask for fewer calendars, a shorter period or one project.');
       const h = { Accept: 'application/json', ...headers };
       if (service === 'notion') Object.assign(h, { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION });
       else if (service === 'clickup') h.Authorization = token;
       else if (service === 'toggl') h.Authorization = togglAuth(token);
       else h.Authorization = `Bearer ${token}`;
       if (body !== undefined) h['Content-Type'] = 'application/json';
-      const response = await fetchImpl(url, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-      if (response.status === 204) return {};
-      const data = await response.json().catch(() => ({}));
+      let response;
+      let data;
+      for (let attempt = 0; ; attempt += 1) {
+        calls += 1;
+        if (calls > CALL_BUDGET) throw new ToolError('This asks too much at once. Ask for fewer calendars, a shorter period or one project.');
+        response = await fetchImpl(url, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+        if (response.status === 204) return {};
+        data = await response.json().catch(() => ({}));
+        const again = retryWait(service, { status: response.status, data, retryAfter: response.headers.get('Retry-After') }, attempt);
+        if (again == null) break;
+        await sleep(again);
+      }
       if (response.ok) return data;
       if (response.status === 401 && service === 'google' && token === googleToken) throw new AuthError('google');
       const message = data?.error?.message || data?.message || data?.err || (typeof data?.error === 'string' ? data.error : '') || response.statusText || 'error';
@@ -606,6 +614,12 @@ const COMPLETE_RE = /^(complete|completed|done|voltooid|klaar|afgerond)$/i;
 const PLAN_RE = /plan|gepland|inplan|schedul|werkdatum|do date/i;
 const DEADLINE_RE = /deadline|due|vervaldatum|einddatum|uiterlijk/i;
 
+/** The groups that mean "done": by name, else the last of Notion's three (notion.js completeGroups). */
+export function completeGroups(groups) {
+  const named = groups.filter((g) => COMPLETE_RE.test(String(g.name || '').trim()));
+  return named.length || groups.length < 3 ? named : groups.slice(-1);
+}
+
 /** The status property and its "Complete" group's option names (notion.js statusInfo). */
 export function notionStatus(db) {
   const entry = Object.entries(db.properties || {}).find(([, p]) => p.type === 'status');
@@ -613,7 +627,7 @@ export function notionStatus(db) {
   const [name, prop] = entry;
   const groups = prop.status?.groups || [];
   const options = prop.status?.options || [];
-  const doneIds = new Set(groups.filter((g) => COMPLETE_RE.test(g.name)).flatMap((g) => g.option_ids || []));
+  const doneIds = new Set(completeGroups(groups).flatMap((g) => g.option_ids || []));
   return { name, done: options.filter((o) => doneIds.has(o.id)).map((o) => o.name) };
 }
 

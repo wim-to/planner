@@ -470,3 +470,13 @@ test('a tab whose account was replaced in another tab asks and stores nothing, a
   assert.deepEqual(asked, []);
   assert.equal((await first.request('sync', { path: 'settings' })).status, 200);
 });
+
+test('a service that is too busy is asked again after its own wait', async () => {
+  const storage = memStorage();
+  storage.set('planner.auth.google', { accessToken: 'g', refreshToken: 'r', expiresAt: null });
+  const waits = [];
+  const answers = [{ ...reply(429, {}), headers: new Headers({ 'Retry-After': '2' }) }, reply(200, { items: [] })];
+  const s = createWebSessions({ storage, fetchImpl: async () => answers.shift(), origin: ORIGIN, sleep: async (ms) => void waits.push(ms) });
+  assert.deepEqual(await s.request('google', { path: 'users/me/calendarList' }), { status: 200, data: { items: [] } });
+  assert.deepEqual(waits, [2000]);
+});

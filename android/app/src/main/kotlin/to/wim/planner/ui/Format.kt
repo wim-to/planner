@@ -173,6 +173,7 @@ object Format {
             if (e.offline) res.getString(R.string.error_sync_offline) else res.getString(R.string.error_sync, PlannerRepository.syncReason(e.detail))
         e.offline -> res.getString(R.string.error_offline_source, e.label)
         e.detail == PlannerRepository.RATE_LIMITED -> res.getString(R.string.error_toggl_rate_limited)
+        e.detail == PlannerRepository.MULTI_SOURCE -> res.getString(R.string.error_multi_source, e.label)
         e.detail == PlannerRepository.GOOGLE_SCOPE -> res.getString(R.string.error_google_scope)
         e.detail == PlannerRepository.SIGNED_OUT -> res.getString(R.string.error_signed_out_source, e.label, service(res, e.service))
         e.detail == PlannerRepository.NOT_CONNECTED -> res.getString(R.string.error_not_connected_source, e.label, service(res, e.service))

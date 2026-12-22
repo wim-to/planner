@@ -248,6 +248,7 @@
         <item quantity="other">Invio di %1$d modifiche…</item>
     </plurals>
     <string name="error_source">Impossibile caricare %1$s.</string>
+    <string name="error_multi_source">%1$s: questo database di Notion ha più fonti di dati e Planner non può leggerle. Sposta le attività in un database con una sola fonte.</string>
     <string name="error_offline_source">%1$s: offline, vengono mostrati gli ultimi dati noti.</string>
     <string name="error_signed_out_source">%1$s: accedi di nuovo a %2$s.</string>
     <string name="error_not_connected_source">%1$s: non collegato a %2$s su questo telefono.</string>

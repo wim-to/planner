@@ -248,6 +248,7 @@
         <item quantity="other">Envoi de %1$d modifications…</item>
     </plurals>
     <string name="error_source">Impossible de charger %1$s.</string>
+    <string name="error_multi_source">%1$s: cette base de données Notion a plusieurs sources de données, ce que Planner ne peut pas lire. Déplacez les tâches dans une base avec une seule source.</string>
     <string name="error_offline_source">%1$s : hors ligne, dernières données connues affichées.</string>
     <string name="error_signed_out_source">%1$s : reconnectez-vous à %2$s.</string>
     <string name="error_not_connected_source">%1$s : non connecté à %2$s sur ce téléphone.</string>

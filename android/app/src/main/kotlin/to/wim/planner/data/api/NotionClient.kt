@@ -277,18 +277,29 @@ class NotionClient(
             return sc.copy(props = sc.props.sortedBy { rank[it.name] ?: Int.MAX_VALUE })
         }
 
+        private val COMPLETE = Regex("complete|completed|done|voltooid|klaar|afgerond", RegexOption.IGNORE_CASE)
+
+        /**
+         * The groups that mean "done": by name, else the last of Notion's three (To-do, In progress,
+         * Complete), so a renamed group or another language still counts. PC: notion.js completeGroups.
+         */
+        private fun completeGroups(groups: List<JsonObject>): List<JsonObject> {
+            val named = groups.filter { COMPLETE.matches(it.s("name").orEmpty().trim()) }
+            return if (named.isNotEmpty() || groups.size < 3) named else groups.takeLast(1)
+        }
+
         /** Status options with their group as to_do / in_progress / complete. */
         private fun statusOptions(status: JsonObject?): List<SelectOption> {
             val opts = status.a("options").mapNotNull { x -> (x as? JsonObject)?.let { Triple(it.s("id"), it.s("name"), it.s("color")) } }
             val groups = status.a("groups").mapNotNull { it as? JsonObject }
+            val complete = completeGroups(groups)
             val groupOf = HashMap<String, String>()
             groups.forEachIndexed { i, g ->
                 val name = g.s("name").orEmpty().lowercase()
                 val key = when {
-                    Regex("complete|done|voltooid|klaar|afgerond").containsMatchIn(name) -> "complete"
+                    g in complete -> "complete"
                     Regex("progress|bezig|gang").containsMatchIn(name) -> "in_progress"
                     Regex("to.?do|te doen|not started").containsMatchIn(name) -> "to_do"
-                    i == groups.lastIndex && groups.size >= 3 -> "complete"
                     i == 0 -> "to_do"
                     else -> "in_progress"
                 }

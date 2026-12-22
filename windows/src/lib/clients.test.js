@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CALENDAR_COLORS, GOOGLE_COLORS } from './settings.js';
-import { calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, patchTimes, sourceCalendar, withAccount, withBirthdays } from './google.js';
-import { VIEW_TTL_MS, assigneeProp, createNotion, doneFilter, parseSchema, statusInfo, taskFilter, taskFromPage, withMeAssigned } from './notion.js';
+import { ApiError, calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, patchTimes, sourceCalendar, withAccount, withBirthdays } from './google.js';
+import { VIEW_TTL_MS, assigneeProp, createNotion, doneFilter, isMultiSource, parseSchema, statusInfo, taskFilter, taskFromPage, withMeAssigned } from './notion.js';
 import { assignedToMe, createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -392,4 +392,26 @@ test('google.patch sends the cleared key to Google', async () => {
   const { request, calls } = fake([{ status: 200, data: { id: 'e1', summary: 'X', start: { date: '2026-12-19' }, end: { date: '2026-12-20' } } }]);
   await createGoogle(request).patch('primary', 'e1', { start: { date: '2026-12-19' }, end: { date: '2026-12-20' } });
   assert.equal(calls[0].body.start.dateTime, null);
+});
+
+test('ClickUp: a full page without last_page is not the end', async () => {
+  const page = (n) => ({ status: 200, data: { tasks: Array.from({ length: n }, (_, i) => ({ id: `t${i}`, name: 'x' })) } });
+  const { request, calls } = fake([page(100), page(3)]);
+  assert.equal((await createClickUp(request).tasks({ level: 'list', id: 'L' }, { userId: 7, teams: [] })).length, 103);
+  assert.deepEqual(calls.map((c) => c.query.page), [0, 1]);
+});
+
+test('Notion: done is the Complete group, or the last of the three when it has another name', () => {
+  const info = (...names) => statusInfo({ props: [{ name: 'S', type: 'status', options: names.map((n, i) => ({ id: String(i), name: `o${i}` })), groups: names.map((name, i) => ({ name, optionIds: [String(i)] })) }] }).done;
+  assert.deepEqual(info('To-do', 'In progress', 'Complete'), ['o2']);
+  assert.deepEqual(info('Offen', 'In Arbeit', 'Fertig'), ['o2']);
+  assert.deepEqual(info('Incomplete', 'Bezig', 'Archief'), ['o2'], '"Incomplete" is not done');
+  assert.deepEqual(info('Done', 'Later'), ['o0']);
+  assert.deepEqual(info('A', 'B'), []);
+});
+
+test('Notion: a database with several data sources is recognized', () => {
+  assert.equal(isMultiSource(new ApiError('notion', 400, { message: 'x', additional_data: { error_type: 'multiple_data_sources_for_database' } })), true);
+  assert.equal(isMultiSource(new ApiError('notion', 400, { message: 'Databases with multiple data sources are not supported in this API version.' })), true);
+  assert.equal(isMultiSource(new ApiError('notion', 400, { message: 'other' })), false);
 });

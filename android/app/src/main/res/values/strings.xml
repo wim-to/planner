@@ -245,6 +245,7 @@
         <item quantity="other">Sending %1$d changes…</item>
     </plurals>
     <string name="error_source">%1$s could not be loaded.</string>
+    <string name="error_multi_source">%1$s: this Notion database has several data sources, which Planner can’t read. Move the tasks to a database with one data source.</string>
     <string name="error_offline_source">%1$s: offline, showing the last known data.</string>
     <string name="error_signed_out_source">%1$s: sign in to %2$s again.</string>
     <string name="error_not_connected_source">%1$s: not connected to %2$s on this phone.</string>

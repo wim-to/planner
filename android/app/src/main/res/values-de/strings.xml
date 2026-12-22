@@ -245,6 +245,7 @@
         <item quantity="other">%1$d Änderungen werden gesendet…</item>
     </plurals>
     <string name="error_source">%1$s konnte nicht geladen werden.</string>
+    <string name="error_multi_source">%1$s: diese Notion-Datenbank hat mehrere Datenquellen, die Planner nicht lesen kann. Verschiebe die Aufgaben in eine Datenbank mit einer Datenquelle.</string>
     <string name="error_offline_source">%1$s: offline, die zuletzt bekannten Daten werden angezeigt.</string>
     <string name="error_signed_out_source">%1$s: Melde dich erneut bei %2$s an.</string>
     <string name="error_not_connected_source">%1$s: auf diesem Telefon nicht mit %2$s verbunden.</string>
