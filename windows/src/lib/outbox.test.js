@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountKnown, accountOf, changedAfter, createOutbox, describe, isGoogleRateLimit, isTempId, isTransient, queueKey, mergeBodies, newEventId, optimisticAnswer, overlay, packDates, readProperties, replaceId, unpackDates } from './outbox.js';
+import { accountKnown, accountOf, changedAfter, createOutbox, describe, isMadeFrom, lookupRequest, isGoogleRateLimit, isTempId, isTransient, queueKey, mergeBodies, newEventId, optimisticAnswer, overlay, packDates, readProperties, replaceId, unpackDates } from './outbox.js';
 import { fromGoogle, toGoogleRaw } from './google.js';
 
 function memStorage() {
@@ -108,23 +108,27 @@ test('two changes of one item become one write', async () => {
 test('an item made offline: changes go into its create, deleting drops it', async () => {
   const f = fakeSend(offline);
   const ob = createOutbox({ storage: memStorage(), send: f.send });
+  // Behind a write that waits, so the create itself was never sent.
+  await ob.request('notion', { method: 'PATCH', path: 'pages/other', body: { properties: {} } });
   const made = await ob.request('notion', { method: 'POST', path: 'pages', body: { parent: { database_id: 'db' }, properties: { Name: { title: [{ text: { content: 'T' } }] } } } });
   const id = made.data.id;
   assert.ok(isTempId(id));
   await ob.request('notion', { method: 'PATCH', path: `pages/${id}`, body: { properties: { Status: { status: { name: 'Klaar' } } } } });
-  assert.equal(ob.count(), 1);
-  assert.deepEqual(Object.keys(ob.list()[0].req.body.properties), ['Name', 'Status']);
+  assert.equal(ob.count(), 2);
+  assert.deepEqual(Object.keys(ob.list()[1].req.body.properties), ['Name', 'Status']);
   await ob.request('notion', { method: 'PATCH', path: `pages/${id}`, body: { archived: true } });
-  assert.equal(ob.count(), 0);
+  assert.deepEqual(ob.list().map((o) => o.d.target), ['other']);
 });
 
 test('moving an event made offline creates it in the other calendar', async () => {
   const f = fakeSend(offline);
   const ob = createOutbox({ storage: memStorage(), send: f.send });
+  // Behind a write that waits, so the create itself was never sent.
+  await ob.request('google', { method: 'PATCH', path: 'calendars/a/events/other', body: { summary: 'Y' } });
   const made = await ob.request('google', { method: 'POST', path: 'calendars/a/events', body: { summary: 'X' } });
   await ob.request('google', { method: 'POST', path: `calendars/a/events/${made.data.id}/move`, query: { destination: 'b@x.be' } });
-  assert.equal(ob.count(), 1);
-  assert.equal(ob.list()[0].req.path, 'calendars/b%40x.be/events');
+  assert.equal(ob.count(), 2);
+  assert.equal(ob.list()[1].req.path, 'calendars/b%40x.be/events');
 });
 
 test('while writes wait, new writes queue behind them (order kept)', async () => {
@@ -351,6 +355,9 @@ test('accountKnown: connected or expired accounts stay; a disconnected one is go
   assert.equal(accountKnown(accounts, 'clickup', '0'), false);
   assert.equal(accountKnown({ notion: { connected: true } }, 'notion', '0'), true, 'no lists: nothing is known');
   assert.equal(accountKnown(null, 'notion', '0'), true);
+  // What accounts() answers while the main sign-in is expired (lib/webSession.js, electron/auth.cjs).
+  const expired = { google: { connected: false, expired: true }, list: { google: [], notion: [], clickup: [], toggl: [] } };
+  for (const service of ['google', 'gtasks', 'notion', 'clickup']) assert.equal(accountKnown(expired, service, 'a0123456789'), true, 'the main sign-in expired: the writes wait for it');
 });
 
 test('clear: the queue is emptied without sending (main sign-out)', async () => {
@@ -579,4 +586,241 @@ test('a create of an event that waits already takes the place of its waiting cha
   const report = await box.flush();
   assert.deepEqual([report.sent, report.gone, box.count()], [1, [], 0]);
   assert.deepEqual(calls.map((c) => (c.req || c[1] || c).method), ['POST']);
+});
+
+// A service whose answers can get lost after it did the work (`lose`), or that is not reached at all (`down`).
+function lossyNotion() {
+  const net = { lose: false, down: false, refuse: null };
+  const pages = [];
+  const calls = [];
+  let t = Date.parse('2026-12-22T10:00:20.000Z');
+  const minute = () => new Date(Math.floor(t / 60000) * 60000).toISOString();
+  const read = (props) => Object.fromEntries(Object.entries(props || {}).map(([k, v]) => [k, v.title ? { id: 'title', type: 'title', title: [{ plain_text: v.title[0].text.content, text: v.title[0].text }] } : v.date ? { type: 'date', date: { start: v.date.start.replace(':00+', ':00.000+'), end: null } } : v]));
+  const send = async (service, req) => {
+    calls.push(req);
+    if (net.down) return offline();
+    if (net.refuse) return net.refuse;
+    let data;
+    if (req.path === 'pages') {
+      data = { id: `page-${pages.length + 1}`, archived: false, created_time: minute(), last_edited_time: minute(), properties: read(req.body.properties) };
+      pages.push(data);
+    } else if (/query$/.test(req.path)) {
+      const [from, to] = req.body.filter.and.map((x) => Date.parse(Object.values(x.created_time)[0]));
+      data = { results: pages.filter((p) => !p.archived && Date.parse(p.created_time) >= from && Date.parse(p.created_time) <= to), has_more: false };
+    } else {
+      const page = pages.find((p) => req.path === `pages/${p.id}`);
+      if (!page) return { status: 404, data: {} };
+      if (req.method === 'PATCH') Object.assign(page, { last_edited_time: minute(), ...('archived' in req.body ? { archived: req.body.archived } : {}), properties: { ...page.properties, ...read(req.body.properties) } });
+      data = page;
+    }
+    return net.lose ? offline() : { status: 200, data: structuredClone(data) };
+  };
+  return { net, pages, calls, send, now: () => t, pause: async (ms) => (t += ms), later: (ms) => (t += ms) };
+}
+const newPage = (name, extra = {}) => ({ method: 'POST', path: 'pages', body: { parent: { database_id: 'db' }, properties: { Name: { title: [{ text: { content: name } }] }, Datum: { date: { start: '2026-12-22T11:00:00+01:00' } }, ...extra } } });
+const live = (n) => n.pages.filter((p) => !p.archived);
+
+test('a page whose answer got lost is found again, not made twice; its later changes are written', async () => {
+  const n = lossyNotion();
+  const remaps = [];
+  const ob = createOutbox({ storage: memStorage(), ...n, onRemap: (a, b) => remaps.push([a, b]) });
+  n.net.lose = true;
+  const made = await ob.request('notion', newPage('Taak'));
+  assert.equal(made.queued, true);
+  await ob.request('notion', { method: 'PATCH', path: `pages/${made.data.id}`, body: { properties: { Status: { status: { name: 'Klaar' } } } } });
+  n.net.lose = false;
+  n.later(3 * 3600000);
+  const r = await ob.flush();
+  assert.deepEqual([r.sent, r.conflicts.length, r.failed.length, r.remaining], [1, 0, 0, 0]);
+  assert.equal(n.pages.length, 1);
+  assert.equal(n.pages[0].properties.Status.status.name, 'Klaar');
+  assert.deepEqual(remaps, [[made.data.id, 'page-1']]);
+});
+
+test('a page that never arrived is made once', async () => {
+  const n = lossyNotion();
+  const ob = createOutbox({ storage: memStorage(), ...n });
+  n.net.down = true;
+  await ob.request('notion', newPage('Taak'));
+  await ob.flush();
+  n.net.down = false;
+  const r = await ob.flush();
+  assert.deepEqual([r.sent, r.remaining, n.pages.length], [1, 0, 1]);
+});
+
+test('an answer lost while sending the queue, also when the app closed then: still one page', async () => {
+  const n = lossyNotion();
+  const storage = memStorage();
+  n.net.down = true;
+  await createOutbox({ storage, ...n }).request('notion', newPage('Taak'));
+  n.net.down = false;
+  // The app closes between sending the page and its answer.
+  const closing = createOutbox({ storage, ...n, send: async (s, req) => { const res = await n.send(s, req); return req.path === 'pages' ? new Promise(() => {}) : res; } });
+  closing.flush();
+  while (!n.pages.length) await new Promise((done) => setImmediate(done));
+  n.later(10 * 60000);
+  const r = await createOutbox({ storage, ...n }).flush();
+  assert.deepEqual([r.sent, r.remaining, n.pages.length], [1, 0, 1]);
+});
+
+test('two pages with the same content stay two pages', async () => {
+  const n = lossyNotion();
+  const ob = createOutbox({ storage: memStorage(), ...n });
+  await ob.request('notion', newPage('Taak'));
+  n.net.down = true;
+  await ob.request('notion', newPage('Taak'));
+  await ob.request('notion', newPage('Taak'));
+  n.net.down = false;
+  await ob.flush();
+  assert.equal(n.pages.length, 3);
+});
+
+test('a page made and deleted offline: deleted when it had arrived after all, never made when not', async () => {
+  for (const arrived of [true, false]) {
+    const n = lossyNotion();
+    const ob = createOutbox({ storage: memStorage(), ...n });
+    n.net[arrived ? 'lose' : 'down'] = true;
+    const made = await ob.request('notion', newPage('Taak'));
+    await ob.request('notion', { method: 'PATCH', path: `pages/${made.data.id}`, body: { archived: true } });
+    assert.deepEqual([...ob.targets('notion').values()], ['delete']);
+    n.net.lose = n.net.down = false;
+    const r = await ob.flush();
+    assert.deepEqual([r.failed.length, r.remaining, live(n).length, n.pages.length], [0, 0, 0, arrived ? 1 : 0]);
+  }
+});
+
+test('undo of deleting a page that may have arrived keeps it', async () => {
+  const n = lossyNotion();
+  const ob = createOutbox({ storage: memStorage(), ...n });
+  n.net.lose = true;
+  const made = await ob.request('notion', newPage('Taak'));
+  await ob.request('notion', { method: 'PATCH', path: `pages/${made.data.id}`, body: { archived: true } });
+  await ob.request('notion', { method: 'PATCH', path: `pages/${made.data.id}`, body: { archived: false } });
+  n.net.lose = false;
+  await ob.flush();
+  assert.deepEqual([live(n).length, n.pages.length, ob.count()], [1, 1, 0]);
+});
+
+test('the lookup itself gets no answer: the page waits; "too many calls" is not a lost answer', async () => {
+  const n = lossyNotion();
+  const ob = createOutbox({ storage: memStorage(), ...n });
+  n.net.lose = true;
+  await ob.request('notion', newPage('Taak'));
+  assert.equal((await ob.flush()).remaining, 1);
+  assert.equal(n.pages.length, 1, 'not sent again without knowing');
+  n.net.lose = false;
+  await ob.flush();
+  assert.equal(n.pages.length, 1);
+
+  const m = lossyNotion();
+  const other = createOutbox({ storage: memStorage(), ...m });
+  m.net.down = true;
+  await other.request('notion', { method: 'PATCH', path: 'pages/x', body: { properties: {} } });
+  await other.request('notion', newPage('Nieuw'));
+  m.net.down = false;
+  m.net.refuse = { status: 429, data: {} };
+  await other.flush();
+  assert.equal(other.list().at(-1).tried, undefined);
+});
+
+test('signing out while a page is looked for: nothing of it is sent or shown afterwards', async () => {
+  const n = lossyNotion();
+  const remaps = [];
+  let ob;
+  ob = createOutbox({ storage: memStorage(), ...n, onRemap: (...x) => remaps.push(x), send: async (s, req) => { const res = await n.send(s, req); if (/query$/.test(req.path)) ob.clear(); return res; } });
+  n.net.lose = true;
+  await ob.request('notion', newPage('Taak'));
+  n.net.lose = false;
+  await ob.flush();
+  assert.deepEqual([remaps.length, n.pages.length, ob.count()], [0, 1, 0]);
+});
+
+test('an event made without an answer and then deleted or moved: gone, or in one calendar only', async () => {
+  const run = async (after) => {
+    let up = false;
+    // calendar -> ids; the first insert arrives, its answer is lost.
+    const cals = { a: new Set(), b: new Set() };
+    const send = async (s, req) => {
+      const [, cal, id, move] = req.path.match(/^calendars\/(\w)\/events(?:\/(\w+))?(\/move)?$/);
+      if (!up && req.method !== 'POST') return offline();
+      if (move) {
+        if (!up) return offline();
+        cals[cal].delete(id);
+        cals[req.query.destination].add(id);
+      } else if (req.method === 'POST') {
+        if (cals[cal].has(req.body.id)) return { status: 409, data: {} };
+        cals[cal].add(req.body.id);
+      } else if (!cals[cal].has(id)) return { status: 404, data: {} };
+      else if (req.method === 'DELETE') cals[cal].delete(id);
+      return up ? { status: 200, data: { id: id || req.body.id, updated: new Date(0).toISOString() } } : offline();
+    };
+    const ob = createOutbox({ storage: memStorage(), send });
+    const made = await ob.request('google', { method: 'POST', path: 'calendars/a/events', body: { summary: 'X' } });
+    await ob.request('google', after(made.data.id));
+    up = true;
+    const r = await ob.flush();
+    return [cals.a.size, cals.b.size, r.remaining, r.failed.length];
+  };
+  assert.deepEqual(await run((id) => ({ method: 'DELETE', path: `calendars/a/events/${id}` })), [0, 0, 0, 0]);
+  assert.deepEqual(await run((id) => ({ method: 'POST', path: `calendars/a/events/${id}/move`, query: { destination: 'b' } })), [0, 1, 0, 0]);
+});
+
+test('the server gave up waiting for the service (504 timeout): the write waits like one without an answer', async () => {
+  const f = fakeSend(() => ({ status: 504, data: { error: 'timeout' } }));
+  const ob = createOutbox({ storage: memStorage(), send: f.send });
+  assert.equal((await ob.request('clickup', { method: 'POST', path: 'list/l/task', body: { name: 'n' } })).queued, true);
+  assert.ok(ob.list()[0].tried);
+});
+
+test('lookups: the items made around the try, per service, with the account of the create', () => {
+  const at = Date.parse('2026-12-22T10:00:00Z');
+  const q = lookupRequest('notion', { path: 'pages', body: { parent: { database_id: 'db' } }, acct: 'a0123456789' }, at);
+  assert.equal(q.path, 'databases/db/query');
+  assert.equal(q.acct, 'a0123456789');
+  assert.deepEqual(q.body.filter.and.map((x) => x.created_time), [{ on_or_after: '2026-12-22T09:58:00.000Z' }, { on_or_before: '2026-12-22T10:05:00.000Z' }]);
+  assert.equal(lookupRequest('notion', { path: 'pages', body: { parent: { page_id: 'p' } } }, at), null);
+  const c = lookupRequest('clickup', { path: 'list/9/task' }, at);
+  assert.deepEqual([c.path, c.query.date_created_gt, c.query.include_closed], ['list/9/task', at - 120000, true]);
+  assert.equal(lookupRequest('gtasks', { path: 'lists/l/tasks' }, at).query.updatedMin, '2026-12-22T09:58:00.000Z');
+});
+
+test('made from: everything written has to match', () => {
+  const item = { id: 'p', properties: { Name: { type: 'title', title: [{ plain_text: 'Ta' }, { plain_text: 'ak' }] }, Rel: { type: 'relation', relation: [{ id: 'ab-cd' }] }, D: { type: 'date', date: { start: '2026-12-22', end: null } }, S: { type: 'status', status: { id: '1', name: 'Bezig' } } } };
+  const props = { Name: { title: [{ text: { content: 'Taak' } }] }, Rel: { relation: [{ id: 'abcd' }] }, D: { date: { start: '2026-12-22' } }, S: { status: { name: 'Bezig' } } };
+  assert.equal(isMadeFrom('notion', { properties: props }, item), true);
+  assert.equal(isMadeFrom('notion', { properties: { ...props, D: { date: { start: '2026-12-22T10:00:00Z' } } } }, item), false);
+  assert.equal(isMadeFrom('notion', { properties: { ...props, D: { date: null } } }, item), false);
+  assert.equal(isMadeFrom('notion', { properties: { ...props, S: { status: { name: 'Klaar' } } } }, item), false);
+  assert.equal(isMadeFrom('notion', { properties: props }, { ...item, archived: true }), false);
+  assert.equal(isMadeFrom('clickup', { name: 'n ', due_date: 1000 }, { id: 't', name: 'n', due_date: '15000000' }), true);
+  assert.equal(isMadeFrom('clickup', { name: 'n', due_date: 1000, due_date_time: true }, { id: 't', name: 'n', due_date: '15000000' }), false);
+  assert.equal(isMadeFrom('clickup', { name: 'n' }, { id: 't', name: 'n', due_date: '1' }), false);
+  assert.equal(isMadeFrom('gtasks', { title: 'n', due: '2026-12-22T00:00:00.000Z' }, { id: 't', title: 'n', due: '2026-12-22T00:00:00.000Z', status: 'needsAction' }), true);
+  assert.equal(isMadeFrom('gtasks', { title: 'n' }, { id: 't', title: 'n', status: 'completed' }), false);
+});
+
+test('a ClickUp task and a Google task whose answer got lost are found again too', async () => {
+  for (const [service, path, body, later, list] of [
+    ['clickup', 'list/9/task', { name: 'n' }, { method: 'PUT', path: (id) => `task/${id}`, body: { name: 'm' } }, 'tasks'],
+    ['gtasks', 'lists/l/tasks', { title: 'n' }, { method: 'PATCH', path: (id) => `lists/l/tasks/${id}`, body: { title: 'm' } }, 'items'],
+  ]) {
+    let lose = true;
+    const items = [];
+    const send = async (s, req) => {
+      let data;
+      if (req.method === 'POST') items.push((data = { id: `t${items.length}`, status: 'needsAction', ...req.body }));
+      else if (req.path === path) data = { [list]: items };
+      else {
+        data = items.find((x) => req.path.endsWith(`/${x.id}`));
+        if (req.body) Object.assign(data, req.body);
+      }
+      return lose ? offline() : { status: 200, data: { ...data } };
+    };
+    const ob = createOutbox({ storage: memStorage(), send, pause: async () => {} });
+    const made = await ob.request(service, { method: 'POST', path, body });
+    await ob.request(service, { ...later, path: later.path(made.data.id) });
+    lose = false;
+    const r = await ob.flush();
+    assert.deepEqual([r.remaining, items.length, items[0].name || items[0].title], [0, 1, 'm'], service);
+  }
 });

@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +28,9 @@ import kotlin.random.Random
  * answer made up from the request. The same rules as windows/src/lib/outbox.js. A write that can't
  * be sent now (no answer, 401, 429, a server error, Google's rate limit) waits, and with it the
  * later writes of the same service and account; any other refusal drops it and the user is told.
+ * A create whose answer was lost ([OutboxOp.tried]) may have reached the service: the item is looked
+ * for first ([OutboxLookup]) and used when it is there; deleting such an item offline deletes the
+ * one that was made after all.
  */
 
 /** One request as the outbox keeps it: [path] relative to the service's base, without the query. */
@@ -49,7 +53,11 @@ data class OutboxWrite(
     val stamp: String? = null,
 )
 
-/** A queued write. [n] keeps the order, [at] is when it was made here, [temp] the temporary id of a new item. */
+/** A create that was sent at [at] with [body] without anyone knowing whether it arrived. */
+@Serializable
+data class OutboxTry(val at: Long, val body: JsonElement? = null)
+
+/** A queued write. [n] keeps the order, [at] is when it was made here, [temp] the temporary id of a new item, [deleted] a tried create that was deleted again. */
 @Serializable
 data class OutboxOp(
     val n: Int,
@@ -59,6 +67,8 @@ data class OutboxOp(
     val at: Long,
     val temp: String? = null,
     val label: String = "",
+    val tried: OutboxTry? = null,
+    val deleted: Boolean = false,
 )
 
 /** The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms). */
@@ -106,6 +116,7 @@ class Outbox(
     private val now: () -> Long = System::currentTimeMillis,
     private val random: Random = Random.Default,
     private val bases: Map<String, String> = emptyMap(),
+    private val pause: suspend (ms: Long) -> Unit = { delay(it) },
 ) {
     private val lock = Any()
     private var state: OutboxState = read()
@@ -114,6 +125,9 @@ class Outbox(
 
     /** The write being sent right now ([OutboxOp.n]): nothing is merged into it. */
     @Volatile private var inflight: Int? = null
+
+    /** Items made here with their answer received ("service:id"): never the lost one of another create. */
+    private val known = LinkedHashSet<String>()
 
     private val _waiting = MutableStateFlow(state.ops.size)
 
@@ -158,11 +172,12 @@ class Outbox(
         return if (describe(service, full) == null) null else service to full
     }
 
-    private fun enqueue(service: String, req: OutboxRequest, d: OutboxWrite): OutboxResponse {
-        synchronized(lock) { return enqueueLocked(service, req, d) }
+    /** [triedAt]: the write was sent then, and nobody knows whether it arrived. */
+    private fun enqueue(service: String, req: OutboxRequest, d: OutboxWrite, triedAt: Long? = null): OutboxResponse {
+        synchronized(lock) { return enqueueLocked(service, req, d, triedAt) }
     }
 
-    private fun enqueueLocked(service: String, req: OutboxRequest, d: OutboxWrite): OutboxResponse {
+    private fun enqueueLocked(service: String, req: OutboxRequest, d: OutboxWrite, triedAt: Long?): OutboxResponse {
         val at = now()
         val cur = if (d.target != null) current(service, d) else null
         val name = label(service, req, d)
@@ -172,9 +187,19 @@ class Outbox(
         val idx = if (d.target == null) -1 else state.ops.indexOfLast { sameTarget(it, service, d.target) }
         val last = if (idx == -1 || state.ops[idx].n == inflight) null else state.ops[idx]
         val ops = state.ops.toMutableList()
-        if (last != null && last.d.action == "create") {
+        // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
+        if (last != null && last.d.action == "create" && !(d.action == "move" && last.tried != null)) {
             if (d.action == "delete") {
-                state = state.copy(ops = ops.filter { it.n == inflight || !sameTarget(it, service, d.target) })
+                // It may exist. A Google event has the id it got here, so its delete is sent; another
+                // item is looked for when the queue is sent, and deleted when it is there.
+                val look = last.tried != null && service != "google"
+                val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || !sameTarget(it, service, d.target) }
+                    .map { if (look && it.n == last.n) it.copy(at = at, deleted = true) else it }
+                state = state.copy(ops = rest)
+                if (last.tried != null && !look) {
+                    seq += 1
+                    state = state.copy(ops = state.ops + OutboxOp(seq, service, req, d.copy(check = null), at, null, last.label.ifEmpty { name }))
+                }
                 save()
                 return OutboxResponse(200, answer, queued = true)
             }
@@ -185,7 +210,7 @@ class Outbox(
             // Moving an event that is not sent yet: create it in the other calendar.
             val dest = req.query["destination"]
             if (d.action == "move" && dest != null) lreq = lreq.copy(path = "calendars/${enc(dest)}/events")
-            ops[idx] = last.copy(at = at, req = lreq)
+            ops[idx] = last.copy(at = at, req = lreq, deleted = false)
             state = state.copy(ops = ops)
             save()
             return OutboxResponse(200, answer, queued = true)
@@ -199,7 +224,7 @@ class Outbox(
         // A create holds the whole event: changes to it that still wait add nothing (Undo of a delete).
         if (d.action == "create" && d.target != null) ops.removeAll { it.n != inflight && it.d.action == "update" && sameTarget(it, service, d.target) }
         seq += 1
-        ops += OutboxOp(seq, service, req, d, at, temp, name)
+        ops += OutboxOp(seq, service, req, d, at, temp, name, if (d.action == "create" && triedAt != null) OutboxTry(triedAt, req.body) else null)
         state = state.copy(ops = ops)
         save()
         return OutboxResponse(200, answer, queued = true)
@@ -238,9 +263,95 @@ class Outbox(
         }
         // Behind the writes of the same account that wait, so their order is kept.
         if (pendingFor(service, r.acct)) return enqueue(service, r, d)
+        val sentAt = now()
         val res = send(service, r)
-        if (res.status == 0) return enqueue(service, r, d)
+        if (res.status == 0) return enqueue(service, r, d, sentAt)
+        if (d.action == "create") (res.data as? JsonObject).s("id")?.let { remember(service, it) }
         return res
+    }
+
+    private fun remember(service: String, id: String) = synchronized(lock) {
+        known += "$service:$id"
+        if (known.size > KNOWN_MAX) known.remove(known.first())
+    }
+
+    /** Changes a queued write in place; null when it is no longer in the queue. */
+    private fun update(op: OutboxOp, change: (OutboxOp) -> OutboxOp): OutboxOp? = synchronized(lock) {
+        state = state.copy(ops = state.ops.map { if (it.n == op.n) change(it) else it })
+        save()
+        state.ops.firstOrNull { it.n == op.n }
+    }
+
+    /** What looking for the item of a create came to: [wait] when that can't be told now, [item] null when it isn't there. */
+    private class Found(val item: JsonObject? = null, val wait: Boolean = false)
+
+    private suspend fun findMade(op: OutboxOp, tried: OutboxTry): Found {
+        val first = OutboxLookup.request(op.service, op.req, tried.at) ?: return Found()
+        var again = false
+        while (true) {
+            var req: OutboxRequest? = first
+            var page = 0
+            while (req != null && page < OutboxLookup.PAGES) {
+                val res = trySend(op.service, req)
+                if (isTransient(op.service, res)) return Found(wait = true)
+                // The list can't be read (no access any more): the create itself gets the service's answer.
+                if (res.status !in 200..299) return Found()
+                val data = res.data as? JsonObject
+                val item = OutboxLookup.items(op.service, data).firstOrNull { x ->
+                    synchronized(lock) { "${op.service}:${x.s("id")}" !in known } && OutboxLookup.isMadeFrom(op.service, tried.body as? JsonObject, x)
+                }
+                if (item != null) return Found(item)
+                req = OutboxLookup.next(op.service, req, data)
+                page += 1
+            }
+            // A service needs a moment before a new item shows up in its lists.
+            val young = SETTLE_MS - (now() - tried.at)
+            if (again || young <= 0) return Found()
+            pause(minOf(young, SETTLE_MS))
+            again = true
+        }
+    }
+
+    /** The item of [op] exists: what is left of the create is its later changes, or its delete. */
+    private fun adopt(op: OutboxOp, tried: OutboxTry, item: JsonObject, report: Report, done: MutableSet<Int>) {
+        val id = item.s("id") ?: return
+        remember(op.service, id)
+        synchronized(lock) {
+            val req = if (op.deleted) OutboxLookup.deletion(op.service, op.req, id) else OutboxLookup.laterChanges(op.service, op.req, tried.body as? JsonObject, id)
+            if (req != null) {
+                val d = describe(op.service, req) ?: OutboxWrite("delete", id)
+                state = state.copy(ops = state.ops.map { if (it.n == op.n) it.copy(req = req, d = d, temp = null, tried = null, deleted = false) else it })
+                // Sent in this same run.
+                done -= op.n
+            } else {
+                state = state.copy(ops = state.ops.filter { it.n != op.n })
+                report.sent += 1
+            }
+        }
+        remap(op, id, item)
+        synchronized(lock) {
+            // The item as it was found is this phone's own write, not a change made elsewhere.
+            val stamp = stampMs(STAMPS[op.service]?.let { item[it] })
+            state = state.copy(written = state.written + ("${op.service}:$id" to maxOf(stamp ?: 0, now())))
+            save()
+        }
+    }
+
+    /** The real id of an item made here replaces its temporary one in the waiting writes and in the app. */
+    private fun remap(op: OutboxOp, realId: String?, data: JsonElement?) {
+        val temp = op.temp ?: return
+        if (realId == null || realId == temp) return
+        synchronized(lock) {
+            state = state.copy(
+                ops = state.ops.map { o ->
+                    if (!encode(o).contains(temp)) return@map o
+                    val req = replaceIn(o.req, temp, realId)
+                    val nd = describe(o.service, req) ?: o.d
+                    o.copy(req = req, d = nd.copy(target = nd.target ?: o.d.target))
+                },
+            )
+        }
+        onRemap(temp, realId, op.service, data)
     }
 
     /** Takes a write out of the queue; a create that will never be sent takes the writes for its item along. */
@@ -272,7 +383,7 @@ class Outbox(
             done += op.n
             inflight = op.n
             try {
-                replayOne(op, report, blocked)
+                replayOne(op, report, blocked, done)
             } finally {
                 inflight = null
             }
@@ -290,7 +401,8 @@ class Outbox(
     /** What waits together: the writes of one account of one service. */
     private fun blockKey(op: OutboxOp) = "${op.service}:${op.req.acct.orEmpty()}"
 
-    private suspend fun replayOne(op: OutboxOp, report: Report, blocked: MutableSet<String>) {
+    private suspend fun replayOne(queued: OutboxOp, report: Report, blocked: MutableSet<String>, done: MutableSet<Int>) {
+        var op = queued
         val d = op.d
         if (!accountExists(op.service, op.req.acct)) {
             // Its account was disconnected: it can never be sent.
@@ -323,6 +435,30 @@ class Outbox(
                 }
             }
         }
+        if (d.action == "create") {
+            val tried = op.tried
+            if (tried != null && op.service != "google") {
+                val made = findMade(op, tried)
+                if (made.wait) {
+                    blocked += blockKey(op)
+                    return
+                }
+                // Emptied meanwhile (signed out): nothing of it is sent or shown any more.
+                if (synchronized(lock) { state.ops.none { it.n == op.n } }) return
+                if (made.item != null) {
+                    adopt(op, tried, made.item, report, done)
+                    return
+                }
+                if (op.deleted) {
+                    // Never made, and not wanted any more.
+                    drop(op, false)
+                    synchronized(lock) { save() }
+                    return
+                }
+            }
+            // Kept before it is sent: an app that is stopped before the answer leaves a try behind.
+            op = update(op) { it.copy(tried = OutboxTry(now(), it.req.body)) } ?: return
+        }
         var res = trySend(op.service, op.req)
         // A Google event already made (409): the first try reached Google but its answer was lost.
         // Changes made since then were merged into this create, so they still have to be written:
@@ -330,6 +466,8 @@ class Outbox(
         val made = op.service == "google" && d.action == "create" && res.status == 409
         if (made) res = trySend(op.service, existingEventPatch(op.req, d.target))
         if (isTransient(op.service, res)) {
+            // Refused without being done (too many calls, sign in again): the next try is a first one.
+            if (d.action == "create" && !made && !isUnknown(res.status)) update(op) { it.copy(tried = null) }
             blocked += blockKey(op)
             return
         }
@@ -351,20 +489,8 @@ class Outbox(
         report.sent += 1
         val data = res.data as? JsonObject
         val realId = if (d.action == "create") data.s("id") ?: d.target else d.target
-        val temp = op.temp
-        if (temp != null && realId != null && realId != temp) {
-            synchronized(lock) {
-                state = state.copy(
-                    ops = state.ops.map { o ->
-                        if (!encode(o).contains(temp)) return@map o
-                        val req = replaceIn(o.req, temp, realId)
-                        val nd = describe(o.service, req) ?: o.d
-                        o.copy(req = req, d = nd.copy(target = nd.target ?: o.d.target))
-                    },
-                )
-            }
-            onRemap(temp, realId, op.service, res.data)
-        }
+        if (d.action == "create" && realId != null) remember(op.service, realId)
+        remap(op, realId, res.data)
         val stamp = stampMs(STAMPS[op.service]?.let { data?.get(it) })
         synchronized(lock) {
             if (realId != null) state = state.copy(written = state.written + ("${op.service}:$realId" to maxOf(stamp ?: 0, now())))
@@ -394,13 +520,17 @@ class Outbox(
         for (o in state.ops) {
             if (o.service != service) continue
             val id = o.d.target ?: o.temp ?: continue
-            m[id] = if (o.d.action == "move") "update" else o.d.action
+            m[id] = if (o.deleted) "delete" else if (o.d.action == "move") "update" else o.d.action
         }
         m
     }
 
     companion object {
         const val TEMP = "local-"
+
+        private const val SETTLE_MS = 5000L
+
+        private const val KNOWN_MAX = 200
 
         /** [OutboxFailure.error] of a write whose account is no longer connected. */
         const val NO_ACCOUNT = "account_disconnected"
@@ -476,7 +606,6 @@ class Outbox(
         fun calendarOf(d: OutboxWrite): String? =
             d.check?.let { Regex("^calendars/([^/]+)/").find(it) }?.groupValues?.get(1)?.let(::dec)
 
-        /** A new Google event id (base32hex, as Google allows ids chosen by the app): an offline insert sent twice stays one event. */
         /**
          * The queued create [req] of the Google event [id] as a patch of that event: every field the
          * create holds (the changes merged into it too), with its own query (sendUpdates).
@@ -488,6 +617,7 @@ class Outbox(
             return req.copy(method = "PATCH", path = req.path.trimEnd('/') + "/" + enc(eventId), body = JsonObject(body - "id"))
         }
 
+        /** A new Google event id (base32hex, as Google allows ids chosen by the app): an offline insert sent twice stays one event. */
         fun newEventId(random: Random = Random.Default): String {
             val chars = "0123456789abcdefghijklmnopqrstuv"
             return buildString { repeat(26) { append(chars[random.nextInt(32)]) } }
@@ -610,6 +740,9 @@ class Outbox(
 
         /** No answer, a refused sign-in, too many calls or a server error: try again later. */
         fun isTransient(status: Int): Boolean = status == 0 || status == 401 || status == 408 || status == 429 || status >= 500
+
+        /** An answer that leaves open whether the write was done; a refused sign-in or "too many calls" means it was not. */
+        private fun isUnknown(status: Int): Boolean = status == 0 || status == 408 || status >= 500
 
         private val GOOGLE_RATE_REASONS = setOf("rateLimitExceeded", "userRateLimitExceeded")
 

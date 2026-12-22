@@ -62,7 +62,7 @@ class OfflineCallsTest {
         val callers: Map<String, ServiceCaller>
         val bases = mapOf("google" to GoogleCalendarClient.BASE, "gtasks" to GoogleTasksClient.BASE, "notion" to NotionClient.BASE)
         val storage = MemStorage()
-        val outbox = Outbox(storage, { s, r -> callers.getValue(s).raw(r.method, Outbox.urlOf(bases.getValue(s), r), r.body) }, bases = bases)
+        val outbox = Outbox(storage, { s, r -> callers.getValue(s).raw(r.method, Outbox.urlOf(bases.getValue(s), r), r.body) }, bases = bases, pause = {})
         val google = ServiceCaller(http, accounts, Service.GOOGLE, outbox = outbox)
         val notion = ServiceCaller(http, accounts, Service.NOTION, outbox = outbox)
 
@@ -113,7 +113,9 @@ class OfflineCallsTest {
         p.outbox.onRemap = { _, real, _, _ -> remaps += real }
         p.online = true
         p.outbox.flush()
-        assertEquals(listOf("POST https://api.notion.com/v1/pages"), p.sent)
+        // The call got no answer, so the page may exist: it is looked for twice, then made once.
+        val query = "POST https://api.notion.com/v1/databases/db/query"
+        assertEquals(listOf(query, query, "POST https://api.notion.com/v1/pages"), p.sent)
         assertEquals(listOf("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"), remaps)
     }
 

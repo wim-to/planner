@@ -217,7 +217,11 @@ never undone by a refresh. The queue waits per service and account (`queueKey`):
 be sent now (no answer, 401, 429, a server error, or Google's 403 "rate limit exceeded",
 `isGoogleRateLimit`) holds back only the later writes of the same account. A write whose account is
 no longer on the device is dropped and reported (`accountKnown`; Android: `Outbox.accountExists`,
-`Outbox.NO_ACCOUNT`). The offline copy (`planner.cache`, dates packed as `{$d}`) is saved a
+`Outbox.NO_ACCOUNT`). A create that was sent without an answer keeps `tried` (when, and with what);
+it is written before every send of the queue, so a closed app leaves it behind too. Before the next
+send `findMade` looks for the item (`lookupRequest`, `isMadeFrom`; Android: `OutboxLookup`), and
+`adopt` turns what is left of the create into a change or delete of the item it found. The offline
+copy (`planner.cache`, dates packed as `{$d}`) is saved a
 second after any cached slice changes. Option lists (opdrachten, people, related pages) keep their
 last successful answer in `planner.options` for use without a connection. Android does the same
 in `data/model/Outbox.kt`: `ServiceCaller` sends every Google, Google Tasks, Notion and ClickUp

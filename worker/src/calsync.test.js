@@ -69,6 +69,13 @@ test('the plan creates new copies, patches changed ones, removes leftovers and d
   assert.deepEqual(plan.remove.sort(), ['d3', 'd4']);
 });
 
+test('an event that only mentions the label further on is no copy: never changed or removed', () => {
+  const pasted = { ...timed('own', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', { description: 'Agenda\n\nSync-123: gone@google.com' }), id: 'mine' };
+  assert.deepEqual(planJob({ SYNC_TAG: TAG }, [pasted], [{ config: full, events: [], ok: true }]).remove, []);
+  const html = { ...pasted, description: '<p>Sync-123: gone@google.com<br>more</p>' };
+  assert.deepEqual(planJob({ SYNC_TAG: TAG }, [html], [{ config: full, events: [], ok: true }]).remove, ['mine']);
+});
+
 test('a meeting that is in two source calendars is copied once', () => {
   const shared = timed('s', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z');
   const sources = [

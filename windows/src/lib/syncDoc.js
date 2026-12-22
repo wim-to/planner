@@ -138,6 +138,9 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     let merged;
     if (!dirty.length) merged = remote;
     else if (state.baseData) merged = normalize(merge3(remote, state.data, state.baseData));
+    // Never synced on this device: the empty document is where its changes started from. Taking the
+    // changed keys whole would put a new device's empty project list over the account's.
+    else if (!state.base) merged = normalize(merge3(remote, state.data, normalize(structuredClone(initial))));
     else merged = normalize(mergeDoc(kind, remoteData, state.data, dirty));
     const changed = !same(merged, state.data);
     state.data = merged;

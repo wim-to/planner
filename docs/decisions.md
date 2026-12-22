@@ -1,5 +1,32 @@
 # Technical decisions
 
+## 2026-12-22: Second audit round: lost answers, a new device, an expired sign-in
+
+An independent second look at sync, accounts and data loss. The same on every platform, unless it
+says otherwise:
+
+- **No more double items in Notion, ClickUp and Google Tasks.** When the service made an item but its
+  answer was lost, sending it again made a second one. The first audit left this open, because these
+  services take no id from the app. The app now looks for the item before it sends it again (spec
+  section 6, "Offline"). Everything written must match: too strict only means the old behaviour,
+  too loose would write a new item's changes over another one. Rejected: a hidden mark in the title
+  or description (visible to everyone in the workspace), and an extra Notion column (changes the
+  person's database).
+- **Deleted before the answer was known:** an item or event that was made without an answer and then
+  deleted offline came back later. It is now deleted when it turns out to exist.
+- **Moved before the answer was known:** such an event ended up in both calendars.
+- **PC and website: a new device** that changed a setting before its first sync put its own empty
+  project list over the account's. It now merges against the empty document, as Android did.
+- **PC and website: an expired main sign-in** made the app think every other account was gone, and
+  changes that waited for those accounts were dropped. They now wait.
+- **Website: the server's "timeout" answer** counts as no answer, as was meant on 2026-12-04; the
+  change waits instead of showing an error.
+- **Calendar sync (server):** only an event whose description starts with the sync label is a copy, as
+  in the Apps Script. An event with a copy's text pasted further on could be deleted.
+
+Left as it is: an item made without an answer and changed by someone else in the service before the
+app is back no longer matches, and is made again.
+
 ## 2026-12-22: Rare cases with repeating events, undo offline and deleted data
 
 A second look at the changes of this day found cases at the edges. The same on every platform,

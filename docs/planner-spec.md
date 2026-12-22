@@ -77,7 +77,9 @@ it ended) saves its copy as a new document (`GONE_MS` in `lib/syncDoc.js` and `D
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
 start, on window focus/app resume (Windows/web: not again within 60 s of the last full load, since
 every Alt+Tab is a focus; audit 2026-12-16) and every 60 s. Merge on 409 (and when a pull finds a newer copy while
-local changes wait): a three-way merge against the version this device last synced. Only what this
+local changes wait): a three-way merge against the version this device last synced (never synced:
+the empty document, so a change made on a new device before its first sync never replaces the
+account's projects or calendars; 2026-12-22). Only what this
 device changed since then is put on the remote document, as deep as it goes: objects per key (a
 calendar in `cal`, a task in `plans`, a link in `meetings`, a field of a project) and lists whose
 items all have an `id` (`projects`) per item, with this device's order when it reordered them. A
@@ -2350,7 +2352,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     the app, so it is never made twice). The queue waits per service and account (2026-12-03): while
     an account of a service has waiting writes, new writes with that account join the queue, so
     their order is kept, and an account that can't be reached never holds up another. A change of a waiting item is merged into the waiting write;
-    deleting an item made offline drops it. The synced settings and planning documents already
+    deleting an item made offline drops it, unless it may have reached the service (below). The synced settings and planning documents already
     work offline (section 3). Things that need a read first (changing "this and following" or all
     events of a series, sign-ins) still say "no connection".
   - **Sending:** on the next answer from a service, on window focus or app resume, every 60 s and
@@ -2364,11 +2366,19 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     keeps it, and with it the later writes of that service and account. A write whose account is
     no longer on this device (it was disconnected) can never be sent: it is dropped and reported
     ("Het account van deze bron is niet meer verbonden."); an expired account keeps its writes,
-    because it can be connected again. Signing out of the main Google account empties the queue.
+    because it can be connected again, and while the main Google sign-in itself is expired every
+    write waits. Signing out of the main Google account empties the queue.
     A new Google event whose first try reached Google without an answer comes back as "already
     made" (409) when it is sent again; the event is then patched with everything the waiting
     write holds, so a change made meanwhile (a new time, a title) is never lost (2026-12-07). Gone
     in Google by then, it is told as gone.
+    A new Notion page, ClickUp task or Google task whose answer was lost may exist as well, and
+    those services take no id from the app (2026-12-22). It is looked for first, among the items
+    made around that moment in the same database or list, with everything that was written equal:
+    found, it is used and the later changes are written to it; not found, it is made. Without an
+    answer to that question it waits. Deleting such an item offline deletes the one that was made
+    after all, and an event that may exist is moved after it was made, never made again in the
+    other calendar.
     A new item's real id replaces the temporary one in the waiting writes and in the app (tasks,
     timers, the timer chosen with "Hier verdergaan", plans and meeting links in the planning
     document). A timer started offline reaches the phones once it has its real id. A load never
