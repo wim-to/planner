@@ -30,6 +30,7 @@ import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.EventRepeat
 import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.Outbox
@@ -72,6 +73,7 @@ class EventWritesTest {
     private val sent = mutableListOf<Pair<String, JsonObject?>>()
     private var offline = false
     private var zoneName = "Europe/Brussels"
+    private var stamp = ""
 
     /** The days left out of the series by hand, and its occurrences as Google lists them. */
     private var leftOut = ""
@@ -81,7 +83,7 @@ class EventWritesTest {
         "originalStartTime":{"dateTime":"2026-11-30T10:00:00+01:00"},"start":{"dateTime":"2026-12-02T15:00:00+01:00"},"end":{"dateTime":"2026-12-02T17:00:00+01:00"}}"""
 
     private fun master() = """{"id":"s","summary":"Weekly","status":"confirmed","recurrence":["RRULE:FREQ=WEEKLY;BYDAY=MO"$leftOut],
-        "start":{"dateTime":"2026-11-02T10:00:00+01:00","timeZone":"$zoneName"},"end":{"dateTime":"2026-11-02T11:00:00+01:00","timeZone":"$zoneName"}}"""
+        "start":{"dateTime":"2026-11-02T10:00:00+01:00","timeZone":"$zoneName"},"end":{"dateTime":"2026-11-02T11:00:00+01:00","timeZone":"$zoneName"}$stamp}"""
 
     private val http = FakeHttp { method, url, _, body ->
         when {
@@ -337,5 +339,30 @@ class EventWritesTest {
         repo.flushOutbox()
         assertEquals("""["RRULE:FREQ=WEEKLY;BYDAY=MO"]""", sent.last().second.a("recurrence").toString())
         scope.cancel()
+    }
+
+    @Test
+    fun `a drag made offline stays when another device renamed the event later`() = runBlocking {
+        val r = repo()
+        val e = CalEvent("work", "s", "Weekly", start = ms(11, 2, 10), end = ms(11, 2, 11))
+        val data = PlannerData(calendars = listOf(CalendarInfo("work", "Work", accessRole = "owner")), events = listOf(e))
+        val f = PlannerRepository::class.java.declaredMethods.first { it.name.startsWith("setData") && !it.name.contains("default") }
+        f.isAccessible = true
+        f.invoke(r, data, false)
+        val notices = mutableListOf<Notice>()
+        scope.launch { r.notices.collect { notices += it } }
+        offline = true
+        assertTrue(r.moveEvent(e, ms(11, 2, 14), ms(11, 2, 15)))
+        offline = false
+        stamp = ""","updated":"2099-01-01T00:00:00Z""""
+        r.flushOutbox()
+        assertEquals("$notices", listOf("PATCH work/events/s"), sent.map { it.first })
+    }
+
+    @Test
+    fun `a monthly series dragged from 1 May to 30 April starts on a 30th`() {
+        val lines = listOf("RRULE:FREQ=MONTHLY")
+        fun at(m: Int, d: Int, y: Int = 2026) = LocalDateTime.of(y, m, d, 10, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(at(12, 30, 2025), to.wim.planner.data.model.Recurrence.movedStart(lines, at(1, 1), at(5, 1), at(4, 30), false, zone))
     }
 }

@@ -308,6 +308,7 @@ class Accounts(
      */
     suspend fun disconnect(service: Service, acct: String = defaultAcct(service)) {
         val srv = server
+        val at = session
         if (service == Service.GOOGLE && acct == MAIN) {
             session++
             forgetLinked()
@@ -316,6 +317,8 @@ class Accounts(
             justGone[key] = false
             try {
                 val done = runSuspendCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok
+                // Another main account signed in meanwhile: what is here now is its own.
+                if (at != session) return
                 val pending = store.loadUnlinks(service)
                 store.saveUnlinks(service, if (done) pending - acct else pending + acct)
             } finally {
@@ -439,6 +442,7 @@ class Accounts(
         for (s in Service.entries) {
             for (acct in store.loadUnlinks(s)) {
                 val r = withGoogle { srv.delete(it, s, acct) }
+                if (at != session) return null
                 if (r !is ServerResult.Ok) return reason(r)
                 store.saveUnlinks(s, store.loadUnlinks(s) - acct)
             }
@@ -487,8 +491,9 @@ class Accounts(
             val latest = store.load(service, acct)
             return latest?.takeIf { !it.expired && it.accessToken != failedToken }?.accessToken
         }
+        val at = session
         val answer = withGoogle { srv.refresh(it, service, acct, failedToken) }
-        if (store.load(service, acct) == null) return null // Disconnected meanwhile.
+        if (at != session || store.load(service, acct) == null) return null // Disconnected meanwhile.
         return when (val r = answer) {
             is ServerResult.Ok -> adopt(service, acct, r.value)
             ServerResult.Gone -> {
@@ -500,18 +505,24 @@ class Accounts(
         }
     }
 
-    /** A server call with the main Google token, renewed and retried once when the server refuses it. */
+    /**
+     * A server call with the main Google token, renewed and retried once when the server refuses it.
+     * Never with the token of another main account that signed in meanwhile.
+     */
     private suspend fun <T> withGoogle(call: suspend (String) -> ServerResult<T>): ServerResult<T> {
+        val at = session
         val google = runSuspendCatching { token(Service.GOOGLE, MAIN) }.getOrNull() ?: return ServerResult.Unauthorized
+        if (at != session) return ServerResult.Unauthorized
         val first = call(google)
         if (first !is ServerResult.Unauthorized) return first
         val fresh = runSuspendCatching { refresh(Service.GOOGLE, google, MAIN) }.getOrNull() ?: return first
-        return call(fresh)
+        return if (at == session) call(fresh) else first
     }
 
     private suspend fun upload(srv: TokenServer, service: Service, acct: String, account: StoredAccount): Boolean {
+        val at = session
         val r = withGoogle { srv.upload(it, service, acct, account, clock()) }
-        if (store.load(service, acct) == null) return false // Disconnected meanwhile.
+        if (at != session || store.load(service, acct) == null) return false // Disconnected meanwhile.
         if (r is ServerResult.Ok) adopt(service, acct, r.value)
         return r is ServerResult.Ok
     }

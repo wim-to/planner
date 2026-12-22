@@ -70,7 +70,7 @@ function within(a, b) {
   return a === b;
 }
 const isTime = (x) => !!x && !!(x.date || x.dateTime);
-const sameTime = (a, b) => (isTime(a) && isTime(b) ? (a.date || null) === (b.date || null) && sameMoment(a.dateTime, b.dateTime) : a === b || (nothing(a) && nothing(b)));
+const sameTime = (a, b) => (isTime(a) && isTime(b) ? (a.date || null) === (b.date || null) && sameMoment(a.dateTime, b.dateTime) && (!a.timeZone || !b.timeZone || a.timeZone === b.timeZone) : a === b || (nothing(a) && nothing(b)));
 const day = (x) => (x ? String(x).slice(0, 10) : '');
 const clickupStatus = (x) => String((x && typeof x === 'object' ? x.status : x) ?? '').toLowerCase();
 
@@ -98,8 +98,17 @@ export function sameField(service, path, body, item) {
 /** The item says everything of `body` that can be compared. */
 export const holds = (service, body, item) => fieldsOf(body).every((p) => sameField(service, p, body, item) !== false);
 
-/** What `item` says now about the fields of `body`; null when the item isn't known. */
-export const baseOf = (body, item) => (item ? onlyFields(item, ((names) => (p) => names.has(fieldKey(p)))(new Set(fieldsOf(body).map(fieldKey)))) : null);
+/** What `item` says now about the fields of `body`, null for one that it doesn't have; null when the item isn't known. */
+export function baseOf(body, item) {
+  if (!item) return null;
+  const out = {};
+  for (const path of fieldsOf(body)) {
+    let to = out;
+    for (const k of path.slice(0, -1)) to = to[k] = to[k] || {};
+    to[path.at(-1)] = at(item, path) ?? null;
+  }
+  return out;
+}
 
 // Fields that only make sense together.
 const PAIRS = [['start', 'end'], ['due_date', 'due_date_time'], ['start_date', 'start_date_time']];
@@ -107,7 +116,8 @@ const PAIRS = [['start', 'end'], ['due_date', 'due_date_time'], ['start_date', '
 /**
  * What is left to write of `body` now that the item is `item`: {body, lost}. `tried` is what an
  * earlier try said, `base` what the item said before the change, and `newer(path)` tells whether the
- * item changed elsewhere after that field was asked for. A field that nobody else touched is
+ * item changed elsewhere after that field was asked for (`newer(path, true)`: when that try is known
+ * to have arrived, so its own time doesn't count). A field that nobody else touched is
  * written; one that somebody else changed later is left as it is (`lost` counts those).
  */
 export function settle(service, item, { body, tried = null, base = null, newer }) {
@@ -117,10 +127,10 @@ export function settle(service, item, { body, tried = null, base = null, newer }
   for (const p of fieldsOf(body)) {
     const same = sameField(service, p, body, item);
     if (same !== true) open += 1;
-    if (same === true || ours) continue;
-    if (tried && at(tried, p) !== undefined && sameField(service, p, tried, item) === true) continue;
+    if (same === true) continue;
+    if (tried && at(tried, p) !== undefined && (ours || sameField(service, p, tried, item) === true)) continue;
     if (base && at(base, p) !== undefined && sameField(service, p, base, item) === true) continue;
-    if (newer(p)) lost.add(fieldKey(p));
+    if (newer(p, ours)) lost.add(fieldKey(p));
   }
   for (const pair of PAIRS) if (pair.some((k) => lost.has(k))) for (const k of pair) if (body && k in body) lost.add(k);
   return { body: onlyFields(body, (p) => !lost.has(fieldKey(p))), lost: lost.size, written: open === 0 };

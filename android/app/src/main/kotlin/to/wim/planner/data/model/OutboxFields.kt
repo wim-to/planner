@@ -76,7 +76,8 @@ object OutboxFields {
     private fun sameTime(a: JsonElement?, b: JsonElement?): Boolean {
         fun isTime(x: JsonElement?) = x is JsonObject && (x.s("date") != null || x.s("dateTime") != null)
         if (!isTime(a) || !isTime(b)) return a == b || (nothing(a) && nothing(b))
-        return (a as JsonObject).s("date") == (b as JsonObject).s("date") && sameMoment(a.s("dateTime"), b.s("dateTime"))
+        val zones = setOfNotNull((a as JsonObject).s("timeZone"), (b as JsonObject).s("timeZone"))
+        return a.s("date") == b.s("date") && sameMoment(a.s("dateTime"), b.s("dateTime")) && zones.size < 2
     }
 
     private fun bare(id: String?) = id.orEmpty().replace("-", "").lowercase()
@@ -149,12 +150,15 @@ object OutboxFields {
     }
 
     /** The item says everything of [body] that can be compared. */
-    private fun holds(service: String, body: JsonElement?, item: JsonObject?) = of(body).all { same(service, it, body, item) != false }
+    fun holds(service: String, body: JsonElement?, item: JsonObject?) = of(body).all { same(service, it, body, item) != false }
 
-    /** What [item] says now about the fields of [body]; null when the item isn't known. */
+    /** What [item] says now about the fields of [body], null for one that it doesn't have; null when the item isn't known. */
     fun base(body: JsonElement?, item: JsonObject?): JsonObject? {
-        val names = of(body).toSet()
-        return item?.let { only(it) { p -> p in names } }
+        fun fill(o: JsonObject, path: List<String>, v: JsonElement): JsonObject {
+            val k = path.first()
+            return JsonObject(o + (k to if (path.size == 1) v else fill((o[k] as? JsonObject) ?: JsonObject(emptyMap()), path.drop(1), v)))
+        }
+        return item?.let { of(body).fold(JsonObject(emptyMap())) { out, p -> fill(out, p, at(it, p) ?: JsonNull) } }
     }
 
     /** What is [left] to write; [lost]: a field was left as somebody else changed it; [written]: the item says it all already. */
@@ -163,20 +167,21 @@ object OutboxFields {
     /**
      * What is left to write of [body] now that the item is [item]. [tried] is what an earlier try
      * said, [base] what the item said before the change, and [newer] tells whether the item changed
-     * elsewhere after that field was asked for. A field that nobody else touched is written; one
+     * elsewhere after that field was asked for (its second argument: that try is known to have
+     * arrived, so its own time doesn't count). A field that nobody else touched is written; one
      * that somebody else changed later is left as it is.
      */
-    fun settle(service: String, item: JsonObject?, body: JsonElement?, tried: JsonElement?, base: JsonElement?, newer: (List<String>) -> Boolean): Settled {
+    fun settle(service: String, item: JsonObject?, body: JsonElement?, tried: JsonElement?, base: JsonElement?, newer: (List<String>, Boolean) -> Boolean): Settled {
         val ours = of(tried).isNotEmpty() && holds(service, tried, item)
         val lost = HashSet<List<String>>()
         var open = 0
         for (p in of(body)) {
             val same = same(service, p, body, item)
             if (same != true) open += 1
-            if (same == true || ours) continue
-            if (at(tried, p) != null && same(service, p, tried, item) == true) continue
+            if (same == true) continue
+            if (at(tried, p) != null && (ours || same(service, p, tried, item) == true)) continue
             if (at(base, p) != null && same(service, p, base, item) == true) continue
-            if (newer(p)) lost += p
+            if (newer(p, ours)) lost += p
         }
         for (pair in PAIRS) if (pair.any { listOf(it) in lost }) for (k in pair) if ((body as? JsonObject)?.containsKey(k) == true) lost += listOf(k)
         return Settled(only(body) { it !in lost }, lost.isNotEmpty(), open == 0)

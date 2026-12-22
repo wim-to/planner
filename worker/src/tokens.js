@@ -260,6 +260,10 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   if (result.status === 200) {
     const next = entryFrom(service, result.body, now, entry);
     if (!next) return { error: 'service_error' };
+    // Disconnected, or connected again with another sign-in, while this ran: that stays.
+    const latest = await load(env, sub, service, acct);
+    if (!latest) return { gone: true };
+    if (latest.refresh_token !== entry.refresh_token) return { entry: latest };
     await store(env, sub, service, acct, next);
     return { entry: next };
   }

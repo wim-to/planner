@@ -54,6 +54,10 @@ data class OutboxWrite(
     val target: String? = null,
     val check: String? = null,
     val stamp: String? = null,
+    /** The create of an event whose id was made here. */
+    val own: Boolean = false,
+    /** The [check] of a write that was just compared, for when that try fails. */
+    val recheck: String? = null,
 )
 
 /** A write that was sent at [at] with [body] without anyone knowing whether it arrived. */
@@ -68,7 +72,7 @@ data class OutboxChanges(val body: JsonObject, val times: Map<String, Long> = em
  * A queued write. [n] keeps the order, [at] is when it was asked for and [times] the same per field
  * ([OutboxFields.key]), [temp] the temporary id of a new item, [base] what the item said about these
  * fields before, [deleted] a tried create that was deleted again, [made] the tried create of an event
- * that this delete is for.
+ * that this delete is for, [restore] a create that brings back an event whose delete waited here.
  */
 @Serializable
 data class OutboxOp(
@@ -87,11 +91,21 @@ data class OutboxOp(
     val made: OutboxOp? = null,
     /** The person it was made as ([Outbox.accountWho]). */
     val who: String? = null,
+    val restore: Boolean = false,
 )
 
-/** The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms), [ids] the temporary ids and the real ones they became. */
+/**
+ * The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms), [ids] the temporary ids and the
+ * real ones they became, [elsewhere] when an item was last changed elsewhere and [known] the items made here.
+ */
 @Serializable
-data class OutboxState(val ops: List<OutboxOp> = emptyList(), val written: Map<String, Long> = emptyMap(), val ids: Map<String, String> = emptyMap())
+data class OutboxState(
+    val ops: List<OutboxOp> = emptyList(),
+    val written: Map<String, Long> = emptyMap(),
+    val ids: Map<String, String> = emptyMap(),
+    val elsewhere: Map<String, Long> = emptyMap(),
+    val known: List<String> = emptyList(),
+)
 
 /** A service's answer: [status] 0 = no answer. [queued] when the outbox made the answer up. */
 data class OutboxResponse(val status: Int, val data: JsonElement? = null, val text: String = "", val queued: Boolean = false)
@@ -185,7 +199,7 @@ class Outbox(
     } ?: OutboxState()
 
     private fun save() {
-        if (state.ops.isEmpty()) state = state.copy(written = emptyMap())
+        if (state.ops.isEmpty()) state = state.copy(written = emptyMap(), elsewhere = emptyMap(), known = emptyList())
         storage.save(if (state.ops.isEmpty() && state.ids.isEmpty()) null else PlannerJson.encodeToString(OutboxState.serializer(), state))
         _waiting.value = state.ops.size
         onChange(state.ops.size)
@@ -235,7 +249,7 @@ class Outbox(
                 val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || !sameTarget(it, service, d.target) }
                     .map { if (look && it.n == last.n) it.copy(at = at, deleted = true) else it }
                 state = state.copy(ops = rest)
-                if (last.tried != null && !look) push(OutboxOp(0, service, req, d.copy(check = null), at, null, last.label.ifEmpty { name }, made = last))
+                if (last.tried != null && !look) push(OutboxOp(0, service, req, d, at, null, last.label.ifEmpty { name }, made = last))
                 return answer
             }
             val change = if (d.action == "move") null else req.body
@@ -246,7 +260,13 @@ class Outbox(
             // Moving an event that is not sent yet: create it in the other calendar.
             val dest = req.query["destination"]
             if (d.action == "move" && dest != null) lreq = lreq.copy(path = "calendars/${enc(dest)}/events")
-            ops[idx] = last.copy(at = at, times = timesOf(last) + OutboxFields.times(change, at), req = lreq, deleted = false)
+            // Brought back (Undo), the event exists as it was: only what is changed after that is written then.
+            val changes = if (last.restore && d.action == "update") {
+                joined(last.changes, OutboxChanges((change as? JsonObject) ?: JsonObject(emptyMap()), OutboxFields.times(change, at), base ?: OutboxFields.base(change, last.req.body as? JsonObject)))
+            } else {
+                last.changes
+            }
+            ops[idx] = last.copy(at = at, times = timesOf(last) + OutboxFields.times(change, at), req = lreq, deleted = false, changes = changes)
             state = state.copy(ops = ops)
             return answer
         }
@@ -263,10 +283,12 @@ class Outbox(
             state = state.copy(ops = ops)
             return answer
         }
+        var restore = false
         val back = service == "notion" && d.action == "update" && (req.body as? JsonObject)?.get("archived") == JsonPrimitive(false)
         if (last != null && last.d.action == "delete" && (back || (d.action == "create" && last.req.path == "${req.path}/${enc(d.target.orEmpty())}"))) {
             // Undo of a delete that still waits: the delete goes. What follows tells whether it had arrived.
             ops.removeAt(idx)
+            restore = d.action == "create"
             val made = last.made
             if (made != null) {
                 // It was made here and may not have arrived: that create waits again, with what the Undo says.
@@ -277,18 +299,21 @@ class Outbox(
         // A create holds the whole event, so the changes to it that still wait go into it (Undo of a
         // delete). When the event turns out to be there, only those are written (`changes`).
         var changes: OutboxChanges? = null
-        if (d.action == "create" && d.target != null) {
+        if (d.action == "create" && d.target != null && !d.own) {
+            restore = restore || ops.any { it.d.action == "delete" && sameTarget(it, service, d.target) }
             fun mine(o: OutboxOp) = o.n != inflight && o.d.action == "update" && sameTarget(o, service, d.target)
-            for (o in ops.filter(::mine)) {
-                val c = changes
-                changes = OutboxChanges(mergeBodies(c?.body, o.req.body), c?.times.orEmpty() + timesOf(o), mergeBodies(o.base, c?.base))
-            }
+            if (restore) for (o in ops.filter(::mine)) changes = joined(changes, OutboxChanges(mergeBodies(null, o.req.body), timesOf(o), o.base))
             ops.removeAll(::mine)
         }
-        state = state.copy(ops = ops)
-        push(OutboxOp(0, service, req, d, at, temp, name, tried, times = times, base = base, changes = changes))
+        // Which items this phone made, for when the app is stopped before the queue is sent.
+        state = state.copy(ops = ops, known = if (d.action == "create") known.toList() else state.known)
+        push(OutboxOp(0, service, req, d, at, temp, name, tried, times = times, base = base, changes = changes, restore = restore))
         return answer
     }
+
+    /** Changes to one item as one: the later value, with what was there before the first. */
+    private fun joined(a: OutboxChanges?, b: OutboxChanges) =
+        OutboxChanges(mergeBodies(a?.body, b.body), a?.times.orEmpty() + b.times, mergeBodies(b.base, a?.base))
 
     /** The time each field of a write was asked for; writes kept by an older version have one time for all. */
     private fun timesOf(op: OutboxOp) = OutboxFields.times(op.req.body, op.at) + op.times
@@ -354,7 +379,7 @@ class Outbox(
         if (service == "google" && d.action == "create" && d.target == null) {
             val id = newEventId(random)
             r = r.copy(body = JsonObject((r.body as? JsonObject).orEmpty() + ("id" to JsonPrimitive(id))))
-            d = d.copy(target = id)
+            d = d.copy(target = id, own = true)
         }
         // Behind the writes of the same account that wait, so their order is kept, and behind the item it names.
         if (pendingFor(service, r.acct) || namesWaiting(r)) return enqueue(service, r, d, asked.at)
@@ -391,8 +416,8 @@ class Outbox(
         state.ops.firstOrNull { it.n == op.n }
     }
 
-    /** What looking for the item of a create came to: [wait] when that can't be told now, [item] null when it isn't there. */
-    private class Found(val item: JsonObject? = null, val wait: Boolean = false)
+    /** What looking for the item of a create came to: [wait] when that can't be told now, [item] null when it isn't there, [likely] when it was changed since or is another one. */
+    private class Found(val item: JsonObject? = null, val wait: Boolean = false, val likely: Boolean = false)
 
     private suspend fun findMade(op: OutboxOp, tried: OutboxTry): Found {
         val first = OutboxLookup.request(op.service, op.req, tried.at) ?: return Found()
@@ -407,14 +432,14 @@ class Outbox(
                 // The list can't be read (no access any more): the create itself gets the service's answer.
                 if (res.status !in 200..299) return Found()
                 val data = res.data as? JsonObject
-                val items = OutboxLookup.items(op.service, data).filter { x -> synchronized(lock) { "${op.service}:${x.s("id")}" !in known } }
+                val items = OutboxLookup.items(op.service, data).filter { x -> synchronized(lock) { "${op.service}:${x.s("id")}".let { it !in known && it !in state.known } } }
                 items.firstOrNull { OutboxLookup.isMadeFrom(op.service, tried.body as? JsonObject, it) }?.let { return Found(it) }
                 likely = likely ?: items.firstOrNull { OutboxLookup.isLikelyFrom(op.service, tried.body as? JsonObject, it) }
                 req = OutboxLookup.next(op.service, req, data)
                 page += 1
             }
             // Changed on another device meanwhile.
-            if (likely != null) return Found(likely)
+            if (likely != null) return Found(likely, likely = true)
             // A service needs a moment before a new item shows up in its lists.
             val young = SETTLE_MS - (now() - tried.at)
             if (again || young <= 0) return Found()
@@ -423,11 +448,26 @@ class Outbox(
         }
     }
 
-    /** Tells whether [item] changed elsewhere after a field of [op] was asked for ([times]). */
-    private fun newerThan(op: OutboxOp, item: JsonObject?, times: Map<String, Long>): (List<String>) -> Boolean {
+    /**
+     * Tells per field whether [item] changed elsewhere after it was asked for ([times]). A change
+     * made elsewhere is remembered: once a write of our own goes over it, the item's time no longer
+     * shows it.
+     */
+    private fun newerThan(op: OutboxOp, item: JsonObject?, times: Map<String, Long>): (List<String>, Boolean) -> Boolean = synchronized(lock) {
+        val keys = listOf("${op.service}:${item.s("id")}", "${op.service}:${op.d.target}")
         val stamp = stampMs(STAMPS[op.service]?.let { item?.get(it) })
-        val own = synchronized(lock) { state.written["${op.service}:${item.s("id")}"] ?: state.written["${op.service}:${op.d.target}"] } ?: 0
-        return { path -> changedAfter(op.service, stamp, maxOf(times[OutboxFields.key(path)] ?: op.at, own)) }
+        val own = keys.maxOf { state.written[it] ?: 0 }
+        val tried = op.tried
+        val arrived = if (tried?.body != null && OutboxFields.holds(op.service, tried.body, item)) tried.at + OutboxLookup.TRY_MS else 0
+        if (stamp != null && changedAfter(op.service, stamp, maxOf(own, arrived))) {
+            state = state.copy(elsewhere = state.elsewhere + (keys[0] to stamp))
+            save()
+        }
+        val other = keys.maxOf { state.elsewhere[it] ?: 0 }
+        return { path, ours ->
+            val asked = times[OutboxFields.key(path)] ?: op.at
+            changedAfter(op.service, stamp, maxOf(asked, own, if (ours) arrived else 0)) || changedAfter(op.service, other, asked)
+        }
     }
 
     /** The item of the create [op] exists: what is left of it is what changed here since, or its delete. */
@@ -436,21 +476,30 @@ class Outbox(
         synchronized(lock) {
             val mine = state.ops.firstOrNull { it.n == op.n } ?: op
             var req: OutboxRequest? = null
+            var times = emptyMap<String, Long>()
+            var base: JsonObject? = null
             if (mine.deleted) {
                 req = OutboxLookup.deletion(op.service, mine.req, id)
             } else {
                 val full = OutboxLookup.changeable(op.service, mine.req.body)
-                val later = if (tried == null) JsonObject(emptyMap()) else OutboxFields.only(full) { OutboxFields.at(full, it) != OutboxFields.at(tried.body, it) }
-                val body = mergeBodies(mine.changes?.body, later)
-                val times = timesOf(mine) + mine.changes?.times.orEmpty()
+                // Made here: what changed since the try that made it. Brought back (Undo) and never gone:
+                // what changed after that. Anything else (a series under an id of its own, a queue
+                // kept by an older version) is written as a whole.
+                val body = when {
+                    mine.restore -> mine.changes?.body ?: JsonObject(emptyMap())
+                    tried != null && (op.d.own || op.service != "google") -> OutboxFields.only(full) { OutboxFields.at(full, it) != OutboxFields.at(tried.body, it) }
+                    else -> full
+                }
+                times = timesOf(mine) + mine.changes?.times.orEmpty()
                 val left = OutboxFields.settle(op.service, item, body, tried?.body, mine.changes?.base, newerThan(op, item, times))
+                base = OutboxFields.base(left.left, item)
                 if (left.lost) report.conflicts += OutboxItem(op.service, op.label)
                 if (!left.written && OutboxFields.of(left.left).isNotEmpty()) req = OutboxLookup.change(op.service, mine.req, left.left, id)
             }
             val change = req
             if (change != null) {
-                val d = (describe(op.service, change) ?: OutboxWrite("delete", id)).copy(check = null)
-                val next = OutboxOp(op.n, op.service, change, d, mine.at, null, mine.label, who = mine.who)
+                val d = (describe(op.service, change) ?: OutboxWrite("delete", id)).let { it.copy(check = null, recheck = it.check) }
+                val next = OutboxOp(op.n, op.service, change, d, mine.at, null, mine.label, times = times, base = base, who = mine.who)
                 state = state.copy(ops = state.ops.map { if (it.n == op.n) next else it })
                 // Sent in this same run.
                 done -= op.n
@@ -479,7 +528,8 @@ class Outbox(
                     if (!encode(o).contains(temp)) return@map o
                     val next = replaceIn(o, temp, realId)
                     val nd = describe(o.service, next.req) ?: next.d
-                    next.copy(d = nd.copy(check = if (o.d.check == null) null else nd.check, target = nd.target ?: next.d.target))
+                    val asked = if (o.d.check == null) nd.copy(check = null, recheck = nd.check) else nd
+                    next.copy(d = asked.copy(target = nd.target ?: next.d.target, own = o.d.own))
                 },
             )
         }
@@ -626,7 +676,7 @@ class Outbox(
                         return
                     }
                     if (left.lost) op = update(op) { it.copy(req = it.req.copy(body = left.left)) } ?: return
-                } else if (newerThan(op, item, emptyMap())(listOf("*"))) {
+                } else if (newerThan(op, item, emptyMap())(listOf("*"), false)) {
                     drop(op, false)
                     synchronized(lock) { save() }
                     conflict()
@@ -645,6 +695,13 @@ class Outbox(
                 // Emptied meanwhile (signed out): nothing of it is sent or shown any more.
                 if (!queued(op)) return
                 val id = made.item.s("id")
+                if (made.likely && op.deleted) {
+                    // Somebody changed it since, or it is another one: it stays.
+                    report.conflicts += OutboxItem(op.service, op.label)
+                    drop(op, false)
+                    synchronized(lock) { save() }
+                    return
+                }
                 if (made.item != null && id != null) {
                     adopt(op, tried, made.item, id, report, done)
                     return
@@ -695,6 +752,8 @@ class Outbox(
         if (isTransient(op.service, res)) {
             // Refused without being done (too many calls, sign in again): the next try is a first one.
             if (!isUnknown(res.status)) update(op) { it.copy(tried = before) }
+            // It was looked at just before this try; before the next one it is looked at again.
+            if (d.recheck != null) update(op) { it.copy(d = it.d.copy(check = d.recheck, recheck = null)) }
             blocked += blockKey(op)
             return
         }

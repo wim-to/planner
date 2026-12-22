@@ -1447,17 +1447,20 @@ export const useStore = create((set, get) => {
             const shifted = changes.start ? shiftSeriesTimes(series, ev, changes.start, changes.end, allDay) : series;
             const days = changes.start ? allDay : asDates(stops ? ev : series);
             if (!stops && (rezoned || +shifted.start !== +series.start || days !== asDates(series))) series = withSkipped(series, await api.google.skipped(ev.calId, series.id));
-            let open = occurrenceAt(series, ev, (changes.start ? changes : ev).start, days);
+            // This occurrence's place in the series, before and after.
+            const place = ev.originalStart || ev.start;
+            const goes = occurrenceAt(series, ev, (changes.start ? changes : ev).start, days);
+            let open = goes;
             if (changes.start) {
               Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay, seriesZone(series)));
               // The days in the repeat rule move along with the first date.
-              const recurrence = moveRecurrence(series.recurrence, series.start, shifted.start, allDay, seriesZone(series));
+              const recurrence = moveRecurrence(series.recurrence, place, goes, allDay, seriesZone(series));
               if (recurrence.length && JSON.stringify(recurrence) !== JSON.stringify(rules)) body.recurrence = recurrence;
             }
             if (changes.repeat) {
               // Another rule for the whole series, without the days that were left out before.
               const now = changes.start ? changes : ev;
-              const moved = { ...series, recurrence: moveRecurrence(series.recurrence, series.start, shifted.start, days, seriesZone(series)) };
+              const moved = { ...series, recurrence: moveRecurrence(series.recurrence, place, goes, days, seriesZone(series)) };
               const at = withRepeat(moved, stops ? now : shifted, changes.repeat, open, days);
               if (stops) Object.assign(body, occurrenceBody(series, ev, body));
               Object.assign(body, toGoogleTimes(at.start, at.end, days, seriesZone(series)), { recurrence: at.recurrence });
@@ -1468,7 +1471,7 @@ export const useStore = create((set, get) => {
             // To the other calendar first: when Google refuses that, nothing has changed yet.
             const calId = moves ? (await api.google.move(ev.calId, series.id, changes.calId)).calId : ev.calId;
             if (Object.keys(body).length) await api.google.patch(calId, series.id, body, sendUpdates);
-            await rename(calId, { to: { id: series.id, start: shifted.start, asDays: days, zone: rezoned ? zone : null } }, stops ? series.id : instanceId(series.id, rezoned ? rezone(open, was, zone) : open, days));
+            await rename(calId, { from: place, to: { id: series.id, start: goes, asDays: days, zone: rezoned ? zone : null } }, stops ? series.id : instanceId(series.id, rezoned ? rezone(open, was, zone) : open, days));
           } else {
             // Where the instance stood in the series, also when it was moved on its own before.
             const splitAt = ev.originalStart || ev.start;
@@ -3332,12 +3335,15 @@ export const useStore = create((set, get) => {
       // Only what was changed here is written: the page may have changed on another device since the last refresh.
       if (description === known.description) description = undefined;
       extraValues = changedValues(known.extraValues, extraValues);
+      const typed = description !== undefined || (opdrachtId && !known.opdrachtIds.includes(opdrachtId)) || Object.keys(extraValues || {}).length > 0;
       const fresh = await freshEntry(project, given.id);
       if (fresh && !fresh.running && fresh.end) {
         // Stopped on another device already: that stop stays.
         recentlyStarted.delete(given.id);
         set((s) => ({ entries: s.entries.map((e) => (e.id === given.id ? { ...e, ...fresh } : e)) }));
         timerPush?.stopped(given.id);
+        // What was filled in here is still written, beside that stop.
+        if (typed) return !!(await get().saveEntry(get().entries.find((e) => e.id === given.id) || { ...known, ...fresh }, { description, opdrachtId: opdrachtId || undefined, extraValues, noUndo: true }));
         if (!quiet) toast(t('timer.stopped'));
         return true;
       }
@@ -3361,7 +3367,7 @@ export const useStore = create((set, get) => {
         (x) => x.defs,
         () => [],
       );
-      let values = extraValues ?? entry.extraValues ?? {};
+      let values = { ...entry.extraValues, ...extraValues };
       // A required relation (an opdracht) with one active page is filled in without asking.
       if (defs.some((d) => d.type === 'relation' && d.required && missingRequired([d], values).length)) {
         const full = await get().extraDefs(project).then(
@@ -3369,10 +3375,9 @@ export const useStore = create((set, get) => {
           () => defs,
         );
         const filled = autoFillRelations(full, values);
-        if (Object.keys(filled).some((k) => filled[k] !== values[k])) {
-          values = filled;
-          extraValues = filled;
-        }
+        const added = Object.fromEntries(Object.entries(filled).filter(([k, v]) => v !== values[k]));
+        values = { ...values, ...added };
+        extraValues = { ...extraValues, ...added };
       }
       if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht, missingExtra: missingRequired(defs, values) })) {
         set({ panel: { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null } });
@@ -3415,7 +3420,7 @@ export const useStore = create((set, get) => {
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
-        const edit = (e) => (e.id === entry.id ? { ...e, description, start, ...(entry.running ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
+        const edit = (e) => (e.id === entry.id ? { ...e, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
         set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) } }));
         if (entry.running) timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
         await Promise.all([get().loadTime(), get().loadRecent()]);

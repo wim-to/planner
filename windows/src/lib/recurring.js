@@ -23,7 +23,9 @@ export function untilBefore(start, allDay) {
 /** The series' recurrence with every RRULE ended (UNTIL) before the instance; COUNT is replaced. */
 export function endSeriesBefore(recurrence, start, allDay) {
   const until = untilBefore(start, allDay);
-  return (recurrence || []).map((line) => {
+  return (recurrence || []).flatMap((line) => {
+    // A day added by hand goes along with the part it is in.
+    if (/^RDATE/i.test(line)) return mapDates(line, null, (d) => (d < start ? d : null), allDay) || [];
     if (!/^RRULE:/i.test(line)) return line;
     const parts = line
       .slice(6)
@@ -158,6 +160,75 @@ export const seriesZone = (series) => validZone(series.timeZone) || undefined;
 /** `d` moved by as much as a clock in `zone` shows between `from` and `to`. */
 export const shiftOnClock = (d, from, to, zone) => atClock(clockOf(d, zone) + clockOf(to, zone) - clockOf(from, zone), zone);
 
+const RULE = (line) => Object.fromEntries(line.slice(6).split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).toUpperCase(), p.slice(p.indexOf('=') + 1).toUpperCase()]));
+const MONTH_KEYS = ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'WKST', 'BYDAY', 'BYMONTHDAY', 'BYMONTH'];
+const monthOf = (c) => c.getUTCFullYear() * 12 + c.getUTCMonth();
+const DAY = 86400000;
+
+/** The day of the month (counted from year 0) that `nth` ("2TU", "-1TU") or else the day `date` falls on; null when that month hasn't got it. */
+function dayIn(month, nth, date) {
+  const first = new Date(Date.UTC(Math.floor(month / 12), month % 12, 1)).getUTCDay();
+  const length = new Date(Date.UTC(Math.floor(month / 12), (month % 12) + 1, 0)).getUTCDate();
+  if (!nth) return date <= length ? date : null;
+  const m = /^([+-]?)(\d)([A-Z]{2})$/.exec(nth);
+  const start = 1 + ((DAYS.indexOf(m[3]) - first + 7) % 7);
+  const day = m[1] === '-' ? start + 7 * (Math.floor((length - start) / 7) + 1 - Number(m[2])) : start + 7 * (Number(m[2]) - 1);
+  return day >= 1 && day <= length ? day : null;
+}
+
+/**
+ * How a monthly or yearly repeat moves when its occurrence at `from` goes to another day, `to`: null
+ * for any other repeat, or the same day. Its months differ in length, so its occurrences don't all
+ * move by the same number of days: each goes to the new rule's day, as many months on as this one
+ * did. {occurrence(d): where the one at `d` goes, null when that month hasn't got the day; start(d):
+ * the same for the first one, or the next that exists; until(d): the last moment that keeps as many}.
+ */
+function monthMove(recurrence, from, to, allDay, zone) {
+  const rules = (recurrence || []).filter((l) => /^RRULE:/i.test(l));
+  if (rules.length !== 1) return null;
+  const p = RULE(rules[0]);
+  const a = new Date(clockOf(from, zone));
+  const b = new Date(clockOf(to, allDay ? undefined : zone));
+  if (Math.floor(a / DAY) === Math.floor(b / DAY) || !['MONTHLY', 'YEARLY'].includes(p.FREQ) || Object.keys(p).some((k) => !MONTH_KEYS.includes(k))) return null;
+  const nth = p.BYDAY ? movedNth(p.BYDAY, a, b) : null;
+  if (p.BYDAY && (!nth || p.FREQ === 'YEARLY' || p.BYMONTHDAY)) return null;
+  if (p.BYMONTHDAY && p.BYMONTHDAY !== String(a.getUTCDate())) return null;
+  if (p.BYMONTH && (p.FREQ !== 'YEARLY' || p.BYMONTH !== String(a.getUTCMonth() + 1))) return null;
+  const on = monthOf(b) - monthOf(a);
+  const at = (month, day) => atClock(Date.UTC(Math.floor(month / 12), month % 12, day) + (b % DAY), allDay ? undefined : zone);
+  const goes = (month) => {
+    const day = dayIn(month + on, nth, b.getUTCDate());
+    return day ? at(month + on, day) : null;
+  };
+  const step = (Number(p.INTERVAL) || 1) * (p.FREQ === 'YEARLY' ? 12 : 1);
+  const clock = (d) => new Date(clockOf(d, zone));
+  return {
+    occurrence: (d) => goes(monthOf(clock(d))),
+    start(d) {
+      const month = monthOf(clock(d));
+      for (let i = 0; i < 100; i += 1) if (goes(month + i * step)) return goes(month + i * step);
+      return shiftOnClock(d, from, to, allDay ? undefined : zone);
+    },
+    until(d) {
+      const u = clock(d);
+      let month = monthOf(u);
+      const was = dayIn(month, p.BYDAY, a.getUTCDate());
+      if (!was || Date.UTC(Math.floor(month / 12), month % 12, was) + (a % DAY) > +u) month -= 1;
+      const last = goes(month) || at(month + on, new Date(Date.UTC(Math.floor((month + on) / 12), ((month + on) % 12) + 1, 0)).getUTCDate());
+      const next = goes(month + 1);
+      const plain = shiftOnClock(d, from, to, allDay ? undefined : zone);
+      return plain >= last && (!next || plain < next) ? plain : last;
+    },
+  };
+}
+
+/** Where the occurrence of `series` at `d` goes when the one at `from` goes to `to`; null when it is no longer there. */
+export function movedOccurrence(series, d, from, to, allDay = false) {
+  const zone = seriesZone(series);
+  const months = monthMove(series.recurrence, from, to, allDay, zone);
+  return months ? months.occurrence(d) : shiftOnClock(d, from, to, allDay ? undefined : zone);
+}
+
 /**
  * For scope 'all' with a time change: shift the series' own start/end by the same amount the
  * instance moved (Google keeps the series' first date). The amount and the length are measured on
@@ -167,7 +238,9 @@ export const shiftOnClock = (d, from, to, zone) => atClock(clockOf(d, zone) + cl
  */
 export function shiftSeriesTimes(series, instance, newStart, newEnd, allDay = false) {
   const zone = allDay ? undefined : seriesZone(series);
-  const start = shiftOnClock(series.start, instance.start, newStart, zone);
+  const from = instance.originalStart || instance.start;
+  const months = monthMove(series.recurrence, from, shiftOnClock(from, instance.start, newStart, zone), allDay, seriesZone(series));
+  const start = months ? months.start(series.start) : shiftOnClock(series.start, instance.start, newStart, zone);
   return { start, end: shiftOnClock(start, newStart, newEnd, zone) };
 }
 
@@ -202,7 +275,7 @@ function movedNth(value, from, to) {
 }
 
 /**
- * The recurrence of a series whose first occurrence moves from `from` to `to` (Date), as days or
+ * The recurrence of a series of which an occurrence moves from `from` to `to` (Date), as days or
  * times (`allDay`). The days in the rule move along (every Monday becomes every Wednesday, the
  * 14th the 16th, the second Monday the second Wednesday): Google keeps the rule as it is written,
  * so without this the series stays on its old days beside a first occurrence on the new one. An
@@ -216,14 +289,15 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
   const a = new Date(clockOf(from, zone));
   const b = new Date(clockOf(to, allDay ? undefined : zone));
   const days = Math.floor(b / 86400000) - Math.floor(a / 86400000);
+  const months = monthMove(recurrence, from, to, allDay, zone);
   return (recurrence || []).map((line) => {
-    if (!/^RRULE:/i.test(line)) return mapDates(line, zone, (d) => shiftOnClock(d, from, to, allDay ? undefined : zone), allDay);
+    if (!/^RRULE:/i.test(line)) return mapDates(line, zone, (d) => (months ? months.occurrence(d) : shiftOnClock(d, from, to, allDay ? undefined : zone)), allDay);
     const parts = line.slice(6).split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).toUpperCase(), p.slice(p.indexOf('=') + 1).toUpperCase()]);
     const freq = (parts.find(([k]) => k === 'FREQ') || [])[1];
     const moved = parts.map(([k, v]) => {
       if (k === 'UNTIL') {
         const until = readUntil(v, a, zone);
-        return [k, until ? untilAt(shiftOnClock(until, from, to, allDay ? undefined : zone), allDay) : v];
+        return [k, until ? untilAt(months ? months.until(until) : shiftOnClock(until, from, to, allDay ? undefined : zone), allDay) : v];
       }
       if (!days) return [k, v];
       if (k === 'BYDAY' && freq === 'WEEKLY') return [k, v.split(',').map((d) => (DAYS.includes(d) ? DAYS[(((DAYS.indexOf(d) + days) % 7) + 7) % 7] : d)).join(',')];

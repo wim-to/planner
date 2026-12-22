@@ -308,4 +308,101 @@ class OutboxLostTest {
         val r = w.outbox(storage).flush()
         assertEquals(listOf(1, "New"), listOf(r.sent, w.items["e1"].s("summary")))
     }
+
+    private fun note(due: String) = OutboxRequest("POST", "pages", body = json("""{"parent":{"database_id":"db1"},"properties":{"Name":{"title":[{"text":{"content":"Call Bob"}}]},"Due":{"date":{"start":"$due"}}}}"""))
+
+    @Test
+    fun `a delete, its undo and a move all made offline end in the move`() = runBlocking {
+        val w = seeded()
+        val ob = w.outbox()
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("google", g("DELETE"))
+        ob.request("google", g("PATCH", """{"status":"confirmed"}"""))
+        ob.request("google", g("POST", """{"id":"e1","summary":"Old","status":"confirmed",${at(12)}}""", null))
+        ob.request("google", g("PATCH", "{${at(15)}}"))
+        w.t += 60_000
+        w.edit("e1", json("""{"description":"phone"}"""))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = ob.flush()
+        assertEquals("$r", "2026-12-22T15:00:00Z", w.start("e1"))
+    }
+
+    @Test
+    fun `a rename and delete, edited later elsewhere`() = runBlocking {
+        val w = seeded()
+        val base = w.items["e1"]
+        val ob = w.outbox { _, _ -> base }
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("google", g("PATCH", """{"summary":"X"}"""))
+        ob.request("google", g("DELETE"))
+        w.t += 600_000
+        w.edit("e1", json("""{"description":"important"}"""))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = ob.flush()
+        assertTrue("$r", "e1" in w.items)
+    }
+
+    @Test
+    fun `a move is not written over a later one after a rename that had arrived`() = runBlocking {
+        val w = seeded()
+        val base = w.items["e1"]
+        val ob = w.outbox { _, _ -> base }
+        w.lose = { _, r -> if (r.method == "PATCH") Lose.AFTER else null }
+        ob.request("google", g("PATCH", """{"summary":"X"}"""))
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("google", g("PATCH", "{${at(11)}}"))
+        w.t += 600_000
+        w.edit("e1", json("{${at(15)}}"))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = ob.flush()
+        assertEquals("$r", "2026-12-22T15:00:00Z", w.start("e1"))
+    }
+
+    @Test
+    fun `a series put again under its own id`() = runBlocking {
+        val w = seeded()
+        val ob = w.outbox()
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("google", g("POST", """{"id":"e1","summary":"Walk","status":"confirmed",${at(15)}}""", null))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = ob.flush()
+        assertEquals("$r", "Walk", w.items["e1"].s("summary"))
+    }
+
+    @Test
+    fun `another page with the same title is not deleted`() = runBlocking {
+        val w = World()
+        val ob = w.outbox()
+        w.lose = { _, _ -> Lose.BEFORE }
+        val id = idOf(ob.request("notion", note("2026-12-22")))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        w.send("notion", note("2026-12-24"))
+        var archived = false
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("notion", OutboxRequest("PATCH", "pages/$id", body = json("""{"archived":true}""")))
+        w.lose = { _, r -> if ((r.body as? JsonObject)?.containsKey("archived") == true) archived = true; null }
+        w.t += 60_000
+        ob.flush()
+        assertFalse(archived)
+    }
+
+    @Test
+    fun `a second page with the same title after a restart is made`() = runBlocking {
+        val w = World()
+        val s = MemStorage()
+        val ob = w.outbox(s)
+        ob.request("notion", note("2026-12-22"))
+        w.t += 60_000
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("notion", note("2026-12-24"))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = w.outbox(s).flush()
+        assertEquals("$r", 2, w.items.size)
+    }
 }

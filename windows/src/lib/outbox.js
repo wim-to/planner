@@ -28,7 +28,7 @@
 //   when it is there; deleting such an item offline deletes the one that was made after all.
 // - Writes to one item that are sent straight away go one after another, so an older one that gets
 //   no answer never ends up over a newer one.
-import { baseOf, fieldKey, fieldTimes, fieldsOf, onlyFields, sameField, sameMoment, sameProperty, settle } from './outboxFields.js';
+import { baseOf, fieldKey, fieldTimes, fieldsOf, holds, onlyFields, sameField, sameMoment, sameProperty, settle } from './outboxFields.js';
 import { SESSION_ENDED } from './sessionGate.js';
 
 const TEMP = 'local-';
@@ -210,6 +210,8 @@ const isUnknown = (status) => status === 0 || status === 408 || status >= 500;
 // this much earlier (this device's clock may be ahead) and later (behind, or a slow service).
 const LOOK_BEFORE_MS = 2 * 60000;
 const LOOK_AFTER_MS = 5 * 60000;
+// A request is given up after 30 seconds; one that arrived did so within this time.
+const TRY_MS = 35000;
 // A service needs a moment before a new item shows up in its lists.
 const SETTLE_MS = 5000;
 const LOOK_PAGES = 5;
@@ -264,7 +266,8 @@ export function isMadeFrom(service, body, item) {
 
 /**
  * True when `item` is most likely what the create `body` made and somebody changed it since: it was
- * made around that try (the lookup) and still has its title, or the moment it started at.
+ * made around that try (the lookup) and still has its title, or the moment it started at. By its
+ * title alone only when somebody did change it: else it is another item with the same name.
  */
 export function isLikelyFrom(service, body, item) {
   const b = body || {};
@@ -278,12 +281,13 @@ export function isLikelyFrom(service, body, item) {
     const sameStart = ([k, v]) => sameMoment(v.date.start, read(k)?.date?.start);
     // Two entries of the same work, one after the other, have the same title: the start tells them apart.
     if (starts.length) return starts.some(sameStart);
-    return !!title && sameProperty(title[1], read(title[0])) === true;
+    return !!title && sameProperty(title[1], read(title[0])) === true && changedAfter(service, STAMP_MS(service, item.last_edited_time), STAMP_MS(service, item.created_time));
   }
   const name = service === 'clickup' ? 'name' : 'title';
   if (!String(b[name] ?? '').trim() || !sameField(service, [name], b, item)) return false;
   // Google Tasks lists what was changed around that time, older tasks too: one more thing must match.
-  return service === 'clickup' || sameField(service, ['due'], b, item) || (!!b.notes && b.notes === item.notes);
+  if (service === 'clickup') return STAMP_MS(service, item.date_updated) - STAMP_MS(service, item.date_created) > TRY_MS;
+  return sameField(service, ['due'], b, item) || (!!b.notes && b.notes === item.notes);
 }
 
 /** `body` as a change of the item `id` that a create `req` made. */
@@ -338,7 +342,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   // timer). Writes kept before `k` existed are named after their number.
   const read = () => {
     const s = storage.get(key);
-    return { ops: (Array.isArray(s && s.ops) ? s.ops : []).map((o) => (o.k ? o : { ...o, k: `n${o.n}` })), written: { ...(s && s.written) }, ...(s && s.sending ? { sending: s.sending } : {}) };
+    return { ops: (Array.isArray(s && s.ops) ? s.ops : []).map((o) => (o.k ? o : { ...o, k: `n${o.n}` })), written: { ...(s && s.written) }, elsewhere: { ...(s && s.elsewhere) }, known: [...((s && s.known) || [])], ...(s && s.sending ? { sending: s.sending } : {}) };
   };
   let state = read();
   // The storage is full or blocked: from then on only this window's memory counts.
@@ -383,6 +387,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   const save = () => {
     if (!state.ops.length) {
       state.written = {};
+      state.elsewhere = {};
+      state.known = [];
       delete state.sending;
     }
     if (storage.set(key, state.ops.length ? state : null) === false) memoryOnly = true;
@@ -418,14 +424,16 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       if (d.action === 'delete') {
         state.ops = state.ops.filter((o) => isSending(o) || !sameTarget(o, service, d.target));
         // The event may exist, under the id it got here: the delete is sent then.
-        if (last.tried) push({ service, req, d: { ...d, check: null }, at, label: last.label || name, made: last });
+        if (last.tried) push({ service, req, d, at, label: last.label || name, made: last });
         return answered();
       }
     }
     // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
     if (last && last.d.action === 'create' && !(d.action === 'move' && last.tried)) {
       const body = d.action === 'move' ? {} : req.body;
-      const merged = { ...without(last, 'deleted'), at, times: { ...timesOf(last), ...fieldTimes(body, at) }, req: { ...last.req, body: mergeBodies(last.req.body, body) } };
+      // The event exists as it was: only what is changed after the Undo is written then.
+      const changed = last.restore && d.action === 'update' ? { changes: joined(last.changes, { body, times: fieldTimes(body, at), base: base || baseOf(body, last.req.body) }) } : {};
+      const merged = { ...without(last, 'deleted'), ...changed, at, times: { ...timesOf(last), ...fieldTimes(body, at) }, req: { ...last.req, body: mergeBodies(last.req.body, body) } };
       const query = mergeQuery(last.req.query, req.query);
       if (query) merged.req.query = query;
       // Moving an event that is not sent yet: create it in the other calendar.
@@ -447,10 +455,12 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       };
       return answered();
     }
+    let undone = false;
     const back = service === 'notion' && d.action === 'update' && req.body && req.body.archived === false;
     if (last && last.d.action === 'delete' && (back || (d.action === 'create' && last.req.path === `${req.path}/${encodeURIComponent(d.target)}`))) {
       // Undo of a delete that still waits: the delete goes. What follows tells whether it had arrived.
       state.ops = state.ops.filter((o) => o.k !== last.k);
+      undone = true;
       if (last.made) {
         // It was made here and may not have arrived: that create waits again, with what the Undo says.
         state.ops.push({ ...last.made, at, times: { ...timesOf(last.made), ...times }, req: { ...last.made.req, body: mergeBodies(last.made.req.body, req.body) } });
@@ -460,14 +470,21 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     // A create holds the whole event, so the changes to it that still wait go into it (Undo of a
     // delete). When the event turns out to be there, only those are written (`changes`).
     let changes = null;
-    if (d.action === 'create' && d.target) {
+    let restore = undone;
+    if (d.action === 'create' && d.target && !d.own) {
       const mine = (o) => !isSending(o) && o.d.action === 'update' && sameTarget(o, service, d.target);
-      for (const o of state.ops.filter(mine)) changes = { body: mergeBodies(changes && changes.body, o.req.body), times: { ...(changes && changes.times), ...timesOf(o) }, base: mergeBodies(o.base, changes && changes.base) };
+      restore = restore || state.ops.some((o) => o.d.action === 'delete' && sameTarget(o, service, d.target));
+      if (restore) for (const o of state.ops.filter(mine)) changes = joined(changes, { body: o.req.body, times: timesOf(o), base: o.base });
       state.ops = state.ops.filter((o) => !mine(o));
     }
-    push({ service, req, d, at, temp, label: name, times, ...(base ? { base } : {}), ...(tried ? { tried } : {}), ...(changes ? { changes } : {}) });
+    // Which items this window made, for when it is closed before the queue is sent.
+    if (d.action === 'create') state.known = [...known];
+    push({ service, req, d, at, temp, label: name, times, ...(base ? { base } : {}), ...(tried ? { tried } : {}), ...(changes ? { changes } : {}), ...(d.own ? { own: true } : {}), ...(restore ? { restore: true } : {}) });
     return answered();
   }
+
+  /** Changes to one item as one: the later value, with what was there before the first. */
+  const joined = (a, b) => ({ body: mergeBodies(a && a.body, b.body), times: { ...(a && a.times), ...b.times }, base: mergeBodies(b.base, a && a.base) });
 
   /** The time each field of a write was asked for; writes kept by an older version have one time for all. */
   const timesOf = (op) => ({ ...fieldTimes(op.req.body, op.at), ...(op.times || {}) });
@@ -517,7 +534,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     // A new Google event gets its id here, so sending it twice never makes two events.
     if (service === 'google' && d.action === 'create' && !d.target) {
       req = { ...req, body: { ...(req.body || {}), id: newEventId(random) } };
-      d = { ...d, target: req.body.id };
+      d = { ...d, target: req.body.id, own: true };
     }
     const queue = queueKey(service, req);
     load();
@@ -556,20 +573,21 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     for (let again = false; ; again = true) {
       let req = first;
       let likely = null;
+      const mine = new Set([...known, ...state.known]);
       for (let page = 0; req && page < LOOK_PAGES; page += 1) {
         const res = await send(op.service, req);
         if (isTransient(res.status, op.service, res.data)) return { wait: true };
         // The list can't be read (no access any more): the create itself gets the service's answer.
         if (res.status < 200 || res.status >= 300) return { item: null };
         const data = res.data || {};
-        const items = (data.results || data.tasks || data.items || []).filter((x) => !known.has(`${op.service}:${x && x.id}`));
+        const items = (data.results || data.tasks || data.items || []).filter((x) => !mine.has(`${op.service}:${x && x.id}`));
         const item = items.find((x) => isMadeFrom(op.service, op.tried.body, x));
         if (item) return { item };
         likely = likely || items.find((x) => isLikelyFrom(op.service, op.tried.body, x)) || null;
         req = nextLookup(op.service, req, data);
       }
       // Changed on another device meanwhile.
-      if (likely) return { item: likely };
+      if (likely) return { item: likely, likely: true };
       const young = SETTLE_MS - (now() - op.tried.at);
       if (again || young <= 0) return { item: null };
       await pause(Math.min(young, SETTLE_MS));
@@ -640,7 +658,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       if (!JSON.stringify(o).includes(op.temp)) return o;
       const next = { ...replaceIn(o, op.temp, realId), k: o.k };
       const nd = describe(o.service, next.req) || next.d;
-      return { ...next, d: { ...nd, check: o.d.check === null ? null : nd.check, target: nd.target ?? next.d.target } };
+      return { ...next, d: { ...nd, ...(o.d.check === null ? { check: null, recheck: nd.check } : {}), target: nd.target ?? next.d.target } };
     });
     const list = Object.entries({ ...ids, ...readIds(), [op.temp]: { id: realId, service: op.service } });
     ids = Object.fromEntries(list.slice(-IDS_MAX));
@@ -649,11 +667,24 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     onRemap(op.temp, realId, op.service, data);
   }
 
-  /** True when `item` changed elsewhere after a field of `op` was asked for. */
+  /**
+   * Tells per field whether `item` changed elsewhere after it was asked for. A change made elsewhere
+   * is remembered: once a write of our own goes over it, the item's time no longer shows it.
+   */
   const newerThan = (op, item, times) => {
+    const keys = [`${op.service}:${item && item.id}`, `${op.service}:${op.d.target}`];
     const stamp = STAMP_MS(op.service, item && item[STAMPS[op.service]]);
-    const own = state.written[`${op.service}:${item && item.id}`] || state.written[`${op.service}:${op.d.target}`] || 0;
-    return (path) => changedAfter(op.service, stamp, Math.max(times[fieldKey(path)] ?? op.at, own));
+    const own = Math.max(...keys.map((k) => state.written[k] || 0));
+    const arrived = op.tried && op.tried.body && holds(op.service, op.tried.body, item) ? op.tried.at + TRY_MS : 0;
+    if (changedAfter(op.service, stamp, Math.max(own, arrived))) {
+      state.elsewhere[keys[0]] = stamp;
+      save();
+    }
+    const other = Math.max(...keys.map((k) => state.elsewhere[k] || 0));
+    return (path, ours) => {
+      const asked = times[fieldKey(path)] ?? op.at;
+      return changedAfter(op.service, stamp, Math.max(asked, own, ours ? arrived : 0)) || changedAfter(op.service, other, asked);
+    };
   };
 
   /** The item of the create `op` exists: what is left of it is what changed here since, or its delete. */
@@ -662,22 +693,26 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     remember(op.service, item.id);
     const mine = state.ops.find((o) => o.k === op.k) || op;
     let req = null;
+    let then = {};
     if (mine.deleted) req = deleteRequest(op.service, mine.req, item.id);
     else {
       const full = changeable(op.service, mine.req.body);
-      const sent = op.tried ? op.tried.body : full;
       const get = (o, p) => JSON.stringify(p.reduce((x, k) => (x == null ? undefined : x[k]), o) ?? null);
-      const later = onlyFields(full, (p) => get(full, p) !== get(sent, p));
-      const body = mergeBodies(mine.changes && mine.changes.body, later);
+      // Made here: what changed since the try that made it. Brought back (Undo) and never gone: what
+      // changed after that. Anything else (a series under an id of its own, a queue kept by an older
+      // version) is written as a whole.
+      const ours = op.tried && (op.own || op.service !== 'google');
+      const body = mine.restore ? mine.changes && mine.changes.body : ours ? onlyFields(full, (p) => get(full, p) !== get(op.tried.body, p)) : full;
       const times = { ...timesOf(mine), ...(mine.changes && mine.changes.times) };
       const left = settle(op.service, item, { body, tried: op.tried && op.tried.body, base: mine.changes && mine.changes.base, newer: newerThan(op, item, times) });
+      then = { times, base: baseOf(left.body, item) };
       if (left.lost) report.conflicts.push({ service: op.service, label: op.label || '' });
       if (!left.written && fieldsOf(left.body).length) req = changeRequest(op.service, mine.req, left.body, item.id);
     }
     if (req) {
-      const rest = without(mine, 'temp', 'tried', 'deleted', 'changes', 'times', 'base');
+      const rest = { ...without(mine, 'temp', 'tried', 'deleted', 'changes', 'times', 'base', 'own', 'restore'), ...then };
       const d = describe(op.service, req);
-      state.ops = state.ops.map((o) => (o.k === op.k ? { ...rest, req, d: { ...d, check: null } } : o));
+      state.ops = state.ops.map((o) => (o.k === op.k ? { ...rest, req, d: { ...d, check: null, recheck: d.check } } : o));
       // Sent in this same run.
       done.delete(op.k);
     } else {
@@ -762,6 +797,13 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         load();
         // Emptied meanwhile (signed out of the main account): nothing of it is sent or shown any more.
         if (!state.ops.some((o) => o.k === op.k)) return;
+        if (made.item && op.deleted && made.likely) {
+          // Somebody changed it since, or it is another one: it stays.
+          report.conflicts.push({ service: op.service, label: op.label || '' });
+          drop(op, false);
+          save();
+          return;
+        }
         if (made.item) {
           adopt(op, made.item, report, done);
           return;
@@ -811,6 +853,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     if (isTransient(res.status, op.service, res.data)) {
       // Refused without being done (too many calls, sign in again): the next try is a first one.
       if (!isUnknown(res.status)) update(op, (o) => (before ? { ...o, tried: before } : without(o, 'tried')));
+      // It was looked at just before this try; before the next one it is looked at again.
+      if (op.d.recheck) update(op, (o) => ({ ...o, d: { ...without(o.d, 'recheck'), check: o.d.recheck } }));
       blocked.add(queue);
       return;
     }
@@ -859,7 +903,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     turns.clear();
     ids = {};
     storage.set(idsKey, null);
-    state = { ops: [], written: {} };
+    state = { ops: [], written: {}, elsewhere: {}, known: [] };
     save();
   }
 

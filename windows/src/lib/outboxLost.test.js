@@ -2,6 +2,7 @@
 // device: nothing of either is lost, and nothing is there twice (audit 2026-12-22, round 4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fromGoogle, toGoogleRaw } from './google.js';
 import { noteFields } from './meetingNotes.js';
 import { taskFromPage } from './notion.js';
 import { createOutbox } from './outbox.js';
@@ -235,4 +236,130 @@ test('a write to another item only loses what names a page that was refused', as
   const again = createOutbox({ storage: { get: () => ({ ops: ob.list(), written: {} }), set: () => false }, send: refusing, now: () => w.t, pause: async () => {} });
   const r = await again.flush();
   assert.deepEqual([r.failed.length, w.items.get('e1').summary, w.items.get('e1').description], [1, 'New', undefined]);
+});
+
+// Round 5 of the audit.
+const P = 'calendars/c/events';
+const opt = (w, s = mem(), current = () => null) => ({ storage: s, send: (...a) => w.send(...a), now: () => w.t, pause: async (ms) => { w.t += ms; }, current });
+
+test('offline delete, undo, then move: move must arrive', async () => {
+  const w = seeded(); const ob = createOutbox(opt(w)); w.lose = () => 'before';
+  await ob.request('google', { method: 'DELETE', path: `${P}/e1` });
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: { status: 'confirmed' } });
+  await ob.request('google', { method: 'POST', path: P, body: { id: 'e1', summary: 'Old', status: 'confirmed', ...ev(9) } });
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: ev(15) });
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  assert.equal(w.items.get('e1').start.dateTime, ev(15).start.dateTime, JSON.stringify(r));
+});
+test('offline rename + delete, phone edits later: delete gives way', async () => {
+  const w = seeded(); const ob = createOutbox(opt(w, mem(), () => ({ id: 'e1', summary: 'Old', ...ev(9) }))); w.lose = () => 'before';
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: { summary: 'X' } });
+  await ob.request('google', { method: 'DELETE', path: `${P}/e1` });
+  w.t += 600000; w.edit('e1', (x) => Object.assign(x, ev(15), { description: 'important notes' }));
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  assert.ok(w.items.has('e1'), 'deleted: ' + JSON.stringify(r));
+});
+test('rename lost-answer (arrived), move asked, phone moves later: phone keeps', async () => {
+  const w = seeded(); const ob = createOutbox(opt(w, mem(), () => ({ id: 'e1', summary: 'Old', ...ev(9) })));
+  w.lose = (s, r) => (r.method === 'PATCH' ? 'after' : null);
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: { summary: 'X' } });
+  w.lose = () => 'before'; w.t += 60000;
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: ev(11) });
+  w.t += 600000; w.edit('e1', (x) => Object.assign(x, ev(15)));
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  assert.equal(w.items.get('e1').start.dateTime, ev(15).start.dateTime, JSON.stringify(r));
+});
+test('two writes with different mail setting, phone moved later: phone keeps', async () => {
+  const w = seeded(); const ob = createOutbox(opt(w, mem(), () => ({ id: 'e1', summary: 'Old', ...ev(9) }))); w.lose = () => 'before';
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, query: { sendUpdates: 'none' }, body: { summary: 'X' } });
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, query: { sendUpdates: 'all' }, body: ev(11) });
+  w.t += 600000; w.edit('e1', (x) => Object.assign(x, ev(15)));
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  assert.equal(w.items.get('e1').start.dateTime, ev(15).start.dateTime, JSON.stringify(r));
+});
+test('a lost create deleted here: the page with the same title and another date stays', async () => {
+  const w = world(); const ob = createOutbox(opt(w)); w.lose = () => 'before';
+  const mk = (d) => ({ method: 'POST', path: 'pages', body: { parent: { database_id: DB }, properties: { Name: { title: [{ text: { content: 'Call Bob' } }] }, Due: { date: { start: d } } } } });
+  const a = await ob.request('notion', mk('2026-12-22'));
+  w.lose = () => null; w.t += 60000; await w.send('notion', mk('2026-12-24'));
+  w.lose = () => 'before'; await ob.request('notion', { method: 'PATCH', path: `pages/${a.data.id}`, body: { archived: true } });
+  w.lose = () => null; w.t += 60000; await ob.flush();
+  assert.ok(!w.calls.some(([m, p]) => m === 'PATCH' && p === `pages/${PAGE}`), 'phone page archived');
+});
+test('same title, other date, made online then a second offline; app restarted: both exist', async () => {
+  const w = world(); const s = mem(); const ob = createOutbox(opt(w, s));
+  const mk = (d) => ({ method: 'POST', path: 'pages', body: { parent: { database_id: DB }, properties: { Name: { title: [{ text: { content: 'Call Bob' } }] }, Due: { date: { start: d } } } } });
+  await ob.request('notion', mk('2026-12-22')); w.t += 60000;
+  w.lose = () => 'before'; await ob.request('notion', mk('2026-12-24'));
+  w.lose = () => null; w.t += 60000; const r = await createOutbox(opt(w, s)).flush();
+  assert.equal(w.items.size, 2, JSON.stringify(r));
+});
+test('offline project/colour/location on an event that had none, phone moved it: both stay', async () => {
+  const raw = { id: 'e1', summary: 'Old', status: 'confirmed', ...ev(9) };
+  const w = seeded(); const cur = toGoogleRaw(fromGoogle(raw, 'c'));
+  const ob = createOutbox(opt(w, mem(), () => cur)); w.lose = () => 'before';
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: { location: 'Ghent', colorId: '5', extendedProperties: { private: { plannerProject: 'p1' } } } });
+  w.t += 600000; w.edit('e1', (x) => Object.assign(x, ev(15)));
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  const it = w.items.get('e1');
+  assert.deepEqual([it.location, it.colorId, it.extendedProperties?.private?.plannerProject, r.conflicts.length], ['Ghent', '5', 'p1', 0]);
+});
+test('adopted create, rest gets lost answer/none, phone changes: blind patch', async () => {
+  const w = world(); const ob = createOutbox(opt(w));
+  w.lose = () => 'after'; const a = await ob.request('google', { method: 'POST', path: P, body: { summary: 'D', ...ev(9) } });
+  w.lose = () => 'before'; await ob.request('google', { method: 'PATCH', path: `${P}/${a.data.id}`, body: ev(11) });
+  w.lose = (s, r) => (r.method === 'PATCH' ? 'before' : null); w.t += 60000; await ob.flush();
+  assert.equal(ob.count(), 1);
+  w.t += 600000; w.edit(a.data.id, (x) => Object.assign(x, ev(15)));
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  assert.equal(w.items.get(a.data.id).start.dateTime, ev(15).start.dateTime, JSON.stringify(r));
+});
+test('"Always plan" series changed offline (insert under its fixed id): change arrives', async () => {
+  const w = world(); w.items.set('rt1', { id: 'rt1', status: 'confirmed', summary: 'Run', recurrence: ['RRULE:FREQ=DAILY'], ...ev(9), updated: new Date(T0 - 1e6).toISOString() });
+  const ob = createOutbox(opt(w)); w.lose = () => 'before';
+  await ob.request('google', { method: 'POST', path: P, body: { id: 'rt1', status: 'confirmed', summary: 'Walk', recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=MO'], ...ev(10) } });
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  assert.equal(w.items.get('rt1').summary, 'Walk', JSON.stringify(r));
+});
+test('offline delete, undo, move; phone changed the text later', async () => {
+  const w = seeded(); const ob = createOutbox(opt(w)); w.lose = () => 'before';
+  await ob.request('google', { method: 'DELETE', path: `${P}/e1` });
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: { status: 'confirmed' } });
+  await ob.request('google', { method: 'POST', path: P, body: { id: 'e1', summary: 'Old', status: 'confirmed', ...ev(9) } });
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: ev(15) });
+  w.t += 60000; w.edit('e1', (x) => { x.description = 'phone'; });
+  w.lose = () => null; w.t += 60000; const r = await ob.flush();
+  assert.equal(w.items.get('e1').start.dateTime, ev(15).start.dateTime, JSON.stringify(r));
+});
+test('notion rename + delete offline, phone edited later', async () => {
+  const w = world(); await w.send('notion', timer); const ob = createOutbox(opt(w)); w.lose = () => 'before'; let gone = false;
+  await ob.request('notion', { method: 'PATCH', path: `pages/${PAGE}`, body: { properties: { Name: { title: [{ text: { content: 'X' } }] } } } });
+  await ob.request('notion', { method: 'PATCH', path: `pages/${PAGE}`, body: { archived: true } });
+  w.t += 600000; w.edit(PAGE, (x) => { x.properties.Notes = { type: 'number', number: 5 }; });
+  w.lose = (s, r) => { if (r.body?.archived) gone = true; return null; }; w.t += 60000; const r = await ob.flush();
+  assert.equal(gone, false, JSON.stringify(r));
+});
+test('Notion task (base known, as the website has it): rename + delete offline, edited later elsewhere', async () => {
+  const w = world(); await w.send('notion', timer); const before = structuredClone(w.items.get(PAGE)); const ob = createOutbox(opt(w, mem(), () => before)); w.lose = () => 'before'; let gone = false;
+  await ob.request('notion', { method: 'PATCH', path: `pages/${PAGE}`, body: { properties: { Name: { title: [{ text: { content: 'X' } }] } } } });
+  await ob.request('notion', { method: 'PATCH', path: `pages/${PAGE}`, body: { archived: true } });
+  w.t += 600000; w.edit(PAGE, (x) => { x.properties.Notes = { type: 'number', number: 5 }; });
+  w.lose = (s, r) => { if (r.body?.archived) gone = true; return null; }; w.t += 60000; const r = await ob.flush();
+  assert.equal(gone, false, JSON.stringify(r));
+});
+test('a time zone change with the same moment after a lost try', async () => {
+  const w = seeded(); const ob = createOutbox(opt(w)); w.lose = (s, r) => (r.method === 'PATCH' ? 'after' : null);
+  const at = (z) => ({ start: { dateTime: '2026-12-22T11:00:00Z', timeZone: z }, end: { dateTime: '2026-12-22T12:00:00Z', timeZone: z } });
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: at('Europe/Brussels') }); w.lose = () => 'before';
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: at('Europe/Rome') });
+  w.lose = () => null; const r = await ob.flush();
+  assert.equal(w.items.get('e1').start.timeZone, 'Europe/Rome', JSON.stringify(r));
+});
+test('a queue kept by the version before this one: a create that arrived, moved offline, still arrives', async () => {
+  const w = world(); const s = mem(); const id = 'lr6lhc9qllfu86n7trdug2f5ev';
+  w.items.set(id, { id, summary: 'D', ...ev(9), updated: new Date(T0).toISOString() });
+  const body = { summary: 'D', ...ev(15), id };
+  s.set('planner.outbox', { ops: [{ k: 'k1', n: 1, service: 'google', req: { method: 'POST', path: P, body }, d: { action: 'create', target: id, check: null, stamp: null }, at: T0, temp: null, label: '', tried: { at: T0, body } }], written: {} });
+  w.t += 60000; const r = await createOutbox(opt(w, s)).flush();
+  assert.equal(w.items.get(id).start.dateTime, ev(15).start.dateTime, JSON.stringify(r));
 });

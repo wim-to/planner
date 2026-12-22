@@ -140,11 +140,14 @@ class ServiceCaller(
 
     /** The call with the token, renewed once when refused; code 0 when there was no answer. */
     private suspend fun exchange(method: String, url: String, body: JsonElement?): HttpResponse {
+        val at = accounts.session
+        // Another main account signed in meanwhile: never sent with that one's token.
+        val sendHere: suspend (String) -> HttpResponse = { if (at == accounts.session) send(method, url, body, it) else HttpResponse(0, "") }
         val r = try {
             val token = accounts.token(service, acct)
-            val first = send(method, url, body, token)
+            val first = sendHere(token)
             if (first.code in refusedCodes) {
-                accounts.refresh(service, token, acct)?.let { send(method, url, body, it) } ?: first
+                accounts.refresh(service, token, acct)?.let { sendHere(it) } ?: first
             } else {
                 first
             }

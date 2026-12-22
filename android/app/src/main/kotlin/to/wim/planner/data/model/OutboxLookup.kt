@@ -22,6 +22,9 @@ object OutboxLookup {
     /** ... and after it (the clock is behind, or the service was slow). */
     private const val AFTER_MS = 5 * 60_000L
 
+    /** A request is given up after 30 seconds; one that arrived did so within this time. */
+    const val TRY_MS = 35_000L
+
     /** Lists longer than this many pages are not read to the end. */
     const val PAGES = 5
 
@@ -107,7 +110,8 @@ object OutboxLookup {
 
     /**
      * True when [item] is most likely what the create [body] made and somebody changed it since: it
-     * was made around that try ([request]) and still has its title, or the moment it started at.
+     * was made around that try ([request]) and still has its title, or the moment it started at. By its
+     * title alone only when somebody did change it: else it is another item with the same name.
      */
     fun isLikelyFrom(service: String, body: JsonObject?, item: JsonObject): Boolean {
         if (item.s("id") == null) return false
@@ -119,12 +123,14 @@ object OutboxLookup {
             val starts = props.mapNotNull { (k, v) -> (v as? JsonObject).o("date").s("start")?.takeIf { 'T' in it }?.let { k to it } }
             if (starts.isNotEmpty()) return starts.any { (k, at) -> OutboxFields.sameMoment(at, read.o(k).o("date").s("start")) }
             val title = props.entries.firstOrNull { (_, v) -> (v as? JsonObject).a("title").any { !(it as? JsonObject).o("text").s("content").isNullOrEmpty() } } ?: return false
-            return OutboxFields.sameProperty(title.value, read?.get(title.key)) == true
+            return OutboxFields.sameProperty(title.value, read?.get(title.key)) == true &&
+                Outbox.changedAfter(service, Outbox.stampMs(item["last_edited_time"]), Outbox.stampMs(item["created_time"]) ?: return false)
         }
         val name = if (service == "clickup") "name" else "title"
         if (body.s(name).isNullOrBlank() || OutboxFields.same(service, listOf(name), body, item) != true) return false
         // Google Tasks lists what was changed around that time, older tasks too: one more thing must match.
-        return service == "clickup" || OutboxFields.same(service, listOf("due"), body, item) == true || (!body.s("notes").isNullOrEmpty() && body.s("notes") == item.s("notes"))
+        if (service == "clickup") return (Outbox.stampMs(item["date_updated"]) ?: return false) - (Outbox.stampMs(item["date_created"]) ?: return false) > TRY_MS
+        return OutboxFields.same(service, listOf("due"), body, item) == true || (!body.s("notes").isNullOrEmpty() && body.s("notes") == item.s("notes"))
     }
 
     /** [body] as a change of the item [id] that a create [req] made. */

@@ -51,6 +51,7 @@ const platform = {
         const path = String(req.path);
         if (service === "notion") {
             notion.push([req.method || "GET", path, req.body]);
+            if (path === "databases/d") return { status: 200, data: { id: "d", properties: { Name: { type: "title", title: {} }, Datum: { type: "date" }, Status: { type: "status", status: { options: [], groups: [] } }, Client: { type: "select", select: { options: [{ name: "Acme" }, { name: "Beta" }] } }, Note: { type: "rich_text", rich_text: {} } } } };
             return path === "pages/p1" && page
                 ? { status: 200, data: page }
                 : {
@@ -195,4 +196,48 @@ test("a text typed at Stop is written", async () => {
             .content,
         "typed",
     );
+});
+
+// Round 5 of the audit: fields that have to be filled in.
+const withExtra = (extraProps, extraValues, more = {}) => {
+  const entry = { ...timer(), extraValues };
+  useStore.setState((st) => ({ panel: null, schemas: {}, settings: { ...st.settings, projects: [{ id: "P", name: "P", sources: [], time: { ...time, extraProps, ...more } }] }, entries: [entry] }));
+  return entry;
+};
+const REQ = { propName: "Client", type: "select", required: true, defaultValue: null };
+const pageX = (client, note) => { const p = pageOf("old text", new Date(Date.now() - 3600000).toISOString(), null, "Bezig"); p.properties.Client = { type: "select", select: client ? { name: client } : null }; p.properties.Note = { type: "rich_text", rich_text: note ? [{ plain_text: note }] : [] }; return p; };
+
+test("stop from the timer's own panel, required field already filled", async () => {
+  const entry = withExtra([REQ], { Client: "Acme" });
+  page = pageX("Acme");
+  const ok = await s().stopTimer(entry, { description: "old text", end: null, extraValues: { Client: "Acme" } });
+  assert.equal(ok, true);
+});
+test("stop panel asks for the description; a filled required field doesn't block it", async () => {
+  const entry = withExtra([REQ], { Client: "Acme" }, { descriptionRequired: true });
+  page = pageX("Acme"); page.properties.Name.title = []; entry.description = "";
+  useStore.setState({ entries: [entry] });
+  assert.equal(await s().stopTimer(entry), false);
+  const ok = await s().stopTimer(entry, { description: "typed", opdrachtId: null, end: null, extraValues: { Client: "Acme" } });
+  assert.equal(ok, true);
+});
+test("stopped on the phone, typed text and end at Stop on the PC", async () => {
+  const entry = timer(); page = pageOf("", "2026-12-21T10:00:00Z", "2026-12-21T10:30:00Z", "Klaar");
+  const ok = await s().stopTimer(entry, { description: "typed", extraValues: {} });
+  const patches = notion.filter((x) => x[0] === "PATCH");
+  assert.deepEqual([ok, patches.length], [true, 1]);
+  assert.equal("Datum" in patches[0][2].properties, false, "the end from the phone stays");
+});
+test("an empty field here, filled on the phone, is not emptied by the stop", async () => {
+  const { initialExtraValues } = await import("../lib/extraFields.js");
+  const NOTE = { propName: "Note", type: "rich_text", required: false, defaultValue: null };
+  const { entryFromPage } = await import("../lib/timeTracking.js");
+  const e0 = entryFromPage(pageX(null, null), { ...time, extraProps: [NOTE] }, "P");
+  const entry = withExtra([NOTE], e0.extraValues);
+  page = pageX(null, "from phone");
+  const { defs } = await s().extraTypes(s().settings.projects[0]);
+  const form = initialExtraValues(defs, entry.extraValues);
+  assert.equal(await s().stopTimer(entry, { description: "old text", extraValues: form }), true);
+  const patch = notion.find((x) => x[0] === "PATCH");
+  assert.equal("Note" in patch[2].properties, false);
 });

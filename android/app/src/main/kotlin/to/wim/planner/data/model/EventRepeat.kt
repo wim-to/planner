@@ -267,9 +267,9 @@ object EventRepeat {
     /**
      * How a series changed: its place [from] went to [to], in series [id], now with days or times
      * ([asDates]), on the clock [clock], and in another time zone when [rezoned] is set. [after]: only
-     * the occurrences from that moment on went along.
+     * the occurrences from that moment on went along. [lines] and [zone]: how the series repeated.
      */
-    data class Change(val id: String, val from: Long, val to: Long, val asDates: Boolean, val clock: ZoneId, val rezoned: ZoneId? = null, val after: Long? = null)
+    data class Change(val id: String, val from: Long, val to: Long, val asDates: Boolean, val clock: ZoneId, val rezoned: ZoneId? = null, val after: Long? = null, val lines: List<String> = emptyList(), val zone: ZoneId = clock)
 
     /**
      * The new id of occurrence [id] of [series] after [c]: Google names an occurrence after its series
@@ -279,7 +279,7 @@ object EventRepeat {
     fun renamed(id: String, series: String, c: Change, device: ZoneId): String? {
         val at = instanceStart(id, series, device) ?: return null
         if (c.after != null && at < c.after) return null
-        val moved = Dates.shiftOnClock(at, c.from, c.to, c.clock)
+        val moved = Recurrence.moved(c.lines, at, c.from, c.to, c.asDates, c.zone, c.clock) ?: return null
         return instanceId(c.id, if (c.rezoned != null && !c.asDates) EventExtras.rezone(moved, c.clock, c.rezoned) else moved, c.asDates, device)
     }
 

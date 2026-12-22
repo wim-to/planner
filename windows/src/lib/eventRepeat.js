@@ -8,7 +8,7 @@ import { parseYMD, ymd } from './dates.js';
 import { ownZone, rezone } from './eventExtras.js';
 import { asDates } from './google.js';
 import { STATUS_TYPES, WORK_LOCATION } from './statusEvents.js';
-import { moveRecurrence, seriesZone, shiftOnClock, untilAt } from './recurring.js';
+import { moveRecurrence, movedOccurrence, seriesZone, shiftOnClock, untilAt } from './recurring.js';
 import { clockOf, wallTime } from './zones.js';
 
 export const REPEAT_KINDS = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
@@ -266,7 +266,8 @@ export function renamedInstance(id, series, { from = series.start, to, after = n
   const at = instanceStart(id, series.id);
   if (!at || (after && at < after)) return null;
   const zone = seriesZone(series);
-  const moved = shiftOnClock(at, from, to.start, to.asDays ? undefined : zone);
+  const moved = movedOccurrence(series, at, from, to.start, to.asDays);
+  if (!moved) return null;
   return instanceId(to.id, to.zone && !to.asDays ? rezone(moved, zone || ownZone(), to.zone) : moved, to.asDays);
 }
 

@@ -186,6 +186,9 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   }
 
   function adopt(remoteData, updatedAt) {
+    // Another tab may be further than this answer.
+    takeStored();
+    if ((updatedAt || 0) < state.base) return;
     const remote = normalize(remoteData && typeof remoteData === 'object' ? remoteData : structuredClone(initial));
     const dirty = dirtyKeys();
     let merged;
@@ -263,6 +266,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       if (gen !== generation) return false;
       if (res.status === 200 && res.data) {
         // Only a newer copy: a server copy that is not caught up yet never takes this device back.
+        takeStored();
         if (res.data.updatedAt > state.base) adopt(res.data.data, res.data.updatedAt);
       } else if (res.status !== 404) {
         if (res.status === 401) setGone(null);

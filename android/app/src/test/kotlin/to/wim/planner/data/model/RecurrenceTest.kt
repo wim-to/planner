@@ -148,4 +148,27 @@ class RecurrenceTest {
         assertEquals(true, Recurrence.isFirst(e, json("""{"start":{"dateTime":"2026-12-21T10:00:00+01:00"}}"""), zone))
         assertEquals(false, Recurrence.isFirst(e, json("""{"start":{"dateTime":"2026-12-14T10:00:00+01:00"}}"""), zone))
     }
+
+    private fun on(y: Int, m: Int, d: Int) = java.time.LocalDateTime.of(y, m, d, 10, 0).atZone(zone).toInstant().toEpochMilli()
+
+    @Test
+    fun `a series on a weekday of the month goes to the weekday the occurrence was dragged to`() {
+        // 14 April 2026 is the second Tuesday, the 15th the third Wednesday; the first occurrence was 10 March.
+        val lines = listOf("RRULE:FREQ=MONTHLY;BYDAY=2TU")
+        assertEquals("RRULE:FREQ=MONTHLY;BYDAY=3WE", Recurrence.move(lines, on(2026, 4, 14), on(2026, 4, 15), false, zone).first())
+        assertEquals(on(2026, 3, 18), Recurrence.movedStart(lines, on(2026, 3, 10), on(2026, 4, 14), on(2026, 4, 15), false, zone))
+    }
+
+    @Test
+    fun `a left out day of a monthly series stays left out after a move`() {
+        val lines = Recurrence.withSkipped(listOf("RRULE:FREQ=MONTHLY;BYDAY=2TU"), listOf(on(2027, 9, 14)), false, zone)
+        // The second Wednesday of September 2027 is the 8th.
+        assertEquals("EXDATE:20270908T080000Z", Recurrence.move(lines, on(2026, 11, 10), on(2026, 11, 11), false, zone)[1])
+    }
+
+    @Test
+    fun `a day added by hand goes along with the part of the series it is in`() {
+        val lines = listOf("RRULE:FREQ=WEEKLY;BYDAY=MO", "RDATE:20261211T090000Z,20261113T090000Z")
+        assertEquals(listOf("RDATE:20261113T090000Z"), Recurrence.endBefore(lines, on(2026, 11, 30), false, zone).drop(1))
+    }
 }

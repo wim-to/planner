@@ -107,3 +107,17 @@ test('offline: guests added to a waiting event with "email them" are invited', a
   offline = false; sent.length = 0; await s().flushOutbox();
   assert.equal(sent.at(-1)[3].sendUpdates, 'all');
 });
+// Round 5 of the audit.
+test('a monthly series dragged from 1 May to 30 April starts on a 30th', async () => {
+  master = { ...M, recurrence: ['RRULE:FREQ=MONTHLY'], start: { dateTime: '2026-01-01T10:00:00+01:00', timeZone: 'Europe/Brussels' }, end: { dateTime: '2026-01-01T11:00:00+01:00', timeZone: 'Europe/Brussels' } };
+  const ev = fromGoogle({ ...ONE, id: 's_20260501T080000Z', originalStartTime: { dateTime: '2026-05-01T10:00:00+02:00' }, start: { dateTime: '2026-05-01T10:00:00+02:00' }, end: { dateTime: '2026-05-01T11:00:00+02:00' } }, 'work');
+  useStore.setState((st) => ({ planning: { ...st.planning, meetings: { 'notion:t1': { cal: 'work', ev: ev.id } } } }));
+  await save(ev, 'all', { start: new Date(2026, 3, 30, 10), end: new Date(2026, 3, 30, 11), allDay: false }); master = M;
+  assert.equal(sent[0][2].start.dateTime.slice(8, 10), '30', JSON.stringify([sent[0][2], s().planning.meetings]));
+});
+test('deleting this and following removes the added later day', async () => {
+  master = { ...M, recurrence: [...M.recurrence, 'RDATE:20261211T090000Z'] };
+  sent.length = 0; useStore.setState({ ask: async () => ({ value: 'following' }) });
+  await s().deleteEvent(fromGoogle(ONE, 'work')); master = M;
+  assert.ok(!sent[0][2].recurrence.some((l) => l.includes('20261211')), JSON.stringify(sent[0][2].recurrence));
+});
