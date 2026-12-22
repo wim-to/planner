@@ -103,6 +103,23 @@ class CalendarImportTest {
     }
 
     @Test
+    fun `a repeating event keeps the time zone it repeats in, with a name Google knows`() {
+        fun event(tz: String) = CalendarImport.parseIcs(
+            ics("BEGIN:VEVENT", "DTSTART;TZID=$tz:20261208T090000", "RRULE:FREQ=WEEKLY", "EXDATE;TZID=$tz:20261215T090000", "END:VEVENT"),
+            zone,
+        ).single()
+        val ny = event("Eastern Standard Time")
+        assertEquals("America/New_York", ny.timeZone)
+        assertEquals(listOf("RRULE:FREQ=WEEKLY", "EXDATE;TZID=America/New_York:20261215T090000"), ny.recurrence)
+        // A name nobody knows is this device's zone, for the start as for the skipped day.
+        val own = event("Mijn zone")
+        assertEquals(null, own.timeZone)
+        assertEquals("EXDATE;TZID=${zone.id}:20261215T090000", own.recurrence[1])
+        val once = CalendarImport.parseIcs(ics("BEGIN:VEVENT", "DTSTART;TZID=America/New_York:20261208T090000", "END:VEVENT"), zone).single()
+        assertEquals(null, once.timeZone)
+    }
+
+    @Test
     fun `cancellations and broken events give nothing`() {
         assertTrue(CalendarImport.parseIcs(ics("METHOD:CANCEL", "BEGIN:VEVENT", "DTSTART:20261208T100000Z", "END:VEVENT"), zone).isEmpty())
         assertTrue(CalendarImport.parseIcs(ics("BEGIN:VEVENT", "STATUS:CANCELLED", "DTSTART:20261208T100000Z", "END:VEVENT"), zone).isEmpty())

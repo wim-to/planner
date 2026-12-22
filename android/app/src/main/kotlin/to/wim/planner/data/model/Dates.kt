@@ -78,6 +78,26 @@ object Dates {
         return t.hour * 60 + t.minute
     }
 
+    /** The next whole hour from [now] (after 23:00 that is 0:00 tomorrow), or on another chosen [day] that hour, at most 23:00. */
+    fun nextHour(now: Long, zone: ZoneId, day: LocalDate? = null): Long {
+        val today = dayOf(now, zone)
+        val minute = (minuteOfDay(now, zone) / 60 + 1) * 60
+        if (minute < 24 * 60) return at(day ?: today, minute, zone)
+        return if (day == null || day == today) at(today.plusDays(1), 0, zone) else at(day, 23 * 60, zone)
+    }
+
+    /**
+     * Where [ms] stands on the clock of [day], in minutes: 0 before that day, 1440 after it. Not the
+     * time since midnight, which is an hour off on the day the clock changes.
+     */
+    fun minuteOn(day: LocalDate, ms: Long, zone: ZoneId): Int {
+        val at = dayOf(ms, zone)
+        return if (at < day) 0 else if (at > day) 24 * 60 else minuteOfDay(ms, zone)
+    }
+
+    /** Whether something from [start] to [end] runs over midnight (22:00 to 00:00 doesn't). */
+    fun overMidnight(start: Long, end: Long, zone: ZoneId): Boolean = end > start && dayOf(end - 1, zone) != dayOf(start, zone)
+
     /** [ms] moved to [day], at the same time of day (an event dragged onto another day of the month). */
     fun moveToDay(ms: Long, day: LocalDate, zone: ZoneId): Long {
         val t = Instant.ofEpochMilli(ms).atZone(zone)

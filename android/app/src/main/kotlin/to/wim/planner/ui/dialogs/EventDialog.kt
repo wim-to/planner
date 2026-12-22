@@ -365,6 +365,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             free = free,
             guests = if (changedGuests) finalGuests else null,
             recurrence = if (existing != null || isSlot) emptyList() else recurrence.ifEmpty { EventRepeat.lines(repeatRule, d, allDay, zone, statusType) },
+            timeZone = imported?.timeZone.takeIf { recurrence.isNotEmpty() },
             statusType = statusType,
             status = status,
             style = EventStyle.Choice(eventProject, eventColor).takeIf {

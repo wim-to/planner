@@ -15,6 +15,7 @@ const MASTER = { id: 's', summary: 'Weekly', status: 'confirmed', recurrence: ['
 const ONE = { ...MASTER, id: 's_1', recurrence: undefined, recurringEventId: 's', originalStartTime: { dateTime: '2026-11-30T10:00:00+01:00' }, start: { dateTime: '2026-11-30T10:00:00+01:00' }, end: { dateTime: '2026-11-30T11:00:00+01:00' } };
 
 const sent = [];
+let gone = null;
 const platform = {
   kind: 'web',
   storage: localJson(globalThis.localStorage),
@@ -22,6 +23,7 @@ const platform = {
   completeSignIn: async () => null,
   async request(service, req) {
     const path = String(req.path);
+    if (gone && req.method === 'PATCH' && path.endsWith(gone)) return { status: 404, data: {} };
     if (req.method && req.method !== 'GET') {
       if (service === 'google' && path.startsWith('calendars/')) sent.push([req.method, path.replace('calendars/', ''), req.body, req.query]);
       const cal = path.split('/')[1];
@@ -69,4 +71,42 @@ test('repeating events: every scope writes days, calendar and rule that belong t
   assert.deepEqual(single.map(([m, p]) => [m, p]), [['POST', 'home/events'], ['DELETE', 'work/events/s_1']]);
   assert.equal(single[0][2].summary, 'New');
   assert.equal('recurrence' in single[0][2], false);
+});
+
+test('Undo of a delete brings the event itself back, with its links; a lost one becomes a full copy', async () => {
+  const raw = { id: 'e1', summary: 'Review', status: 'confirmed', location: 'Room 1', visibility: 'private', reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 5 }] }, extendedProperties: { private: { plannerProject: 'p1' } }, start: MASTER.start, end: MASTER.end };
+  const ev = fromGoogle(raw, 'work');
+  const remove = async () => {
+    sent.length = 0;
+    useStore.setState({ events: [ev], ask: async () => ({ value: 'this' }), planning: { ...s().planning, meetings: { 'notion:t1': { cal: 'work', ev: 'e1', o: 0 } } } });
+    let undo;
+    useStore.setState({ pushUndo: (_, run) => (undo = run) });
+    await s().deleteEvent(ev);
+    assert.deepEqual(s().events, []);
+    await undo();
+    return sent.at(-1);
+  };
+  assert.deepEqual((await remove()).slice(0, 3), ['PATCH', 'work/events/e1', { status: 'confirmed' }]);
+  assert.equal(s().events.length, 1);
+  assert.deepEqual(s().planning.meetings['notion:t1'], { cal: 'work', ev: 'e1', o: 0 });
+
+  gone = '/e1';
+  const [method, path, body] = await remove();
+  gone = null;
+  assert.deepEqual([method, path], ['POST', 'work/events']);
+  assert.deepEqual([body.location, body.visibility, body.extendedProperties.private.plannerProject, body.reminders.overrides[0].minutes], ['Room 1', 'private', 'p1', 5]);
+  assert.deepEqual(s().planning.meetings['notion:t1'], { cal: 'work', ev: s().events[0].id, o: 0 });
+  assert.equal(s().events[0].id, body.id);
+});
+
+test('a calendar file: only what failed is left for another try, and a series keeps its own zone', async () => {
+  sent.length = 0;
+  const ev = { title: 'Call', start: new Date(2026, 11, 8, 15), end: new Date(2026, 11, 8, 16), allDay: false, recurrence: ['RRULE:FREQ=WEEKLY'], timeZone: 'America/New_York' };
+  assert.deepEqual(await s().addImported('work', [ev]), []);
+  assert.equal(sent[0][2].start.timeZone, 'America/New_York');
+  const createEvent = s().createEvent;
+  useStore.setState({ createEvent: async ({ title }) => (title === 'Bad' ? null : {}) });
+  const bad = { ...ev, title: 'Bad' };
+  assert.deepEqual(await s().addImported('work', [ev, bad]), [bad]);
+  useStore.setState({ createEvent });
 });

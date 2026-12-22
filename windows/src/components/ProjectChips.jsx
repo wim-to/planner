@@ -36,11 +36,11 @@ function useWeekGoalRows() {
     }, [projects, weekStart, entries, toggl, events, loaded, minute]);
 }
 
-/** A new project time for `project` at the next whole hour today, as a tap on the phone's chip. */
+/** A new project time for `project` at the next whole hour, as a tap on the phone's chip. */
 function openSlot(project) {
     const now = new Date();
-    // As the phone: the next whole hour of today (after 23:00 the day's first hour).
-    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), (now.getHours() + 1) % 24);
+    // As the phone: the next whole hour (after 23:00 that is 0:00 tomorrow).
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1);
     useStore.getState().openPanel({
         type: "new",
         kind: "slot",

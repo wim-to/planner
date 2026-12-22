@@ -1123,7 +1123,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
     fun y(minute: Int) = ((minute - from * 60) * perMin).coerceIn(0f, height)
     val shown = blocks.filter { it.to > from * 60 && it.from < to * 60 }
     val worked = if (strip) WidgetData.worked(allEntries(st), today, now, zone).filter { it.to > from * 60 && it.from < to * 60 } else emptyList()
-    val nowMinute = ((now - Dates.startOfDay(today, zone)) / Dates.MINUTE).toInt()
+    val nowMinute = Dates.minuteOfDay(now, zone)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(dayTitle(today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), labels = labels, labelDay = today, titleAction = Widgets.open(ctx, PlaceTargets.CALENDAR), logged = loggedOn(st, today, now))

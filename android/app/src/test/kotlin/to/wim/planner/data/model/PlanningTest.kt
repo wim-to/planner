@@ -235,6 +235,38 @@ class PlanningTest {
     }
 
     @Test
+    fun aBlockOverMidnightStaysWhereItIsPutBack() {
+        // 22:00 to 6:00, picked up at 23:00, or in the morning on its part after midnight.
+        assertEquals(1320, Planning.dropMinute(1380.0, 60.0, duration = 480, overMidnight = true))
+        assertEquals(-120, Planning.dropMinute(180.0, 300.0, duration = 480, overMidnight = true))
+        assertEquals(-465, Planning.dropMinute(0.0, 479.0, duration = 480, overMidnight = true))
+        val z = ZoneId.of("Europe/Brussels")
+        val at = { d: Int, h: Int -> java.time.LocalDateTime.of(2026, 12, d, h, 0).atZone(z).toInstant().toEpochMilli() }
+        assertEquals(true, Dates.overMidnight(at(21, 22), at(22, 6), z))
+        assertEquals(false, Dates.overMidnight(at(21, 22), at(22, 0), z))
+    }
+
+    @Test
+    fun theNextHourAfterElevenIsTomorrow() {
+        val z = ZoneId.of("Europe/Brussels")
+        val day = java.time.LocalDate.of(2026, 12, 21)
+        val at = { d: java.time.LocalDate, h: Int, m: Int -> d.atTime(h, m).atZone(z).toInstant().toEpochMilli() }
+        assertEquals(at(day, 15, 0), Dates.nextHour(at(day, 14, 20), z))
+        assertEquals(at(day.plusDays(1), 0, 0), Dates.nextHour(at(day, 23, 10), z))
+        assertEquals(at(day.plusDays(3), 23, 0), Dates.nextHour(at(day, 23, 10), z, day.plusDays(3)))
+    }
+
+    @Test
+    fun aMinuteOnTheClockAlsoOnTheDayTheClockChanges() {
+        val z = ZoneId.of("Europe/Brussels")
+        val day = java.time.LocalDate.of(2026, 10, 25)
+        val ten = day.atTime(10, 0).atZone(z).toInstant().toEpochMilli()
+        assertEquals(600, Dates.minuteOn(day, ten, z))
+        assertEquals(0, Dates.minuteOn(day.plusDays(1), ten, z))
+        assertEquals(1440, Dates.minuteOn(day.minusDays(1), ten, z))
+    }
+
+    @Test
     fun dropMinuteRoundsOnceAfterTakingOffTheGrabPoint() {
         // A task from Taken, finger exactly on 13:00 (and a little below it).
         assertEquals(780, Planning.dropMinute(780.0, 0.0))

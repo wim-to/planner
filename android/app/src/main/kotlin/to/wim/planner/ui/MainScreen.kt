@@ -641,7 +641,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             // A project from Tijd's list: a new time slot of that project.
             is DragItem.ProjectItem -> {
-                val nextHour = { day: LocalDate -> Dates.at(day, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone) }
+                val nextHour = { day: LocalDate -> Dates.nextHour(now, zone, day) }
                 when (hit) {
                     is DropHit.Time -> vm.dropProject(item.project.id, hit.start, item.minutes)
                     // A day without an hour: the form, on that day.
@@ -696,7 +696,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         newAt = null
         newEnd = null
         newAllDay = false
-        val start = at ?: Dates.at(day ?: Dates.dayOf(now, zone), (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone)
+        val start = at ?: Dates.nextHour(now, zone, day)
         // "+" on another day than today: a new task is planned for that day (the whole day).
         val otherDay = day?.takeIf { at == null && it != Dates.dayOf(now, zone) }
         when (kind) {
@@ -923,7 +923,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     Row(Modifier.padding(bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         to.wim.planner.ui.tasks.ProjectChips(
                             drawerProjects, weekGoals, drag,
-                            onTap = { p -> eventTarget = EventTarget.New(Dates.at(today, (Dates.minuteOfDay(now, zone) / 60 + 1) * 60 % (24 * 60), zone), true, project = p.id) },
+                            onTap = { p -> eventTarget = EventTarget.New(Dates.nextHour(now, zone), true, project = p.id) },
                             modifier = Modifier.weight(1f),
                         )
                         DrawerFilterButton(PanelFilter.drawerChanged(settings, calIds, calHidden)) { panelFilter = 4 }
@@ -1205,7 +1205,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             colorOf = { settings.cal[it.id]?.color ?: it.color },
             zone = zone,
             onOpen = { e -> importList = null; eventTarget = EventTarget.New(e.start, false, e.end, imported = e) },
-            onAdd = { calId, chosen -> vm.addImported(calId, chosen) { importList = null } },
+            onAdd = { calId, chosen -> vm.addImported(calId, chosen) { left -> importList = left.ifEmpty { null } } },
             onDismiss = { importList = null },
         )
     }

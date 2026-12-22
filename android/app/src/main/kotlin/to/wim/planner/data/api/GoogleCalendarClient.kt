@@ -44,7 +44,10 @@ data class EventDraft(
     /** One of Google's 11 event colours ("1".."11"); null: the calendar's colour. */
     val colorId: String? = null,
     /** RRULE/EXDATE/RDATE lines of a new repeating event (from a calendar file or link). */
-    val recurrence: List<String> = emptyList(),    /** The event's Planner project and own colour ([EventStyle]); null leaves them as they are. */
+    val recurrence: List<String> = emptyList(),
+    /** The zone a repeating event repeats in; null: this device's. */
+    val timeZone: String? = null,
+    /** The event's Planner project and own colour ([EventStyle]); null leaves them as they are. */
     val style: EventStyle.Choice? = null,
     /** Out of office, focus time or a working location ([StatusEvents]): its type; null for an event. */
     val statusType: String? = null,
@@ -356,7 +359,7 @@ class GoogleCalendarClient(
             val type = d.statusType
             // A status event takes the times and fields Google asks of it, and no guests or place.
             val t = if (type != null) StatusEvents.times(type, d.start, d.end, d.allDay, zone) else StatusEvents.Times(d.start, d.end, d.allDay)
-            m.putAll(times(t.start, t.end, t.allDay, zone))
+            m.putAll(times(t.start, t.end, t.allDay, d.timeZone?.let { ZoneId.of(it) } ?: zone))
             d.description?.let { m["description"] = JsonPrimitive(it) }
             if (type == null) d.location?.let { m["location"] = JsonPrimitive(it) }
             if (type == null) d.reminders?.minutes?.let { m["reminders"] = EventReminders.body(it) }

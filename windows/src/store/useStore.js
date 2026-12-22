@@ -1218,13 +1218,13 @@ export const useStore = create((set, get) => {
      * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
      * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
      */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none', reload = true }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none', reload = true, timeZone }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
         const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}) };
         const times = status ? statusTimes(status.type, { start, end, allDay }) : { start, end, allDay };
         const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
-        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...(extendedProperties ? { extendedProperties } : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
+        const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay, timeZone), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...(extendedProperties ? { extendedProperties } : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
         set((s) => ({ events: [...s.events, ev] }));
         // A repeating event's other occurrences come from Google.
         if (recurrence && recurrence.length && reload) await get().loadEvents({ quiet: true });
@@ -1276,14 +1276,16 @@ export const useStore = create((set, get) => {
     },
 
     /** Adds the chosen events of a calendar file to one calendar, without guests. */
+    /** Answers the events that could not be added, so trying again doesn't add the others twice. */
     async addImported(calId, events) {
-      let made = 0;
+      const left = [];
       for (const ev of events) {
-        if (await get().createEvent({ calId, title: ev.title || t('event.untitled'), start: ev.start, end: ev.end, allDay: ev.allDay, description: ev.description || undefined, location: ev.location || undefined, recurrence: ev.recurrence, reload: false })) made += 1;
+        if (!(await get().createEvent({ calId, title: ev.title || t('event.untitled'), start: ev.start, end: ev.end, allDay: ev.allDay, description: ev.description || undefined, location: ev.location || undefined, recurrence: ev.recurrence, timeZone: ev.timeZone, reload: false }))) left.push(ev);
       }
+      const made = events.length - left.length;
       if (made && events.some((ev) => ev.recurrence && ev.recurrence.length)) await get().loadEvents({ quiet: true });
       if (made) toast(t('import.added', { n: made }));
-      return made === events.length;
+      return left;
     },
 
     /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */
@@ -1478,14 +1480,39 @@ export const useStore = create((set, get) => {
             if (e?.status !== 404 && e?.status !== 410) throw e;
           });
         } else await deleteSeries(api.google, ev, scope, sendUpdates, t('recurring.seriesGone'));
+        const links = Object.entries(get().planning.meetings || {}).filter(([, l]) => l.cal === ev.calId && l.ev === ev.id);
         // The occurrence, and the series' other occurrences that went with it.
         const went = (x) => (x.calId === ev.calId && x.id === ev.id) || (scope !== 'this' && x.calId === ev.calId && x.recurringEventId === ev.recurringEventId && (scope === 'all' || (x.originalStart || x.start) >= (ev.originalStart || ev.start)));
         // Another item's panel stays open (a delete from a chip's menu), with its edits.
         set((s) => ({ events: s.events.filter((x) => !went(x)), panel: panelAfterDelete(s.panel, (p) => (p.calId === ev.calId && p.id === ev.id) || s.events.some((x) => x.calId === p.calId && x.id === p.id && went(x))) }));
         if (scope !== 'this') await get().loadEvents({ quiet: true });
         // Undo only puts back a single event without guests (a new copy); otherwise only a toast confirms it.
-        if (scope === 'this' && !ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: asDates(ev), transparency: isStatus(ev) ? undefined : ev.transparency, description: ev.description, location: isStatus(ev) ? undefined : ev.location || undefined, status: isStatus(ev) ? { ...ev, type: ev.eventType } : undefined }));
+        if (scope === 'this' && !ev.recurringEventId && !ev.hasGuests) get().pushUndo(t('undo.deleted'), () => get().reviveEvent(ev, links));
         else toast(t('undo.deleted'));
+      });
+    },
+
+    /**
+     * A deleted event comes back as it was, with everything Google knows about it and under its own
+     * id, so the task `links` ([task key, link]) to it still fit. Only when Google has really lost it a
+     * new copy is made, and the links go to that one. `fields`: changes to write with it.
+     */
+    async reviveEvent(ev, links = [], fields = {}) {
+      return get().eventWrite(async () => {
+        let back;
+        try {
+          back = await api.google.patch(ev.calId, ev.id, { status: 'confirmed', ...fields }, 'none');
+        } catch (e) {
+          if (e?.status !== 404 && e?.status !== 410) throw e;
+          back = await api.google.insert(ev.calId, { ...followingSeriesBody(ev, { start: ev.start, end: ev.end, allDay: asDates(ev) }), ...fields }, 'none');
+        }
+        set((s) => ({ events: [...s.events.filter((x) => !(x.calId === back.calId && x.id === back.id)), back] }));
+        if (links.length) {
+          const planning = { ...get().planning, meetings: { ...get().planning.meetings, ...Object.fromEntries(links.map(([k, l]) => [k, { ...l, cal: back.calId, ev: back.id }])) } };
+          set({ planning });
+          docs.planning.change(planning);
+        }
+        return back;
       });
     },
 
@@ -2324,7 +2351,7 @@ export const useStore = create((set, get) => {
         toast(t('slot.noCalendar'), 'error');
         return null;
       }
-      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project.color), ...slotProjectProp(project) });
+      const ev = await get().createEvent({ calId, title: projectName || t('slot.title'), start, end, transparency: transparency || slotTransparency(project), description: slotDescription(projectName || '', tasks), colorId: nearestEventColor(project?.color), ...slotProjectProp(project) });
       for (const it of ev ? tasks : []) {
         const task = findTask(it.key);
         if (!task) continue;
@@ -2372,7 +2399,7 @@ export const useStore = create((set, get) => {
             const saved = await api.google.patch(ev.calId, ev.id, { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
             set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
           });
-        } else await get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, description: ev.description, colorId: ev.colorId || undefined, ...(ev.projectId ? slotProjectProp({ id: ev.projectId }) : {}) });
+        } else await get().reviveEvent(ev, [], { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) });
       }
       for (const x of snap.tasks) {
         const task = findTask(x.key);
@@ -2751,11 +2778,14 @@ export const useStore = create((set, get) => {
           const raw = await TG(acct).startEntry(entry.workspaceId, body);
           try {
             await TG(entry.acct).deleteEntry(entry.workspaceId, entry.togglId);
-          } catch {
-            // The stopped entry stays; the timer runs on all the same.
+          } catch (e) {
+            // The timer runs on all the same, but the stopped entry still counts too: say so.
+            if (e.status !== 404) toast(t('toast.saveFailed', { error: errText(e) }), 'error');
           }
           const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
-          const [back] = mapTogglEntries([raw], list, {}, acct);
+          // A project linked by its Toggl client is only found with the workspace's projects.
+          const wsProjects = await get().togglWorkspaceProjects(entry.workspaceId, { acct }).catch(() => []);
+          const [back] = mapTogglEntries([raw], list, { [entry.workspaceId]: wsProjects }, acct);
           const swap = (l) => replaceTogglEntry(l.filter((e) => e.id !== entry.id), back.id, back);
           if (back) set((s) => ({ togglEntries: swap(s.togglEntries), timeBoard: { ...s.timeBoard, entries: swap(s.timeBoard.entries) } }));
           return true;

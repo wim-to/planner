@@ -1,5 +1,21 @@
 # Technical decisions
 
+## 2026-12-22: Events over midnight, undo of a delete, and calendar files
+
+Found in the same audit, on the PC, the website and the phone:
+
+- **An event that runs past midnight** keeps its length and its real start when the part after
+  midnight is dragged (`Planning.dropMinute` / `dropStart` with `overMidnight`). Before, the drag
+  counted from 0:00 and moved the start by hours. On the PC only its last part can be resized.
+- **Undo of a deleted event** brings the same event back (`reviveEvent`: status `confirmed` on the
+  id Google still knows), so its guests, video call and place in a series stay. Only when Google
+  has really lost it, a full copy is made. Links with tasks come back too.
+- **Calendar files** keep the time zone of a repeating event, so a series from New York stays right
+  when the clocks change there and not here. What could not be added stays in the list, so trying
+  again doesn't add the rest twice.
+- **Undoing a stopped Toggl timer** says so when the stopped entry could not be removed.
+- **After 23:00** a new event is proposed at 0:00 tomorrow, no longer at a time of today that has passed.
+
 ## 2026-12-22: A repeating event moves with its days, and a split keeps everything
 
 Found in the audit, on the PC, the website and the phone (`lib/recurring.js`, `Recurrence.kt`):

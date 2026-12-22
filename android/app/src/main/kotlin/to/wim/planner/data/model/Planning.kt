@@ -161,10 +161,13 @@ object Planning {
      * [grabMinute] below the block's own start (0 for a task from Taken). Rounded once to the
      * [step] grid, so it lands where the preview shows it, and kept inside the day: a block of
      * [duration] minutes starts at most that long before midnight (2 hours dropped at 23:30 start
-     * at 22:00), never before 00:00.
+     * at 22:00), never before 00:00. A block that already runs [overMidnight] (22:00 to 06:00) may
+     * stay so: some of it stays on the day, and a negative minute is the day before.
      */
-    fun dropMinute(fingerMinute: Double, grabMinute: Double, step: Int = SNAP_MINUTES, duration: Int = step): Int =
-        (Math.round((fingerMinute - grabMinute) / step) * step).toInt().coerceIn(0, latestStart(duration))
+    fun dropMinute(fingerMinute: Double, grabMinute: Double, step: Int = SNAP_MINUTES, duration: Int = step, overMidnight: Boolean = false): Int {
+        val minute = (Math.round((fingerMinute - grabMinute) / step) * step).toInt()
+        return if (overMidnight) minute.coerceIn(step - duration, 24 * 60 - step) else minute.coerceIn(0, latestStart(duration))
+    }
 
     private fun latestStart(duration: Int): Int = (24 * 60 - duration).coerceAtLeast(0)
 

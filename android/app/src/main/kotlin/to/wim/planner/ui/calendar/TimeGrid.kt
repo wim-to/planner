@@ -477,7 +477,12 @@ fun TimeGrid(
                 null -> Dates.HOUR
             }
             val length = (lengthMs / Dates.MINUTE).toInt().coerceAtLeast(Planning.SNAP_MINUTES)
-            val start = Dates.at(day, Planning.dropMinute(minute, drag.grabMinutes, duration = length), zone)
+            val overMidnight = when (val d = drag.item) {
+                is DragItem.EventItem -> Dates.overMidnight(d.event.start, d.event.end, zone)
+                is DragItem.TaskItem -> Planning.planOf(d.task, zone)?.let { !it.allDay && Dates.overMidnight(it.start, it.end, zone) } == true
+                else -> false
+            }
+            val start = Dates.at(day, Planning.dropMinute(minute, drag.grabMinutes, duration = length, overMidnight = overMidnight), zone)
             // The event under the finger (or just next to it) takes the task, as drawn side by
             // side with the events it overlaps.
             val dayBlocks = blocksByDay[day].orEmpty()
@@ -1141,8 +1146,7 @@ private fun AllDayChip(
 }
 
 private fun yOf(ms: Long, day: LocalDate, from: Int, to: Int, zone: ZoneId, hourPx: Float): Float {
-    val dayStart = Dates.startOfDay(day, zone)
-    val minute = ((ms - dayStart) / Dates.MINUTE).coerceIn(from * 60L, to * 60L)
+    val minute = Dates.minuteOn(day, ms, zone).coerceIn(from * 60, to * 60)
     return (minute - from * 60) / 60f * hourPx
 }
 
@@ -1296,8 +1300,10 @@ private fun DayColumn(
         }
         // Where a block is picked up, in minutes below its start (the box's 1 dp padding included).
         val padPx = with(density) { 1.dp.toPx() }
-        val grab = { o: Offset -> (o.y + padPx) / hourPx * 60.0 }
         blocks.forEach { b ->
+            // The part of a block after midnight: the hours before it count too.
+            val before = ((b.start - (b.event?.start ?: b.task?.let { Planning.planOf(it, zone)?.start } ?: b.start)) / Dates.MINUTE).coerceAtLeast(0)
+            val grab = { o: Offset -> before + (o.y + padPx) / hourPx * 60.0 }
             val p = placement[b.key]
             val cols = p?.columns ?: 1
             val col = p?.column ?: 0
@@ -1354,7 +1360,7 @@ private fun DayColumn(
             val cols = p?.columns ?: 1
             val left = width * (p?.column ?: 0) / cols
             val bottom = yOf(resizeEnd ?: bEnd, day, from, to, zone, hourPx)
-            val startMinute = if (Dates.dayOf(bStart, zone) == day) ((bStart - dayStart) / Dates.MINUTE).toInt() else 0
+            val startMinute = Dates.minuteOn(day, bStart, zone)
             val label = stringResource(R.string.resize_handle)
             Box(
                 Modifier.offset(x = left + width / cols / 2 - HANDLE / 2, y = dp(bottom) - HANDLE / 2).size(HANDLE)

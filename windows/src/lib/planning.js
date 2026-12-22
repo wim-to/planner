@@ -715,11 +715,18 @@ export function minutesAt(y, hourHeight, fromHour, step = 15) {
 /**
  * Start minutes of a block dropped with the pointer `y` px below the top of the day column, held
  * `grab` minutes below the block's own start (0 for a task from the list). Rounded once, to the
- * nearest `step`, so the block lands where the preview shows it; kept inside the day.
+ * nearest `step`, so the block lands where the preview shows it; kept inside the day. A block that
+ * already runs over midnight (22:00 to 06:00) may stay so: some of it stays on the day, and a
+ * negative minute is the day before.
  */
-export function dropStart(y, hourHeight, grab, duration, step = 15) {
-  return snapStart((y / hourHeight) * 60 - (grab || 0), duration, step);
+export function dropStart(y, hourHeight, grab, duration, { step = 15, overMidnight = false } = {}) {
+  const minutes = (y / hourHeight) * 60 - (grab || 0);
+  if (!overMidnight) return snapStart(minutes, duration, step);
+  return Math.max(step - duration, Math.min(1440 - step, Math.round(minutes / step) * step));
 }
+
+/** Whether something from `start` to `end` (Date) runs over midnight (22:00 to 0:00 doesn't). */
+export const overMidnight = (start, end) => end > start && new Date(end.getTime() - 1).toDateString() !== start.toDateString();
 
 /**
  * The end (minutes of the day) of a block whose bottom edge is dragged to `pointerMinutes`: on the

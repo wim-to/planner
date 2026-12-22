@@ -12,7 +12,8 @@ import java.util.Base64
 
 /**
  * An event from a calendar file or link. [start] and [end] in ms; an all-day [end] is the start of
- * the day after the last (as Google has it). [recurrence] holds the file's RRULE/EXDATE/RDATE lines.
+ * the day after the last (as Google has it). [recurrence] holds the file's RRULE/EXDATE/RDATE lines;
+ * [timeZone] is the zone a repeating event repeats in, when it has one of its own.
  */
 data class ImportedEvent(
     val title: String,
@@ -22,6 +23,7 @@ data class ImportedEvent(
     val location: String = "",
     val description: String = "",
     val recurrence: List<String> = emptyList(),
+    val timeZone: String? = null,
 )
 
 /** What a calendar link means. */
@@ -78,9 +80,31 @@ object CalendarImport {
     private val GOOGLE_HOSTS = setOf("calendar.google.com", "www.google.com", "google.com")
     private val OUTLOOK_HOSTS = setOf("outlook.live.com", "outlook.office.com", "outlook.office365.com")
 
-    private fun zoneOf(name: String?, fallback: ZoneId): ZoneId {
-        val clean = name?.trim('"')?.removePrefix("/") ?: return fallback
-        return runCatching { ZoneId.of(WINDOWS_ZONES[clean] ?: clean) }.getOrDefault(fallback)
+    private fun knownZone(name: String?): ZoneId? {
+        val clean = name?.trim('"')?.removePrefix("/") ?: return null
+        return runCatching { ZoneId.of(WINDOWS_ZONES[clean] ?: clean) }.getOrNull()
+    }
+
+    private fun zoneOf(name: String?, fallback: ZoneId): ZoneId = knownZone(name) ?: fallback
+
+    /**
+     * An EXDATE or RDATE line with a time zone name Google knows (it refuses Outlook's Windows names);
+     * a name nobody knows is this device's zone, as for the start.
+     */
+    private fun zonedLine(p: Prop, zone: ZoneId): String {
+        val tz = p.params["TZID"] ?: return p.raw
+        val params = p.params.filterKeys { it != "TZID" }.map { (k, v) -> ";$k=$v" }.joinToString("")
+        return "${p.name}$params;TZID=${zoneOf(tz, zone).id}:${p.value}"
+    }
+
+    /**
+     * The zone a repeating event repeats in: 9:00 in New York stays 9:00 there, also in the weeks when
+     * the clock changed on one side only. None for a whole day or a time without a zone.
+     */
+    private fun repeatZone(recurrence: List<String>, value: String?, tz: String?, allDay: Boolean): String? = when {
+        recurrence.isEmpty() || allDay -> null
+        value?.trim()?.endsWith("Z", ignoreCase = true) == true -> "UTC"
+        else -> knownZone(tz)?.id
     }
 
     private data class Stamp(val ms: Long, val allDay: Boolean)
@@ -164,7 +188,7 @@ object CalendarImport {
             if (inside == "VCALENDAR" && p.name == "METHOD") method = p.value.trim().uppercase()
             val current = ev
             if (inside != "VEVENT" || current == null) continue
-            if (p.name == "RRULE" || p.name == "EXDATE" || p.name == "RDATE") current.recurrence += p.raw else current.props.putIfAbsent(p.name, p)
+            if (p.name == "RRULE" || p.name == "EXDATE" || p.name == "RDATE") current.recurrence += zonedLine(p, zone) else current.props.putIfAbsent(p.name, p)
         }
         if (method == "CANCEL") return emptyList()
         val masters = found.filter { "RECURRENCE-ID" !in it.props }.mapNotNull { it.props["UID"]?.value }.toSet()
@@ -195,6 +219,7 @@ object CalendarImport {
                 location = props["LOCATION"]?.let { unescape(it.value).trim() }.orEmpty(),
                 description = props["DESCRIPTION"]?.let { unescape(it.value).trim() }.orEmpty(),
                 recurrence = e.recurrence.toList(),
+                timeZone = repeatZone(e.recurrence, ds.value, ds.params["TZID"], start.allDay),
             )
             if (out.size >= MAX_EVENTS) break
         }
@@ -271,7 +296,7 @@ object CalendarImport {
                 val t = templateTimes(get("dates"), get("ctz"), zone, now)
                 val recur = q.filter { it.first == "recur" }.map { it.second }.filter { Regex("^(RRULE|EXDATE|RDATE)[:;]", RegexOption.IGNORE_CASE).containsMatchIn(it) }
                 return CalendarLink.Events(
-                    listOf(ImportedEvent(get("text").orEmpty().trim(), t.start, t.end, t.allDay, get("location").orEmpty().trim(), get("details").orEmpty().trim(), recur)),
+                    listOf(ImportedEvent(get("text").orEmpty().trim(), t.start, t.end, t.allDay, get("location").orEmpty().trim(), get("details").orEmpty().trim(), recur, repeatZone(recur, get("dates")?.substringBefore('/'), get("ctz"), t.allDay))),
                 )
             }
             val eid = get("eid") ?: Regex("/(?:event|eventedit)/([A-Za-z0-9_-]+=*)/?$").find(path)?.groupValues?.get(1)

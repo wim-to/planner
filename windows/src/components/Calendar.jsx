@@ -41,6 +41,7 @@ import {
     resizeEnd,
     dayBlocks,
     dropStart,
+    overMidnight,
     chipLayout,
     insertIndex,
     minutesAt,
@@ -211,40 +212,50 @@ export function useVisibleData() {
     }, [events, tasksMap, settings, calendars, calFilter, planning, loadedRange, todayKey, routines]);
 }
 
+/** The last answer of `fn`, kept while its arguments are the same: every block on screen asks for it. */
+function keepLast(fn) {
+    let args = null;
+    let out;
+    return (...next) => {
+        if (!args || next.some((x, i) => x !== args[i])) {
+            out = fn(...next);
+            args = next;
+        }
+        return out;
+    };
+}
+
+// A task takes its source's own colour, else its project's (lib/sourceColor.js).
+const sourceColorsOf = keepLast(taskSourceColors);
+
+const colorsOf = keepLast((settings, calColor, srcColors) => {
+    const byId = Object.fromEntries(settings.projects.map((p) => [p.id, p]));
+    const byName = Object.fromEntries(
+        settings.projects.map((p) => [p.name.toLowerCase(), p]),
+    );
+    return {
+        project: (id) => byId[id] || null,
+        taskColor: (task) => taskColorOf(task, byId[task.projectId], srcColors),
+        blockColor: (b) => {
+            if (b.type === "routine") return routineColor(b.moment.routine, settings.routines, settings.projects);
+            if (b.type === "task") return taskColorOf(b.task, byId[b.task.projectId], srcColors);
+            if (b.kind === "slot" && b.project && byName[b.project.toLowerCase()])
+                return byName[b.project.toLowerCase()].color;
+            // Its own colour, else its project's, else its calendar's (lib/eventStyle.js).
+            return eventColor(
+                b.event,
+                (byId[b.event.projectId] || {}).color,
+                calColor(b.event.calId),
+            );
+        },
+    };
+});
+
 export function useColors() {
     const settings = useStore((s) => s.settings);
     const calColor = useStore((s) => s.calColor);
     const tasksMap = useStore((s) => s.tasks);
-    // A task takes its source's own colour, else its project's (lib/sourceColor.js).
-    const srcColors = useMemo(() => taskSourceColors(settings.projects, tasksMap), [settings.projects, tasksMap]);
-    return useMemo(() => {
-        const byId = Object.fromEntries(
-            settings.projects.map((p) => [p.id, p]),
-        );
-        const byName = Object.fromEntries(
-            settings.projects.map((p) => [p.name.toLowerCase(), p]),
-        );
-        return {
-            project: (id) => byId[id] || null,
-            taskColor: (task) => taskColorOf(task, byId[task.projectId], srcColors),
-            blockColor: (b) => {
-                if (b.type === "routine") return routineColor(b.moment.routine, settings.routines, settings.projects);
-                if (b.type === "task") return taskColorOf(b.task, byId[b.task.projectId], srcColors);
-                if (
-                    b.kind === "slot" &&
-                    b.project &&
-                    byName[b.project.toLowerCase()]
-                )
-                    return byName[b.project.toLowerCase()].color;
-                // Its own colour, else its project's, else its calendar's (lib/eventStyle.js).
-                return eventColor(
-                    b.event,
-                    (byId[b.event.projectId] || {}).color,
-                    calColor(b.event.calId),
-                );
-            },
-        };
-    }, [settings, calColor, srcColors]);
+    return colorsOf(settings, calColor, sourceColorsOf(settings.projects, tasksMap));
 }
 
 export function Calendar() {
@@ -1152,6 +1163,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             hourH,
             p.offset,
             duration,
+            { overMidnight: p.overMidnight },
         );
     const mergeIntoSlot = useStore((s) => s.mergeIntoSlot);
     const snapIntoSlot = useStore((s) => s.snapIntoSlot);
@@ -1236,12 +1248,15 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                 useStore.getState().dropProject(p, at);
             else if (p.type === "routine")
                 dropRoutine(p, dayStart(day), clockOf(start));
-            else if (p.type === "event")
-                saveEvent(p.ev, {
-                    start: at,
-                    end: new Date(at.getTime() + duration * 60000),
-                    allDay: false,
-                });
+            else if (p.type === "event") {
+                // Put back where it was: nothing to save.
+                if (at.getTime() !== p.ev.start.getTime())
+                    saveEvent(p.ev, {
+                        start: at,
+                        end: new Date(at.getTime() + duration * 60000),
+                        allDay: false,
+                    });
+            }
             else if (target && target.type === "task")
                 mergeIntoSlot(p.task, target.task, at, duration);
             else if (target) snapIntoSlot(p.task, target.event);
@@ -1367,6 +1382,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                     <Block
                         key={b.id}
                         block={b}
+                        day={day}
                         hourH={hourH}
                         now={now}
                         snap={hint && hint.snap === b.id}
@@ -1408,8 +1424,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                 <div
                     className={`drop-hint ${hint.snap ? "merge" : ""}`}
                     style={{
-                        top: (hint.start / 60) * hourH,
-                        height: (hint.duration / 60) * hourH,
+                        top: (Math.max(0, hint.start) / 60) * hourH,
+                        height: ((Math.min(1440, hint.start + hint.duration) - Math.max(0, hint.start)) / 60) * hourH,
                         ...(hint.color ? { "--c": hint.color } : {}),
                     }}
                 >
@@ -1436,7 +1452,7 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
     );
 }
 
-function Block({ block, hourH, now, snap }) {
+function Block({ block, day, hourH, now, snap }) {
     const t = useT();
     useLocale();
     const colors = useColors();
@@ -1582,18 +1598,22 @@ function Block({ block, hourH, now, snap }) {
         if (!dragOk) return;
         const rect = e.currentTarget.getBoundingClientRect();
         // Where in the block it was picked up, in minutes (not rounded: the drop rounds once).
-        const offset = ((e.clientY - rect.top) / hourH) * 60;
+        // The part after midnight counts the hours before it too.
+        const before = Math.max(0, (atMinutes(day, block.start) - start) / 60000);
+        const offset = before + ((e.clientY - rect.top) / hourH) * 60;
         const duration = Math.round((end - start) / 60000);
+        const over = overMidnight(start, end);
         startDrag(
             e,
             isEvent
-                ? { type: "event", ev, offset, duration }
-                : { type: "task", task: block.task, offset },
+                ? { type: "event", ev, offset, duration, overMidnight: over }
+                : { type: "task", task: block.task, offset, overMidnight: over },
             { label: title, onClick: open, source: e.currentTarget },
         );
     };
     // Drag the bottom edge of an event or slot to change where it ends, in quarter hours.
-    const resizable = isEvent && dragOk;
+    // Over midnight only the last part has the event's own end.
+    const resizable = isEvent && dragOk && savedEnd <= atMinutes(day, 1440);
     const onResizeDown = (e) => {
         if (e.button !== 0) return;
         e.stopPropagation();

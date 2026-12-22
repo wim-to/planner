@@ -1633,7 +1633,7 @@ class PlannerRepository(
                     report(ex, Service.GOOGLE)
                 }
             } else {
-                createEvent(e.calendarId, EventDraft(e.title, e.start, e.end, false, e.description, colorId = e.colorId), quiet = true)
+                reviveEvent(e, fields = GoogleCalendarClient.times(e.start, e.end, false, z) + ("description" to JsonPrimitive(e.description)))
             }
         }
         for ((t, plan) in snap.plans) {
@@ -2124,9 +2124,40 @@ class PlannerRepository(
         }
     }
 
+    /**
+     * A deleted event comes back as it was, with everything Google knows about it and under its own
+     * id, so the task [links] to it still fit. Only when Google has really lost it a new copy is made,
+     * and the links go to that one. [fields]: changes to write with it. Windows: reviveEvent.
+     */
+    private suspend fun reviveEvent(e: CalEvent, links: Map<String, MeetingLink> = emptyMap(), fields: Map<String, JsonElement> = emptyMap()) {
+        try {
+            val back = try {
+                cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(mapOf("status" to JsonPrimitive("confirmed")) + fields), zone())
+            } catch (ex: ApiException) {
+                if (!ex.notFound) throw ex
+                val draft = EventDraft(
+                    e.title, e.start, e.end, GoogleCalendarClient.asDates(e), e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free,
+                    colorId = e.colorId,
+                    statusType = e.eventType.takeIf { StatusEvents.isStatus(e) },
+                    status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
+                )
+                cal(e.calendarId).insert(e.calendarId, draft, zone(), extra = fields)
+            } ?: return
+            eventEdits.record(clock(), removeKey = e.key, put = back)
+            if (links.isNotEmpty()) updatePlanning { it.copy(meetings = it.meetings + links.mapValues { (_, l) -> l.copy(cal = back.calendarId, ev = back.id) }) }
+            _state.update { st ->
+                val d = st.data.copy(events = st.data.events.filterNot { it.key == back.key } + back)
+                st.copy(data = d, membership = membershipOf(d))
+            }
+        } catch (ex: Exception) {
+            report(ex, Service.GOOGLE)
+        }
+    }
+
     suspend fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope = SeriesScope.THIS, quiet: Boolean = false): Boolean = try {
         val send = if (notify) "all" else "none"
         val series = e.recurringEventId
+        val links = _planning.value.meetings.filterValues { it.cal == e.calendarId && it.ev == e.id }
         when {
             series == null || scope == SeriesScope.THIS -> cal(e.calendarId).delete(e.calendarId, e.id, send)
             scope == SeriesScope.ALL -> cal(e.calendarId).delete(e.calendarId, series, send)
@@ -2163,16 +2194,9 @@ class PlannerRepository(
             val d = st.data.copy(events = st.data.events.filterNot(gone), ahead = st.data.ahead.filterNot(gone))
             st.copy(data = d, membership = membershipOf(d))
         }
-        // Undo only puts back a single event without guests (a new copy with the same fields).
+        // Undo only puts back a single event without guests.
         val undo: (suspend () -> Unit)? = if (series == null && e.guests.isEmpty()) {
-            {
-                val draft = EventDraft(
-                    e.title, e.start, e.end, GoogleCalendarClient.asDates(e), e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free,
-                    statusType = e.eventType.takeIf { StatusEvents.isStatus(e) },
-                    status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
-                )
-                createEvent(e.calendarId, draft, created = Notice.EventSaved())
-            }
+            { reviveEvent(e, links) }
         } else {
             null
         }
