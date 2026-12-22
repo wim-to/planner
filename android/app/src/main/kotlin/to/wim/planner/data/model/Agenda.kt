@@ -17,8 +17,8 @@ data class AgendaItem(
     val tasks: List<Task> = emptyList(),
     val slot: Boolean = false,
     /**
-     * A task planned before today and not done, shown on today (Wim, 2026-12-08): its old day shows
-     * in the error colour where the time would be.
+     * A task not done on its planned day, shown on a following day up to today (Wim, 2026-12-08 and
+     * 2026-12-22): its old day shows in the error colour where the time would be.
      */
     val overdue: Boolean = false,
     /** A planned routine moment (docs/planner-spec.md, "Routines"): neutral, with the routine's icon. */
@@ -31,7 +31,13 @@ data class AgendaItem(
      */
     val labelIcon: String? = null,
     val labelColor: String? = null,
-)
+) {
+    /**
+     * What makes days share one bar ([to.wim.planner.ui.calendar.MonthLayout]): an [overdue] task is a
+     * separate item on each day, never one bar over them (Wim, 2026-12-22).
+     */
+    val barKey: String get() = if (overdue) "$key@$start" else key
+}
 
 /** Day agendas for the widgets and the month view, and search. Plain, so it is unit tested. */
 object Agenda {
@@ -47,18 +53,19 @@ object Agenda {
     fun visible(e: CalEvent, s: PlannerSettings) = (s.cal[e.calendarId]?.on != false || Slots.isSlot(e, s)) && !e.declined
 
     /**
-     * The tasks [Planning.carriesOver] brings to [today], oldest planning first, loose: without the
-     * time slot they were in (Wim, 2026-12-12: its name isn't needed).
+     * The tasks [Planning.carriesOver] brings to [day] (today, or a day before it the task was already
+     * open on), oldest planning first, loose: without the time slot they were in (Wim, 2026-12-12: its
+     * name isn't needed).
      */
-    fun overdue(today: LocalDate, input: ScheduleInput, zone: ZoneId): List<Task> =
-        input.tasks.filter { Planning.carriesOver(it, today, zone) }
+    fun overdue(day: LocalDate, input: ScheduleInput, zone: ZoneId): List<Task> =
+        input.tasks.filter { Planning.carriesOver(it, day, zone) }
             .sortedWith(compareBy({ Planning.planOf(it, zone)?.start ?: 0L }, { it.title.lowercase() }))
 
     /**
      * Events and loose tasks on [day], all-day first, then by start. An open task stays on its own day,
      * in its time slot or meeting too (Wim, 2026-12-12). With [today], one without a deadline whose
-     * planning ended before today ([Planning.carriesOver]) also shows on today first, loose, among
-     * the all-day items, as an item with `overdue` (Wim, 2026-12-08).
+     * planning is over ([Planning.carriesOver]) also shows on every following day up to today, first,
+     * loose, among the all-day items, as an item with `overdue` (Wim, 2026-12-08 and 2026-12-22).
      */
     fun day(
         day: LocalDate,
@@ -89,7 +96,7 @@ object Agenda {
             AgendaItem("task:${t.id}", t.title, p.start, end, p.allDay, settings.project(t.projectId)?.color, task = t)
         }
         val hereKeys = events.mapTo(HashSet()) { it.key }
-        val overdue = if (today == null || day != today) emptyList() else overdue(today, input, zone)
+        val overdue = if (today == null || day > today) emptyList() else overdue(day, input, zone)
             .filter { t -> membership.hostOf[t.id] !in hereKeys }
             .map { t -> AgendaItem("task:${t.id}", t.title, from, to, true, settings.project(t.projectId)?.color, task = t, overdue = true) }
         return overdue + (events + tasks).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
@@ -110,12 +117,13 @@ object Agenda {
         if (days.isEmpty()) return emptyMap()
         val from = Dates.startOfDay(days.min(), zone)
         val to = Dates.startOfDay(days.max().plusDays(1), zone)
-        val shownToday = today?.takeIf { it in days }
+        // The last shown day an open task still comes to.
+        val lastCarried = today?.let { t -> days.filter { it <= t }.maxOrNull() }
         val near = input.copy(
-            // The events stay whole when today is shown: an overdue task's slot may lie before these days.
-            events = if (shownToday != null) input.events else input.events.filter { it.start < to && it.end > from },
+            // The events stay whole when today or a day before it is shown: an overdue task's slot may lie before these days.
+            events = if (lastCarried != null) input.events else input.events.filter { it.start < to && it.end > from },
             tasks = input.tasks.filter { t ->
-                Planning.planOf(t, zone)?.let { it.start < to && it.end > from } == true || (shownToday != null && Planning.carriesOver(t, shownToday, zone))
+                Planning.planOf(t, zone)?.let { it.start < to && it.end > from } == true || (lastCarried != null && Planning.carriesOver(t, lastCarried, zone))
             },
         )
         return days.associateWith { day(it, near, membership, settings, zone, today) }
@@ -163,7 +171,7 @@ object Agenda {
     /**
      * Whether [a] fades as over at [now]: an event once it has ended; an open task, and a time slot or
      * meeting that holds open tasks, only after the day they end on (Wim, 2026-12-12). A task brought
-     * to today ([AgendaItem.overdue]) never fades. Windows: lib/planning.js blockPast.
+     * to a later day ([AgendaItem.overdue]) never fades. Windows: lib/planning.js blockPast.
      */
     fun past(a: AgendaItem, now: Long, zone: ZoneId): Boolean = when {
         a.task != null -> !a.overdue && !a.task.done && Planning.fadeAt(a.end, true, zone) <= now

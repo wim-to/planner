@@ -168,7 +168,7 @@ fun MonthView(
             val colW = maxWidth / 7
             Column(Modifier.fillMaxSize()) {
                 weeks.forEach { week ->
-                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { (it as? AgendaItem)?.key ?: (it as CalMoment).id } }
+                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id } }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         Row(Modifier.fillMaxSize()) {
                             week.forEach { d ->
@@ -299,7 +299,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (a.overdue) {
-            // Planned before today and not done (Wim, 2026-12-08): a dot in the error colour stands
+            // Not done on its planned day (Wim, 2026-12-08): a dot in the error colour stands
             // where the check icon is (the chip is too small for the old date).
             Box(Modifier.size(9.dp).border(1.dp, text, CircleShape).padding(1.dp).background(MaterialTheme.colorScheme.error, CircleShape))
             Spacer(Modifier.width(3.dp))

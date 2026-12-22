@@ -1,5 +1,14 @@
 # Technical decisions
 
+## 2026-12-22: an unfinished planned task shows on each following day, not as one bar
+
+Wim, about a task drawn as one bar over 21 and 22 December: "They need to just stay active and keep
+appearing on the next days, not stretch over the days." The item on the task's own day and the one on
+today had the same key, and the layout joins equal keys into one bar, also over the days between. Now
+every day after the planning up to today has its own item with its own key (`dayBlocks`,
+`AgendaItem.barKey`), active, with the old date in the error colour. Unchanged: the item on the
+task's own day fades after that day (2026-12-12), a task with a deadline stays on its own day only.
+
 ## 2026-12-22: Fifth audit round: monthly series move by their rule
 
 - **A monthly or yearly series moves by its rule, not by days.** Every occurrence goes to the new

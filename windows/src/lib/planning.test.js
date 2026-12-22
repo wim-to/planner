@@ -687,6 +687,29 @@ test('open tasks planned before today come to today, first in the all-day row (W
   assert.equal(list[1].items[0].overdue, true);
 });
 
+test('an open task shows on each day after its planning up to today, never as one bar over them (Wim, 2026-12-22)', async () => {
+  const { weekLayout } = await import('./monthCells.js');
+  const { blockPast } = await import('./planning.js');
+  const today = new Date(2026, 11, 10, 14, 5);
+  const wholeDay = { ...notionTask, key: 'notion:a', title: 'Maaltijdbox', ps: '2026-12-08' };
+  const atTen = { ...notionTask, key: 'notion:b', title: 'Offerte', ps: '2026-12-08T10:00:00+01:00', pe: '2026-12-08T11:00:00+01:00' };
+  const twoDays = { ...notionTask, key: 'notion:c', title: 'Verhuis', ps: '2026-12-07', pe: '2026-12-08' };
+  const week = [7, 8, 9, 10, 11].map((d) => new Date(2026, 11, d));
+  const row = (tasks) => {
+    const days = week.map((day) => dayBlocks({ day, events: [], tasks, meetings: {}, today }));
+    const { bars } = weekLayout(days.map((d) => [...d.allDay, ...d.timed]), Infinity, (b) => b.id);
+    return bars.map((b) => [b.first, b.last, !!b.item.overdue, blockPast(b.item, today)]).sort((a, b) => a[0] - b[0]);
+  };
+  // Its own day (faded, as that day is over), then 9 and 10 December apart, active; nothing on the 11th.
+  assert.deepEqual(row([wholeDay]), [[1, 1, false, true], [2, 2, true, false], [3, 3, true, false]]);
+  assert.deepEqual(row([atTen]), [[1, 1, false, true], [2, 2, true, false], [3, 3, true, false]]);
+  // Planned over two days: those stay one bar.
+  assert.deepEqual(row([twoDays]), [[0, 1, false, true], [2, 2, true, false], [3, 3, true, false]]);
+  // Done or with a deadline: nothing on later days.
+  assert.deepEqual(row([{ ...wholeDay, done: true }]), []);
+  assert.deepEqual(row([{ ...wholeDay, deadline: '2026-12-20' }]), [[1, 1, false, true]]);
+});
+
 test('a past planned task with a deadline stays on its own day and does not come to today (Wim, 2026-12-12)', async () => {
   const { carriesOver, overdueTasks } = await import('./planning.js');
   const today = new Date(2026, 11, 8, 14, 5);

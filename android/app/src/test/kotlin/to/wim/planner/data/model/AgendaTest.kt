@@ -204,7 +204,7 @@ class AgendaTest {
     }
 
     @Test
-    fun `open tasks planned before today come to today, first, and leave their old day (Wim, 2026-12-08)`() {
+    fun `open tasks planned before today come to today, first, and stay on their old day (Wim, 2026-12-08)`() {
         val today = day.plusDays(1)
         val inSlot = "c".repeat(32)
         val slot = CalEvent("slots", "s1", "Algemeen", start = at("14:00"), end = at("16:00"), description = Slots.format("Algemeen", listOf("Logo" to "https://www.notion.so/$inSlot")))
@@ -229,10 +229,12 @@ class AgendaTest {
         assertTrue(items.take(3).all { it.allDay && it.start == Dates.startOfDay(today, zone) })
 
         // On their old day they stay too, loose and in the slot (Wim, 2026-12-12), not as overdue.
-        val old = Agenda.day(day, i, m, settings, zone, today)
-        assertEquals(listOf("task:loose", "slots|s1"), old.map { it.key })
+        // "older" was already open then, so it shows there as well (Wim, 2026-12-22).
+        val before = Agenda.day(day, i, m, settings, zone, today)
+        assertEquals(listOf("task:older", "task:loose", "slots|s1"), before.map { it.key })
+        assertEquals(listOf(true, false, false), before.map { it.overdue })
+        val old = before.drop(1)
         assertEquals(listOf(inSlot), old[1].tasks.map { it.id })
-        assertTrue(old.none { it.overdue })
         // After their day they fade there; on today they don't.
         val later = Dates.startOfDay(today, zone) + 9 * Dates.HOUR
         assertTrue(Agenda.past(old[0], later, zone))
@@ -242,6 +244,29 @@ class AgendaTest {
         // The month view and the widgets bring them along too.
         assertEquals(3, Agenda.days(listOf(today), i, m, settings, zone, today).getValue(today).count { it.overdue })
         assertEquals(3, Agenda.upcoming(Dates.startOfDay(today, zone) + 12 * Dates.HOUR, 1, i, m, settings, zone)[0].second.count { it.overdue })
+    }
+
+    @Test
+    fun `an open task shows on each day after its planning up to today, never as one bar over them (Wim, 2026-12-22)`() {
+        val today = day.plusDays(2)
+        val now = Dates.startOfDay(today, zone) + 14 * Dates.HOUR
+        val week = (-1L..3L).map { day.plusDays(it) }
+        fun row(t: Task): List<List<Any>> {
+            val i = input(emptyList(), listOf(t))
+            val days = Agenda.days(week, i, membership(i), settings, zone, today)
+            return to.wim.planner.ui.calendar.MonthLayout.week(week.map { days.getValue(it) }, 9) { it.barKey }.bars
+                .sortedBy { it.first }.map { listOf(it.first, it.last, it.item.overdue, Agenda.past(it.item, now, zone)) }
+        }
+        val later = listOf(listOf(2, 2, true, false), listOf(3, 3, true, false))
+        // Its own day (faded, as that day is over), then the next days apart, active; nothing after today.
+        assertEquals(listOf(listOf(1, 1, false, true)) + later, row(task("box", day.toString())))
+        assertEquals(listOf(listOf(1, 1, false, true)) + later, row(task("ten", iso("10:00"), iso("11:00"))))
+        // Planned over two days: those stay one bar.
+        assertEquals(listOf(listOf(0, 1, false, true)) + later, row(task("two", day.minusDays(1).toString(), day.toString())))
+        assertEquals(listOf(listOf(1, 1, false, true)), row(task("due", day.toString()).copy(deadline = today.plusDays(9).toString())))
+        // A page without today brings them too.
+        val i = input(emptyList(), listOf(task("box", day.toString())))
+        assertEquals(listOf(true), Agenda.days(listOf(day.plusDays(1)), i, membership(i), settings, zone, today).getValue(day.plusDays(1)).map { it.overdue })
     }
 
     @Test
