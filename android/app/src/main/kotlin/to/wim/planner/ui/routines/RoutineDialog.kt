@@ -83,6 +83,7 @@ import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.requiredLabel
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.IconSearch
@@ -114,8 +115,8 @@ fun RoutineDialog(
     val state by vm.routines.collectAsState()
     val stored = id?.let { k -> state.list.firstOrNull { it.id == k } }
     val start = remember(id) { stored ?: Routine(times = listOf("08:00")) }
-    var r by remember(id) { mutableStateOf(start) }
-    var saving by remember { mutableStateOf(false) }
+    var r by rememberKept(id) { mutableStateOf(start) }
+    var saving by rememberKept { mutableStateOf(false) }
     var askDelete by rememberSaveable { mutableStateOf(false) }
     if (id != null && stored == null) {
         // Deleted elsewhere (or just now): nothing left to show.
@@ -125,7 +126,7 @@ fun RoutineDialog(
     val fieldsDirty = Routines.normalize(r) != Routines.normalize(stored ?: start)
     // An existing routine opens on its planning and history; its fields are on a page of their own
     // behind the pencil (Wim, 2026-12-14). A new one opens on its fields.
-    var editing by rememberSaveable(id) { mutableStateOf(id == null) }
+    var editing by rememberKept(id) { mutableStateOf(id == null) }
     val save: () -> Unit = {
         saving = true
         vm.saveRoutine(r.copy(name = r.name.trim())) { saved ->
@@ -250,13 +251,13 @@ private fun RoutinePanel(
     val now = remember { vm.routineNow() }
     // What the screen shows when opened; the draft starts from it and Opslaan writes the difference.
     val startM = remember(stored.id, moment) { panelMoment(stored, moment, state.all, now.toLocalDate()) }
-    val startState = remember(stored.id, moment) { stateOf(stored, startM, state.all, now) }
+    val startState = rememberKept(stored.id, moment?.id) { stateOf(stored, startM, state.all, now) }
     val place = vm.routinePlace(stored)
     // The Planning card: the moment it was opened from and every one planned from today (Wim, 2026-12-14: several per routine).
-    val startRows = remember(stored.id, moment) { planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null) }
-    var rows by remember(stored.id, moment) { mutableStateOf(startRows) }
+    val startRows = rememberKept(stored.id, moment?.id) { planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null) }
+    var rows by rememberKept(stored.id, moment?.id) { mutableStateOf(startRows) }
     var title by rememberSaveable(stored.id) { mutableStateOf(stored.name) }
-    var st by rememberSaveable(stored.id, moment) { mutableStateOf(startState) }
+    var st by rememberKept(stored.id, moment?.id) { mutableStateOf(startState) }
     val changes = Routines.planChanges(startRows, rows)
     val planDirty = changes.isNotEmpty()
     val dirty = planDirty || st != startState || (title.isNotBlank() && title.trim() != stored.name)

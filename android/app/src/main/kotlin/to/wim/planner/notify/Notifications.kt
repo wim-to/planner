@@ -56,7 +56,7 @@ object Notifications {
      * notification it clears; [tapped]: the reminder notification this is the tap of.
      */
     fun openIntent(ctx: Context, target: String?, request: Int, cancel: Int? = null, tapped: Int? = null, dismiss: List<String> = emptyList()): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val i = MainActivity.tap(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (target != null) i.putExtra(EXTRA_OPEN, target).setAction(if (cancel != null) "plan:$target" else "open:$target")
         if (cancel != null) i.putExtra(EXTRA_CANCEL, cancel)
         if (tapped != null) i.putExtra(EXTRA_TAPPED, tapped)

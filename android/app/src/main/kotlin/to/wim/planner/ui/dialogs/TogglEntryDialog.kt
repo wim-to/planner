@@ -49,6 +49,7 @@ import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.TimerWhenRow
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
+import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
 
@@ -72,7 +73,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     var projectId by rememberSaveable { mutableLongStateOf(entry.togglProjectId ?: 0L) }
     var taskId by rememberSaveable { mutableLongStateOf(entry.togglTaskId ?: 0L) }
     var billable by rememberSaveable { mutableStateOf(entry.billable ?: false) }
-    var saving by remember { mutableStateOf(false) }
+    var saving by rememberKept { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // What the form opened with, to know whether closing would lose a change.
     val filled = listOf(description, day, startMin, endMin, projectId, taskId, billable).joinToString("|")
@@ -82,7 +83,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
 
     val d = LocalDate.parse(day)
     val start = Dates.at(d, startMin, zone)
-    val end = if (running) null else Dates.at(d, endMin, zone)
+    val end = if (running) null else TimeTracking.editedEnd(entry.start, entry.end, d, startMin, endMin, zone) ?: start
     val edit = TogglEdit(description, projectId.takeIf { it > 0 }, start, end, taskId.takeIf { it > 0 }, billable)
     val valid = Toggl.validEdit(edit, running) && (!running || start <= tick)
     FullScreenDialog(
@@ -155,6 +156,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
                 Modifier.weight(1f),
                 endRequired = !running,
                 withEnd = !running,
+                endNextDay = true,
                 maxDay = null,
             )
         }

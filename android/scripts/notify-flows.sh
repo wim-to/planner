@@ -88,8 +88,9 @@ look() {
   sleep 1
 }
 
-# cancel ID: the app takes a notification away (as a quick action or the app opening does).
-cancel() { adb shell am start -n $ACT --ei cancel "$1" > /dev/null; sleep 2; adb shell input keyevent KEYCODE_HOME; sleep 1; }
+# cancel ID: the app takes a notification away (as a quick action or the app opening does). Only
+# Planner itself can start this name (MainActivity.fromPlanner); adb can as root.
+cancel() { adb shell am start -n $PKG/to.wim.planner.TapActivity --ei cancel "$1" > /dev/null; sleep 2; adb shell input keyevent KEYCODE_HOME; sleep 1; }
 
 # A bundle that was cleared: Android takes its summary away with the last notification, and
 # a new reminder of that kind must get a bundle of Planner's own again, never Android's.

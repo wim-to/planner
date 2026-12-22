@@ -24,7 +24,7 @@ object Shortcuts {
             ShortcutInfoCompat.Builder(ctx, kind.id)
                 .setShortLabel(words.getString(label(kind)))
                 .setIcon(IconCompat.createWithResource(ctx, icon(kind)))
-                .setIntent(Intent(ctx, MainActivity::class.java).setAction("open:${kind.target}").putExtra(Notifications.EXTRA_OPEN, kind.target))
+                .setIntent(MainActivity.tap(ctx).setAction("open:${kind.target}").putExtra(Notifications.EXTRA_OPEN, kind.target))
                 .setRank(rank)
                 .build()
         }

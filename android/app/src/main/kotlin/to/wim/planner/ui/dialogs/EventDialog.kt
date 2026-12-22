@@ -301,7 +301,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
     var scopeFollowing by remember { mutableStateOf(true) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
+    var saving by rememberKept { mutableStateOf(false) }
     // What the form held when it opened: closing it with something else in it asks first.
     val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText, repeatKind, repeatDays, repeatUntil).joinToString("\u0001")
     val opened = rememberSaveable { filled }

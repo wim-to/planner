@@ -159,7 +159,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     val dirty = rememberKept { mutableStateListOf<String>() }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmNextDay by rememberSaveable { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
+    var saving by rememberKept { mutableStateOf(false) }
     // A running timer's clock, to the second.
     val tick by vm.now.collectAsState()
     LaunchedEffect(entry.projectId) { if (cfg?.opdracht != null) options = vm.opdrachtOptions(entry) }
@@ -179,7 +179,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     }
     val d = LocalDate.parse(day)
     val start = Dates.at(d, startMin, zone)
-    val valid = if (entry.running) start <= tick else endMin > startMin
+    val end = if (entry.running) null else TimeTracking.editedEnd(entry.start, entry.end, d, startMin, endMin, zone)
+    val valid = if (entry.running) start <= tick else end != null
     // Only a changed opdracht is written; "" clears it.
     val opdrachtArg = opdracht.takeIf { cfg?.opdracht != null && it != opdracht0 }
     val required = cfg?.descriptionRequired == true
@@ -222,6 +223,16 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         val end = stopMin?.let { TimeTracking.stopAt(start, it, System.currentTimeMillis(), zone) }
         vm.saveAndStop(latest, start, description, opdrachtArg, end, extras) { ok -> saving = false; if (ok) onDismiss() }
     }
+    val save = {
+        saving = true
+        vm.saveEntry(entry, start, end ?: start, description, opdrachtArg, extras.takeIf { info?.defs?.isNotEmpty() == true }) { ok ->
+            saving = false
+            if (ok) {
+                dirty.clear()
+                onDismiss()
+            }
+        }
+    }
     val missing = info?.let { ExtraFields.missingRequired(it.defs, extras) }.orEmpty()
     FullScreenDialog(
         title = "",
@@ -237,14 +248,9 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             if (running) {
                 if (TimeTracking.stopAtNextDay(start, stopMin, zone)) confirmNextDay = true else stop()
             } else {
-                saving = true
-                vm.saveEntry(entry, start, Dates.at(d, endMin, zone), description, opdrachtArg, extras.takeIf { info?.defs?.isNotEmpty() == true }) { ok ->
-                    saving = false
-                    if (ok) {
-                        dirty.clear()
-                        onDismiss()
-                    }
-                }
+                // An end that moves to the next day here is asked about; an entry that ran over midnight already did.
+                val over = { a: Long, b: Long? -> b != null && Dates.dayOf(b, zone) != Dates.dayOf(a, zone) }
+                if (over(start, end) && !over(entry.start, entry.end)) confirmNextDay = true else save()
             }
         },
         actions = {
@@ -337,7 +343,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 endRequired = !running,
                 noEnd = if (running) stringResource(R.string.time_now).replaceFirstChar { it.uppercase() } else null,
                 defaultEnd = nowMin,
-                endNextDay = running,
+                endNextDay = true,
                 maxDay = if (running) today else null,
             )
         }
@@ -378,7 +384,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             stringResource(R.string.timer_next_day),
             onConfirm = {
                 confirmNextDay = false
-                stop()
+                if (running) stop() else save()
             },
             onDismiss = { confirmNextDay = false },
             dismiss = stringResource(R.string.timer_edit_end),
@@ -441,7 +447,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     var startDay by rememberSaveable { mutableStateOf(range?.let { Dates.dayOf(it.first, model.zone).toString() }) }
     // The end: none starts a timer, one saves the time.
     var endMin by rememberSaveable { mutableStateOf(range?.let { Dates.minuteOfDay(it.second, model.zone).let { m -> if (m == 0) 24 * 60 else m } }) }
-    var saving by remember { mutableStateOf(false) }
+    var saving by rememberKept { mutableStateOf(false) }
     var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
     // The opdracht choices (null while loading); "" leaves the choice for Stop, as on the web.
@@ -755,7 +761,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     val firstFields = start.start?.let { PlanForm.of(Plan(it, start.end ?: (it + Dates.HOUR), start.allDay), zone, noEnd = start.end == null) } ?: PlanFields(null, null, null)
     var planFields by rememberKept { mutableStateOf(firstFields) }
     var slot by rememberKept { mutableStateOf<CalEvent?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    var saving by rememberKept { mutableStateOf(false) }
     // The database's other properties; null while they load.
     var fields by rememberKept { mutableStateOf<List<ExtraDef>?>(emptyList()) }
     var values by rememberKept { mutableStateOf<Map<String, String>>(emptyMap()) }
