@@ -768,6 +768,9 @@ object Routines {
             return if (i >= 0) left.removeAt(i) else null
         }
         val picked = moments.map { take(it) }.toMutableList()
+        // A second page of a moment ticked on two devices is not another moment's (audit 2026-12-22, round 14).
+        fun ticked(l: RoutineLog) = l.state == "done" || l.state == "skipped"
+        left.removeAll { l -> ticked(l) && picked.any { it != null && ticked(it) && it.time == l.time } }
         moments.indices.forEach { i -> if (picked[i] == null && left.isNotEmpty()) picked[i] = left.removeAt(0) }
         val today = now.toLocalDate().toString()
         val nowMin = now.hour * 60 + now.minute

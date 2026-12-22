@@ -536,3 +536,12 @@ test('calendar: a missed planned moment fades as a past one, it is not overdue',
   assert.equal(calendarPast('planned'), false);
   assert.equal(calendarPast('open'), false);
 });
+
+test('a moment ticked on two devices leaves the next one open (audit 2026-12-22, round 14)', () => {
+  const r = normalizeRoutine({ id: 'aaaa', name: 'Pil', times: ['08:00', '20:00'] });
+  const l = (id, time) => ({ id, routine: 'aaaa', day: '2026-12-22', time, state: 'done', count: 1 });
+  const at = new Date(2026, 11, 22, 9);
+  assert.deepEqual(momentStates(r, at, [l('1', '08:00'), l('2', '08:00')], at).map((m) => m.state), ['done', 'open']);
+  // A page of a time the routine no longer has still counts for the first moment left.
+  assert.deepEqual(momentStates(r, at, [l('1', '08:00'), l('2', '19:00')], at).map((m) => m.state), ['done', 'done']);
+});

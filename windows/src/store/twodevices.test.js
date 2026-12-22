@@ -67,6 +67,7 @@ const platform = {
     if (path === 'calendars/work/events' && method === 'GET') return ok({ items: slot ? [slot] : [] });
     if (path === 'calendars/work/events/slot1') {
       if (method === 'GET') return slot ? ok(slot) : { status: 404, data: {} };
+      if (!slot) return { status: 410, data: {} };
       sent.push([method, req.body]);
       slot = method === 'DELETE' ? null : { ...slot, ...req.body };
       return method === 'DELETE' ? { status: 204, data: null } : ok(slot);
@@ -339,7 +340,21 @@ test('the undo of an added file leaves the file another device attached', async 
   slot = { ...slot, attachments: [f('A'), f('B')] };
   await s().saveEvent(ev, { calId: 'work', attachments: [f('A'), f('C')] });
   assert.deepEqual(slot.attachments.map((a) => a.title), ['A', 'B', 'C']);
+  // One more, loaded here before the undo.
+  slot = { ...slot, attachments: [...slot.attachments, f('D')] };
+  await s().loadEvents({ quiet: true });
   await s().undo();
   await wait(20);
-  assert.deepEqual(slot.attachments.map((a) => a.title), ['A', 'B']);
+  assert.deepEqual(slot.attachments.map((a) => a.title), ['A', 'B', 'D']);
+});
+
+test('a slot that is gone does not take the task out of its old meeting', async () => {
+  const { ev, task } = await slotOf(['b', 'c']);
+  const link = { cal: 'work', ev: 'meet', project: null };
+  useStore.setState((st) => ({ planning: { ...st.planning, meetings: { [key('a')]: link } } }));
+  slot = null;
+  await s().snapIntoSlot(task('a'), ev);
+  assert.deepEqual(s().planning.meetings[key('a')], link);
+  assert.equal(s().undoEntry, null);
+  useStore.setState((st) => ({ planning: { ...st.planning, meetings: {} } }));
 });

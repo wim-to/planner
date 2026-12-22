@@ -78,6 +78,21 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     }
     return m.vocab;
   };
+  /**
+   * Looks again whether the routines database has the optional columns this device has not seen: a
+   * "no" from its first read may be long ago (audit 2026-12-22, round 14). No answer: as known.
+   */
+  const recheckColumns = async (n, c) => {
+    const { db: v } = await names(n, c);
+    const m = metaOf(c);
+    if (m.category && m.supply && m.minutes && m.hc.db) return;
+    const cols = await soon(() => n.columns(c.db));
+    if (!cols) return;
+    m.category = m.category || cols.includes(v.props.category);
+    m.supply = m.supply || SUPPLY_KEYS.every((k) => cols.includes(v.props[k]));
+    m.minutes = m.minutes || cols.includes(v.props.minutes);
+    if (cols.includes(v.props.hc)) m.hc = { ...m.hc, db: true };
+  };
   // Adds an optional column to the routines database the first time it is needed.
   const ensureColumn = async (n, c, flag, props) => {
     const v = await names(n, c);
@@ -86,7 +101,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     await n.addProps(c.db, props(v.db));
     m[flag] = true;
   };
-  const ensureCatColumn = (n, c) => ensureColumn(n, c, 'category', (v) => ({ [v.props.category]: { select: { options: [] } } }));
+  // Without `options`: an empty list would tell Notion to remove every category a column that is
+  // there already has, from all routines (audit 2026-12-22, round 14).
+  const ensureCatColumn = (n, c) => ensureColumn(n, c, 'category', (v) => ({ [v.props.category]: { select: {} } }));
   const ensureSupplyColumns = (n, c) => ensureColumn(n, c, 'supply', (v) => supplyDbProps(v));
   const ensureMinutesColumn = (n, c) => ensureColumn(n, c, 'minutes', (v) => ({ [v.props.minutes]: { number: {} } }));
   const columnsOf = (c) => {
@@ -453,6 +470,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const n = N(c.acct);
       try {
         const v = (await names(n, c)).db;
+        await recheckColumns(n, c);
         if (r.hc) await ensureHcColumn(n, c);
         if (r.category) await ensureCatColumn(n, c);
         if (r.supply) await ensureSupplyColumns(n, c);
@@ -622,7 +640,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       if (ev) {
         const len = minutes || (m.log.event.minutes) || placeOf(r).minutes;
         const b = momentEvent(r, placeOf(r), dayKey, time || null, len);
-        const sameTime = m.day === dayKey && (m.time || null) === (time || null) && (!minutes || minutes === m.log.event.minutes);
+        // As the event is now, not as [m] was: a move just before this one may have changed it.
+        const sameTime = +b.start === +ev.start && +b.end === +ev.end && !!b.allDay === !!ev.allDay;
         if (sameTime && (free === undefined || (free ? 'transparent' : 'opaque') === ev.transparency)) return true;
         const changes = { start: b.start, end: b.end, allDay: b.allDay };
         if (free !== undefined) changes.transparency = free ? 'transparent' : 'opaque';

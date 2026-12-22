@@ -304,6 +304,25 @@ Four fresh reviewers: **no serious problem**. The server was clean. Fixed, all m
 - Undo was offered for a slot change Google had refused, and for a running Toggl timer (it could take
   away an end set elsewhere).
 
+## Fourteenth round, the same day
+
+Four fresh reviewers. The server was clean; one serious problem on the PC and the phone, from before the
+rebuild:
+
+- **Giving a routine a category could remove the categories of all routines.** A device remembers whether
+  the routines database has the Categorie column. One that had seen it without the column "added" it again
+  before saving, with an empty list of options, which tells Notion to remove every option. Only for a
+  database that got the column later; one made by Planner has it from the start. The column is now looked
+  for again first, and never sent with a list.
+
+Smaller, also fixed:
+
+- A moment ticked on two devices (two pages) marked the routine's next moment of that day done too.
+- Linking a count routine to Health Connect counted days again that were ticked by hand.
+- A task dropped on a slot that was gone or refused left its old slot or meeting (it goes back now).
+- The undo of an added file could remove a file loaded from another device after it.
+- The routine panel said a moment was moved back when it wasn't, after a save that failed halfway.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

@@ -281,9 +281,26 @@ class RoutineStore(
         return Db(c, db, log, category = db.props.category in cols, supply = db.props.supply.all { it in cols }, minutes = db.props.minutes in cols).also { dbs[key] = it }
     }
 
+    /**
+     * Looks again whether the routines database has the optional columns this phone has not seen: a
+     * "no" from its first read may be long ago (audit 2026-12-22, round 14). No answer: as known.
+     */
+    private suspend fun recheckColumns(d: Db) {
+        if (d.category && d.supply && d.minutes && d.hc) return
+        val cols = soon { backend.props(d.conf.acct, d.conf.db!!).map { it.first } } ?: return
+        d.category = d.category || d.db.props.category in cols
+        d.supply = d.supply || d.db.props.supply.all { it in cols }
+        d.minutes = d.minutes || d.db.props.minutes in cols
+        d.hc = d.hc || d.db.props.hc in cols
+    }
+
+    /**
+     * Without `options`: an empty list would tell Notion to remove every category a column that is
+     * there already has, from all routines (audit 2026-12-22, round 14).
+     */
     private suspend fun ensureCatColumn(d: Db) {
         if (d.category) return
-        backend.addProps(d.conf.acct, d.conf.db!!, JsonObject(mapOf(d.db.props.category to jsonOf("select" to mapOf("options" to emptyList<Any>())))))
+        backend.addProps(d.conf.acct, d.conf.db!!, JsonObject(mapOf(d.db.props.category to jsonOf("select" to emptyMap<String, Any>()))))
         d.category = true
     }
 
@@ -653,6 +670,7 @@ class RoutineStore(
         val id = r.id
         val d = try {
             names(c).also { d ->
+                recheckColumns(d)
                 if (r.hc != null) ensureHcColumn(d, log = false)
                 if (r.category.isNotEmpty()) ensureCatColumn(d)
                 if (r.supply != null) ensureSupplyColumns(d)

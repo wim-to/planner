@@ -1565,8 +1565,6 @@ export const useStore = create((set, get) => {
         else if (changes.start && !saved.allDay) await get().planEventTasks(ev, saved);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
-        // The undo takes back what was added or taken out here only.
-        if (back && back.attachments) back.attachments = rebaseAttachments(changes.attachments, back.attachments, saved.attachments);
         if (changes.repeat) {
           // Its occurrences come from Google, each with its own id: the linked tasks go to the first, and back on undo.
           const was = ev.recurrence ? instanceId(ev.id, ev.start, asDates(ev)) : ev.id;
@@ -1575,7 +1573,14 @@ export const useStore = create((set, get) => {
           await get().loadEvents({ quiet: true });
           set({ panel: null });
         }
-        if (back) get().pushUndo(t(eventUndoLabel(changes)), () => get().saveEvent(get().currentEvent(saved) || saved, { ...back, noUndo: true }));
+        if (back) {
+          get().pushUndo(t(eventUndoLabel(changes)), () => {
+            const now = get().currentEvent(saved) || saved;
+            // Takes back only the files added or taken out here.
+            const files = back.attachments ? { attachments: rebaseAttachments(changes.attachments, back.attachments, now.attachments) } : {};
+            return get().saveEvent(now, { ...back, ...files, noUndo: true });
+          });
+        }
         await get().reconcileMeetings();
         return saved;
       });
@@ -2453,6 +2458,11 @@ export const useStore = create((set, get) => {
     async addToSlotUndoable(task, ev, index) {
       const before = get().captureUndo([task.key]);
       if (await get().addToSlot(task, ev, index)) get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
+      else await get().backFromSlot(before, ev);
+    },
+    /** Slot `ev` didn't take the task (deleted elsewhere, refused): the task goes back where `before` has it (audit 2026-12-22, round 14). */
+    async backFromSlot(before, ev) {
+      await get().restoreUndo({ ...before, slots: before.slots.filter((x) => x.id !== ev.id) });
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);
@@ -2666,7 +2676,8 @@ export const useStore = create((set, get) => {
       const before = get().captureUndo([task.key]);
       const reorder = parseSlot(ev.description).keys.includes(task.key);
       before.slots.push(...[ev].filter((x) => !before.slots.some((y) => y.id === x.id)));
-      if ((await get().addToSlot(task, ev, index)) && !reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
+      if (!(await get().addToSlot(task, ev, index))) await get().backFromSlot(before, ev);
+      else if (!reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
     },
     /** Deletes an event Planner made itself (undo of a merge, a slot turned back into a task), without asking. */
     /** Brings back an occurrence of a series that removeEventQuietly cancelled (its undo). */

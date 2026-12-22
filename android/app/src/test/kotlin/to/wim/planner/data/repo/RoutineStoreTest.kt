@@ -567,4 +567,29 @@ class RoutineStoreTest {
         taps.awaitAll()
         assertEquals(3, s.state.value.logs.single().count)
     }
+
+    @Test fun `a phone that saw no category column does not empty the one the PC made`() = runBlocking {
+        val inner = MemoryRoutines()
+        val category = to.wim.planner.data.model.RoutineNames.VOCABS.values.map { it.props.category }.toSet()
+        val added = mutableListOf<JsonObject>()
+        var made = false
+        val backend = object : RoutineBackend by inner {
+            override suspend fun props(acct: String, db: String) = inner.props(acct, db).filter { it.first !in category } + if (made) category.map { it to "select" } else emptyList()
+            override suspend fun addProps(acct: String, db: String, props: JsonObject) {
+                added += props
+                inner.addProps(acct, db, props)
+            }
+        }
+        val s = store(backend)
+        val walk = withRoutine(s, Routine(name = "Lopen", times = listOf("08:00")))
+        made = true
+        s.save(walk.copy(category = "Sport"), walk)
+        assertTrue(added.none { p -> p.keys.any { it in category } })
+        assertEquals("Sport", s.state.value.list.single().category)
+        // Not there yet: made without a list of options, which would empty one made meanwhile.
+        made = false
+        val other = store(backend)
+        withRoutine(other, Routine(name = "Pil", category = "Medicatie"))
+        assertTrue(added.last { p -> p.keys.any { it in category } }.values.none { "options" in it.toString() })
+    }
 }

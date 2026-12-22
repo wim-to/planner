@@ -450,8 +450,11 @@ export function momentStates(routine, day, logs, now = new Date()) {
     return i >= 0 ? left.splice(i, 1)[0] : null;
   };
   const picked = moments.map((time) => take(time));
+  // A second page of a moment ticked on two devices is not another moment's (audit 2026-12-22, round 14).
+  const ticked = (l) => l.state === 'done' || l.state === 'skipped';
+  const spare = left.filter((l) => !(ticked(l) && picked.some((p) => p && ticked(p) && p.time === l.time)));
   moments.forEach((_, i) => {
-    if (!picked[i] && left.length) picked[i] = left.shift();
+    if (!picked[i] && spare.length) picked[i] = spare.shift();
   });
   const today = ymd(now);
   const nowMin = now.getHours() * 60 + now.getMinutes();

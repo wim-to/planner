@@ -100,8 +100,7 @@ object HealthSync {
         val finished = done.toMutableSet()
         for (r in linked) {
             val link = r.hc ?: continue
-            val counted = HealthLinks.counted(r, store.state.value.logs)
-            val units = HealthLinks.units(link, data, HealthLinks.backfillDays(from, today)).filter { it.key !in counted }
+            val units = HealthLinks.uncounted(r, HealthLinks.units(link, data, HealthLinks.backfillDays(from, today)), store.state.value.logs)
             try {
                 ticks += store.autoTick(r, units) { label(app, it) }.size
                 finished += r.key
