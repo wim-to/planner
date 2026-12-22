@@ -1,0 +1,81 @@
+# Full audit, 2026-12-22
+
+Skills: full-audit and visual-ux-development, on the whole repository: the PC app and website
+(`windows/`), the server (`worker/`), the phone, watch and widgets (`android/`). Extra attention, as
+asked: sync, data corruption, account leaks and data moving between a device and an account. Every
+fix came with a test that failed before it. A second review of the fixes themselves found 13 more
+cases (S1 to S13).
+
+## Scope
+
+In scope: the source, the PC/web UI with the demo data (`testers/desktop/`), unit tests of all three
+parts. Out of scope: planner.wim.to in production, real Google, Notion, ClickUp, Toggl and Firebase
+accounts, Cloudflare and Google Cloud settings, load tests, an Android emulator (the phone was
+checked in code and with unit tests).
+
+## Gate
+
+| Gate | Final |
+| --- | --- |
+| `windows: npm run check` | pass, 1103 tests |
+| `worker: npm test` | pass, 206 tests |
+| `android: testDebugUnitTest lintDebug` | pass, 1383 app tests |
+| Screens (PC/web, four sizes, four languages) | 124 pictures, no console errors, no contrast findings |
+
+## Findings
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Calendar sync (server) | Copies could be made twice or deleted after a partly failed run | High | FIXED #423 |
+| Accounts (PC/web) | Signing out with two tabs open, or an answer that came late, could leave data of the old account | High | FIXED #424 |
+| Accounts (Android) | A restored backup of another account was merged into the account that signed in; late answers and reminders outlived a sign-out | High | FIXED #425 |
+| Repeating events | Moving a series to another day only moved its first date; a split lost project, note, place or reminders; ending an all-day series failed on the phone | High | FIXED #426 |
+| Events | An event over midnight lost its length when edited; undo of a delete made a poorer copy; calendar files lost the time zone | Medium | FIXED #427 |
+| Android | Forms lost input on rotation; other apps could trigger Planner's own tap actions | Medium | FIXED #428 |
+| Dependencies | Known holes in vite, semver and Electron | Medium | FIXED #429 |
+| Privacy | No way to delete what the server keeps | Medium | FIXED #430 (new function) |
+| Services | One "too busy" answer lost a source; ClickUp lists over 100 tasks could stop early; renamed Notion statuses read as done | Medium | FIXED #431 |
+| Gap | A new event could not repeat | Medium | FIXED #421 (new function) |
+| AI connector | Changing an event could drop its description; long lists stopped at the first page | Medium | FIXED #423 |
+| Screens (PC/web) | Six layout faults between 900 and 1200 px and with long texts | Medium | FIXED #432 |
+| S1, S2 | Undo of a delete without a connection could lose the event or part of it | Medium | FIXED |
+| S3 | A document the server lost was never saved again by a device that had synced it | Medium | FIXED |
+| S4 | "Delete your data" dropped waiting changes without saying so | Medium | FIXED |
+| S5, S7 | A split from a moved occurrence started on the wrong day; a series lost its own time zone | Medium | FIXED |
+| S6 | Phone: a Toggl entry moved its end to the next day without asking | Low | FIXED |
+| S8 | A calendar link's own zone lost to UTC | Low | FIXED |
+| S9 | PC/web: linked tasks lost their event when it went to another calendar | Medium | FIXED |
+| S10 | A calendar sync that ran during "Delete your data" left a record on the server | Low | FIXED |
+| S11 | The number of waiting changes stayed behind in a second tab | Low | FIXED |
+| S12 | A monthly series moved to a fifth Monday skipped months | Low | FIXED |
+| S13 | Phone: an account being disconnected could come back from an older list | Low | FIXED |
+
+## Checked and sound
+
+- Every server route has its guard, and an account only reaches its own records (no id from the
+  request picks another account).
+- The AI connector's sign-in: PKCE, consent screen, redirect check.
+- Two devices that save at the same moment: one writer per account, the second one merges.
+- A failed load is never saved as an empty document.
+- Electron: sandbox, context isolation, content policy, sender check on every message.
+- Android: components, pending intents, backup rules, encrypted sign-ins.
+
+## Open, on purpose
+
+- A new Notion or ClickUp item can be made twice when the service made it but its answer was lost:
+  those services have no id we can give in advance.
+- "This and following" gives later occurrences new ids, so a task linked to one of those later
+  meetings loses the link. The exception dates of an imported series don't move with the series.
+- Undoing "timer stopped" while another timer runs leaves both running.
+- A task planned over midnight can't get another day in the phone's form without a new end.
+- At most 1000 Notion tasks per source and 20 pages of ClickUp tasks are read.
+- Overlapping short events cut off their text, and the routine history has no day labels.
+- Build tools only: warnings for tar, plist and minimatch, which never run in the app.
+- Dependabot: #417 (Android libraries) fails its own check, #163 and #164 (Vite 8) are a major
+  change, #280 changes the release workflow. None fixes a known hole.
+
+## Ideas, not built
+
+- Moving to Notion's newer API, needed for databases with several data sources.
+- Making a Google Meet link, repeating every n weeks or n times, a checkbox or select as "done",
+  reopening a task through the AI connector.
