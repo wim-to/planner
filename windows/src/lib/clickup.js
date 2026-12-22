@@ -67,6 +67,8 @@ export function taskFromClickUp(t, { projectId, plans, tz }) {
     assignees: (t.assignees || []).map((a) => a.username || a.email || '').filter(Boolean),
     priority: t.priority?.priority || null,
     tags: (t.tags || []).map((x) => x.name).filter(Boolean),
+    // As ClickUp said it, for a change that has to wait (lib/outboxFields.js); the date to the minute.
+    seen: { name: t.name || '', status: t.status?.status || '', due_date: t.due_date ?? null, due_date_time: true },
   };
 }
 

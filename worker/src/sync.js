@@ -9,15 +9,16 @@
 //
 // <doc> is `settings` or `planning`. The caller sends its Google access token as
 // `Authorization: Bearer …`. The worker asks Google whose token it is and that it was issued to
-// Planner's own client, and stores the document under that Google account id in Workers KV
-// (binding SYNC). Tasks, events, time entries and tokens are never stored here.
+// Planner's own client, and keeps the document under that Google account id. Tasks, events and time
+// entries are never stored here.
 //
-// Saves of one account go one at a time through that account's writer (the Durable Object
-// AccountWriter, binding WRITER). Workers KV has no "save only if unchanged", so without it two
-// devices saving at the same moment could both pass the check below and one change would be lost.
-// The writer stores nothing itself: the documents stay in KV, where they always were.
+// The documents of one account live in the storage of that account's Durable Object (AccountWriter
+// in writer.js, binding WRITER), which reads and saves them one at a time: every device always gets
+// the version that was saved last, and two devices saving at the same moment can't both pass the
+// check below. Without that binding (a setup without it, the tests) they live in Workers KV.
 
 import { PROFILE_SCOPE } from './oauth.js';
+import { askWriter } from './writerclient.js';
 
 export const DOCS = ['settings', 'planning'];
 export const MAX_BYTES = 256 * 1024;
@@ -71,78 +72,39 @@ export const storageKey = (sub, doc) => `u:${sub}:${doc}`;
 
 /**
  * One save: refused with the stored document when that is newer than what the device started from,
- * stored otherwise. `recent` (the writer's memory) holds what was just saved, for the moment KV
- * still answers with the version before it.
+ * stored otherwise.
  */
-export async function saveDoc(env, key, data, base, now, recent = null) {
-  let stored = await env.SYNC.get(key, 'json');
-  const last = recent && recent.get(key);
-  if (last && (!stored || last.updatedAt > stored.updatedAt)) stored = last;
-  // A copy from before the account's data was deleted (forget.js) must not bring it back; a read of
-  // KV that lags behind the first save is answered the same way, and the app tries again.
+export async function saveDoc(env, key, data, base, now) {
+  const stored = await env.SYNC.get(key, 'json');
+  // A copy from before the account's data was deleted (forget.js) must not bring it back.
   if (!stored && base > 0) return { status: 503, body: { error: 'no_document' } };
   if (stored && stored.updatedAt > base) return { status: 409, body: stored };
   const next = { updatedAt: Math.max(now, (stored && stored.updatedAt + 1) || 0), data };
   await env.SYNC.put(key, JSON.stringify(next));
-  if (recent) recent.set(key, next);
   return { status: 200, body: { updatedAt: next.updatedAt } };
 }
 
-/**
- * The single writer of one Google account's documents: a Durable Object that lets the saves of that
- * account in one after the other. It keeps nothing in its own storage; `recent` is memory only and
- * is gone when Cloudflare puts the object to sleep.
- */
-export class AccountWriter {
-  constructor(ctx, env) {
-    this.env = env;
-    this.recent = new Map();
-    this.queue = Promise.resolve();
-  }
-
-  async delete(keys) {
-    for (const key of keys) await this.env.SYNC.delete(key);
-    this.recent.clear();
-    return { status: 200, body: {} };
-  }
-
-  async fetch(request) {
-    const body = await request.json().catch(() => null);
-    const erase = Array.isArray(body?.erase);
-    if (!erase && (!body || typeof body.key !== 'string' || !body.data || typeof body.data !== 'object')) return json(400, { error: 'invalid_request' });
-    const run = this.queue.then(() => (erase ? this.delete(body.erase) : saveDoc(this.env, body.key, body.data, Number(body.base) || 0, Number(body.now) || Date.now(), this.recent)));
-    this.queue = run.catch(() => {});
-    try {
-      const result = await run;
-      return json(result.status, result.body);
-    } catch {
-      return json(500, { error: 'storage_error' });
-    }
-  }
+/** The stored document {updatedAt, data} of an account, or null. Throws when it can't be read now. */
+export async function readDoc(env, sub, doc) {
+  const key = storageKey(sub, doc);
+  if (!env.WRITER) return env.SYNC.get(key, 'json');
+  const answer = await askWriter(env, sub, { op: 'get', key });
+  if (!answer || answer.status !== 200) throw new Error('writer_unavailable');
+  const { value } = await answer.json();
+  return value == null ? null : JSON.parse(value);
 }
 
 /** A save through the account's writer, or null when it can't be reached. */
 export async function saveThroughWriter(env, sub, key, data, base, now) {
-  try {
-    const stub = env.WRITER.get(env.WRITER.idFromName(sub));
-    const response = await stub.fetch('https://writer/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key, data, base, now }),
-    });
-    const body = await response.json();
-    // `no_document` is the writer's own answer too: after some minutes of it the app makes the document again.
-    const answered = response.status === 200 || response.status === 409 || (response.status === 503 && body?.error === 'no_document');
-    return answered ? { status: response.status, body } : null;
-  } catch {
-    return null;
-  }
+  const answer = await askWriter(env, sub, { key, data, base, now });
+  if (!answer) return null;
+  const body = await answer.json().catch(() => null);
+  // `no_document` is the writer's own answer too: after some minutes of it the app makes the document again.
+  const answered = answer.status === 200 || answer.status === 409 || (answer.status === 503 && body?.error === 'no_document');
+  return answered ? { status: answer.status, body } : null;
 }
 
-/**
- * Deletes both documents of an account, through its writer: that one remembers what it saved last
- * and would otherwise hand it to the next device. False when the writer can't be reached.
- */
+/** Deletes both documents of an account. False when the writer can't be reached. */
 export async function deleteDocs(env, sub) {
   const keys = DOCS.map((doc) => storageKey(sub, doc));
   forgetChecked(sub);
@@ -150,13 +112,8 @@ export async function deleteDocs(env, sub) {
     for (const key of keys) await env.SYNC.delete(key);
     return true;
   }
-  try {
-    const stub = env.WRITER.get(env.WRITER.idFromName(sub));
-    const response = await stub.fetch('https://writer/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ erase: keys }) });
-    return response.status === 200;
-  } catch {
-    return false;
-  }
+  const answer = await askWriter(env, sub, { erase: keys });
+  return !!answer && answer.status === 200;
 }
 
 export async function handleSync(request, env, fetchImpl = fetch, now = Date.now()) {
@@ -170,7 +127,13 @@ export async function handleSync(request, env, fetchImpl = fetch, now = Date.now
   const key = storageKey(sub, match[1]);
 
   if (request.method === 'GET') {
-    const stored = await env.SYNC.get(key, 'json');
+    let stored;
+    try {
+      stored = await readDoc(env, sub, match[1]);
+    } catch {
+      // Never "nothing stored": the app would start from an empty document.
+      return json(503, { error: 'writer_unavailable' });
+    }
     return stored ? json(200, stored) : json(404, { error: 'not_found' });
   }
 

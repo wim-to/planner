@@ -722,23 +722,25 @@ test('list_tasks with completed tasks asks Notion for open ones and those change
   assert.equal(filter.or[1].and[0].last_edited_time.on_or_after.slice(0, 10), '2026-09-09');
 });
 
-test('a second change right after the first is saved although KV still gives the version before', async () => {
+test('a change made while another device saves is made again on top of that one', async () => {
   const { changeDoc } = await import('./mcptasks.js');
   const key = storageKey('1234', 'planning');
   const old = { updatedAt: 1, data: { plans: {} } };
   const newest = { updatedAt: 50, data: { plans: { first: { ps: '2026-12-09' } } } };
   let saved = null;
   const env = {
-    SYNC: { get: async () => old },
+    SYNC: {},
     WRITER: {
       idFromName: (n) => n,
       get: () => ({
         fetch: async (_, init) => {
           const body = JSON.parse(init.body);
+          const headers = { 'X-Planner-Writer': '2' };
           assert.equal(body.key, key);
-          if (body.base < newest.updatedAt) return Response.json(newest, { status: 409 });
+          if (body.op === 'get') return Response.json({ value: JSON.stringify(old) }, { headers });
+          if (body.base < newest.updatedAt) return Response.json(newest, { status: 409, headers });
           saved = body.data;
-          return Response.json({ updatedAt: 60 });
+          return Response.json({ updatedAt: 60 }, { headers });
         },
       }),
     },

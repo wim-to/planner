@@ -51,7 +51,7 @@ npm run build:web  # the website, into web/dist
 |---|---|---|
 | Language | JavaScript (ES modules, CommonJS in Electron main) | JavaScript (ES modules) |
 | UI | React 19, Fluent UI icons, own CSS (Fluent 2 look) | |
-| State | Zustand | Workers KV |
+| State | Zustand | Durable Objects, Workers KV |
 | Shell / runtime | Electron 44 (tray, start with Windows, single instance) or the browser | Cloudflare Workers (also serves `web/dist`) |
 | Build | Vite 6 (one UI, two modes: Electron and `--mode web`), electron-builder (NSIS), Node.js 24 | Wrangler |
 | Tests | `node:test`, ESLint, installer smoke test on Windows | `node:test` |

@@ -78,6 +78,7 @@ class EventWritesTest {
     /** The days left out of the series by hand, and its occurrences as Google lists them. */
     private var leftOut = ""
     private var instances = ""
+    private var refuseInstances = false
 
     private val occurrence = """{"id":"s_20261130T090000Z","summary":"Kick-off","description":"my notes","location":"Room 9","status":"confirmed","recurringEventId":"s",
         "originalStartTime":{"dateTime":"2026-11-30T10:00:00+01:00"},"start":{"dateTime":"2026-12-02T15:00:00+01:00"},"end":{"dateTime":"2026-12-02T17:00:00+01:00"}}"""
@@ -89,6 +90,7 @@ class EventWritesTest {
         when {
             offline -> HttpResponse(0, "")
             "/calendars/" !in url -> HttpResponse(404, "{}")
+            refuseInstances && "/instances" in url -> HttpResponse(400, "{}")
             method == "GET" -> HttpResponse(
                 200,
                 url.substringBefore('?').let { path ->
@@ -321,6 +323,17 @@ class EventWritesTest {
         sent.clear()
         assertTrue(repo.updateEvent(e, EventDraft(e.title, ms(12, 1, 11), ms(12, 1, 12), false, null), false, scope = SeriesScope.ALL))
         assertEquals("""["RRULE:FREQ=WEEKLY;BYDAY=TU","EXDATE:20261222T100000Z","EXDATE:20261215T100000Z"]""", sent.first().second.a("recurrence").toString())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a series is left as it is when Google does not say which days were deleted`() = runBlocking {
+        val repo = repo()
+        refuseInstances = true
+        val e = one().copy(id = open)
+        assertFalse(repo.updateEvent(e, EventDraft("New", e.start, e.end, false, null), false, scope = SeriesScope.FOLLOWING))
+        assertFalse(repo.updateEvent(e, EventDraft(e.title, ms(12, 1, 11), ms(12, 1, 12), false, null), false, scope = SeriesScope.ALL))
+        assertEquals(emptyList<Any>(), sent)
         scope.cancel()
     }
 

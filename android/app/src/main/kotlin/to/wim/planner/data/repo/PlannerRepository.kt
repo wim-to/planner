@@ -434,6 +434,7 @@ class PlannerRepository(
     init {
         outbox?.let { ob ->
             ob.current = ::currentOf
+            ob.seen = ::seenOf
             ob.label = ::labelOf
             ob.onRemap = { temp, real, service, _ ->
                 remap(temp, real, service)
@@ -488,6 +489,21 @@ class PlannerRepository(
 
     /** Events that already show a change that is still being sent, as they were before it. */
     private val beforeEdit = java.util.concurrent.ConcurrentHashMap<String, CalEvent>()
+
+    /** What the service said about a task or time entry when it was last read, before any change made here. */
+    private fun seenOf(service: String, d: OutboxWrite): JsonObject? {
+        val id = d.target ?: return null
+        val data = _state.value.data
+        return when (service) {
+            "gtasks" -> data.tasks.firstOrNull { it.kind == SourceKind.GTASKS && it.rawId == id }?.seen
+            "clickup" -> data.tasks.firstOrNull { it.kind == SourceKind.CLICKUP && it.rawId == id }?.seen
+            "notion" -> (Slots.notionId(id) ?: id).let { page ->
+                data.tasks.firstOrNull { it.kind == SourceKind.NOTION && it.id == page }?.seen
+                    ?: (data.entries + data.recent).firstOrNull { it.id == page }?.seen
+            }
+            else -> null
+        }
+    }
 
     /** A Google event as this phone has it, raw, for the answer to a change made offline. */
     private fun currentOf(service: String, d: OutboxWrite): JsonObject? {

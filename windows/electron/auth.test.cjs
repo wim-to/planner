@@ -158,8 +158,8 @@ function tokenServer(entries = {}) {
     }
     if (method === 'PUT') {
       server.uploaded = body;
-      const entry = { acct, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
-      server.entries[svc] = [...list(svc).filter((e) => e.acct !== acct), entry];
+      const entry = { acct: server.placedAs || acct, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
+      server.entries[svc] = [...list(svc).filter((e) => e.acct !== entry.acct), entry];
       return reply(200, entry);
     }
     if (method === 'DELETE') {
@@ -279,6 +279,16 @@ test('an extra Google account is kept by the server; the main account itself is 
     auth.accounts().list.google.map((a) => a.acct),
     ['main', '0'],
   );
+});
+
+test('an older sign-in handed over gets the id the server gives it, not another account\'s 0', async () => {
+  const tokens = withGoogle();
+  tokens.set('clickup', { accessToken: 'c-old', refreshToken: null, expiresAt: null });
+  const server = tokenServer({});
+  server.placedAs = 'a0000000009';
+  const auth = createAuth({ tokens, flags: memFlags(), openBrowser: () => {}, fetchImpl: server.fetchImpl, onChange: () => {} });
+  await auth.sync();
+  assert.deepEqual(auth.accounts().list.clickup.map((x) => x.acct), ['a0000000009']);
 });
 
 test('another PC takes the accounts from the server; an older local sign-in is uploaded once', async () => {

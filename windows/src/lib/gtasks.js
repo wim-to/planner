@@ -64,6 +64,8 @@ export function taskFromGoogleTasks(t, { projectId, listId, listName = '', plans
     // When it was completed (RFC 3339), for the summary strip (lib/stats.js).
     doneAt: t.completed || null,
     parent: t.parent || null,
+    // As Google said it, for a change that has to wait (lib/outboxFields.js).
+    seen: { title: t.title || '', notes: t.notes || '', due: t.due || null, status: t.status || 'needsAction' },
     // Only Google's sync service shows it (gtasktimes.js googleOnlyTasks): the Tasks API can't change it.
     ...(t.gOnly ? { gOnly: true } : {}),
   };

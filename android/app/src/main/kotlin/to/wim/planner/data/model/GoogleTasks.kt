@@ -95,6 +95,7 @@ object GoogleTasks {
             gOnly = o.b("gOnly") == true,
             gDeadline = deadlineDay(o.o("deadline")),
             doneAt = o.s("completed")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
+            seen = jsonOf("title" to o.s("title").orEmpty(), "notes" to o.s("notes").orEmpty(), "due" to o.s("due"), "status" to (o.s("status") ?: "needsAction")),
         )
     }
 }

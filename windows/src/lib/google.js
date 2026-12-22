@@ -329,14 +329,19 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       return { list, complete: !pageToken };
     },
     /**
-     * Where a series' occurrences that were deleted one by one stood, from a year ago to two years
-     * ahead. None when Google doesn't answer: they only keep days left out in a change of the series.
+     * Where a series' occurrences that were deleted one by one stood, up to five years ahead. Fails
+     * when Google doesn't say: a change of the series without them would bring those days back.
      */
     async skipped(calId, id, now = Date.now()) {
-      const year = 365 * 86400000;
-      const query = { showDeleted: true, maxResults: 2500, timeMin: new Date(now - year).toISOString(), timeMax: new Date(now + 2 * year).toISOString(), fields: 'items(status,originalStartTime)' };
-      const data = await forCal(calId, { path: `calendars/${enc(calId)}/events/${enc(id)}/instances`, query }).catch(() => null);
-      return ((data && data.items) || [])
+      const query = { showDeleted: true, maxResults: 2500, timeMax: new Date(now + 5 * 365 * 86400000).toISOString(), fields: 'nextPageToken,items(status,originalStartTime)' };
+      const items = [];
+      let pageToken;
+      for (let page = 0; page === 0 || (pageToken && page < 20); page += 1) {
+        const data = await forCal(calId, { path: `calendars/${enc(calId)}/events/${enc(id)}/instances`, query: { ...query, pageToken } });
+        items.push(...(data.items || []));
+        pageToken = data.nextPageToken;
+      }
+      return items
         .filter((i) => i.status === 'cancelled' && i.originalStartTime)
         .map((i) => (i.originalStartTime.date ? parseYMD(i.originalStartTime.date) : new Date(i.originalStartTime.dateTime)))
         .filter((d) => !Number.isNaN(d.getTime()));

@@ -18,6 +18,7 @@ const sent = [];
 let gone = null;
 let offline = false;
 let listed = [];
+let refused = false;
 const platform = {
   kind: 'web',
   storage: localJson(globalThis.localStorage),
@@ -34,6 +35,7 @@ const platform = {
     }
     if (path === 'users/me/calendarList') return { status: 200, data: { items: ['work', 'home'].map((id) => ({ id, summary: id, primary: id === 'work', accessRole: 'owner' })) } };
     if (path.endsWith('/events/s')) return { status: 200, data: MASTER };
+    if (path.endsWith('/instances')) return refused ? { status: 403, data: { error: { message: 'Forbidden' } } } : { status: 200, data: { items: [] } };
     if (path === 'calendars/work/events') return { status: 200, data: { items: listed } };
     if (path.endsWith('/events')) return { status: 200, data: { items: [] } };
     return { status: 404, data: {} };
@@ -113,6 +115,18 @@ test('"this and following" from a moved occurrence: without a new time the serie
   assert.deepEqual([body.summary, body.recurrence], ['New', ['RRULE:FREQ=WEEKLY;BYDAY=MO']]);
   assert.match(body.start.dateTime, /^2026-11-30T10:00/);
   assert.match(body.end.dateTime, /^2026-11-30T11:00/);
+});
+
+test('a series is left as it is when Google does not say which days were deleted', async () => {
+  refused = true;
+  try {
+    const start = new Date('2026-12-01T10:00:00+01:00');
+    const end = new Date('2026-12-01T11:00:00+01:00');
+    assert.deepEqual(await save('following', { title: 'New' }), []);
+    assert.deepEqual(await save('all', { start, end }), []);
+  } finally {
+    refused = false;
+  }
 });
 
 test('a series in another time zone keeps that zone', async () => {

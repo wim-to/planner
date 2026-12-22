@@ -54,6 +54,20 @@ test('Google: a new event with guests is inserted with its attendees; invitation
   assert.equal(calls[1].query.sendUpdates, 'all');
 });
 
+test("Google: a series' deleted days are read to the end; when Google refuses, that is an error and not \"none\"", async () => {
+  const day = (n, status = 'cancelled') => ({ status, originalStartTime: { dateTime: `2026-12-0${n}T09:00:00+01:00` } });
+  const { request, calls } = fake([
+    { status: 200, data: { items: [day(1), day(2, 'confirmed')], nextPageToken: 'p2' } },
+    { status: 200, data: { items: [day(3)] } },
+    { status: 403, data: { error: { message: 'Forbidden' } } },
+  ]);
+  const g = createGoogle(request);
+  const days = await g.skipped('c1', 's');
+  assert.deepEqual(days.map((d) => d.toISOString()), ['2026-12-01T08:00:00.000Z', '2026-12-03T08:00:00.000Z']);
+  assert.equal(calls[1].query.pageToken, 'p2');
+  await assert.rejects(g.skipped('c1', 's'), /Forbidden/);
+});
+
 test("Google: a calendar's colour is written to the account's calendar list, with readable text", async () => {
   assert.deepEqual(calendarColorBody('#FBD75B'), { backgroundColor: '#fbd75b', foregroundColor: '#000000' });
   assert.deepEqual(calendarColorBody('#123456'), { backgroundColor: '#123456', foregroundColor: '#ffffff' });

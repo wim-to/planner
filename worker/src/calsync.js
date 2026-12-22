@@ -15,7 +15,7 @@
 // Workers Free plan allows 50 per run). A run that stops at the budget continues on the next tick.
 
 import { exchangeToken } from './oauth.js';
-import { googleUser, storageKey } from './sync.js';
+import { googleUser, readDoc } from './sync.js';
 
 export const API = 'https://www.googleapis.com/calendar/v3';
 export const DEFAULT_BUDGET = 45;
@@ -392,7 +392,7 @@ export async function clearCopies(calsync, calendarId, accessToken, fetchImpl, {
 const budgetOf = (env) => Math.max(5, parseInt(env.CALSYNC_BUDGET, 10) || DEFAULT_BUDGET);
 
 async function readSettings(env, sub) {
-  const doc = await env.SYNC.get(storageKey(sub, 'settings'), 'json');
+  const doc = await readDoc(env, sub, 'settings');
   return (doc && doc.data && doc.data.calsync) || null;
 }
 
@@ -504,7 +504,13 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
       if (budget < 5) return { ran };
       const sub = name.slice('cs:u:'.length);
       const state = await readState(env, sub);
-      const calsync = await readSettings(env, sub);
+      let calsync;
+      try {
+        calsync = await readSettings(env, sub);
+      } catch {
+        // Its settings can't be read now: the next tick tries again, the accounts after it go on.
+        continue;
+      }
       if (!isDue(calsync, state, now)) continue;
       const refreshToken = await unseal(state.rt, env.STATE_SECRET);
       let renewed;

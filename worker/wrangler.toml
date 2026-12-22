@@ -38,15 +38,15 @@ GOOGLE_CLIENT_ID = "191412597968-bkgf7ihs66rtvib5ob3bilg66guvpahn.apps.googleuse
 NOTION_CLIENT_ID = "426d872b-594c-8113-aa33-0037aff02d71"
 CLICKUP_CLIENT_ID = "I1G28CD2NR11YWRLHOXNXPZ7G8X5W1XN"
 
-# Settings and planning per Google account (src/sync.js), the encrypted Notion and ClickUp
-# sign-ins (src/tokens.js), the sealed Google Tasks times sign-in (src/gtasktimes.js) and the phones' push tokens for the timer notifications and the Notion workspace list for change messages (src/push.js, src/tokens.js). Wrangler creates the namespace on
+# The calendar sync state (src/calsync.js), a copy of what each account's Durable Object below keeps
+# (src/accountstore.js) and the phones' push tokens for the timer notifications and the Notion workspace list for change messages (src/push.js, src/tokens.js). Wrangler creates the namespace on
 # the first deploy and keeps using it.
 [[kv_namespaces]]
 binding = "SYNC"
 
-# One writer per Google account for the settings and planning documents (src/sync.js): a Durable
-# Object that only lets that account's saves in one at a time, so two devices saving at the same
-# moment can't overwrite each other. It stores nothing: the documents stay in the KV namespace above.
+# One Durable Object per Google account (src/writer.js) that keeps its settings, planning and encrypted
+# sign-ins and lets changes in one at a time: every device gets the version saved last, and two devices
+# saving at the same moment can't overwrite each other.
 # Wrangler creates the class on the first deploy with this migration; nothing to do in the dashboard.
 [[durable_objects.bindings]]
 name = "WRITER"

@@ -194,19 +194,21 @@ class GoogleCalendarClient(
     }
 
     /**
-     * Where a series' occurrences that were deleted one by one stood, from a year ago to two years
-     * ahead. None when Google doesn't answer: they only keep days left out in a change of the series.
+     * Where a series' occurrences that were deleted one by one stood, up to five years ahead. Fails
+     * when Google doesn't say: a change of the series without them would bring those days back.
      */
     suspend fun skipped(calendarId: String, eventId: String, zone: ZoneId, now: Long = System.currentTimeMillis()): List<Long> {
-        val year = 365 * 24 * Dates.HOUR
-        val range = "timeMin=${enc(Dates.offsetIso(now - year, zone))}&timeMax=${enc(Dates.offsetIso(now + 2 * year, zone))}"
-        val url = "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}/instances?showDeleted=true&maxResults=2500&$range&fields=${enc("items(status,originalStartTime)")}"
-        val r = try {
-            caller.obj("GET", url)
-        } catch (e: ApiException) {
-            return emptyList()
-        }
-        return r.a("items").mapNotNull { it as? JsonObject }.filter { it.s("status") == "cancelled" && it.o("originalStartTime") != null }.mapNotNull { originalStart(it, zone) }
+        val until = enc(Dates.offsetIso(now + 5 * 365 * 24 * Dates.HOUR, zone))
+        val url = "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}/instances?showDeleted=true&maxResults=2500&timeMax=$until&fields=${enc("nextPageToken,items(status,originalStartTime)")}"
+        val items = mutableListOf<JsonElement>()
+        var page: String? = null
+        var n = 0
+        do {
+            val r = caller.obj("GET", url + page?.let { "&pageToken=${enc(it)}" }.orEmpty())
+            items += r.a("items")
+            page = r.s("nextPageToken")
+        } while (page != null && ++n < 20)
+        return items.mapNotNull { it as? JsonObject }.filter { it.s("status") == "cancelled" && it.o("originalStartTime") != null }.mapNotNull { originalStart(it, zone) }
     }
 
     /** Answers an invitation: only your own responseStatus changes; Google tells the organizer (sendUpdates=all). */

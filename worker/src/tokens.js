@@ -1,7 +1,11 @@
 // Sign-ins that follow the main Google account to every browser and device. The main Google account
 // is the identity and is signed in on each device; everything else is connected once and kept here.
-// Each service can hold several accounts. Account `0` lives where the single sign-in always lived, so
-// apps from before accounts keep working; the others get an id from this server, listed in an index.
+//
+// Each service can hold several accounts, and an account keeps its id for good: a project names its
+// account by that id, so the id may never come to mean someone else's. The id is made from who the
+// account is (`acctFor`). Id `0` is the exception, kept because every app and every project from
+// before several accounts uses it: it goes to the first account of a service, once, and stays that
+// account's (`tko:`), also while it is disconnected. Only that same account gets `0` back.
 //
 //   GET    /tokens                       {notion, clickup, toggl, expired} (account 0, as before) and
 //                                       accounts: {<service>: [{acct, access_token, expires_at,
@@ -10,7 +14,8 @@
 //                                       /auth/<service>/token, plus account_key and workspace_name)
 //                                       -> 200 its public entry with `acct`. An account with the same
 //                                       account_key is replaced instead of added twice.
-//   PUT    /tokens/<service>[/<acct>]    replace account <acct> (default 0) -> 200 | 404 unknown <acct>
+//   PUT    /tokens/<service>[/<acct>]    replace account <acct> (default 0) -> 200 | 404 unknown <acct>.
+//                                       When 0 belongs to another account the answer has its own `acct`.
 //   POST   /tokens/<service>[/<acct>]/refresh  {access_token?: the token that got a 401} -> 200 the
 //                                       fresh token | 410 when it can't be renewed (it is removed;
 //                                       only after the service refused twice, minutes apart) | 502
@@ -18,13 +23,16 @@
 //
 // <service> is `google` (extra Google accounts only, never the main one), `notion`, `clickup` or
 // `toggl` (the user's API token, which never expires). Auth is the caller's main Google access token,
-// as /sync. Stored in KV (binding SYNC) under `tk:<googleSub>:<service>[:<acct>]`, sealed with AES-GCM;
-// the index `tki:<googleSub>:<service>` lists the ids other than 0. Refresh tokens never leave the
-// server: Notion rotates them on every renewal, so only the server renews. `tkr:<googleSub>:<service>[:<acct>]`
-// holds only the time of a first refused renewal (for a day at most), see `renew`.
+// as /sync. Stored in the account's Durable Object (writer.js; without that binding in KV, SYNC) under
+// `tk:<googleSub>:<service>[:<acct>]`, sealed with AES-GCM; the index `tki:<googleSub>:<service>` lists
+// the ids other than 0. `tko:<googleSub>:<service>` says whose id 0 is: the id `acctFor` makes for that
+// account, so nothing about who it is. Refresh tokens never leave the server: Notion rotates them on
+// every renewal, so only the server renews. `tkr:<googleSub>:<service>[:<acct>]` holds only the time of
+// a first refused renewal (for a day at most), see `renew`.
 
 import { exchangeToken } from './oauth.js';
 import { googleUser } from './sync.js';
+import { askWriter } from './writerclient.js';
 
 export const TOKEN_SERVICES = ['google', 'notion', 'clickup', 'toggl'];
 /** The services an app from before accounts knows, answered at the top level of GET /tokens. */
@@ -36,17 +44,23 @@ export const MAX_ACCOUNTS = 10;
 export const MAX_RENEWALS = 8;
 const MAX_TOKEN = 4096;
 const MAX_TEXT = 300;
-/** How long a refused renewal waits for another device's renewal to show up in KV. */
+/** How long a refused renewal waits for a renewal elsewhere to show up. */
 export const RACE_WAIT_MS = 1500;
 /** A refused renewal only removes the sign-in when an earlier refusal is at least this old. */
 export const REFUSAL_RETRY_MS = 5 * 60 * 1000;
-/** How long the time of a first refusal is remembered (Workers KV removes it after this). */
+/** How often the server asks a service who an old sign-in is, when it could not tell before. */
+const ASK_AGAIN_MS = 24 * 60 * 60 * 1000;
+/** How long the time of a first refusal is remembered (it is removed after this). */
 const REFUSAL_TTL_S = 24 * 60 * 60;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
+const CLICKUP_USER = 'https://api.clickup.com/api/v2/user';
+const TOGGL_ME = 'https://api.track.toggl.com/api/v9/me';
 
 export const tokenKey = (sub, service, acct = '0') => (acct === '0' ? `tk:${sub}:${service}` : `tk:${sub}:${service}:${acct}`);
 export const indexKey = (sub, service) => `tki:${sub}:${service}`;
+/** Whose id 0 is. */
+export const ownerKey = (sub, service) => `tko:${sub}:${service}`;
 /** The Google accounts whose Notion sign-in reaches a Notion workspace (push.js, /push/notion). */
 export const notionIndexKey = (workspaceId) => `nw:${workspaceId}`;
 const MAX_NOTION_SUBS = 20;
@@ -80,15 +94,17 @@ const isAcct = (value) => value === '0' || /^a[a-z0-9]{10}$/.test(value);
 const newAcct = () => `a${Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
 
 /**
- * The id an account gets, always the same one for one account: signed in again after its sign-in
- * expired, it is found back by the projects that use it. Without a key of its own: a random id.
+ * The id an account gets, always the same one for one account: connected again, also after years, it
+ * is found back by the projects that use it. Without a key of its own: a random id.
  */
-async function acctFor(sub, service, key, taken) {
+export async function acctFor(sub, service, key) {
   if (!key) return newAcct();
   const raw = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`planner-acct:${sub}:${service}:${key}`)));
-  const id = `a${Array.from(raw.slice(0, 10), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
-  return taken.includes(id) ? newAcct() : id;
+  return `a${Array.from(raw.slice(0, 10), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
 }
+
+/** The changes to one service's sign-ins of an account one at a time (the writer's lock). */
+const locked = (env, service, work) => (env.lock ? env.lock(service, work) : work());
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -205,33 +221,89 @@ async function loadAll(env, sub, service) {
   return out;
 }
 
+/**
+ * Notes that id 0 belongs to the account signed in there now (`entry`), unless it is already known.
+ * For sign-ins from before this was kept, and for a new first account.
+ */
+async function claimFirst(env, sub, service, entry) {
+  if (!entry || !entry.account_key || (await env.SYNC.get(ownerKey(sub, service)))) return;
+  await env.SYNC.put(ownerKey(sub, service), await acctFor(sub, service, entry.account_key));
+}
+
+/** The services where the server can look up whose a token is. */
+const ASKED = ['clickup', 'toggl'];
+
+/** The service's own id of the account behind a token (as the apps send it as account_key), or null. */
+async function askWho(service, token, fetchImpl) {
+  try {
+    if (service === 'clickup') {
+      const response = await fetchImpl(CLICKUP_USER, { headers: { Accept: 'application/json', Authorization: token } });
+      const id = response.ok ? (await response.json())?.user?.id : null;
+      return id == null ? null : String(id);
+    }
+    if (service === 'toggl') {
+      const response = await fetchImpl(TOGGL_ME, { headers: { Accept: 'application/json', Authorization: `Basic ${btoa(`${token}:api_token`)}` } });
+      const id = response.ok ? (await response.json())?.id : null;
+      return id == null ? null : String(id);
+    }
+  } catch {
+    // Not known now; asked again another time.
+  }
+  return null;
+}
+
+/**
+ * Account 0 with its owner on file. A sign-in from before the apps sent who it is, is looked up at
+ * the service (at most once a day), so it can't be mistaken for another account later.
+ */
+async function settleFirst(env, sub, service, entry, fetchImpl, now) {
+  let known = entry;
+  if (!entry.account_key && ASKED.includes(service) && now - (entry.asked_at || 0) >= ASK_AGAIN_MS) {
+    const key = await askWho(service, entry.access_token, fetchImpl);
+    known = { ...entry, account_key: key, asked_at: now };
+    await store(env, sub, service, '0', known);
+  }
+  await claimFirst(env, sub, service, known);
+  return known;
+}
+
 async function remove(env, sub, service, acct) {
-  const gone = service === 'notion' ? await load(env, sub, service, acct) : null;
+  const gone = service === 'notion' || acct === '0' ? await load(env, sub, service, acct) : null;
+  // The id stays this account's after it is disconnected.
+  if (acct === '0') await claimFirst(env, sub, service, gone);
   await env.SYNC.delete(tokenKey(sub, service, acct));
   await env.SYNC.delete(refusalKey(sub, service, acct));
   if (acct !== '0') {
     const ids = await loadIndex(env, sub, service);
     if (ids.includes(acct)) await saveIndex(env, sub, service, ids.filter((id) => id !== acct));
   }
-  if (gone && gone.workspace_id && !(await loadAll(env, sub, 'notion')).some((item) => item.entry.workspace_id === gone.workspace_id)) {
+  if (service === 'notion' && gone && gone.workspace_id && !(await loadAll(env, sub, 'notion')).some((item) => item.entry.workspace_id === gone.workspace_id)) {
     await unfileNotion(env, sub, gone.workspace_id);
   }
 }
 
 /** Every sign-in of the account goes (forget.js), also the ones that can't be read any more. */
 export async function removeAllTokens(env, sub) {
+  if (env.WRITER) {
+    const answer = await askWriter(env, sub, { op: 'removeTokens', sub });
+    return !!answer && answer.status === 200;
+  }
   // Each list is written once: Workers KV takes one write a second for a key, and an account may
   // have several sign-ins of one service or in one workspace.
   // In this order a step that fails leaves what is needed to finish it when asked again.
   const workspaces = new Set((await loadAll(env, sub, 'notion')).map((item) => item.entry.workspace_id).filter(Boolean));
   for (const id of workspaces) await unfileNotion(env, sub, id);
   for (const service of TOKEN_SERVICES) {
-    for (const acct of [...(await loadIndex(env, sub, service)), '0']) {
-      await env.SYNC.delete(tokenKey(sub, service, acct));
-      await env.SYNC.delete(refusalKey(sub, service, acct));
-    }
-    await env.SYNC.delete(indexKey(sub, service));
+    await locked(env, service, async () => {
+      for (const acct of [...(await loadIndex(env, sub, service)), '0']) {
+        await env.SYNC.delete(tokenKey(sub, service, acct));
+        await env.SYNC.delete(refusalKey(sub, service, acct));
+      }
+      await env.SYNC.delete(indexKey(sub, service));
+      await env.SYNC.delete(ownerKey(sub, service));
+    });
   }
+  return true;
 }
 
 const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at - now < RENEW_EARLY_MS;
@@ -242,14 +314,13 @@ const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at
  * entry is deleted) or {error} when the service had trouble, asked to slow down or refused for the
  * first time (the entry is kept).
  *
- * One refusal is not proof: two renewals that cross make Notion refuse the slower one, and Workers
- * KV can take up to a minute to show the other one's new token in another part of the world. So the
- * first refusal only notes its time; the sign-in goes when the service still refuses the same
- * sign-in REFUSAL_RETRY_MS later.
+ * One refusal is not proof: a service can have a bad moment, and right after an update of this worker
+ * the sign-in may just have been renewed elsewhere. So the first refusal only notes its time; the
+ * sign-in goes when the service still refuses the same sign-in REFUSAL_RETRY_MS later.
  */
 async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   if (!RENEWS.includes(service) || !entry.refresh_token) {
-    // Signed in again on another device just now: KV can take a moment to show it.
+    // Signed in again on another device just now: that can take a moment to show.
     await wait(RACE_WAIT_MS);
     const latest = await load(env, sub, service, acct);
     if (latest && latest.access_token !== entry.access_token) return { entry: latest };
@@ -268,8 +339,8 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
     return { entry: next };
   }
   if (result.status === 400) {
-    // Another device may have renewed (and so rotated the refresh token) just before us, and KV
-    // can take a moment to show what it stored: look twice before giving the account up.
+    // Another device may have renewed (and so rotated the refresh token) just before us, and what
+    // it stored can take a moment to show: look twice before giving the account up.
     const renewedElsewhere = (latest) => latest && latest.refresh_token !== entry.refresh_token;
     let latest = await load(env, sub, service, acct);
     if (!renewedElsewhere(latest)) {
@@ -302,16 +373,6 @@ async function googleIdentity(token, env, fetchImpl) {
   return { sub: String(info.sub), email: text(info.email) || null };
 }
 
-async function readBody(request) {
-  const raw = await request.text();
-  if (raw.length > 4 * MAX_TOKEN) return { error: json(413, { error: 'too_large' }) };
-  try {
-    return { body: raw ? JSON.parse(raw) : {} };
-  } catch {
-    return { error: json(400, { error: 'invalid_request' }) };
-  }
-}
-
 export async function handleTokens(request, env, fetchImpl = fetch, now = Date.now(), wait = sleep) {
   const path = new URL(request.url).pathname;
   const match = /^\/tokens(?:\/([a-z]+)(?:\/([a-z0-9]{1,11}))?(\/refresh)?)?$/.exec(path);
@@ -331,14 +392,25 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
   const sub = await googleUser(request, env, fetchImpl, now);
   if (!sub) return json(401, { error: 'unauthorized' });
   const id = acct ?? '0';
+  const raw = request.method === 'POST' || request.method === 'PUT' ? await request.text() : '';
+  if (raw.length > 4 * MAX_TOKEN) return json(413, { error: 'too_large' });
+  const ask = { route, method: request.method, service, id, raw };
+  if (!env.WRITER) return tokensRoute(env, sub, ask, fetchImpl, now, wait);
+  const answer = await askWriter(env, sub, { op: 'tokens', sub, now, ...ask });
+  // For now, as every 5xx: the apps keep what they have and ask again.
+  return answer ? new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }) : json(503, { error: 'writer_unavailable' });
+}
 
-  if (route === 'list') {
-    const out = { expired: [], accounts: {}, expiredAccounts: [] };
-    let renewals = 0;
-    for (const name of TOKEN_SERVICES) {
+/** A checked request for the sign-ins of `sub`; in the account's writer (writer.js) when there is one. */
+export async function tokensRoute(env, sub, { route, method, service, id, raw }, fetchImpl, now, wait = sleep) {
+  if (route !== 'list') return locked(env, service, () => changeTokens(env, sub, { route, method, service, id, raw }, fetchImpl, now, wait));
+  const out = { expired: [], accounts: {}, expiredAccounts: [] };
+  let renewals = 0;
+  for (const name of TOKEN_SERVICES) {
+    await locked(env, name, async () => {
       const list = [];
       for (const item of await loadAll(env, sub, name)) {
-        let entry = item.entry;
+        let entry = item.acct === '0' ? await settleFirst(env, sub, name, item.entry, fetchImpl, now) : item.entry;
         if (RENEWS.includes(name) && expiresSoon(entry, now) && renewals < MAX_RENEWALS) {
           renewals += 1;
           const result = await renew(env, sub, name, item.acct, entry, fetchImpl, now, wait);
@@ -360,19 +432,44 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
         const first = list.find((e) => e.acct === '0');
         out[name] = first ? publicEntry({ ...first }) : null;
       }
-    }
-    return json(200, out);
+    });
   }
+  return json(200, out);
+}
 
-  if (route === 'one' && request.method === 'DELETE') {
+/**
+ * Where a sign-in belongs: {target, same (what is stored of the same account)}. `wanted` is `0` for
+ * an app that hands over its only sign-in, null for a new account.
+ */
+async function placeFor(env, sub, service, entry, wanted, fetchImpl, now) {
+  const all = await loadAll(env, sub, service);
+  const first = all.find((item) => item.acct === '0');
+  if (first) first.entry = await settleFirst(env, sub, service, first.entry, fetchImpl, now);
+  const same = entry.account_key ? all.find((item) => item.entry.account_key === entry.account_key) : null;
+  if (same) return { target: same.acct, same: same.entry };
+  const owner = await env.SYNC.get(ownerKey(sub, service));
+  const own = await acctFor(sub, service, entry.account_key);
+  // Id 0: nobody had it yet, it is this account's, or the one there can't be told apart.
+  if (!first && (!owner || owner === own)) return { target: '0' };
+  if (first && !owner && wanted === '0') return { target: '0' };
+  if (all.length >= MAX_ACCOUNTS) return { error: 'too_many_accounts' };
+  return { target: own };
+}
+
+async function changeTokens(env, sub, { route, method, service, id, raw }, fetchImpl, now, wait) {
+  if (route === 'one' && method === 'DELETE') {
     await remove(env, sub, service, id);
     return json(200, { ok: true });
   }
 
+  let body;
+  try {
+    body = raw ? JSON.parse(raw) : {};
+  } catch {
+    body = null;
+  }
+
   if (route === 'one') {
-    const read = await readBody(request);
-    if (read.error) return read.error;
-    const body = read.body;
     let entry = entryFrom(service, body, now);
     if (!entry) return json(400, { error: 'invalid_request' });
     if (service === 'google') {
@@ -385,30 +482,26 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
     }
     let target = id;
     // Ids other than 0 are handed out by POST; an unknown one would be stored outside the index.
-    if (request.method === 'PUT' && id !== '0' && !(await loadIndex(env, sub, service)).includes(id)) return json(404, { error: 'not_found' });
-    if (request.method === 'POST') {
-      const all = await loadAll(env, sub, service);
-      const same = entry.account_key ? all.find((item) => item.entry.account_key === entry.account_key) : null;
-      if (same) {
-        target = same.acct;
-        // Keeps what the new answer leaves out, such as Notion's refresh token.
-        entry = { ...entryFrom(service, body, now, same.entry), ...(service === 'google' ? { sub: entry.sub, account_key: entry.account_key, workspace_name: entry.workspace_name } : {}) };
-      } else if (!all.some((item) => item.acct === '0')) {
-        target = '0';
-      } else {
-        if (all.length >= MAX_ACCOUNTS) return json(409, { error: 'too_many_accounts' });
-        const ids = await loadIndex(env, sub, service);
-        target = await acctFor(sub, service, entry.account_key, ids);
-        await saveIndex(env, sub, service, [...ids, target]);
-      }
+    if (method === 'PUT' && id !== '0' && !(await loadIndex(env, sub, service)).includes(id)) return json(404, { error: 'not_found' });
+    if (method === 'POST' || id === '0') {
+      if (!entry.account_key && ASKED.includes(service)) entry = { ...entry, account_key: await askWho(service, entry.access_token, fetchImpl), asked_at: now };
+      const place = await placeFor(env, sub, service, entry, method === 'PUT' ? id : null, fetchImpl, now);
+      if (place.error) return json(409, { error: place.error });
+      target = place.target;
+      // Keeps what a new answer leaves out, such as Notion's refresh token.
+      if (place.same && method === 'POST') entry = { ...entryFrom(service, { ...body, account_key: entry.account_key }, now, place.same), ...(service === 'google' ? { sub: entry.sub, workspace_name: entry.workspace_name } : {}) };
+    }
+    if (target !== '0') {
+      const ids = await loadIndex(env, sub, service);
+      if (!ids.includes(target)) await saveIndex(env, sub, service, [...ids, target]);
     }
     await store(env, sub, service, target, entry);
+    if (target === '0') await claimFirst(env, sub, service, entry);
     if (service === 'notion') await fileNotion(env, sub, entry.workspace_id);
     return json(200, publicEntry(entry, target));
   }
 
   // POST /tokens/<service>[/<acct>]/refresh
-  const body = await request.json().catch(() => ({}));
   const failed = body && typeof body.access_token === 'string' ? body.access_token : null;
   const entry = await load(env, sub, service, id);
   if (!entry) return json(410, { error: 'not_connected' });
@@ -425,6 +518,11 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
  * as [{acct, workspace_name, workspace_id}] (no tokens).
  */
 export async function serviceAccounts(env, sub, service) {
+  if (env.WRITER) {
+    const answer = await askWriter(env, sub, { op: 'serviceAccounts', sub, service });
+    if (!answer || answer.status !== 200) throw new Error('writer_unavailable');
+    return (await answer.json()).accounts;
+  }
   return (await loadAll(env, sub, service)).map(({ acct, entry }) => ({ acct, workspace_name: entry.workspace_name ?? null, workspace_id: entry.workspace_id ?? null }));
 }
 
@@ -435,11 +533,18 @@ export async function serviceAccounts(env, sub, service) {
  */
 export async function serviceToken(env, sub, service, acct = '0', fetchImpl = fetch, now = Date.now(), wait = sleep) {
   if (!isAcct(acct)) return null;
-  const entry = await load(env, sub, service, acct);
-  if (!entry) return null;
-  if (!RENEWS.includes(service) || !expiresSoon(entry, now)) return entry.access_token;
-  const result = await renew(env, sub, service, acct, entry, fetchImpl, now, wait);
-  if (result.gone) return null;
-  // On a service error the current token is used; it may still work for a while.
-  return (result.entry || entry).access_token;
+  if (env.WRITER) {
+    const answer = await askWriter(env, sub, { op: 'serviceToken', sub, service, acct, now });
+    if (!answer || answer.status !== 200) throw new Error('writer_unavailable');
+    return (await answer.json()).token;
+  }
+  return locked(env, service, async () => {
+    const entry = await load(env, sub, service, acct);
+    if (!entry) return null;
+    if (!RENEWS.includes(service) || !expiresSoon(entry, now)) return entry.access_token;
+    const result = await renew(env, sub, service, acct, entry, fetchImpl, now, wait);
+    if (result.gone) return null;
+    // On a service error the current token is used; it may still work for a while.
+    return (result.entry || entry).access_token;
+  });
 }

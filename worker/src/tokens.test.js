@@ -376,10 +376,12 @@ test('several accounts per service: the first is account 0, others get an id, th
   const after = await call(e, s, '/tokens');
   assert.deepEqual(after.body.accounts.notion.map((a) => a.acct), ['0']);
   assert.equal(e.SYNC.map.has(indexKey('a1', 'notion')), false);
-  // With account 0 gone the next new one takes its place, so older apps see it.
+  // Account 0 stays the id of the workspace that had it: another one never takes its place.
   await call(e, s, '/tokens/notion', { method: 'DELETE' });
   const next = await call(e, s, '/tokens/notion', { method: 'POST', body: { ...notionAnswer, workspace_id: 'ws3' } });
-  assert.equal(next.body.acct, '0');
+  assert.match(next.body.acct, /^a/);
+  const back = await call(e, s, '/tokens/notion', { method: 'POST', body: notionAnswer });
+  assert.equal(back.body.acct, '0');
 });
 
 test('PUT with an account replaces that account; a missing one cannot be created that way', async () => {

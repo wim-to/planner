@@ -96,8 +96,8 @@ function tokenServer(entries = {}) {
       }
       if (method === 'PUT') {
         server.uploaded = body;
-        const entry = { acct, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
-        server.entries[svc] = [...list(svc).filter((e) => e.acct !== acct), entry];
+        const entry = { acct: server.placedAs || acct, access_token: body.access_token, expires_at: null, workspace_name: body.workspace_name };
+        server.entries[svc] = [...list(svc).filter((e) => e.acct !== entry.acct), entry];
         return reply(200, entry);
       }
       if (method === 'DELETE') {
@@ -207,6 +207,16 @@ test('an older sign-in on this device is uploaded once, with its refresh token, 
   assert.deepEqual(s.accounts().list.notion, [{ acct: '0', name: 'Werk' }]);
   await s.sync();
   assert.equal(calls.filter((c) => c.startsWith('PUT')).length, 1, 'uploaded once');
+});
+
+test('an older sign-in handed over gets the id the server gives it, not another account\'s 0', async () => {
+  const storage = withGoogle();
+  storage.set('planner.auth.notion', { accessToken: 'old', refreshToken: 'nr', expiresAt: 2_000_000, workspaceName: 'Werk', workspaceId: 'w1' });
+  const { server } = tokenServer();
+  server.placedAs = 'a0000000009';
+  const s = createWebSessions({ storage, fetchImpl: server.fetchImpl, origin: ORIGIN, now: () => 1_000_000 });
+  await s.sync();
+  assert.deepEqual(s.accounts().list.notion, [{ acct: 'a0000000009', name: 'Werk' }]);
 });
 
 test('disconnecting one account deletes it on the server; other devices then drop it', async () => {
