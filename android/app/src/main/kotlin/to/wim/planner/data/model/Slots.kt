@@ -73,6 +73,8 @@ object Slots {
      */
     private fun notionUrlId(rest: String): String? {
         val path = rest.substringBefore('?').substringBefore('#')
+        // A page made offline: its temporary id, until the page has its real one.
+        path.substringAfterLast('/').takeIf { Outbox.isTempId(it) }?.let { return it }
         return (HEX32.findAll(path.replace("-", "")).lastOrNull() ?: HEX32.find(rest.replace("-", "")))?.groupValues?.get(1)?.lowercase()
     }
 

@@ -82,8 +82,11 @@ the empty document, so a change made on a new device before its first sync never
 account's projects or calendars; 2026-12-22). Only what this
 device changed since then is put on the remote document, as deep as it goes: objects per key (a
 calendar in `cal`, a task in `plans`, a link in `meetings`, a field of a project) and lists whose
-items all have an `id` (`projects`) per item, with this device's order when it reordered them. A
-list without ids (a project's `sources`) is one value. Where both devices changed the same value,
+items can each be told apart per item, with this device's order when it reordered them: `projects` by
+`id`, a project's task sources by where the tasks come from, extra fields by property, routine
+sources by their databases, plain texts by themselves (2026-12-22; `idOf`). Any other list is one
+value. What a newer version of the app stores and this one doesn't know goes back as it was, and a
+default this version adds is no change of the device (2026-12-22). Where both devices changed the same value,
 the device that saves last wins (Wim, 2026-12-06: no change of another device may be lost
 otherwise). A pull never goes back to an older copy than the device last had (the server's reads
 can lag a moment behind its saves). Windows/web: `lib/merge3.js`; Android: `SyncMerge`. The `planning`
@@ -2183,6 +2186,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      one's place, guests, colour, reminders, visibility, free/busy, project, linked note, routine and
      video call. Moving "all" or "this and following" to another day moves the days in the rule along
      (2026-12-22); from the first occurrence on is the whole series.
+     When occurrences get another id because of this (another time, day or zone, or a new series), the
+     tasks linked to them move along, and so does the note of the chosen one. An occurrence that was
+     deleted on its own stays away: its day goes into the rule as an exception (2026-12-22). When an
+     event stops repeating, the chosen occurrence keeps its own time and text.
      **Herhalen** (Wim, 2026-12-21 and 2026-12-22, "feature parity with Google Calendar is the goal";
      phone, PC and web): an Afspraak, new or existing, has a repeat field with the date and times:
      Herhaalt niet, Elke dag, Elke week, Elke maand, Elk jaar. A repeating one also has:
@@ -2208,6 +2215,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        old series and keeps this event on its own.
      - A single event that starts repeating becomes the first of its series.
      - Tasks linked to the opened event move along to its new id.
+     - Moving all events of a monthly or yearly series moves each to the new rule's day in its own
+       month (2026-12-22), not by a fixed number of days: from the second Tuesday to the third
+       Wednesday, or from 1 May to 30 April. Left out days and a last day move the same way.
 
      After saving, the occurrences load from Google. Ongedaan maken deletes a new series and makes an
      event that started repeating a single one again; a changed series has no undo.
@@ -2382,10 +2392,14 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     events of a series, sign-ins) still say "no connection".
   - **Sending:** on the next answer from a service, on window focus or app resume, every 60 s and
     with Vernieuwen, the queue is sent first, then everything is loaded again. Before a waiting
-    change or delete the item is read: changed elsewhere **after** the change was made here, the
-    other change wins and the user is told (“… is intussen elders gewijzigd. Je offline wijziging
-    is niet bewaard.”); changed before, the change from here is written (only the fields it
-    changes, so other fields stay). A gone item drops the change (and is told); a refused write is
+    change or delete the item is read and compared **field by field** (2026-12-22): a field that still
+    says what it said before the change, or what an earlier try of this change wrote, is written. A
+    field that somebody else changed meanwhile keeps the latest of the two changes, and the user is
+    told when the change from here lost (“… is intussen elders gewijzigd. Je offline wijziging is niet
+    bewaard.”). So for an event, and on the PC and website for a Notion task, two devices that change
+    different fields both keep their change. For the rest (ClickUp, Google Tasks, time entries, and
+    Notion tasks on the phone) the app doesn't know what the item said before; there the times of
+    the changes decide. Date fields of one item count as one field. A gone item drops the change (and is told); a refused write is
     dropped and told with the service's reason; no answer, 401, 429, Google's "rate limit
     exceeded" (a 403 with reason `rateLimitExceeded` or `userRateLimitExceeded`) or a server error
     keeps it, and with it the later writes of that service and account. A write whose account is

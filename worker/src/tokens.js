@@ -79,6 +79,17 @@ export const refusalKey = (sub, service, acct = '0') => (acct === '0' ? `tkr:${s
 const isAcct = (value) => value === '0' || /^a[a-z0-9]{10}$/.test(value);
 const newAcct = () => `a${Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
 
+/**
+ * The id an account gets, always the same one for one account: signed in again after its sign-in
+ * expired, it is found back by the projects that use it. Without a key of its own: a random id.
+ */
+async function acctFor(sub, service, key, taken) {
+  if (!key) return newAcct();
+  const raw = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`planner-acct:${sub}:${service}:${key}`)));
+  const id = `a${Array.from(raw.slice(0, 10), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')}`;
+  return taken.includes(id) ? newAcct() : id;
+}
+
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
     status,
@@ -238,6 +249,10 @@ const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at
  */
 async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   if (!RENEWS.includes(service) || !entry.refresh_token) {
+    // Signed in again on another device just now: KV can take a moment to show it.
+    await wait(RACE_WAIT_MS);
+    const latest = await load(env, sub, service, acct);
+    if (latest && latest.access_token !== entry.access_token) return { entry: latest };
     await remove(env, sub, service, acct);
     return { gone: true };
   }
@@ -245,6 +260,10 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   if (result.status === 200) {
     const next = entryFrom(service, result.body, now, entry);
     if (!next) return { error: 'service_error' };
+    // Disconnected, or connected again with another sign-in, while this ran: that stays.
+    const latest = await load(env, sub, service, acct);
+    if (!latest) return { gone: true };
+    if (latest.refresh_token !== entry.refresh_token) return { entry: latest };
     await store(env, sub, service, acct, next);
     return { entry: next };
   }
@@ -378,8 +397,8 @@ export async function handleTokens(request, env, fetchImpl = fetch, now = Date.n
         target = '0';
       } else {
         if (all.length >= MAX_ACCOUNTS) return json(409, { error: 'too_many_accounts' });
-        target = newAcct();
         const ids = await loadIndex(env, sub, service);
+        target = await acctFor(sub, service, entry.account_key, ids);
         await saveIndex(env, sub, service, [...ids, target]);
       }
     }

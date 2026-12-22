@@ -222,7 +222,11 @@ no longer on the device is dropped and reported (`accountKnown`; Android: `Outbo
 `Outbox.NO_ACCOUNT`). A create that was sent without an answer keeps `tried` (when, and with what);
 it is written before every send of the queue, so a closed app leaves it behind too. Before the next
 send `findMade` looks for the item (`lookupRequest`, `isMadeFrom`; Android: `OutboxLookup`), and
-`adopt` turns what is left of the create into a change or delete of the item it found. The offline
+`adopt` turns what is left of the create into a change or delete of the item it found. What a waiting write
+may still write is decided per field (`lib/outboxFields.js`, `settle`; Android `OutboxFields.kt`): the
+write remembers what the item said before (`base`) and what an earlier try sent (`tried`), and only a
+field that matches none of these was changed by somebody else. A write that names a temporary id waits
+until that id is known. The offline
 copy (`planner.cache`, dates packed as `{$d}`) is saved a
 second after any cached slice changes. Option lists (opdrachten, people, related pages) keep their
 last successful answer in `planner.options` for use without a connection. Android does the same
@@ -249,7 +253,7 @@ All-day events are the exception: they are kept as midnight in the zone they wer
 
 On the server (`worker/src/sync.js`) a save is "read the stored document, refuse when it is newer than the device's base, else store". Workers KV can't do that in one step, so the saves of one Google account go through that account's writer: the Durable Object `AccountWriter` (binding `WRITER` in `wrangler.toml`), which runs them one after the other and remembers, in memory only, what it stored last for the moment KV still answers with the version before. It keeps nothing in its own storage; the documents stay in KV under the same keys. Reads go straight to KV. When the writer can't be reached the save is refused with `503` (going around it could let two saves pass the check at once); the app keeps its change and sends it again later.
 
-Signing out of the main Google account clears what belongs to it on that device: both documents with their unsent changes (`reset` / `clearSyncState`; Android `DocSyncer.clear`), the offline copy and the waiting writes (`outbox.clear`), in `forgetAccountData` in the store and `PlannerRepository.clear` on Android. An answer that arrives for the account that left is not taken. Nothing is deleted on the server.
+Signing out of the main Google account clears what belongs to it on that device: both documents with their unsent changes (`reset` / `clearSyncState`; Android `DocSyncer.clear`), the offline copy and the waiting writes (`outbox.clear`), in `forgetAccountData` in the store and `PlannerRepository.clear` on Android. An answer that arrives for the account that left is not taken, and an action that was busy stops there (`sessionGate.ended`). A waiting write also remembers the name of its account (`who`) and is dropped when another person sits in that place. Nothing is deleted on the server.
 
 ### Calendar sync (Agendasynchronisatie)
 

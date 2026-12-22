@@ -63,9 +63,10 @@ class PushRegistrar(
 
     private suspend fun removeLocked() {
         val token = registered.get() ?: return
-        // The server also forgets addresses Firebase reports gone, so a failed removal is harmless.
-        runCatching { api.unregister(token) }
-        registered.set(null)
-        runCatching { tokens.delete() }
+        // The server also forgets addresses Firebase reports gone, so one of the two is enough. Neither
+        // (no connection): it is tried again at the next start, and before another account signs in.
+        val told = runCatching { api.unregister(token) }.isSuccess
+        val gone = runCatching { tokens.delete() }.isSuccess
+        if (told || gone) registered.set(null)
     }
 }

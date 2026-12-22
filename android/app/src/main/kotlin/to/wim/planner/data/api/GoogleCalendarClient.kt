@@ -193,6 +193,22 @@ class GoogleCalendarClient(
         return if (page == null) out else null
     }
 
+    /**
+     * Where a series' occurrences that were deleted one by one stood, from a year ago to two years
+     * ahead. None when Google doesn't answer: they only keep days left out in a change of the series.
+     */
+    suspend fun skipped(calendarId: String, eventId: String, zone: ZoneId, now: Long = System.currentTimeMillis()): List<Long> {
+        val year = 365 * 24 * Dates.HOUR
+        val range = "timeMin=${enc(Dates.offsetIso(now - year, zone))}&timeMax=${enc(Dates.offsetIso(now + 2 * year, zone))}"
+        val url = "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}/instances?showDeleted=true&maxResults=2500&$range&fields=${enc("items(status,originalStartTime)")}"
+        val r = try {
+            caller.obj("GET", url)
+        } catch (e: ApiException) {
+            return emptyList()
+        }
+        return r.a("items").mapNotNull { it as? JsonObject }.filter { it.s("status") == "cancelled" && it.o("originalStartTime") != null }.mapNotNull { originalStart(it, zone) }
+    }
+
     /** Answers an invitation: only your own responseStatus changes; Google tells the organizer (sendUpdates=all). */
     suspend fun respond(calendarId: String, eventId: String, response: String, zone: ZoneId): CalEvent? {
         val ev = raw(calendarId, eventId)
@@ -378,6 +394,26 @@ class GoogleCalendarClient(
             return JsonObject(out)
         }
 
+        /**
+         * The text, guests and settings of [own], one occurrence of the series [master] as Google has it,
+         * for the event that is left when the series stops repeating: what was changed on this one alone
+         * stays. What it hasn't got is emptied, as the series may have it. Windows: occurrenceBody.
+         */
+        fun occurrenceBody(master: JsonObject, own: JsonObject, fields: JsonObject): JsonObject {
+            val out = LinkedHashMap<String, JsonElement>(followingBody(own, emptyMap(), fields, emptyList()))
+            for (k in listOf("summary", "description", "location")) if (k !in out && master.s(k) != null) out[k] = JsonPrimitive("")
+            if ("attendees" !in out && master["attendees"] != null) out["attendees"] = JsonArray(emptyList())
+            val gone = master.o("extendedProperties").o("private").orEmpty().mapValues { JsonPrimitive("") }
+            if (gone.isNotEmpty()) {
+                val props = out["extendedProperties"] as? JsonObject
+                out["extendedProperties"] = JsonObject(props.orEmpty() + ("private" to JsonObject(gone + props.o("private").orEmpty())))
+            }
+            // The video call is the series' own, and what kind of event it is can't change.
+            if ("conferenceData" !in fields) out.remove("conferenceData")
+            for (k in listOf("eventType", "start", "end", "recurrence")) out.remove(k)
+            return JsonObject(out)
+        }
+
         fun body(d: EventDraft, zone: ZoneId): JsonObject {
             val m = LinkedHashMap<String, JsonElement>()
             m["summary"] = JsonPrimitive(d.title)
@@ -523,6 +559,7 @@ class GoogleCalendarClient(
                 conference = o.o("conferenceData"),
                 rights = EventExtras.rights(o),
                 attachments = EventExtras.attachments(o),
+                recurrence = EventRepeat.linesOf(o),
             )
         }
 
@@ -579,6 +616,7 @@ class GoogleCalendarClient(
             }
             m["organizer"] = jsonOf("self" to e.organizerSelf)
             e.htmlLink?.let { m["htmlLink"] = JsonPrimitive(it) }
+            if (e.recurrence.isNotEmpty()) m["recurrence"] = JsonArray(e.recurrence.map(::JsonPrimitive))
             e.recurringEventId?.let { m["recurringEventId"] = JsonPrimitive(it) }
             e.originalStart?.let { m["originalStartTime"] = jsonOf("dateTime" to Dates.offsetIso(it, zone)) }
             m["reminders"] = e.reminders?.let { r ->

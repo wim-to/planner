@@ -5,9 +5,10 @@
 // Android: data/model/EventRepeat.kt.
 
 import { parseYMD, ymd } from './dates.js';
+import { ownZone, rezone } from './eventExtras.js';
 import { asDates } from './google.js';
 import { STATUS_TYPES, WORK_LOCATION } from './statusEvents.js';
-import { moveRecurrence, seriesZone, shiftOnClock, untilAt } from './recurring.js';
+import { moveRecurrence, movedOccurrence, seriesZone, shiftOnClock, untilAt } from './recurring.js';
 import { clockOf, wallTime } from './zones.js';
 
 export const REPEAT_KINDS = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
@@ -244,6 +245,31 @@ export function followingRepeat(series, ev, repeat, rest) {
 
 /** The id Google gives the occurrence of series `id` that starts at `start`. */
 export const instanceId = (id, start, asDays) => `${id}_${untilAt(start, asDays)}`;
+
+/** Where the occurrence `id` of series `seriesId` stands, or null when `id` isn't one of its occurrences. */
+export function instanceStart(id, seriesId) {
+  const m = String(id).startsWith(`${seriesId}_`) && /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)Z)?$/.exec(String(id).slice(seriesId.length + 1));
+  if (!m) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0));
+  return m[4] === undefined ? new Date(y, mo - 1, d) : new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+}
+
+/**
+ * The new id of a series' occurrence after the series changed: Google names an occurrence after its
+ * series and the moment it stands at, so another time, day, zone or series renames them all.
+ * `series`: as it was; `to`: {id, start, asDays, zone}, the series it is in now, when `from` (an
+ * occurrence's old place, the series' start without it) went to, whether it has days now, and its
+ * new time zone if that changed. `after`: only the occurrences from that moment on went along.
+ * Null for an id that isn't renamed. Everything Planner links to an occurrence goes through here.
+ */
+export function renamedInstance(id, series, { from = series.start, to, after = null }) {
+  const at = instanceStart(id, series.id);
+  if (!at || (after && at < after)) return null;
+  const zone = seriesZone(series);
+  const moved = movedOccurrence(series, at, from, to.start, to.asDays);
+  if (!moved) return null;
+  return instanceId(to.id, to.zone && !to.asDays ? rezone(moved, zone || ownZone(), to.zone) : moved, to.asDays);
+}
 
 /** `events` without the event that was just made and, when it repeats, without its occurrences. */
 export const withoutCreated = (events, made) => events.filter((x) => !(x.calId === made.calId && (x.id === made.id || x.recurringEventId === made.id)));

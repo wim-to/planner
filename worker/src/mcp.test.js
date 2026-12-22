@@ -336,6 +336,11 @@ test('stop_timer stops the one running timer, and asks which when several run', 
   assert.match(ask.text, /2 timers are running/);
   const named = await callTool(env, token, two.fetchImpl, 'stop_timer', { entry_id: 'dddddddd-dddd-dddd-dddd-dddddddddddd' });
   assert.equal(named.isError, false);
+  // Refused, not saved as an entry that ends before it starts.
+  const early = timeServices([runningPage]);
+  const refused = await callTool(env, token, early.fetchImpl, 'stop_timer', { end: '2020-01-01T10:00' });
+  assert.equal(refused.isError, true);
+  assert.ok(!early.calls.some((c) => c.method === 'PATCH'));
 });
 
 test('helpers: dates, rounding, ids and rules', () => {

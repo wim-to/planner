@@ -989,6 +989,7 @@ async function stopOne({ page, setup, project }, ctx, { description, endMs }) {
   if (problem) throw new ToolError(`${project.name}: ${problem}`);
   const tz = await ctx.timeZone();
   const start = Date.parse(page.properties[cfg.date].date.start);
+  if (endMs < start) throw new ToolError(`end is before the timer started (${offsetIso(start, tz)}).`);
   const r = roundEntry(start, endMs, cfg.roundingMinutes || 0);
   const props = {
     [cfg.date]: { date: { start: offsetIso(r.start, tz), end: offsetIso(r.end, tz) } },

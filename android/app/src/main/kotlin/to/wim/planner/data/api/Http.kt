@@ -103,7 +103,18 @@ class ServiceCaller(
     fun withHeaders(headers: Map<String, String>): ServiceCaller =
         ServiceCaller(http, accounts, service, authHeader, extraHeaders + headers, refusedCodes, acct, outbox)
 
+    /**
+     * One call. When the main account changed while it ran, its answer (or its failure) belongs to
+     * no one here any more: what asked for it stops, instead of going on in the next account's data.
+     */
     suspend fun call(method: String, url: String, body: JsonElement? = null): JsonElement? {
+        val at = accounts.session
+        val result = runCatching { answer(method, url, body) }
+        if (at != accounts.session) throw kotlinx.coroutines.CancellationException("signed out")
+        return result.getOrThrow()
+    }
+
+    private suspend fun answer(method: String, url: String, body: JsonElement?): JsonElement? {
         val ob = outbox
         val routed = ob?.route(method, url, body)
         if (ob != null && routed != null) {
@@ -129,11 +140,14 @@ class ServiceCaller(
 
     /** The call with the token, renewed once when refused; code 0 when there was no answer. */
     private suspend fun exchange(method: String, url: String, body: JsonElement?): HttpResponse {
+        val at = accounts.session
+        // Another main account signed in meanwhile: never sent with that one's token.
+        val sendHere: suspend (String) -> HttpResponse = { if (at == accounts.session) send(method, url, body, it) else HttpResponse(0, "") }
         val r = try {
             val token = accounts.token(service, acct)
-            val first = send(method, url, body, token)
+            val first = sendHere(token)
             if (first.code in refusedCodes) {
-                accounts.refresh(service, token, acct)?.let { send(method, url, body, it) } ?: first
+                accounts.refresh(service, token, acct)?.let { sendHere(it) } ?: first
             } else {
                 first
             }

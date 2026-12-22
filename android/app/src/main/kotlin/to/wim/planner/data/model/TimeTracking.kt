@@ -326,6 +326,14 @@ object TimeTracking {
         ),
     )
 
+    /**
+     * A running timer at Stop: [known] is the entry in the list, [given] the one the stop was asked
+     * for (its start may have been typed) and [fresh] the page as Notion has it now (null: unknown).
+     * What was changed on another device since the last refresh is kept (web `entryAtStop`).
+     */
+    fun atStop(known: TimeEntry, given: TimeEntry, fresh: TimeEntry?): TimeEntry =
+        fresh?.copy(id = given.id, url = fresh.url ?: given.url, start = if (given.start != known.start) given.start else fresh.start) ?: given
+
     /** Properties written at Stop (or when a logged entry is edited). */
     fun stopProperties(
         cfg: TimeConfig,

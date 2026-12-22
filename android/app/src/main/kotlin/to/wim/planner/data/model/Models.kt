@@ -102,6 +102,8 @@ data class CalEvent(
     val conference: JsonObject? = null,
     val rights: GuestRights = GuestRights(),
     val attachments: List<Attachment> = emptyList(),
+    /** The repeat of a repeating event that still waits to be sent (made offline); Google answers occurrences, without one. */
+    val recurrence: List<String> = emptyList(),
 ) {
     val key: String get() = "$calendarId|$id"
 

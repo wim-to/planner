@@ -26,6 +26,8 @@ object GoogleTasks {
      * Windows/web: planning.js gtasksApiId; worker: mcptools.js.
      */
     fun apiId(linkId: String): String {
+        // Made offline: the temporary id, until the task has its real one (Outbox).
+        if (Outbox.isTempId(linkId)) return linkId
         val decoded = runCatching {
             val b64 = linkId.replace('-', '+').replace('_', '/')
             String(java.util.Base64.getDecoder().decode(b64 + "=".repeat((4 - b64.length % 4) % 4)), Charsets.ISO_8859_1)

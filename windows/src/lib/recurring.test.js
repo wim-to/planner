@@ -47,7 +47,7 @@ test('splitRecurrence: COUNT from a whole list of instances, else an UNTIL at th
   const hard = { ...series, recurrence: ['RRULE:FREQ=MONTHLY;COUNT=5;BYDAY=2TU'] };
   assert.deepEqual(splitRecurrence(hard, splitAt, null), ['RRULE:FREQ=MONTHLY;COUNT=5;BYDAY=2TU']);
   // Without a COUNT nothing is asked or changed.
-  assert.deepEqual(splitRecurrence({ ...series, recurrence: ['RRULE:FREQ=WEEKLY;UNTIL=20270301T000000Z', 'EXDATE:20261130T090000Z'] }, splitAt, null), ['RRULE:FREQ=WEEKLY;UNTIL=20270301T000000Z']);
+  assert.deepEqual(splitRecurrence({ ...series, recurrence: ['RRULE:FREQ=WEEKLY;UNTIL=20270301T000000Z', 'EXDATE:20261130T090000Z'] }, splitAt, null), ['RRULE:FREQ=WEEKLY;UNTIL=20270301T000000Z', 'EXDATE:20261130T090000Z'], 'a day left out from the split on stays left out');
   // A whole day series.
   const days = { recurrence: ['RRULE:FREQ=DAILY;INTERVAL=2;COUNT=4'], start: new Date(2026, 11, 1), allDay: true };
   assert.deepEqual(splitRecurrence(days, new Date(2026, 11, 3), null), ['RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20261207']);
@@ -186,8 +186,8 @@ test('a series moved to another day takes the days of its rule along', () => {
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYDAY=1MO'], mon, new Date(2026, 10, 10, 10, 0)), ['RRULE:FREQ=MONTHLY;BYDAY=2TU']);
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYDAY=-1MO'], new Date(2026, 10, 30, 10, 0), new Date(2026, 10, 27, 10, 0)), ['RRULE:FREQ=MONTHLY;BYDAY=-1FR']);
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=2'], mon, new Date(2026, 11, 5, 10, 0)), ['RRULE:FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=5']);
-  // Another time on the same day, and lines that are no rule, keep the days.
-  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T090000Z'], mon, new Date(2026, 10, 2, 15, 0)), ['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T090000Z']);
+  // Another time on the same day keeps the days; a day left out by hand is left out at the new time too, or it would come back.
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T090000Z'], mon, new Date(2026, 10, 2, 15, 0)), ['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T140000Z']);
   assert.deepEqual(moveRecurrence(null, mon, wed), []);
 });
 

@@ -2,7 +2,7 @@
 // event, what guests may do, its own time zone and Google Drive attachments. Android:
 // data/model/EventExtras.kt.
 
-import { atClock, clockOf, validZone, wallTime } from './zones.js';
+import { atClock, clockOf, mapDates, validZone, wallTime } from './zones.js';
 
 /** Who sees an event: as the calendar shares it, everyone who sees the calendar, or only its guests. */
 export const VISIBILITIES = ['default', 'public', 'private'];
@@ -93,7 +93,7 @@ export const sameClock = (d, a, b) => clockOf(d, a) === clockOf(d, b);
 
 /**
  * A series' Google fields worked out in time zone `from` as a series in `to`: the same clock times
- * there, and an UNTIL at the same clock time. `recurrence`: the rule it keeps when the body names none.
+ * there, and an UNTIL and the days left out at the same clock time. `recurrence`: the rule it keeps when the body names none.
  */
 export function seriesInZone(body, from, to, recurrence = null) {
   if (!body.start || !body.start.dateTime) return body;
@@ -104,7 +104,7 @@ export function seriesInZone(body, from, to, recurrence = null) {
       const at = rezone(new Date(Date.UTC(y, mo - 1, d, h, mi, s)), from, to);
       return `UNTIL=${at.toISOString().replace(/[-:]|\.\d+/g, '')}`;
     });
-  return { ...body, start: time(body.start), end: time(body.end), ...(lines ? { recurrence: lines.map((l) => (/^RRULE:/i.test(l) ? until(l) : l)) } : {}) };
+  return { ...body, start: time(body.start), end: time(body.end), ...(lines ? { recurrence: lines.map((l) => (/^RRULE:/i.test(l) ? until(l) : mapDates(l, from, (d) => rezone(d, from, to), false))) } : {}) };
 }
 
 /** "GMT+1" for `zone` at `date`. */

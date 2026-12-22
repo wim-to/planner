@@ -329,6 +329,19 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       return { list, complete: !pageToken };
     },
     /**
+     * Where a series' occurrences that were deleted one by one stood, from a year ago to two years
+     * ahead. None when Google doesn't answer: they only keep days left out in a change of the series.
+     */
+    async skipped(calId, id, now = Date.now()) {
+      const year = 365 * 86400000;
+      const query = { showDeleted: true, maxResults: 2500, timeMin: new Date(now - year).toISOString(), timeMax: new Date(now + 2 * year).toISOString(), fields: 'items(status,originalStartTime)' };
+      const data = await forCal(calId, { path: `calendars/${enc(calId)}/events/${enc(id)}/instances`, query }).catch(() => null);
+      return ((data && data.items) || [])
+        .filter((i) => i.status === 'cancelled' && i.originalStartTime)
+        .map((i) => (i.originalStartTime.date ? parseYMD(i.originalStartTime.date) : new Date(i.originalStartTime.dateTime)))
+        .filter((d) => !Number.isNaN(d.getTime()));
+    },
+    /**
      * Inserts an event; `sendUpdates` is 'all' only when the user chose to email the guests. Google
      * takes `conferenceData` and `attachments` only from an app that says it knows them (KNOWS),
      * also on a change: one without them leaves them as they are.

@@ -550,4 +550,13 @@ class TimeTrackingTest {
         assertNull(off.taskRelation)
         assertFalse(off.taskRequired)
     }
+
+    @Test
+    fun `atStop - what another device changed since the refresh is kept, a start typed here too`() {
+        val known = TimeEntry(id = "p", projectId = "P", description = "old", start = at("09:00"), end = null, running = true)
+        val fresh = known.copy(description = "new", start = at("08:30"))
+        assertEquals(fresh, TimeTracking.atStop(known, known, fresh))
+        assertEquals(at("08:45"), TimeTracking.atStop(known, known.copy(start = at("08:45")), fresh).start)
+        assertEquals(known, TimeTracking.atStop(known, known, null))
+    }
 }

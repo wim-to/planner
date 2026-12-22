@@ -2,7 +2,6 @@ package to.wim.planner.data.model
 
 import java.net.URLEncoder
 import java.time.Instant
-import java.time.OffsetDateTime
 import kotlin.math.abs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -14,7 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * Finds the item of a create whose answer was lost: Notion, ClickUp and Google Tasks give no way
  * to send a create twice safely, so [Outbox] looks for the item before it makes it again. The same
- * rules as windows/src/lib/outbox.js (lookupRequest, isMadeFrom).
+ * rules as windows/src/lib/outbox.js (lookupRequest, isMadeFrom, isLikelyFrom).
  */
 object OutboxLookup {
     /** The item is looked for among those made this much before the try (this phone's clock may be ahead) ... */
@@ -22,6 +21,9 @@ object OutboxLookup {
 
     /** ... and after it (the clock is behind, or the service was slow). */
     private const val AFTER_MS = 5 * 60_000L
+
+    /** A request is given up after 30 seconds; one that arrived did so within this time. */
+    const val TRY_MS = 35_000L
 
     /** Lists longer than this many pages are not read to the end. */
     const val PAGES = 5
@@ -79,7 +81,7 @@ object OutboxLookup {
         if (item.s("id") == null) return false
         return when (service) {
             "notion" -> item["archived"] != JsonPrimitive(true) && item["in_trash"] != JsonPrimitive(true) &&
-                body.o("properties").orEmpty().all { (k, v) -> sameProperty(v, item.o("properties")?.get(k) as? JsonObject) }
+                body.o("properties").orEmpty().all { (k, v) -> OutboxFields.sameProperty(v, item.o("properties")?.get(k)) != false }
             "clickup" -> {
                 val status = body.s("status")
                 body.s("name").orEmpty().trim() == item.s("name").orEmpty().trim() && near(body, item, "due_date") && near(body, item, "start_date") &&
@@ -106,54 +108,42 @@ object OutboxLookup {
         return abs((want.toLongOrNull() ?: return false) - (got.toLongOrNull() ?: return false)) < room
     }
 
-    /** A Notion property as [written] against the same property as read. */
-    private fun sameProperty(written: JsonElement, readBack: JsonObject?): Boolean {
-        val w = written as? JsonObject ?: return true
-        val type = w.keys.firstOrNull { it != "type" && it != "id" } ?: return true
-        val got = readBack?.get(type) ?: return false
-        val want = w.getValue(type)
-        return when (type) {
-            "title", "rich_text" -> plain(want) == plain(got)
-            "date" -> sameMoment((want as? JsonObject).s("start"), (got as? JsonObject).s("start")) && sameMoment((want as? JsonObject).s("end"), (got as? JsonObject).s("end"))
-            "select", "status" -> {
-                val a = want as? JsonObject
-                val b = got as? JsonObject
-                if (a == null || b == null) a == null && b == null else if (a.s("id") != null) a.s("id") == b.s("id") else a.s("name") == b.s("name")
-            }
-            "multi_select" -> all(want) { it.s("name").orEmpty() } == all(got) { it.s("name").orEmpty() }
-            "relation", "people" -> all(want) { bare(it.s("id")) } == all(got) { bare(it.s("id")) }
-            "number" -> (want as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() == (got as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()
-            "checkbox", "url", "email", "phone_number" -> want == got
-            else -> true
-        }
-    }
-
-    private fun bare(id: String?) = id.orEmpty().replace("-", "").lowercase()
-
-    private fun all(list: JsonElement, of: (JsonObject) -> String): List<String> =
-        (list as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(of) }.sorted()
-
-    private fun plain(rich: JsonElement): String =
-        (rich as? JsonArray).orEmpty().joinToString("") { r -> (r as? JsonObject).let { it.s("plain_text") ?: it.o("text").s("content").orEmpty() } }
-
-    /** One moment, however it is written (Notion drops the seconds of a time); a date without a time only equals that same date. */
-    private fun sameMoment(a: String?, b: String?): Boolean {
-        if (a == b) return true
-        fun ms(x: String?) = runCatching { OffsetDateTime.parse(x).toInstant().toEpochMilli() }.getOrNull()
-        return abs((ms(a) ?: return false) - (ms(b) ?: return false)) < 60_000L
-    }
-
-    /** What was merged into the create [req] after the try with [sent] that made the item [id], as a change of it; null when nothing. */
-    fun laterChanges(service: String, req: OutboxRequest, sent: JsonObject?, id: String): OutboxRequest? {
-        val body = (req.body as? JsonObject).orEmpty()
-        fun diff(a: JsonObject?, b: JsonObject?) = JsonObject(a.orEmpty().filter { (k, v) -> v != b?.get(k) })
+    /**
+     * True when [item] is most likely what the create [body] made and somebody changed it since: it
+     * was made around that try ([request]) and still has its title, or the moment it started at. By its
+     * title alone only when somebody did change it: else it is another item with the same name.
+     */
+    fun isLikelyFrom(service: String, body: JsonObject?, item: JsonObject): Boolean {
+        if (item.s("id") == null) return false
         if (service == "notion") {
-            val properties = diff(body["properties"] as? JsonObject, sent.o("properties"))
-            return if (properties.isEmpty()) null else OutboxRequest("PATCH", "pages/$id", body = JsonObject(mapOf("properties" to properties)), acct = req.acct)
+            if (item["archived"] == JsonPrimitive(true) || item["in_trash"] == JsonPrimitive(true)) return false
+            val props = body.o("properties").orEmpty()
+            val read = item.o("properties")
+            // Two entries of the same work, one after the other, have the same title: the start tells them apart.
+            val starts = props.mapNotNull { (k, v) -> (v as? JsonObject).o("date").s("start")?.takeIf { 'T' in it }?.let { k to it } }
+            if (starts.isNotEmpty()) return starts.any { (k, at) -> OutboxFields.sameMoment(at, read.o(k).o("date").s("start")) }
+            val title = props.entries.firstOrNull { (_, v) -> (v as? JsonObject).a("title").any { !(it as? JsonObject).o("text").s("content").isNullOrEmpty() } } ?: return false
+            return OutboxFields.sameProperty(title.value, read?.get(title.key)) == true &&
+                Outbox.changedAfter(service, Outbox.stampMs(item["last_edited_time"]), Outbox.stampMs(item["created_time"]) ?: return false)
         }
-        val changed = diff(JsonObject(body), sent)
-        if (changed.isEmpty()) return null
-        return if (service == "clickup") OutboxRequest("PUT", "task/$id", body = changed, acct = req.acct) else OutboxRequest("PATCH", "${req.path}/${URLEncoder.encode(id, "UTF-8")}", body = changed, acct = req.acct)
+        val name = if (service == "clickup") "name" else "title"
+        if (body.s(name).isNullOrBlank() || OutboxFields.same(service, listOf(name), body, item) != true) return false
+        // Google Tasks lists what was changed around that time, older tasks too: one more thing must match.
+        if (service == "clickup") return (Outbox.stampMs(item["date_updated"]) ?: return false) - (Outbox.stampMs(item["date_created"]) ?: return false) > TRY_MS
+        return OutboxFields.same(service, listOf("due"), body, item) == true || (!body.s("notes").isNullOrEmpty() && body.s("notes") == item.s("notes"))
+    }
+
+    /** [body] as a change of the item [id] that a create [req] made. */
+    fun change(service: String, req: OutboxRequest, body: JsonObject, id: String): OutboxRequest = when (service) {
+        "notion" -> OutboxRequest("PATCH", "pages/$id", body = body, acct = req.acct)
+        "clickup" -> OutboxRequest("PUT", "task/$id", body = body, acct = req.acct)
+        else -> req.copy(method = "PATCH", path = "${req.path.trimEnd('/')}/${URLEncoder.encode(id, "UTF-8")}", body = body)
+    }
+
+    /** The fields of a create that a change can write too. */
+    fun changeable(service: String, body: JsonElement?): JsonObject {
+        val o = (body as? JsonObject).orEmpty()
+        return if (service == "notion") JsonObject(mapOf("properties" to JsonObject((o["properties"] as? JsonObject).orEmpty()))) else JsonObject(o - "id")
     }
 
     /** The delete of the item [id] that the create [req] made after all. */

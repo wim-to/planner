@@ -1,7 +1,7 @@
 // Three-way merge of a synced document (spec section 3): `remote` is what the server has now,
 // `local` what this device has, `base` what both started from (the last version this device
 // synced). Only what this device changed since `base` is put on top of `remote`, as deep as it
-// goes: objects per key, lists of items with an `id` (projects, sources) per item. Where both
+// goes: objects per key, lists per item, by what names the item (`idOf`). Where both
 // changed the same value, this device's value wins (it is the last one to save). A value that is
 // missing (`undefined`) is a removed key. Android: data/model/SyncMerge.kt, the same rules.
 
@@ -19,9 +19,27 @@ export function deepEqual(a, b) {
   return false;
 }
 
-const idOf = (x) => (isObj(x) && (typeof x.id === 'string' || typeof x.id === 'number') ? String(x.id) : null);
+const named = (v) => (typeof v === 'string' && v !== '') || typeof v === 'number';
 
-/** A list whose items all have their own id (projects, task sources): merged per item. */
+/**
+ * What names an item of a list, on every device the same: a text itself (an order, muted routines),
+ * a task source by where its tasks come from, an extra field by its property, a routine source by its
+ * databases, anything else by its `id`. Null: nothing does, and the list is one value. Until
+ * 2026-12-22 only an `id` counted, so of two devices that each changed the sources of a project one lost.
+ */
+export function idOf(x) {
+  if (typeof x === 'string') return `text|${x}`;
+  if (!isObj(x)) return null;
+  if (named(x.propName)) return `field|${x.propName}`;
+  if (named(x.type) && (named(x.db) || named(x.id))) {
+    return ['source', x.type, x.acct || (x.type === 'gtasks' ? 'main' : '0'), x.level || '', x.db ?? '', x.id ?? ''].join('|');
+  }
+  if (named(x.id)) return `id|${x.id}`;
+  if (named(x.db) || named(x.log)) return ['routines', x.acct || '0', x.db || '', x.log || ''].join('|');
+  return null;
+}
+
+/** A list whose items each have a name of their own: merged per item. */
 function isIdList(v) {
   if (!Array.isArray(v) || !v.length) return Array.isArray(v);
   const ids = v.map(idOf);

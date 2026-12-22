@@ -487,3 +487,36 @@ test('serviceToken renews a token that expires soon, and serviceAccounts lists a
   assert.equal(await serviceToken(e, 'a1', 'notion', '../x', s.fetchImpl, NOW), null);
   assert.deepEqual(await serviceAccounts(e, 'a1', 'notion'), [{ acct: '0', workspace_name: 'WS', workspace_id: null }]);
 });
+
+test('a refresh that reads an old copy does not delete the sign-in of just now', async () => {
+  const e = env();
+  const s = services();
+  await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: 'old', account_key: '7' } });
+  const stale = e.SYNC.map.get(tokenKey('a1', 'clickup'));
+  await call(e, s, '/tokens/clickup', { method: 'POST', body: { access_token: 'new', account_key: '7' } });
+  const fresh = e.SYNC.get;
+  let first = true;
+  e.SYNC.get = async (key, type) => {
+    if (key === tokenKey('a1', 'clickup') && first) {
+      first = false;
+      return stale;
+    }
+    return fresh(key, type);
+  };
+  const res = await call(e, s, '/tokens/clickup/refresh', { method: 'POST', body: { access_token: 'old' } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.access_token, 'new');
+  assert.ok(e.SYNC.map.has(tokenKey('a1', 'clickup')));
+});
+
+test('an extra account signed in again after it was gone gets the id it had', async () => {
+  const e = env();
+  const s = services();
+  const add = async (token, key) => (await call(e, s, '/tokens/toggl', { method: 'POST', body: { access_token: token, account_key: key } })).body.acct;
+  assert.equal(await add('w1', 'work'), '0');
+  const extra = await add('p1', 'private');
+  const third = await add('t1', 'third');
+  assert.notEqual(extra, third);
+  await call(e, s, `/tokens/toggl/${extra}`, { method: 'DELETE' });
+  assert.equal(await add('p2', 'private'), extra);
+});

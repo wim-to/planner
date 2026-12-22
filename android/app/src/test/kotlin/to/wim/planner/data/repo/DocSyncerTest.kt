@@ -2,7 +2,9 @@ package to.wim.planner.data.repo
 
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,6 +13,7 @@ import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.PutResult
 import to.wim.planner.data.api.SyncedDoc
 import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.SettingsCodec
 
 class DocSyncerTest {
     private fun json(text: String) = PlannerJson.parseToJsonElement(text).jsonObject
@@ -244,5 +247,45 @@ class DocSyncerTest {
         assertEquals(json("""{"theme":"dark"}"""), syncer.sync())
         assertEquals(json("""{"theme":"dark"}"""), server.doc?.data)
         assertEquals(SyncState(json("""{"theme":"dark"}"""), json("""{"theme":"dark"}"""), 1), store.state)
+    }
+
+    private fun projects(vararg sources: String, more: String = "") =
+        PlannerRepository.settingsNormalize(json("""{"projects":[{"id":"p1","name":"P","color":"#112233","sources":[${sources.joinToString(",")}]$more}]}"""))
+
+    private fun JsonObject.sources() = (this["projects"] as JsonArray)[0].jsonObject["sources"] as JsonArray
+
+    /** Fourth audit round: the same cases as lib/syncDoc.test.js. */
+    @Test
+    fun `two devices that each change the sources of one project both keep their change`() = runBlocking {
+        val a = """{"type":"notion","db":"A","title":"A"}"""
+        val b = """{"type":"notion","db":"B","title":"B"}"""
+        val base = projects(a)
+        val server = FakeServer(SyncedDoc(2, projects(a, b)))
+        val store = MemoryState(SyncState(local = projects("""{"type":"notion","db":"A","title":"New name"}"""), base = base, baseUpdatedAt = 1))
+        syncer(server, store).sync()
+        val out = server.doc!!.data.sources().map { it.jsonObject["title"].toString() }
+        assertEquals(listOf("\"New name\"", "\"B\""), out)
+    }
+
+    @Test
+    fun `what a newer version of the app stores survives a change made here`() = runBlocking {
+        val doc = json("""{"theme":"light","future":{"a":1},"projects":[{"id":"p1","name":"P","color":"#112233","sources":[{"type":"future","id":"x","title":"New"}]}],"routines":{"db":"d","log":"l","cats":{},"future":1}}""")
+        val server = FakeServer(SyncedDoc(2, doc))
+        val sync = syncer(server, MemoryState())
+        val was = SettingsCodec.encode(SettingsCodec.decode(sync.sync()))
+        sync.update(JsonObject(was + ("theme" to JsonPrimitive("dark"))), from = was)
+        sync.sync()
+        val out = server.doc!!.data
+        assertEquals("\"dark\"", out["theme"].toString())
+        assertEquals("{\"a\":1}", out["future"].toString())
+        assertEquals(1, out.sources().size)
+        assertEquals("1", out["routines"]!!.jsonObject["future"].toString())
+    }
+
+    @Test
+    fun `category settings stay when the last routine source goes`() {
+        val doc = json("""{"routines":{"db":null,"log":null,"cats":{"Gezondheid":{"color":"#112233"}}}}""")
+        val out = PlannerRepository.settingsNormalize(doc)["routines"]!!.jsonObject["cats"]!!.jsonObject
+        assertEquals(setOf("Gezondheid"), out.keys)
     }
 }
