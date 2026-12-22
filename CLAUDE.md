@@ -67,7 +67,7 @@ time.
   `worker/`) and, from the worker only, Google's Android sign-in and Tasks sync service for the
   optional Google Tasks times (`android.clients.google.com`, `tasks-pa.clients6.google.com`,
   see `docs/decisions.md`) and Google Maps place suggestions for an event's location
-  (`places.googleapis.com`, see `docs/decisions.md`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
+  (`places.googleapis.com`, see `docs/decisions.md`), the names of the files someone picks in Google's file picker (`www.googleapis.com/drive`, scope `drive.file`, see `docs/decisions.md`) and, for the Windows app's automatic updates only, GitHub Releases of this repository
   (`github.com`, `*.githubusercontent.com`, see `docs/decisions.md`) and Firebase Cloud Messaging
   for timer notifications and change messages (calendars, tasks, time) on the phone only (the Android app's `firebase-messaging`; the worker's
   calls to `oauth2.googleapis.com` and `fcm.googleapis.com`, see `docs/decisions.md`). No other

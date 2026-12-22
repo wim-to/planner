@@ -55,17 +55,17 @@ function createPkce(randomBytes = crypto.randomBytes) {
 }
 
 const PAGE_STRINGS = {
-  en: { done: 'Signed in. You can close this tab and go back to Planner.', failed: 'Sign-in did not finish. Go back to Planner and try again.' },
-  nl: { done: 'Aangemeld. Je kunt dit tabblad sluiten en teruggaan naar de Planner.', failed: 'Aanmelden is niet gelukt. Ga terug naar de Planner en probeer het opnieuw.' },
-  fr: { done: 'Connecté. Vous pouvez fermer cet onglet et revenir à Planner.', failed: 'La connexion n’a pas abouti. Revenez à Planner et réessayez.' },
-  de: { done: 'Angemeldet. Du kannst diesen Tab schließen und zu Planner zurückkehren.', failed: 'Die Anmeldung wurde nicht abgeschlossen. Geh zurück zu Planner und versuche es erneut.' },
-  es: { done: 'Sesión iniciada. Puedes cerrar esta pestaña y volver a Planner.', failed: 'No se completó el inicio de sesión. Vuelve a Planner e inténtalo de nuevo.' },
-  it: { done: 'Accesso eseguito. Puoi chiudere questa scheda e tornare a Planner.', failed: 'L’accesso non è stato completato. Torna a Planner e riprova.' },
+  en: { picked: 'You can close this tab and go back to Planner.', done: 'Signed in. You can close this tab and go back to Planner.', failed: 'Sign-in did not finish. Go back to Planner and try again.' },
+  nl: { picked: 'Je kunt dit tabblad sluiten en teruggaan naar de Planner.', done: 'Aangemeld. Je kunt dit tabblad sluiten en teruggaan naar de Planner.', failed: 'Aanmelden is niet gelukt. Ga terug naar de Planner en probeer het opnieuw.' },
+  fr: { picked: 'Vous pouvez fermer cet onglet et revenir à Planner.', done: 'Connecté. Vous pouvez fermer cet onglet et revenir à Planner.', failed: 'La connexion n’a pas abouti. Revenez à Planner et réessayez.' },
+  de: { picked: 'Du kannst diesen Tab schließen und zu Planner zurückkehren.', done: 'Angemeldet. Du kannst diesen Tab schließen und zu Planner zurückkehren.', failed: 'Die Anmeldung wurde nicht abgeschlossen. Geh zurück zu Planner und versuche es erneut.' },
+  es: { picked: 'Puedes cerrar esta pestaña y volver a Planner.', done: 'Sesión iniciada. Puedes cerrar esta pestaña y volver a Planner.', failed: 'No se completó el inicio de sesión. Vuelve a Planner e inténtalo de nuevo.' },
+  it: { picked: 'Puoi chiudere questa scheda e tornare a Planner.', done: 'Accesso eseguito. Puoi chiudere questa scheda e tornare a Planner.', failed: 'L’accesso non è stato completato. Torna a Planner e riprova.' },
 };
 
-function callbackPage(locale, ok) {
+function callbackPage(locale, outcome) {
   const lang = String(locale || '').toLowerCase().split(/[-_]/)[0];
-  const text = (PAGE_STRINGS[lang] || PAGE_STRINGS.en)[ok ? 'done' : 'failed'];
+  const text = (PAGE_STRINGS[lang] || PAGE_STRINGS.en)[outcome];
   return `<!DOCTYPE html><html lang="${PAGE_STRINGS[lang] ? lang : 'en'}"><head><meta charset="utf-8"><title>Planner</title>
 <style>body{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f3f3;color:#1b1b1b}p{max-width:24rem;text-align:center;font-size:15px;line-height:1.5}@media (prefers-color-scheme:dark){body{background:#202020;color:#f3f3f3}}</style>
 </head><body><p>${text}</p></body></html>`;
@@ -97,10 +97,12 @@ function listenForCallback({ locale = () => 'en', timeoutMs = SIGN_IN_TIMEOUT_MS
       'Cache-Control': 'no-store',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
     });
-    res.end(callbackPage(locale(), ok));
+    // Google's file picker (`drive`) comes back the same way as a sign-in, also when nothing was chosen.
+    const service = url.searchParams.get('service');
+    res.end(callbackPage(locale(), service === 'drive' ? 'picked' : ok ? 'done' : 'failed'));
     finish(() =>
       settle.resolve(
-        ok ? { service: url.searchParams.get('service'), code, state } : { error: url.searchParams.get('error') || 'invalid_callback' },
+        ok ? { service, code, state, ...(service === 'drive' ? { picked: url.searchParams.get('picked_file_ids') || '' } : {}) } : { error: url.searchParams.get('error') || 'invalid_callback' },
       ),
     );
   });
@@ -260,6 +262,8 @@ function createAuth({
   now = () => Date.now(),
 }) {
   let pending = null;
+  /** The file picker waiting in the browser; another choice, or a sign-in, doesn't touch it. */
+  let picking = null;
   const refreshing = {};
   let syncing = null;
   // Goes up with every main sign-in and sign-out: an answer for the account before it is not kept.
@@ -497,6 +501,37 @@ function createAuth({
   }
 
   /**
+   * Google's own file picker in the browser, for an event's attachments. Resolves with the chosen
+   * files [{fileUrl, title, mimeType}], or null when nothing was chosen. The server reads the names
+   * (worker/src/drive.js); this PC never holds a token for Drive.
+   */
+  async function pickDriveFiles() {
+    if (!tokens.get('google')) throw new Error('Sign-in failed (google_required)');
+    picking?.cancel();
+    const { verifier, challenge } = createPkce();
+    const listener = listenForCallback({ locale, timeoutMs });
+    picking = listener;
+    try {
+      const start = new URL('/auth/google/start', authUrl);
+      start.searchParams.set('platform', 'windows');
+      start.searchParams.set('port', String(await listener.ready));
+      start.searchParams.set('challenge', challenge);
+      start.searchParams.set('pick', '1');
+      await openBrowser(start.toString());
+      const answer = await listener.result.catch(() => ({ error: 'access_denied' }));
+      if (answer.error === 'access_denied') return null;
+      if (answer.error || answer.service !== 'drive') throw new Error(`Drive: ${answer.error || 'invalid_callback'}`);
+      if (!answer.picked) return null;
+      const { status, data } = await postJson(fetchImpl, new URL('/auth/google/files', authUrl), { code: answer.code, state: answer.state, verifier, picked: answer.picked });
+      if (status !== 200 || !Array.isArray(data.files)) throw new Error(`Drive: ${data.error || `HTTP ${status}`}`);
+      return data.files;
+    } finally {
+      listener.cancel();
+      if (picking === listener) picking = null;
+    }
+  }
+
+  /**
    * Adds a Toggl account with the API token the user typed: Toggl checks it, the server keeps it.
    * Throws `Error('KEY_REFUSED')` when Toggl refuses it. Resolves with {acct, name}.
    */
@@ -692,7 +727,7 @@ function createAuth({
   /** The main Google refresh token (for the server's calendar sync only; never sent to the window). */
   const refreshToken = (service) => (service === 'google' ? (tokens.get('google') || {}).refreshToken || null : null);
 
-  return { accounts, signIn, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync, alive };
+  return { accounts, signIn, pickDriveFiles, connectKey, cancelSignIn, signOut, token, refresh, refreshToken, sync, alive };
 }
 
 module.exports = { AUTH_SERVER_URL, KEYED, LINKED, MAIN, SIGN_IN_CANCELLED, accountFrom, createAuth, createPkce, emailFromIdToken, isAcct, listenForCallback, mainOwner, mergeExpired, otherMain, sessionFrom, togglAuthorization, uploadBody };

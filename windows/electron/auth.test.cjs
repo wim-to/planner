@@ -390,6 +390,57 @@ test('signing out of the main Google account drops every account on this PC only
   assert.ok(!server.calls.some((c) => c.startsWith('DELETE')));
 });
 
+test('Google Drive: the picker opens in the browser and its files come back by name', async () => {
+  const posted = [];
+  const started = [];
+  let answer = 'service=drive&code=C&state=S&picked_file_ids=a1,b2';
+  let page = '';
+  let files = reply(200, { files: [{ fileUrl: 'https://drive.google.com/open?id=a1', title: 'Plan', mimeType: 'application/pdf' }] });
+  const make = (tokens) =>
+    createAuth({
+      tokens,
+      flags: memFlags(),
+      fetchImpl: async (url, init) => (posted.push({ url: String(url), body: JSON.parse(init.body) }), files),
+      openBrowser: async (url) => {
+        const u = new URL(url);
+        started.push(u.searchParams);
+        if (answer) setTimeout(async () => (page = await (await fetch(`http://127.0.0.1:${u.searchParams.get('port')}/callback?${answer}`)).text()), 10);
+      },
+    });
+  const auth = make(withGoogle());
+  assert.deepEqual(await auth.pickDriveFiles(), [{ fileUrl: 'https://drive.google.com/open?id=a1', title: 'Plan', mimeType: 'application/pdf' }]);
+  assert.equal(started[0].get('pick'), '1');
+  assert.equal(started[0].get('platform'), 'windows');
+  assert.equal(posted[0].url, 'https://planner.wim.to/auth/google/files');
+  assert.deepEqual({ ...posted[0].body, verifier: '' }, { code: 'C', state: 'S', verifier: '', picked: 'a1,b2' });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.match(page, /You can close this tab/);
+  assert.doesNotMatch(page, /Signed in/);
+
+  // Closed without choosing: nothing, and nothing is asked of the server.
+  for (const none of ['service=drive&error=access_denied', 'service=drive&code=C&state=S&picked_file_ids=']) {
+    answer = none;
+    assert.equal(await auth.pickDriveFiles(), null, none);
+  }
+  assert.equal(posted.length, 1);
+
+  // A sign-in's answer isn't a choice of files, and a refusal is an error.
+  answer = 'service=google&code=C&state=S';
+  await assert.rejects(auth.pickDriveFiles(), /invalid_callback/);
+  answer = 'service=drive&code=C&state=S&picked_file_ids=a1';
+  files = reply(502, { error: 'drive_failed' });
+  await assert.rejects(auth.pickDriveFiles(), /drive_failed/);
+
+  // Another choice ends the one still waiting.
+  answer = '';
+  const first = auth.pickDriveFiles();
+  await new Promise((r) => setTimeout(r, 20));
+  answer = 'service=drive&error=access_denied';
+  assert.equal(await auth.pickDriveFiles(), null);
+  assert.equal(await first, null);
+  await assert.rejects(make(memTokens()).pickDriveFiles(), /google_required/);
+});
+
 test('the callback listener only answers /callback on 127.0.0.1 and can be cancelled', async () => {
   const listener = listenForCallback({ timeoutMs: 5000 });
   const port = await listener.ready;

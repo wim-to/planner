@@ -2222,8 +2222,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      - **Optional guests**: a click or tap on a guest's chip offers "Optioneel"; the chip says so.
      - **Gasten kunnen** (while there are guests): change the event, invite others, see the guest list.
        Changing the event includes the other two, as at Google. Starts as at Google: only the last two.
-     - **Bijlagen**: up to 25 files by their Google Drive link (Google takes no other files). A pasted
-       link is added at once; the link holds no name, so it can be typed. Who may open the file stays
+     - **Bijlagen**: up to 25 files from Google Drive (Google takes no other files). "Kiezen uit Google
+       Drive" opens Google's own file picker (phone and PC: in the browser; website: in a small
+       window); the files come back by name, and closing it changes nothing. Planner gets to see only
+       the chosen files. Or a pasted link, which is added at once; it holds no name, so that can be typed. Who may open the file stays
        as it is in Drive. Everyone sees the attachments; a click or tap opens one.
      - **Tijdzone**: under the times, which are on that zone's clock; choosing another zone keeps the
        clock times. While that clock differs from the device's, the device's own times stand below.

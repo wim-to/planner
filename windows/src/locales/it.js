@@ -201,6 +201,8 @@ export default {
   'guests.rights.modify': 'Modificare l’evento',
   'guests.rights.invite': 'Invitare altri',
   'guests.rights.see': 'Vedere l’elenco degli invitati',
+  'attach.pick': 'Scegli da Google Drive',
+  'attach.pickFailed': 'La scelta da Google Drive non è riuscita. Incolla un link.',
   'attach.add': 'Link a un file di Google Drive',
   'attach.name': 'Nome del file',
   'attach.remove': 'Rimuovi {name}',

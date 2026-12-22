@@ -262,6 +262,14 @@ handle('auth:signIn', async (_event, service, options) => {
     showWindow();
   }
 });
+// Google's file picker in the browser, for an event's attachments; no input. The files, or null.
+handle('auth:pickDriveFiles', async () => {
+  try {
+    return await auth.pickDriveFiles();
+  } finally {
+    showWindow();
+  }
+});
 // Toggl Track: the API token the user typed (auth.cjs checks its form and asks Toggl).
 handle('auth:connectKey', (_event, service, key) => {
   if (service !== 'toggl' || typeof key !== 'string' || key.length > 200) throw new Error('Invalid key');

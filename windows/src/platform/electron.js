@@ -7,6 +7,7 @@ export function createElectronPlatform(api, storage) {
     accounts: () => api.accounts(),
     syncAccounts: () => api.syncAccounts(),
     signIn: (service, options) => api.signIn(service, options),
+    pickDriveFiles: () => api.pickDriveFiles(),
     connectKey: (service, key) => api.connectKey(service, key),
     cancelSignIn: () => api.cancelSignIn(),
     signOut: (service, acct) => api.signOut(service, acct),

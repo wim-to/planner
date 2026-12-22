@@ -9,7 +9,7 @@ import { SESSION_KEY, createWebSessions } from '../lib/webSession.js';
 const VERIFIER = 'planner.pkce';
 const VERIFIER_TTL = 15 * 60 * 1000;
 
-export function createWebPlatform({ storage, pending, location, history, fetchImpl, cryptoImpl = globalThis.crypto, now = Date.now, locks = globalThis.navigator?.locks }) {
+export function createWebPlatform({ storage, pending, location, history, fetchImpl, cryptoImpl = globalThis.crypto, now = Date.now, locks = globalThis.navigator?.locks, openWindow = (...a) => window.open(...a), Channel = globalThis.BroadcastChannel }) {
   const listeners = new Set();
   const focusListeners = new Set();
   const awayListeners = new Set();
@@ -40,6 +40,7 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
       else awayListeners.forEach((cb) => cb());
     });
   }
+  let endPick = null;
   return {
     kind: 'web',
     storage: ownStorage,
@@ -64,6 +65,43 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
       pending.setItem(VERIFIER, JSON.stringify({ service, verifier, at: now(), ...(main ? {} : { add: true }) }));
       location.assign(startUrl(origin, service, challenge, { extra: service === 'google' && add }));
       return new Promise(() => {});
+    },
+    /**
+     * Google's file picker in a small window. The server's last page there sends the answer to this
+     * one and closes it (worker/src/page.js, `pickedPage`). Google's pages cut the link between the
+     * two windows, so a window closed by hand can't be seen: the wait ends with the next choice or
+     * after 15 minutes, and the page stays usable meanwhile.
+     */
+    async pickDriveFiles() {
+      endPick?.();
+      // Opened at once, in the click itself: later the browser would block it.
+      const popup = openWindow('about:blank', 'planner-drive', 'popup,width=960,height=720');
+      if (!popup) throw new Error('Drive: popup_blocked');
+      const { verifier, challenge } = await createPkce(cryptoImpl);
+      const channel = new Channel('planner.drive');
+      let timer;
+      const waiting = new Promise((resolve) => {
+        endPick = () => resolve(null);
+        timer = setTimeout(endPick, VERIFIER_TTL);
+        channel.onmessage = (e) => e.data && e.data.challenge === challenge && resolve(e.data);
+      });
+      const mine = endPick;
+      popup.location.href = startUrl(origin, 'google', challenge, { pick: true });
+      const answer = await waiting;
+      clearTimeout(timer);
+      channel.close();
+      if (endPick === mine) endPick = null;
+      if (!answer || answer.error === 'access_denied') return null;
+      if (answer.error || !answer.code) throw new Error(`Drive: ${answer.error || 'invalid_callback'}`);
+      if (!answer.picked_file_ids) return null;
+      const response = await fetchImpl(`${origin}/auth/google/files`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: answer.code, state: answer.state, verifier, picked: answer.picked_file_ids }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status !== 200 || !Array.isArray(data.files)) throw new Error(`Drive: ${data.error || `HTTP ${response.status}`}`);
+      return data.files;
     },
     connectKey: async (service, key) => sessions.connectKey(service, key),
     cancelSignIn: async () => {},

@@ -240,6 +240,8 @@
     <string name="guest_rights_modify">Edit the event</string>
     <string name="guest_rights_invite">Invite others</string>
     <string name="guest_rights_see">See the guest list</string>
+    <string name="attach_pick">Choose from Google Drive</string>
+    <string name="attach_pick_failed">Choosing from Google Drive failed. Paste a link instead.</string>
     <string name="attach_add">Link to a Google Drive file</string>
     <string name="attach_name">Name of the file</string>
     <string name="attach_remove">Remove %1$s</string>

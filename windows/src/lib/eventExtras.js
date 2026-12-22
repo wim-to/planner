@@ -53,6 +53,13 @@ export function driveLink(text) {
   return { url: url.href, kind: app && url.hostname === 'docs.google.com' ? DRIVE_KINDS[app] : 'file' };
 }
 
+/** `list` with the files chosen in Google's picker (`fallback`: the name of a file Google gave none for): each once, as many as an event takes. */
+export function addPicked(list, files, fallback) {
+  const known = new Set(list.map((a) => a.fileUrl));
+  const added = files.filter((f) => f.fileUrl && !known.has(f.fileUrl)).map((f) => ({ fileUrl: f.fileUrl, title: f.title || fallback, ...(f.mimeType ? { mimeType: f.mimeType } : {}) }));
+  return [...list, ...added].slice(0, MAX_ATTACHMENTS);
+}
+
 export const sameAttachments = (a, b) => a.length === b.length && a.every((x, i) => x.fileUrl === b[i].fileUrl && (x.title || '') === (b[i].title || ''));
 
 /** The time zone of this device. */

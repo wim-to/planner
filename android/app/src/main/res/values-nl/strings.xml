@@ -240,6 +240,8 @@
     <string name="guest_rights_modify">De afspraak bewerken</string>
     <string name="guest_rights_invite">Anderen uitnodigen</string>
     <string name="guest_rights_see">De gastenlijst zien</string>
+    <string name="attach_pick">Kiezen uit Google Drive</string>
+    <string name="attach_pick_failed">Kiezen uit Google Drive is mislukt. Plak een link.</string>
     <string name="attach_add">Link naar een Google Drive-bestand</string>
     <string name="attach_name">Naam van het bestand</string>
     <string name="attach_remove">%1$s verwijderen</string>

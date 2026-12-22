@@ -201,6 +201,8 @@ export default {
   'guests.rights.modify': 'Edit the event',
   'guests.rights.invite': 'Invite others',
   'guests.rights.see': 'See the guest list',
+  'attach.pick': 'Choose from Google Drive',
+  'attach.pickFailed': 'Choosing from Google Drive failed. Paste a link instead.',
   'attach.add': 'Link to a Google Drive file',
   'attach.name': 'Name of the file',
   'attach.remove': 'Remove {name}',

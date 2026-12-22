@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.api.DrivePick
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GtaskTimesException
 import to.wim.planner.data.model.runSuspendCatching
@@ -1389,6 +1390,24 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun completeSignIn(service: String?, code: String?, state: String?, error: String?) {
         container.appScope.launch { accounts.completeSignIn(service, code, state, error) }
+    }
+
+    private val _drivePick = MutableStateFlow<DrivePick?>(null)
+    /** Files chosen in Google's picker, until the open event form takes them ([takeDrivePick]). */
+    val drivePick: StateFlow<DrivePick?> = _drivePick.asStateFlow()
+
+    /** Google's file picker, to open in the browser. */
+    fun drivePickUrl(): String {
+        _drivePick.value = null
+        return container.drivePicker.begin(AuthServer.platform(getApplication<Application>().packageName))
+    }
+
+    fun completeDrivePick(code: String?, state: String?, picked: String?, error: String?) {
+        viewModelScope.launch { container.drivePicker.finish(code, state, picked, error)?.let { _drivePick.value = it } }
+    }
+
+    fun takeDrivePick() {
+        _drivePick.value = null
     }
 
     /** Sends the changes made offline now, before the question to sign out. */

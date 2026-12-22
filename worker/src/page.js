@@ -4,6 +4,8 @@ const TEXT = {
   en: {
     title: 'Planner',
     openApp: 'Signed in. Go back to Planner to finish.',
+    openPicked: 'Go back to Planner to finish.',
+    closePicked: 'You can close this window and go back to Planner.',
     button: 'Open Planner',
     expired: 'This sign-in link has expired. Start again from Planner.',
     badRequest: 'Something went wrong. Start the sign-in again from Planner.',
@@ -18,6 +20,8 @@ const TEXT = {
   nl: {
     title: 'Planner',
     openApp: 'Aangemeld. Ga terug naar Planner om af te ronden.',
+    openPicked: 'Ga terug naar Planner om af te ronden.',
+    closePicked: 'Je kunt dit venster sluiten en teruggaan naar Planner.',
     button: 'Planner openen',
     expired: 'Deze aanmeldlink is verlopen. Begin opnieuw vanuit Planner.',
     badRequest: 'Er ging iets mis. Begin de aanmelding opnieuw vanuit Planner.',
@@ -44,7 +48,7 @@ const escapeHtml = (text) =>
   String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /** A small page with `message`; with `link`, also a button to (and an automatic jump to) the app. */
-export function messagePage(status, message, acceptLanguage, link) {
+export function messagePage(status, message, acceptLanguage, link, script) {
   const text = TEXT[pickLanguage(acceptLanguage)];
   const href = link ? escapeHtml(link) : '';
   const html = `<!DOCTYPE html>
@@ -57,17 +61,31 @@ main{max-width:22rem;padding:2rem;text-align:center}
 a{display:inline-block;margin-top:1rem;padding:.75rem 1.25rem;border-radius:.5rem;background:#2b5bb5;color:#fff;text-decoration:none;font-weight:600}
 @media (prefers-color-scheme:dark){body{background:#202020;color:#f3f3f3}}
 </style></head>
-<body><main><p>${escapeHtml(text[message])}</p>${link ? `<a href="${href}">${escapeHtml(text.button)}</a>` : ''}</main></body></html>`;
+<body><main><p>${escapeHtml(text[message])}</p>${link ? `<a href="${href}">${escapeHtml(text.button)}</a>` : ''}</main>${script ? `<script nonce="${script.nonce}">${script.code}</script>` : ''}</body></html>`;
   return new Response(html, {
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${script ? `script-src 'nonce-${script.nonce}'; ` : ''}frame-ancestors 'none'`,
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
     },
   });
+}
+
+/**
+ * The end of Google's file picker on the website: gives the answer to the website's other windows
+ * (same address only) and closes. `challenge` tells the window that asked which answer is its own;
+ * only that window has the verifier the server asks for.
+ */
+export function pickedPage(challenge, params, acceptLanguage) {
+  const answer = { challenge };
+  for (const name of ['code', 'state', 'error', 'picked_file_ids']) answer[name] = params.get(name);
+  // JSON inside a script: "<" escaped, so no value can end the script.
+  const data = JSON.stringify(answer).replace(/</g, '\\u003c');
+  const code = `new BroadcastChannel('planner.drive').postMessage(${data});setTimeout(()=>window.close(),100)`;
+  return messagePage(200, 'closePicked', acceptLanguage, null, { nonce: crypto.randomUUID(), code });
 }
 
 /**

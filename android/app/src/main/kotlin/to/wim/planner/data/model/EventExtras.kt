@@ -80,6 +80,10 @@ object EventExtras {
         return DriveLink(url, if (host == "docs.google.com") path.split('/').firstNotNullOfOrNull { DRIVE_KINDS[it] } ?: "file" else "file")
     }
 
+    /** [list] with the files chosen in Google's picker ([fallback]: the name of a file Google gave none for): each once, as many as an event takes. */
+    fun addPicked(list: List<Attachment>, files: List<Attachment>, fallback: String): List<Attachment> =
+        (list + files.map { if (it.title.isEmpty()) it.copy(title = fallback) else it }).distinctBy { it.url }.take(MAX_ATTACHMENTS)
+
     fun attachments(o: JsonObject): List<Attachment> = o.a("attachments").mapNotNull { a ->
         val x = a as? JsonObject ?: return@mapNotNull null
         Attachment(x.s("fileUrl") ?: return@mapNotNull null, x.s("title").orEmpty(), x.s("mimeType"))
