@@ -341,6 +341,44 @@ test('disconnecting one account deletes it on the server, also when that has to 
   assert.ok(!server.calls.some((c) => c.startsWith('PUT')));
 });
 
+test('connecting again before a waiting disconnect is sent keeps the account', async () => {
+  const server = tokenServer({ toggl: [{ acct: '0', access_token: 'goodkey123', expires_at: null, account_key: '7' }] });
+  let refused = false;
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).startsWith('https://api.track.toggl.com/')) return reply(200, { id: 7, email: 'wim@example.com' });
+    return refused && init.method === 'DELETE' ? reply(503, {}) : server.fetchImpl(url, init);
+  };
+  const auth = createAuth({ tokens: withGoogle(), flags: memFlags(), openBrowser: () => {}, fetchImpl });
+  await auth.sync();
+  refused = true;
+  await auth.signOut('toggl', '0');
+  refused = false;
+  await auth.connectKey('toggl', 'goodkey123');
+  await auth.sync();
+  assert.equal(server.entries.toggl.length, 1, 'still on the server');
+  assert.equal(auth.accounts().toggl.connected, true);
+});
+
+test('an account connected while a sync waits for its list is not dropped by that list', async () => {
+  const server = tokenServer({});
+  let hold = null;
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).startsWith('https://api.track.toggl.com/')) return reply(200, { id: 7, email: 'wim@example.com' });
+    const answer = await server.fetchImpl(url, init);
+    if (String(url).endsWith('/tokens') && (init.method || 'GET') === 'GET' && hold) await hold;
+    return answer;
+  };
+  const auth = createAuth({ tokens: withGoogle(), flags: memFlags(), openBrowser: () => {}, fetchImpl });
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  const sync = auth.sync();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await auth.connectKey('toggl', 'goodkey123');
+  release();
+  await sync;
+  assert.equal(auth.accounts().toggl.connected, true);
+});
+
 test('a Notion 401 asks the server to renew that account; 410 marks only that one expired', async () => {
   const tokens = withGoogle();
   const server = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null, workspace_name: 'Werk' }, { acct: 'abcdefghijk', access_token: 'm1', expires_at: null, workspace_name: 'Thuis' }] });

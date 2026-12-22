@@ -125,6 +125,28 @@ test('a copy KV refused is written a minute later, also a deletion', async () =>
   assert.equal(storage.map.get(K).owed, undefined);
 });
 
+test('a deletion while an older copy is on its way to KV still reaches KV', async () => {
+  const { clock, store, kv, storage, fire } = setup({ [K]: 'x' });
+  kv.down = true;
+  await store.put(K, 'new');
+  kv.down = false;
+  const put = kv.put;
+  // The late copy lands after the deletion that happened meanwhile.
+  kv.put = async (...args) => {
+    kv.put = put;
+    clock.now += 1;
+    await store.delete(K);
+    await put(...args);
+  };
+  clock.now = storage.alarmAt;
+  await fire();
+  assert.equal(kv.map.has(K), true, 'the late copy is there');
+  clock.now = storage.alarmAt;
+  await fire();
+  assert.equal(kv.map.has(K), false);
+  assert.equal(await store.get(K), null);
+});
+
 test('a key with a time to live goes by itself', async () => {
   const { clock, store, kv, storage, fire } = setup();
   await store.put('tkr:a1:notion', '5', { expirationTtl: 3600 });
