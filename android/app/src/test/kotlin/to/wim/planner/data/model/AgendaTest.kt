@@ -245,6 +245,26 @@ class AgendaTest {
     }
 
     @Test
+    fun `an open task from an earlier day is a separate item on today, never one bar over the days (Wim, 2026-12-22)`() {
+        val today = day.plusDays(2)
+        val now = Dates.startOfDay(today, zone) + 14 * Dates.HOUR
+        val week = (-1L..3L).map { day.plusDays(it) }
+        fun row(t: Task): List<List<Any>> {
+            val i = input(emptyList(), listOf(t))
+            val days = Agenda.days(week, i, membership(i), settings, zone, today)
+            return to.wim.planner.ui.calendar.MonthLayout.week(week.map { days.getValue(it) }, 9) { it.barKey }.bars
+                .sortedBy { it.first }.map { listOf(it.first, it.last, it.item.overdue, Agenda.past(it.item, now, zone)) }
+        }
+        // Faded on its own day, active on today, nothing on the days between.
+        val onToday = listOf(3, 3, true, false)
+        assertEquals(listOf(listOf(2, 2, false, true), onToday), row(task("yesterday", day.plusDays(1).toString())))
+        assertEquals(listOf(listOf(1, 1, false, true), onToday), row(task("before", day.toString())))
+        assertEquals(listOf(listOf(1, 1, false, true), onToday), row(task("ten", iso("10:00"), iso("11:00"))))
+        // Planned over two days: those stay one bar.
+        assertEquals(listOf(listOf(0, 1, false, true), onToday), row(task("two", day.minusDays(1).toString(), day.toString())))
+    }
+
+    @Test
     fun `a past planned task with a deadline stays on its own day and does not come to today (Wim, 2026-12-12)`() {
         val today = day.plusDays(1)
         val inSlot = "c".repeat(32)

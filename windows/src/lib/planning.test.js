@@ -687,6 +687,25 @@ test('open tasks planned before today come to today, first in the all-day row (W
   assert.equal(list[1].items[0].overdue, true);
 });
 
+test('an open task from an earlier day is a separate item on today, never one bar over the days (Wim, 2026-12-22)', async () => {
+  const { weekLayout } = await import('./monthCells.js');
+  const { blockPast } = await import('./planning.js');
+  const today = new Date(2026, 11, 10, 14, 5);
+  const week = [7, 8, 9, 10, 11].map((d) => new Date(2026, 11, d));
+  const row = (ps, pe = null) => {
+    const tasks = [{ ...notionTask, key: 'notion:a', title: 'Maaltijdbox', ps, pe }];
+    const days = week.map((day) => dayBlocks({ day, events: [], tasks, meetings: {}, today }));
+    const { bars } = weekLayout(days.map((d) => [...d.allDay, ...d.timed]), Infinity, (b) => b.id);
+    return bars.map((b) => [b.first, b.last, !!b.item.overdue, blockPast(b.item, today)]).sort((a, b) => a[0] - b[0]);
+  };
+  // Faded on its own day, active on today, nothing on the days between.
+  assert.deepEqual(row('2026-12-09'), [[2, 2, false, true], [3, 3, true, false]], 'yesterday');
+  assert.deepEqual(row('2026-12-07'), [[0, 0, false, true], [3, 3, true, false]], 'days ago');
+  assert.deepEqual(row('2026-12-07T10:00:00+01:00', '2026-12-07T11:00:00+01:00'), [[0, 0, false, true], [3, 3, true, false]], 'at a time');
+  // Planned over two days: those stay one bar.
+  assert.deepEqual(row('2026-12-08', '2026-12-09'), [[1, 2, false, true], [3, 3, true, false]], 'over two days');
+});
+
 test('a past planned task with a deadline stays on its own day and does not come to today (Wim, 2026-12-12)', async () => {
   const { carriesOver, overdueTasks } = await import('./planning.js');
   const today = new Date(2026, 11, 8, 14, 5);

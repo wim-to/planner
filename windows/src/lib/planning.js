@@ -626,7 +626,8 @@ export function overdueTasks(tasks, today) {
  * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
  * An open task stays on its own day, in its time slot or meeting too (Wim, 2026-12-12). With `today`,
  * one without a deadline whose planning ended before today (`carriesOver`) also shows on today first
- * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08).
+ * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08). That block has its own
+ * id, so weekLayout never joins it with the one on its own day into one bar (Wim, 2026-12-22).
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
  * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
  * `routineMoments(day)`: the routines planned on the day (lib/routines.js calendarMoments), each a
@@ -683,7 +684,7 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
   if (today && loaded && sameDay(d0, today)) {
     for (const task of overdueTasks(tasks, today)) {
       if (inSlot.has(task.key) || timed.some((b) => b.tasks.includes(task))) continue;
-      overdue.push({ type: 'task', id: `task:${task.key}`, task, overdue: true });
+      overdue.push({ type: 'task', id: `task:${task.key}@today`, task, overdue: true });
     }
   }
   allDay.unshift(...overdue);

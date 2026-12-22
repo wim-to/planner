@@ -31,7 +31,13 @@ data class AgendaItem(
      */
     val labelIcon: String? = null,
     val labelColor: String? = null,
-)
+) {
+    /**
+     * What makes days share one bar ([to.wim.planner.ui.calendar.MonthLayout]): an [overdue] task on
+     * today is a separate item from the one on its own day, never one bar (Wim, 2026-12-22).
+     */
+    val barKey: String get() = if (overdue) "$key@today" else key
+}
 
 /** Day agendas for the widgets and the month view, and search. Plain, so it is unit tested. */
 object Agenda {

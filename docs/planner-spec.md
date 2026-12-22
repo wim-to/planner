@@ -760,7 +760,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
   Niet ingepland) shows on today, first in the all-day row (Dag, 3 dagen, Week, Maand, Planning and
-  the widgets), until it is ticked off or planned again. It also stays on its own day, loose or in
+  the widgets), until it is ticked off or planned again. **These are two separate items, never one
+  bar, and nothing shows on the days between** (Wim, 2026-12-22). It also stays on its own day, loose or in
   its time slot or meeting (Wim, 2026-12-12). It comes to today loose (option B). A task planned
   earlier today stays at its time.
   **Only tasks without a deadline carry over** (Wim, 2026-12-12): a task with a planning and a

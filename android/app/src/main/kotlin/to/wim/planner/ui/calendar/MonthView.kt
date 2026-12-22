@@ -168,7 +168,7 @@ fun MonthView(
             val colW = maxWidth / 7
             Column(Modifier.fillMaxSize()) {
                 weeks.forEach { week ->
-                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { (it as? AgendaItem)?.key ?: (it as CalMoment).id } }
+                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id } }
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         Row(Modifier.fillMaxSize()) {
                             week.forEach { d ->

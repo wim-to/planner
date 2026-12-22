@@ -1,5 +1,13 @@
 # Technical decisions
 
+## 2026-12-22: an unfinished planned task on today is separate from its old day, not one bar
+
+Wim, about a task drawn as one bar over 21 and 22 December: it must not stretch over the days. The item
+on the task's own day and the one on today had the same key, and the layout joins equal keys into one
+bar, also over the days between. The one on today now has its own key (`dayBlocks`,
+`AgendaItem.barKey`). Rejected by Wim the same day: repeating it on every day between ("just on today
+with date in red, no need to repeat it"). Unchanged: on its own day it fades after that day (2026-12-12).
+
 ## 2026-12-22: The root causes behind the last sync bugs: permanent account ids, storage that is always current
 
 Five audit rounds kept finding new cases of the same three causes. Wim asked to fix the causes.

@@ -625,7 +625,7 @@ fun TimeGrid(
             val allDay = remember(model.content, shown) { shown.map { day -> allDayItems(day, model) } }
             // Each page (the one shown and the ones a swipe slides in) on its own, and the row only as
             // high as the shown page needs: no empty line for an item on a page that isn't shown.
-            val bars = remember(allDay, n) { MonthLayout.pages(allDay, n) { (e, t) -> e?.key ?: "task:${t?.id}" } }
+            val bars = remember(allDay, n) { MonthLayout.pages(allDay, n) { it.key } }
             // Routine moments planned for the whole day go under the bars, one line each.
             val dayRoutines = remember(model.content, shown) { shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() } }
             val lineEvents = remember(model.content, shown) { shown.map { day -> lineEvents(day, model) } }
@@ -642,7 +642,7 @@ fun TimeGrid(
                 }
                 HeaderLines.stack(
                     top,
-                    bars.map { MonthLayout.Bar<AllDayCell>(AllDayCell.Item(it.item.first, it.item.second), it.first, it.last, it.line) },
+                    bars.map { MonthLayout.Bar<AllDayCell>(AllDayCell.Item(it.item.event, it.item.task), it.first, it.last, it.line) },
                     dayRoutines.map { list -> list.map { AllDayCell.Moment(it) } },
                     n,
                 )
@@ -1175,25 +1175,29 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     return (events + tasks + routines).sortedBy { it.start }
 }
 
-private fun allDayItems(day: LocalDate, model: CalendarModel): List<Pair<CalEvent?, Task?>> {
+/** An event or task in the all-day row; the same [key] on several days makes one bar across them. */
+private data class AllDayEntry(val event: CalEvent?, val task: Task?, val key: String)
+
+private fun allDayItems(day: LocalDate, model: CalendarModel): List<AllDayEntry> {
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
     // Holidays, birthdays and the like are on the day line instead ([DayLine]).
-    val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }.map { it to null }
+    val events = model.data.events.filter { it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }.map { AllDayEntry(it, null, it.key) }
     val loaded = model.eventsLoaded(day)
     val today = Dates.dayOf(model.now, zone)
     val tasks = model.data.tasks.filter { loaded && model.taskDrawn(it) }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
-        if (p.allDay && p.start < to && p.end > from) null to t else null
+        if (p.allDay && p.start < to && p.end > from) AllDayEntry(null, t, "task:${t.id}") else null
     }
     // Open tasks without a deadline planned before today come first on today (Wim, 2026-12-08 and
     // 2026-12-12), also from a slot or meeting, unless that slot or meeting is on today itself.
+    // Their own key keeps them apart from the item on their own day (Wim, 2026-12-22).
     val here = model.data.events.filter { it.start < to && it.end > from }.mapTo(HashSet()) { it.key }
     val overdue = if (day != today || !loaded) emptyList() else {
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
         Agenda.overdue(today, input, zone)
-            .filter { t -> model.taskDrawn(t) && model.state.membership.hostOf[t.id] !in here }.map { t -> null to t }
+            .filter { t -> model.taskDrawn(t) && model.state.membership.hostOf[t.id] !in here }.map { t -> AllDayEntry(null, t, "task:${t.id}@today") }
     }
     return overdue + events + tasks
 }
