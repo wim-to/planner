@@ -323,6 +323,19 @@ Smaller, also fixed:
 - The undo of an added file could remove a file loaded from another device after it.
 - The routine panel said a moment was moved back when it wasn't, after a save that failed halfway.
 
+## Fifteenth round, the same day
+
+Four fresh reviewers. The server was clean and nobody found anything serious. Smaller, all fixed:
+
+- PC: a calendar file, an event link or a notification opened over a half-filled form closed it without
+  "Wijzigingen weggooien?", and so did moving a whole series or deleting a time entry elsewhere on the screen.
+- PC: a task dropped on a slot deleted on another device left its own slot (Google answers such a write as
+  if it went well), and a refused drop put an older copy of that slot back, over a note or time changed
+  elsewhere. A task now leaves its old slot only once the new one has it, on the PC and the phone.
+- Phone: another opdracht on a running timer was lost when its screen was closed; it is saved at once now.
+- Phone: Stop in a Toggl timer's screen, and "Voltooien" in a task's, threw away what was typed there.
+- Phone: "Geschiedenis ophalen" could count an activity twice while a routine's history was still loading.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

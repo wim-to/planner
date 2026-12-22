@@ -349,7 +349,13 @@ export const useStore = create((set, get) => {
     const here = get().entries.find((e) => e.id === entry.id);
     return stoppedMeanwhile(entry, start, here && !here.running && here.end ? here : await freshEntry(project, entry.id));
   };
-  /** A slot as Google has it now; as it is known here when that can't be told within 4 s or a change of it waits here. */
+  /** Closes the panel when it shows `ev` or another day of its series; the form of something else stays open (audit 2026-12-22, round 15). */
+  const closeEvent = (ev) => {
+    const series = ev.recurringEventId || ev.id;
+    set((s) => ({ panel: panelAfterDelete(s.panel, (p) => p.id === ev.id || p.id === series || p.id.startsWith(`${series}_`)) }));
+  };
+  /** `panel`, or none when it shows the time entry that is deleted. */
+  const withoutEntry = (panel, entry) => (panel && ['time', 'stop'].includes(panel.type) && (!panel.id || panel.id === entry.id) ? null : panel);
   /** `ev` (a slot, or any event) as Google has it now; as shown while a change of it waits here or Google gives no answer. */
   const freshSlot = async (ev) => {
     if (isTempId(ev.id) || (outbox && outbox.targets('google').has(ev.id))) return ev;
@@ -1338,7 +1344,7 @@ export const useStore = create((set, get) => {
         toast(t('import.none'), 'error');
         return false;
       }
-      set({ panel: events.length === 1 ? { type: 'new', kind: 'event', prefill: events[0], seq: Date.now() } : { type: 'import', events, seq: Date.now() } });
+      get().openPanel(events.length === 1 ? { type: 'new', kind: 'event', prefill: events[0], seq: Date.now() } : { type: 'import', events, seq: Date.now() });
       return true;
     },
 
@@ -1347,14 +1353,15 @@ export const useStore = create((set, get) => {
       const { events, calendars } = get();
       const loaded = events.find((e) => e.id === eventId && (!calendarId || e.calId === calendarId)) || events.find((e) => e.id === eventId);
       if (loaded) {
-        set({ panel: { type: 'event', calId: loaded.calId, id: loaded.id } });
+        get().openPanel({ type: 'event', calId: loaded.calId, id: loaded.id });
         return true;
       }
       const tryCals = [...new Set([calendarId, ...calendars.filter((c) => c.primary).map((c) => c.id)].filter((id) => id && calendars.some((c) => c.id === id)))];
       for (const calId of tryCals) {
         const ev = await api.google.event(calId, eventId).catch(() => null);
         if (ev) {
-          set((s) => ({ events: s.events.some((x) => x.calId === ev.calId && x.id === ev.id) ? s.events : [...s.events, ev], panel: { type: 'event', calId: ev.calId, id: ev.id } }));
+          set((s) => ({ events: s.events.some((x) => x.calId === ev.calId && x.id === ev.id) ? s.events : [...s.events, ev] }));
+          get().openPanel({ type: 'event', calId: ev.calId, id: ev.id });
           return true;
         }
       }
@@ -1541,7 +1548,7 @@ export const useStore = create((set, get) => {
             await rename(made.calId, { from: splitAt, after: splitAt, to: { id: made.id, start: times.start, asDays, zone: rezoned ? zone : null } }, recurrence ? instanceId(made.id, rezoned ? rezone(start, was, zone) : start, asDays) : made.id);
           }
           await get().loadEvents({ quiet: true });
-          set({ panel: null });
+          closeEvent(ev);
           return true;
         }
         let saved = ev;
@@ -1571,7 +1578,7 @@ export const useStore = create((set, get) => {
           const is = changes.repeat.kind === 'none' ? saved.id : instanceId(saved.id, saved.start, allDay);
           get().moveMeetings((l) => l.cal === saved.calId && (l.ev === was || l.ev === saved.id), () => ({ ev: is }));
           await get().loadEvents({ quiet: true });
-          set({ panel: null });
+          closeEvent(ev);
         }
         if (back) {
           get().pushUndo(t(eventUndoLabel(changes)), () => {
@@ -1752,7 +1759,7 @@ export const useStore = create((set, get) => {
         platform.onNotificationClick((id) => {
           const target = notifyTargets.get(id);
           if (target?.type === 'main') get().setMain(target.main);
-          else if (target) set({ panel: target });
+          else if (target) get().openPanel(target);
         });
       }
       const s = get();
@@ -2043,10 +2050,16 @@ export const useStore = create((set, get) => {
     /** Off the calendar: no planning, out of its slot and meeting. */
     async unplan(task) {
       const before = get().captureUndo([task.key]);
-      await get().leaveHosts(task, get().hostsOf(task));
-      if (await get().setPlanning(findTask(task.key) || task, null, null)) get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
-      // The service refused it: back in its slot too.
-      else await get().restoreUndo(before);
+      const { slots, link } = get().hostsOf(task);
+      // Out of its meeting first, so nothing plans it back at the meeting's time; out of its slot only
+      // once the service took it: refused, the slot is as it was (audit 2026-12-22, round 15).
+      if (link) get().unlinkMeeting(task.key);
+      if (await get().setPlanning(findTask(task.key) || task, null, null)) {
+        await get().leaveHosts(task, { slots });
+        get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
+      } else if (link && !get().planning.meetings[task.key]) {
+        savePlanning({ ...get().planning, meetings: { ...get().planning.meetings, [task.key]: link } });
+      }
     },
     /** The slots (with the task's place in each) and the meeting link a task is in now. */
     hostsOf(task) {
@@ -2394,12 +2407,13 @@ export const useStore = create((set, get) => {
       return get().eventWrite(async () => {
         const body = { description, ...prop, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
         const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
+        // Google answers a write of a deleted event as if it went well (audit 2026-12-22, round 15).
+        if (saved.status === 'cancelled') throw new Error(t('event.gone'));
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (times) await get().planSlotTasks(ev, saved);
         return saved;
       });
     },
-    /** The slot `ev` as it is now (after earlier writes), or null when it is gone. */
     /** Whether an event is a time slot (lib/planning.js isSlot, with this device's projects). */
     isSlotEvent(ev) {
       return isSlot(ev, get().settings.projects);
@@ -2409,6 +2423,7 @@ export const useStore = create((set, get) => {
       const want = String(name || '').trim().toLowerCase();
       return (want && get().settings.projects.find((p) => String(p.name || '').trim().toLowerCase() === want)) || null;
     },
+    /** The event `ev` as it is shown now (after earlier writes), or null when it is gone. */
     currentEvent(ev) {
       return get().events.find((x) => x.calId === ev.calId && x.id === ev.id) || null;
     },
@@ -2429,12 +2444,6 @@ export const useStore = create((set, get) => {
     async addToSlot(task, ev, index) {
       const already = parseSlot(ev.description).keys.includes(task.key);
       const minutes = get().ownMinutes(task);
-      if (!already) {
-        for (const other of get().events.filter((x) => get().isSlotEvent(x) && x.id !== ev.id)) {
-          if (parseSlot(other.description).keys.includes(task.key)) await get().leaveSlot(task, other);
-        }
-        if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
-      }
       const saved = await inTurn(ev.id, async () => {
         const cur = await freshSlot(get().currentEvent(ev) || ev);
         const now = get().slotItems(cur);
@@ -2444,6 +2453,14 @@ export const useStore = create((set, get) => {
         const items = dropIntoList(now, { key: task.key, title: task.title, url: task.url, minutes, done: false }, at);
         return get().putSlot(cur, items);
       });
+      // Out of its other slot and its meeting only once this slot has it: refused, or deleted on
+      // another device, nothing changed (audit 2026-12-22, round 15).
+      if (saved && !already) {
+        for (const other of get().events.filter((x) => get().isSlotEvent(x) && x.id !== ev.id)) {
+          if (parseSlot(other.description).keys.includes(task.key)) await get().leaveSlot(task, other);
+        }
+        if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
+      }
       // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
       // + row or the new-slot form kept no planning and stayed under Niet ingepland), unless the task's
       // own time already lies inside the slot: then it keeps it (Wim, 2026-12-19). Android: planTask.
@@ -2458,11 +2475,6 @@ export const useStore = create((set, get) => {
     async addToSlotUndoable(task, ev, index) {
       const before = get().captureUndo([task.key]);
       if (await get().addToSlot(task, ev, index)) get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
-      else await get().backFromSlot(before, ev);
-    },
-    /** Slot `ev` didn't take the task (deleted elsewhere, refused): the task goes back where `before` has it (audit 2026-12-22, round 14). */
-    async backFromSlot(before, ev) {
-      await get().restoreUndo({ ...before, slots: before.slots.filter((x) => x.id !== ev.id) });
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);
@@ -2676,8 +2688,7 @@ export const useStore = create((set, get) => {
       const before = get().captureUndo([task.key]);
       const reorder = parseSlot(ev.description).keys.includes(task.key);
       before.slots.push(...[ev].filter((x) => !before.slots.some((y) => y.id === x.id)));
-      if (!(await get().addToSlot(task, ev, index))) await get().backFromSlot(before, ev);
-      else if (!reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
+      if ((await get().addToSlot(task, ev, index)) && !reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
     },
     /** Deletes an event Planner made itself (undo of a merge, a slot turned back into a task), without asking. */
     /** Brings back an occurrence of a series that removeEventQuietly cancelled (its undo). */
@@ -3072,7 +3083,7 @@ export const useStore = create((set, get) => {
           return false;
         }
       }
-      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, null) }, panel: null }));
+      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, null) }, panel: withoutEntry(s.panel, entry) }));
       toast(t('timer.entryDeleted'));
       return true;
     },
@@ -3638,12 +3649,12 @@ export const useStore = create((set, get) => {
         await timeN(entry.projectId).archive(entry.id);
         recentlyStarted.delete(entry.id);
         if (entry.running) timerPush?.stopped(entry.id);
-        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((e) => e.id !== entry.id) }, panel: null }));
+        set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((e) => e.id !== entry.id) }, panel: withoutEntry(s.panel, entry) }));
         toast(t('timer.entryDeleted'));
         return true;
       } catch (e) {
         if (isPageGone(e)) {
-          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((x) => x.id !== entry.id) }, panel: null }));
+          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((x) => x.id !== entry.id) }, panel: withoutEntry(s.panel, entry) }));
           return true;
         }
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');

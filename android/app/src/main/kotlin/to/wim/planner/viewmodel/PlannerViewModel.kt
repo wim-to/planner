@@ -1892,9 +1892,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** A project's extra fields with their options, for the timer forms. */
     suspend fun extraInfo(projectId: String) = repo.extraInfo(projectId)
 
-    /** Saves part of a running timer while it is edited (description, start, extra fields). */
-    fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null, onDone: (Boolean) -> Unit = {}) {
-        write { whenOpen(onDone)(repo.autoSave(entry, description, start, extraValues)) }
+    /** Saves part of a running timer while it is edited (description, start, extra fields, opdracht). */
+    fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null, opdrachtId: String? = null, onDone: (Boolean) -> Unit = {}) {
+        write { whenOpen(onDone)(repo.autoSave(entry, description, start, extraValues, opdrachtId)) }
     }
 
     fun confirmSwitch() {
@@ -2053,9 +2053,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Stops a running Toggl timer now. */
-    fun stopTogglTimer(entry: TimeEntry, onDone: (Boolean) -> Unit = {}) {
+    /** [edit]: what was changed in the timer's form, saved first; when that fails the timer runs on. */
+    fun stopTogglTimer(entry: TimeEntry, edit: TogglEdit? = null, onDone: (Boolean) -> Unit = {}) {
         write {
-            val stopped = repo.stopTogglTimer(entry)
+            val stopped = repo.stopTogglTimer(entry, edit)
             if (stopped != null) _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = b.entries.map { if (it.id == stopped.id) stopped else it }) }
             whenOpen(onDone)(stopped != null)
         }

@@ -32,6 +32,8 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
 - **One start at a time** from the widgets and the watch (`startOnce`): a second tap starts no second timer.
 - **An optional Notion column is looked for again before it is added**, and a select column is added
   without `options`: an empty list removes every option of a column that is already there.
+- **A task leaves its old slot only once the new one has it** (PC and phone). Refused or deleted
+  elsewhere, nothing was written yet, so nothing has to be put back from an older copy.
 - **A task follows its meeting only after the links are read from the server.** No answer: it stays.
 - **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
 - **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android

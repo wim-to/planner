@@ -302,7 +302,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     // "Opslaan" saves the whole form: a planning changed here goes along, on the task as just saved.
     // Planning it anew also takes it out of its slot and meeting (spec "Plan by dragging").
-    fun done(updated: Task) {
+    fun finish(updated: Task) {
         when (val c = planChange) {
             PlanChange.None -> if (planDraft.leaveMeeting) vm.leaveMeeting(updated)
             PlanChange.Unplan -> vm.unplan(updated)
@@ -312,7 +312,12 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         onDismiss()
     }
 
-    fun save() {
+    /** [then]: what happens next with the task as saved. */
+    fun save(then: (Task) -> Unit = {}) {
+        fun done(updated: Task) {
+            finish(updated)
+            then(updated)
+        }
         saving = true
         if (task.kind == SourceKind.GTASKS) {
             val fwd = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
@@ -636,7 +641,16 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
         CompleteTaskDialog(
             task.title,
-            onConfirm = { status -> confirmComplete = false; saving = true; vm.completeTask(task, status) { ok -> saving = false; if (ok) onDismiss() } },
+            onConfirm = { status ->
+                confirmComplete = false
+                // What was changed here is saved first.
+                if (dirty && loaded && !failed && PlanForm.valid(planDraft.fields)) {
+                    save { vm.completeTask(it, status) }
+                } else {
+                    saving = true
+                    vm.completeTask(task, status) { ok -> saving = false; if (ok) onDismiss() }
+                }
+            },
             onDismiss = { confirmComplete = false },
             choices = remember(task.id) { vm.completeChoices(task) },
         )

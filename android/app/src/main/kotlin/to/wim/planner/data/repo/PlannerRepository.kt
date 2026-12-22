@@ -1536,6 +1536,22 @@ class PlannerRepository(
                 val newHost = event(hostKey)
                 val oldHost = event(oldHostKey)
                 // Planned at another time inside its slot's or event's window it stays in it (Wim, 2026-12-19 and 2026-12-20).
+                if (newHost != null && isSlot(newHost)) {
+                    // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
+                    val joining = oldHost?.key != newHost.key
+                    // Into a slot: the slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line.
+                    val taken = changeSlot(event(newHost.key) ?: newHost, listOf(task.id)) { _, now ->
+                        val was = now.firstOrNull { it.id == task.id }
+                        val line = SlotLine(task.id, updated.title, updated.url, if (joining) bring else was?.minutes)
+                        val open = now.filter { it.open || it.id == task.id }
+                        Slots.dropInto(open, line, index) { it.id } + (now - open.toSet())
+                    }
+                    if (!taken) {
+                        // Refused, or deleted on another device: it stays where it was (audit 2026-12-22, round 15).
+                        if (previous != plan) planTask(currentTask(updated), previous, keepHosts = true, quiet = true)
+                        return false
+                    }
+                }
                 val staysIn = newHost == null && oldHost != null && !oldHost.allDay && Slots.inWindow(plan, Planning.noEnd(task), oldHost.start, oldHost.end)
                 // Meeting links: set when dropped on a meeting, dropped when it leaves one.
                 if (newHost != null && !isSlot(newHost) && plan != null) {
@@ -1552,17 +1568,6 @@ class PlannerRepository(
                 if (oldHost != null && isSlot(oldHost) && oldHost.key != newHost?.key && !staysIn) {
                     // Out of its slot: the slot keeps its length, or turns back into a task with one left.
                     leaveSlot(oldHost, task, oldMembers)
-                }
-                if (newHost != null && isSlot(newHost)) {
-                    // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
-                    val joining = oldHost?.key != newHost.key
-                    // Into a slot: the slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line.
-                    changeSlot(event(newHost.key) ?: newHost, listOf(task.id)) { _, now ->
-                        val was = now.firstOrNull { it.id == task.id }
-                        val line = SlotLine(task.id, updated.title, updated.url, if (joining) bring else was?.minutes)
-                        val open = now.filter { it.open || it.id == task.id }
-                        Slots.dropInto(open, line, index) { it.id } + (now - open.toSet())
-                    }
                 }
             }
             val undo: (suspend () -> Unit)? = snapshot?.let { snap -> { restore(snap) } }
@@ -1590,17 +1595,22 @@ class PlannerRepository(
     private suspend fun <T> inTurn(id: String, run: suspend () -> T): T = turns.getOrPut(id) { Mutex() }.withLock { run() }
 
     /** [slot] as Google has it now; as it is known here when that can't be told within 4 s or a change of it waits here. */
-    private suspend fun freshSlot(slot: CalEvent): CalEvent {
+    private suspend fun freshSlot(slot: CalEvent): CalEvent = slotNow(slot) ?: slot
+
+    /** [freshSlot], or null when Google says the event is deleted. */
+    private suspend fun slotNow(slot: CalEvent): CalEvent? {
         if (demo != null || Outbox.isTempId(slot.id) || slot.id in outbox?.targets("google").orEmpty()) return slot
-        return withTimeoutOrNull(FRESH_MS) {
+        var now: CalEvent? = slot
+        withTimeoutOrNull(FRESH_MS) {
             try {
-                cal(slot.calendarId).event(slot.calendarId, slot.id, zone())
+                now = cal(slot.calendarId).event(slot.calendarId, slot.id, zone())
             } catch (e: ApiException) {
-                null
+                now = slot
             } catch (e: NotSignedInException) {
-                null
+                now = slot
             }
-        } ?: slot
+        }
+        return now
     }
 
     /**
@@ -1627,7 +1637,17 @@ class PlannerRepository(
      */
     private suspend fun changeSlot(slot: CalEvent, also: Collection<String> = emptyList(), end: Long? = null, change: (CalEvent, List<SlotLine>) -> List<SlotLine>): Boolean =
         inTurn(slot.id) {
-            val now = freshSlot(slot)
+            val now = slotNow(slot)
+            if (now == null) {
+                // Deleted on another device: Google would answer a write of it as if it went well.
+                eventEdits.record(clock(), removeKey = slot.key)
+                _state.update { st ->
+                    val d = st.data.copy(events = st.data.events.filter { it.key != slot.key }, ahead = st.data.ahead.filter { it.key != slot.key })
+                    st.copy(data = d, membership = membershipOf(d))
+                }
+                _notices.emit(Notice.WriteFailed(Service.GOOGLE, false, null))
+                return@inTurn false
+            }
             putSlot(now, change(now, slotLines(slot, now, also)), end)
         }
 
@@ -3389,30 +3409,31 @@ class PlannerRepository(
     }
 
     /**
-     * Saves part of a running timer while it is edited (description, start and/or extra fields),
+     * Saves part of a running timer while it is edited (description, start, extra fields and/or [opdrachtId], "" clears it),
      * without a notice: the Tijd dialog keeps what is being typed.
      */
-    suspend fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null): Boolean =
-        inTurn(entry.id) { autoSaveNow(entry, description, start, extraValues) }
+    suspend fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null, opdrachtId: String? = null): Boolean =
+        inTurn(entry.id) { autoSaveNow(entry, description, start, extraValues, opdrachtId) }
 
-    private suspend fun autoSaveNow(entry: TimeEntry, description: String?, start: Long?, extraValues: Map<String, String>?): Boolean {
+    private suspend fun autoSaveNow(entry: TimeEntry, description: String?, start: Long?, extraValues: Map<String, String>?, opdrachtId: String?): Boolean {
         val cfg = _settings.value.project(entry.projectId)?.time ?: return false
         if (start != null) {
             stoppedSince(entry, start, cfg)?.let { (now, from) ->
                 recentlyStarted.remove(entry.id)
-                return writeEntry(now, cfg, from, now.end, description, null, stopping = false, quiet = true, extraValues = extraValues)
+                return writeEntry(now, cfg, from, now.end, description, opdrachtId, stopping = false, quiet = true, extraValues = extraValues)
             }
         }
         val z = zone()
         return try {
             val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)
-            notionOf(cfg).updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, null, z, extra, writeDate = start != null, dateFormat = _settings.value.dateFormat))
+            notionOf(cfg).updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, opdrachtId, z, extra, writeDate = start != null, dateFormat = _settings.value.dateFormat))
             replaceEntries { list ->
                 list.map {
                     if (it.id != entry.id) it else it.copy(
                         description = description?.trim() ?: it.description,
                         start = start ?: it.start,
                         extraValues = if (extraValues != null) it.extraValues + extraValues else it.extraValues,
+                        opdrachtIds = if (opdrachtId != null) listOf(opdrachtId).filter(String::isNotEmpty) else it.opdrachtIds,
                     )
                 }
             }
@@ -3624,7 +3645,9 @@ class PlannerRepository(
     }
 
     /** Stops a running Toggl timer now; answers the stopped entry, or null when it failed. */
-    suspend fun stopTogglTimer(entry: TimeEntry): TimeEntry? {
+    suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null): TimeEntry? {
+        if (edit != null && !saveTogglEntry(running, edit, quiet = true)) return null
+        val entry = if (edit == null) running else _state.value.toggl.firstOrNull { it.id == running.id } ?: running
         val id = Toggl.togglId(entry.id) ?: return null
         val workspace = entry.togglWorkspaceId ?: return null
         val acct = entry.togglAcct ?: Accounts.FIRST

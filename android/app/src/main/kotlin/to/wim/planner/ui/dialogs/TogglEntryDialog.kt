@@ -131,7 +131,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
             // As the event's "Open in Google": Toggl's timer page (Toggl has no link to one entry).
             IconTooltip(stringResource(R.string.toggl_edit)) { IconButton(onClick = { context.openWeb(Toggl.TIMER_URL) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.toggl_edit)) } }
             if (running) {
-                IconButton(onClick = { saving = true; vm.stopTogglTimer(entry) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving) {
+                IconButton(onClick = { saving = true; vm.stopTogglTimer(entry, edit.takeIf { filled != of(seen) }) { ok -> saving = false; if (ok) onDismiss() } }, enabled = !saving && valid) {
                     Icon(Icons.Rounded.Stop, stringResource(R.string.timer_stop))
                 }
             }

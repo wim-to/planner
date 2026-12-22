@@ -35,6 +35,7 @@ import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.OutboxResponse
 import to.wim.planner.data.model.OutboxStorage
 import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
@@ -100,10 +101,14 @@ class TwoDevicesTest {
         ),
     )
 
+    /** What Google answers about the event "slot2". */
+    private var other = HttpResponse(404, "{}")
+
     private val http = FakeHttp { method, url, _, body ->
         val path = url.substringBefore('?')
         when {
             offline -> HttpResponse(0, "")
+            path.endsWith("/events/slot2") -> other
             method == "GET" && path.endsWith("/events/slot") -> HttpResponse(200, slotJson())
             method == "GET" && path.endsWith("/events/rtx0800") -> series?.let { HttpResponse(200, it) } ?: HttpResponse(404, "{}")
             method == "GET" && "/pages/" in path -> {
@@ -188,6 +193,53 @@ class TwoDevicesTest {
         description = list('b', 'c')
         repo.reorderSlot(slot.key, listOf(id('b'), id('a')))
         assertEquals(listOf(id('b'), id('c')), tasksNow())
+        scope.cancel()
+    }
+
+    /** [shown], with a second slot "slot2" (task c) that Google deleted or refuses to change. */
+    private fun withOther(answer: HttpResponse): Pair<PlannerRepository, CalEvent> {
+        val (repo, slot) = shown()
+        other = answer
+        val more = slot.copy(id = "slot2", description = list('c'), start = ms(14), end = ms(16))
+        @Suppress("UNCHECKED_CAST")
+        val state = PlannerRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(repo) as MutableStateFlow<PlannerState>
+        state.value = state.value.copy(data = state.value.data.copy(events = listOf(slot, more), tasks = listOf(task('a'), task('b'), task('c'))))
+        repo.updateSettings { it.copy(projects = it.projects.map { p -> p.copy(color = "#3366fe") }) }
+        return repo to more
+    }
+
+    @Test
+    fun `a task dropped on a slot that is deleted elsewhere stays in its own slot`() = runBlocking {
+        val (repo, more) = withOther(HttpResponse(200, """{"id":"slot2","status":"cancelled"}"""))
+        val a = repo.state.value.data.tasks.first()
+        assertFalse(repo.planTask(a, Plan(ms(14), ms(15), false), hostKey = more.key))
+        assertTrue(sent.toString(), sent.isEmpty())
+        assertEquals(ms(10), Planning.planOf(repo.state.value.data.tasks.first { it.id == a.id }, zone)?.start)
+        assertTrue(repo.state.value.data.events.none { it.id == "slot2" })
+        scope.cancel()
+    }
+
+    @Test
+    fun `a task dropped on a slot Google refuses stays in its own slot, with the note added there`() = runBlocking {
+        val (repo, more) = withOther(HttpResponse(403, "{}"))
+        description = "Door code 4412\n\n" + list('a', 'b')
+        val a = repo.state.value.data.tasks.first()
+        assertFalse(repo.planTask(a, Plan(ms(14), ms(15), false), hostKey = more.key))
+        assertTrue(description, "Door code 4412" in description)
+        assertEquals(listOf(id('a'), id('b')), tasksNow())
+        assertEquals(ms(10), Planning.planOf(repo.state.value.data.tasks.first { it.id == a.id }, zone)?.start)
+        scope.cancel()
+    }
+
+    @Test
+    fun `another opdracht on a running timer is saved at once`() = runBlocking {
+        val (repo, _) = shown()
+        page = timer("2026-12-22T09:00:00.000+01:00", null)
+        val open = running(repo)
+        repo.updateSettings { it.copy(projects = it.projects.map { p -> p.copy(time = cfg.copy(opdracht = "Opdracht")) }) }
+        assertTrue(repo.autoSave(open, opdrachtId = id('b')))
+        assertTrue(sent.last().second.toString(), id('b') in sent.last().second.o("properties").o("Opdracht").toString())
+        assertEquals(listOf(id('b')), repo.runningEntry()!!.opdrachtIds)
         scope.cancel()
     }
 

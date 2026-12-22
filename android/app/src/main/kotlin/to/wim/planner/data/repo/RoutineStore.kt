@@ -506,11 +506,19 @@ class RoutineStore(
     private var history = false
 
     /** The routine stats or days far back are shown: loads the log of all [Routines.LOG_DAYS] days once. */
-    suspend fun needHistory() {
-        if (history) return
+    suspend fun needHistory() = historyTurn.withLock {
+        if (historyLoaded()) return@withLock
         history = true
         if (_state.value.loaded && ready()) load()
     }
+
+    /** One load of the whole log at a time: whoever asks while it runs waits for it (audit 2026-12-22, round 15). */
+    private val historyTurn = Mutex()
+
+    /** Whether the log of all [Routines.LOG_DAYS] days is there. */
+    fun historyLoaded(): Boolean = dbKey() == shownKey && covers(now().toLocalDate())
+
+    private fun covers(today: java.time.LocalDate): Boolean = logFrom?.let { it <= today.minusDays(Routines.LOG_DAYS).toString() } == true
 
     /** Whether [day] lies before the log that is loaded (or will be): its moments need [needHistory]. */
     fun beforeLog(day: java.time.LocalDate): Boolean = !history && day < Routines.recentFrom(now().toLocalDate())
@@ -534,11 +542,13 @@ class RoutineStore(
         if (others) _state.update { RoutinesState(loading = true, events = it.events) } else _state.update { it.copy(loading = true, error = null) }
         val today = now().toLocalDate()
         // The calendar, the drawer and the tabs' periods need a few weeks; the 120 days only the stats (Wim, 2026-12-16).
-        val from = (if (history) today.minusDays(Routines.LOG_DAYS) else Routines.recentFrom(today)).toString()
+        val whole = history
+        val from = (if (whole) today.minusDays(Routines.LOG_DAYS) else Routines.recentFrom(today)).toString()
         val covered = logFrom?.let { it <= from } == true
         val partial = !full && key == shownKey && was.loaded && was.error == null &&
             logReadAt > 0 && clock() - logFullAt < LOG_FULL_MS && covered
         shownKey = key
+        if (others) logFrom = null
         val startedAt = clock()
         val from0 = synchronized(writes) { writeCount }
         try {
@@ -566,6 +576,11 @@ class RoutineStore(
                 }
             }
             if (dbKey() != key) return
+            // The whole log came in meanwhile: this shorter one doesn't replace it.
+            if (!whole && history && covers(today)) {
+                _state.update { it.copy(loading = false) }
+                return
+            }
             logReadAt = startedAt
             if (!partial) logFullAt = startedAt
             logFrom = from

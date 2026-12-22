@@ -15,6 +15,7 @@ import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.HcLink
 import to.wim.planner.data.model.HcUnit
+import to.wim.planner.data.model.HealthLinks
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
@@ -591,5 +592,60 @@ class RoutineStoreTest {
         val other = store(backend)
         withRoutine(other, Routine(name = "Pil", category = "Medicatie"))
         assertTrue(added.last { p -> p.keys.any { it in category } }.values.none { "options" in it.toString() })
+    }
+
+    /** Notion that answers the log only once [gate] opens. */
+    private class SlowLog(val inner: MemoryRoutines) : RoutineBackend by inner {
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        override suspend fun query(acct: String, db: String, filter: kotlinx.serialization.json.JsonElement?, sorts: kotlinx.serialization.json.JsonElement?): List<JsonObject> {
+            if (db == "log") gate?.await()
+            return inner.query(acct, db, filter, sorts)
+        }
+    }
+
+    @Test
+    fun `history asked for while it is being loaded is waited for, so nothing counts twice`() = runBlocking {
+        val notion = MemoryRoutines()
+        val unit = HcUnit("a", nowAt.toLocalDate().minusDays(80), "exercise", minutes = 40)
+        val first = store(notion)
+        first.load()
+        val r = first.save(Routine(name = "Sporten", repeat = "count", count = 3, period = "week", hc = HcLink("exercise", min = 20)))
+        first.needHistory()
+        first.autoTick(r, listOf(unit)) { "x" }
+        val slow = SlowLog(notion)
+        val s = store(slow)
+        s.load()
+        assertFalse(s.historyLoaded())
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        slow.gate = gate
+        val screen = launch { s.needHistory() }
+        kotlinx.coroutines.delay(50)
+        val opens = launch { kotlinx.coroutines.delay(100); gate.complete(Unit) }
+        s.needHistory()
+        assertTrue(s.historyLoaded())
+        val routine = s.state.value.list.single()
+        s.autoTick(routine, HealthLinks.uncounted(routine, listOf(unit), s.state.value.logs)) { "x" }
+        screen.join()
+        opens.join()
+        assertEquals(1, notion.pages.values.count { it.first == "log" })
+    }
+
+    @Test
+    fun `a short load that ends after the whole history does not take it away`() = runBlocking {
+        val notion = MemoryRoutines()
+        val slow = SlowLog(notion)
+        val s = store(slow)
+        s.load()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        slow.gate = gate
+        val short = launch { s.load(full = true) }
+        kotlinx.coroutines.delay(50)
+        slow.gate = null
+        s.needHistory()
+        assertTrue(s.historyLoaded())
+        gate.complete(Unit)
+        short.join()
+        assertTrue(s.historyLoaded())
+        assertFalse(s.state.value.loading)
     }
 }

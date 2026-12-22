@@ -88,7 +88,7 @@ object HealthSync {
         if (linked.isEmpty()) return@withLock 0
         // Going back up to 120 days: the whole log must be there, else what was counted before is ticked again.
         store.needHistory()
-        if (store.state.value.error != null) return@withLock null
+        if (store.state.value.error != null || !store.historyLoaded()) return@withLock null
         val granted = HealthConnect.granted(app)
         val from = HealthLinks.backfillFrom(today, HealthConnect.HISTORY in granted)
         val data = try {
