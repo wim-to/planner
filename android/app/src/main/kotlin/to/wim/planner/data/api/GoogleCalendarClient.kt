@@ -12,6 +12,7 @@ import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.EventReminders
+import to.wim.planner.data.model.EventRepeat
 import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.Guest
 import to.wim.planner.data.model.Guests
@@ -45,6 +46,8 @@ data class EventDraft(
     val colorId: String? = null,
     /** RRULE/EXDATE/RDATE lines of a new repeating event (from a calendar file or link). */
     val recurrence: List<String> = emptyList(),
+    /** Another repeat for an event that exists ([EventRepeat]), "none" included; null leaves it as it is. */
+    val repeat: EventRepeat.Rule? = null,
     /** The zone a repeating event repeats in; null: this device's. */
     val timeZone: String? = null,
     /** The event's Planner project and own colour ([EventStyle]); null leaves them as they are. */

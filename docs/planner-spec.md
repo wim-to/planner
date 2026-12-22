@@ -2181,14 +2181,35 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      one's place, guests, colour, reminders, visibility, free/busy, project, linked note, routine and
      video call. Moving "all" or "this and following" to another day moves the days in the rule along
      (2026-12-22); from the first occurrence on is the whole series.
-     **Herhalen** (Wim, 2026-12-21; phone, PC and web): a new Afspraak has a repeat field with the date
-     and times: Herhaalt niet, Elke dag, Elke week, Elke maand, Elk jaar. Elke week shows the weekdays;
-     the start's own day is always one of them, and until a day is chosen the rule follows a moved
-     start. "Herhalen tot en met" is an optional last day that counts in full; before the start it is an
-     error and saving is off. Also for out of office, focus time and a working location, not for a time
-     slot. An event from a calendar file keeps its file's rule. An existing event's rule can't be
-     changed in Planner. After saving, the occurrences load from Google; Ongedaan maken deletes the
-     whole series. Logic: `windows/src/lib/eventRepeat.js`, `android/.../data/model/EventRepeat.kt`.
+     **Herhalen** (Wim, 2026-12-21 and 2026-12-22, "feature parity with Google Calendar is the goal";
+     phone, PC and web): an Afspraak, new or existing, has a repeat field with the date and times:
+     Herhaalt niet, Elke dag, Elke week, Elke maand, Elk jaar. A repeating one also has:
+     - Every how many days, weeks, months or years (1 to 99; "Om de 2 weken").
+     - Elke week: the weekdays; the start's own day is always one of them, and until a day is chosen
+       the rule follows a moved start.
+     - Elke maand: the day of the month, the first to fourth weekday ("the fourth Tuesday") or the
+       last one, whichever the start's date allows.
+     - The end: never, a last day that counts in full, or a number of times (1 to 730). A last day
+       before the start or an empty number is an error and saving is off.
+
+     Also for out of office, focus time and a working location; not for a time slot, a routine's
+     event, a birthday, an event Google made from an email or a read-only one. An event from a
+     calendar file keeps its file's rule. Existing events:
+     - The rule is read from the series (an occurrence doesn't carry it); without a connection the
+       field stays away. A rule the form has no choice for shows as another rule and stays as it is
+       until something else is chosen.
+     - Another rule on a series asks "Deze en volgende afspraken" or "Alle afspraken", never only
+       this one, as in Google Calendar. The start moves on to the first day the new rule falls on;
+       occurrences deleted before stay deleted. For this and following, a number of times that wasn't
+       changed gives the new series what was left of it.
+     - Herhaalt niet for all events leaves the one that was open; for this and following it ends the
+       old series and keeps this event on its own.
+     - A single event that starts repeating becomes the first of its series.
+     - Tasks linked to the opened event move along to its new id.
+
+     After saving, the occurrences load from Google. Ongedaan maken deletes a new series and makes an
+     event that started repeating a single one again; a changed series has no undo.
+     Logic: `windows/src/lib/eventRepeat.js`, `android/.../data/model/EventRepeat.kt`.
   4. Confirmations and undo (Wim, 2026-12-09: "juiste vorm voor de juiste actie, consistent"), the
      same on the phone and the PC/website:
      - What can be put back gets no question but a toast/snackbar with "Ongedaan maken" (6 s):

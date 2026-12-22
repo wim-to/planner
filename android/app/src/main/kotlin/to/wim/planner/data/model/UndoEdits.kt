@@ -22,6 +22,8 @@ object UndoEdits {
             description = e.description.takeIf { draft.description != null },
             location = e.location.takeIf { draft.location != null },
             free = e.free,
+            // Only an event that didn't repeat gets here: a changed series has no undo.
+            repeat = draft.repeat?.let { EventRepeat.Rule() },
             style = draft.style?.let { EventStyle.Choice(e.projectId, EventStyle.ownColor(e)) },
             statusType = e.eventType.takeIf { status && draft.statusType != null },
             status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),

@@ -151,7 +151,7 @@ export function followingSeriesBody(series, { changes = {}, start, end, allDay =
 export const seriesZone = (series) => validZone(series.timeZone) || undefined;
 
 /** `d` moved by as much as a clock in `zone` shows between `from` and `to`. */
-const shiftOnClock = (d, from, to, zone) => atClock(clockOf(d, zone) + clockOf(to, zone) - clockOf(from, zone), zone);
+export const shiftOnClock = (d, from, to, zone) => atClock(clockOf(d, zone) + clockOf(to, zone) - clockOf(from, zone), zone);
 
 /**
  * For scope 'all' with a time change: shift the series' own start/end by the same amount the
@@ -234,15 +234,16 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
  * The "this / following / all" question for a repeating event, as Material's dialog with a list
  * of choices (and Google Calendar): a radio list that starts at "This event", Cancel and one
  * answer, Delete in red when deleting, else OK. `following: false` leaves out "this and following"
- * (an invitation's own style). `notify` adds the "Email the guests" checkbox (deleting an event
+ * (an invitation's own style), `self: false` "this event" (a changed repeat rule is never one
+ * occurrence's, as in Google Calendar). `notify` adds the "Email the guests" checkbox (deleting an event
  * you organise that has guests). `t` translates.
  */
-export function scopeQuestion(verb, { following = true, notify = false } = {}, t) {
+export function scopeQuestion(verb, { self = true, following = true, notify = false } = {}, t) {
   const del = verb === 'delete';
-  const options = [{ value: 'this', label: t('recurring.this') }];
+  const options = self ? [{ value: 'this', label: t('recurring.this') }] : [];
   if (following) options.push({ value: 'following', label: t('recurring.following') });
   options.push({ value: 'all', label: t('recurring.all') });
-  return { title: t(del ? 'recurring.deleteTitle' : 'recurring.editTitle'), pick: { options, value: 'this', confirm: t(del ? 'common.delete' : 'common.ok'), danger: del }, ...(notify ? { check: { label: t('event.deleteNotify') } } : {}), cancel: true };
+  return { title: t(del ? 'recurring.deleteTitle' : 'recurring.editTitle'), pick: { options, value: options[0].value, confirm: t(del ? 'common.delete' : 'common.ok'), danger: del }, ...(notify ? { check: { label: t('event.deleteNotify') } } : {}), cancel: true };
 }
 
 /** Whether deleting `ev` offers to email the guests: an event you organise that has guests. */

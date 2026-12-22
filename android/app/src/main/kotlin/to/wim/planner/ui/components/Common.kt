@@ -1165,7 +1165,7 @@ val FormIndent = 56.dp
  */
 fun requiredLabel(label: String, required: Boolean = true): String = if (required) "$label *" else label
 
-/** A text field without a box or underline, with [placeholder] while empty (the title and notes of a form). */
+/** A text field without a box or underline, with [placeholder] while empty (the title and notes of a form); [label]: its name for a screen reader when the placeholder isn't that. */
 @Composable
 fun PlainField(
     value: String,
@@ -1178,6 +1178,7 @@ fun PlainField(
     minLines: Int = 1,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
     keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    label: String = placeholder,
 ) {
     val color = MaterialTheme.colorScheme.onSurface
     androidx.compose.foundation.text.BasicTextField(
@@ -1190,7 +1191,7 @@ fun PlainField(
         keyboardActions = keyboardActions,
         textStyle = style.copy(color = color),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-        modifier = modifier.semantics { contentDescription = placeholder },
+        modifier = modifier.semantics { contentDescription = label },
         decorationBox = { inner ->
             Box(Modifier.padding(vertical = 16.dp)) {
                 if (value.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)

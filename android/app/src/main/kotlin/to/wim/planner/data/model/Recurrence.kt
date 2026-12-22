@@ -25,10 +25,11 @@ object Recurrence {
 
     /**
      * The answers of the "this / following / all" question, in order; the first is chosen when it
-     * opens. [following] false leaves out "this and following" (an invitation's own style).
+     * opens. [following] false leaves out "this and following" (an invitation's own style), [self]
+     * false "this event" (a changed repeat rule is never one occurrence's, as in Google Calendar).
      */
-    fun scopeChoices(following: Boolean): List<SeriesScope> =
-        listOfNotNull(SeriesScope.THIS, SeriesScope.FOLLOWING.takeIf { following }, SeriesScope.ALL)
+    fun scopeChoices(following: Boolean, self: Boolean = true): List<SeriesScope> =
+        listOfNotNull(SeriesScope.THIS.takeIf { self }, SeriesScope.FOLLOWING.takeIf { following }, SeriesScope.ALL)
 
     /**
      * The master's recurrence lines, ended just before [instanceStart] (UNTIL replaces COUNT and an
