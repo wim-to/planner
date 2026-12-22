@@ -299,15 +299,18 @@ export function routineTools({ ToolError }) {
     const state = args.state || 'done';
     const id0 = r.id.replace(/-/g, '');
     const today = ymdOf(d.now);
+    const amount = args.amount ?? 1;
+    if (!Number.isInteger(amount) || amount < 1 || amount > 100) throw new ToolError('amount must be a whole number from 1 to 100.');
+    if (amount > 1 && r.repeat !== 'count') throw new ToolError(`amount is only for a counted routine; mark the moments of "${r.name}" one after another.`);
     let before = null;
     let after = null;
     if (r.repeat === 'count') {
       if (state === 'skipped') throw new ToolError(`"${r.name}" counts how often per ${r.period}: it can only go up (done) or down (open).`);
       before = dayEntry(r, d.now, d.logs);
-      if (state === 'done') after = before ? { ...before, count: before.count + 1 } : { routine: id0, day: today, time: null, state: 'done', count: 1 };
+      if (state === 'done') after = before ? { ...before, count: before.count + amount } : { routine: id0, day: today, time: null, state: 'done', count: amount };
       else {
         if (!before || before.count < 1) throw new ToolError(`Nothing of "${r.name}" is counted today.`);
-        after = before.count > 1 ? { ...before, count: before.count - 1 } : null;
+        after = before.count > amount ? { ...before, count: before.count - amount } : null;
       }
     } else {
       const states = momentStates(r, d.now, d.logs, d.now);
@@ -403,6 +406,7 @@ export function routineTools({ ToolError }) {
         properties: {
           routine: ROUTINE,
           state: { type: 'string', enum: ['done', 'skipped', 'open'], description: 'Default: done.' },
+          amount: { type: 'integer', minimum: 1, maximum: 100, description: 'A counted routine only: how many to add (done) or take off (open), default 1. For several, use this in one call: calls at the same moment count as one.' },
           time: { type: 'string', description: "Today's moment (HH:MM) to change; default: the next one." },
         },
         required: ['routine'],

@@ -73,6 +73,23 @@ export function dateValue(ps, pe) {
   return { date: pe ? { start: ps, end: pe } : { start: ps } };
 }
 
+const DAY = 86400000;
+const dayMs = (iso) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+
+/**
+ * The date value `next` ({start}) written over the property's date `was`: the end moves along with
+ * the start, as the forms show and change the start only. One that says its own end stays as it is.
+ * Android: TaskProps.keepEnd.
+ */
+export function keepDateEnd(was, next) {
+  if (!next || !next.start || 'end' in next || !was || !was.start || !was.end) return next;
+  const timed = (iso) => iso.length > 10;
+  if (timed(was.start) && timed(was.end) && timed(next.start)) return { ...next, end: new Date(Date.parse(next.start) + Date.parse(was.end) - Date.parse(was.start)).toISOString() };
+  const end = new Date(dayMs(was.end) + Math.round((dayMs(next.start) - dayMs(was.start)) / DAY) * DAY).toISOString().slice(0, 10);
+  // Notion takes a start and an end that both have a time, or neither.
+  return end > next.start.slice(0, 10) ? { ...next, end: end + next.start.slice(10) } : next;
+}
+
 /** A page's title (the value of its title property). */
 export function pageTitle(page) {
   const prop = Object.values((page && page.properties) || {}).find((p) => p && p.type === 'title');

@@ -7,6 +7,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
+import java.time.Duration
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 /**
  * The simple Notion properties the task dialog edits, read from a page and written back.
@@ -47,16 +52,36 @@ object TaskProps {
     fun title(text: String): JsonObject =
         JsonObject(mapOf("title" to JsonArray(listOf(jsonOf("type" to "text", "text" to mapOf("content" to text))))))
 
-    /** The properties whose value changed, with their old values as the undo. */
-    fun diff(types: Map<String, String>, before: Map<String, Any?>, after: Map<String, Any?>): Pair<JsonObject, JsonObject> {
+    /**
+     * The date [start] written over the property's date [was] (Notion's {start, end}): the end moves
+     * along with the start, as the form shows and changes the start only. Windows/web: keepDateEnd.
+     */
+    fun keepEnd(was: JsonObject?, start: String?): JsonObject {
+        val from = was.s("start")
+        val to = was.s("end")
+        if (start.isNullOrBlank() || from == null || to == null) return NotionClientDates.value(start)
+        val end = if (from.length > 10 && to.length > 10 && start.length > 10) {
+            val length = Duration.between(OffsetDateTime.parse(from), OffsetDateTime.parse(to))
+            OffsetDateTime.parse(start).plus(length).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        } else {
+            fun day(iso: String) = LocalDate.parse(iso.take(10))
+            // Notion takes a start and an end that both have a time, or neither.
+            day(to).plusDays(ChronoUnit.DAYS.between(day(from), day(start))).takeIf { it > day(start) }?.let { it.toString() + start.drop(10) }
+        }
+        return if (end == null) NotionClientDates.value(start) else JsonObject(mapOf("date" to jsonOf("start" to start, "end" to end)))
+    }
+
+    /** The properties whose value changed, with their old values as the undo. [dates]: the page's date values as Notion has them. */
+    fun diff(types: Map<String, String>, before: Map<String, Any?>, after: Map<String, Any?>, dates: Map<String, JsonObject> = emptyMap()): Pair<JsonObject, JsonObject> {
         val fwd = LinkedHashMap<String, JsonElement>()
         val back = LinkedHashMap<String, JsonElement>()
         for ((name, type) in types) {
             val a = before[name]
             val b = after[name]
             if (a == b) continue
-            fwd[name] = encode(type, b)
-            back[name] = encode(type, a)
+            val date = dates[name]?.takeIf { type == "date" }
+            fwd[name] = if (date != null) keepEnd(date, b as? String) else encode(type, b)
+            back[name] = if (date != null) JsonObject(mapOf("date" to date)) else encode(type, a)
         }
         return JsonObject(fwd) to JsonObject(back)
     }

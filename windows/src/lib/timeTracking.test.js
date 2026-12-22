@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -435,4 +435,9 @@ test('undoing a stop writes the old start, no end and the running status', () =>
   assert.equal(props.Datum.date.end, undefined);
   assert.match(props.Datum.date.start, /^2026-11-28T09:03:00/);
   assert.deepEqual(props.Status, { status: { name: 'Bezig' } });
+});
+
+test("the start of a running timer is changed without an end", () => {
+  assert.deepEqual(editedTimes({ start: 1, end: 2 }, true), { start: 1 });
+  assert.deepEqual(editedTimes({ start: 1, end: 2 }, false), { start: 1, end: 2 });
 });

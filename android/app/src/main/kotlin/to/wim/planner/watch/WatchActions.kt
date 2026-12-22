@@ -36,7 +36,8 @@ object WatchActions {
                     val entry = (data.recent + data.entries).firstOrNull { it.id == target } ?: return answer(false, WatchResult.GONE)
                     val d = TimeTracking.restartDetails(entry)
                     val cfg = repo.settings.value.project(d.projectId)?.time
-                    if ((cfg?.descriptionRequired == true && d.description.isBlank()) || TimeTracking.taskMissing(cfg, d.taskId)) return answer(false, WatchResult.ON_PHONE)
+                    if (cfg?.ready != true) return answer(false, WatchResult.ON_PHONE)
+                    if ((cfg.descriptionRequired && d.description.isBlank()) || TimeTracking.taskMissing(cfg, d.taskId)) return answer(false, WatchResult.ON_PHONE)
                     stopRunning()?.let { return answer(false, it) }
                     answer(repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) != null, WatchResult.FAILED)
                 } else if (action.kind == WatchStart.EVENT) {
@@ -150,7 +151,7 @@ object WatchActions {
      */
     private suspend fun startChecked(app: PlannerApp, projectId: String, description: String, task: Task?, stopRunning: suspend () -> String?): String? {
         val repo = app.repository
-        val cfg = repo.settings.value.project(projectId)?.time ?: return WatchResult.ON_PHONE
+        val cfg = repo.settings.value.project(projectId)?.time?.takeIf { it.ready } ?: return WatchResult.ON_PHONE
         if ((cfg.descriptionRequired && description.isBlank()) || TimeTracking.taskMissing(cfg, task?.takeIf { it.kind == SourceKind.NOTION }?.id)) return WatchResult.ON_PHONE
         val opdracht = if (cfg.opdracht != null) {
             TimeTracking.pickOpdracht(repo.opdrachtOptions(projectId, task).map { it.first }, task?.let { app.device.get(DeviceKeys.OPDRACHT + it.id) })

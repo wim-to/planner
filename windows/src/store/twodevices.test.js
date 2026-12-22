@@ -279,3 +279,39 @@ test('text typed back while its autosave is still being sent is saved', async ()
   await Promise.all([typo, s().saveEntry(entry, { description: 'old text', start: entry.start, end: null, opdrachtId: null, extraValues: {} })]);
   assert.equal(titleOf(), 'old text');
 });
+
+test('a task another device took out of a meeting keeps its new time', async () => {
+  slot = { id: 'slot1', status: 'confirmed', summary: 'Meet', organizer: { self: true }, start: { dateTime: at(10) }, end: { dateTime: at(11) } };
+  await s().loadEvents({ quiet: true });
+  // Notion already has the other device's 15:00; this device still has the old link, and the server gives no answer.
+  page = { id: 'p1', properties: {} };
+  const task = { key: 'notion:p1', src: 'notion', id: 'p1', acct: '0', title: 'T', planningProp: 'Datum', planWhere: 'notion', ps: at(15), pe: at(16), done: false, projectId: 'P' };
+  useStore.setState((st) => ({ tasks: { x: { list: [task] } }, planning: { ...st.planning, meetings: { 'notion:p1': { cal: 'work', ev: 'slot1' } } } }));
+  notion.length = 0;
+  await s().reconcileMeetings();
+  assert.deepEqual(notion, []);
+  useStore.setState((st) => ({ tasks: {}, planning: { ...st.planning, meetings: {} } }));
+});
+
+test('a file attached elsewhere while the panel was open stays', async () => {
+  slot = { id: 'slot1', status: 'confirmed', summary: 'Meet', organizer: { self: true }, start: { dateTime: at(10) }, end: { dateTime: at(11) }, attachments: [{ fileUrl: 'https://drive/a', title: 'A' }] };
+  await s().loadEvents({ quiet: true });
+  const ev = s().events.find((e) => e.id === 'slot1');
+  slot = { ...slot, attachments: [...slot.attachments, { fileUrl: 'https://drive/b', title: 'B' }] };
+  await s().saveEvent(ev, { calId: 'work', attachments: [...ev.attachments, { fileUrl: 'https://drive/c', title: 'C' }] });
+  assert.deepEqual(slot.attachments.map((a) => a.title), ['A', 'B', 'C']);
+});
+
+test('moving a deadline of several days keeps its length, and the undo brings the end back', async () => {
+  const was = { start: '2026-12-14', end: '2026-12-18' };
+  page = { id: 'p1', properties: { Datum: { type: 'date', date: was } } };
+  const task = { key: 'notion:p1', src: 'notion', id: 'p1', acct: '0', title: 'T', deadlineProp: 'Datum', deadline: was.start, properties: page.properties, done: false, projectId: 'P' };
+  useStore.setState({ tasks: { x: { list: [task] } } });
+  await s().updateTask(task, { deadline: '2026-12-15', undo: { deadline: was.start } });
+  assert.deepEqual([page.properties.Datum.date.start, page.properties.Datum.date.end], ['2026-12-15', '2026-12-19']);
+  // Once more with the row as it is now: the end isn't moved from the first one.
+  await s().undo();
+  await wait(20);
+  assert.deepEqual([page.properties.Datum.date.start, page.properties.Datum.date.end], [was.start, was.end]);
+  useStore.setState({ tasks: {} });
+});

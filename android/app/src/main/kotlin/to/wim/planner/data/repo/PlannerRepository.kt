@@ -1396,9 +1396,14 @@ class PlannerRepository(
      * planned outside its slot is no longer in it, and nothing plans it back (Wim, 2026-12-19).
      */
     private suspend fun followMovedHosts(from: Long, to: Long) {
+        // Taken out of the meeting on another device? Without an answer nothing is moved: the task's new
+        // time would be lost (audit 2026-12-22, round 12).
+        val shown = _state.value.membership
+        val sure = (shown.corrections.isEmpty() && shown.missing.isEmpty()) || freshLinks()
         val m = _state.value.membership
         val z = zone()
         m.drop.forEach { dropLink(it) }
+        if (!sure) return
         for ((key, link) in MembershipRules.checkable(m.missing, _state.value.data.calendars.map { it.id })) {
             val t = _state.value.data.tasks.firstOrNull { it.meetingKey == key } ?: continue
             val p = Planning.planOf(t, z)
@@ -1418,6 +1423,16 @@ class PlannerRepository(
         val todo = _state.value.membership.corrections.filter { (t, p) -> followed.add(t.id + "@" + p.start + "-" + p.end) }
         for ((t, p) in todo) planTask(t, p, keepHosts = true, quiet = true)
         if (todo.isNotEmpty()) _notices.emit(Notice.FollowedHost(todo.size))
+    }
+
+    /** The planning document as the server has it now; false when that can't be told. */
+    private suspend fun freshLinks(): Boolean {
+        val session = sessions
+        val was = _planning.value
+        val doc = runSuspendCatching { planningSync.sync() }.getOrNull() ?: return false
+        if (session != sessions) return false
+        if (_planning.compareAndSet(was, PlanningDoc.decode(doc))) recompute()
+        return true
     }
 
     private fun dropLink(key: String) = updatePlanning { it.copy(meetings = it.meetings - key) }
@@ -2163,6 +2178,12 @@ class PlannerRepository(
             draft.guests?.let { g ->
                 val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
                 fields["attendees"] = Guests.merge(cal(e.calendarId).raw(e.calendarId, source).a("attendees"), g)
+            }
+            // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
+            if (draft.attachments != null && fields.containsKey("attachments")) {
+                val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
+                val now = runSuspendCatching { EventExtras.attachments(cal(e.calendarId).raw(e.calendarId, source)) }.getOrNull() ?: e.attachments
+                fields["attachments"] = EventExtras.attachmentsBody(EventExtras.rebase(e.attachments, draft.attachments, now))
             }
             // Own reminders keep the e-mail reminders Google has on the event ([EventReminders.others]).
             if (draft.reminders?.minutes != null && fields.containsKey("reminders")) {

@@ -123,7 +123,8 @@ export function slotDescription(projectName, tasks) {
   const lines = [SLOT_HEADER, ...(name ? [`Project: ${name}`] : []), ''];
   if (tasks.length) lines.push('Taken:');
   tasks.forEach((t, i) => {
-    lines.push(`${i + 1}. ${t.title || ''}${t.minutes ? ` (${t.minutes} min)` : ''}`);
+    // One line: a title with a line break would leave its second line behind as a note of somebody's own.
+    lines.push(`${i + 1}. ${String(t.title || '').replace(/\s+/g, ' ')}${t.minutes ? ` (${t.minutes} min)` : ''}`);
     if (t.url) lines.push(t.url);
   });
   return lines.join('\n');

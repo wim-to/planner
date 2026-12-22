@@ -409,6 +409,25 @@ class OutboxTest {
         assertEquals(setOf("start"), body.keys)
     }
 
+    /** Found by the audit of 2026-12-22 (round 12). */
+    @Test
+    fun `flush - an Altijd inplannen series ended elsewhere since isn't brought back`() = runBlocking {
+        for ((id, minutes, back) in listOf(Triple("rtaaaabbbb0800", 10L, false), Triple("rtaaaabbbb0800", -10L, true), Triple("abcdef0800", 10L, true))) {
+            var online = false
+            val updated = java.time.Instant.now().plusSeconds(minutes * 60)
+            val methods = mutableListOf<String>()
+            val f = FakeSend { _, r, _ ->
+                if (online) methods += r.method
+                if (!online) offline else if (r.method == "POST") OutboxResponse(409, json("{}")) else OutboxResponse(200, json("""{"id":"$id","status":"${if (r.method == "GET") "cancelled" else "confirmed"}","updated":"$updated"}"""))
+            }
+            val ob = Outbox(MemStorage(), f.send, label = { _, _, _ -> "Pillen" })
+            ob.request("google", req("POST", "calendars/c/events", """{"id":"$id","status":"confirmed","summary":"Pillen"}"""))
+            online = true
+            assertEquals(0, ob.flush().remaining)
+            assertEquals("$id $minutes", back, "PATCH" in methods)
+        }
+    }
+
     @Test
     fun `flush - a Google insert already made (409) and since deleted in Google is reported gone`() = runBlocking {
         var online = false

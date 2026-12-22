@@ -84,6 +84,15 @@ object EventExtras {
     fun addPicked(list: List<Attachment>, files: List<Attachment>, fallback: String): List<Attachment> =
         (list + files.map { if (it.title.isEmpty()) it.copy(title = fallback) else it }).distinctBy { it.url }.take(MAX_ATTACHMENTS)
 
+    /**
+     * The files [wanted] (made from [known]) on the event's files as they are [now]: what was added or
+     * taken out elsewhere since stays so. Windows/web: rebaseAttachments.
+     */
+    fun rebase(known: List<Attachment>, wanted: List<Attachment>, now: List<Attachment>): List<Attachment> {
+        fun List<Attachment>.has(x: Attachment) = any { it.url == x.url }
+        return (now.filter { wanted.has(it) || !known.has(it) } + wanted.filter { !known.has(it) && !now.has(it) }).take(MAX_ATTACHMENTS)
+    }
+
     fun attachments(o: JsonObject): List<Attachment> = o.a("attachments").mapNotNull { a ->
         val x = a as? JsonObject ?: return@mapNotNull null
         Attachment(x.s("fileUrl") ?: return@mapNotNull null, x.s("title").orEmpty(), x.s("mimeType"))

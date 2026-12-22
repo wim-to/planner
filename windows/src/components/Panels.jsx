@@ -107,7 +107,7 @@ import { NO_REPEAT, repeatProblem, repeatRule, sameRepeat, seriesRepeat } from "
 import { RepeatFields } from "./RepeatFields.jsx";
 import { TimeFields } from "./TimeFields.jsx";
 import { Attachments, GuestRights, VisibilityField, ZonedTimeFields } from "./EventExtras.jsx";
-import { DEFAULT_RIGHTS, callName, canMeet, newMeet, onZone, ownZone, rezone, sameAttachments, sameRights, visibilityOf, zoneOf } from "../lib/eventExtras.js";
+import { DEFAULT_RIGHTS, callName, canMeet, newMeet, onZone, ownZone, rezone, rebaseAttachments, sameAttachments, sameRights, visibilityOf, zoneOf } from "../lib/eventExtras.js";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
     StopPanel,
@@ -145,6 +145,7 @@ import {
     linkedTasks,
     stopAt,
     stopAtNextDay,
+    editedTimes,
 } from "../lib/timeTracking.js";
 import {
     EXTRA_AUTOSAVE_DELAY_MS,
@@ -746,7 +747,10 @@ function EventPanel({ calId, id, onClose }) {
                 ),
             );
     }, [ev, settings.projects]);
+    const filesBefore = useRef([]);
     const edit = (patch) => {
+        // The files as they were before the first change here: what is added elsewhere meanwhile stays.
+        if (patch.attachments && !dirty.current.has("attachments")) filesBefore.current = form.attachments;
         for (const k of Object.keys(patch)) dirty.current.add(k);
         setForm((f) => ({ ...f, ...patch }));
     };
@@ -876,7 +880,9 @@ function EventPanel({ calId, id, onClose }) {
         if (extras) {
             if (form.visibility !== visibilityOf(ev)) changes.visibility = form.visibility;
             if (form.meet !== !!ev.conferenceData) changes.conferenceData = form.meet ? newMeet() : null;
-            if (!sameAttachments(form.attachments, ev.attachments || [])) changes.attachments = form.attachments;
+            const now = ev.attachments || [];
+            const files = dirty.current.has("attachments") ? rebaseAttachments(filesBefore.current, form.attachments, now) : now;
+            if (!sameAttachments(files, now)) changes.attachments = files;
         }
         if (editGuests && !sameRights(form.guestRights, ev.guestRights || DEFAULT_RIGHTS)) changes.guestRights = form.guestRights;
         if (!isSlot && form.description !== ev.description)
@@ -2387,7 +2393,7 @@ function TogglPanel({ id, onClose }) {
             <TimeFields
                 value={{ ...form, allDay: false }}
                 onChange={(v) =>
-                    setForm({ ...form, start: v.start, end: v.end })
+                    setForm({ ...form, ...editedTimes(v, running) })
                 }
                 allowAllDay={false}
                 open={running}
@@ -2732,7 +2738,7 @@ function TimePanel({ id, onClose }) {
             <FormCard>
             <TimeFields
                 value={form}
-                onChange={(v) => change({ start: v.start, end: v.end })}
+                onChange={(v) => change(editedTimes(v, running))}
                 allowAllDay={false}
                 open={running}
                 fromLabel={t("timer.startedAt")}

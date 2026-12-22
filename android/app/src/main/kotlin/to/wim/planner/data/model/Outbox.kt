@@ -753,7 +753,7 @@ class Outbox(
             if (!queued(op)) return
             val item = there.data as? JsonObject
             val cancelled = isGone(op.service, item)
-            if (there.status !in 200..299 || (cancelled && (op.req.body as? JsonObject).s("status") != "confirmed")) {
+            if (there.status !in 200..299 || (cancelled && ((op.req.body as? JsonObject).s("status") != "confirmed" || endedSince(op, id, item)))) {
                 // Deleted in Google meanwhile.
                 drop(op, true)
                 synchronized(lock) { save() }
@@ -914,6 +914,21 @@ class Outbox(
         /** The calendar of a Google event write ("calendars/<id>/events/..."), decoded. */
         fun calendarOf(d: OutboxWrite): String? =
             d.check?.let { Regex("^calendars/([^/]+)/").find(it) }?.groupValues?.get(1)?.let(::dec)
+
+        /** The clocks of a phone and of Google may differ this much. */
+        private const val CLOCK_MS = 2 * 60_000L
+        private val SERIES_ID = Regex("rt[0-9a-f]+\\d{4}")
+
+        /**
+         * An "Altijd inplannen" series (its id is fixed per time, [RoutineEvents]) that was ended after
+         * the change [op] was made here: another device gave the routine other times, and this change would
+         * bring the old series back beside the new one (audit 2026-12-22, round 12). Windows/web: endedSince.
+         */
+        private fun endedSince(op: OutboxOp, id: String, event: JsonObject?): Boolean {
+            if (!SERIES_ID.matches(id)) return false
+            val ended = event.s("updated")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return false
+            return ended > op.at + CLOCK_MS
+        }
 
         /**
          * The queued create [req] of the Google event [id] as a patch of that event: every field the

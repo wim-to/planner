@@ -570,3 +570,9 @@ export function panelAfterStart(entry, current, dirty) {
   const startedHere = current && ((current.type === 'new' && current.kind === 'timer') || current.type === 'time');
   return dirty && current && !startedHere ? current : next;
 }
+
+/**
+ * What the time fields of an entry change: a running timer has no end. One that moved along with the
+ * start would be written over the real end once the timer was stopped elsewhere (audit 2026-12-22, round 12).
+ */
+export const editedTimes = ({ start, end }, running) => (running ? { start } : { start, end });

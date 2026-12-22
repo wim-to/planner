@@ -315,7 +315,8 @@ object Slots {
             sb.append(
                 tasks.mapIndexed { i, (title, url) ->
                     val len = minutes.getOrNull(i)?.let { " ($it min)" } ?: ""
-                    "${i + 1}. $title$len\n$url"
+                    // One line: a title with a line break would leave its second line behind as a note of somebody's own.
+                    "${i + 1}. ${title.replace(Regex("\\s+"), " ")}$len\n$url"
                 }.joinToString("\n"),
             )
         }

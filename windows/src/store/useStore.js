@@ -11,14 +11,14 @@ import { oneAtATime } from '../lib/oneAtATime.js';
 import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { FOLD_LISTS, setFolded } from '../lib/fold.js';
-import { changeZone, ownZone, rezone, rightsBody, seriesInZone } from '../lib/eventExtras.js';
+import { changeZone, ownZone, rebaseAttachments, rezone, rightsBody, seriesInZone } from '../lib/eventExtras.js';
 import { validZone } from '../lib/zones.js';
 import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, accountName, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { doneSince, normalizeRoutinesPeriod, normalizeStatsPeriod, statsPeriodsOf, statsWindow } from '../lib/stats.js';
-import { createNotion, dateProps, dateValue, isMultiSource, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
+import { createNotion, dateProps, dateValue, isMultiSource, keepDateEnd, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
 import { usersMap } from '../lib/people.js';
@@ -1464,11 +1464,14 @@ export const useStore = create((set, get) => {
           body.recurrence = to === was ? lines : seriesInZone(body, was, to, lines).recurrence;
         }
         // The guest list as Google has it now: an answer or guest added since loading is kept.
+        // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
+        if (body.attachments && scope === 'this') body.attachments = rebaseAttachments(ev.attachments, changes.attachments, ((await api.google.event(ev.calId, ev.id).catch(() => null)) || ev).attachments);
         if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
         if (scope !== 'this') {
           let series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
           const rules = series.recurrence;
+          if (body.attachments) body.attachments = rebaseAttachments(ev.attachments, changes.attachments, series.attachments);
           // One that stops repeating is the occurrence that was open, with its own text, guests and time.
           const stops = changes.repeat?.kind === 'none';
           const attendees = newGuests ? mergeAttendees(stops ? ev.rawAttendees : series.rawAttendees, newGuests) : null;
@@ -2049,6 +2052,9 @@ export const useStore = create((set, get) => {
       if (hosts.link) get().unlinkMeeting(task.key);
     },
     async updateTask(task, changes) {
+      /** The Notion dates written, and what they were: with their end. */
+      const dates = {};
+      const datesWere = {};
       try {
         if (task.src === 'notion') {
           const props = {};
@@ -2061,10 +2067,16 @@ export const useStore = create((set, get) => {
             const st = schema.props.find((p) => p.type === 'status');
             if (st) props[st.name] = { status: { name: changes.status } };
           }
-          if (changes.deadline !== undefined && task.deadlineProp) props[task.deadlineProp] = dateValue(changes.deadline || null, null);
+          if (changes.deadline !== undefined && task.deadlineProp) dates[task.deadlineProp] = dateValue(changes.deadline || null, null);
           // The other simple properties edited in the task panel, as Notion values.
-          if (changes.props) Object.assign(props, changes.props);
-          await N(task.acct).update(task.id, props);
+          for (const [name, v] of Object.entries(changes.props || {})) (v && 'date' in v ? dates : props)[name] = v;
+          // A date that runs over several days keeps its length (audit 2026-12-22, round 12).
+          for (const [name, v] of Object.entries(dates)) {
+            const was = task.properties?.[name]?.date;
+            dates[name] = { date: keepDateEnd(was, v.date) };
+            if (was !== undefined) datesWere[name] = { date: was && { ...was, end: was.end || null } };
+          }
+          await N(task.acct).update(task.id, { ...props, ...dates });
         } else if (task.src === 'gtasks') {
           const body = {};
           if (changes.title !== undefined) body.title = changes.title;
@@ -2096,12 +2108,13 @@ export const useStore = create((set, get) => {
         const patch = { ...changes };
         delete patch.props;
         delete patch.undo;
-        if (changes.props) patch.properties = withProperties(task.properties, changes.props);
+        if (changes.props || Object.keys(dates).length) patch.properties = withProperties(task.properties, { ...changes.props, ...dates });
         if (changes.status !== undefined) patch.status = { ...(task.status || {}), name: changes.status };
         patchTask(task.key, patch);
         // "Ongedaan maken": the task panel passes what puts every saved field back (lib/undoEdits.js);
         // a status changed elsewhere (a board's menu) goes back on its own.
-        const back = changes.noUndo ? null : changes.undo !== undefined ? changes.undo : changes.status !== undefined && task.status ? { status: task.status.name } : null;
+        const undo = changes.noUndo ? null : changes.undo !== undefined ? changes.undo : changes.status !== undefined && task.status ? { status: task.status.name } : null;
+        const back = undo && Object.keys(datesWere).length ? { ...undo, props: { ...undo.props, ...datesWere } } : undo;
         if (back) get().pushUndo(t(changes.undo !== undefined ? 'undo.taskSaved' : 'undo.status'), () => get().updateTask(findTask(task.key) || task, { ...back, noUndo: true }));
         return true;
       } catch (e) {
@@ -2746,6 +2759,7 @@ export const useStore = create((set, get) => {
       const links = Object.entries(get().planning.meetings || {});
       if (!links.length) return;
       const { eventErrors } = get();
+      let sure;
       for (const [key, link] of links) {
         const task = findTask(key);
         const step = meetingLinkStep(link, { events: get().events, calendars: get().calendars, eventErrors });
@@ -2760,7 +2774,13 @@ export const useStore = create((set, get) => {
         }
         const check = checkMeetingLink(ev, task);
         if (check.action === 'drop') get().unlinkMeeting(key);
-        else if (check.action === 'move' && task) await get().setPlanning(task, check.ps, check.pe);
+        else if (check.action === 'move' && task) {
+          // Taken out of the meeting on another device? Without an answer it isn't moved: its new time
+          // would be lost (audit 2026-12-22, round 12).
+          if (!(sure ??= await docs.planning.pull())) continue;
+          const at = get().planning.meetings[key];
+          if (at && at.cal === link.cal && at.ev === link.ev) await get().setPlanning(task, check.ps, check.pe);
+        }
       }
     },
 

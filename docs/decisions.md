@@ -26,6 +26,14 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
 - **A slot with text of your own** stays when one task is left, as the event would take that text along.
 - **The connector switches from one running timer only.** When several run it stops none and asks.
 - **A supply** changes by an amount (one tick, one pack) on the number Notion has now.
+- **A running timer's form never carries an end** (`editedTimes`).
+- **A task follows its meeting only after the links are read from the server.** No answer: it stays.
+- **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
+- **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android
+  `TaskProps.keepEnd`): the forms show the start only. Undo writes the old date whole.
+- **A reminder's button counts for the reminder's own day**, also after midnight.
+- **A series ended elsewhere after an offline change was made** isn't brought back by it (2 minutes'
+  margin for clocks that differ).
 - **A page written while the routines load** keeps what was written (`keepWritten`): the load may have
   read it from before.
 - **Settings and planning**: a save without an answer is remembered (`lost`). When the server turns

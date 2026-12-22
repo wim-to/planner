@@ -269,6 +269,24 @@ and the order of the watch's switch are only covered by reading.
 | Planner connector (server) | Starting a timer stopped every running timer, and a timer that couldn't be read counted as "nothing runs" | Medium | FIXED |
 | Settings (PC, website) | A new Notion source whose fields couldn't be read was kept as having no date fields | Low | FIXED |
 
+## Twelfth round, the same day
+
+Four fresh reviewers. The server and the eleventh round's fixes on it were clean; the phone and the PC
+had one serious problem each, both from before the rebuild (the Toggl half of the second is a gap in the
+eleventh round's fix). The fixes have tests; the forms themselves and the watch's check only by reading.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Routines (Android) | "Done" or "Skip" on a routine's reminder after midnight saved nothing and showed no error | High | FIXED |
+| Time entries (PC, website) | Changing the start of a running timer also moved a hidden end; stopped on another device, that end was saved over the real one | High | FIXED |
+| Meetings (all) | A task taken out of a meeting on one device was planned back at the meeting's time by another that still had the old link | Medium | FIXED |
+| Events (all) | Adding a file dropped one attached on another device | Medium | FIXED |
+| Tasks (all) | Changing a Notion date that runs over several days erased its end, and undo didn't bring it back | Medium | FIXED |
+| Routines (all) | A change made offline brought back an "Altijd inplannen" series that another device had ended since | Medium | FIXED |
+| Planner connector (server) | Several ticks of a counted routine at the same moment counted as one | Medium | FIXED (`amount`) |
+| Time slots (all) | A task title with a line break grew the slot's text with every save | Low | FIXED |
+| Watch | Starting an entry of a project without time tracking stopped the running timer first | Low | FIXED |
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

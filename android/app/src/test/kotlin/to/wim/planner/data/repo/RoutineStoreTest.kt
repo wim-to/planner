@@ -288,6 +288,25 @@ class RoutineStoreTest {
         assertEquals(1, cal.events.size)
     }
 
+    /** Found by the audit of 2026-12-22 (round 12): "Done" on a reminder of 23:00, tapped after midnight, wrote nothing. */
+    @Test fun `a reminder is ticked off on its own day, also after midnight`() = runBlocking {
+        var at = LocalDateTime.of(2026, 12, 14, 22, 0)
+        var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = mapOf("" to RoutineCat())))
+        val s = RoutineStore(MemoryRoutines(), { settings }, { f -> settings = f(settings) }, { true }, { zone }, { at.atZone(zone).toInstant().toEpochMilli() }, null, { false })
+        s.load()
+        val pills = s.save(Routine(name = "Pillen", times = listOf("23:00"), remind = true))
+        val water = s.save(Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        val day = at.toLocalDate()
+        at = LocalDateTime.of(2026, 12, 15, 0, 10)
+        assertTrue(s.tickReminder(pills, day, "23:00", "done"))
+        assertTrue(s.tickReminder(water, day, null, "done"))
+        assertEquals(setOf("$day 23:00 done", "$day null done"), s.state.value.logs.map { "${it.day} ${it.time} ${it.state}" }.toSet())
+        // Already done: nothing to write. A time the routine no longer has: said, so the reminder comes back.
+        assertTrue(s.tickReminder(pills, day, "23:00", "done"))
+        assertEquals(false, s.tickReminder(pills, day, "21:00", "done"))
+        assertEquals(2, s.state.value.logs.size)
+    }
+
     @Test fun `ticking an Altijd moment writes its page and a per-day count adds one`() = runBlocking {
         val s = store(calendar = null, cats = emptyMap())
         val pills = withRoutine(s, Routine(name = "Pillen", times = listOf("20:00"), always = true))

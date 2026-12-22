@@ -963,3 +963,8 @@ test("a slot's notes: what somebody else wrote stays around Planner's own lines,
   const once = withSlotNotes(`Note\n${block('a')}\nEnd`, next);
   assert.equal(withSlotNotes(once, next), once);
 });
+
+test('a title with a line break stays one line of the slot', () => {
+  const text = slotDescription('Acme', [{ title: 'Call\nJan', url: 'https://app.clickup.com/t/a', minutes: 30 }]);
+  assert.match(text, /1\. Call Jan/);
+});

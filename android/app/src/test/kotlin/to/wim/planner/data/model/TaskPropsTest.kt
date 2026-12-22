@@ -7,6 +7,23 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TaskPropsTest {
+    /** Found by the audit of 2026-12-22 (round 12): the form shows the start only, and saving dropped the end. */
+    @Test
+    fun `a date over several days keeps its length, and the undo its end`() {
+        fun date(start: String, end: String?) = json(if (end == null) """{"start":"$start","end":null}""" else """{"start":"$start","end":"$end"}""")
+        val was = date("2026-12-14", "2026-12-18")
+        val (fwd, back) = TaskProps.diff(mapOf("P" to "date"), mapOf("P" to "2026-12-14"), mapOf("P" to "2026-12-15"), mapOf("P" to was))
+        assertEquals(json("""{"P":{"date":{"start":"2026-12-15","end":"2026-12-19"}}}"""), fwd)
+        assertEquals(json("""{"P":{"date":{"start":"2026-12-14","end":"2026-12-18"}}}"""), back)
+        assertEquals(json("""{"date":null}"""), TaskProps.keepEnd(was, null))
+        assertEquals(json("""{"date":{"start":"2026-12-15"}}"""), TaskProps.keepEnd(date("2026-12-14", null), "2026-12-15"))
+        // A time added or taken away: both ends have one, or neither.
+        assertEquals(json("""{"date":{"start":"2026-12-15T09:00:00+01:00","end":"2026-12-19T09:00:00+01:00"}}"""), TaskProps.keepEnd(was, "2026-12-15T09:00:00+01:00"))
+        val hours = date("2026-12-14T10:00:00.000+01:00", "2026-12-14T12:30:00.000+01:00")
+        assertEquals(json("""{"date":{"start":"2026-12-16T09:00:00+01:00","end":"2026-12-16T11:30:00+01:00"}}"""), TaskProps.keepEnd(hours, "2026-12-16T09:00:00+01:00"))
+        assertEquals(json("""{"date":{"start":"2026-12-16"}}"""), TaskProps.keepEnd(hours, "2026-12-16"))
+    }
+
     private fun json(text: String) = PlannerJson.parseToJsonElement(text).jsonObject
 
     @Test

@@ -305,6 +305,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var visibility by rememberSaveable { mutableStateOf(existing?.visibility ?: EventExtras.DEFAULT) }
     val hadCall = EventExtras.hasCall(existing)
     var meet by rememberSaveable { mutableStateOf(hadCall) }
+    // The files the form opened with: only what is added or taken out here is saved.
+    val files0 by rememberSaveable(stateSaver = AttachmentsSaver) { mutableStateOf(existing?.attachments.orEmpty()) }
     var files by rememberSaveable(stateSaver = AttachmentsSaver) { mutableStateOf(existing?.attachments.orEmpty()) }
     // Files chosen in Google's picker, back from the browser.
     val picked by vm.drivePick.collectAsState()
@@ -410,7 +412,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             visibility = visibility.takeIf { extras && it != (existing?.visibility ?: EventExtras.DEFAULT) },
             conference = if (!canMeet || meet == hadCall) null else if (meet) EventExtras.newMeet() else JsonNull,
             rights = rights.takeIf { editGuests && finalGuests.isNotEmpty() && (existing == null || it != existing.rights) },
-            attachments = files.takeIf { extras && it != existing?.attachments.orEmpty() },
+            attachments = files.takeIf { extras && it != files0 }?.let { EventExtras.rebase(files0, it, existing?.attachments.orEmpty()) },
             statusType = statusType,
             status = status,
             style = EventStyle.Choice(eventProject, eventColor).takeIf {

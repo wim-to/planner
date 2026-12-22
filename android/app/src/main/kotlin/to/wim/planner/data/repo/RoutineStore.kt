@@ -734,23 +734,39 @@ class RoutineStore(
      * when [pick] is true. A count routine gets one more today. Returns what puts it back
      * ("Ongedaan maken"), or null when there was nothing to change. Throws [RoutineWriteException].
      */
-    suspend fun tick(routine: Routine, state: String = "done", time: String? = null, pick: Boolean = false): (suspend () -> Unit)? = tickTurns.of(routine).withLock { tickNow(routine, state, time, pick) }
+    suspend fun tick(routine: Routine, state: String = "done", time: String? = null, pick: Boolean = false): (suspend () -> Unit)? = tickTurns.of(routine).withLock { tickNow(routine, state, time, pick, now().toLocalDate()) }
 
-    private suspend fun tickNow(routine: Routine, state: String, time: String?, pick: Boolean): (suspend () -> Unit)? {
+    /**
+     * Ticks off the moment of a reminder, on the reminder's own [day]: its button may be tapped after
+     * midnight (audit 2026-12-22, round 12). False when the routine has no such moment (any more).
+     */
+    suspend fun tickReminder(routine: Routine, day: LocalDate, time: String?, state: String): Boolean {
+        val st = _state.value
+        val planned = Routines.calendarMoments(listOf(routine), st.all, day, now(), st.series).firstOrNull { it.time == time }
+        if (planned != null) {
+            tickMoment(planned, state)
+            return true
+        }
+        if (!routine.isCount && Routines.momentStates(routine, day, st.all, now()).none { it.time == time }) return false
+        tickTurns.of(routine).withLock { tickNow(routine, state, time, pick = true, day) }
+        return true
+    }
+
+    private suspend fun tickNow(routine: Routine, state: String, time: String?, pick: Boolean, day: LocalDate): (suspend () -> Unit)? {
         val now = now()
         val logs = _state.value.all
         val before: RoutineLog?
         val after: RoutineLog
         if (routine.isCount) {
             if (state != "done") return null
-            before = freshLog(routine, Routines.dayEntry(routine, now.toLocalDate(), logs))
-            after = before?.copy(count = before.count + 1) ?: RoutineLog("", routine.key, now.toLocalDate().toString(), null, "done", 1)
+            before = freshLog(routine, Routines.dayEntry(routine, day, logs))
+            after = before?.copy(count = before.count + 1) ?: RoutineLog("", routine.key, day.toString(), null, "done", 1)
         } else {
-            val states = Routines.momentStates(routine, now.toLocalDate(), logs, now)
+            val states = Routines.momentStates(routine, day, logs, now)
             val m = (if (pick) states.firstOrNull { it.time == time } else Routines.nextMoment(states)) ?: return null
             if (m.state == state) return null
             before = m.log
-            after = (before ?: RoutineLog("", routine.key, now.toLocalDate().toString(), m.time, state, 1)).copy(state = state)
+            after = (before ?: RoutineLog("", routine.key, day.toString(), m.time, state, 1)).copy(state = state)
         }
         val id = writeLog(routine, before, after)
         return undoOf(routine, before, after, id)
