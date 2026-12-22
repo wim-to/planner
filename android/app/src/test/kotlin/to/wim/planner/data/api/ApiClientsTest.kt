@@ -129,6 +129,10 @@ class ApiClientsTest {
         assertEquals(setOf("Klaar"), sc.doneOptions)
         assertEquals("""{"property":"Status","status":{"does_not_equal":"Klaar"}}""", NotionClient.openFilter(sc).toString())
         assertEquals("abc", sc.prop("Klant")!!.relationDb)
+        // Renamed groups: the last of the three is done, and "Incomplete" is not.
+        val renamed = json(database.toString().replace("\"To-do\"", "\"Incomplete\"").replace("\"Complete\"", "\"Fertig\""))
+        assertEquals(setOf("Klaar"), NotionClient.parseSchema(renamed).doneOptions)
+        assertTrue(ApiException(Service.NOTION, 400, "Databases with multiple data sources are not supported in this API version.").multiSource)
     }
 
     private fun notionWithViews(viewAnswer: (String) -> HttpResponse, clock: () -> Long = { 0L }): Pair<NotionClient, FakeHttp> {

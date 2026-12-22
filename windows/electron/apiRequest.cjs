@@ -11,6 +11,8 @@
 // missing or "main" is the main Google account for google/gtasks/contacts, missing is account "0" for
 // Notion, ClickUp and Toggl. Electron-free, unit tested in apiRequest.test.cjs.
 
+const { retryWait } = require('./retry.cjs');
+
 const BASES = {
   google: 'https://www.googleapis.com/calendar/v3/',
   gtasks: 'https://www.googleapis.com/tasks/v1/',
@@ -161,9 +163,11 @@ function buildUrl(service, path, query) {
   return url.toString();
 }
 
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** createApi({auth, fetchImpl}).request(service, req) -> {status, data} */
-function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
-  async function send(service, clean, token) {
+function createApi({ auth, fetchImpl = (...args) => fetch(...args), sleep = pause }) {
+  async function sendOnce(service, clean, token) {
     const headers = { Accept: 'application/json' };
     if (clean.body !== undefined) headers['Content-Type'] = 'application/json';
     if (service === 'clickup') headers.Authorization = token;
@@ -178,7 +182,17 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     } catch {
       data = { message: text.slice(0, 300) };
     }
-    return { status: response.status, data };
+    return { status: response.status, data, retryAfter: response.headers?.get?.('retry-after') ?? null };
+  }
+
+  /** One call, again when the service says it is too busy (retry.cjs), but not once the account changed. */
+  async function send(service, clean, token, same) {
+    for (let attempt = 0; ; attempt += 1) {
+      const result = await sendOnce(service, clean, token);
+      const wait = retryWait(service, result, attempt);
+      if (wait != null) await sleep(wait);
+      if (wait == null || !same()) return { status: result.status, data: result.data };
+    }
   }
 
   async function request(service, req) {
@@ -196,16 +210,16 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args) }) {
     const same = auth.alive ? auth.alive() : () => true;
     const token = await auth.token(account, acct);
     if (!token || !same()) return { status: 401, data: { error: 'not_signed_in' } };
-    let result = await send(service, clean, token);
+    let result = await send(service, clean, token, same);
     const refused = result.status === 401 || (account === 'toggl' && result.status === 403);
     if (refused && (account === 'clickup' || account === 'toggl')) {
       // Only retried when the server has a newer ClickUp token (or Toggl key) than the one that was refused.
       const renewed = await auth.refresh(account, token, acct).catch(() => null);
-      if (renewed && renewed !== token && same()) result = await send(service, clean, renewed);
+      if (renewed && renewed !== token && same()) result = await send(service, clean, renewed, same);
     } else if (refused) {
       const renewed = await auth.refresh(account, token, acct);
       if (!renewed || !same()) return { status: 401, data: { error: 'not_signed_in' } };
-      result = await send(service, clean, renewed);
+      result = await send(service, clean, renewed, same);
     }
     return result;
   }

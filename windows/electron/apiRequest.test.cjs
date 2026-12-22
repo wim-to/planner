@@ -283,3 +283,28 @@ test('places: only the suggestions and the pick, POST, to the Planner server wit
   assert.throws(() => validate('places', { method: 'POST', path: 'details' }));
   assert.throws(() => validate('places', { method: 'POST', path: 'autocomplete', acct: 'a1234567890' }));
 });
+
+test('a service that is too busy is asked again after its own wait, unless the account changed meanwhile', async () => {
+  const waits = [];
+  let alive = true;
+  let calls = 0;
+  const answers = [429, 200];
+  const api = createApi({
+    auth: { ...fakeAuth({ notion: 'n1' }), alive: () => () => alive },
+    sleep: async (ms) => void waits.push(ms),
+    fetchImpl: async () => {
+      calls += 1;
+      return { status: answers[Math.min(calls, 2) - 1], headers: new Headers({ 'Retry-After': '2' }), text: async () => '{}' };
+    },
+  });
+  assert.deepEqual(await api.request('notion', { method: 'PATCH', path: 'pages/p', body: {} }), { status: 200, data: {} });
+  assert.deepEqual([calls, waits], [2, [2000]]);
+  calls = 0;
+  const signedOut = createApi({
+    auth: { ...fakeAuth({ notion: 'n1' }), alive: () => () => alive },
+    sleep: async () => void (alive = false),
+    fetchImpl: async () => ((calls += 1), { status: 429, text: async () => '{}' }),
+  });
+  assert.equal((await signedOut.request('notion', { path: 'pages/p' })).status, 429);
+  assert.equal(calls, 1);
+});

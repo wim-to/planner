@@ -81,7 +81,8 @@ export function createClickUp(request) {
       const data = await c({ path, query: { ...query, page } });
       const tasks = data.tasks || [];
       out.push(...tasks);
-      if (data.last_page !== false || tasks.length < 100) break;
+      // ClickUp gives 100 tasks a page; without last_page a full page may have more.
+      if (data.last_page === true || tasks.length < 100) break;
     }
     return out;
   }

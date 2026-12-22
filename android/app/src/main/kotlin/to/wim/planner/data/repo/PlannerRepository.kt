@@ -3478,7 +3478,7 @@ class PlannerRepository(
     }
 
     private fun errorOf(e: Throwable, service: Service?, label: String): LoadError = when (e) {
-        is ApiException -> if (GoogleScope.isScopeError(e.code, e.body)) LoadError(Service.GOOGLE, label, false, GOOGLE_SCOPE) else LoadError(e.service ?: service, label, e.offline, if (e.rateLimited) RATE_LIMITED else e.message)
+        is ApiException -> if (GoogleScope.isScopeError(e.code, e.body)) LoadError(Service.GOOGLE, label, false, GOOGLE_SCOPE) else LoadError(e.service ?: service, label, e.offline, if (e.rateLimited) RATE_LIMITED else if (e.multiSource) MULTI_SOURCE else e.message)
         is NotSignedInException -> LoadError(e.service, label, false, signedOutDetail(accounts.status(e.service, e.acct), accounts.serverProblem.value))
         else -> LoadError(service, label, e is java.io.IOException, e.message)
     }
@@ -3534,6 +3534,9 @@ class PlannerRepository(
 
         /** [LoadError.detail] of a Toggl call that was refused for too many calls. */
         const val RATE_LIMITED = "rate_limited"
+
+        /** [LoadError.detail] of a Notion database with several data sources, which its API version here can't read. */
+        const val MULTI_SOURCE = "multi_source"
 
         /** [LoadError.label] of the settings and planning documents' sync with the Planner server. */
         const val SYNC_LABEL = "sync"

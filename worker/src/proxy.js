@@ -66,6 +66,7 @@ export async function handleProxy(request, fetchImpl = fetch) {
     headers: {
       'Content-Type': response.headers.get('Content-Type') || 'application/json',
       'Cache-Control': 'no-store',
+      ...(response.headers.get('Retry-After') ? { 'Retry-After': response.headers.get('Retry-After') } : {}),
     },
   });
 }

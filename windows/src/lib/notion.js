@@ -4,7 +4,7 @@ import { call } from './google.js';
 import { taskKey } from './planning.js';
 import { sourceFields } from './settings.js';
 
-export const COMPLETE_RE = /^(complete|completed|done|voltooid|klaar|afgerond)$/i;
+const COMPLETE_RE = /^(complete|completed|done|voltooid|klaar|afgerond)$/i;
 const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
 
 /** {id, title, url, titleProp, props: [{id, name, type, options, groups, relationDb}]} */
@@ -44,13 +44,26 @@ export const VIEW_TTL_MS = 30 * 60 * 1000;
 // Per database: {at, names}; shared by every account's client, as on Android.
 const viewCache = new Map();
 
+/**
+ * The groups that mean "done": by name, else the last of Notion's three (To-do, In progress,
+ * Complete), so a renamed group or another language still counts. Android: NotionClient.completeGroups.
+ */
+export function completeGroups(groups) {
+  const all = groups || [];
+  const named = all.filter((g) => COMPLETE_RE.test(String(g.name || '').trim()));
+  return named.length || all.length < 3 ? named : all.slice(-1);
+}
+
 /** The status property (type status) and the names of its options in the "Complete" group. */
 export function statusInfo(schema) {
   const status = schema.props.find((p) => p.type === 'status');
   if (!status) return null;
-  const doneIds = new Set(status.groups.filter((gr) => COMPLETE_RE.test(gr.name)).flatMap((gr) => gr.optionIds));
+  const doneIds = new Set(completeGroups(status.groups).flatMap((gr) => gr.optionIds));
   return { name: status.name, options: status.options, done: status.options.filter((o) => doneIds.has(o.id)).map((o) => o.name) };
 }
+
+/** Notion refused a database with several data sources, which its API version here can't read. */
+export const isMultiSource = (e) => !!e && e.service === 'notion' && (e.data?.additional_data?.error_type === 'multiple_data_sources_for_database' || /multiple data sources/i.test(e.message || ''));
 
 export const dateProps = (schema) => schema.props.filter((p) => p.type === 'date').map((p) => p.name);
 

@@ -1,5 +1,19 @@
 # Technical decisions
 
+## 2026-12-22: Busy services, long lists and renamed Notion statuses
+
+- **Too many calls at once** (429, Notion's 529, Google's 403 for it) used to be an error at once,
+  so a refresh of many projects could miss one. A call is now made again after the wait the service
+  asks for (at most 8 seconds, twice at most; without one after 1 and 2 seconds). The service did
+  nothing with such a call, so writes are repeated too. Not for Toggl (its limit lasts an hour) and
+  ClickUp only when it says how long (`retry.js`, `retry.cjs`, Android `Retry.kt`, the MCP tools).
+- **ClickUp lists over 100 tasks:** a full page without `last_page` is no longer taken as the last.
+- **What "done" means in Notion** is the same everywhere: the status group by its name, else the
+  last of Notion's three groups (`completeGroups`). The PC and the MCP tools knew only the name, and
+  the phone took a group called "Incomplete" for done.
+- **A Notion database with several data sources** can't be read with the API version Planner uses;
+  the message now says so in the app's language. Moving to the newer API is a change of its own.
+
 ## 2026-12-22: Your data on Planner's server can be deleted
 
 There was no way to remove what the server keeps: signing out leaves it for the other devices. The

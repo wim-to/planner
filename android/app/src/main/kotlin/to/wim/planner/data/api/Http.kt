@@ -1,6 +1,7 @@
 package to.wim.planner.data.api
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -23,7 +24,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-data class HttpResponse(val code: Int, val body: String)
+/** [retryAfter]: the Retry-After header, when the service sent one. */
+data class HttpResponse(val code: Int, val body: String, val retryAfter: String? = null)
 
 /** One HTTP call. An interface so the API clients are tested with a fake on the JVM. */
 interface HttpTransport {
@@ -45,7 +47,7 @@ class OkHttpTransport(
             val reqBody = body?.toRequestBody(json) ?: if (method in setOf("POST", "PUT", "PATCH")) "".toRequestBody(json) else null
             b.method(method, reqBody)
             val response = client.newCall(b.build()).await()
-            response.use { HttpResponse(it.code, it.body.string()) }
+            response.use { HttpResponse(it.code, it.body.string(), it.header("Retry-After")) }
         }
 }
 
@@ -64,6 +66,9 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont 
 class ApiException(val service: Service?, val code: Int, message: String, val body: String = "") : Exception(message) {
     val offline: Boolean get() = code == 0
     val notFound: Boolean get() = code == 404 || code == 410
+
+    /** Notion refused a database with several data sources, which its API version here can't read. */
+    val multiSource: Boolean get() = service == Service.NOTION && (body.contains("multiple_data_sources_for_database") || message.orEmpty().contains("multiple data sources", ignoreCase = true))
 
     /** Toggl: 402 or 429, too many calls (the free plan allows about 30 an hour). */
     val rateLimited: Boolean get() = service == Service.TOGGL && (code == 402 || code == 429)
@@ -150,8 +155,14 @@ class ServiceCaller(
         const val OFF_MAIN_CHARS = 4096
     }
 
-    private suspend fun send(method: String, url: String, body: JsonElement?, token: String): HttpResponse =
-        http.send(method, url, extraHeaders + authHeader(token) + ("Accept" to "application/json"), body?.toString())
+    /** One call, again when the service says it is too busy ([Retry]). */
+    private suspend fun send(method: String, url: String, body: JsonElement?, token: String): HttpResponse {
+        var attempt = 0
+        while (true) {
+            val r = http.send(method, url, extraHeaders + authHeader(token) + ("Accept" to "application/json"), body?.toString())
+            delay(Retry.waitMs(service, r, attempt++) ?: return r)
+        }
+    }
 
     private fun errorText(r: HttpResponse): String {
         val o = runCatching { PlannerJson.parseToJsonElement(r.body) as? JsonObject }.getOrNull()

@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { completeGroups, makeContext } from './mcptools.js';
+
+test('a call is made again when the service is too busy, twice at most', async () => {
+  const waits = [];
+  let calls = 0;
+  const answers = [429, 429, 200];
+  const ctx = makeContext({
+    env: {},
+    sub: 'me',
+    googleToken: 'g',
+    sleep: async (ms) => void waits.push(ms),
+    fetchImpl: async () => Response.json({ ok: true }, { status: answers[calls++] ?? 429, headers: { 'Retry-After': '1' } }),
+  });
+  assert.deepEqual(await ctx.call('notion', 'https://api.notion.com/v1/databases/x', { token: 't' }), { ok: true });
+  assert.deepEqual([calls, waits], [3, [1000, 1000]]);
+  await assert.rejects(ctx.call('notion', 'https://api.notion.com/v1/databases/x', { token: 't' }), /Notion answered 429/);
+  assert.equal(calls, 6);
+});
+
+test('the done group: by name, else the last of three', () => {
+  const names = (...list) => completeGroups(list.map((name) => ({ name }))).map((g) => g.name);
+  assert.deepEqual(names('To-do', 'In progress', 'Complete'), ['Complete']);
+  assert.deepEqual(names('Offen', 'In Arbeit', 'Fertig'), ['Fertig']);
+  assert.deepEqual(names('A', 'B'), []);
+});

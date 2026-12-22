@@ -77,6 +77,7 @@ export default {
   'cal.loading': 'Caricamento del calendario…',
   'cal.loadError': 'Impossibile caricare il calendario: {error}',
   'error.offline': 'Nessuna connessione. Controlla la connessione a internet.',
+  'error.multiSource': 'Questo database di Notion ha più fonti di dati e Planner non può leggerle. Sposta le attività in un database con una sola fonte.',
   'error.crashed': 'Qualcosa è andato storto in questa schermata. I tuoi dati sono salvati.',
   'offline.label': 'Offline',
   'offline.title': 'Offline. Ultimo aggiornamento {when}.',

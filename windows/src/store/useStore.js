@@ -16,7 +16,7 @@ import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEv
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { doneSince, normalizeRoutinesPeriod, normalizeStatsPeriod, statsPeriodsOf, statsWindow } from '../lib/stats.js';
-import { createNotion, dateProps, dateValue, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
+import { createNotion, dateProps, dateValue, isMultiSource, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
 import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
 import { usersMap } from '../lib/people.js';
@@ -228,7 +228,7 @@ export const useStore = create((set, get) => {
     return n <= 0 ? t('notifyMsg.birthdayToday') : n === 1 ? t('notifyMsg.birthdayTomorrow') : t('notifyMsg.birthdayIn', { n });
   };
   // A request that never reached the service gets one translated line instead of the browser's own text ("Failed to fetch").
-  const errText = (e) => (isSessionEnded(e) ? SESSION_ENDED : isNetworkError(e) ? t('error.offline') : rawErrText(e));
+  const errText = (e) => (isSessionEnded(e) ? SESSION_ENDED : isNetworkError(e) ? t('error.offline') : isMultiSource(e) ? t('error.multiSource') : rawErrText(e));
   const signInFailedText = (service, error) => {
     const reason = signInReason(error);
     const vars = { service: t(`service.${service}`), reason };

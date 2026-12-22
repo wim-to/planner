@@ -77,6 +77,7 @@ export default {
   'cal.loading': 'Loading calendar…',
   'cal.loadError': 'Calendar could not be loaded: {error}',
   'error.offline': 'No connection. Check your internet.',
+  'error.multiSource': 'This Notion database has several data sources, which Planner can’t read. Move the tasks to a database with one data source.',
   'error.crashed': 'Something went wrong on this screen. Your data is saved.',
   'offline.label': 'Offline',
   'offline.title': 'Offline. Last updated {when}.',
