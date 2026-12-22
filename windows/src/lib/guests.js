@@ -11,7 +11,7 @@ const lower = (s) => String(s || '').trim().toLowerCase();
 export const isEmail = (s) => EMAIL.test(String(s || '').trim());
 
 /** The guests of an event as the form edits them: [{email, name}], without you and rooms. */
-export const guestsOf = (attendees) => (attendees || []).filter((a) => !a.self && !a.resource && a.email).map((a) => ({ email: a.email, name: a.displayName || '' }));
+export const guestsOf = (attendees) => (attendees || []).filter((a) => !a.self && !a.resource && a.email).map((a) => ({ email: a.email, name: a.displayName || '', ...(a.optional ? { optional: true } : {}) }));
 
 /** May the guest list be edited: a new event, one you organize, or one without guests. */
 export const canEditGuests = ({ isNew, organizerSelf, hasGuests }) => !!isNew || !!organizerSelf || !hasGuests;
@@ -49,10 +49,14 @@ export function addGuests(list, text, { own = [], known = [] } = {}) {
 
 export const removeGuest = (list, email) => list.filter((g) => lower(g.email) !== lower(email));
 
-/** Did the set of guest addresses change (case ignored)? */
+/** `list` with the guest at `email` optional or not. */
+export const setOptional = (list, email, optional) => list.map((g) => (lower(g.email) === lower(email) ? { email: g.email, name: g.name, ...(optional ? { optional: true } : {}) } : g));
+
+/** Did the set of guest addresses (case ignored), or who is optional, change? */
 export function guestsChanged(before, after) {
-  const a = new Set((before || []).map((g) => lower(g.email)));
-  const b = new Set((after || []).map((g) => lower(g.email)));
+  const key = (g) => `${lower(g.email)}${g.optional ? ' optional' : ''}`;
+  const a = new Set((before || []).map(key));
+  const b = new Set((after || []).map(key));
   return a.size !== b.size || [...a].some((e) => !b.has(e));
 }
 
@@ -102,13 +106,14 @@ export function mergeAttendees(raw, guests) {
   for (const a of raw || []) {
     const k = lower(a.email);
     if (a.self || a.resource || want.has(k)) {
-      out.push(a);
+      const g = a.self || a.resource ? null : want.get(k);
+      out.push(g && !!g.optional !== !!a.optional ? { ...a, optional: !!g.optional } : a);
       kept.add(k);
     }
   }
   for (const [k, g] of want) {
     if (kept.has(k)) continue;
-    out.push(g.name ? { email: g.email, displayName: g.name } : { email: g.email });
+    out.push({ email: g.email, ...(g.name ? { displayName: g.name } : {}), ...(g.optional ? { optional: true } : {}) });
   }
   return out;
 }

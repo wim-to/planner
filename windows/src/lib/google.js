@@ -7,6 +7,7 @@ import { isWholeDays, offsetISO, parseYMD, ymd } from './dates.js';
 import { joinLink } from './commands.js';
 import { CALENDAR_COLORS } from './settings.js';
 import { statusFromGoogle, statusProps } from './statusEvents.js';
+import { rightsBody, rightsOf } from './eventExtras.js';
 import { birthdayContact, createBirthYears, withAges } from './birthdays.js';
 
 export const EVENT_TYPES = ['default', 'outOfOffice', 'focusTime', 'workingLocation', 'fromGmail'];
@@ -34,6 +35,7 @@ export function withBirthdays(calendars) {
   return out;
 }
 const enc = encodeURIComponent;
+const KNOWS = { conferenceDataVersion: 1, supportsAttachments: true };
 
 export class ApiError extends Error {
   constructor(service, status, data) {
@@ -128,6 +130,9 @@ export function fromGoogle(item, calId) {
     originalStart: item.originalStartTime ? (item.originalStartTime.date ? parseYMD(item.originalStartTime.date) : new Date(item.originalStartTime.dateTime)) : null,
     visibility: item.visibility || 'default',
     conferenceData: item.conferenceData || null,
+    // What its guests may do, and its Google Drive files (lib/eventExtras.js).
+    guestRights: rightsOf(item),
+    attachments: item.attachments || [],
     reminders: item.reminders || { useDefault: true },
     selfResponse: (attendees.find((a) => a.self) || {}).responseStatus || null,
     joinLink: joinLink(item),
@@ -165,6 +170,8 @@ export function toGoogleRaw(ev) {
     recurrence: ev.recurrence || undefined,
     visibility: ev.visibility && ev.visibility !== 'default' ? ev.visibility : undefined,
     conferenceData: ev.conferenceData || undefined,
+    ...(ev.guestRights ? rightsBody(ev.guestRights) : {}),
+    attachments: ev.attachments && ev.attachments.length ? ev.attachments : undefined,
     reminders: ev.reminders,
     hangoutLink: ev.joinLink || undefined,
     organizer: ev.organizerSelf ? { self: true } : { self: false },
@@ -209,6 +216,8 @@ export function calendarFromGoogle(c) {
     defaultReminders: c.defaultReminders || [],
     accessRole,
     writable: accessRole === 'owner' || accessRole === 'writer',
+    // Whether Google makes Meet links here (lib/eventExtras.js canMeet).
+    ...(c.conferenceProperties?.allowedConferenceSolutionTypes ? { meet: c.conferenceProperties.allowedConferenceSolutionTypes.includes('hangoutsMeet') } : {}),
     // The e-mail of the account that owns a secondary calendar (decides its account, lib/calendars.js).
     ...(c.dataOwner ? { dataOwner: c.dataOwner } : {}),
   };
@@ -320,11 +329,12 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       return { list, complete: !pageToken };
     },
     /**
-     * Inserts an event; `sendUpdates` is 'all' only when the user chose to email the guests. A body
-     * with `conferenceData` (a copied meeting link) needs Google's conferenceDataVersion to keep it.
+     * Inserts an event; `sendUpdates` is 'all' only when the user chose to email the guests. Google
+     * takes `conferenceData` and `attachments` only from an app that says it knows them (KNOWS),
+     * also on a change: one without them leaves them as they are.
      */
-    insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates, ...(body && body.conferenceData ? { conferenceDataVersion: 1 } : {}) }, body }), calId),
-    patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates }, body: patchTimes(body) }), calId),
+    insert: async (calId, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'POST', path: `calendars/${enc(calId)}/events`, query: { sendUpdates, ...KNOWS }, body }), calId),
+    patch: async (calId, id, body, sendUpdates = 'none') => fromGoogle(await forCal(calId, { method: 'PATCH', path: `calendars/${enc(calId)}/events/${enc(id)}`, query: { sendUpdates, ...KNOWS }, body: patchTimes(body) }), calId),
     /**
      * A calendar's colour in the account's calendar list (Wim, 2026-12-05: a colour changed in Planner
      * is Google's colour), with a text colour that reads on it.

@@ -111,6 +111,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
@@ -122,6 +123,7 @@ import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.CalendarOrder
 import to.wim.planner.data.model.Contacts
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.EventExtras
 import to.wim.planner.data.model.EventForm
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.EventRepeat
@@ -129,6 +131,7 @@ import to.wim.planner.data.model.EventStyle
 import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.Guest
+import to.wim.planner.data.model.GuestRights
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.ImportedEvent
 import to.wim.planner.data.model.ListReorder
@@ -238,13 +241,18 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
     val editGuests = canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
     val context = LocalContext.current
+    // Its own time zone: the date and times in the form are on that clock ([EventExtras]). An event
+    // you can't change, a slot and a status event show this phone's times.
+    val zone0 = if (canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true) EventExtras.zoneOf(existing, zone) else zone
+    val clock0 = if (allDay0) zone else zone0
+    var zoneId by rememberSaveable { mutableStateOf(zone0.id) }
 
     var title by rememberSaveable { mutableStateOf(existing?.title ?: imported?.title.orEmpty()) }
-    var day by rememberSaveable { mutableStateOf(Dates.dayOf(start0, zone).toString()) }
+    var day by rememberSaveable { mutableStateOf(Dates.dayOf(start0, clock0).toString()) }
     // An all-day end is exclusive in Google; the form shows the last day itself.
-    var endDay by rememberSaveable { mutableStateOf(Dates.dayOf(if (allDay0) end0 - 1 else end0, zone).toString()) }
-    var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(start0, zone)) }
-    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, zone)) }
+    var endDay by rememberSaveable { mutableStateOf(Dates.dayOf(if (allDay0) end0 - 1 else end0, clock0).toString()) }
+    var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(start0, clock0)) }
+    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(end0, clock0)) }
     var allDay by rememberSaveable { mutableStateOf(allDay0) }
     var cal by rememberSaveable {
         mutableStateOf(existing?.calendarId ?: if (isSlot) SlotCalendar.of(model.settings.project(slotInfo?.projectId ?: (target as? EventTarget.New)?.project) ?: model.settings.projects.firstOrNull(), model.data.calendars).orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
@@ -293,6 +301,14 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var pickingNote by rememberSaveable { mutableStateOf(false) }
     var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
     var guestText by rememberSaveable { mutableStateOf("") }
+    var rights by rememberSaveable(stateSaver = RightsSaver) { mutableStateOf(existing?.rights ?: GuestRights()) }
+    var visibility by rememberSaveable { mutableStateOf(existing?.visibility ?: EventExtras.DEFAULT) }
+    val hadCall = EventExtras.hasCall(existing)
+    var meet by rememberSaveable { mutableStateOf(hadCall) }
+    var files by rememberSaveable(stateSaver = AttachmentsSaver) { mutableStateOf(existing?.attachments.orEmpty()) }
+    // Google Meet, visibility, time zone and Drive files: not on a slot or a status event.
+    val extras = canEdit && !isSlot && statusType == null
+    val canMeet = extras && (hadCall || model.data.calendars.firstOrNull { it.id == cal }?.meet != false)
     val contacts by vm.repo.contacts.collectAsState()
     LaunchedEffect(editGuests) { if (editGuests) vm.repo.loadContacts() }
     val knownGuests = remember(model.data.events, contacts.list) { Contacts.merge(Guests.known(model.data.events), contacts.list) }
@@ -307,15 +323,18 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
 
     val d = LocalDate.parse(day)
     val ed = LocalDate.parse(endDay)
-    val startMs = if (allDay) Dates.startOfDay(d, zone) else Dates.at(d, startMin, zone)
-    val endMs = if (allDay) Dates.startOfDay(ed.plusDays(1), zone) else Dates.at(ed, endMin, zone)
+    // An imported series keeps its file's time zone, a status event has this phone's.
+    val zoned = !allDay && extras && recurrence.isEmpty()
+    val clock = (if (zoned) EventExtras.zone(zoneId) else null) ?: zone
+    val startMs = if (allDay) Dates.startOfDay(d, zone) else Dates.at(d, startMin, clock)
+    val endMs = if (allDay) Dates.startOfDay(ed.plusDays(1), zone) else Dates.at(ed, endMin, clock)
     // The repeat as it is, the day it is read from, and the other one chosen here.
     val repeatable = !isSlot && recurrence.isEmpty() && (existing == null || (canEdit && !existing.onDevice && EventRepeat.canChange(existing) && (existing.recurringEventId == null || master != null)))
     val series = master?.takeIf { repeatable && existing != null }
-    val (keptRepeat, repeatStart) = if (series != null && existing != null) EventRepeat.ofSeries(series, existing, startMs, GoogleCalendarClient.asDates(existing, allDay), zone) else EventRepeat.Rule() to d
+    val (keptRepeat, repeatStart) = if (series != null && existing != null) EventRepeat.ofSeries(series, existing, if (allDay || clock == zone0) startMs else EventExtras.rezone(startMs, clock, Recurrence.zoneOf(series) ?: zone), GoogleCalendarClient.asDates(existing, allDay), zone) else EventRepeat.Rule() to d
     val newRepeat = chosenRepeat?.takeIf { repeatable && !EventRepeat.same(it, keptRepeat, repeatStart) }
     // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText, newRepeat).joinToString("\u0001")
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { "${it.email} ${it.optional}" }, guestText, rights, visibility, meet, files, if (zoned) clock.id else "", slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText, newRepeat).joinToString("\u0001")
     val opened = rememberSaveable { filled }
     val changed = filled != opened
     // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
@@ -328,10 +347,10 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     // Moving the start keeps the length, as in Google Calendar.
     fun moveStart(newStart: Long) {
         val newEnd = newStart + (endMs - startMs).coerceAtLeast(if (allDay) Dates.DAY else 0L)
-        day = Dates.dayOf(newStart, zone).toString()
-        startMin = Dates.minuteOfDay(newStart, zone)
-        endDay = Dates.dayOf(if (allDay) newEnd - 1 else newEnd, zone).toString()
-        endMin = Dates.minuteOfDay(newEnd, zone)
+        day = Dates.dayOf(newStart, clock).toString()
+        startMin = Dates.minuteOfDay(newStart, clock)
+        endDay = Dates.dayOf(if (allDay) newEnd - 1 else newEnd, clock).toString()
+        endMin = Dates.minuteOfDay(newEnd, clock)
     }
 
     // A changed guest list asks whether Google should email the guests; another change to an event
@@ -349,7 +368,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         if (existing?.recurringEventId != null) {
             scopeFollowing = !(styleOnly && !canEdit)
-            scopeSelf = newRepeat == null
+            // As in Google: another rule or visibility is never one occurrence's.
+            scopeSelf = newRepeat == null && visibility == existing.visibility
             askScope = run
         } else run(SeriesScope.THIS)
     }
@@ -373,9 +393,13 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,
-            recurrence = if (existing != null || isSlot) emptyList() else recurrence.ifEmpty { newRepeat?.let { EventRepeat.lines(it, d, allDay, zone, statusType) }.orEmpty() },
+            recurrence = if (existing != null || isSlot) emptyList() else recurrence.ifEmpty { newRepeat?.let { EventRepeat.lines(it, d, allDay, clock, statusType) }.orEmpty() },
             repeat = newRepeat.takeIf { existing != null },
-            timeZone = imported?.timeZone.takeIf { recurrence.isNotEmpty() },
+            timeZone = if (recurrence.isNotEmpty()) imported?.timeZone else clock.id.takeIf { zoned && it != zone0.id },
+            visibility = visibility.takeIf { extras && it != (existing?.visibility ?: EventExtras.DEFAULT) },
+            conference = if (!canMeet || meet == hadCall) null else if (meet) EventExtras.newMeet() else JsonNull,
+            rights = rights.takeIf { editGuests && finalGuests.isNotEmpty() && (existing == null || it != existing.rights) },
+            attachments = files.takeIf { extras && it != existing?.attachments.orEmpty() },
             statusType = statusType,
             status = status,
             style = EventStyle.Choice(eventProject, eventColor).takeIf {
@@ -563,13 +587,14 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
         }
         FormRow(if (isSlot) Icons.Outlined.Schedule else null) {
-            DateText(stringResource(R.string.field_start_date), d, Format.dayMedium(d), { nd -> moveStart(if (allDay) Dates.startOfDay(nd, zone) else Dates.at(nd, startMin, zone)) }, enabled = canEdit, modifier = Modifier.weight(1f))
-            if (!allDay) TimeText(stringResource(R.string.field_start), startMin, { m -> moveStart(Dates.at(d, m, zone)) }, enabled = canEdit)
+            DateText(stringResource(R.string.field_start_date), d, Format.dayMedium(d), { nd -> moveStart(if (allDay) Dates.startOfDay(nd, zone) else Dates.at(nd, startMin, clock)) }, enabled = canEdit, modifier = Modifier.weight(1f))
+            if (!allDay) TimeText(stringResource(R.string.field_start), startMin, { m -> moveStart(Dates.at(d, m, clock)) }, enabled = canEdit)
         }
         FormRow(null) {
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
+        if (zoned) ZoneRow(clock.id, zone, startMs, endMs) { zoneId = it }
         // A new slot of a project with a weekly goal: the goal split in tracked, planned, this slot and the rest. Toggl's
         // time counts too, as in Tijd and on the PC.
         if (isSlot && existing == null && !allDay) {
@@ -617,6 +642,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
             // Google sets busy or free for a status event itself.
             if (statusType == null) AvailabilityRow(free, canEdit) { free = it; freeChosen = true }
+            if (extras) VisibilityRow(visibility) { visibility = it }
             if (statusType != StatusEvents.WORK_LOCATION) EventStyleRows(
                 model = model,
                 projectId = eventProject,
@@ -633,11 +659,13 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                     GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
                         context.openWeb(vm.signInUrl(Service.GOOGLE))
                     }
+                    if (guests.isNotEmpty()) GuestRightsRows(rights) { rights = it }
                 }
                 FormDivider()
             }
             SectionTitle(stringResource(R.string.event_details), padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
             TileGroup {
+            if (canMeet) MeetRow(EventExtras.callName(existing), meet) { meet = it }
             if (statusType == null) LocationField(location, { location = it }, vm.repo.places, enabled = canEdit)
             if (canRemind && statusType == null) {
                 ReminderRows(reminders, model.data.calendars.firstOrNull { it.id == cal }?.defaultReminders.orEmpty(), allDay) { list -> reminderText = list?.joinToString(",") }
@@ -645,6 +673,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
+            if (!isSlot && statusType == null) AttachmentRows(files, existing?.attachments.orEmpty(), extras, { context.openWeb(it) }) { files = it }
             if (existing != null) Invitation(existing, context, showGuests = !editGuests)
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {
@@ -1150,8 +1179,8 @@ private val RepeatSaver = listSaver<EventRepeat.Rule?, String>(
 )
 
 private val GuestListSaver = listSaver<List<Guest>, String>(
-    save = { list -> list.flatMap { listOf(it.email, it.name) } },
-    restore = { flat -> flat.chunked(2).map { Guest(it[0], it.getOrElse(1) { "" }) } },
+    save = { list -> list.flatMap { listOf(it.email, it.name, it.optional.toString()) } },
+    restore = { flat -> flat.chunked(3).map { Guest(it[0], it[1], it[2].toBoolean()) } },
 )
 
 /**
@@ -1175,18 +1204,36 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
                 ChipRow(Modifier.padding(top = 12.dp)) {
                     guests.forEach { g ->
                         val remove = stringResource(R.string.guest_remove, g.name.ifEmpty { g.email })
-                        // Only the cross removes a guest: a tap on the name must not lose one by accident.
-                        InputChip(
-                            selected = false,
-                            onClick = {},
-                            label = { Text(g.name.ifEmpty { g.email }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            trailingIcon = {
-                                Box(
-                                    Modifier.size(24.dp).clip(CircleShape).clickable(onClickLabel = remove, role = Role.Button) { onChange(Guests.remove(guests, g.email)) }.semantics { contentDescription = remove },
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(Icons.Rounded.Close, null, Modifier.size(InputChipDefaults.IconSize)) }
-                            },
-                        )
+                        val optional = stringResource(R.string.guest_optional)
+                        var menu by remember { mutableStateOf(false) }
+                        // Only the cross removes a guest: a tap on the name must not lose one by accident, it opens whether they are optional.
+                        Box {
+                            InputChip(
+                                selected = false,
+                                onClick = { menu = true },
+                                label = { Text(g.name.ifEmpty { g.email } + if (g.optional) " · ${optional.lowercase()}" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingIcon = {
+                                    Box(
+                                        Modifier.size(24.dp).clip(CircleShape).clickable(onClickLabel = remove, role = Role.Button) { onChange(Guests.remove(guests, g.email)) }.semantics { contentDescription = remove },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(Icons.Rounded.Close, null, Modifier.size(InputChipDefaults.IconSize)) }
+                                },
+                            )
+                            OptionsMenu(menu, onDismissRequest = { menu = false }, options = listOf(optional), labels = listOf(optional)) {
+                                DropdownMenuItem(
+                                    text = { Text(optional) },
+                                    leadingIcon = { Checkbox(g.optional, null) },
+                                    onClick = {
+                                        menu = false
+                                        onChange(Guests.setOptional(guests, g.email, !g.optional))
+                                    },
+                                    modifier = Modifier.semantics {
+                                        role = Role.Checkbox
+                                        toggleableState = ToggleableState(g.optional)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1503,7 +1550,6 @@ fun TaskPicker(model: CalendarModel, tasks: List<Task>, onPick: (Task) -> Unit, 
     }
 }
 
-/** Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC. */
 /** Agenda: the calendar an event or slot is saved in, with its colour. */
 @Composable
 private fun CalendarRow(model: CalendarModel, writable: List<CalendarInfo>, cal: String, enabled: Boolean, onChoose: (String) -> Unit) {
@@ -1520,6 +1566,7 @@ private fun CalendarRow(model: CalendarModel, writable: List<CalendarInfo>, cal:
     ) { Text(c?.name ?: stringResource(R.string.none), style = MaterialTheme.typography.bodyLarge) }
 }
 
+/** Busy or free: a choice of two, so the connected buttons, as Tonen als on the PC. */
 @Composable
 internal fun AvailabilityRow(free: Boolean, canEdit: Boolean, onChoose: (Boolean) -> Unit) {
     FormRow(Icons.Outlined.WorkOutline) {

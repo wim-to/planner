@@ -3777,3 +3777,14 @@ form can't show stay untouched. A changed rule asks for this and following or al
 gives the occurrences of a changed series new ids, so tasks linked to the opened event are moved to
 the new one; a task linked to another occurrence of that series can lose its link. No new
 dependency, permission or address.
+
+## 2026-12-22: Google Meet, visibility, attachments, guest permissions and time zones
+
+Wim, after the list of what Google Calendar has and Planner lacked: build these five "if possible
+through the API". All five are, on the phone, the PC and the website (spec, "Google Calendar's other
+event options"). Attachments only by a pasted Google Drive link: Google's calendar takes only Drive
+files, and choosing or uploading one in Planner needs access to someone's Drive, which Planner doesn't
+ask for. For the same reason Planner can't read a file's name or share it with the guests. One time
+zone per event, not one for the start and another for the end. Every write to an event now says that
+Planner knows calls and attachments (`conferenceDataVersion=1`, `supportsAttachments=true`); without
+it Google ignores them. No new dependency, permission, sign-in scope or address.

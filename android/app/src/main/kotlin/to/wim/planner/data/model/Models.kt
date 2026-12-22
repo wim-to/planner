@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /** A Google calendar from `users/me/calendarList`. */
 @Serializable
@@ -19,6 +20,8 @@ data class CalendarInfo(
     val birthdays: Boolean = false,
     /** The e-mail of the account that owns a secondary calendar (Google's `dataOwner`); decides [acct]. */
     val dataOwner: String? = null,
+    /** Whether Google makes Meet links in it ([EventExtras]). */
+    val meet: Boolean = true,
 ) {
     val writable: Boolean get() = accessRole == "owner" || accessRole == "writer"
 }
@@ -32,6 +35,8 @@ data class Attendee(
     val organizer: Boolean = false,
     /** needsAction, declined, tentative, accepted. */
     val response: String? = null,
+    /** Needn't come. */
+    val optional: Boolean = false,
 )
 
 /** One event from `calendars/{id}/events` (singleEvents=true). */
@@ -89,6 +94,14 @@ data class CalEvent(
     /** A planned routine: its Notion page id (without dashes), and the time of an "Altijd inplannen" series ([RoutineEvents]). */
     val routineId: String? = null,
     val routineAt: String? = null,
+    /** The time zone it is planned in, by its name; null: none known or a whole day ([EventExtras]). */
+    val timeZone: String? = null,
+    /** default, public or private. */
+    val visibility: String = "default",
+    /** Its video call as Google keeps it (`conferenceData`). */
+    val conference: JsonObject? = null,
+    val rights: GuestRights = GuestRights(),
+    val attachments: List<Attachment> = emptyList(),
 ) {
     val key: String get() = "$calendarId|$id"
 

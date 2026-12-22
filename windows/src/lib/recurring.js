@@ -3,6 +3,7 @@
 // recurringEventId (the series); "this and following" starts a new series from the instance and
 // then ends the old series before it with an RRULE UNTIL.
 
+import { GUEST_RIGHTS } from './eventExtras.js';
 import { asDates, toGoogleRaw, toGoogleTimes } from './google.js';
 import { statusFixed } from './statusEvents.js';
 import { atClock, clockOf, validZone } from './zones.js';
@@ -118,7 +119,7 @@ export function splitRecurrence(series, splitAt, instances = null) {
 }
 
 /** The fields a new series takes from the old one: what an edit didn't name stays as it was. */
-const SERIES_FIELDS = ['summary', 'description', 'location', 'transparency', 'attendees', 'colorId', 'reminders', 'visibility', 'conferenceData', 'outOfOfficeProperties', 'focusTimeProperties', 'workingLocationProperties'];
+const SERIES_FIELDS = ['summary', 'description', 'location', 'transparency', 'attendees', 'colorId', 'reminders', 'visibility', 'conferenceData', 'guestsCanModify', 'guestsCanInviteOthers', 'guestsCanSeeOtherGuests', 'attachments', 'outOfOfficeProperties', 'focusTimeProperties', 'workingLocationProperties'];
 
 /**
  * The new series of "this and following": what the old series had (place, guests, colour,
@@ -142,6 +143,7 @@ export function followingSeriesBody(series, { changes = {}, start, end, allDay =
     delete body.attendees;
     delete body.location;
     delete body.reminders;
+    for (const k of [...Object.values(GUEST_RIGHTS), 'attachments']) delete body[k];
     Object.assign(body, fixed);
   }
   return { ...body, ...(recurrence ? { recurrence } : {}), ...toGoogleTimes(start, end, allDay, seriesZone(series)) };

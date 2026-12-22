@@ -221,3 +221,25 @@ test('one event starts repeating, and undo makes it one event again', async () =
   assert.deepEqual([sent[0][1], sent[0][2].recurrence], ['work/events/e2', null]);
   assert.equal(s().planning.meetings.task.ev, 'e2');
 });
+
+test('Meet, visibility, guest permissions, attachments and the time zone reach Google', async () => {
+  const saved = await save('all', { conferenceData: { createRequest: { requestId: 'r' } }, visibility: 'private', guestRights: { modify: false, invite: false, see: true }, attachments: [{ fileUrl: 'u', title: 'Plan' }] });
+  assert.deepEqual(saved, [['PATCH', 'work/events/s', { visibility: 'private', conferenceData: { createRequest: { requestId: 'r' } }, guestsCanModify: false, guestsCanInviteOthers: false, guestsCanSeeOtherGuests: true, attachments: [{ fileUrl: 'u', title: 'Plan' }] }]]);
+  assert.deepEqual([sent[0][3].conferenceDataVersion, sent[0][3].supportsAttachments], [1, true]);
+
+  // 10:00 in New York instead of here: the same clock times and days, for the whole series and from here on.
+  const zone = { zone: 'America/New_York', start: new Date('2026-11-30T15:00:00Z'), end: new Date('2026-11-30T16:00:00Z'), allDay: false };
+  const [[, , all]] = await save('all', zone);
+  assert.deepEqual([all.start.dateTime, all.start.timeZone], ['2026-11-02T15:00:00.000Z', 'America/New_York']);
+  assert.deepEqual(all.recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=MO']);
+  const [[, , next]] = await save('following', zone);
+  assert.deepEqual([next.start.dateTime, next.start.timeZone, next.recurrence], ['2026-11-30T15:00:00.000Z', 'America/New_York', ['RRULE:FREQ=WEEKLY;BYDAY=MO']]);
+  const [[, , one]] = await save('this', zone);
+  assert.equal(one.start.timeZone, 'America/New_York');
+  assert.equal(new Date(one.start.dateTime).getTime(), zone.start.getTime());
+
+  // An event keeps its own zone when only its time changes.
+  sent.length = 0;
+  await s().saveEvent(fromGoogle({ id: 'e9', start: { dateTime: '2026-11-30T15:00:00Z', timeZone: 'Asia/Tokyo' }, end: { dateTime: '2026-11-30T16:00:00Z' } }, 'work'), { start: zone.start, end: zone.end, allDay: false });
+  assert.equal(sent[0][2].start.timeZone, 'Asia/Tokyo');
+});

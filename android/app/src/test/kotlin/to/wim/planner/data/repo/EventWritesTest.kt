@@ -153,6 +153,30 @@ class EventWritesTest {
         scope.cancel()
     }
 
+    @Test
+    fun `another time zone keeps the clock times of the whole series, from here on, or of one`() = runBlocking {
+        val repo = repo()
+        val ny = ZoneId.of("America/New_York")
+        fun at(day: Int, hour: Int) = LocalDateTime.of(2026, 11, day, hour, 0).atZone(ny).toInstant().toEpochMilli()
+        val draft = EventDraft("Weekly", at(30, 10), at(30, 11), false, null, timeZone = ny.id)
+        suspend fun save(way: SeriesScope): JsonObject? {
+            sent.clear()
+            assertTrue(repo.updateEvent(one(), draft, false, scope = way))
+            return sent.first().second
+        }
+        val all = save(SeriesScope.ALL)
+        assertEquals("2026-11-02T10:00:00-05:00", all.o("start").s("dateTime"))
+        assertEquals("America/New_York", all.o("start").s("timeZone"))
+        assertEquals("[\"RRULE:FREQ=WEEKLY;BYDAY=MO\"]", all.a("recurrence").toString())
+        for (way in listOf(SeriesScope.FOLLOWING, SeriesScope.THIS)) {
+            val body = save(way)
+            assertEquals("2026-11-30T10:00:00-05:00", body.o("start").s("dateTime"))
+            assertEquals("2026-11-30T11:00:00-05:00", body.o("end").s("dateTime"))
+            assertEquals("America/New_York", body.o("start").s("timeZone"))
+        }
+        scope.cancel()
+    }
+
     private fun draft(repeat: EventRepeat.Rule, e: CalEvent = one()) = EventDraft(e.title, e.start, e.end, false, null, repeat = repeat)
 
     @Test

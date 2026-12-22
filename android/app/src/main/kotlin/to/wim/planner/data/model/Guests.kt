@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.text.Normalizer
 
 /** A guest as the event form edits it. */
-data class Guest(val email: String, val name: String = "")
+data class Guest(val email: String, val name: String = "", val optional: Boolean = false)
 
 /**
  * Guests of an event you organize: the chips in the Afspraak form, the suggestions while typing and
@@ -27,7 +27,7 @@ object Guests {
     fun isEmail(s: String): Boolean = EMAIL.matches(s.trim())
 
     /** The guests of an event: without you and rooms. */
-    fun of(attendees: List<Attendee>): List<Guest> = attendees.filter { !it.self && !it.resource && it.email.isNotBlank() }.map { Guest(it.email, it.name.orEmpty()) }
+    fun of(attendees: List<Attendee>): List<Guest> = attendees.filter { !it.self && !it.resource && it.email.isNotBlank() }.map { Guest(it.email, it.name.orEmpty(), it.optional) }
 
     /** May the guest list be edited: a new event, one you organize, or one without guests. */
     fun canEdit(isNew: Boolean, organizerSelf: Boolean, hasGuests: Boolean): Boolean = isNew || organizerSelf || !hasGuests
@@ -67,8 +67,11 @@ object Guests {
 
     fun remove(list: List<Guest>, email: String): List<Guest> = list.filter { key(it.email) != key(email) }
 
-    /** Did the set of guest addresses change (case ignored)? */
-    fun changed(before: List<Guest>, after: List<Guest>): Boolean = before.map { key(it.email) }.toSet() != after.map { key(it.email) }.toSet()
+    /** [list] with the guest at [email] optional or not. */
+    fun setOptional(list: List<Guest>, email: String, optional: Boolean): List<Guest> = list.map { if (key(it.email) == key(email)) it.copy(optional = optional) else it }
+
+    /** Did the set of guest addresses (case ignored), or who is optional, change? */
+    fun changed(before: List<Guest>, after: List<Guest>): Boolean = before.map { key(it.email) to it.optional }.toSet() != after.map { key(it.email) to it.optional }.toSet()
 
     /** Every guest seen in the loaded events, once, with the first name found. */
     fun known(events: List<CalEvent>): List<Guest> {
@@ -105,7 +108,7 @@ object Guests {
 
     /**
      * The attendees to write: kept entries exactly as Google has them (response and all), you and
-     * rooms always kept, new guests as {email, displayName?}.
+     * rooms always kept, new guests as {email, displayName?, optional?}.
      */
     fun merge(raw: List<JsonElement>, guests: List<Guest>): JsonArray {
         val want = LinkedHashMap<String, Guest>()
@@ -116,13 +119,20 @@ object Guests {
             val x = a as? JsonObject ?: continue
             val k = key(x.s("email").orEmpty())
             if (x.b("self") == true || x.b("resource") == true || k in want) {
-                out += x
+                val g = if (x.b("self") == true || x.b("resource") == true) null else want[k]
+                out += if (g != null && g.optional != (x.b("optional") == true)) JsonObject(x + ("optional" to JsonPrimitive(g.optional))) else x
                 kept += k
             }
         }
         for ((k, g) in want) {
             if (k in kept) continue
-            out += if (g.name.isNotEmpty()) JsonObject(mapOf("email" to JsonPrimitive(g.email), "displayName" to JsonPrimitive(g.name))) else JsonObject(mapOf("email" to JsonPrimitive(g.email)))
+            out += JsonObject(
+                buildMap {
+                    put("email", JsonPrimitive(g.email))
+                    if (g.name.isNotEmpty()) put("displayName", JsonPrimitive(g.name))
+                    if (g.optional) put("optional", JsonPrimitive(true))
+                },
+            )
         }
         return JsonArray(out)
     }

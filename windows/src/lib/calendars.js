@@ -1,7 +1,9 @@
 // Calendars of other people: grouping and the busy-only role; and which Google account a calendar belongs to.
 // The same rules are in android/.../data/model/SharedCalendars.kt.
 
+import { rightsBody } from './eventExtras.js';
 import { asDates, toGoogleTimes } from './google.js';
+import { validZone } from './zones.js';
 
 /** Your own calendars first (owner), then the ones shared with you or subscribed to, each in Google's order. */
 export function groupCalendars(calendars) {
@@ -127,12 +129,12 @@ export const transferMode = (calendars, from, to) => (sameGoogleAccount(calendar
 
 /**
  * The body that makes `ev` again in another calendar with every field Planner can write: title,
- * times, description, place, guests, reminders, colour, visibility, free/busy and the meeting link.
+ * times, description, place, guests, reminders, colour, visibility, free/busy, the meeting link, guest permissions, attachments and time zone.
  */
 export function eventCopyBody(ev) {
   return {
     summary: ev.title || '',
-    ...toGoogleTimes(ev.start, ev.end, asDates(ev)),
+    ...toGoogleTimes(ev.start, ev.end, asDates(ev), validZone(ev.timeZone) || undefined),
     ...(ev.description ? { description: ev.description } : {}),
     ...(ev.location ? { location: ev.location } : {}),
     ...(ev.rawAttendees && ev.rawAttendees.length ? { attendees: ev.rawAttendees } : {}),
@@ -141,5 +143,7 @@ export function eventCopyBody(ev) {
     ...(ev.visibility && ev.visibility !== 'default' ? { visibility: ev.visibility } : {}),
     ...(ev.transparency ? { transparency: ev.transparency } : {}),
     ...(ev.conferenceData ? { conferenceData: ev.conferenceData } : {}),
+    ...(ev.guestRights ? rightsBody(ev.guestRights) : {}),
+    ...(ev.attachments && ev.attachments.length ? { attachments: ev.attachments } : {}),
   };
 }

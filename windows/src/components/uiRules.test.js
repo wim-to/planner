@@ -135,7 +135,8 @@ test("a new item's form uses the same cards as the open item (visual audit 2026-
     // Nieuw › Afspraak/Projecttijd, Taak and Timer: the date and time in a card, as EventPanel,
     // TaskPanel and TimePanel show them, so a form doesn't change shape once the item is made.
     const time = fnSource(read("Panels.jsx"), "TimeForm");
-    assert.match(time, /<FormCard>\s*<TimeFields/);
+    assert.match(time, /<FormCard>\s*<ZonedTimeFields/);
+    assert.match(fnSource(read("Panels.jsx"), "EventPanel"), /<FormCard>\s*\{canEdit \? \(\s*<>\s*<ZonedTimeFields/);
     assert.match(time, /<FormCard title=\{t\("event\.details"\)\}>/);
     const task = fnSource(read("Tasks.jsx"), "TaskForm");
     assert.match(task, /<FormCard title=\{t\("task\.deadline"\)\}>/);

@@ -17,6 +17,8 @@ import {
     Dismiss20Regular,
     MoreHorizontal20Regular,
     Open16Regular,
+    PersonQuestionMark16Filled,
+    PersonQuestionMark16Regular,
     Play16Filled,
     Stop16Filled,
     Video16Regular,
@@ -104,6 +106,8 @@ import { asDates } from "../lib/google.js";
 import { NO_REPEAT, repeatProblem, repeatRule, sameRepeat, seriesRepeat } from "../lib/eventRepeat.js";
 import { RepeatFields } from "./RepeatFields.jsx";
 import { TimeFields } from "./TimeFields.jsx";
+import { Attachments, GuestRights, VisibilityField, ZonedTimeFields } from "./EventExtras.jsx";
+import { DEFAULT_RIGHTS, callName, canMeet, newMeet, onZone, ownZone, rezone, sameAttachments, sameRights, visibilityOf, zoneOf } from "../lib/eventExtras.js";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
     StopPanel,
@@ -162,6 +166,7 @@ import {
     guestsOf,
     knownGuests,
     removeGuest,
+    setOptional,
     suggestGuests,
 } from "../lib/guests.js";
 import { mergeGuestLists } from "../lib/contacts.js";
@@ -275,7 +280,7 @@ function calendarOptions(calendars, accounts) {
  * "Gasten toevoegen": chips for the guests, an address field (Enter, comma or semicolon adds it)
  * and suggestions from the guests of the loaded events and your Google Contacts.
  */
-function GuestEditor({ guests, onChange, own }) {
+function GuestEditor({ guests, onChange, own, rights, onRights }) {
     const t = useT();
     const events = useStore((s) => s.events);
     const contacts = useStore((s) => s.contacts);
@@ -315,7 +320,15 @@ function GuestEditor({ guests, onChange, own }) {
                                 }
                             >
                                 {g.name || g.email}
+                                {g.optional && <span className="muted"> · {t("guests.optional")}</span>}
                             </span>
+                            <IconButton
+                                label={t("guests.optionalFor", { name: g.name || g.email })}
+                                aria-pressed={!!g.optional}
+                                onClick={() => onChange(setOptional(guests, g.email, !g.optional))}
+                            >
+                                {g.optional ? <PersonQuestionMark16Filled /> : <PersonQuestionMark16Regular />}
+                            </IconButton>
                             <IconButton
                                 label={t("guests.remove", {
                                     name: g.name || g.email,
@@ -391,6 +404,7 @@ function GuestEditor({ guests, onChange, own }) {
                     </button>
                 </p>
             )}
+            {guests.length > 0 && <GuestRights value={rights} onChange={onRights} />}
         </div>
     );
 }
@@ -722,6 +736,11 @@ function EventPanel({ calId, id, onClose }) {
                         place: ev.place || "home",
                         placeLabel: ev.placeLabel || "",
                         reminders: ownMinutes(ev.reminders),
+                        zone: zoneOf(ev),
+                        visibility: visibilityOf(ev),
+                        meet: !!ev.conferenceData,
+                        guestRights: ev.guestRights || DEFAULT_RIGHTS,
+                        attachments: ev.attachments || [],
                     },
                     dirty.current,
                 ),
@@ -802,13 +821,15 @@ function EventPanel({ calId, id, onClose }) {
             organizerSelf: ev.organizerSelf,
             hasGuests: ev.hasGuests,
         });
+    // Google Meet, visibility, time zone and Drive files: not on a slot or a status event.
+    const extras = canEdit && !isSlot && !status;
     const own = [
         ...ownAddresses(form.calId),
         ...ev.attendees.filter((a) => a.self).map((a) => a.email),
     ];
     // Project time, a planned routine and a birthday repeat (or don't) by their own rules.
     const repeatable = canEdit && !isSlot && !ev.routineId && !["birthday", "fromGmail"].includes(ev.eventType) && (!seriesId || !!series);
-    const kept = repeatable && (seriesId ? seriesRepeat(series, ev, form.start, asDates(series, form.allDay)) : { value: NO_REPEAT, start: form.start });
+    const kept = repeatable && (seriesId ? seriesRepeat(series, ev, form.allDay || form.zone === zoneOf(ev) ? form.start : rezone(form.start, form.zone, zoneOf(series)), asDates(series, form.allDay)) : { value: NO_REPEAT, start: onZone(form, form.zone).start });
     const newRepeat = repeatable && repeat && !sameRepeat(repeat, kept.value, kept.start) ? repeat : null;
     const problem = canEdit ? rangeProblem(form) || (newRepeat && repeatProblem(newRepeat, kept.start)) : null;
     // Only what was changed here: a change made elsewhere since loading stays.
@@ -849,6 +870,15 @@ function EventPanel({ calId, id, onClose }) {
                 allDay: form.allDay,
             });
         if (newRepeat) changes.repeat = newRepeat;
+        // Another time zone is always saved with the times: the clock times stay, the moments change.
+        if (extras && !form.allDay && form.zone !== zoneOf(ev))
+            Object.assign(changes, { zone: form.zone, start: form.start, end: form.end, allDay: false });
+        if (extras) {
+            if (form.visibility !== visibilityOf(ev)) changes.visibility = form.visibility;
+            if (form.meet !== !!ev.conferenceData) changes.conferenceData = form.meet ? newMeet() : null;
+            if (!sameAttachments(form.attachments, ev.attachments || [])) changes.attachments = form.attachments;
+        }
+        if (editGuests && !sameRights(form.guestRights, ev.guestRights || DEFAULT_RIGHTS)) changes.guestRights = form.guestRights;
         if (!isSlot && form.description !== ev.description)
             changes.description = form.description;
         if (!isSlot && !status && form.location !== (ev.location || ""))
@@ -1060,11 +1090,10 @@ function EventPanel({ calId, id, onClose }) {
             <FormCard>
             {canEdit ? (
                 <>
-                <TimeFields
+                <ZonedTimeFields
                     value={form}
-                    onChange={(v) =>
-                        edit({ start: v.start, end: v.end, allDay: v.allDay })
-                    }
+                    zone={extras ? form.zone : null}
+                    onChange={(v) => edit({ start: v.start, end: v.end, allDay: v.allDay, zone: v.zone || form.zone })}
                     allowAllDay={!isSlot}
                 />
                 {repeatable && (
@@ -1121,6 +1150,7 @@ function EventPanel({ calId, id, onClose }) {
                     </div>
                 </div>
             )}
+            {extras && <VisibilityField value={form.visibility} onChange={(visibility) => edit({ visibility })} />}
             {!isSlot && status !== "location" && (
                 <EventStyleFields
                     value={form}
@@ -1137,6 +1167,7 @@ function EventPanel({ calId, id, onClose }) {
                     ev.hasGuests ||
                     canEdit ||
                     ev.location ||
+                    (ev.attachments || []).length > 0 ||
                     remindable ||
                     ev.description) && (
                     <FormCard title={t("event.details")}>
@@ -1150,11 +1181,19 @@ function EventPanel({ calId, id, onClose }) {
                     <Video16Regular /> {t("event.join")}
                 </button>
             )}
+            {extras && (ev.conferenceData || canMeet(calendars.find((c) => c.id === form.calId))) && (
+                <label className="check">
+                    <input type="checkbox" checked={form.meet} onChange={(e) => edit({ meet: e.target.checked })} />
+                    {callName(ev)}
+                </label>
+            )}
             {editGuests ? (
                 <GuestEditor
                     guests={form.guests}
                     onChange={(guests) => edit({ guests })}
                     own={own}
+                    rights={form.guestRights}
+                    onRights={(guestRights) => edit({ guestRights })}
                 />
             ) : (
                 ev.hasGuests && (
@@ -1206,6 +1245,14 @@ function EventPanel({ calId, id, onClose }) {
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
                     <LinkTextArea value={ev.description} label={t("event.description")} readOnly />
                 </Field>
+            )}
+            {!isSlot && (
+                <Attachments
+                    value={extras ? form.attachments : ev.attachments || []}
+                    saved={ev.attachments || []}
+                    onChange={extras ? (attachments) => edit({ attachments }) : null}
+                    onOpen={(url) => platform.openExternal(url)}
+                />
             )}
                     </FormCard>
                 )}
@@ -2927,6 +2974,11 @@ function TimeForm({
     const [slotCalId, setSlotCalId] = useState(null);
     const slotCal = slotCalId || slotCalOfName(settings.projects, projectName) || "";
     const [guests, setGuests] = useState([]);
+    const [guestRights, setGuestRights] = useState(DEFAULT_RIGHTS);
+    const [visibility, setVisibility] = useState("default");
+    const [meet, setMeet] = useState(false);
+    const [attachments, setAttachments] = useState([]);
+    const [zone, setZone] = useState(ownZone);
     const [style, setStyle] = useState({ projectId: "", color: "" });
     // Out of office, focus time or a working location: only where Google takes them (lib/statusEvents.js).
     const [type, setType] = useState("default");
@@ -2980,6 +3032,10 @@ function TimeForm({
         dirtyRef.current =
             when !== firstWhen ||
             guests.length > 0 ||
+            visibility !== "default" ||
+            meet ||
+            attachments.length > 0 ||
+            zone !== ownZone() ||
             location !== ((prefill && prefill.location) || "") ||
             reminders !== null ||
             description !== (prefill ? prefill.description : "") ||
@@ -2989,9 +3045,14 @@ function TimeForm({
             repeat !== NO_REPEAT ||
             chosenTransparency !== null ||
             (kind === "slot" && slotTasks.length > 0);
+    // An imported series keeps its file's time zone; a status event has this device's.
+    const zoned = kind === "event" && !status && !imported.length;
+    // The repeat's days are those of the event's own time zone.
+    const repeatStart = zoned ? onZone(when, zone).start : when.start;
+    const canCall = kind === "event" && !status && canMeet(calendars.find((c) => c.id === calId));
     const slotProjectId =
         (settings.projects.find((p) => p.name === projectName) || {}).id || null;
-    const problem = rangeProblem(when) || (kind === "event" && repeatProblem(repeat, when.start));
+    const problem = rangeProblem(when) || (kind === "event" && repeatProblem(repeat, repeatStart));
     const submit = (e) => {
         e.preventDefault();
         if (!problem) run(create);
@@ -3026,8 +3087,12 @@ function TimeForm({
                 location: (!status && location.trim()) || undefined,
                 reminders: (!status && reminders) || undefined,
                 description: description.trim() || undefined,
-                recurrence: imported.length ? imported : repeatRule(repeat, when.start, when.allDay, status),
-                timeZone: imported.length ? prefill.timeZone : undefined,
+                recurrence: imported.length ? imported : repeatRule(repeat, repeatStart, when.allDay, status, zoned ? zone : null),
+                timeZone: imported.length ? prefill.timeZone : zoned ? zone : undefined,
+                visibility,
+                conferenceData: canCall && meet ? newMeet() : undefined,
+                guestRights: guests.length ? guestRights : undefined,
+                attachments,
                 style: {
                     projectId: style.projectId || null,
                     color: style.color || null,
@@ -3105,9 +3170,13 @@ function TimeForm({
                 </>
             )}
             <FormCard>
-                <TimeFields
+                <ZonedTimeFields
                     value={when}
-                    onChange={setWhen}
+                    zone={zoned ? zone : null}
+                    onChange={({ zone: z, ...v }) => {
+                        setWhen(v);
+                        if (z) setZone(z);
+                    }}
                     allowAllDay={kind === "event"}
                 />
                 {kind === "slot" && !when.allDay && (
@@ -3117,7 +3186,7 @@ function TimeForm({
                     <p className="muted small">{t("event.repeats")}</p>
                 )}
                 {kind === "event" && !imported.length && (
-                    <RepeatFields value={repeat} onChange={setRepeat} start={when.start} />
+                    <RepeatFields value={repeat} onChange={setRepeat} start={repeatStart} />
                 )}
             </FormCard>
             <FormCard>
@@ -3180,6 +3249,7 @@ function TimeForm({
                         </div>
                     </div>
                 )}
+                {kind === "event" && !status && <VisibilityField value={visibility} onChange={setVisibility} />}
                 {status && kind === "event" && (
                     <Field icon={FIELD_ICON.calendar} label={t("event.calendar")}>
                         <Select
@@ -3208,11 +3278,19 @@ function TimeForm({
             </FormCard>
             {kind === "event" && (
                 <FormCard title={t("event.details")}>
+                    {canCall && (
+                        <label className="check">
+                            <input type="checkbox" checked={meet} onChange={(e) => setMeet(e.target.checked)} />
+                            {callName(null)}
+                        </label>
+                    )}
                     {!status && (
                         <GuestEditor
                             guests={guests}
                             onChange={setGuests}
                             own={ownAddresses(calId)}
+                            rights={guestRights}
+                            onRights={setGuestRights}
                         />
                     )}
                     {!status && (
@@ -3234,6 +3312,9 @@ function TimeForm({
                             onChange={setDescription}
                         />
                     </Field>
+                    {!status && (
+                        <Attachments value={attachments} onChange={setAttachments} />
+                    )}
                 </FormCard>
             )}
             {kind === "slot" && (

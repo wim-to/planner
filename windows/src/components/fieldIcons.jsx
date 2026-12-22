@@ -16,7 +16,9 @@ import {
     ChevronCircleDown16Regular,
     CircleHalfFill16Regular,
     Clock16Regular,
+    Eye16Regular,
     Flag16Regular,
+    Globe16Regular,
     Color16Regular,
     Folder16Regular,
     Link16Regular,
@@ -51,6 +53,8 @@ export const FIELD_ICON = {
     rsvp: <Person16Regular />,
     reminders: <Alert16Regular />,
     repeat: <ArrowRepeatAll16Regular />,
+    zone: <Globe16Regular />,
+    visibility: <Eye16Regular />,
 };
 
 /** A Notion property's icon by its type, as on the phone (fieldIcon in TimeDialogs.kt). */
