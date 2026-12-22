@@ -67,6 +67,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
     private val baseKey = stringPreferencesKey("${prefix}_base")
     private val atKey = longPreferencesKey("${prefix}_base_updated_at")
     private val ownerKey = stringPreferencesKey("${prefix}_owner")
+    private val goneKey = longPreferencesKey("${prefix}_gone")
 
     override suspend fun load(): SyncState {
         val p = store.data.first()
@@ -75,6 +76,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
             base = p[baseKey]?.let(::parse),
             baseUpdatedAt = p[atKey] ?: 0,
             owner = p[ownerKey],
+            gone = p[goneKey],
         )
     }
 
@@ -84,6 +86,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
             if (state.base != null) p[baseKey] = state.base.toString() else p.remove(baseKey)
             p[atKey] = state.baseUpdatedAt
             if (state.owner != null) p[ownerKey] = state.owner else p.remove(ownerKey)
+            if (state.gone != null) p[goneKey] = state.gone else p.remove(goneKey)
         }
     }
 

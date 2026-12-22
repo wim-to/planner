@@ -196,6 +196,8 @@ class Outbox(
             save()
             return OutboxResponse(200, answer, queued = true)
         }
+        // A create holds the whole event: changes to it that still wait add nothing (Undo of a delete).
+        if (d.action == "create" && d.target != null) ops.removeAll { it.n != inflight && it.d.action == "update" && sameTarget(it, service, d.target) }
         seq += 1
         ops += OutboxOp(seq, service, req, d, at, temp, name)
         state = state.copy(ops = ops)

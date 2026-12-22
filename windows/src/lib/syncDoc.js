@@ -10,6 +10,13 @@
 
 import { merge3 } from './merge3.js';
 
+/**
+ * How long the server must say that this device's document is gone before it is made again. "Delete
+ * your data" on another device ends every sign-in, but the server may still know one for 5 minutes
+ * (worker/src/sync.js CACHE_MS): a device that hasn't signed in again must not bring the data back.
+ */
+const GONE_MS = 6 * 60000;
+
 const SECTIONS = ['plans', 'meetings'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -80,7 +87,7 @@ export function clearSyncState(storage, names = SYNC_DOCS) {
  * storage: {get(key), set(key, value)}. onData(data, {remote}) after a pull or merge changed it.
  * onStatus('saved'|'saving'|'offline'|'error').
  */
-export function createSyncDoc({ name, kind, request, storage, initial, normalize = (x) => x, onData = () => {}, onStatus = () => {}, debounceMs = 1000, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createSyncDoc({ name, kind, request, storage, initial, normalize = (x) => x, onData = () => {}, onStatus = () => {}, debounceMs = 1000, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now }) {
   const key = syncKey(name);
   const saved = storage.get(key);
   const state = {
@@ -89,6 +96,8 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     dirty: (saved && saved.dirty) || {},
     // The document as it was at the last sync (null: not known, an older local copy).
     baseData: (saved && saved.baseData) || null,
+    // Since when the server says it has no document (GONE_MS); null: it has one, or nothing was sent.
+    gone: (saved && saved.gone) || null,
   };
   let rev = Object.values(state.dirty).reduce((m, r) => Math.max(m, r), 0);
   let timer = null;
@@ -96,7 +105,13 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   // Goes up with every reset: an answer for the account before it is not taken.
   let generation = 0;
 
-  const persist = () => storage.set(key, { data: state.data, base: state.base, dirty: state.dirty, baseData: state.baseData });
+  const persist = () => storage.set(key, { data: state.data, base: state.base, dirty: state.dirty, baseData: state.baseData, ...(state.gone ? { gone: state.gone } : {}) });
+  /** Notes since when the document is gone on the server, or (null) that it isn't. */
+  const setGone = (at) => {
+    if (state.gone === at) return;
+    state.gone = at;
+    persist();
+  };
   const dirtyKeys = () => Object.keys(state.dirty);
 
   function change(next) {
@@ -150,6 +165,14 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       onStatus('saving');
       const res = await request('PUT', { data: sent, baseUpdatedAt: state.base });
       if (gen !== generation) return false;
+      if (res.status === 503 && res.data && res.data.error === 'no_document') {
+        if (!state.gone) setGone(now());
+        if (now() - state.gone >= GONE_MS) {
+          state.base = 0;
+          setGone(null);
+          continue;
+        }
+      } else if (res.status > 0) setGone(null);
       if (res.status === 200 && res.data && res.data.updatedAt) {
         state.base = res.data.updatedAt;
         state.baseData = structuredClone(sent);
@@ -186,6 +209,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
         // Only a newer copy: a server copy that is not caught up yet never takes this device back.
         if (res.data.updatedAt > state.base) adopt(res.data.data, res.data.updatedAt);
       } else if (res.status !== 404) {
+        if (res.status === 401) setGone(null);
         onStatus(res.status === 401 ? 'error' : 'offline');
         return false;
       }
@@ -218,6 +242,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       state.base = 0;
       state.dirty = {};
       state.baseData = null;
+      state.gone = null;
       storage.set(key, null);
       onStatus('saved');
       return state.data;

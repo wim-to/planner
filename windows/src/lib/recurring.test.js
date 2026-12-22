@@ -191,6 +191,24 @@ test('a series moved to another day takes the days of its rule along', () => {
   assert.deepEqual(moveRecurrence(null, mon, wed), []);
 });
 
+test('a monthly rule never names a fifth week, which not every month has', () => {
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYDAY=4MO'], new Date(2026, 10, 23, 10, 0), new Date(2026, 10, 30, 10, 0)), ['RRULE:FREQ=MONTHLY;BYDAY=-1MO']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYDAY=4MO'], new Date(2026, 10, 23, 10, 0), new Date(2026, 10, 24, 10, 0)), ['RRULE:FREQ=MONTHLY;BYDAY=4TU']);
+});
+
+test('a series in another time zone moves by the days and hours of the clock there', () => {
+  // Monday 20:00 in New York is Tuesday 2:00 here; two hours earlier it is Monday here as well as there.
+  const tz = 'America/New_York';
+  const from = new Date('2026-11-03T01:00:00Z');
+  const to = new Date('2026-11-02T22:30:00Z');
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO'], from, to, false, tz), ['RRULE:FREQ=WEEKLY;BYDAY=MO']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO'], from, new Date('2026-11-04T01:00:00Z'), false, tz), ['RRULE:FREQ=WEEKLY;BYDAY=TU']);
+  // Started in summer time, edited in the week when only Europe had changed its clock.
+  const series = { start: new Date('2026-10-05T13:00:00Z'), end: new Date('2026-10-05T14:00:00Z'), timeZone: tz };
+  const moved = shiftSeriesTimes(series, { start: new Date('2026-11-09T14:00:00Z') }, new Date('2026-11-09T15:00:00Z'), new Date('2026-11-09T16:00:00Z'));
+  assert.deepEqual([moved.start.toISOString(), moved.end.toISOString()], ['2026-10-05T14:00:00.000Z', '2026-10-05T15:00:00.000Z']);
+});
+
 test('the end of a moved series moves along, so it keeps as many occurrences', () => {
   const from = new Date(2026, 10, 2, 10, 0);
   // Ended just before 30 November 10:00; two hours earlier there may be none at 8:00 that day.

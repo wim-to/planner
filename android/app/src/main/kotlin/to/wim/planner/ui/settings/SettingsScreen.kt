@@ -1870,9 +1870,12 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
         }
     }
     if (forget) {
+        // What waits goes to its own service first; what can't be sent is lost with the sign-out.
+        LaunchedEffect(Unit) { vm.sendWaiting() }
+        val waiting by vm.waiting.collectAsState()
         ConfirmDialog(
             title = stringResource(R.string.forget_title),
-            text = stringResource(R.string.forget_body),
+            text = stringResource(R.string.forget_body) + if (waiting > 0) "\n\n" + pluralStringResource(R.plurals.sign_out_unsent, waiting, waiting) else "",
             confirm = stringResource(R.string.action_delete),
             onConfirm = {
                 forget = false

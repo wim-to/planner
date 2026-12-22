@@ -1977,14 +1977,17 @@ class PlannerRepository(
                     // Keep the series' own first date: shift its master by as much as this instance moved.
                     val master = seriesNow ?: cal(e.calendarId).raw(e.calendarId, series)
                     val ms = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), z) ?: e.start
-                    val moved = Dates.shiftOnClock(ms, e.start, draft.start, z)
                     val all = LinkedHashMap(fields)
                     if (fields.containsKey("start")) {
                         val asDates = GoogleCalendarClient.asDates(e, draft.allDay)
-                        all.putAll(GoogleCalendarClient.times(moved, Dates.shiftOnClock(moved, draft.start, draft.end, z), asDates, z))
+                        // On the clock of the series' own time zone, which it keeps; days are this phone's.
+                        val sz = Recurrence.zoneOf(master) ?: z
+                        val clock = if (asDates) z else sz
+                        val moved = Dates.shiftOnClock(ms, e.start, draft.start, clock)
+                        all.putAll(GoogleCalendarClient.times(moved, Dates.shiftOnClock(moved, draft.start, draft.end, clock), asDates, clock))
                         // The days in the repeat rule move along with the first date.
                         val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
-                        Recurrence.move(rules, ms, moved, asDates, z).takeIf { it != rules }?.let { all["recurrence"] = it.toJson() }
+                        Recurrence.move(rules, ms, moved, asDates, sz, z).takeIf { it != rules }?.let { all["recurrence"] = it.toJson() }
                     }
                     cal(e.calendarId).patch(e.calendarId, series, JsonObject(all), z, send)
                 }
@@ -2097,7 +2100,9 @@ class PlannerRepository(
     /**
      * "Deze en volgende": a new series starts at [e] with [fields] applied, for the occurrences the
      * old one had left, then the old series ends before [e]. The new one is made first, so a
-     * failure never leaves the series cut short without its second half.
+     * failure never leaves the series cut short without its second half. It keeps the series' time
+     * zone. Without a new time it starts where the series had [e] and is as long as the series: an
+     * occurrence moved on its own before stays the exception it was.
      */
     private suspend fun splitSeries(e: CalEvent, master: JsonObject, fields: JsonObject, send: String) {
         val masterId = e.recurringEventId ?: return
@@ -2111,10 +2116,19 @@ class PlannerRepository(
         val asDates = master.o("start").s("date") != null
         val before = starts?.takeIf { !Recurrence.hasExtraDates(rules) }?.let { Recurrence.occurrencesBefore(it, at) }
         val last = starts?.maxOrNull()?.let { Recurrence.until(it, asDates, z) }
-        val times = GoogleCalendarClient.times(e.start, e.end, GoogleCalendarClient.asDates(e), z) + fields.filterKeys { it == "start" || it == "end" }
-        val start = (times["start"] as? JsonObject).let { Dates.parse(it.s("dateTime") ?: it.s("date"), z) } ?: e.start
-        val next = Recurrence.move(Recurrence.continueFrom(rules, before, last), at, start, (times["start"] as? JsonObject).s("date") != null, z)
-        val body = GoogleCalendarClient.followingBody(master, times, fields, next)
+        val sz = Recurrence.zoneOf(master) ?: z
+        fun time(o: JsonObject?) = Dates.parse(o.s("dateTime") ?: o.s("date"), z)
+        val edited = fields.o("start")
+        val start = (if (edited != null) time(edited) else at) ?: e.start
+        val end = if (edited != null) {
+            time(fields.o("end")) ?: e.end
+        } else {
+            Dates.shiftOnClock(at, time(master.o("start")) ?: at, time(master.o("end")) ?: at, sz)
+        }
+        val days = if (edited != null) edited.s("date") != null else asDates
+        val times = GoogleCalendarClient.times(start, end, days, if (days) z else sz)
+        val next = Recurrence.move(Recurrence.continueFrom(rules, before, last), at, start, days, sz, z)
+        val body = GoogleCalendarClient.followingBody(master, times, JsonObject(fields - "start" - "end"), next)
         val made = client.insertRaw(e.calendarId, body, z, send, conference = body.containsKey("conferenceData"))
         try {
             client.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, at, asDates, z)), z, send)
@@ -2127,12 +2141,22 @@ class PlannerRepository(
     /**
      * A deleted event comes back as it was, with everything Google knows about it and under its own
      * id, so the task [links] to it still fit. Only when Google has really lost it a new copy is made,
-     * and the links go to that one. [fields]: changes to write with it. Windows: reviveEvent.
+     * and the links go to that one. [fields]: changes to write with it. When the change has to wait
+     * (offline), the whole event waits under its own id: Google may never have had it (made and
+     * deleted offline), and the outbox writes it over the one that is there otherwise. Windows: reviveEvent.
      */
     private suspend fun reviveEvent(e: CalEvent, links: Map<String, MeetingLink> = emptyMap(), fields: Map<String, JsonElement> = emptyMap()) {
         try {
             val back = try {
-                cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(mapOf("status" to JsonPrimitive("confirmed")) + fields), zone())
+                val patched = cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(mapOf("status" to JsonPrimitive("confirmed")) + fields), zone())
+                if (outbox?.targets("google")?.containsKey(e.id) == true) {
+                    val z = zone()
+                    val times = GoogleCalendarClient.times(e.start, e.end, GoogleCalendarClient.asDates(e), z)
+                    val whole = GoogleCalendarClient.followingBody(GoogleCalendarClient.rawEvent(e, z), times, JsonObject(fields), emptyList()) - "recurrence"
+                    cal(e.calendarId).insertRaw(e.calendarId, JsonObject(whole + mapOf("id" to JsonPrimitive(e.id), "status" to JsonPrimitive("confirmed"))), z)
+                } else {
+                    patched
+                }
             } catch (ex: ApiException) {
                 if (!ex.notFound) throw ex
                 val draft = EventDraft(

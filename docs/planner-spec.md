@@ -71,7 +71,9 @@ server the saves of one Google account go through one writer (a Durable Object t
 itself), one after the other, so two devices saving at the same moment can't both pass the
 `baseUpdatedAt` check: the second gets the 409. `DELETE /sync/all` deletes everything the server
 keeps for the account (**Delete your data from Planner’s server** on the main Google account's page,
-after a question) and signs this device out; a later save that builds on a deleted document gets 503.
+after a question) and signs this device out; a later save that builds on a deleted document gets `503 no_document`. A device whose sign-in still
+works and that gets this answer for 6 minutes (the server knows a sign-in for at most 5 minutes after
+it ended) saves its copy as a new document (`GONE_MS` in `lib/syncDoc.js` and `DocSyncer`).
 Each device keeps a local copy (works offline), saves debounced (~1 s) after a change, pulls on
 start, on window focus/app resume (Windows/web: not again within 60 s of the last full load, since
 every Alt+Tab is a focus; audit 2026-12-16) and every 60 s. Merge on 409 (and when a pull finds a newer copy while

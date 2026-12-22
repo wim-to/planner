@@ -5,6 +5,7 @@
 
 import { asDates, toGoogleRaw, toGoogleTimes } from './google.js';
 import { statusFixed } from './statusEvents.js';
+import { atClock, clockOf, validZone } from './zones.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -122,7 +123,8 @@ const SERIES_FIELDS = ['summary', 'description', 'location', 'transparency', 'at
 /**
  * The new series of "this and following": what the old series had (place, guests, colour,
  * reminders, visibility, free/busy, project, linked note, routine, video call, out of office
- * settings), with the edited Google fields of `changes` on top, from `start` to `end`.
+ * settings), with the edited Google fields of `changes` on top, from `start` to `end`, repeating in
+ * the old series' time zone.
  */
 export function followingSeriesBody(series, { changes = {}, start, end, allDay = false, recurrence }) {
   const old = toGoogleRaw({ ...series, start, end });
@@ -142,44 +144,56 @@ export function followingSeriesBody(series, { changes = {}, start, end, allDay =
     delete body.reminders;
     Object.assign(body, fixed);
   }
-  return { ...body, ...(recurrence ? { recurrence } : {}), ...toGoogleTimes(start, end, allDay) };
+  return { ...body, ...(recurrence ? { recurrence } : {}), ...toGoogleTimes(start, end, allDay, seriesZone(series)) };
 }
 
-/** The date and time on the clock, as if it were UTC: differences between two of these ignore clock changes. */
-const onClock = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+/** The time zone `series` repeats in, or undefined for this device's (also when nobody knows its name). */
+export const seriesZone = (series) => validZone(series.timeZone) || undefined;
 
-/** `d` moved by as much as the clock shows between `from` and `to`. */
-const shiftOnClock = (d, from, to) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds() + onClock(to) - onClock(from));
+/** `d` moved by as much as a clock in `zone` shows between `from` and `to`. */
+const shiftOnClock = (d, from, to, zone) => atClock(clockOf(d, zone) + clockOf(to, zone) - clockOf(from, zone), zone);
 
 /**
  * For scope 'all' with a time change: shift the series' own start/end by the same amount the
  * instance moved (Google keeps the series' first date). The amount and the length are measured on
  * the clock, not in elapsed time: an instance dragged from Saturday 10:00 to Sunday 10:00 over a
- * clock change moved a day, not 23 or 25 hours, and a week of all-day stays seven days.
+ * clock change moved a day, not 23 or 25 hours, and a week of all-day stays seven days. The clock is
+ * the one of the series' own time zone; `allDay` (what it becomes) are days on this device's.
  */
-export function shiftSeriesTimes(series, instance, newStart, newEnd) {
-  const start = shiftOnClock(series.start, instance.start, newStart);
-  return { start, end: shiftOnClock(start, newStart, newEnd) };
+export function shiftSeriesTimes(series, instance, newStart, newEnd, allDay = false) {
+  const zone = allDay ? undefined : seriesZone(series);
+  const start = shiftOnClock(series.start, instance.start, newStart, zone);
+  return { start, end: shiftOnClock(start, newStart, newEnd, zone) };
+}
+
+/**
+ * The times of the new series of "this and following" when the edit named none: where the series had
+ * this occurrence (`splitAt`), as long as the series is. An occurrence moved on its own before stays
+ * the exception it was.
+ */
+export function followingTimes(series, splitAt) {
+  return { start: splitAt, end: shiftOnClock(splitAt, series.start, series.end, seriesZone(series)) };
 }
 
 const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
 /** An RRULE UNTIL value as a Date, or null when it can't be read. A day counts in full: its midnight for a series that starts at 0:00, else its last second. */
-function readUntil(v, start) {
+function readUntil(v, start, zone) {
   const m = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z?))?$/i.exec(v);
   if (!m) return null;
   const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0));
-  if (m[4] === undefined && start.getHours() * 60 + start.getMinutes() > 0) return new Date(y, mo - 1, d, 23, 59, 59);
-  return m[7] ? new Date(Date.UTC(y, mo - 1, d, h, mi, s)) : new Date(y, mo - 1, d, h, mi, s);
+  if (m[7]) return new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  if (m[4] === undefined && start.getUTCHours() * 60 + start.getUTCMinutes() > 0) return atClock(Date.UTC(y, mo - 1, d, 23, 59, 59), zone);
+  return atClock(Date.UTC(y, mo - 1, d, h, mi, s), zone);
 }
 
-/** "2TU" (or "-1TU") for the day of the month `to` falls on, in the way `value` counted `from`; null when `value` isn't `from`'s day. */
+/** "2TU" (or "-1TU") for the day of the month `to` falls on, in the way `value` counted `from`; null when `value` isn't `from`'s day. A fifth week becomes the last: not every month has five. */
 function movedNth(value, from, to) {
   const m = /^([+-]?)(\d)([A-Z]{2})$/.exec(value);
-  if (!m || DAYS.indexOf(m[3]) !== from.getDay()) return null;
-  const monthDays = new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
-  if (m[1] === '-' && to.getDate() > monthDays - 7) return `-1${DAYS[to.getDay()]}`;
-  return `${Math.ceil(to.getDate() / 7)}${DAYS[to.getDay()]}`;
+  if (!m || DAYS.indexOf(m[3]) !== from.getUTCDay()) return null;
+  const monthDays = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth() + 1, 0)).getUTCDate();
+  const week = Math.ceil(to.getUTCDate() / 7);
+  return `${week > 4 || (m[1] === '-' && to.getUTCDate() > monthDays - 7) ? -1 : week}${DAYS[to.getUTCDay()]}`;
 }
 
 /**
@@ -188,24 +202,28 @@ function movedNth(value, from, to) {
  * 14th the 16th, the second Monday the second Wednesday): Google keeps the rule as it is written,
  * so without this the series stays on its old days beside a first occurrence on the new one. An
  * UNTIL moves by the same amount, so the series keeps as many occurrences, and takes the form
- * Google asks: a day for an all-day series, else a moment.
+ * Google asks: a day for an all-day series, else a moment. The days are those of the calendar in
+ * `zone`, the series' own time zone (this device's without one).
  */
-export function moveRecurrence(recurrence, from, to, allDay = false) {
-  const days = Math.round((Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) / 86400000);
+export function moveRecurrence(recurrence, from, to, allDay = false, zone = undefined) {
+  // Read with the UTC getters: what the clock and the calendar show there.
+  const a = new Date(clockOf(from, zone));
+  const b = new Date(clockOf(to, allDay ? undefined : zone));
+  const days = Math.floor(b / 86400000) - Math.floor(a / 86400000);
   return (recurrence || []).map((line) => {
     if (!/^RRULE:/i.test(line)) return line;
     const parts = line.slice(6).split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).toUpperCase(), p.slice(p.indexOf('=') + 1).toUpperCase()]);
     const freq = (parts.find(([k]) => k === 'FREQ') || [])[1];
     const moved = parts.map(([k, v]) => {
       if (k === 'UNTIL') {
-        const until = readUntil(v, from);
-        return [k, until ? untilAt(shiftOnClock(until, from, to), allDay) : v];
+        const until = readUntil(v, a, zone);
+        return [k, until ? untilAt(shiftOnClock(until, from, to, allDay ? undefined : zone), allDay) : v];
       }
       if (!days) return [k, v];
       if (k === 'BYDAY' && freq === 'WEEKLY') return [k, v.split(',').map((d) => (DAYS.includes(d) ? DAYS[(((DAYS.indexOf(d) + days) % 7) + 7) % 7] : d)).join(',')];
-      if (k === 'BYDAY' && (freq === 'MONTHLY' || freq === 'YEARLY')) return [k, movedNth(v, from, to) || v];
-      if (k === 'BYMONTHDAY' && v === String(from.getDate())) return [k, String(to.getDate())];
-      if (k === 'BYMONTH' && v === String(from.getMonth() + 1)) return [k, String(to.getMonth() + 1)];
+      if (k === 'BYDAY' && (freq === 'MONTHLY' || freq === 'YEARLY')) return [k, movedNth(v, a, b) || v];
+      if (k === 'BYMONTHDAY' && v === String(a.getUTCDate())) return [k, String(b.getUTCDate())];
+      if (k === 'BYMONTH' && v === String(a.getUTCMonth() + 1)) return [k, String(b.getUTCMonth() + 1)];
       return [k, v];
     });
     return `RRULE:${moved.map(([k, v]) => `${k}=${v}`).join(';')}`;

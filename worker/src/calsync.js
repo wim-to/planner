@@ -384,10 +384,14 @@ async function readSettings(env, sub) {
 /**
  * Saves the outcome of a run on top of the state as it is now, not as it was read before the run:
  * turning the sync off during a run must not bring the token back. `dropToken` is the sealed token
- * Google refused; it is only removed while it is still the stored one.
+ * Google refused; it is only removed while it is still the stored one. Nothing is written for an
+ * account whose data was deleted meanwhile (forget.js): `started` says the run began under a lock,
+ * which goes with that data; without a lock the state itself has to be there still.
  */
-async function saveRun(env, sub, lastRun, result, dropToken = null) {
-  const latest = (await env.SYNC.get(stateKey(sub), 'json')) || {};
+async function saveRun(env, sub, lastRun, result, { dropToken = null, started = false } = {}) {
+  const stored = await env.SYNC.get(stateKey(sub), 'json');
+  if (started ? !(await env.SYNC.get(lockKey(sub))) : !stored) return;
+  const latest = stored || {};
   if (dropToken && latest.rt === dropToken) delete latest.rt;
   await env.SYNC.put(stateKey(sub), JSON.stringify({ ...latest, lastRun, result }));
 }
@@ -406,6 +410,8 @@ async function withLock(env, sub, now, work) {
 
 /** Turns the server's calendar sync off and forgets its last run (forget.js). */
 export async function forgetCalsync(env, sub) {
+  // The lock too: a run still under way then writes nothing back (saveRun).
+  await env.SYNC.delete(lockKey(sub));
   await env.SYNC.delete(stateKey(sub));
 }
 
@@ -445,9 +451,12 @@ export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.
   const calsync = await readSettings(env, sub);
 
   if (route === 'POST /calsync/run') {
-    const result = await withLock(env, sub, now, () => runAccount(calsync, accessToken, fetchImpl, { now, budget: budgetOf(env) }));
+    const result = await withLock(env, sub, now, async () => {
+      const outcome = await runAccount(calsync, accessToken, fetchImpl, { now, budget: budgetOf(env) });
+      await saveRun(env, sub, now, outcome, { started: true });
+      return outcome;
+    });
     if (!result) return json(409, { error: 'busy' });
-    await saveRun(env, sub, now, result);
     return json(200, result);
   }
 
@@ -487,14 +496,18 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
       if (renewed.status !== 200) {
         // A revoked or expired sign-in: stop and let the app ask to turn the sync on again.
         const refused = renewed.body.error === 'invalid_grant';
-        await saveRun(env, sub, now, { ok: false, error: refused ? 'reauth' : 'service_error' }, refused ? state.rt : null);
+        await saveRun(env, sub, now, { ok: false, error: refused ? 'reauth' : 'service_error' }, { dropToken: refused ? state.rt : null });
         continue;
       }
       // One account's trouble (a network error, an answer that can't be read) must not stop the
       // accounts after it.
       let result;
       try {
-        result = await withLock(env, sub, now, () => runAccount(calsync, renewed.body.access_token, fetchImpl, { now, budget }));
+        result = await withLock(env, sub, now, async () => {
+          const outcome = await runAccount(calsync, renewed.body.access_token, fetchImpl, { now, budget });
+          await saveRun(env, sub, now, outcome, { started: true });
+          return outcome;
+        });
       } catch {
         budget -= 1;
         await saveRun(env, sub, now, { ok: false, error: 'service_error' });
@@ -502,7 +515,6 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
       }
       if (!result) continue;
       budget -= result.calls;
-      await saveRun(env, sub, now, result);
       ran += 1;
     }
     cursor = page.list_complete ? undefined : page.cursor;

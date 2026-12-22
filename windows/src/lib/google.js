@@ -122,6 +122,8 @@ export function fromGoogle(item, calId) {
     recurring: !!item.recurringEventId,
     recurringEventId: item.recurringEventId || null,
     recurrence: item.recurrence || null,
+    // The zone it was planned in: a series repeats on the clock there (lib/recurring.js).
+    timeZone: (item.start && item.start.timeZone) || null,
     // An instance's start as its series planned it (it stays when the instance is moved).
     originalStart: item.originalStartTime ? (item.originalStartTime.date ? parseYMD(item.originalStartTime.date) : new Date(item.originalStartTime.dateTime)) : null,
     visibility: item.visibility || 'default',
@@ -139,12 +141,14 @@ export function fromGoogle(item, calId) {
  * to a change made offline (lib/outbox.js), so the app keeps every field it showed.
  */
 export function toGoogleRaw(ev) {
+  const times = toGoogleTimes(ev.start, ev.end, asDates(ev), ev.timeZone || undefined);
+  if (!ev.timeZone) for (const at of [times.start, times.end]) delete at.timeZone;
   return {
     id: ev.id,
     summary: ev.title,
     description: ev.description,
     location: ev.location,
-    ...toGoogleTimes(ev.start, ev.end, asDates(ev)),
+    ...times,
     attendees: ev.rawAttendees,
     status: ev.status,
     transparency: ev.transparency,

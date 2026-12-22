@@ -30,7 +30,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -44,7 +44,7 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
-import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, hasCount, isFirst, scopeQuestion, moveRecurrence, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, followingTimes, hasCount, isFirst, scopeQuestion, moveRecurrence, seriesZone, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
 import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
 import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
@@ -1377,23 +1377,26 @@ export const useStore = create((set, get) => {
           if (scope === 'all' || isFirst(series, ev)) {
             if (attendees) body.attendees = attendees;
             if (changes.start) {
-              const shifted = shiftSeriesTimes(series, ev, changes.start, changes.end);
-              Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay));
+              const shifted = shiftSeriesTimes(series, ev, changes.start, changes.end, allDay);
+              Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay, seriesZone(series)));
               // The days in the repeat rule move along with the first date.
-              const recurrence = moveRecurrence(series.recurrence, series.start, shifted.start, allDay);
+              const recurrence = moveRecurrence(series.recurrence, series.start, shifted.start, allDay, seriesZone(series));
               if (recurrence.length && JSON.stringify(recurrence) !== JSON.stringify(series.recurrence)) body.recurrence = recurrence;
             }
             // To the other calendar first: when Google refuses that, nothing has changed yet.
             const calId = moves ? (await api.google.move(ev.calId, series.id, changes.calId)).calId : ev.calId;
             if (Object.keys(body).length) await api.google.patch(calId, series.id, body, sendUpdates);
+            // An occurrence's id is the series' id with its day behind it; both stay in the other calendar.
+            if (moves) get().moveMeetings((l) => l.cal === ev.calId && (l.ev === series.id || l.ev.startsWith(`${series.id}_`)), () => ({ cal: calId }));
           } else {
             // Where the instance stood in the series, also when it was moved on its own before.
             const splitAt = ev.originalStart || ev.start;
             const instances = hasCount(series.recurrence) ? await api.google.instances(ev.calId, series.id) : null;
-            const start = changes.start || ev.start;
-            const recurrence = moveRecurrence(splitRecurrence(series, splitAt, instances), splitAt, start, allDay);
+            const { start, end } = changes.start ? changes : followingTimes(series, splitAt);
+            const asDays = changes.start ? allDay : asDates(series);
+            const recurrence = moveRecurrence(splitRecurrence(series, splitAt, instances), splitAt, start, asDays, seriesZone(series));
             // The new series first: when that fails, the old one still holds every occurrence.
-            const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end: changes.end || ev.end, allDay, recurrence }), sendUpdates);
+            const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end, allDay: asDays, recurrence }), sendUpdates);
             try {
               await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, splitAt, asDates(series)) }, sendUpdates);
             } catch (e) {
@@ -1420,6 +1423,7 @@ export const useStore = create((set, get) => {
           if (Object.keys(body).length) saved = await api.google.patch(ev.calId, ev.id, body, sendUpdates);
           if (moves) saved = await api.google.move(ev.calId, ev.id, changes.calId);
         }
+        if (moves) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: saved.calId, ev: saved.id }));
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
         if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(ev, saved);
@@ -1515,16 +1519,20 @@ export const useStore = create((set, get) => {
     /**
      * A deleted event comes back as it was, with everything Google knows about it and under its own
      * id, so the task `links` ([task key, link]) to it still fit. Only when Google has really lost it a
-     * new copy is made, and the links go to that one. `fields`: changes to write with it.
+     * new copy is made, and the links go to that one. `fields`: changes to write with it. When the
+     * change has to wait (offline), the whole event waits under its own id: Google may never have had
+     * it (made and deleted offline), and the outbox writes it over the one that is there otherwise.
      */
     async reviveEvent(ev, links = [], fields = {}) {
       return get().eventWrite(async () => {
         let back;
+        const whole = { ...followingSeriesBody(ev, { start: ev.start, end: ev.end, allDay: asDates(ev) }), ...fields };
         try {
           back = await api.google.patch(ev.calId, ev.id, { status: 'confirmed', ...fields }, 'none');
+          if (outbox.targets('google').has(ev.id)) back = await api.google.insert(ev.calId, { ...whole, id: ev.id, status: 'confirmed' }, 'none');
         } catch (e) {
           if (e?.status !== 404 && e?.status !== 410) throw e;
-          back = await api.google.insert(ev.calId, { ...followingSeriesBody(ev, { start: ev.start, end: ev.end, allDay: asDates(ev) }), ...fields }, 'none');
+          back = await api.google.insert(ev.calId, whole, 'none');
         }
         set((s) => ({ events: [...s.events.filter((x) => !(x.calId === back.calId && x.id === back.id)), back] }));
         if (links.length) {
@@ -2563,6 +2571,12 @@ export const useStore = create((set, get) => {
     },
     unlinkMeeting(key) {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };
+      set({ planning });
+      docs.planning.change(planning);
+    },
+    /** The links that `match` now go to the calendar and event `to` answers: that event went to another calendar. */
+    moveMeetings(match, to) {
+      const planning = { ...get().planning, meetings: moveMeetingLinks(get().planning.meetings, match, to) };
       set({ planning });
       docs.planning.change(planning);
     },

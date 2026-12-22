@@ -148,6 +148,11 @@ class CalendarImportTest {
         assertEquals(utc("2026-12-08T15:00:00Z"), zoned.start)
         val rec = events("https://calendar.google.com/calendar/render?action=TEMPLATE&text=Y&dates=20261208T100000Z/20261208T110000Z&recur=RRULE:FREQ%3DDAILY").single()
         assertEquals(listOf("RRULE:FREQ=DAILY"), rec.recurrence)
+        assertEquals("UTC", rec.timeZone)
+        // The link's own zone wins over the UTC its times are written in.
+        val own = events("https://calendar.google.com/calendar/render?action=TEMPLATE&text=Y&dates=20261208T100000Z/20261208T110000Z&ctz=America/New_York&recur=RRULE:FREQ%3DDAILY").single()
+        assertEquals("America/New_York", own.timeZone)
+        assertEquals(utc("2026-12-08T10:00:00Z"), own.start)
         val none = events("https://calendar.google.com/calendar/render?action=TEMPLATE&text=Z", local("2026-12-08T09:20")).single()
         assertEquals(local("2026-12-08T10:00"), none.start)
         assertEquals(local("2026-12-08T11:00"), none.end)
