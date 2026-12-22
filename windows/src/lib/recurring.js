@@ -6,7 +6,7 @@
 import { GUEST_RIGHTS } from './eventExtras.js';
 import { asDates, toGoogleRaw, toGoogleTimes } from './google.js';
 import { statusFixed } from './statusEvents.js';
-import { atClock, clockOf, validZone } from './zones.js';
+import { atClock, clockOf, dateLine, mapDates, validZone } from './zones.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -71,12 +71,13 @@ export function lastOccurrence(recurrence, firstStart) {
  * The recurrence for the new series that starts at the split instance. A COUNT covers the whole
  * old series, so the new one gets what is left: COUNT minus `before` (the occurrences before the
  * instance) when that is known, else an UNTIL at `last` (the old series' last occurrence). With
- * neither, or without a COUNT, the rule stays as it is.
+ * neither, or without a COUNT, the rule stays as it is. Days left out or added by hand stay so from
+ * `from` on; the earlier ones belong to the old series.
  */
-export function followingRecurrence(recurrence, { before = null, last = null, allDay = false } = {}) {
+export function followingRecurrence(recurrence, { before = null, last = null, allDay = false, from = null, zone = undefined } = {}) {
   return (recurrence || [])
-    .filter((l) => !/^EXDATE/i.test(l))
     .map((line) => {
+      if (/^(EXDATE|RDATE)/i.test(line)) return from ? mapDates(line, zone, (d) => (d >= from ? d : null), allDay) : null;
       if (!/^RRULE:/i.test(line)) return line;
       const parts = line.slice(6).split(';').filter(Boolean);
       const count = parts.find((p) => /^COUNT=/i.test(p));
@@ -85,7 +86,8 @@ export function followingRecurrence(recurrence, { before = null, last = null, al
       if (Number.isInteger(before) && before >= 0 && Number.isInteger(total)) return `RRULE:${parts.map((p) => (p === count ? `COUNT=${Math.max(1, total - before)}` : p)).join(';')}`;
       if (last instanceof Date && !Number.isNaN(last.getTime())) return `RRULE:${[...parts.filter((p) => p !== count), `UNTIL=${untilAt(last, allDay)}`].join(';')}`;
       return line;
-    });
+    })
+    .filter(Boolean);
 }
 
 const countOf = (line) => {
@@ -105,17 +107,18 @@ export const hasCount = (recurrence) => (recurrence || []).some((l) => /^RRULE:/
  */
 export function splitRecurrence(series, splitAt, instances = null) {
   const recurrence = series.recurrence || [];
-  if (!hasCount(recurrence)) return followingRecurrence(recurrence);
   const allDay = asDates(series);
+  const at = { allDay, from: splitAt, zone: seriesZone(series) };
+  if (!hasCount(recurrence)) return followingRecurrence(recurrence, at);
   if (instances && instances.complete && instances.list.length) {
     const rules = recurrence.filter((l) => /^RRULE:/i.test(l));
-    if (rules.length === 1 && countOf(rules[0]) === instances.list.length) return followingRecurrence(recurrence, { before: occurrencesBefore(instances.list, splitAt) });
+    if (rules.length === 1 && countOf(rules[0]) === instances.list.length) return followingRecurrence(recurrence, { ...at, before: occurrencesBefore(instances.list, splitAt) });
     const last = instances.list.reduce((m, i) => (i.originalStart > m ? i.originalStart : m), instances.list[0].originalStart);
-    if (last >= splitAt) return followingRecurrence(recurrence, { last, allDay });
+    if (last >= splitAt) return followingRecurrence(recurrence, { ...at, last });
   }
   const last = lastOccurrence(recurrence, series.start);
   // An hour of room: the series may live in a time zone whose clock changes on another day than here.
-  return followingRecurrence(recurrence, { last: last && !allDay ? new Date(last.getTime() + 3600000) : last, allDay });
+  return followingRecurrence(recurrence, { ...at, last: last && !allDay ? new Date(last.getTime() + 3600000) : last });
 }
 
 /** The fields a new series takes from the old one: what an edit didn't name stays as it was. */
@@ -203,7 +206,8 @@ function movedNth(value, from, to) {
  * times (`allDay`). The days in the rule move along (every Monday becomes every Wednesday, the
  * 14th the 16th, the second Monday the second Wednesday): Google keeps the rule as it is written,
  * so without this the series stays on its old days beside a first occurrence on the new one. An
- * UNTIL moves by the same amount, so the series keeps as many occurrences, and takes the form
+ * UNTIL and the days left out by hand move by the same amount, so the series keeps as many
+ * occurrences and no left-out one comes back, and they take the form
  * Google asks: a day for an all-day series, else a moment. The days are those of the calendar in
  * `zone`, the series' own time zone (this device's without one).
  */
@@ -213,7 +217,7 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
   const b = new Date(clockOf(to, allDay ? undefined : zone));
   const days = Math.floor(b / 86400000) - Math.floor(a / 86400000);
   return (recurrence || []).map((line) => {
-    if (!/^RRULE:/i.test(line)) return line;
+    if (!/^RRULE:/i.test(line)) return mapDates(line, zone, (d) => shiftOnClock(d, from, to, allDay ? undefined : zone), allDay);
     const parts = line.slice(6).split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).toUpperCase(), p.slice(p.indexOf('=') + 1).toUpperCase()]);
     const freq = (parts.find(([k]) => k === 'FREQ') || [])[1];
     const moved = parts.map(([k, v]) => {
@@ -230,6 +234,33 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
     });
     return `RRULE:${moved.map(([k, v]) => `${k}=${v}`).join(';')}`;
   });
+}
+
+/**
+ * `series` with its occurrences that were deleted one by one (`skipped`: where they stood) as days
+ * left out of its repeat. Google remembers those by their place in the series: once the series
+ * moves or goes on as a new one, they would come back.
+ */
+export function withSkipped(series, skipped) {
+  if (!skipped.length) return series;
+  return { ...series, recurrence: [...(series.recurrence || []), dateLine('EXDATE', skipped, asDates(series))] };
+}
+
+/**
+ * The text, guests and settings of `ev`, one occurrence of `series`, for the event that is left when
+ * the series stops repeating: what was changed on this one alone stays. What `ev` hasn't got is
+ * emptied, as the series may have it. `changes`: the edited Google fields.
+ */
+export function occurrenceBody(series, ev, changes) {
+  const own = followingSeriesBody(ev, { changes, start: ev.start, end: ev.end });
+  for (const k of ['summary', 'description', 'location']) own[k] ??= '';
+  if (toGoogleRaw(series).attendees && !statusFixed(ev.eventType).eventType) own.attendees ??= [];
+  const priv = Object.keys(toGoogleRaw(series).extendedProperties?.private || {}).map((k) => [k, '']);
+  if (priv.length) own.extendedProperties = { private: { ...Object.fromEntries(priv), ...own.extendedProperties?.private } };
+  // The video call is the series' own, and what kind of event it is can't change.
+  if (changes.conferenceData === undefined) delete own.conferenceData;
+  for (const k of ['eventType', 'start', 'end']) delete own[k];
+  return own;
 }
 
 /**

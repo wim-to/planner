@@ -11,6 +11,7 @@ class PushRegistrarTest {
         var pushToken: String? = "push-1"
         var deleted = 0
         var failRegister = false
+        var offline = false
         val calls = mutableListOf<String>()
         var stored: String? = null
 
@@ -20,6 +21,7 @@ class PushRegistrarTest {
                 override suspend fun token() = pushToken
 
                 override suspend fun delete() {
+                    if (offline) throw Exception("offline")
                     deleted += 1
                     pushToken = null
                 }
@@ -31,6 +33,7 @@ class PushRegistrarTest {
                 }
 
                 override suspend fun unregister(pushToken: String) {
+                    if (offline) throw Exception("offline")
                     calls += "unregister $pushToken"
                 }
             },
@@ -106,5 +109,19 @@ class PushRegistrarTest {
         f.failRegister = true
         runCatching { f.registrar.update() }
         assertNull(f.stored)
+    }
+
+    @Test
+    fun `signed out without a connection, the address goes at the next start`() = runBlocking {
+        val f = Fake()
+        f.registrar.update()
+        f.offline = true
+        f.registrar.remove()
+        assertEquals("push-1", f.stored)
+        f.offline = false
+        f.wanted = false
+        f.registrar.update()
+        assertNull(f.stored)
+        assertEquals(1, f.deleted)
     }
 }

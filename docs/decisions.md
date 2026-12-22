@@ -1,5 +1,26 @@
 # Technical decisions
 
+## 2026-12-22: Fourth audit round: the offline queue compares fields
+
+Earlier rounds fixed cases; this one looked for what they share. The same on every platform.
+
+- **The offline queue compares fields.** A waiting write keeps what the item said before and what an
+  earlier try sent. Before sending, each field is compared with those; only a field that matches none
+  was changed by somebody else, and only then the times decide. Rejected: comparing the time of the
+  last edit, as until now. Our own lost answer, a minute's rounding and another field all looked like
+  somebody else's change.
+- **A temporary id never leaves the device.** A write that names one waits for the real one.
+- **Stopping a timer** writes only what stopping changes, on top of the entry as it is then.
+- **Lists in the settings merge per item**, by what names the item, and what this version of the app
+  doesn't know stays. The stored format is the same.
+- **Ids of occurrences**: Google puts the original start in them, so a series that moves or splits
+  renames them. Task links and the note follow, and days deleted on their own go into the rule as
+  exceptions, because Google forgets them.
+- **An extra account keeps its id** when it signs in again (derived from the account on the server).
+  The first account keeps the id "0": changing that changes the stored format. Instead a waiting
+  write remembers whose it is.
+- **After signing out**, an action that was busy stops instead of going on in the next account.
+
 ## 2026-12-22: Third audit round: order of changes, seconds, ticks, all-day copies
 
 Reviewers who had not seen the earlier findings went over the code after the second round. The same

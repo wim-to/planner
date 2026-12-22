@@ -103,7 +103,18 @@ class ServiceCaller(
     fun withHeaders(headers: Map<String, String>): ServiceCaller =
         ServiceCaller(http, accounts, service, authHeader, extraHeaders + headers, refusedCodes, acct, outbox)
 
+    /**
+     * One call. When the main account changed while it ran, its answer (or its failure) belongs to
+     * no one here any more: what asked for it stops, instead of going on in the next account's data.
+     */
     suspend fun call(method: String, url: String, body: JsonElement? = null): JsonElement? {
+        val at = accounts.session
+        val result = runCatching { answer(method, url, body) }
+        if (at != accounts.session) throw kotlinx.coroutines.CancellationException("signed out")
+        return result.getOrThrow()
+    }
+
+    private suspend fun answer(method: String, url: String, body: JsonElement?): JsonElement? {
         val ob = outbox
         val routed = ob?.route(method, url, body)
         if (ob != null && routed != null) {

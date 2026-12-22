@@ -92,7 +92,10 @@ class DocSyncer(
      */
     suspend fun update(local: JsonObject, from: JsonObject? = null) = stateLock.withLock {
         val s = store.load()
-        val next = if (from == null || from == s.local) local else SyncMerge.merge3(s.local, local, from) as? JsonObject ?: local
+        val stored = normalize(s.local)
+        val known = if (from == null || from == stored) local else SyncMerge.merge3(stored, local, from) as? JsonObject ?: local
+        // What a newer app wrote and this one doesn't know stays in the document.
+        val next = SyncMerge.withUnknown(s.local, known, normalize)
         if (s.local != next) store.save(s.copy(local = next))
     }
 
@@ -147,7 +150,7 @@ class DocSyncer(
     private fun adopt(s: SyncState, remote: SyncedDoc): SyncState {
         val local = normalize(s.local)
         val base = normalize(s.base ?: defaults)
-        val merged = if (s.local.isEmpty() || local == base) remote.data else merge(normalize(remote.data), local, base)
+        val merged = if (s.local.isEmpty() || local == base) remote.data else SyncMerge.withUnknown(remote.data, merge(normalize(remote.data), local, base), normalize)
         return SyncState(local = merged, base = remote.data, baseUpdatedAt = remote.updatedAt, owner = s.owner)
     }
 

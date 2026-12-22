@@ -119,7 +119,7 @@ object EventExtras {
 
     /**
      * A series' Google fields worked out in time zone [from] as a series in [to]: the same clock times
-     * there, and an UNTIL at the same clock time. Whole days have no zone and stay.
+     * there, and an UNTIL and the days left out at the same clock time. Whole days have no zone and stay.
      */
     fun inZone(body: JsonObject, from: ZoneId, to: ZoneId): JsonObject {
         if (body.o("start").s("dateTime") == null) return body
@@ -130,9 +130,9 @@ object EventExtras {
         }
         if (body["recurrence"] is JsonArray) {
             out["recurrence"] = JsonArray(
-                body.a("recurrence").map { line ->
+                body.a("recurrence").mapNotNull { line ->
                     val text = (line as? JsonPrimitive)?.content.orEmpty()
-                    if (!text.startsWith("RRULE:")) return@map line
+                    if (!text.startsWith("RRULE:")) return@mapNotNull Recurrence.mapDates(text, from, false) { rezone(it, from, to) }?.let(::JsonPrimitive)
                     JsonPrimitive(
                         UNTIL.replace(text) { m ->
                             val ms = LocalDateTime.parse(m.groupValues[1], STAMP).toInstant(ZoneOffset.UTC).toEpochMilli()

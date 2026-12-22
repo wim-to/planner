@@ -2,14 +2,15 @@ package to.wim.planner.data.model
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Merging a synced document (spec section 3): take the remote document and re-apply what this
  * device changed since the last successful sync. "Changed" = differs from [base], the document as
- * it was at that sync. The merge goes as deep as it can: objects per key, lists of items with an
- * `id` (projects) per item; where both sides changed the same value, this device's value wins (it is
+ * it was at that sync. The merge goes as deep as it can: objects per key, lists per
+ * item, by what names the item ([idOf]); where both sides changed the same value, this device's value wins (it is
  * the last one to save). Windows and the website: windows/src/lib/merge3.js, the same rules.
  */
 object SyncMerge {
@@ -40,12 +41,45 @@ object SyncMerge {
         return JsonObject(out)
     }
 
-    private fun idOf(e: JsonElement): String? {
-        val id = (e as? JsonObject)?.get("id") as? JsonPrimitive ?: return null
-        return if (id is kotlinx.serialization.json.JsonNull) null else id.content
+    private fun JsonObject.named(key: String): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.ifEmpty { null }
+
+    /**
+     * What names an item of a list, on every device the same: a text itself (an order, muted
+     * routines), a task source by where its tasks come from, an extra field by its property, a
+     * routine source by its databases, anything else by its `id`. Null: nothing does, and the list
+     * is one value. Until 2026-12-22 only an `id` counted, so of two devices that each changed the
+     * sources of a project one lost.
+     */
+    fun idOf(e: JsonElement): String? {
+        if (e is JsonPrimitive) return if (e.isString) "text|${e.content}" else null
+        val x = e as? JsonObject ?: return null
+        val type = x.named("type")
+        val db = x.named("db")
+        val id = x.named("id")
+        val log = x.named("log")
+        return when {
+            x.named("propName") != null -> "field|${x.named("propName")}"
+            type != null && (db != null || id != null) ->
+                listOf("source", type, x.named("acct") ?: if (type == "gtasks") "main" else "0", x.named("level").orEmpty(), db.orEmpty(), id.orEmpty()).joinToString("|")
+            id != null -> "id|$id"
+            db != null || log != null -> listOf("routines", x.named("acct") ?: "0", db.orEmpty(), log.orEmpty()).joinToString("|")
+            else -> null
+        }
     }
 
-    /** A list whose items all have their own id (projects): merged per item. */
+    /**
+     * [next] with what this version of the app doesn't know put back: [raw] is the document as it was
+     * read, [normalize] brings one into the form this app writes. Only when it reads back as exactly
+     * [next]: an old key that this version replaced must not come back. Web: syncDoc.js withUnknown.
+     */
+    fun withUnknown(raw: JsonObject, next: JsonObject, normalize: (JsonObject) -> JsonObject): JsonObject {
+        if (raw.isEmpty()) return next
+        val out = merge3(raw, next, normalize(raw)) as? JsonObject ?: return next
+        return if (normalize(out) == normalize(next)) out else next
+    }
+
+    /** A list whose items each have a name of their own: merged per item. */
     private fun isIdList(a: JsonArray): Boolean {
         val ids = a.map(::idOf)
         return ids.all { it != null } && ids.toSet().size == ids.size

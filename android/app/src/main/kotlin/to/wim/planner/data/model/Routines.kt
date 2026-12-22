@@ -1274,11 +1274,12 @@ object Routines {
             logTitle = o.s("logTitle").orEmpty(),
             cats = RoutineEvents.decodeCats(o.o("cats")),
         )
-        return if (c.db == null && c.log == null) null else c
+        // Without databases the category settings stay (the last routine source went).
+        return if (c.db == null && c.log == null && c.cats.isEmpty()) null else c
     }
 
     /** The settings' `routines` object (null removes it). */
-    fun encodeConf(c: RoutinesConf?): JsonElement = if (c == null || (c.db == null && c.log == null)) JsonNull else JsonObject(
+    fun encodeConf(c: RoutinesConf?): JsonElement = if (c == null || (c.db == null && c.log == null && c.cats.isEmpty())) JsonNull else JsonObject(
         mapOf(
             "acct" to JsonPrimitive(c.acct),
             "db" to (c.db?.let(::JsonPrimitive) ?: JsonNull),

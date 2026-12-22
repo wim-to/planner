@@ -309,7 +309,14 @@ class PlannerApp : Application() {
         // Another Google account than this phone had (or one it can't tell): it starts empty.
         accounts.beforeMainSignIn = { kind, email ->
             ensureStarted()
-            if (kind == MainSignIn.UNKNOWN) repository.clear()
+            // An account that left while the phone was offline may still have this phone's address.
+            if (kind == MainSignIn.NEW) runCatching { pushRegistrar.remove() }
+            if (kind == MainSignIn.UNKNOWN) {
+                repository.clear()
+                routines.clear()
+                routinesCache.write("")
+                accounts.forgetLinked()
+            }
             repository.claim(email)
             if (kind == MainSignIn.UNKNOWN) device.clearAccountKeys()
             if (kind == MainSignIn.UNKNOWN) profile.clear()

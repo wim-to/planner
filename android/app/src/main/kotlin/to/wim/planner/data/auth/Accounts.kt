@@ -109,7 +109,8 @@ class Accounts(
     var beforeMainSignIn: suspend (MainSignIn, email: String?) -> Unit = { _, _ -> }
 
     /** Changes with every main account that leaves or comes: an answer asked for before belongs to the old one. */
-    @Volatile private var session = 0
+    @Volatile var session = 0
+        private set
 
     /**
      * Accounts ("service:acct") being disconnected (false) or disconnected (true): a list asked for
@@ -309,10 +310,7 @@ class Accounts(
         val srv = server
         if (service == Service.GOOGLE && acct == MAIN) {
             session++
-            for (s in Service.entries) {
-                for (a in store.accts(s)) if (a != MAIN) remove(s, a)
-                store.saveUnlinks(s, emptySet())
-            }
+            forgetLinked()
         } else if (srv != null && onServer(service, acct)) {
             val key = "${service.id}:$acct"
             justGone[key] = false
@@ -325,6 +323,14 @@ class Accounts(
             }
         }
         remove(service, acct)
+    }
+
+    /** Every account but the main one goes from this phone: they belong to the main account that leaves. */
+    fun forgetLinked() {
+        for (s in Service.entries) {
+            for (a in store.accts(s)) if (a != MAIN) remove(s, a)
+            store.saveUnlinks(s, emptySet())
+        }
     }
 
     fun setLabel(service: Service, label: String?, acct: String = defaultAcct(service)) {

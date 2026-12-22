@@ -89,7 +89,7 @@ export function createClickUp(request) {
   return {
     async user() {
       const data = await c({ path: 'user' });
-      return { id: data.user?.id, name: data.user?.username || data.user?.email || '', timezone: data.user?.timezone || undefined };
+      return { id: data.user?.id, name: data.user?.username || data.user?.email || '', timezone: data.user?.timezone || undefined, email: data.user?.email || '' };
     },
     teams: async () => ((await c({ path: 'team' })).teams || []).map((t) => ({ id: String(t.id), name: t.name })),
     spaces: async (teamId) => ((await c({ path: `team/${teamId}/space`, query: { archived: false } })).spaces || []).map((s) => ({ id: String(s.id), name: s.name })),

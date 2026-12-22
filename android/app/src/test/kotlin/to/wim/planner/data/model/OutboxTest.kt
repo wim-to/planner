@@ -385,7 +385,7 @@ class OutboxTest {
             when {
                 !online -> offline
                 r.method == "POST" -> OutboxResponse(409, json("""{"error":{"code":409,"message":"The requested identifier already exists."}}"""))
-                else -> ok("""{"id":"x","updated":"2026-12-07T18:28:00Z"}""")
+                else -> ok("""{"id":"x","summary":"Test","start":{"dateTime":"2026-12-07T20:00:00+01:00"},"updated":"2026-12-07T18:28:00Z"}""")
             }
         }
         val ob = Outbox(MemStorage(), f.send)
@@ -404,8 +404,8 @@ class OutboxTest {
         assertEquals(mapOf("sendUpdates" to "none"), patch.query)
         val body = patch.body as JsonObject
         assertEquals("2026-12-07T19:40:00+01:00", body.o("start").s("dateTime"))
-        assertEquals("Test", body.s("summary"))
-        assertNull(body["id"])
+        // Only the move: the rest may have been changed elsewhere since (2026-12-22).
+        assertEquals(setOf("start"), body.keys)
     }
 
     @Test
@@ -576,13 +576,29 @@ class OutboxTest {
         ob.request("clickup", req("PUT", "task/t1", """{"name":"a"}""").copy(acct = "a0000000001"))
         ob.request("clickup", req("PUT", "task/t2", """{"name":"b"}""").copy(acct = "a0000000002"))
         online = true
-        ob.accountExists = { _, acct -> acct != "a0000000001" }
+        ob.accountExists = { _, acct, _ -> acct != "a0000000001" }
         val sentBefore = f.calls.size
         val r = ob.flush()
         assertEquals(listOf(OutboxFailure("clickup", "Taak", Outbox.NO_ACCOUNT)), r.failed)
         assertEquals(1, r.sent)
         assertEquals(0, r.remaining)
         assertTrue(f.calls.drop(sentBefore).none { it.req.acct == "a0000000001" })
+    }
+
+    @Test
+    fun `flush - a write made as one person is not sent as the next one under the same id`() = runBlocking {
+        var online = false
+        var person = "a@example.com"
+        val f = FakeSend { _, _, _ -> if (online) ok("""{"id":"x"}""") else offline }
+        val ob = Outbox(MemStorage(), f.send, label = { _, _, _ -> "Taak" })
+        ob.accountWho = { _, _ -> person }
+        ob.accountExists = { _, _, who -> who == null || who == person }
+        ob.request("clickup", req("PUT", "task/t1", """{"name":"a"}"""))
+        online = true
+        person = "b@example.com"
+        val before = f.calls.size
+        assertEquals(listOf(OutboxFailure("clickup", "Taak", Outbox.NO_ACCOUNT)), ob.flush().failed)
+        assertEquals(before, f.calls.size)
     }
 
     @Test

@@ -31,10 +31,12 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.EventRepeat
+import to.wim.planner.data.model.MeetingLink
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.OutboxResponse
 import to.wim.planner.data.model.OutboxStorage
 import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.PlanningDoc
 import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.o
@@ -71,22 +73,41 @@ class EventWritesTest {
     private var offline = false
     private var zoneName = "Europe/Brussels"
 
-    private fun master() = """{"id":"s","summary":"Weekly","status":"confirmed","recurrence":["RRULE:FREQ=WEEKLY;BYDAY=MO"],
+    /** The days left out of the series by hand, and its occurrences as Google lists them. */
+    private var leftOut = ""
+    private var instances = ""
+
+    private val occurrence = """{"id":"s_20261130T090000Z","summary":"Kick-off","description":"my notes","location":"Room 9","status":"confirmed","recurringEventId":"s",
+        "originalStartTime":{"dateTime":"2026-11-30T10:00:00+01:00"},"start":{"dateTime":"2026-12-02T15:00:00+01:00"},"end":{"dateTime":"2026-12-02T17:00:00+01:00"}}"""
+
+    private fun master() = """{"id":"s","summary":"Weekly","status":"confirmed","recurrence":["RRULE:FREQ=WEEKLY;BYDAY=MO"$leftOut],
         "start":{"dateTime":"2026-11-02T10:00:00+01:00","timeZone":"$zoneName"},"end":{"dateTime":"2026-11-02T11:00:00+01:00","timeZone":"$zoneName"}}"""
 
     private val http = FakeHttp { method, url, _, body ->
         when {
             offline -> HttpResponse(0, "")
             "/calendars/" !in url -> HttpResponse(404, "{}")
-            method == "GET" -> HttpResponse(200, if (url.substringBefore('?').endsWith("/events/s")) master() else """{"items":[]}""")
+            method == "GET" -> HttpResponse(
+                200,
+                url.substringBefore('?').let { path ->
+                    when {
+                        path.endsWith("/events/s") -> master()
+                        path.endsWith("/events/s_20261130T090000Z") -> occurrence
+                        path.endsWith("/instances") -> """{"items":[$instances]}"""
+                        else -> """{"items":[]}"""
+                    }
+                },
+            )
             else -> {
                 sent += "$method ${url.substringAfter("/calendars/").substringBefore('?')}" to body?.let { PlannerJson.parseToJsonElement(it).jsonObject }
-                HttpResponse(if (method == "DELETE") 204 else 200, if (method == "DELETE") "" else master())
+                // A new event keeps the id it was sent with.
+                val id = sent.last().second.s("id") ?: "s"
+                HttpResponse(if (method == "DELETE") 204 else 200, if (method == "DELETE") "" else master().replace("\"id\":\"s\"", "\"id\":\"$id\""))
             }
         }
     }
 
-    private fun repo(): PlannerRepository {
+    private fun repo(links: Map<String, String> = emptyMap()): PlannerRepository {
         val store = MemoryTokenStore().apply { save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null)) }
         val accounts = Accounts(store, FakeAuthApi())
         val direct = ServiceCaller(http, accounts, Service.GOOGLE)
@@ -109,7 +130,7 @@ class EventWritesTest {
             gtasks = GoogleTasksClient(direct),
             toggl = TogglClient(http, ServiceCaller(http, accounts, Service.TOGGL)),
             settingsSync = DocSyncer(Server(), Memory(), PlannerRepository::settingsMerge, PlannerRepository::settingsNormalize, PlannerRepository.settingsDefaults),
-            planningSync = DocSyncer(Server(), Memory(), PlannerRepository::planningMerge, PlannerRepository::planningNormalize, PlannerRepository.planningNormalize(JsonObject(emptyMap()))),
+            planningSync = DocSyncer(Server(), Memory(SyncState(local = PlanningDoc.encode(PlanningDoc(meetings = links.mapValues { (_, id) -> MeetingLink("work", id) })))), PlannerRepository::planningMerge, PlannerRepository::planningNormalize, PlannerRepository.planningNormalize(JsonObject(emptyMap()))),
             cache = null,
             scope = scope,
             zone = { zone },
@@ -242,6 +263,79 @@ class EventWritesTest {
         repo.flushOutbox()
         val (call, body) = sent.last()
         assertEquals(listOf("POST work/events", "e9", "Review", "confirmed"), listOf(call, body.s("id"), body.s("summary"), body.s("status")))
+        scope.cancel()
+    }
+
+    // Fourth audit round (docs/audit/2026-12-22/report.md); the same cases as store/auditSeries.test.js.
+
+    private val open = "s_20261130T090000Z"
+
+    @Test
+    fun `a series that stops repeating leaves the open occurrence with its own text and time`() = runBlocking {
+        val repo = repo()
+        val e = one(moved = true).copy(id = open, title = "Kick-off", description = "my notes", location = "Room 9")
+        for (way in listOf(SeriesScope.ALL, SeriesScope.FOLLOWING)) {
+            sent.clear()
+            assertTrue(repo.updateEvent(e, draft(EventRepeat.Rule(), e), false, scope = way))
+            val body = sent.first().second
+            assertEquals(listOf("Kick-off", "my notes", "Room 9"), listOf("summary", "description", "location").map { body.s(it) })
+            assertEquals(listOf("2026-12-02T15:00:00+01:00", "2026-12-02T17:00:00+01:00"), listOf("start", "end").map { body.o(it).s("dateTime") })
+        }
+        scope.cancel()
+    }
+
+    @Test
+    fun `task links and the meeting note follow the occurrences that Google renames`() = runBlocking {
+        val e = one().copy(id = open, noteId = "n1")
+        val later = listOf(ms(11, 30, 11), ms(11, 30, 12))
+        suspend fun links(way: SeriesScope, d: EventDraft): Map<String, String> {
+            sent.clear()
+            val repo = repo(mapOf("notion:t0" to "s_20261109T090000Z", "notion:t1" to open, "notion:t2" to "s_20261207T090000Z"))
+            repo.start()
+            sent.clear()
+            assertTrue(repo.updateEvent(e, d, false, scope = way))
+            return repo.planning.value.meetings.mapValues { it.value.ev }
+        }
+        val moved = links(SeriesScope.ALL, EventDraft(e.title, later[0], later[1], false, null))
+        assertEquals(mapOf("notion:t0" to "s_20261109T100000Z", "notion:t1" to "s_20261130T100000Z", "notion:t2" to "s_20261207T100000Z"), moved)
+        assertTrue(sent.any { (call, body) -> call == "PATCH work/events/s_20261130T100000Z" && body.o("extendedProperties").o("private") != null })
+        val zoned = links(SeriesScope.ALL, EventDraft(e.title, ms(11, 30, 16), ms(11, 30, 17), false, null, timeZone = "America/New_York"))
+        assertEquals("s_20261130T150000Z", zoned["notion:t1"])
+        val split = links(SeriesScope.FOLLOWING, EventDraft("New", e.start, e.end, false, null))
+        val made = split.getValue("notion:t1").removeSuffix("_20261130T090000Z")
+        assertTrue(made != "s")
+        assertEquals(mapOf("notion:t0" to "s_20261109T090000Z", "notion:t1" to "${made}_20261130T090000Z", "notion:t2" to "${made}_20261207T090000Z"), split)
+        scope.cancel()
+    }
+
+    @Test
+    fun `days left out and occurrences deleted on their own stay away when the series changes`() = runBlocking {
+        val repo = repo()
+        leftOut = ",\"EXDATE;TZID=Europe/Brussels:20261221T100000\""
+        instances = """{"status":"cancelled","originalStartTime":{"dateTime":"2026-12-14T10:00:00+01:00"}},{"status":"confirmed","originalStartTime":{"dateTime":"2026-12-07T10:00:00+01:00"}}"""
+        val e = one().copy(id = open)
+        assertTrue(repo.updateEvent(e, EventDraft("New", e.start, e.end, false, null), false, scope = SeriesScope.FOLLOWING))
+        assertEquals("""["RRULE:FREQ=WEEKLY;BYDAY=MO","EXDATE;TZID=Europe/Brussels:20261221T100000","EXDATE:20261214T090000Z"]""", sent.first().second.a("recurrence").toString())
+        sent.clear()
+        assertTrue(repo.updateEvent(e, EventDraft(e.title, ms(12, 1, 11), ms(12, 1, 12), false, null), false, scope = SeriesScope.ALL))
+        assertEquals("""["RRULE:FREQ=WEEKLY;BYDAY=TU","EXDATE:20261222T100000Z","EXDATE:20261215T100000Z"]""", sent.first().second.a("recurrence").toString())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a repeating event made offline keeps repeating when it is moved, or deleted and put back`() = runBlocking {
+        val e = CalEvent("work", "w1", "W", start = ms(12, 7, 10), end = ms(12, 7, 11), timeZone = "Europe/Brussels", recurrence = listOf("RRULE:FREQ=WEEKLY;BYDAY=MO"))
+        val repo = repo()
+        val notices = mutableListOf<Notice>()
+        scope.launch { repo.notices.collect { notices += it } }
+        assertTrue(repo.updateEvent(e, EventDraft("W", ms(12, 8, 10), ms(12, 8, 11), false, null), false))
+        assertEquals("""["RRULE:FREQ=WEEKLY;BYDAY=TU"]""", sent.single().second.a("recurrence").toString())
+        offline = true
+        assertTrue(repo.deleteEvent(e, false))
+        (notices.last() as Notice.EventDeleted).undo!!()
+        offline = false
+        repo.flushOutbox()
+        assertEquals("""["RRULE:FREQ=WEEKLY;BYDAY=MO"]""", sent.last().second.a("recurrence").toString())
         scope.cancel()
     }
 }

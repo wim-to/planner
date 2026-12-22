@@ -36,6 +36,8 @@ const GTASKS_RE = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i;
  */
 export function gtasksApiId(linkId) {
   const id = String(linkId || '');
+  // Made offline: the temporary id, until the task has its real one (lib/outbox.js).
+  if (id.startsWith('local-')) return id;
   try {
     const b64 = id.replace(/-/g, '+').replace(/_/g, '/');
     if (/^[A-Za-z0-9_-]{8,}$/.test(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)))) return id;
@@ -56,6 +58,8 @@ export function keyFromUrl(line) {
     // Notion writes the id with or without dashes.
     const n = NOTION_RE.exec(s.replace(/-/g, ''));
     if (n) return taskKey('notion', n[1]);
+    const temp = /\/(local-[a-z0-9]+)/.exec(s);
+    if (temp) return taskKey('notion', temp[1]);
   }
   return null;
 }

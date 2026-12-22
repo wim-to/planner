@@ -64,8 +64,9 @@ checked in code and with unit tests).
 
 - ~~A new Notion or ClickUp item can be made twice when the service made it but its answer was
   lost.~~ Solved in the second round, below.
-- "This and following" gives later occurrences new ids, so a task linked to one of those later
-  meetings loses the link. The exception dates of an imported series don't move with the series.
+- ~~"This and following" gives later occurrences new ids, so a task linked to one of those later
+  meetings loses the link. The exception dates of an imported series don't move with the series.~~
+  Solved in the fourth round, below.
 - Undoing "timer stopped" while another timer runs leaves both running.
 - A task planned over midnight can't get another day in the phone's form without a new end.
 - At most 1000 Notion tasks per source and 20 pages of ClickUp tasks are read.
@@ -118,5 +119,43 @@ fixes of the second round in it, without its findings. No leak between accounts 
 | Sign-out (Android) | Names of people and the Time list of the old account stayed in memory | Low | FIXED |
 | Website | A second tab kept the temporary id of an item another tab had sent | Low | FIXED |
 
-Still open: a settings change made offline is lost when its tab closes and another offline tab saves
-later.
+Solved in the fourth round: a settings change made offline is lost when its tab closes and another
+offline tab saves later.
+
+## Fourth round, the same day
+
+Four fresh reviewers (offline queue, synced documents and server, accounts, repeating events and the
+new event options of #438), each finding with a failing test. This time the shared causes were fixed.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Offline queue (all) | A change made on another device was undone, or the change made here dropped, because the queue compared clocks instead of what was changed | High | FIXED |
+| Offline queue (all) | A lost answer to a change, move or delete was taken for somebody else's change; a deleted event stayed | High | FIXED |
+| Offline queue (all) | A temporary id could end up in Google or Notion for good, so a link or slot pointed nowhere | High | FIXED |
+| Offline queue (all) | A server error after an item was made could make it twice | Medium | FIXED |
+| Timer (all) | Stopping undid the text, start or end changed on another device meanwhile | High | FIXED |
+| Settings sync (all) | Two devices that changed sources or fields of one project: one change was lost | High | FIXED |
+| Settings sync (all) | An older app removed what a newer app had stored; new defaults counted as a change made here | High | FIXED |
+| Settings sync (website) | Two offline tabs overwrote each other's settings | Medium | FIXED |
+| Server | An account that signed in again got another id, so its projects lost their account; a fresh sign-in could be deleted right after it | High | FIXED |
+| Accounts (all) | Signing out in the middle of an action could put plans of the old account in the next one's | High | FIXED |
+| Accounts (all) | After replacing the first Notion or ClickUp account, waiting changes and new tasks went out under the wrong person | Medium | FIXED |
+| Repeating events (all) | Moving or splitting a series: task links and notes lost, deleted days came back | High | FIXED |
+| Repeating events (all) | "Does not repeat" put the first occurrence's time and text over the chosen one | Medium | FIXED |
+| Repeating events (all) | A repeating event made offline and moved, or deleted and undone, lost its rule or days | Medium | FIXED |
+| AI connector (server) | A timer could be stopped before it started | Low | FIXED |
+
+### What kept producing them
+
+1. The queue guessed from clocks who changed what. It now compares the fields themselves.
+2. Temporary ids are plain texts, copied into other services. A write that names one now waits.
+3. Google puts the start time and the series into the id of an occurrence. One function per platform
+   now says how ids change, and every link goes through it.
+4. The first account of a service is always called "0", whoever it is, and what belongs to an account
+   is cleared by a list kept by hand.
+5. Whole documents are exchanged, by apps of different versions.
+
+Open, because they need another storage format, which every device reads: account ids that are never
+used again (4), and the settings on the server's writer instead of KV, which can answer with an older
+copy for a moment. Also open, low: a website event form in a foreign time zone during the hour the
+clock skips.

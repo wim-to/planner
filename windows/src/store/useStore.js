@@ -15,7 +15,7 @@ import { changeZone, ownZone, rezone, rightsBody, seriesInZone } from '../lib/ev
 import { validZone } from '../lib/zones.js';
 import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
-import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
+import { accountKnown, accountName, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { doneSince, normalizeRoutinesPeriod, normalizeStatsPeriod, statsPeriodsOf, statsWindow } from '../lib/stats.js';
 import { createNotion, dateProps, dateValue, isMultiSource, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
@@ -33,7 +33,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { currentRunning, deleteConfirmKeys, dropStale, editProperties, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { changedValues, currentRunning, deleteConfirmKeys, dropStale, editProperties, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -46,7 +46,7 @@ import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/un
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
-import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, followingTimes, hasCount, isFirst, scopeQuestion, moveRecurrence, seriesZone, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
+import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, followingTimes, hasCount, isFirst, occurrenceBody, scopeQuestion, moveRecurrence, seriesZone, shiftSeriesTimes, splitRecurrence, withSkipped } from '../lib/recurring.js';
 import { formatStock, momentStates, normalizeRoutinesFilter, remapRoutines, routineReminders } from '../lib/routines.js';
 import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
@@ -56,7 +56,7 @@ import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLo
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
-import { followingRepeat, instanceId, occurrenceAt, withRepeat, withoutCreated } from '../lib/eventRepeat.js';
+import { followingRepeat, instanceId, occurrenceAt, renamedInstance, withRepeat, withoutCreated } from '../lib/eventRepeat.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { STATS_FILTER_FIELD, normalizeStatsFilter } from '../lib/statsFilter.js';
@@ -128,9 +128,10 @@ let contactsLoad = null;
 const TG = (acct) => client('toggl', acct || '0');
 /** The signed-in person of a Notion account (for "assigned to me"), asked once per account and run. */
 const notionMeCache = new Map();
-const notionMe = (acct) => {
-  const key = acct || '0';
-  if (!notionMeCache.has(key)) notionMeCache.set(key, N(key).me().catch(() => (notionMeCache.delete(key), null)));
+const notionMe = (acct, name = '') => {
+  // With the workspace's name: another workspace can get the same id.
+  const key = `${acct || '0'}|${name}`;
+  if (!notionMeCache.has(key)) notionMeCache.set(key, N(acct).me().catch(() => (notionMeCache.delete(key), null)));
   return notionMeCache.get(key);
 };
 /** The ClickUp user and workspaces of an older cache (one account) as the per-account shape. */
@@ -323,6 +324,12 @@ export const useStore = create((set, get) => {
     const p = typeof projectOrId === 'string' ? get().settings.projects.find((x) => x.id === projectOrId) : projectOrId;
     return N(acctOf(p && p.time));
   };
+  /** A time entry as Notion has it now; null when that can't be told within 4 s or a change of it waits here. */
+  const freshEntry = async (project, id) => {
+    if (isTempId(id) || (outbox && outbox.targets('notion').has(id))) return null;
+    const read = timeN(project).page(id).then((page) => (page && page.properties ? entryFromPage(page, project.time, project.id) : null), () => null);
+    return Promise.race([read, new Promise((done) => { setTimeout(done, 4000, null); })]);
+  };
   const patchTask = (key, changes) => {
     tasksGuard.wrote();
     set((s) => {
@@ -348,12 +355,25 @@ export const useStore = create((set, get) => {
     gttIndex = timesIndex(next);
     set((s) => (s.gtaskTimes ? { gtaskTimes: { ...s.gtaskTimes, tasks: next } } : {}));
   };
+  /**
+   * Every change of the planning document. Not while signing out: what an action was still doing
+   * for the account that left must not become the start of the next one's planning.
+   */
+  const savePlanning = (planning) => {
+    if (signedOut()) return;
+    set({ planning });
+    docs.planning.change(planning);
+  };
+  /** Nobody is signed in (an expired sign-in still is someone's), or the session ended just now. */
+  const signedOut = () => {
+    const { google } = get().accounts;
+    return sessionGate.ended() || (!google.connected && !google.expired);
+  };
   /** A task's plan in Planner's synced plans document (sources without a planning date of their own). */
   const planInPlanner = (id, ps, pe) => {
     const planning = structuredClone(get().planning);
     planning.plans[id] = { ps, pe: pe || null };
-    set({ planning });
-    docs.planning.change(planning);
+    savePlanning(planning);
   };
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
   const shownRange = () => {
@@ -551,8 +571,7 @@ export const useStore = create((set, get) => {
       }
       const planning = replaceId(s.planning, temp, real);
       if (JSON.stringify(planning) !== JSON.stringify(s.planning)) {
-        set({ planning });
-        docs.planning.change(planning);
+        savePlanning(planning);
       }
       // A timer started offline: now the phones can be told about it.
       const entry = get().entries.find((e) => e.id === real && e.running);
@@ -601,7 +620,8 @@ export const useStore = create((set, get) => {
         label: (service, req, d) => labelOf(service, req, d.target),
         onChange: (pending) => set({ pending }),
         onRemap: (temp, real) => get().remapId(temp, real),
-        accountExists: (service, acct) => accountKnown(get().accounts, service, acct),
+        accountExists: (service, acct, who) => accountKnown(get().accounts, service, acct, who),
+        accountWho: (service, acct) => (service === 'clickup' ? accountName(get().accounts, service, acct) : ''),
         alone: platform.alone,
       });
       set({ pending: outbox.count() });
@@ -917,7 +937,7 @@ export const useStore = create((set, get) => {
       get().forgetLoaded();
       for (const key of [LAST_TIME_PROJECT_KEY, OPDRACHT_KEY, ME_KEY]) platform.storage.set(key, null);
       set({ me: null });
-      set((s) => ({ device: { ...s.device, calFilter: null, tasksHidden: [], timeHidden: [], calHidden: [], tasksFilter: normalizeFilter(null), timeFilter: normalizeFilter(null), timeInvoiced: true } }));
+      set((s) => ({ device: { ...s.device, calFilter: null, tasksHidden: [], timeHidden: [], calHidden: [], tasksFilter: normalizeFilter(null), timeFilter: normalizeFilter(null), timeInvoiced: true, timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], routinesFilter: normalizeRoutinesFilter(null), tasksStats: normalizeStatsFilter(null), timeStats: normalizeStatsFilter(null), routinesStats: normalizeStatsFilter(null), notify: null } }));
       saveDevice();
     },
     /**
@@ -1002,6 +1022,8 @@ export const useStore = create((set, get) => {
     // Settings.
     updateSettings(fn) {
       const before = get().settings;
+      // Signing out: a change that was still under way is not the next account's.
+      if (sessionGate.ended()) return before;
       const next = normalizeSettings(fn(structuredClone(before)));
       set({ settings: next });
       docs.settings.change(next);
@@ -1393,60 +1415,81 @@ export const useStore = create((set, get) => {
           const at = withRepeat(zone ? { ...ev, timeZone: zone } : ev, changes.start ? changes : ev, changes.repeat, (changes.start ? changes : ev).start, allDay);
           Object.assign(body, toGoogleTimes(at.start, at.end, allDay, zone || seriesZone(ev)), { recurrence: at.recurrence });
         }
+        // A repeating event that still waits here (made offline) is its own series: its days move along.
+        if (changes.start && !changes.repeat && !ev.recurringEventId && ev.recurrence?.length) {
+          const was = seriesZone(ev) || ownZone();
+          const to = zone || was;
+          const lines = moveRecurrence(ev.recurrence, ev.start, rezone(changes.start, to, was), allDay, was);
+          body.recurrence = to === was ? lines : seriesInZone(body, was, to, lines).recurrence;
+        }
         // The guest list as Google has it now: an answer or guest added since loading is kept.
         if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
         if (scope !== 'this') {
-          const series = await api.google.event(ev.calId, ev.recurringEventId);
+          let series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
-          const attendees = newGuests ? mergeAttendees(series.rawAttendees, newGuests) : null;
+          const rules = series.recurrence;
+          // One that stops repeating is the occurrence that was open, with its own text, guests and time.
+          const stops = changes.repeat?.kind === 'none';
+          const attendees = newGuests ? mergeAttendees(stops ? ev.rawAttendees : series.rawAttendees, newGuests) : null;
+          // Google names occurrences after their moment: what links to one is renamed with it.
+          const rename = async (calId, plan, open) => {
+            const next = (id) => (id === ev.id ? open : id === series.id && calId !== ev.calId ? plan.to.id : renamedInstance(id, series, plan));
+            get().moveMeetings((l) => l.cal === ev.calId && !!next(l.ev), (l) => ({ cal: calId, ev: next(l.ev) }));
+            // Its own meeting note was on the occurrence that Google drops with the old name.
+            if (!stops && open !== ev.id && ev.noteId && ev.noteId !== series.noteId) await api.google.patch(calId, open, noteFields({ id: ev.noteId, title: ev.noteTitle || '' }), 'none').catch(() => {});
+          };
           // Another time zone: worked out at the same clock times in the series' own, then written in the new one.
           const was = seriesZone(series) || ownZone();
           const rezoned = !!zone && zone !== was;
           if (rezoned) changes = { ...changes, ...changeZone({ start: changes.start, end: changes.end }, zone, was) };
           if (scope === 'all' || isFirst(series, ev)) {
             if (attendees) body.attendees = attendees;
+            const shifted = changes.start ? shiftSeriesTimes(series, ev, changes.start, changes.end, allDay) : series;
+            const days = changes.start ? allDay : asDates(stops ? ev : series);
+            if (!stops && (rezoned || +shifted.start !== +series.start || days !== asDates(series))) series = withSkipped(series, await api.google.skipped(ev.calId, series.id));
+            let open = occurrenceAt(series, ev, (changes.start ? changes : ev).start, days);
             if (changes.start) {
-              const shifted = shiftSeriesTimes(series, ev, changes.start, changes.end, allDay);
               Object.assign(body, toGoogleTimes(shifted.start, shifted.end, allDay, seriesZone(series)));
               // The days in the repeat rule move along with the first date.
               const recurrence = moveRecurrence(series.recurrence, series.start, shifted.start, allDay, seriesZone(series));
-              if (recurrence.length && JSON.stringify(recurrence) !== JSON.stringify(series.recurrence)) body.recurrence = recurrence;
+              if (recurrence.length && JSON.stringify(recurrence) !== JSON.stringify(rules)) body.recurrence = recurrence;
             }
             if (changes.repeat) {
-              // Another rule for the whole series. One that stops repeating stays as the event that was open.
+              // Another rule for the whole series, without the days that were left out before.
               const now = changes.start ? changes : ev;
-              const own = changes.start ? shiftSeriesTimes(series, ev, changes.start, changes.end, allDay) : series;
-              const days = changes.start ? allDay : asDates(series);
-              const at = withRepeat(series, changes.repeat.kind === 'none' ? now : own, changes.repeat, occurrenceAt(series, ev, now.start, days), days);
+              const moved = { ...series, recurrence: moveRecurrence(series.recurrence, series.start, shifted.start, days, seriesZone(series)) };
+              const at = withRepeat(moved, stops ? now : shifted, changes.repeat, open, days);
+              if (stops) Object.assign(body, occurrenceBody(series, ev, body));
               Object.assign(body, toGoogleTimes(at.start, at.end, days, seriesZone(series)), { recurrence: at.recurrence });
-              if (changes.repeat.kind === 'none') get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ ev: series.id }));
+              // Its first day under the new rule may be a later one.
+              open = withRepeat(moved, { start: open, end: open }, changes.repeat, open, days).start;
             }
             if (rezoned) Object.assign(body, seriesInZone(body, was, zone, series.recurrence));
             // To the other calendar first: when Google refuses that, nothing has changed yet.
             const calId = moves ? (await api.google.move(ev.calId, series.id, changes.calId)).calId : ev.calId;
             if (Object.keys(body).length) await api.google.patch(calId, series.id, body, sendUpdates);
-            // An occurrence's id is the series' id with its day behind it; both stay in the other calendar.
-            if (moves) get().moveMeetings((l) => l.cal === ev.calId && (l.ev === series.id || l.ev.startsWith(`${series.id}_`)), () => ({ cal: calId }));
+            await rename(calId, { to: { id: series.id, start: shifted.start, asDays: days, zone: rezoned ? zone : null } }, stops ? series.id : instanceId(series.id, rezoned ? rezone(open, was, zone) : open, days));
           } else {
             // Where the instance stood in the series, also when it was moved on its own before.
             const splitAt = ev.originalStart || ev.start;
             const instances = hasCount(series.recurrence) ? await api.google.instances(ev.calId, series.id) : null;
-            const { start, end } = changes.start ? changes : followingTimes(series, splitAt);
-            const asDays = changes.start ? allDay : asDates(series);
+            if (!stops) series = withSkipped(series, await api.google.skipped(ev.calId, series.id));
+            const times = changes.start ? changes : stops ? ev : followingTimes(series, splitAt);
+            const asDays = changes.start ? allDay : asDates(stops ? ev : series);
             const rest = splitRecurrence(series, splitAt, instances);
-            const recurrence = changes.repeat ? withRepeat({ timeZone: series.timeZone }, { start, end }, followingRepeat(series, ev, changes.repeat, rest), start, asDays).recurrence : moveRecurrence(rest, splitAt, start, asDays, seriesZone(series));
+            const moved = moveRecurrence(rest, splitAt, times.start, asDays, seriesZone(series));
+            const { start, end, recurrence } = changes.repeat ? withRepeat({ timeZone: series.timeZone, recurrence: moved }, times, followingRepeat(series, ev, changes.repeat, rest), times.start, asDays) : { ...times, recurrence: moved };
             // The new series first: when that fails, the old one still holds every occurrence.
-            const next = followingSeriesBody(series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end, allDay: asDays, recurrence });
+            const next = followingSeriesBody(stops ? { ...ev, timeZone: series.timeZone } : series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end, allDay: asDays, recurrence });
             const made = await api.google.insert(changes.calId || ev.calId, rezoned ? seriesInZone(next, was, zone) : next, sendUpdates);
             try {
-              await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, splitAt, asDates(series)) }, sendUpdates);
+              await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(rules, splitAt, asDates(series)) }, sendUpdates);
             } catch (e) {
               // The old series still runs on: take the new one away again, so nothing shows twice.
               await api.google.remove(made.calId, made.id, sendUpdates).catch(() => {});
               throw e;
             }
-            // Its linked tasks stay with the event that was open.
-            if (changes.repeat) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: made.calId, ev: recurrence ? instanceId(made.id, rezoned ? rezone(start, was, zone) : start, asDays) : made.id }));
+            await rename(made.calId, { from: splitAt, after: splitAt, to: { id: made.id, start: times.start, asDays, zone: rezoned ? zone : null } }, recurrence ? instanceId(made.id, rezoned ? rezone(start, was, zone) : start, asDays) : made.id);
           }
           await get().loadEvents({ quiet: true });
           set({ panel: null });
@@ -1577,7 +1620,7 @@ export const useStore = create((set, get) => {
     async reviveEvent(ev, links = [], fields = {}) {
       return get().eventWrite(async () => {
         let back;
-        const whole = { ...followingSeriesBody(ev, { start: ev.start, end: ev.end, allDay: asDates(ev) }), ...fields };
+        const whole = { ...followingSeriesBody(ev, { start: ev.start, end: ev.end, allDay: asDates(ev), recurrence: ev.recurrence }), ...fields };
         try {
           back = await api.google.patch(ev.calId, ev.id, { status: 'confirmed', ...fields }, 'none');
           if (outbox.targets('google').has(ev.id)) back = await api.google.insert(ev.calId, { ...whole, id: ev.id, status: 'confirmed' }, 'none');
@@ -1588,8 +1631,7 @@ export const useStore = create((set, get) => {
         set((s) => ({ events: [...s.events.filter((x) => !(x.calId === back.calId && x.id === back.id)), back] }));
         if (links.length) {
           const planning = { ...get().planning, meetings: { ...get().planning.meetings, ...Object.fromEntries(links.map(([k, l]) => [k, { ...l, cal: back.calId, ev: back.id }])) } };
-          set({ planning });
-          docs.planning.change(planning);
+          savePlanning(planning);
         }
         return back;
       });
@@ -1692,7 +1734,9 @@ export const useStore = create((set, get) => {
     /** ClickUp's user and workspaces of a ClickUp account (kept). */
     async ensureClickUp(acct = '0') {
       const cu = get().cu[acct];
-      if (cu && cu.user && cu.teams.length) return cu;
+      // Another ClickUp account can have got the same id: `user` must be the one that is connected now.
+      const name = accountName(get().accounts, 'clickup', acct);
+      if (cu && cu.user && cu.teams.length && (!name || [cu.user.email, cu.user.name].includes(name))) return cu;
       const [user, teams] = await Promise.all([CU(acct).user(), CU(acct).teams()]);
       set((s) => ({ cu: { ...s.cu, [acct]: { user, teams } } }));
       return { user, teams };
@@ -1740,7 +1784,7 @@ export const useStore = create((set, get) => {
                 const plans = get().planning.plans;
                 if (src.type === 'notion') {
                   const schema = await get().schemaFor(src.db, !quiet, acct);
-                  const meId = src.mine ? await notionMe(acct) : null;
+                  const meId = src.mine ? await notionMe(acct, accountName(accounts, 'notion', acct)) : null;
                   const model = sourceDateModel(src, sourceFields(src, dateProps(schema)));
                   list = (await N(acct).tasks(src, schema, p.id, meId)).map((x) => withDateModel(x, model, plans));
                 } else if (src.type === 'gtasks') {
@@ -1789,8 +1833,7 @@ export const useStore = create((set, get) => {
         const plans = prunePlans(get().planning.plans, allTasks().map((x) => x.id), new Date());
         if (plans !== get().planning.plans) {
           const planning = { ...get().planning, plans };
-          set({ planning });
-          docs.planning.change(planning);
+          savePlanning(planning);
         }
       }
     },
@@ -1814,7 +1857,7 @@ export const useStore = create((set, get) => {
             try {
               if (src.type === 'notion') {
                 const schema = await get().schemaFor(src.db, false, acct);
-                const meId = src.mine ? await notionMe(acct) : null;
+                const meId = src.mine ? await notionMe(acct, accountName(accounts, 'notion', acct)) : null;
                 return await N(acct).doneTasks(src, schema, p.id, meId, since);
               }
               if (src.type === 'gtasks') {
@@ -1899,8 +1942,7 @@ export const useStore = create((set, get) => {
             if (get().planning.plans[task.id]) {
               const planning = structuredClone(get().planning);
               delete planning.plans[task.id];
-              set({ planning });
-              docs.planning.change(planning);
+              savePlanning(planning);
             }
             patchTask(task.key, !ps || isDateOnly(ps) ? { serviceDate: ps || null, pe: null, gTime: null } : { serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
           }
@@ -1909,8 +1951,7 @@ export const useStore = create((set, get) => {
           const planning = structuredClone(get().planning);
           if (ps) planning.plans[task.id] = { ps, pe: pe || null };
           else delete planning.plans[task.id];
-          set({ planning });
-          docs.planning.change(planning);
+          savePlanning(planning);
         }
         return true;
       } catch (e) {
@@ -2138,8 +2179,7 @@ export const useStore = create((set, get) => {
         if (get().planning.plans[task.id]) {
           const planning = structuredClone(get().planning);
           delete planning.plans[task.id];
-          set({ planning });
-          docs.planning.change(planning);
+          savePlanning(planning);
         }
         saveCache();
         toast(t('gtasks.deleted'));
@@ -2164,7 +2204,7 @@ export const useStore = create((set, get) => {
           const schema = await get().schemaFor(src.db, false, acctOf(src));
           const fields = sourceFields(src, schema.props.filter((p) => p.type === 'date').map((p) => p.name));
           // The maker is the assignee (Wim, 2026-12-12), as for ClickUp below.
-          const props = { ...withMeAssigned(properties, src, schema, await notionMe(acctOf(src))), [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
+          const props = { ...withMeAssigned(properties, src, schema, await notionMe(acctOf(src), accountName(get().accounts, 'notion', acctOf(src)))), [schema.titleProp]: { title: [{ type: 'text', text: { content: title.trim() } }] } };
           if (deadline && fields.deadline) props[fields.deadline] = dateValue(deadline, null);
           if (ps && fields.planning) props[fields.planning] = dateValue(ps, pe);
           const page = await N(acctOf(src)).create(src.db, props);
@@ -2494,8 +2534,7 @@ export const useStore = create((set, get) => {
       }
       if (changed) {
         const planning = { ...get().planning, meetings };
-        set({ planning });
-        docs.planning.change(planning);
+        savePlanning(planning);
       }
     },
 
@@ -2599,8 +2638,7 @@ export const useStore = create((set, get) => {
       const cur = get().planning.meetings;
       const { meetings, plan: theirs } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
       const planning = { ...get().planning, meetings };
-      set({ planning });
-      docs.planning.change(planning);
+      savePlanning(planning);
       await get().removeFromAllSlots(task);
       // A task whose own time lies inside the event keeps it (Wim, 2026-12-20, as in a time slot).
       const mine = findTask(task.key) || task;
@@ -2617,19 +2655,16 @@ export const useStore = create((set, get) => {
     /** Reorders the tasks inside a meeting (keys in their new order): order numbers in the links. */
     reorderMeeting(ev, keys) {
       const planning = { ...get().planning, meetings: orderMeeting(get().planning.meetings, ev, keys) };
-      set({ planning });
-      docs.planning.change(planning);
+      savePlanning(planning);
     },
     unlinkMeeting(key) {
       const planning = { ...get().planning, meetings: unlinkFromMeeting(get().planning.meetings, key) };
-      set({ planning });
-      docs.planning.change(planning);
+      savePlanning(planning);
     },
     /** The links that `match` now go to the calendar and event `to` answers: that event went to another calendar. */
     moveMeetings(match, to) {
       const planning = { ...get().planning, meetings: moveMeetingLinks(get().planning.meetings, match, to) };
-      set({ planning });
-      docs.planning.change(planning);
+      savePlanning(planning);
     },
     /**
      * After loading: planning follows moved meetings; links to gone meetings are dropped. A link
@@ -3287,10 +3322,26 @@ export const useStore = create((set, get) => {
      * Stops a timer. Returns false when the stop needs input (the stop dialog opens: a required
      * description, an opdracht or a required extra field). `extraValues` are written with the stop.
      */
-    async stopTimer(entry, { description, opdrachtId, end = null, extraValues, quiet = false } = {}) {
-      const project = get().settings.projects.find((p) => p.id === entry.projectId);
+    async stopTimer(given, { description, opdrachtId, end = null, extraValues, quiet = false } = {}) {
+      const project = get().settings.projects.find((p) => p.id === given.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
+      const stopEnd = end || new Date();
+      const known = get().entries.find((e) => e.id === given.id) || given;
+      const again = { description, opdrachtId, end, extraValues };
+      // Only what was changed here is written: the page may have changed on another device since the last refresh.
+      if (description === known.description) description = undefined;
+      extraValues = changedValues(known.extraValues, extraValues);
+      const fresh = await freshEntry(project, given.id);
+      if (fresh && !fresh.running && fresh.end) {
+        // Stopped on another device already: that stop stays.
+        recentlyStarted.delete(given.id);
+        set((s) => ({ entries: s.entries.map((e) => (e.id === given.id ? { ...e, ...fresh } : e)) }));
+        timerPush?.stopped(given.id);
+        if (!quiet) toast(t('timer.stopped'));
+        return true;
+      }
+      const entry = entryAtStop(known, given, fresh);
       let opdracht = opdrachtId ?? entry.opdrachtIds[0] ?? null;
       const desc = description ?? entry.description;
       if (cfg.opdracht && !opdracht) {
@@ -3327,17 +3378,16 @@ export const useStore = create((set, get) => {
         set({ panel: { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null } });
         return false;
       }
-      const stopEnd = end || new Date();
       try {
         const extra = extraValues ? extraProperties(defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description: desc, opdrachtId: opdracht, extra }));
+        await timeN(project).update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description, opdrachtId: entry.opdrachtIds.includes(opdracht) ? null : opdracht, extra }));
         if (opdracht) {
           const mem = get().platform.storage.get(OPDRACHT_KEY) || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;
           get().platform.storage.set(OPDRACHT_KEY, mem);
         }
         const r = roundEntry(entry.start, stopEnd, cfg.roundingMinutes);
-        const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, status: stoppedStatus(cfg) || entry.status, invoiced: !!(cfg.invoiced && stoppedStatus(cfg) === cfg.invoiced), opdrachtIds: opdracht ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) } };
+        const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, status: stoppedStatus(cfg) || entry.status, invoiced: !!(cfg.invoiced && stoppedStatus(cfg) === cfg.invoiced), opdrachtIds: opdracht && !entry.opdrachtIds.includes(opdracht) ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) } };
         recentlyStarted.delete(entry.id);
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));
@@ -3355,7 +3405,7 @@ export const useStore = create((set, get) => {
           return false;
         }
         // The timer keeps running; Retry tries the same stop again.
-        toast(t('timer.stopFailed', { error: errText(e) }), 'error', { label: t('common.retry'), run: () => get().stopTimer(entry, { description, opdrachtId, end, extraValues }) });
+        toast(t('timer.stopFailed', { error: errText(e) }), 'error', { label: t('common.retry'), run: () => get().stopTimer(given, again) });
         return false;
       }
     },

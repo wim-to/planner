@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { changedKeys, clearSyncState, createSyncDoc, emptyPlanning, mergeDoc, syncKey } from './syncDoc.js';
+import { defaultSettings, normalizeSettings } from './settings.js';
 
 function memStorage() {
   const m = {};
@@ -243,4 +244,105 @@ test('a device that never synced: a change made before its first sync leaves the
     assert.deepEqual(saved.cal, { c1: { on: true }, c2: { on: false } });
     assert.equal(saved.theme, 'dark');
   }
+});
+
+// Fourth audit round (docs/audit/2026-12-22/report.md): whole documents pass through every version of the app.
+const roundMem = (init = {}) => {
+  const m = { ...init };
+  return { get: (k) => (m[k] == null ? null : structuredClone(m[k])), set: (k, v) => { m[k] = v == null ? null : structuredClone(v); }, m };
+};
+const roundServer = (doc) => {
+  const s = { doc };
+  s.request = async (method, body) => {
+    if (method === 'GET') return { status: 200, data: structuredClone(s.doc) };
+    if (s.doc.updatedAt > body.baseUpdatedAt) return { status: 409, data: structuredClone(s.doc) };
+    s.doc = { updatedAt: s.doc.updatedAt + 1, data: structuredClone(body.data) };
+    return { status: 200, data: { updatedAt: s.doc.updatedAt } };
+  };
+  return s;
+};
+const roundDoc = (storage, srv) => createSyncDoc({ name: 'settings', kind: 'settings', request: srv.request, storage, initial: defaultSettings(), normalize: normalizeSettings, setTimer: () => 0, clearTimer() {} });
+const withProject = (sources, more = {}) => normalizeSettings({ ...defaultSettings(), projects: [{ id: 'p1', name: 'P', color: '#112233', sources, ...more }] });
+const twoDevices = async (start) => {
+  const srv = roundServer({ updatedAt: 1, data: start });
+  const a = roundDoc(roundMem(), srv);
+  const b = roundDoc(roundMem(), srv);
+  await a.pull();
+  await b.pull();
+  const edit = async (doc, fn) => {
+    const next = structuredClone(doc.get());
+    fn(next.projects[0]);
+    doc.change(normalizeSettings(next));
+    await doc.push();
+  };
+  return { srv, a, b, edit };
+};
+
+test('two devices that each change the sources of one project both keep their change', async () => {
+  for (const [first, second, key] of [
+    [{ type: 'notion', db: 'A', title: 'A' }, { type: 'notion', db: 'B', title: 'B' }, 'db'],
+    [{ type: 'gtasks', id: 'A', title: 'A' }, { type: 'gtasks', id: 'B', title: 'B' }, 'id'],
+  ]) {
+    const { srv, a, b, edit } = await twoDevices(withProject([first]));
+    await edit(a, (p) => p.sources.push(second));
+    await edit(b, (p) => { p.sources[0].title = 'New name'; });
+    assert.deepEqual(srv.doc.data.projects[0].sources.map((x) => [x[key], x.title]), [['A', 'New name'], ['B', 'B']]);
+  }
+});
+
+test('two devices that each change the routine sources of one project both keep their change', async () => {
+  const { srv, a, b, edit } = await twoDevices(withProject([], { routineSources: [{ db: 'A', log: 'L' }] }));
+  await edit(a, (p) => p.routineSources.push({ db: 'B', log: 'M' }));
+  await edit(b, (p) => { p.routineSources[0].cats = ['x']; });
+  assert.deepEqual(srv.doc.data.projects[0].routineSources.map((x) => x.db), ['A', 'B']);
+});
+
+test('after an update of the app its new defaults are no change of this device', async () => {
+  const old = withProject([{ type: 'gtasks', id: 'g', title: 'A' }]);
+  delete old.projects[0].slotFree;
+  const storage = roundMem({ 'planner.sync.settings': { data: { ...old, theme: 'dark' }, base: 1, baseData: old, dirty: { theme: 1 } } });
+  const remote = structuredClone(old);
+  remote.projects[0].slotFree = true;
+  const srv = roundServer({ updatedAt: 2, data: remote });
+  await roundDoc(storage, srv).pull();
+  assert.equal(srv.doc.data.projects[0].slotFree, true);
+  assert.equal(srv.doc.data.theme, 'dark');
+});
+
+test('what a newer version of the app stores survives a change made here', async () => {
+  const doc = { ...normalizeSettings(defaultSettings()), future: { a: 1 }, projects: [{ id: 'p1', name: 'P', color: '#112233', sources: [{ type: 'future', id: 'x', title: 'New' }] }], routines: { db: 'd', log: 'l', cats: {}, future: 1 } };
+  const srv = roundServer({ updatedAt: 2, data: doc });
+  const d = roundDoc(roundMem(), srv);
+  await d.pull();
+  d.change({ ...d.get(), theme: 'dark' });
+  await d.push();
+  assert.equal(srv.doc.data.projects[0].sources.length, 1);
+  assert.equal(srv.doc.data.routines.future, 1);
+  assert.deepEqual(srv.doc.data.future, { a: 1 });
+  assert.equal(srv.doc.data.theme, 'dark');
+});
+
+test('two tabs of the website that share the stored copy both keep their offline change', async () => {
+  const storage = roundMem();
+  const srv = roundServer({ updatedAt: 1, data: normalizeSettings(defaultSettings()) });
+  const a = roundDoc(storage, srv);
+  await a.pull();
+  const b = roundDoc(storage, srv);
+  a.change({ ...a.get(), theme: 'dark' });
+  b.change({ ...b.get(), weekStart: 0 });
+  const later = roundDoc(storage, srv);
+  assert.deepEqual([later.get().theme, later.get().weekStart], ['dark', 0]);
+  await later.push();
+  assert.deepEqual([srv.doc.data.theme, srv.doc.data.weekStart], ['dark', 0]);
+});
+
+test('a tab does not store its copy again after another tab signed out', async () => {
+  const storage = roundMem();
+  const srv = roundServer({ updatedAt: 1, data: normalizeSettings(defaultSettings()) });
+  const a = roundDoc(storage, srv);
+  await a.pull();
+  const b = roundDoc(storage, srv);
+  b.reset();
+  a.change({ ...a.get(), theme: 'dark' });
+  assert.equal(storage.m['planner.sync.settings'], null);
 });

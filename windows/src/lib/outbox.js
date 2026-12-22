@@ -10,19 +10,25 @@
 //   so the order is kept.
 // - A change to an item that waits in the queue is merged into the waiting write (a change of an
 //   item created offline goes into its create; deleting it drops both).
-// - Sending again: before a queued change or delete, the item is read. When it was changed
-//   elsewhere after the change was made here, the other change wins (last change wins) and the
-//   user is told; a gone item drops the change. A new item's real id replaces its temporary id in
-//   the writes behind it and in the app (onRemap).
+// - Sending again: before a queued change, the item is read and compared field by field
+//   (lib/outboxFields.js). A field nobody else touched is written, whatever else changed; for one
+//   that was changed elsewhere after it was asked for here, the other change stays and the user is
+//   told. A delete gives way to any later change elsewhere. A gone item drops the change.
+// - Every write keeps, before it is sent, what was tried (`tried`). When its answer got lost, the
+//   next run recognises its own change on the item instead of taking it for somebody else's.
+// - A new item's real id replaces its temporary id in the writes behind it and in the app
+//   (onRemap). A write to another item that names a temporary id waits until that item is made.
 // - No answer, 401, 429, Google's "rate limit exceeded" (a 403) or a server error keeps the write
 //   for the next try: that account of that service waits, every other account goes on. Any other
 //   refusal drops it and the user is told, and so does a write for an account that is no longer
 //   connected on this device.
-// - A create whose answer was lost (`tried`) may have reached the service. Notion, ClickUp and
+// - A create whose answer was lost may have reached the service. An event is made under an id of
+//   this device, so it is simply there; only what changed here since is written then. Notion, ClickUp and
 //   Google Tasks give no way to send it twice safely, so the item is looked for first and used
 //   when it is there; deleting such an item offline deletes the one that was made after all.
 // - Writes to one item that are sent straight away go one after another, so an older one that gets
 //   no answer never ends up over a newer one.
+import { baseOf, fieldKey, fieldTimes, fieldsOf, onlyFields, sameField, sameMoment, sameProperty, settle } from './outboxFields.js';
 import { SESSION_ENDED } from './sessionGate.js';
 
 const TEMP = 'local-';
@@ -109,7 +115,7 @@ export function optimisticAnswer(service, req, d, { tempId, current, now }) {
     return { ...mergeBodies(current, d.action === 'move' ? {} : body), id: d.target, updated: iso };
   }
   if (service === 'notion') {
-    if (d.action === 'create') return { object: 'page', id: tempId, url: '', archived: false, parent: body.parent, created_time: iso, last_edited_time: iso, properties: readProperties(body.properties) };
+    if (d.action === 'create') return { object: 'page', id: tempId, url: `https://www.notion.so/${tempId}`, archived: false, parent: body.parent, created_time: iso, last_edited_time: iso, properties: readProperties(body.properties) };
     const cur = current || {};
     return { object: 'page', ...cur, id: d.target, archived: body.archived ?? cur.archived ?? false, last_edited_time: iso, properties: { ...(cur.properties || {}), ...readProperties(body.properties) } };
   }
@@ -177,18 +183,25 @@ export const queueKey = (service, req) => `${service}:${accountOf(service, req)}
  * lists, or while the main Google sign-in is out, nothing is known, so the write stays (signing out
  * of the main account empties the queue itself).
  */
-export function accountKnown(accounts, service, acct) {
+export function accountKnown(accounts, service, acct, who = '') {
   const name = GOOGLE_SERVICES.includes(service) ? 'google' : service;
   if (name === 'google' && acct === 'main') return true;
   // The main sign-in expired: the lists are empty until it is back, which says nothing about them.
   if (accounts && accounts.google && accounts.google.connected === false) return true;
   const list = accounts && accounts.list && accounts.list[name];
   if (!Array.isArray(list)) return true;
-  return list.some((a) => a && a.acct === acct);
+  // `who`: the person it was made as (accountWho). Another one can have got the same id since.
+  return list.some((a) => a && a.acct === acct && (!who || !a.name || a.name === who));
 }
 
-/** No answer: also when the Planner server gave up waiting for the service (docs/architecture.md, "Time limits"). */
-const isNoAnswer = (res) => !!res && (res.status === 0 || (res.status === 504 && !!res.data && res.data.error === 'timeout'));
+/** The name of an account (an e-mail address or a workspace), '' when it isn't known. */
+export function accountName(accounts, service, acct) {
+  const list = (accounts && accounts.list && accounts.list[service]) || [];
+  return list.find((a) => a && a.acct === acct)?.name || '';
+}
+
+/** No answer, or one from a server on the way that says nothing about the write: it may have been done. */
+const isNoAnswer = (res) => !!res && [0, 502, 503, 504].includes(res.status);
 
 /** An answer that leaves open whether the write was done; a refused sign-in or "too many calls" means it was not. */
 const isUnknown = (status) => status === 0 || status === 408 || status >= 500;
@@ -226,29 +239,6 @@ function nextLookup(service, req, data) {
   return data.nextPageToken ? { ...req, query: { ...req.query, pageToken: data.nextPageToken } } : null;
 }
 
-const plainText = (arr) => (Array.isArray(arr) ? arr.map((x) => x.plain_text ?? x.text?.content ?? '').join('') : '');
-const bareId = (id) => String(id ?? '').replace(/-/g, '').toLowerCase();
-const sameSet = (a, b) => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-/** One moment, however it is written (Notion drops the seconds of a time); a date without a time only equals that same date. */
-const sameMoment = (a, b) => (a || null) === (b || null) || (!!a && !!b && !DATE_ONLY.test(a) && !DATE_ONLY.test(b) && Math.abs(Date.parse(a) - Date.parse(b)) < 60000);
-
-/** A Notion property as written against the same property as read. */
-function sameProperty(written, readBack) {
-  const type = written && typeof written === 'object' ? Object.keys(written).find((k) => k !== 'type' && k !== 'id') : null;
-  if (!type) return true;
-  if (!readBack || !(type in readBack)) return false;
-  const w = written[type];
-  const g = readBack[type];
-  if (type === 'title' || type === 'rich_text') return plainText(w) === plainText(g);
-  if (type === 'date') return sameMoment(w && w.start, g && g.start) && sameMoment(w && w.end, g && g.end);
-  if (type === 'select' || type === 'status') return !w === !g && (!w || (w.id ? w.id === g.id : w.name === g.name));
-  if (type === 'multi_select') return sameSet((w || []).map((x) => x.name ?? ''), (g || []).map((x) => x.name ?? ''));
-  if (type === 'relation' || type === 'people') return sameSet((w || []).map((x) => bareId(x.id)), (g || []).map((x) => bareId(x.id)));
-  if (type === 'number' || type === 'checkbox' || type === 'url' || type === 'email' || type === 'phone_number') return (w ?? null) === (g ?? null);
-  return true;
-}
-
 /**
  * True when `item` (as the service lists it) is what the create `body` made: everything written
  * that reads back the same way must match. Too strict only means an item is made again; too loose
@@ -257,7 +247,7 @@ function sameProperty(written, readBack) {
 export function isMadeFrom(service, body, item) {
   const b = body || {};
   if (!item || !item.id) return false;
-  if (service === 'notion') return item.archived !== true && item.in_trash !== true && Object.entries(b.properties || {}).every(([k, v]) => sameProperty(v, (item.properties || {})[k]));
+  if (service === 'notion') return item.archived !== true && item.in_trash !== true && Object.entries(b.properties || {}).every(([k, v]) => sameProperty(v, (item.properties || {})[k]) !== false);
   if (service === 'clickup') {
     if (String(b.name ?? '').trim() !== String(item.name ?? '').trim()) return false;
     // ClickUp moves a date without a time to an hour of its own on that day.
@@ -272,20 +262,53 @@ export function isMadeFrom(service, body, item) {
   return false;
 }
 
-/** What was merged into a create after the try that made the item: {method, path, body} for the item `id`, or null. */
-function laterChanges(service, req, sentBody, id) {
-  const now = req.body || {};
-  const sent = sentBody || {};
-  const diff = (a, b) => Object.fromEntries(Object.entries(a || {}).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((b || {})[k])));
-  const acct = req.acct ? { acct: req.acct } : {};
+/**
+ * True when `item` is most likely what the create `body` made and somebody changed it since: it was
+ * made around that try (the lookup) and still has its title, or the moment it started at.
+ */
+export function isLikelyFrom(service, body, item) {
+  const b = body || {};
+  if (!item || !item.id) return false;
   if (service === 'notion') {
-    const properties = diff(now.properties, sent.properties);
-    return Object.keys(properties).length ? { method: 'PATCH', path: `pages/${id}`, body: { properties }, ...acct } : null;
+    if (item.archived === true || item.in_trash === true) return false;
+    const props = Object.entries(b.properties || {});
+    const read = (k) => (item.properties || {})[k];
+    const title = props.find(([, v]) => v && Array.isArray(v.title) && v.title.some((x) => x.text?.content));
+    const starts = props.filter(([, v]) => v && v.date && /T/.test(v.date.start || ''));
+    const sameStart = ([k, v]) => sameMoment(v.date.start, read(k)?.date?.start);
+    // Two entries of the same work, one after the other, have the same title: the start tells them apart.
+    if (starts.length) return starts.some(sameStart);
+    return !!title && sameProperty(title[1], read(title[0])) === true;
   }
-  const body = diff(now, sent);
-  if (!Object.keys(body).length) return null;
-  return service === 'clickup' ? { method: 'PUT', path: `task/${id}`, body, ...acct } : { method: 'PATCH', path: `${req.path}/${encodeURIComponent(id)}`, body, ...acct };
+  const name = service === 'clickup' ? 'name' : 'title';
+  if (!String(b[name] ?? '').trim() || !sameField(service, [name], b, item)) return false;
+  // Google Tasks lists what was changed around that time, older tasks too: one more thing must match.
+  return service === 'clickup' || sameField(service, ['due'], b, item) || (!!b.notes && b.notes === item.notes);
 }
+
+/** `body` as a change of the item `id` that a create `req` made. */
+function changeRequest(service, req, body, id) {
+  const rest = { ...(req.acct ? { acct: req.acct } : {}) };
+  if (service === 'notion') return { method: 'PATCH', path: `pages/${id}`, body, ...rest };
+  if (service === 'clickup') return { method: 'PUT', path: `task/${id}`, body, ...rest };
+  return { ...req, method: 'PATCH', path: `${req.path.replace(/\/+$/, '')}/${encodeURIComponent(id)}`, body };
+}
+
+/** The fields of a create that a change can write too. */
+const changeable = (service, body) => (service === 'notion' ? { properties: { ...(body && body.properties) } } : without(body || {}, 'id'));
+
+// Mails to the guests: the widest of two writes that become one.
+const MAILS = ['none', 'externalOnly', 'all'];
+function mergeQuery(a, b) {
+  const q = { ...(b || {}), ...(a || {}) };
+  delete q.destination;
+  const mail = Math.max(MAILS.indexOf(a && a.sendUpdates), MAILS.indexOf(b && b.sendUpdates));
+  if (mail >= 0) q.sendUpdates = MAILS[mail];
+  return Object.keys(q).length ? q : undefined;
+}
+
+/** The item is gone at the service: Google keeps a deleted event and task readable, Notion a deleted page. */
+const isGone = (service, item) => !!item && (service === 'google' ? item.status === 'cancelled' : service === 'gtasks' ? item.deleted === true : service === 'notion' ? item.archived === true || item.in_trash === true : false);
 
 /** The delete of the item `id` that a create `req` made after all. */
 function deleteRequest(service, req, id) {
@@ -299,7 +322,7 @@ const SENDING_MS = 2 * 60000;
 
 const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
-const replaceIn = (value, from, to) => (value == null ? value : JSON.parse(JSON.stringify(value).split(from).join(to)));
+const replaceIn = (value, from, to) => (value == null ? value : replaceId(JSON.parse(JSON.stringify(value)), from, to));
 
 const errorOf = (data) => (data && (data.error?.message || data.message || data.err || (typeof data.error === 'string' ? data.error : null))) || null;
 
@@ -310,7 +333,7 @@ const errorOf = (data) => (data && (data.error?.message || data.message || data.
  * realId, service, data)` when an item made offline got its real id. `accountExists(service,
  * acct)` says whether a write's account is still on this device (see accountKnown).
  */
-export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, accountExists = () => true, alone = (_name, fn) => fn(), now = Date.now, random = Math.random, pause = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, accountExists = () => true, accountWho = () => '', alone = (_name, fn) => fn(), now = Date.now, random = Math.random, pause = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   // `k` names a write: the same one in every window that shares this storage (two tabs, the mini
   // timer). Writes kept before `k` existed are named after their number.
   const read = () => {
@@ -336,6 +359,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   let inflight = null;
   // Items this window made and got the answer of: never the lost one of another create.
   const known = new Set();
+  // The time of the last write per item that was sent straight away, by the service's clock.
+  const own = new Map();
   // The last write per item that was sent straight away, while it runs (see request).
   const turns = new Map();
   // Goes up when the queue is emptied (main sign-out).
@@ -366,15 +391,21 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   const tempId = () => `${TEMP}${Date.now().toString(36)}${Math.floor(random() * 1e9).toString(36)}`;
   const sameTarget = (op, service, target) => op.service === service && target != null && (op.d.target === target || op.temp === target);
 
-  /** `triedAt`: the write was sent then, and nobody knows whether it arrived. */
-  function enqueue(service, req, d, triedAt = null) {
+  /** `at`: when it was asked for. `triedAt`: it was sent then, and nobody knows whether it arrived. */
+  function enqueue(service, req, d, at = now(), triedAt = null) {
     load();
-    const at = now();
     const cur = d.target ? current(service, d) : null;
+    const key = `${service}:${d.target}`;
+    if (own.has(key)) state.written[key] = Math.max(state.written[key] || 0, own.get(key));
     const name = label(service, req, d) || '';
     let temp = null;
     if (d.action === 'create' && !d.target) temp = tempId();
-    const answer = optimisticAnswer(service, req, d, { tempId: temp, current: cur, now: at });
+    const answer = optimisticAnswer(service, req, d, { tempId: temp, current: cur, now: now() });
+    const answered = () => (save(), { status: 200, data: answer, queued: true });
+    const times = fieldTimes(req.body, at);
+    const tried = triedAt != null ? { at: triedAt, body: req.body || {} } : null;
+    // What the item said before this change.
+    const base = d.action === 'update' ? baseOf(req.body, cur) : null;
     // The last queued write for the same item: merge into it where possible.
     const idx = d.target == null ? -1 : state.ops.findLastIndex((o) => sameTarget(o, service, d.target));
     const last = idx === -1 || isSending(state.ops[idx]) ? null : state.ops[idx];
@@ -382,42 +413,68 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       if (d.action === 'delete' && last.tried && service !== 'google') {
         // It may exist: it is looked for when the queue is sent, and deleted when it is there.
         state.ops = state.ops.filter((o) => isSending(o) || o.k === last.k || !sameTarget(o, service, d.target)).map((o) => (o.k === last.k ? { ...o, at, deleted: true } : o));
-        save();
-        return { status: 200, data: answer, queued: true };
+        return answered();
       }
       if (d.action === 'delete') {
         state.ops = state.ops.filter((o) => isSending(o) || !sameTarget(o, service, d.target));
         // The event may exist, under the id it got here: the delete is sent then.
-        if (last.tried) push(service, req, { ...d, check: null }, at, null, last.label || name);
-        save();
-        return { status: 200, data: answer, queued: true };
+        if (last.tried) push({ service, req, d: { ...d, check: null }, at, label: last.label || name, made: last });
+        return answered();
       }
     }
     // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
     if (last && last.d.action === 'create' && !(d.action === 'move' && last.tried)) {
-      const merged = { ...without(last, 'deleted'), at, req: { ...last.req, body: mergeBodies(last.req.body, d.action === 'move' ? {} : req.body) } };
+      const body = d.action === 'move' ? {} : req.body;
+      const merged = { ...without(last, 'deleted'), at, times: { ...timesOf(last), ...fieldTimes(body, at) }, req: { ...last.req, body: mergeBodies(last.req.body, body) } };
+      const query = mergeQuery(last.req.query, req.query);
+      if (query) merged.req.query = query;
       // Moving an event that is not sent yet: create it in the other calendar.
       if (d.action === 'move' && req.query && req.query.destination) merged.req.path = `calendars/${encodeURIComponent(req.query.destination)}/events`;
       if (service === 'notion' && req.body && 'archived' in req.body) delete merged.req.body.archived;
       state.ops[idx] = merged;
-      save();
-      return { status: 200, data: answer, queued: true };
+      return answered();
     }
     if (last && d.action === 'update' && last.d.action === 'update' && last.req.method === req.method && last.req.path === req.path && JSON.stringify(last.req.query || {}) === JSON.stringify(req.query || {})) {
-      state.ops[idx] = { ...last, at, label: name || last.label, req: { ...last.req, body: mergeBodies(last.req.body, req.body) } };
-      save();
-      return { status: 200, data: answer, queued: true };
+      state.ops[idx] = {
+        ...last,
+        at,
+        label: name || last.label,
+        req: { ...last.req, body: mergeBodies(last.req.body, req.body) },
+        times: { ...timesOf(last), ...times },
+        // What was there before the first of them, per field.
+        ...(last.base || base ? { base: mergeBodies(base, last.base) } : {}),
+        ...(last.tried || tried ? { tried: { at: (tried || last.tried).at, body: mergeBodies(last.tried && last.tried.body, tried && tried.body) } } : {}),
+      };
+      return answered();
     }
-    // A create holds the whole event: changes to it that still wait add nothing (Undo of a delete).
-    if (d.action === 'create' && d.target) state.ops = state.ops.filter((o) => isSending(o) || o.d.action !== 'update' || !sameTarget(o, service, d.target));
-    push(service, req, d, at, temp, name, d.action === 'create' && triedAt != null ? { at: triedAt, body: req.body } : null);
-    save();
-    return { status: 200, data: answer, queued: true };
+    const back = service === 'notion' && d.action === 'update' && req.body && req.body.archived === false;
+    if (last && last.d.action === 'delete' && (back || (d.action === 'create' && last.req.path === `${req.path}/${encodeURIComponent(d.target)}`))) {
+      // Undo of a delete that still waits: the delete goes. What follows tells whether it had arrived.
+      state.ops = state.ops.filter((o) => o.k !== last.k);
+      if (last.made) {
+        // It was made here and may not have arrived: that create waits again, with what the Undo says.
+        state.ops.push({ ...last.made, at, times: { ...timesOf(last.made), ...times }, req: { ...last.made.req, body: mergeBodies(last.made.req.body, req.body) } });
+        return answered();
+      }
+    }
+    // A create holds the whole event, so the changes to it that still wait go into it (Undo of a
+    // delete). When the event turns out to be there, only those are written (`changes`).
+    let changes = null;
+    if (d.action === 'create' && d.target) {
+      const mine = (o) => !isSending(o) && o.d.action === 'update' && sameTarget(o, service, d.target);
+      for (const o of state.ops.filter(mine)) changes = { body: mergeBodies(changes && changes.body, o.req.body), times: { ...(changes && changes.times), ...timesOf(o) }, base: mergeBodies(o.base, changes && changes.base) };
+      state.ops = state.ops.filter((o) => !mine(o));
+    }
+    push({ service, req, d, at, temp, label: name, times, ...(base ? { base } : {}), ...(tried ? { tried } : {}), ...(changes ? { changes } : {}) });
+    return answered();
   }
 
-  function push(service, req, d, at, temp, name, tried = null) {
+  /** The time each field of a write was asked for; writes kept by an older version have one time for all. */
+  const timesOf = (op) => ({ ...fieldTimes(op.req.body, op.at), ...(op.times || {}) });
+
+  function push(op) {
     seq += 1;
-    state.ops.push({ k: `${at.toString(36)}${Math.floor(random() * 1e9).toString(36)}`, n: seq, service, req, d, at, temp, label: name, ...(tried ? { tried } : {}) });
+    state.ops.push({ k: `${op.at.toString(36)}${Math.floor(random() * 1e9).toString(36)}`, n: seq, temp: null, who: accountWho(op.service, accountOf(op.service, op.req)), ...op });
   }
 
   const pending = (service) => (service ? state.ops.filter((o) => o.service === service).length : state.ops.length);
@@ -429,16 +486,17 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
    */
   async function request(service, req) {
     const item = describe(service, req)?.target;
-    if (!item) return requestNow(service, req);
+    const asked = now();
+    if (!item) return requestNow(service, req, asked);
     const turn = `${service}:${item}`;
     const before = turns.get(turn);
     const at = session;
     const mine = before
       ? before.catch(() => {}).then(() => {
           if (at !== session) throw new Error(SESSION_ENDED);
-          return requestNow(service, req);
+          return requestNow(service, req, asked);
         })
-      : requestNow(service, req);
+      : requestNow(service, req, asked);
     turns.set(turn, mine);
     try {
       return await mine;
@@ -447,16 +505,14 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     }
   }
 
-  async function requestNow(service, req) {
+  async function requestNow(service, req, asked) {
     let d = describe(service, req);
     if (!d) return send(service, req);
-    // Asked with the temporary id of an item that was sent meanwhile.
-    if (isTempId(d.target)) {
+    // Asked with the temporary id of an item that was sent meanwhile: anywhere in it.
+    if (JSON.stringify(req).includes(TEMP)) {
       load();
-      if (ids[d.target]) {
-        req = replaceIn(req, d.target, ids[d.target].id);
-        d = describe(service, req);
-      }
+      for (const [temp, x] of Object.entries(ids)) if (JSON.stringify(req).includes(temp)) req = replaceIn(req, temp, x.id);
+      d = describe(service, req);
     }
     // A new Google event gets its id here, so sending it twice never makes two events.
     if (service === 'google' && d.action === 'create' && !d.target) {
@@ -465,11 +521,17 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     }
     const queue = queueKey(service, req);
     load();
-    if (state.ops.some((o) => queueKey(o.service, o.req) === queue)) return enqueue(service, req, d);
+    const text = JSON.stringify(req);
+    if (state.ops.some((o) => queueKey(o.service, o.req) === queue || (o.temp && text.includes(o.temp)))) return enqueue(service, req, d, asked);
     const sentAt = now();
     const res = await send(service, req);
-    if (isNoAnswer(res)) return enqueue(service, req, d, sentAt);
+    if (isNoAnswer(res)) return enqueue(service, req, d, asked, sentAt);
     if (d.action === 'create' && res && res.data && res.data.id) remember(service, res.data.id);
+    // How new the item is with this change in it, so a later one that has to wait isn't held against it.
+    if (d.target && res && res.status >= 200 && res.status < 300) {
+      own.set(`${service}:${d.target}`, STAMP_MS(service, res.data && res.data[STAMPS[service]]) || now());
+      if (own.size > 200) own.delete(own.keys().next().value);
+    }
     return res;
   }
 
@@ -493,26 +555,42 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     if (!first) return { item: null };
     for (let again = false; ; again = true) {
       let req = first;
+      let likely = null;
       for (let page = 0; req && page < LOOK_PAGES; page += 1) {
         const res = await send(op.service, req);
         if (isTransient(res.status, op.service, res.data)) return { wait: true };
         // The list can't be read (no access any more): the create itself gets the service's answer.
         if (res.status < 200 || res.status >= 300) return { item: null };
         const data = res.data || {};
-        const item = (data.results || data.tasks || data.items || []).find((x) => !known.has(`${op.service}:${x && x.id}`) && isMadeFrom(op.service, op.tried.body, x));
+        const items = (data.results || data.tasks || data.items || []).filter((x) => !known.has(`${op.service}:${x && x.id}`));
+        const item = items.find((x) => isMadeFrom(op.service, op.tried.body, x));
         if (item) return { item };
+        likely = likely || items.find((x) => isLikelyFrom(op.service, op.tried.body, x)) || null;
         req = nextLookup(op.service, req, data);
       }
+      // Changed on another device meanwhile.
+      if (likely) return { item: likely };
       const young = SETTLE_MS - (now() - op.tried.at);
       if (again || young <= 0) return { item: null };
       await pause(Math.min(young, SETTLE_MS));
     }
   }
 
-  /** Takes a write out of the queue; a create that will never be sent takes the writes for its item along. */
+  /**
+   * Takes a write out of the queue. A create that will never be sent takes the writes for its item
+   * along; a write to another item only loses the fields that name it.
+   */
   function drop(op, withDependents) {
     load();
-    state.ops = state.ops.filter((o) => o.k !== op.k && !(withDependents && op.temp && JSON.stringify(o.req).includes(op.temp)));
+    const names = (x) => JSON.stringify(x ?? null).includes(op.temp);
+    state.ops = state.ops
+      .filter((o) => o.k !== op.k && !(withDependents && op.temp && o.d.target === op.temp))
+      .map((o) => {
+        if (!withDependents || !op.temp || !names(o.req)) return o;
+        const body = onlyFields(o.req.body, (p) => !names(p.reduce((x, k) => x && x[k], o.req.body)));
+        return fieldsOf(body).length || o.d.action === 'create' ? { ...o, req: { ...o.req, body } } : null;
+      })
+      .filter(Boolean);
   }
 
   async function replay() {
@@ -522,7 +600,17 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     let next;
     const ask = () => {
       load();
-      return state.ops.find((o) => !done.has(o.k) && !blocked.has(queueKey(o.service, o.req)));
+      const temps = state.ops.filter((o) => o.temp).map((o) => [o.k, o.temp]);
+      const waits = new Set();
+      return state.ops.find((o) => {
+        if (done.has(o.k) || blocked.has(queueKey(o.service, o.req))) return false;
+        // It names an item that isn't made yet: it waits, and so do the later writes to its own item.
+        const item = `${o.service}:${o.d.target}`;
+        const text = JSON.stringify(o.req);
+        if (!waits.has(item) && !temps.some(([k, temp]) => k !== o.k && text.includes(temp))) return true;
+        if (o.d.target) waits.add(item);
+        return false;
+      });
     };
     // Writes queued while this runs are sent in the same run.
     while ((next = ask())) {
@@ -550,9 +638,9 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     if (!op.temp || !realId || realId === op.temp) return;
     state.ops = state.ops.map((o) => {
       if (!JSON.stringify(o).includes(op.temp)) return o;
-      const req = replaceIn(o.req, op.temp, realId);
-      const nd = describe(o.service, req) || o.d;
-      return { ...o, req, d: { ...nd, target: nd.target ?? o.d.target } };
+      const next = { ...replaceIn(o, op.temp, realId), k: o.k };
+      const nd = describe(o.service, next.req) || next.d;
+      return { ...next, d: { ...nd, check: o.d.check === null ? null : nd.check, target: nd.target ?? next.d.target } };
     });
     const list = Object.entries({ ...ids, ...readIds(), [op.temp]: { id: realId, service: op.service } });
     ids = Object.fromEntries(list.slice(-IDS_MAX));
@@ -561,15 +649,35 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     onRemap(op.temp, realId, op.service, data);
   }
 
-  /** The item of `op` exists: what is left of the create is its later changes, or its delete. */
+  /** True when `item` changed elsewhere after a field of `op` was asked for. */
+  const newerThan = (op, item, times) => {
+    const stamp = STAMP_MS(op.service, item && item[STAMPS[op.service]]);
+    const own = state.written[`${op.service}:${item && item.id}`] || state.written[`${op.service}:${op.d.target}`] || 0;
+    return (path) => changedAfter(op.service, stamp, Math.max(times[fieldKey(path)] ?? op.at, own));
+  };
+
+  /** The item of the create `op` exists: what is left of it is what changed here since, or its delete. */
   function adopt(op, item, report, done) {
     load();
     remember(op.service, item.id);
     const mine = state.ops.find((o) => o.k === op.k) || op;
-    const req = mine.deleted ? deleteRequest(op.service, mine.req, item.id) : laterChanges(op.service, mine.req, op.tried.body, item.id);
+    let req = null;
+    if (mine.deleted) req = deleteRequest(op.service, mine.req, item.id);
+    else {
+      const full = changeable(op.service, mine.req.body);
+      const sent = op.tried ? op.tried.body : full;
+      const get = (o, p) => JSON.stringify(p.reduce((x, k) => (x == null ? undefined : x[k]), o) ?? null);
+      const later = onlyFields(full, (p) => get(full, p) !== get(sent, p));
+      const body = mergeBodies(mine.changes && mine.changes.body, later);
+      const times = { ...timesOf(mine), ...(mine.changes && mine.changes.times) };
+      const left = settle(op.service, item, { body, tried: op.tried && op.tried.body, base: mine.changes && mine.changes.base, newer: newerThan(op, item, times) });
+      if (left.lost) report.conflicts.push({ service: op.service, label: op.label || '' });
+      if (!left.written && fieldsOf(left.body).length) req = changeRequest(op.service, mine.req, left.body, item.id);
+    }
     if (req) {
-      const rest = without(mine, 'temp', 'tried', 'deleted');
-      state.ops = state.ops.map((o) => (o.k === op.k ? { ...rest, req, d: describe(op.service, req) || { action: 'delete', target: item.id, check: null, stamp: null } } : o));
+      const rest = without(mine, 'temp', 'tried', 'deleted', 'changes', 'times', 'base');
+      const d = describe(op.service, req);
+      state.ops = state.ops.map((o) => (o.k === op.k ? { ...rest, req, d: { ...d, check: null } } : o));
       // Sent in this same run.
       done.delete(op.k);
     } else {
@@ -578,14 +686,14 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     }
     remap(op, item.id, item);
     // The item as it was found is this device's own write, not a change made elsewhere.
-    state.written[`${op.service}:${item.id}`] = Math.max(STAMP_MS(op.service, item[STAMPS[op.service]]) || 0, now());
+    state.written[`${op.service}:${item.id}`] = STAMP_MS(op.service, item[STAMPS[op.service]]) || now();
     save();
   }
 
   async function replayOne(op, report, blocked, done) {
     const { d } = op;
     const queue = queueKey(op.service, op.req);
-    if (!accountExists(op.service, accountOf(op.service, op.req))) {
+    if (!accountExists(op.service, accountOf(op.service, op.req), op.who)) {
       drop(op, true);
       save();
       report.failed.push({ service: op.service, label: op.label, error: null, accountGone: true });
@@ -597,19 +705,49 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         blocked.add(queue);
         return;
       }
-      if (res.status === 404 || res.status === 410) {
+      const item = res.data || {};
+      const back = op.req.body && (op.req.body.status === 'confirmed' || op.req.body.archived === false);
+      if (res.status === 404 || res.status === 410 || (res.status < 300 && isGone(op.service, item) && !back)) {
+        if (d.action === 'move' && op.tried) {
+          // Not here any more: the lost try may have moved it.
+          const there = await send(op.service, { path: `calendars/${encodeURIComponent(op.req.query.destination)}/events/${encodeURIComponent(d.target)}`, ...(op.req.acct ? { acct: op.req.acct } : {}) });
+          if (isTransient(there.status, op.service, there.data)) {
+            blocked.add(queue);
+            return;
+          }
+          if (there.status >= 200 && there.status < 300 && !isGone(op.service, there.data)) {
+            finish(op, there.data, report);
+            return;
+          }
+        }
         drop(op, false);
         save();
-        if (d.action !== 'delete') report.gone.push({ service: op.service, label: op.label });
+        if (d.action === 'delete') report.sent += 1;
+        else report.gone.push({ service: op.service, label: op.label });
         return;
       }
       if (res.status >= 200 && res.status < 300) {
-        const stamp = STAMP_MS(op.service, res.data && res.data[d.stamp]);
-        const own = state.written[`${op.service}:${d.target}`];
-        if (changedAfter(op.service, stamp, Math.max(op.at, own || 0))) {
+        load();
+        if (!state.ops.some((o) => o.k === op.k)) return;
+        const conflict = () => report.conflicts.push({ service: op.service, label: op.label || item.summary || item.name || item.title || '' });
+        if (d.action === 'update') {
+          const left = settle(op.service, item, { body: op.req.body, tried: op.tried && op.tried.body, base: op.base, newer: newerThan(op, item, timesOf(op)) });
+          if (left.lost) conflict();
+          if (op.tried && left.written && !left.lost) {
+            // The lost try did arrive.
+            finish(op, item, report);
+            return;
+          }
+          if (!fieldsOf(left.body).length && fieldsOf(op.req.body).length) {
+            drop(op, false);
+            save();
+            return;
+          }
+          if (left.lost) op = update(op, (o) => ({ ...o, req: { ...o.req, body: left.body } })) || op;
+        } else if (newerThan(op, item, {})(['*'])) {
           drop(op, false);
           save();
-          report.conflicts.push({ service: op.service, label: op.label || (res.data && (res.data.summary || res.data.name || res.data.title)) || '' });
+          conflict();
           return;
         }
       }
@@ -634,43 +772,66 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
           save();
           return;
         }
+        // It never arrived: the next try is a first one.
+        op = update(op, (o) => ({ ...o, tried: undefined })) || op;
       }
-      // Kept before it is sent: a window that closes before the answer leaves a try behind.
-      op = update(op, (o) => ({ ...o, tried: { at: now(), body: o.req.body } })) || op;
     }
+    // Kept before it is sent: a window that closes before the answer leaves a try behind. An event
+    // keeps its first try: that is the one that made it, whatever was sent under its id later.
+    const before = op.tried;
+    const google = op.service === 'google';
+    op = update(op, (o) => ({ ...o, tried: o.tried && google && d.action === 'create' ? o.tried : { at: now(), body: o.req.body || {} } })) || op;
     let res = await send(op.service, op.req);
-    // A Google event already made (409): the first try reached Google but its answer was lost.
-    // Changes made since then were merged into this create, so they still have to be written:
-    // they go to the event as a patch (Wim, 2026-12-07: an event moved to 19:40 stayed at 20:00).
-    const made = op.service === 'google' && d.action === 'create' && res.status === 409;
-    if (made) res = await send(op.service, existingEventPatch(op.req, d.target));
+    if (google && d.action === 'create' && res.status === 409) {
+      // It is there: an earlier try made it and its answer was lost, or a delete that was undone
+      // never arrived (Wim, 2026-12-07: an event moved to 19:40 stayed at 20:00).
+      const there = await send(op.service, { path: `${op.req.path}/${encodeURIComponent(d.target)}`, ...(op.req.acct ? { acct: op.req.acct } : {}) });
+      if (isTransient(there.status, op.service, there.data)) {
+        if (!before) update(op, (o) => without(o, 'tried'));
+        blocked.add(queue);
+        return;
+      }
+      load();
+      if (!state.ops.some((o) => o.k === op.k)) return;
+      const cancelled = isGone(op.service, there.data);
+      if (there.status >= 300 || (cancelled && op.req.body.status !== 'confirmed')) {
+        // Deleted in Google meanwhile.
+        drop(op, true);
+        save();
+        report.gone.push({ service: op.service, label: op.label });
+        return;
+      }
+      if (!cancelled) {
+        adopt({ ...op, tried: before }, { ...there.data, id: d.target }, report, done);
+        return;
+      }
+      // Deleted here and brought back: as a whole.
+      res = await send(op.service, existingEventPatch(op.req, d.target));
+    }
     if (isTransient(res.status, op.service, res.data)) {
       // Refused without being done (too many calls, sign in again): the next try is a first one.
-      if (d.action === 'create' && !made && !isUnknown(res.status)) update(op, (o) => without(o, 'tried'));
+      if (!isUnknown(res.status)) update(op, (o) => (before ? { ...o, tried: before } : without(o, 'tried')));
       blocked.add(queue);
       return;
     }
-    if (made && (res.status === 404 || res.status === 410)) {
-      // Deleted in Google meanwhile.
-      drop(op, true);
-      save();
-      report.gone.push({ service: op.service, label: op.label });
-      return;
-    }
     const ok = (res.status >= 200 && res.status < 300) || (d.action === 'delete' && (res.status === 404 || res.status === 410));
-    drop(op, !ok);
     if (!ok) {
+      drop(op, true);
       save();
       report.failed.push({ service: op.service, label: op.label, error: errorOf(res.data) || `HTTP ${res.status}` });
       return;
     }
+    finish(op, res.data || {}, report);
+  }
+
+  /** The write is done; `data` is the item as the service has it now. */
+  function finish(op, data, report) {
+    drop(op, false);
     report.sent += 1;
-    const data = res.data || {};
-    const realId = d.action === 'create' ? data.id || d.target : d.target;
-    if (d.action === 'create' && realId) remember(op.service, realId);
+    const realId = op.d.action === 'create' ? data.id || op.d.target : op.d.target;
+    if (op.d.action === 'create' && realId) remember(op.service, realId);
     remap(op, realId, data);
-    const stamp = STAMP_MS(op.service, data[STAMPS[op.service]]);
-    if (realId) state.written[`${op.service}:${realId}`] = Math.max(stamp || 0, now());
+    if (realId) state.written[`${op.service}:${realId}`] = STAMP_MS(op.service, data[STAMPS[op.service]]) || now();
     save();
   }
 
@@ -705,12 +866,22 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   return { request, flush, pending, targets, clear, count: () => (load(), state.ops.length), list: () => state.ops.map((o) => ({ ...o })), flushing: () => !!flushing };
 }
 
-/** A copy of `value` with every `from` in its strings replaced by `to` (dates and other objects kept as they are). */
+/**
+ * A copy of `value` with every `from` in its strings replaced by `to` (dates and other objects kept
+ * as they are). A temporary id also stands in links (a page's address, which has no dashes) and,
+ * without its dash, in the key of a Notion task (lib/planning.js taskKey).
+ */
 export function replaceId(value, from, to) {
-  if (typeof value === 'string') return value.includes(from) ? value.split(from).join(to) : value;
+  const bare = (x) => x.replace(/-/g, '');
+  const swap = (s) => {
+    if (!isTempId(from)) return s.split(from).join(to);
+    if (!s.includes('local')) return s;
+    return s.split(`notion.so/${from}`).join(`notion.so/${bare(to)}`).split(from).join(to).split(bare(from)).join(bare(to));
+  };
+  if (typeof value === 'string') return swap(value);
   if (Array.isArray(value)) return value.map((v) => replaceId(v, from, to));
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [replaceId(k, from, to), replaceId(v, from, to)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [swap(k), replaceId(v, from, to)]));
   }
   return value;
 }

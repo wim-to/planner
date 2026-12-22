@@ -405,7 +405,7 @@ test('flush: a Google insert already made (409) still gets the change made while
   const f = fakeSend((s, req) => {
     if (!online) return offline();
     if (req.method === 'POST') return { status: 409, data: { error: { code: 409, message: 'The requested identifier already exists.' } } };
-    return { status: 200, data: { id: 'x', updated: '2026-12-07T18:28:00Z' } };
+    return { status: 200, data: { id: 'x', summary: 'Test', start: { dateTime: '2026-12-07T19:00:00Z' }, updated: '2026-12-07T18:28:00Z' } };
   });
   const ob = createOutbox({ storage: memStorage(), send: f.send });
   const made = await ob.request('google', { method: 'POST', path: 'calendars/c/events', query: { sendUpdates: 'none' }, body: { summary: 'Test', start: { dateTime: '2026-12-07T20:00:00+01:00' } } });
@@ -420,8 +420,8 @@ test('flush: a Google insert already made (409) still gets the change made while
   assert.equal(patch.path, `calendars/c/events/${id}`);
   assert.deepEqual(patch.query, { sendUpdates: 'none' });
   assert.equal(patch.body.start.dateTime, '2026-12-07T19:40:00+01:00');
-  assert.equal(patch.body.summary, 'Test');
-  assert.equal(patch.body.id, undefined);
+  // Only what changed since the try that made it: the rest may have been changed elsewhere.
+  assert.deepEqual(Object.keys(patch.body), ['start']);
 });
 
 test('flush: a Google insert already made (409) and since deleted in Google is reported gone', async () => {

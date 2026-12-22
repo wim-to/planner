@@ -7,8 +7,15 @@
 // A conflict is merged three ways (merge3.js) against `baseData`, the version this device last
 // synced: only what this device changed goes on top of the newer remote copy, per key as deep as
 // it goes. A local copy saved before `baseData` existed falls back to the per-key merge below.
+//
+// `baseData` is the server's document as it is, `data` the form this version of the app uses
+// (`normalize`). Both sides of a comparison are always brought into that form, so what a newer or
+// older app writes differently is no change of this device; and what this version doesn't know (a
+// setting of a newer app) goes back to the server as it was (withUnknown).
+//
+// Tabs of the website share the stored copy: each save first takes in what another tab wrote.
 
-import { merge3 } from './merge3.js';
+import { deepEqual, merge3 } from './merge3.js';
 
 /**
  * How long the server must say that this device's document is gone before it is made again. "Delete
@@ -67,6 +74,18 @@ export function mergeDoc(kind, remote, local, dirty) {
   return out;
 }
 
+/**
+ * `data` as it is sent: this device's changes on top of the server's own document `raw`, so what
+ * `normalize` leaves out (a newer app's) stays. Only when it reads back as exactly `data`: an old
+ * key that this version replaced must not come back.
+ */
+export function withUnknown(raw, data, normalize) {
+  if (!raw || typeof raw !== 'object') return data;
+  const known = normalize(structuredClone(raw));
+  const out = merge3(raw, data, known);
+  return deepEqual(normalize(structuredClone(out)), data) ? out : data;
+}
+
 export const emptyPlanning = () => ({ plans: {}, meetings: {} });
 
 export const SYNC_DOCS = ['settings', 'planning'];
@@ -105,7 +124,41 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   // Goes up with every reset: an answer for the account before it is not taken.
   let generation = 0;
 
-  const persist = () => storage.set(key, { data: state.data, base: state.base, dirty: state.dirty, baseData: state.baseData, ...(state.gone ? { gone: state.gone } : {}) });
+  /** The stored copy as this tab last read or wrote it. */
+  let seen = JSON.stringify(saved ?? null);
+
+  /** Takes in what another tab stored since; false when it signed out there (nothing is stored then). */
+  function takeStored() {
+    const stored = storage.get(key);
+    const text = JSON.stringify(stored ?? null);
+    if (text === seen) return true;
+    const before = JSON.parse(seen);
+    if (!stored || !stored.data) return !before;
+    const theirs = normalize(stored.data);
+    const merged = normalize(merge3(theirs, state.data, normalize(structuredClone((before && before.data) || initial))));
+    const changed = !same(merged, state.data);
+    state.data = merged;
+    if ((stored.base || 0) > state.base) {
+      state.base = stored.base;
+      state.baseData = stored.baseData || null;
+    }
+    for (const k of Object.keys(stored.dirty || {})) {
+      if (k in state.dirty) continue;
+      rev += 1;
+      state.dirty[k] = rev;
+    }
+    seen = text;
+    // After the caller is done with its own change.
+    if (changed) queueMicrotask(() => onData(state.data, { remote: true }));
+    return true;
+  }
+
+  function persist() {
+    if (!takeStored()) return;
+    storage.set(key, stored());
+    seen = JSON.stringify(storage.get(key) ?? null);
+  }
+  const stored = () => ({ data: state.data, base: state.base, dirty: state.dirty, baseData: state.baseData, ...(state.gone ? { gone: state.gone } : {}) });
   /** Notes since when the document is gone on the server, or (null) that it isn't. */
   const setGone = (at) => {
     if (state.gone === at) return;
@@ -137,14 +190,14 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     const dirty = dirtyKeys();
     let merged;
     if (!dirty.length) merged = remote;
-    else if (state.baseData) merged = normalize(merge3(remote, state.data, state.baseData));
+    else if (state.baseData) merged = normalize(merge3(remote, state.data, normalize(structuredClone(state.baseData))));
     // Never synced on this device: the empty document is where its changes started from. Taking the
     // changed keys whole would put a new device's empty project list over the account's.
     else if (!state.base) merged = normalize(merge3(remote, state.data, normalize(structuredClone(initial))));
     else merged = normalize(mergeDoc(kind, remoteData, state.data, dirty));
     const changed = !same(merged, state.data);
     state.data = merged;
-    state.baseData = remote;
+    state.baseData = remoteData && typeof remoteData === 'object' ? remoteData : remote;
     state.base = updatedAt || 0;
     persist();
     if (changed) onData(state.data, { remote: true });
@@ -164,7 +217,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const sentRev = rev;
       const gen = generation;
-      const sent = state.data;
+      const sent = withUnknown(state.baseData, state.data, normalize);
       onStatus('saving');
       const res = await request('PUT', { data: sent, baseUpdatedAt: state.base });
       if (gen !== generation) return false;
@@ -247,6 +300,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       state.baseData = null;
       state.gone = null;
       storage.set(key, null);
+      seen = JSON.stringify(storage.get(key) ?? null);
       onStatus('saved');
       return state.data;
     },

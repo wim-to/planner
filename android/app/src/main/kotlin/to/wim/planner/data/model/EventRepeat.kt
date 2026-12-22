@@ -255,6 +255,34 @@ object EventRepeat {
     /** The id Google gives the occurrence of series [id] that starts at [start]. */
     fun instanceId(id: String, start: Long, asDates: Boolean, zone: ZoneId): String = "${id}_${Recurrence.until(start, asDates, zone)}"
 
+    /** Where the occurrence [id] of [series] stands, or null when [id] isn't one of its occurrences. */
+    fun instanceStart(id: String, series: String, zone: ZoneId): Long? {
+        val at = id.takeIf { it.startsWith("${series}_") }?.substring(series.length + 1) ?: return null
+        return runCatching {
+            if ('T' !in at) return@runCatching Dates.startOfDay(LocalDate.parse(at, DateTimeFormatter.BASIC_ISO_DATE), zone)
+            LocalDateTime.parse(at, DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")).toInstant(ZoneOffset.UTC).toEpochMilli()
+        }.getOrNull()
+    }
+
+    /**
+     * How a series changed: its place [from] went to [to], in series [id], now with days or times
+     * ([asDates]), on the clock [clock], and in another time zone when [rezoned] is set. [after]: only
+     * the occurrences from that moment on went along.
+     */
+    data class Change(val id: String, val from: Long, val to: Long, val asDates: Boolean, val clock: ZoneId, val rezoned: ZoneId? = null, val after: Long? = null)
+
+    /**
+     * The new id of occurrence [id] of [series] after [c]: Google names an occurrence after its series
+     * and the moment it stands at, so another time, day, zone or series renames them all. Null for an id
+     * that isn't renamed. Everything Planner links to an occurrence goes through here. Windows: renamedInstance.
+     */
+    fun renamed(id: String, series: String, c: Change, device: ZoneId): String? {
+        val at = instanceStart(id, series, device) ?: return null
+        if (c.after != null && at < c.after) return null
+        val moved = Dates.shiftOnClock(at, c.from, c.to, c.clock)
+        return instanceId(c.id, if (c.rezoned != null && !c.asDates) EventExtras.rezone(moved, c.clock, c.rezoned) else moved, c.asDates, device)
+    }
+
     /** Project time, a planned routine and a birthday repeat (or don't) by their own rules. */
     fun canChange(e: CalEvent): Boolean = e.routineId == null && e.eventType != "birthday" && e.eventType != "fromGmail"
 

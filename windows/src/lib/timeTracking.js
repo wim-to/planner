@@ -280,6 +280,24 @@ export function entryFromPage(page, cfg, projectId) {
 }
 
 /**
+ * A running timer at Stop: `known` is the entry in the list, `given` the one the stop was asked
+ * for (its start may have been typed) and `fresh` the page as Notion has it now (null: unknown).
+ * What was changed on another device since the last refresh is kept; only what was changed here
+ * is written (audit 2026-12-22, round 4). Android `TimeTracking.atStop`.
+ */
+export function entryAtStop(known, given, fresh) {
+  if (!fresh) return given;
+  const typed = given.start && known.start && given.start.getTime() !== known.start.getTime();
+  return { ...given, ...fresh, id: given.id, url: fresh.url || given.url, start: typed || !fresh.start ? given.start : fresh.start };
+}
+
+/** Of the extra values `values`, those that differ from `known`; undefined stays undefined. */
+export function changedValues(known, values) {
+  if (!values) return undefined;
+  return Object.fromEntries(Object.entries(values).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify((known || {})[k] ?? null)));
+}
+
+/**
  * The timer Planner shows as running: the one chosen with "Hier verdergaan" on this device
  * (`preferredId`) while it still runs, else the newest running entry (a timer any app started is adopted).
  */

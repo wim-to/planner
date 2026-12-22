@@ -64,13 +64,14 @@ object Recurrence {
         if (allDay) UNTIL_DAY.format(Dates.dayOf(ms, zone)) else UNTIL_FORMAT.format(Instant.ofEpochMilli(ms))
 
     /**
-     * The rule for the new series: the same RRULE (an UNTIL stays), no exception dates before it.
+     * The rule for the new series: the same RRULE (an UNTIL stays), and the days left out or added
+     * by hand from [from] on (none without it), as days ([allDay]) or moments; [zone] is the series' own.
      * A COUNT becomes what is left of it after the [before] occurrences of the old series, so both
      * halves together end where the series ended. When that is not known, the new series ends at
      * [lastUntil] (see [until]) instead, the last occurrence of the series. With neither the COUNT
      * stays, so the series still ends.
      */
-    fun continueFrom(lines: List<String>, before: Int? = null, lastUntil: String? = null): List<String> = lines.mapNotNull { line ->
+    fun continueFrom(lines: List<String>, before: Int? = null, lastUntil: String? = null, from: Long? = null, allDay: Boolean = false, zone: ZoneId = ZoneOffset.UTC): List<String> = lines.mapNotNull { line ->
         when {
             line.startsWith("RRULE:") -> {
                 val count = countOf(line)
@@ -85,7 +86,7 @@ object Recurrence {
                 }
                 "RRULE:" + (if (count != null && left == null && lastUntil != null) parts + "UNTIL=$lastUntil" else parts).joinToString(";")
             }
-            line.startsWith("EXDATE") || line.startsWith("RDATE") -> null
+            line.startsWith("EXDATE") || line.startsWith("RDATE") -> from?.let { mapDates(line, zone, allDay) { ms -> ms.takeIf { it >= from } } }
             else -> line
         }
     }
@@ -121,8 +122,8 @@ object Recurrence {
      * The recurrence of a series whose first occurrence moves from [from] to [to], as days or times
      * ([allDay]). The days in the rule move along (every Monday becomes every Wednesday, the 14th
      * the 16th): Google keeps the rule as it is written, so without this the series stays on its
-     * old days beside a first occurrence on the new one. An UNTIL moves by the same amount, so the
-     * series keeps as many occurrences, and takes the form Google asks ([until]). The days are those
+     * old days beside a first occurrence on the new one. An UNTIL and the days left out by hand move
+     * by the same amount, so the series keeps as many occurrences and no left-out one comes back, and take the form Google asks ([until]). The days are those
      * of the calendar in [zone], the series' own time zone ([zoneOf]); what becomes a day is one on
      * this device's calendar ([device]). Windows: moveRecurrence.
      */
@@ -131,8 +132,8 @@ object Recurrence {
         val a = Instant.ofEpochMilli(from).atZone(zone).toLocalDateTime()
         val b = Instant.ofEpochMilli(to).atZone(next).toLocalDateTime()
         val days = ChronoUnit.DAYS.between(a.toLocalDate(), b.toLocalDate())
-        return lines.map { line ->
-            if (!line.startsWith("RRULE:")) return@map line
+        return lines.mapNotNull { line ->
+            if (!line.startsWith("RRULE:")) return@mapNotNull mapDates(line, zone, allDay, next) { Dates.shiftOnClock(it, from, to, next) }
             val parts = line.removePrefix("RRULE:").split(';').filter { it.isNotEmpty() }.map { it.substringBefore('=').uppercase() to it.substringAfter('=').uppercase() }
             val freq = parts.firstOrNull { it.first == "FREQ" }?.second
             "RRULE:" + parts.joinToString(";") { (k, v) ->
@@ -149,6 +150,45 @@ object Recurrence {
             }
         }
     }
+
+    private val DATE_LINE = Regex("(EXDATE|RDATE)([^:]*):(.*)")
+    private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
+
+    /** An EXDATE or RDATE line for [dates], as days on a calendar in [zone] ([allDay]) or moments. */
+    fun dateLine(name: String, dates: List<Long>, allDay: Boolean, zone: ZoneId): String =
+        name + (if (allDay) ";VALUE=DATE:" else ":") + dates.joinToString(",") { until(it, allDay, zone) }
+
+    /**
+     * An EXDATE or RDATE line with every date as [fn] answers it, null to leave it out. A day, or a
+     * time without a zone of its own, is one in [zone]; days are written on a calendar in [device].
+     * Null when no date is left. A line that can't be read, and every other line, stays as it is.
+     * Windows: mapDates (lib/zones.js).
+     */
+    fun mapDates(line: String, zone: ZoneId, allDay: Boolean, device: ZoneId = zone, fn: (Long) -> Long?): String? {
+        val m = DATE_LINE.matchEntire(line) ?: return line
+        val own = Regex(";TZID=([^;]+)").find(m.groupValues[2])?.groupValues?.get(1)?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone
+        val dates = m.groupValues[3].split(',').map { v ->
+            runCatching {
+                when {
+                    'T' !in v -> LocalDate.parse(v.trim(), UNTIL_DAY).atStartOfDay(zone)
+                    v.trim().endsWith("Z") -> LocalDateTime.parse(v.trim().removeSuffix("Z"), STAMP).atZone(ZoneOffset.UTC)
+                    else -> LocalDateTime.parse(v.trim(), STAMP).atZone(own)
+                }.toInstant().toEpochMilli()
+            }.getOrNull() ?: return line
+        }
+        val next = dates.map(fn)
+        if (next == dates && ('T' !in m.groupValues[3]) == allDay) return line
+        val left = next.filterNotNull()
+        return if (left.isEmpty()) null else dateLine(m.groupValues[1], left, allDay, device)
+    }
+
+    /**
+     * [lines] with the occurrences that were deleted one by one ([skipped]: where they stood) as days
+     * left out. Google remembers those by their place in the series: once the series moves or goes on
+     * as a new one, they would come back. Windows: withSkipped.
+     */
+    fun withSkipped(lines: List<String>, skipped: List<Long>, allDay: Boolean, zone: ZoneId): List<String> =
+        if (skipped.isEmpty()) lines else lines + dateLine("EXDATE", skipped, allDay, zone)
 
     /** The event id an edit with [scope] goes to: the instance, or the series master. */
     fun targetId(e: CalEvent, scope: SeriesScope): String = if (scope == SeriesScope.THIS) e.id else e.recurringEventId ?: e.id
