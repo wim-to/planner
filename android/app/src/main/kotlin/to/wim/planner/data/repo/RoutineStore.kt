@@ -376,9 +376,9 @@ class RoutineStore(
     }
 
     /** A tick-off uses some of the supply, undoing or skipping it gives that back ([Routines.stockDelta]). */
-    private suspend fun spendStock(routine: Routine, before: RoutineLog?, after: RoutineLog?) {
+    private suspend fun spendStock(routine: Routine, before: RoutineLog?, after: RoutineLog?, day: LocalDate) {
         val now = _state.value.list.firstOrNull { it.id == routine.id } ?: routine
-        val delta = Routines.stockDelta(now, before, after, now().toLocalDate().toString())
+        val delta = Routines.stockDelta(now, before, after, day.toString())
         if (delta == 0.0) return
         // A failed stock write puts the stock shown back and keeps the log change (the next load shows Notion's stock).
         runCatching { changeStock(now, delta) }
@@ -593,8 +593,8 @@ class RoutineStore(
         )
     }
 
-    /** Writes one log change: [before] as it was (null: new), [after] as it becomes (null: gone). Returns the page id. */
-    private suspend fun writeLog(routine: Routine, before0: RoutineLog?, after0: RoutineLog?): String {
+    /** Writes one log change: [before] as it was (null: new), [after] as it becomes (null: gone). Returns the page id. [spendDay]: from which day on it changes the supply. */
+    private suspend fun writeLog(routine: Routine, before0: RoutineLog?, after0: RoutineLog?, spendDay: LocalDate = now().toLocalDate()): String {
         val c = conf(routine) ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
         // A planned moment held by an event is no page: ticking it off makes a new page (the event stays).
         val before = before0?.takeIf { !RoutineEvents.isEventLog(it) }?.copy(event = null)
@@ -637,7 +637,7 @@ class RoutineStore(
             written(id)
             if (saved != id) written(saved)
         }
-        spendStock(routine, before, after)
+        spendStock(routine, before, after, spendDay)
         return saved
     }
 
@@ -744,7 +744,7 @@ class RoutineStore(
         val st = _state.value
         val planned = Routines.calendarMoments(listOf(routine), st.all, day, now(), st.series).firstOrNull { it.time == time }
         if (planned != null) {
-            tickMoment(planned, state)
+            tickMoment(planned, state, day)
             return true
         }
         if (!routine.isCount && Routines.momentStates(routine, day, st.all, now()).none { it.time == time }) return false
@@ -768,7 +768,8 @@ class RoutineStore(
             before = m.log
             after = (before ?: RoutineLog("", routine.key, day.toString(), m.time, state, 1)).copy(state = state)
         }
-        val id = writeLog(routine, before, after)
+        // A dose of yesterday evening ticked off after midnight was still taken from the supply.
+        val id = writeLog(routine, before, after, day)
         return undoOf(routine, before, after, id)
     }
 
@@ -1030,7 +1031,7 @@ class RoutineStore(
      * (a new page for an "Altijd" moment); a per-day count routine adds one to the day instead and
      * its planned page goes. Null when nothing changes.
      */
-    suspend fun tickMoment(m: CalMoment, state: String): (suspend () -> Unit)? {
+    suspend fun tickMoment(m: CalMoment, state: String, spendDay: LocalDate = now().toLocalDate()): (suspend () -> Unit)? {
         val r = m.routine
         if (r.isCount && r.period == "day") {
             if (state != "done") return unplan(m)
@@ -1042,11 +1043,16 @@ class RoutineStore(
                 if (planned != null) writeLog(r, null, planned)
             }
         }
-        val before = m.log
-        if (before?.state == state) return null
-        val after = (before?.takeIf { !RoutineEvents.isEventLog(it) } ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state)
-        val id = writeLog(r, before, after)
-        return undoOf(r, before, after, id)
+        return tickTurns.of(r).withLock {
+            // As it is after a tap just before this one, which may have made its page (audit 2026-12-22, round 13).
+            val before = m.log?.takeIf { !RoutineEvents.isEventLog(it) }?.let { l -> _state.value.logs.firstOrNull { it.id == l.id } ?: l }
+                ?: _state.value.logs.firstOrNull { it.routine == r.key && it.day == m.day && it.time == m.time && !RoutineEvents.isEventLog(it) }
+                ?: m.log
+            if (before?.state == state) return@withLock null
+            val after = (before?.takeIf { !RoutineEvents.isEventLog(it) } ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state)
+            val id = writeLog(r, before, after, spendDay)
+            undoOf(r, before, after, id)
+        }
     }
 
     /**

@@ -1344,7 +1344,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   custom task id such as `DEV-123`; a Google Tasks link is `tasks.google.com/task/<id>`. Google's own link holds a web id whose base64 is the task's API id (`Xk7_qR2mVb9cT4Lw` → `WGs3X3FSMm1WYjljVDRMdw`); every app reads it as that API id, and a link that already holds the API id (Planner's fallback link) stays as it is. Read as written, an open Google task in a slot counted as completed (2026-12-20).
   **Block menu** (Wim, 2026-12-03; reworked 2026-12-17): right-click, the menu key or Shift+F10 on
   a block (PC/web); a long-press let go without moving (Android; long-press and move still drags).
-  On a slot it holds "Opsplitsen in taken" (the slot goes, its tasks follow one another from its
+  On a slot it holds "Opsplitsen in taken" (the slot goes, or stays without tasks when it holds a text of your own; its tasks follow one another from its
   start, each for its own length) and "Lengte aanpassen aan de taken" (its length becomes its tasks'
   total); each can be undone, and both are also in the slot's own screen: "Meer acties" (⋯) in the
   side panel's footer (PC), ⋮ in the top bar (Android). "Omzetten naar projecttijd" and "Kopiëren als

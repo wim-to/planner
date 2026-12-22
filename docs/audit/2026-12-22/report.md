@@ -287,6 +287,23 @@ eleventh round's fix). The fixes have tests; the forms themselves and the watch'
 | Time slots (all) | A task title with a line break grew the slot's text with every save | Low | FIXED |
 | Watch | Starting an entry of a project without time tracking stopped the running timer first | Low | FIXED |
 
+## Thirteenth round, the same day
+
+Four fresh reviewers: **no serious problem**. The server was clean. Fixed, all medium or small:
+
+- A file added to or removed from an event while an earlier change of it still waited for the
+  connection was lost or came back (made by the twelfth round's fix, never live). The undo of an added
+  file also removed a file another device had attached.
+- **Splitsen** worked from the copy shown: a note or task another device had added went along with the
+  slot. It now reads the slot first, and a slot with text of your own stays, without tasks.
+- The routine panel on the PC: when a later step was refused, Opslaan again repeated the steps already
+  saved (a second "done" page, planned twice). Clearing only the end time ended the save without a message.
+- Two quick taps on play in a widget or on the watch started two timers.
+- Two quick ticks of one moment on the phone made two pages. "Done" after midnight on a reminder of the
+  evening before didn't lower the supply.
+- Undo was offered for a slot change Google had refused, and for a running Toggl timer (it could take
+  away an end set elsewhere).
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

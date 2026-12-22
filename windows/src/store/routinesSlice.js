@@ -623,7 +623,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const len = minutes || (m.log.event.minutes) || placeOf(r).minutes;
         const b = momentEvent(r, placeOf(r), dayKey, time || null, len);
         const sameTime = m.day === dayKey && (m.time || null) === (time || null) && (!minutes || minutes === m.log.event.minutes);
-        if (sameTime && (free === undefined || (free ? 'transparent' : 'opaque') === ev.transparency)) return false;
+        if (sameTime && (free === undefined || (free ? 'transparent' : 'opaque') === ev.transparency)) return true;
         const changes = { start: b.start, end: b.end, allDay: b.allDay };
         if (free !== undefined) changes.transparency = free ? 'transparent' : 'opaque';
         const old = { start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency };

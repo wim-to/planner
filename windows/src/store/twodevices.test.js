@@ -315,3 +315,31 @@ test('moving a deadline of several days keeps its length, and the undo brings th
   assert.deepEqual([page.properties.Datum.date.start, page.properties.Datum.date.end], [was.start, was.end]);
   useStore.setState({ tasks: {} });
 });
+
+test("splitting a slot keeps a note and a task another device added", async () => {
+  const { ev } = await slotOf(['a', 'b'], `Door code 4412\n\n${block('a', 'b', 'c')}`);
+  await s().splitSlot(ev);
+  assert.ok(slot.description.includes('Door code 4412'));
+  assert.deepEqual(keysNow(), []);
+  await s().undo();
+  await wait(20);
+  assert.ok(slot.description.includes('Door code 4412'));
+  assert.deepEqual(keysNow(), ['a', 'b', 'c'].map(key));
+  // Without a text of somebody's own the event goes.
+  const plain = await slotOf(['a', 'b']);
+  await s().splitSlot(plain.ev);
+  assert.equal(slot, null);
+});
+
+test('the undo of an added file leaves the file another device attached', async () => {
+  const f = (n) => ({ fileUrl: `https://drive/${n}`, title: n });
+  slot = { id: 'slot1', status: 'confirmed', summary: 'Meet', organizer: { self: true }, start: { dateTime: at(10) }, end: { dateTime: at(11) }, attachments: [f('A')] };
+  await s().loadEvents({ quiet: true });
+  const ev = s().events.find((e) => e.id === 'slot1');
+  slot = { ...slot, attachments: [f('A'), f('B')] };
+  await s().saveEvent(ev, { calId: 'work', attachments: [f('A'), f('C')] });
+  assert.deepEqual(slot.attachments.map((a) => a.title), ['A', 'B', 'C']);
+  await s().undo();
+  await wait(20);
+  assert.deepEqual(slot.attachments.map((a) => a.title), ['A', 'B']);
+});

@@ -27,6 +27,9 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
 - **The connector switches from one running timer only.** When several run it stops none and asks.
 - **A supply** changes by an amount (one tick, one pack) on the number Notion has now.
 - **A running timer's form never carries an end** (`editedTimes`).
+- **Splitting a slot** starts from the slot Google has; one with a text of your own stays, without tasks.
+- **An event with a change waiting for the connection** is newest as shown here, not as Google has it.
+- **One start at a time** from the widgets and the watch (`startOnce`): a second tap starts no second timer.
 - **A task follows its meeting only after the links are read from the server.** No answer: it stays.
 - **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
 - **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android

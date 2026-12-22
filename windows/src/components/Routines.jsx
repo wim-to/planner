@@ -41,7 +41,7 @@ import { useContextMenu } from './BlockMenu.jsx';
 import { routineMenu } from '../lib/contextMenus.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { parseYMD, ymd } from '../lib/dates.js';
-import { catSettings, routinePlace } from '../lib/routineEvents.js';
+import { catSettings, isEventLog, routinePlace } from '../lib/routineEvents.js';
 
 /** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
 export function useRoutineOrder() {
@@ -906,6 +906,9 @@ function panelMoment(routine, moment, logs, now) {
   return plannedAhead(routine, logs, now, 1)[0] || null;
 }
 
+/** The page a moment was ticked off on, or null. */
+const tickedLog = (m, logs) => logs.find((l) => !isEventLog(l) && l.state !== 'planned' && l.routine === m.routine.id.replace(/-/g, '') && l.day === m.day && (l.time || null) === (m.time || null));
+
 /** The Planning fields of a moment ({day, start, end} as a task's, lib/planFields.js). */
 function whenOf(m) {
   if (!m) return { day: '', start: '', end: '' };
@@ -969,7 +972,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const planRef = useFocusPlan(focusPlan);
   // What the panel shows when opened; the draft starts from it and Opslaan writes the difference.
   const place = routine ? useStore.getState().routinePlace(routine) : null;
-  const [start] = useState(() => {
+  const [start, setStart] = useState(() => {
     const now = new Date(nowMs);
     const m = routine ? panelMoment(routine, moment, logs, now) : null;
     return { m, title: routine ? routine.name : '', state: routine ? stateOf(routine, m, logs, now) : 'open', rows: routine ? planRows(routine, moment, logs, now, place, focusPlan && !moment) : [] };
@@ -1010,10 +1013,18 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       if (renamed && !(await st.saveRoutine({ ...routine, name: draft.title.trim() }, routine))) return;
       // A new name alone still confirms itself, with Ongedaan maken (spec 4.4); a later step's toast replaces it.
       if (renamed) st.pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(routine, { ...routine, name: draft.title.trim() }));
-      if (draft.state !== start.state && !(await st.setRoutineState(routine, start.m, draft.state))) return;
+      if (renamed) setStart((s) => ({ ...s, title: draft.title }));
+      // Each step that was saved is no change any more: when a later one is refused, Opslaan again
+      // doesn't do it twice (audit 2026-12-22, round 13).
+      if (draft.state !== start.state) {
+        if (!(await st.setRoutineState(routine, start.m, draft.state))) return;
+        setStart((s) => ({ ...s, state: draft.state, m: s.m && { ...s.m, log: tickedLog(s.m, useStore.getState().routineLogs()) || s.m.log } }));
+      }
       for (const c of changes) {
         if (c.op === 'unplan') {
           if (!(await st.unplanRoutine(c.m))) return;
+          setStart((s) => ({ ...s, rows: s.rows.filter((x) => x.m !== c.m) }));
+          setDraft((d) => ({ ...d, rows: d.rows.filter((x) => !x.m || x.m.id !== c.m.id) }));
           continue;
         }
         const plan = planOf(c.when);
@@ -1021,6 +1032,8 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         const time = plan.kind === 'timed' ? c.when.start : null;
         const ok = c.op === 'move' ? await st.moveRoutineMoment({ ...c.m, routine }, plan.start, time, opts) : await st.planRoutine(routine, plan.start, time, opts);
         if (!ok) return;
+        if (c.op === 'move') setStart((s) => ({ ...s, rows: s.rows.map((x) => (x.m === c.m ? { ...x, when: c.when, free: c.free } : x)) }));
+        else setDraft((d) => ({ ...d, rows: d.rows.filter((x) => x.m || x.when !== c.when) }));
       }
       done();
     });

@@ -294,7 +294,7 @@ class RoutineStoreTest {
         var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = mapOf("" to RoutineCat())))
         val s = RoutineStore(MemoryRoutines(), { settings }, { f -> settings = f(settings) }, { true }, { zone }, { at.atZone(zone).toInstant().toEpochMilli() }, null, { false })
         s.load()
-        val pills = s.save(Routine(name = "Pillen", times = listOf("23:00"), remind = true))
+        val pills = s.save(Routine(name = "Pillen", times = listOf("23:00"), remind = true, supply = Supply(stock = 10.0, per = 1.0)))
         val water = s.save(Routine(name = "Water", repeat = "count", count = 8, period = "day"))
         val day = at.toLocalDate()
         at = LocalDateTime.of(2026, 12, 15, 0, 10)
@@ -305,6 +305,7 @@ class RoutineStoreTest {
         assertTrue(s.tickReminder(pills, day, "23:00", "done"))
         assertEquals(false, s.tickReminder(pills, day, "21:00", "done"))
         assertEquals(2, s.state.value.logs.size)
+        assertEquals(9.0, s.state.value.list.first { it.id == pills.id }.supply!!.stock, 0.0)
     }
 
     @Test fun `ticking an Altijd moment writes its page and a per-day count adds one`() = runBlocking {

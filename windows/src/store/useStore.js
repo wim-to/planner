@@ -350,6 +350,7 @@ export const useStore = create((set, get) => {
     return stoppedMeanwhile(entry, start, here && !here.running && here.end ? here : await freshEntry(project, entry.id));
   };
   /** A slot as Google has it now; as it is known here when that can't be told within 4 s or a change of it waits here. */
+  /** `ev` (a slot, or any event) as Google has it now; as shown while a change of it waits here or Google gives no answer. */
   const freshSlot = async (ev) => {
     if (isTempId(ev.id) || (outbox && outbox.targets('google').has(ev.id))) return ev;
     const read = api.google.event(ev.calId, ev.id).catch(() => null);
@@ -1465,13 +1466,14 @@ export const useStore = create((set, get) => {
         }
         // The guest list as Google has it now: an answer or guest added since loading is kept.
         // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
-        if (body.attachments && scope === 'this') body.attachments = rebaseAttachments(ev.attachments, changes.attachments, ((await api.google.event(ev.calId, ev.id).catch(() => null)) || ev).attachments);
+        // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 13).
+        if (body.attachments && scope === 'this') body.attachments = rebaseAttachments(ev.attachments, changes.attachments, (await freshSlot(ev)).attachments);
         if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
         if (scope !== 'this') {
           let series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
           const rules = series.recurrence;
-          if (body.attachments) body.attachments = rebaseAttachments(ev.attachments, changes.attachments, series.attachments);
+          if (body.attachments) body.attachments = rebaseAttachments(ev.attachments, changes.attachments, (outbox && outbox.targets('google').has(series.id) ? ev : series).attachments);
           // One that stops repeating is the occurrence that was open, with its own text, guests and time.
           const stops = changes.repeat?.kind === 'none';
           const attendees = newGuests ? mergeAttendees(stops ? ev.rawAttendees : series.rawAttendees, newGuests) : null;
@@ -1563,6 +1565,8 @@ export const useStore = create((set, get) => {
         else if (changes.start && !saved.allDay) await get().planEventTasks(ev, saved);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
+        // The undo takes back what was added or taken out here only.
+        if (back && back.attachments) back.attachments = rebaseAttachments(changes.attachments, back.attachments, saved.attachments);
         if (changes.repeat) {
           // Its occurrences come from Google, each with its own id: the linked tasks go to the first, and back on undo.
           const was = ev.recurrence ? instanceId(ev.id, ev.start, asDates(ev)) : ev.id;
@@ -2443,12 +2447,12 @@ export const useStore = create((set, get) => {
         const plan = get().slotJoinPlan(mine, saved);
         if (plan.ps !== mine.ps || plan.pe !== (mine.pe || null)) await get().setPlanning(mine, plan.ps, plan.pe);
       }
+      return !!saved;
     },
     /** A task added to a slot from the slot's own panel, with Ongedaan maken (spec 4.4). */
     async addToSlotUndoable(task, ev, index) {
       const before = get().captureUndo([task.key]);
-      await get().addToSlot(task, ev, index);
-      get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
+      if (await get().addToSlot(task, ev, index)) get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
     },
     async reorderSlot(ev, items) {
       await get().writeSlot(ev, items);
@@ -2662,8 +2666,7 @@ export const useStore = create((set, get) => {
       const before = get().captureUndo([task.key]);
       const reorder = parseSlot(ev.description).keys.includes(task.key);
       before.slots.push(...[ev].filter((x) => !before.slots.some((y) => y.id === x.id)));
-      await get().addToSlot(task, ev, index);
-      if (!reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
+      if ((await get().addToSlot(task, ev, index)) && !reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
     },
     /** Deletes an event Planner made itself (undo of a merge, a slot turned back into a task), without asking. */
     /** Brings back an occurrence of a series that removeEventQuietly cancelled (its undo). */
@@ -2685,16 +2688,25 @@ export const useStore = create((set, get) => {
     // The block menu (right-click on the PC, long-press on the phone): a slot split or fitted.
     /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
     async splitSlot(ev) {
-      const items = get().slotItems(ev);
-      const before = get().captureUndo(items.map((x) => x.key));
-      // Only the open tasks are planned; the completed ones go with the slot. A task with a time of its
-      // own in the slot keeps it; the others follow one another from its start.
-      const own = (x) => {
-        const task = findTask(x.key);
-        return !!task && inSlotWindow(task, ev) && !!slotOwnTime(task, ev);
-      };
-      const plan = slotSequence(ev.start, items.filter((x) => !x.done && !own(x)), Math.round((ev.end - ev.start) / 60000));
-      if (!(await get().removeEventQuietly(ev))) return;
+      const parts = await inTurn(ev.id, async () => {
+        // As it is now: a task or note another device added since would go with it (audit 2026-12-22, round 13).
+        const cur = await freshSlot(get().currentEvent(ev) || ev);
+        const items = get().slotItems(cur);
+        const before = get().captureUndo(items.map((x) => x.key));
+        before.slots = [...before.slots.filter((x) => x.id !== cur.id), cur];
+        // Only the open tasks are planned; the completed ones go with the slot. A task with a time of its
+        // own in the slot keeps it; the others follow one another from its start.
+        const own = (x) => {
+          const task = findTask(x.key);
+          return !!task && inSlotWindow(task, cur) && !!slotOwnTime(task, cur);
+        };
+        const plan = slotSequence(cur.start, items.filter((x) => !x.done && !own(x)), Math.round((cur.end - cur.start) / 60000));
+        // Text somebody wrote in it stays, in a slot without tasks.
+        const ok = withSlotNotes(cur.description, '') ? await get().putSlot(cur, []) : await get().removeEventQuietly(cur);
+        return ok ? { before, plan } : null;
+      });
+      if (!parts) return;
+      const { before, plan } = parts;
       for (const p of plan) {
         const task = findTask(p.key);
         if (task) await get().setPlanning(task, offsetISO(p.start), offsetISO(p.end));
@@ -2709,8 +2721,7 @@ export const useStore = create((set, get) => {
       const end = plan.length ? plan[plan.length - 1].end : ev.end;
       if (end.getTime() === ev.end.getTime()) return;
       const before = get().captureUndo(items.map((x) => x.key));
-      await get().writeSlot(ev, items, undefined, { start: ev.start, end });
-      get().pushUndo(t('undo.fitted'), () => get().restoreUndo(before));
+      if (await get().writeSlot(ev, items, undefined, { start: ev.start, end })) get().pushUndo(t('undo.fitted'), () => get().restoreUndo(before));
     },
 
     // Meetings (explicit links in the planning document).
@@ -2921,7 +2932,8 @@ export const useStore = create((set, get) => {
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
         if (!updated) set({ panel: null });
-        if (!noUndo) get().pushUndo(t('undo.entrySaved'), () => get().saveTogglEntry(updated || entry, { ...togglRevert(entry), noUndo: true }));
+        // None for a running timer, as on Android: it would undo a stop made elsewhere meanwhile.
+        if (!noUndo && !entry.running) get().pushUndo(t('undo.entrySaved'), () => get().saveTogglEntry(updated || entry, { ...togglRevert(entry), noUndo: true }));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');

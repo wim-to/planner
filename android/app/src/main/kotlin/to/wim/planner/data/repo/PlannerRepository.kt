@@ -2038,13 +2038,20 @@ class PlannerRepository(
 
     /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
     suspend fun splitSlot(slot: CalEvent) {
-        val kids = _state.value.membership.members[slot.key].orEmpty()
-        val info = Slots.parse(slot, _settings.value)
-        val snap = capture(kids, listOf(slot))
-        // A task with a time of its own in the slot keeps it; the others follow one another from its start.
-        val own = kids.filter { Slots.ownTime(it, slot.start, slot.end, zone()) != null }.map { it.id }.toSet()
-        val plan = BlockMenu.sequence(slot.start, kids.map { it.id }.filter { it !in own }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
-        if (!deleteEvent(slot, notify = false, quiet = true)) return
+        val (kids, plan, snap) = inTurn(slot.id) {
+            // As it is now: a task or note another device added since would go with it (audit 2026-12-22, round 13).
+            val cur = freshSlot(event(slot.key) ?: slot)
+            val lines = slotLines(slot, cur).filter { it.open }.map { it.id }
+            val tasks = _state.value.data.tasks.associateBy { it.id }
+            val kids = lines.mapNotNull { tasks[it] }
+            val snap = capture(kids, listOf(slot)).let { s -> Snapshot(s.slots.map { if (it.key == cur.key) cur else it }, s.plans, s.links, s.asked) }
+            // A task with a time of its own in the slot keeps it; the others follow one another from its start.
+            val own = kids.filter { Slots.inWindow(it, cur.start, cur.end, zone()) && Slots.ownTime(it, cur.start, cur.end, zone()) != null }.map { it.id }.toSet()
+            val plan = BlockMenu.sequence(cur.start, kids.map { it.id }.filter { it !in own }, Slots.parse(cur, _settings.value).minutes, ((cur.end - cur.start) / Dates.MINUTE).toInt())
+            // Text somebody wrote in it stays, in a slot without tasks.
+            val ok = if (Slots.withNotes(cur.description.orEmpty(), "").isEmpty()) deleteEvent(cur, notify = false, quiet = true) else putSlot(cur, emptyList())
+            if (ok) Triple(kids, plan, snap) else null
+        } ?: return
         for ((id, s, en) in plan) kids.firstOrNull { it.id == id }?.let { planTask(currentTask(it), Plan(s, en, false), keepHosts = true, quiet = true) }
         _notices.emit(Notice.SlotAction("split") { restore(snap) })
     }
@@ -2182,7 +2189,9 @@ class PlannerRepository(
             // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
             if (draft.attachments != null && fields.containsKey("attachments")) {
                 val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
-                val now = runSuspendCatching { EventExtras.attachments(cal(e.calendarId).raw(e.calendarId, source)) }.getOrNull() ?: e.attachments
+                // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 13).
+                val waits = source in outbox?.targets("google").orEmpty()
+                val now = (if (waits) null else runSuspendCatching { EventExtras.attachments(cal(e.calendarId).raw(e.calendarId, source)) }.getOrNull()) ?: e.attachments
                 fields["attachments"] = EventExtras.attachmentsBody(EventExtras.rebase(e.attachments, draft.attachments, now))
             }
             // Own reminders keep the e-mail reminders Google has on the event ([EventReminders.others]).
@@ -2285,8 +2294,10 @@ class PlannerRepository(
                 } else {
                     {
                         val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: remade ?: e
+                        // Takes back what was added or taken out here only.
+                        val files = draft.attachments?.let { EventExtras.rebase(it, e.attachments, now.attachments) }
                         val oldProject = if (slotTasks != null) Slots.parse(e, _settings.value).projectId else null
-                        updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone, slotKnown = slotTasks?.let { l -> l.map { it.id } + (slotDone ?: beforeDone).map { it.id } })
+                        updateEvent(now, if (files == null) back else back.copy(attachments = files), notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone, slotKnown = slotTasks?.let { l -> l.map { it.id } + (slotDone ?: beforeDone).map { it.id } })
                         Unit
                     }
                 }
@@ -3006,6 +3017,22 @@ class PlannerRepository(
     // ---------------------------------------------------------------- time tracking
 
     fun runningEntry(): TimeEntry? = _state.value.data.running
+
+    private val starting = Mutex()
+
+    /**
+     * Runs [start] for a ▶ outside the app (widget, watch), one at a time: a second tap while the
+     * first is still being sent does nothing (null), or it would start a second timer (audit
+     * 2026-12-22, round 13). The app's own buttons have their guard in the view model.
+     */
+    suspend fun <T : Any> startOnce(start: suspend () -> T): T? {
+        if (!starting.tryLock()) return null
+        return try {
+            start()
+        } finally {
+            starting.unlock()
+        }
+    }
 
     /**
      * A timer change pushed from Windows or the website (RemoteTimer): changes the entries here

@@ -17,7 +17,10 @@ import java.time.ZoneId
 
 /** What a [WatchAction] does on the phone, with the same checks as the app's own buttons. */
 object WatchActions {
-    suspend fun run(app: PlannerApp, action: WatchAction): WatchResult {
+    suspend fun run(app: PlannerApp, action: WatchAction): WatchResult =
+        if (action.type == WatchAction.START) app.repository.startOnce { runNow(app, action) } ?: WatchResult(action.id, false, WatchResult.FAILED) else runNow(app, action)
+
+    private suspend fun runNow(app: PlannerApp, action: WatchAction): WatchResult {
         fun answer(ok: Boolean, problem: String? = null) = WatchResult(action.id, ok, if (ok) null else problem)
         val repo = app.repository
         val data = repo.state.value.data

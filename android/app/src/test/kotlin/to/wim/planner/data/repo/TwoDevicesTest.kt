@@ -203,6 +203,34 @@ class TwoDevicesTest {
     }
 
     @Test
+    fun `splitting a slot keeps a note the PC just added`() = runBlocking {
+        val (repo, slot) = shown()
+        description = "Door code 4412\n\n" + list('a', 'b')
+        repo.splitSlot(slot)
+        assertTrue(sent.none { it.first.startsWith("DELETE") })
+        assertTrue(description, "Door code 4412" in description)
+        assertEquals(emptyList<String>(), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
+    fun `splitting a slot without a note deletes it`() = runBlocking {
+        val (repo, slot) = shown()
+        repo.splitSlot(slot)
+        assertEquals(1, sent.count { it.first.startsWith("DELETE") })
+        scope.cancel()
+    }
+
+    @Test
+    fun `a second tap on play while the first is being sent starts nothing`() = runBlocking {
+        val (repo, _) = shown()
+        val second = repo.startOnce { repo.startOnce { "twice" } ?: "once" }
+        assertEquals("once", second)
+        assertEquals("again", repo.startOnce { "again" })
+        scope.cancel()
+    }
+
+    @Test
     fun `a task leaves a slot that got a third one on the PC, the slot stays`() = runBlocking {
         val (repo, _) = shown()
         description = list('a', 'b', 'c')
