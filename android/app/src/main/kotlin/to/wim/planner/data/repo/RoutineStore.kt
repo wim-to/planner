@@ -39,6 +39,7 @@ import to.wim.planner.data.model.RoutinesCache
 import to.wim.planner.data.model.RoutineSource
 import to.wim.planner.data.model.RoutineSources
 import to.wim.planner.data.model.SeriesEvent
+import to.wim.planner.data.model.SeriesHistory
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.a
@@ -189,6 +190,12 @@ interface RoutineCalendar {
 
     /** Deletes an event (one already gone is fine). */
     suspend fun delete(cal: String, id: String)
+
+    /**
+     * What the series [id] held up to [until], to keep its past when it changes; null when there is
+     * none, or without a connection to read it (the change then goes on without it).
+     */
+    suspend fun history(cal: String, id: String, until: Long): SeriesHistory?
 
     suspend fun reload()
 }
@@ -955,14 +962,23 @@ class RoutineStore(
      * say) doesn't stop the others (audit 2026-12-22, round 9).
      */
     private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = cats(), projectsBefore: List<Project> = settings().projects) {
-        val ch = RoutineEvents.seriesChanges(before, after, cats(), now().toLocalDate(), zone(), catsBefore, settings().projects, projectsBefore)
+        val at = now()
+        val ch = RoutineEvents.seriesChanges(before, after, cats(), at.toLocalDate(), zone(), catsBefore, settings().projects, projectsBefore, at.toLocalTime())
         if (ch.write.isEmpty() && ch.remove.isEmpty()) return
         val c = calendar ?: return
         var failed: Throwable? = null
-        for ((calId, id) in ch.remove) each { c.delete(calId, id) }?.let { failed = failed ?: it }
+        val until = at.atZone(zone()).toInstant().toEpochMilli()
+        for ((calId, id) in ch.remove) each {
+            // Deleting the routine deletes its past too.
+            if (after != null) keepPast(c, calId, id, until, ch.write.isNotEmpty())
+            c.delete(calId, id)
+        }?.let { failed = failed ?: it }
         for (w in ch.write) {
             val kept = w in ch.same
-            val e = each { if (!writeSeries(c, after, w, kept) && kept) seriesChecked.remove(w.id) } ?: continue
+            val e = each {
+                if (!kept) keepPast(c, w.cal, w.id, until, true)
+                if (!writeSeries(c, after, w, kept) && kept) seriesChecked.remove(w.id)
+            } ?: continue
             // Nothing changed about this one: whether Google still has it is asked again at the next load.
             if (kept) seriesChecked.remove(w.id) else failed = failed ?: e
         }
@@ -980,6 +996,16 @@ class RoutineStore(
         throw e
     } catch (e: Exception) {
         e
+    }
+
+    /**
+     * Puts the past of a series in events of its own ([RoutineEvents.pastCopies]), before it is
+     * written again from [until] on or deleted: that takes its past blocks out of the calendar. When
+     * it fails the series stays as it is. [goesOn]: the routine still plans.
+     */
+    private suspend fun keepPast(c: RoutineCalendar, calId: String, id: String, until: Long, goesOn: Boolean) {
+        val old = c.history(calId, id, until) ?: return
+        for (body in RoutineEvents.pastCopies(old, until, goesOn)) c.insert(calId, body, series = true)
     }
 
     /** Writes one series of [r]; with [keep] only when Google doesn't have it. False when it was deleted and stays so ([RoutineEvents.staysDeleted]). */
@@ -1003,7 +1029,7 @@ class RoutineStore(
         var asked = false
         for (r in st.list) {
             if (r.key !in st.series) continue
-            for (w in RoutineEvents.seriesEvents(r, cats(), now().toLocalDate(), zone(), settings().projects)) {
+            for (w in RoutineEvents.seriesEvents(r, cats(), now().toLocalDate(), zone(), settings().projects, now().toLocalTime())) {
                 if ("${r.key}|${w.time}" in have || !seriesChecked.add(w.id)) continue
                 // Google can't be asked, or it was deleted since: looked at again at the next load.
                 var there = false

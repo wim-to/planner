@@ -1,5 +1,27 @@
 # Technical decisions
 
+## 2026-12-22: A changed "Altijd inplannen" routine keeps its past in the calendar
+
+A routine's series has a fixed id, so writing it again made it start today and its past blocks went. The
+fixed id stays (every device finds the series by it). Before Planner writes a series again or removes it
+(a pause, "Altijd inplannen" off, a time gone, another calendar), it copies what has passed:
+
+- One series that ends at the last block that passed, without the days that were deleted, and an event
+  for each day that was moved or changed (`pastCopies`, the same on Android).
+- The copies have fixed ids too (the series' id plus its start), so a second try writes the same events.
+  They belong to the routine (`plannerRoutine`) but not to a time of it (`plannerRoutineAt`).
+- The series that is written starts at its first moment still to come, so what has begun today is kept once,
+  not twice. A moment that was moved ahead stays too while the routine goes on.
+- Google can't be asked what passed: the series is left as it was, with a message. Without a connection
+  the change goes on as before and the past is not kept (issue 441).
+- Deleting the routine still takes its past along.
+
+## 2026-12-22: A form with unsaved changes is never replaced without asking
+
+On the phone everything that opens an event, a task or a time entry goes through one check
+(`replacing`, guarded by `OpenFormRuleTest`). A timer that starts leaves a form with unsaved changes
+open, on the phone and on the PC: the timer bar shows the timer (`panelAfterStart`).
+
 ## 2026-12-22: A change of a slot, a timer or a routine goes on the copy the service has now
 
 Every device keeps a copy that can be minutes old, and wrote whole things from it. Now:

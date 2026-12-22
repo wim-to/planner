@@ -272,6 +272,8 @@ class PlannerApp : Application() {
 
                 override suspend fun delete(cal: String, id: String) = repository.deleteRoutineEvent(cal, id)
 
+                override suspend fun history(cal: String, id: String, until: Long) = repository.routineHistory(cal, id, until)
+
                 override suspend fun reload() = repository.routineReload()
             },
             waits = { id -> Outbox.isTempId(id) && outbox.targets("notion").containsKey(id) },

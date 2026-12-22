@@ -330,6 +330,31 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       return { list, complete: !pageToken };
     },
     /**
+     * The series `id` and its occurrences up to `until` (deleted ones included, and five weeks more
+     * for one that was moved ahead), as Google sends them; null when it is gone or starts later.
+     * Fails when Google doesn't give them all.
+     */
+    async history(calId, id, until) {
+      let series;
+      try {
+        series = await forCal(calId, { path: `${eventsPath(calId)}/${enc(id)}` });
+      } catch (e) {
+        if (e.status === 404 || e.status === 410) return null;
+        throw e;
+      }
+      if (series.status === 'cancelled' || !series.recurrence || !series.start?.dateTime || new Date(series.start.dateTime) >= until) return null;
+      const timeMax = new Date(until.getTime() + 35 * 86400000).toISOString();
+      const items = [];
+      let pageToken;
+      for (let page = 0; page === 0 || pageToken; page += 1) {
+        if (page === 20) throw new Error('too many occurrences');
+        const data = await forCal(calId, { path: `calendars/${enc(calId)}/events/${enc(id)}/instances`, query: { showDeleted: true, maxResults: 2500, timeMax, pageToken } });
+        items.push(...(data.items || []));
+        pageToken = data.nextPageToken;
+      }
+      return { series, items };
+    },
+    /**
      * Where a series' occurrences that were deleted one by one stood, up to five years ahead. Fails
      * when Google doesn't say: a change of the series without them would bring those days back.
      */

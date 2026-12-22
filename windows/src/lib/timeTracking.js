@@ -576,19 +576,20 @@ export function startedPanel(entry) {
 }
 
 /**
- * The panel to show after a timer started while `current` is open. A form elsewhere with unsaved
- * changes (`dirty`) stays: the running timer shows in the top bar and nothing typed is lost. The
- * new-timer form and a time entry's own panel give way, since the start came from them.
+ * The panel to show after a timer started while `current` is open. A form with unsaved changes
+ * (`dirty`) stays, also a time entry or a new timer half filled in when the start came from
+ * somewhere else (▶ on a task): the running timer shows in the top bar and nothing typed is lost.
+ * `fromForm`: the new-timer form itself started it.
  */
-export function panelAfterStart(entry, current, dirty) {
+export function panelAfterStart(entry, current, dirty, fromForm = false) {
   const next = startedPanel(entry);
   if (!next) return current || null;
   // From the new-timer form its fields were just filled in: the form closes and the timer bar shows
   // the timer, its details stay shut (Wim, 2026-12-16, as the phone's TimeTracking.openAfterStart).
   // `shown`: the kind the form shows now (Nieuw opened on another kind, then Timer chosen).
-  if (current && current.type === 'new' && (current.shown || current.kind) === 'timer') return null;
-  const startedHere = current && ((current.type === 'new' && current.kind === 'timer') || current.type === 'time');
-  return dirty && current && !startedHere ? current : next;
+  const timerForm = current && current.type === 'new' && (current.shown || current.kind) === 'timer';
+  if (timerForm && (fromForm || !dirty)) return null;
+  return dirty && current ? current : next;
 }
 
 /**
