@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeGroups, makeContext } from './mcptools.js';
+import { completeGroups, makeContext, parseSlot } from './mcptools.js';
 
 test('a call is made again when the service is too busy, twice at most', async () => {
   const waits = [];
@@ -24,4 +24,11 @@ test('the done group: by name, else the last of three', () => {
   assert.deepEqual(names('To-do', 'In progress', 'Complete'), ['Complete']);
   assert.deepEqual(names('Offen', 'In Arbeit', 'Fertig'), ['Fertig']);
   assert.deepEqual(names('A', 'B'), []);
+});
+
+test('a hostile description with many half links is read without hanging', () => {
+  const text = '<a href="'.repeat(900) + '<a ' + 'href="'.repeat(1300);
+  const started = performance.now();
+  parseSlot(text);
+  assert.ok(performance.now() - started < 500);
 });

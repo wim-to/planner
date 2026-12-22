@@ -257,7 +257,7 @@ export function parseSlot(description) {
   const text = String(description || '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/?(p|div|li|ol|ul)[^>]*>/gi, '\n')
-    .replace(/<a [^>]*href="([^"]*)"[^>]*>[^<]*<\/a>/gi, '$1')
+    .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
     .replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&');
   let project = null;

@@ -968,3 +968,10 @@ test('a title with a line break stays one line of the slot', () => {
   const text = slotDescription('Acme', [{ title: 'Call\nJan', url: 'https://app.clickup.com/t/a', minutes: 30 }]);
   assert.match(text, /1\. Call Jan/);
 });
+
+test('a hostile description with many half links is read without hanging', () => {
+  const text = '<a href="'.repeat(900) + '<a ' + 'href="'.repeat(1300);
+  const started = performance.now();
+  parseSlot(text);
+  assert.ok(performance.now() - started < 500);
+});

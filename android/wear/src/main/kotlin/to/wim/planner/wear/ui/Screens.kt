@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
@@ -68,7 +67,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.wear.compose.foundation.ScrollInfoProvider
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
@@ -943,22 +941,7 @@ private fun mapsIntent(context: Context, place: String): Intent? {
 fun TimerScreen(snapshot: WatchSnapshot?, phone: Phone, open: (String) -> Unit) {
     val running = snapshot?.running
     val now = now()
-    ScreenScaffold(
-        scrollInfoProvider = ScrollInfoProvider(rememberScrollState()),
-        edgeButton = {
-            if (running != null) {
-                EdgeButton(onClick = { phone.stop(running.entryId) }, enabled = !phone.busy) {
-                    Icon(Icons.Rounded.Stop, contentDescription = null)
-                    Text(stringResource(R.string.timer_stop))
-                }
-            } else {
-                EdgeButton(onClick = { open(Routes.START) }) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text(stringResource(R.string.start))
-                }
-            }
-        },
-    ) {
+    ScreenScaffold {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (running != null) {
                 WatchView.progress(running.start, running.plannedMs, now)?.let { progress ->
@@ -977,6 +960,20 @@ fun TimerScreen(snapshot: WatchSnapshot?, phone: Phone, open: (String) -> Unit) 
                 }
             } else {
                 Text(stringResource(R.string.no_timer), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 28.dp).padding(bottom = 40.dp))
+            }
+            // In the box itself: the scaffold's own place for it follows a list's scrolling, and here,
+            // where nothing scrolls, it gave the button no height.
+            val bottom = Modifier.align(Alignment.BottomCenter)
+            if (running != null) {
+                EdgeButton(onClick = { phone.stop(running.entryId) }, modifier = bottom, enabled = !phone.busy) {
+                    Icon(Icons.Rounded.Stop, contentDescription = null)
+                    Text(stringResource(R.string.timer_stop))
+                }
+            } else {
+                EdgeButton(onClick = { open(Routes.START) }, modifier = bottom) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Text(stringResource(R.string.start))
+                }
             }
         }
     }

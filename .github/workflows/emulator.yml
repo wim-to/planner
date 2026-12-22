@@ -20,8 +20,9 @@ concurrency:
   group: emulator-${{ github.ref }}
   cancel-in-progress: true
 
+# Read only: these jobs run actions of others. Only `publish` below, with GitHub's own, may write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   flows:
@@ -44,7 +45,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Gradle (with caching)
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build the debug APK
         working-directory: android
@@ -57,7 +58,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Walk through the app on the emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           target: google_apis
@@ -69,22 +70,6 @@ jobs:
       - name: Summary
         if: always()
         run: cat emulator-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
-
-      - name: Publish the results to a branch
-        if: always()
-        env:
-          TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BRANCH: emulator-results/${{ github.ref_name }}
-        run: |
-          cd emulator-out
-          git init -q
-          git checkout -q -b "$BRANCH"
-          git add .
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -qm "Emulator tests, run $GITHUB_RUN_ID ($GITHUB_SHA)"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
-          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the results
         if: always()
@@ -112,7 +97,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Gradle (with caching)
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build the watch's debug APK
         working-directory: android
@@ -125,7 +110,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Picture every watch screen
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           target: android-wear
@@ -138,21 +123,12 @@ jobs:
         if: always()
         run: cat wear-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
 
-      - name: Publish the results to a branch
+      - name: Upload the results
         if: always()
-        env:
-          TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BRANCH: emulator-results/wear/${{ github.ref_name }}
-        run: |
-          cd wear-out
-          git init -q
-          git checkout -q -b "$BRANCH"
-          git add .
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -qm "Wear emulator, run $GITHUB_RUN_ID ($GITHUB_SHA)"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
-          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
+        uses: actions/upload-artifact@v7
+        with:
+          name: wear-results
+          path: wear-out/
 
   notify:
     name: Notifications on Android ${{ matrix.api }}
@@ -182,7 +158,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Gradle (with caching)
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build the debug APK
         working-directory: android
@@ -196,7 +172,7 @@ jobs:
 
       # Android 17 shows the app icon on a notification unless it asks for its own; bundles too.
       - name: Show reminders on Android ${{ matrix.api }}
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
@@ -209,25 +185,47 @@ jobs:
         if: always()
         run: cat notify-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
 
-      - name: Publish the results to a branch
-        if: always()
-        env:
-          TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BRANCH: emulator-results/notify/${{ matrix.api }}/${{ github.ref_name }}
-        run: |
-          cd notify-out
-          git init -q
-          git checkout -q -b "$BRANCH"
-          git add .
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -qm "Notification tests, run $GITHUB_RUN_ID ($GITHUB_SHA)"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
-          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: notify-results-${{ matrix.api }}
           path: notify-out/
+
+  publish:
+    name: Publish the results
+    needs: [flows, wear, notify]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: "*-results*"
+          path: results
+
+      - name: Publish the results to branches
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+        run: |
+          publish() {
+            [ -d "results/$1" ] || return 0
+            (
+              cd "results/$1"
+              git init -q
+              git checkout -q -b "$2"
+              git add .
+              git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit -qm "$3, run $GITHUB_RUN_ID ($GITHUB_SHA)"
+              git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$2"
+            )
+            echo "Results: https://github.com/${REPO}/tree/$2" >> "$GITHUB_STEP_SUMMARY"
+          }
+          publish emulator-results "emulator-results/$REF" "Emulator tests"
+          publish wear-results "emulator-results/wear/$REF" "Wear emulator"
+          publish notify-results-37.0 "emulator-results/notify/37.0/$REF" "Notification tests"
+          publish notify-results-37.2 "emulator-results/notify/37.2/$REF" "Notification tests"

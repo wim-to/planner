@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { bufferMs, copyInWindow, copyOf, forgetCalsync, isDue, patchFor, planJob, runAccount, runKey, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
+import { bufferMs, clearCopies, copyInWindow, copyOf, forgetCalsync, isDue, patchFor, planJob, runAccount, runKey, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
 import { storageKey } from './sync.js';
 
 const TAG = 'Sync-123:';
@@ -559,4 +559,40 @@ test('a moved event keeps its copy, a series and a second new time do not mix (a
   // A source that couldn't be read: nothing is taken for moved.
   const partly = planJob(job, [copy('c1', 'm', '09')], [{ config: { id: 'src' }, events: [at('m', '14')], ok: true }, { config: { id: 'b' }, events: [], ok: false }]);
   assert.deepEqual([partly.create.length, partly.remove, partly.patch], [1, [], []]);
+});
+
+test('turning the sync on again after a refused sign-in forgets that answer and runs at the next tick', async () => {
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: { ...settings, frequency: 1440 } } }));
+  e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: await seal('revoked', e.STATE_SECRET) }));
+  const google = fakeGoogle({ dest: [], work: [] });
+  await scheduledCalsync(e, google.fetchImpl, NOW);
+  await handleRequest(call('/calsync/token', 'PUT', 'good-1', { refresh_token: 'rt-1' }), e, google.fetchImpl);
+  const status = await (await handleRequest(call('/calsync/status', 'GET', 'good-1'), e, google.fetchImpl)).json();
+  assert.deepEqual(status, { enabled: true, lastRun: null, result: null });
+  assert.deepEqual(await scheduledCalsync(e, google.fetchImpl, NOW + 60000), { ran: 1 });
+});
+
+test('a budget too small for every account goes to the one waiting longest', async () => {
+  const e = { ...env(), CALSYNC_BUDGET: '6' };
+  const google = fakeGoogle({ dest: [], work: [] });
+  for (const sub of ['1', '2', '3']) {
+    e.SYNC.map.set(storageKey(sub, 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+    e.SYNC.map.set(stateKey(sub), JSON.stringify({ rt: await seal('rt-1', e.STATE_SECRET) }));
+  }
+  for (let i = 0; i < 3; i += 1) assert.deepEqual(await scheduledCalsync(e, google.fetchImpl, NOW + i * 15 * 60000), { ran: 1 });
+  for (const sub of ['1', '2', '3']) assert.ok(kept(e, sub).lastRun, sub);
+});
+
+test('clearing lists a series once and says so when Google refuses to remove a copy', async () => {
+  const [start, end] = [new Date(Date.now() + 3600 * 1000).toISOString(), new Date(Date.now() + 7200 * 1000).toISOString()];
+  const cals = { dest: ['a', 'b'].map((id) => ({ id, description: `${TAG} ${id}@google.com`, start: { dateTime: start }, end: { dateTime: end } })) };
+  const google = fakeGoogle(cals);
+  let refuse = ['b'];
+  const fetchImpl = (input, init = {}) => (init.method === 'DELETE' && refuse.some((id) => String(input).includes(`/events/${id}?`)) ? Promise.resolve(new Response('{}', { status: 403 })) : google.fetchImpl(input, init));
+  assert.deepEqual(await clearCopies(settings, 'dest', 'good-1', fetchImpl), { status: 200, body: { deleted: 1, more: true } });
+  assert.ok(google.calls.some((c) => c.startsWith('GET') && c.includes('singleEvents=false')));
+  assert.equal((await clearCopies(settings, 'dest', 'good-1', fetchImpl)).status, 502);
+  refuse = [];
+  assert.deepEqual(await clearCopies(settings, 'dest', 'good-1', fetchImpl), { status: 200, body: { deleted: 1, more: false } });
 });

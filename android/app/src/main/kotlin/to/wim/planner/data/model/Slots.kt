@@ -55,7 +55,7 @@ object Slots {
     fun plainText(description: String): String = description
         .replace(Regex("(?i)<br\\s*/?>"), "\n")
         .replace(Regex("(?i)</(p|div|li)>"), "\n")
-        .replace(Regex("<a [^>]*href=\"([^\"]*)\"[^>]*>"), " $1 ")
+        .replace(Regex("<a [^<>]*href=\"([^\"<>]*)\"[^<>]*>"), " $1 ")
         .replace(Regex("<[^>]+>"), " ")
         .replace("&nbsp;", " ")
         .replace("&amp;", "&")
@@ -279,7 +279,7 @@ object Slots {
         val text = if (!MARKUP.containsMatchIn(description)) description else description
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)</?(p|div|li|ol|ul)\\b[^>]*>"), "\n")
-            .replace(Regex("(?i)<a [^>]*href=\"([^\"]*)\"[^>]*>[^<]*</a>"), "$1")
+            .replace(Regex("(?i)<a [^<>]*href=\"([^\"<>]*)\"[^<>]*>[^<]*</a>"), "$1")
             .replace(Regex("<[^>]+>"), "")
             .replace("&nbsp;", " ")
             .replace("&lt;", "<")

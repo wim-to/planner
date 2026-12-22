@@ -1,6 +1,7 @@
 package to.wim.planner.wear
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -99,7 +100,10 @@ class MainActivity : ComponentActivity() {
 
     private fun opened(intent: Intent?): Opened? {
         val screen = intent?.getStringExtra(EXTRA_SCREEN) ?: return null
-        val notice = intent.getByteArrayExtra(EXTRA_NOTICE)?.let { WatchCodec.notice(it) }
+        // Another app can start this activity too (the launcher and the tiles do): a reminder and its
+        // buttons only count from Planner's own notifications.
+        val own = intent.component?.className == TAP
+        val notice = if (own) intent.getByteArrayExtra(EXTRA_NOTICE)?.let { WatchCodec.notice(it) } else null
         val action = intent.getStringExtra(EXTRA_ACTION)
         // A tap on a reminder (not one of its buttons): the phone's copy goes too (Wim, 2026-12-18).
         if (notice != null && action == null) {
@@ -116,6 +120,12 @@ class MainActivity : ComponentActivity() {
     data class Opened(val screen: String, val action: String?, val at: Long = System.nanoTime(), val notice: WatchNotice? = null)
 
     companion object {
+        /** The manifest's alias of this activity that only Planner itself can start. */
+        private const val TAP = "to.wim.planner.wear.TapActivity"
+
+        /** An intent of Planner's own (notifications, complications) that opens the app. */
+        fun tap(context: Context): Intent = Intent().setClassName(context, TAP)
+
         const val EXTRA_SCREEN = "screen"
         const val EXTRA_ACTION = "action"
         /** The reminder a button was tapped on ([WatchCodec.encode] of its [WatchNotice]). */

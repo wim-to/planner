@@ -33,7 +33,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -713,8 +713,6 @@ export const useStore = create((set, get) => {
       docs.settings = createSyncDoc(docOpts('settings', 'settings', defaultSettings(), normalizeSettings, 'settings'));
       docs.planning = createSyncDoc(docOpts('planning', 'planning', emptyPlanning(), normalizePlanning, 'planning'));
       set({ settings: docs.settings.get(), planning: docs.planning.get() });
-      // The routines as loaded last, for the databases chosen in these settings.
-      get().restoreRoutines(cache.routines);
       platform.setTheme(get().settings.theme);
 
       // A sign-out that was cut short (the window closed in between) is finished first.
@@ -726,6 +724,8 @@ export const useStore = create((set, get) => {
       if (signIn && signIn.error) toast(signInErrorText(signIn.service, signIn.error), 'error');
       else if (signIn) get().claimDevice(signIn.owner);
       set({ accounts: await platform.accounts() });
+      // The routines as loaded last, for the databases chosen in these settings and an account that is connected.
+      if (!(signIn && !signIn.error && signIn.owner && signIn.owner !== 'same')) get().restoreRoutines(cache.routines);
       platform.onAuthChanged(async (change) => {
         const accounts = await platform.accounts();
         set({ accounts });
@@ -753,9 +753,8 @@ export const useStore = create((set, get) => {
       }
       // The tray menu and the taskbar's jump list (also when Planner was started from it).
       const windowAction = (action) => {
-        const running = get().running();
         // A stop that needs input (required fields) opens the stop dialog in the window.
-        if (action === 'stop' && running) get().stopTimer(running);
+        if (action === 'stop') get().stopShown();
         if (action === 'tasks') get().setMain('tasks');
         const panel = launchPanel(action);
         // A form with unsaved changes asks first, as any other panel that replaces it.
@@ -2884,6 +2883,12 @@ export const useStore = create((set, get) => {
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
     running: () => currentRunning(get().entries, get().activeTimerId),
+    /** Stops the timer that is shown as running (Notion's or Toggl's); one that needs input opens the stop panel. */
+    stopShown() {
+      const running = shownRunning(get());
+      if (!running) return Promise.resolve(false);
+      return running.source === 'toggl' ? get().stopTogglTimer(running) : get().stopTimer(running);
+    },
 
     // Toggl Track (spec section 3, "Toggl Track").
     /** The projects with Toggl whose Toggl account is connected. */
@@ -3779,8 +3784,8 @@ export const useStore = create((set, get) => {
 
 // The tray (Windows) shows the running timer.
 useStore.subscribe((s, prev) => {
-  if ((s.entries === prev.entries && s.activeTimerId === prev.activeTimerId) || !s.platform) return;
-  const r = currentRunning(s.entries, s.activeTimerId);
+  if ((s.entries === prev.entries && s.activeTimerId === prev.activeTimerId && s.togglEntries === prev.togglEntries) || !s.platform) return;
+  const r = shownRunning(s);
   s.platform.setTimerState(r ? { running: true, description: r.description, startedAt: r.start.getTime(), color: s.settings.projects?.find((p) => p.id === r.projectId)?.color } : { running: false });
 });
 

@@ -11,6 +11,7 @@ import to.wim.planner.watch.WatchDay
 import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchSnapshot
+import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
 import to.wim.planner.watch.WatchTimer
 
@@ -269,5 +270,16 @@ class WatchViewTest {
         // An event holding tasks shows it too (Wim, 2026-12-20); a whole-day one never does.
         assertEquals("15:00–16:00", WatchView.slotOwnTime(slot.copy(slot = false), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
         assertNull(WatchView.slotOwnTime(slot.copy(slot = false, allDay = true), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
+    }
+
+    @Test
+    fun `a tile only starts what the watch offers`() {
+        val start = WatchStart(WatchStart.TASK, "a:b", "Schrijven")
+        val snap = WatchSnapshot(at = 0, lang = "nl", timeFormat = "24h", starts = listOf(start))
+        assertEquals(start, WatchView.offered(snap, "start:task:a:b"))
+        assertNull(WatchView.offered(snap, "start:task:other"))
+        assertNull(WatchView.offered(snap, "start:entry:a:b"))
+        assertNull(WatchView.offered(snap, "start:"))
+        assertNull(WatchView.offered(null, "start:task:a:b"))
     }
 }

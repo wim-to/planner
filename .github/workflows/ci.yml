@@ -253,7 +253,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Gradle (with caching)
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           # Open-source (MIT) cache implementation, no extra terms of use.
           cache-provider: basic

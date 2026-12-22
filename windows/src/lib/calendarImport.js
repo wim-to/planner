@@ -28,7 +28,7 @@ function parseStamp(value, zone, forceDate = false) {
 
 /** An ISO 8601 duration (P1D, PT1H30M, P1W) in ms, or null. */
 function parseDuration(value) {
-  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec((value || '').trim());
+  const m = /^([+-])?P(?:(\d{1,6})W)?(?:(\d{1,6})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,6})M)?(?:(\d{1,6})S)?)?$/.exec((value || '').trim());
   if (!m) return null;
   const ms = ((Number(m[2] || 0) * 7 + Number(m[3] || 0)) * 24 + Number(m[4] || 0)) * HOUR + Number(m[5] || 0) * 60000 + Number(m[6] || 0) * 1000;
   return m[1] === '-' ? -ms : ms;

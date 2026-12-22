@@ -50,6 +50,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Planner's own taps (reminders, the running timer, complications): a reminder's buttons work
+             only through here, because another app can start MainActivity but not this name. -->
+        <activity-alias
+            android:name=".TapActivity"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <!-- The phone's snapshots, its answers to taps on the watch and its reminders. -->
         <service
             android:name=".PhoneListener"

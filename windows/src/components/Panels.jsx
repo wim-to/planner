@@ -178,7 +178,7 @@ import { slotBar } from "../lib/weekGoal.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { samePanel } from "../lib/leaveGuard.js";
 import { followForm, togglEditProblem, togglForm } from "../lib/toggl.js";
-import { mergeClean, rangeProblem, savedFields } from "../lib/formState.js";
+import { isMultiDay, lastDay, mergeClean, rangeProblem, savedFields } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
 import {
     fieldsOf as whenFields,
@@ -1123,12 +1123,8 @@ function EventPanel({ calId, id, onClose }) {
             ) : (
                 <p style={{ margin: 0 }}>
                     {ev.allDay
-                        ? ev.start.toLocaleDateString(locale, {
-                              weekday: "long",
-                              day: "numeric",
-                              month: "long",
-                          })
-                        : `${ev.start.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}, ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`}
+                        ? longDay(ev.start, locale) + (isMultiDay(ev) ? ` – ${longDay(lastDay(ev.end), locale)}` : "")
+                        : `${longDay(ev.start, locale)}, ${fmtTime(ev.start)} – ${isMultiDay(ev) ? `${longDay(ev.end, locale)}, ` : ""}${fmtTime(ev.end)}`}
                 </p>
             )}
             </FormCard>
@@ -2446,6 +2442,8 @@ function RunningState({ start }) {
     );
 }
 
+const longDay = (d, locale) => d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+
 function TimePanel({ id, onClose }) {
     const t = useT();
     // An entry of the loaded weeks, of "Recent" or of the Tijd tab's period.
@@ -2482,6 +2480,7 @@ function TimePanel({ id, onClose }) {
     // Fields the user changed that are not saved yet: a reload (the 60 s poll) never overwrites them.
     const dirty = useRef(new Set());
     const pending = useRef(new Map());
+    const saveNowRef = useRef(null);
     const formRef = useRef(form);
     formRef.current = form;
     const entryRef = useRef(entry);
@@ -2509,9 +2508,14 @@ function TimePanel({ id, onClose }) {
     useEffect(() => {
         const timers = pending.current;
         return () => {
-            for (const p of timers.values()) clearTimeout(p.timer);
+            // Closed before the autosave: what was typed is saved now, unless the timer is gone or stopped.
+            const live = useStore.getState().entries.find((e) => e.id === id);
+            for (const [key, p] of [...timers]) {
+                clearTimeout(p.timer);
+                if (live && live.running && p.when()) saveNowRef.current(key);
+            }
         };
-    }, []);
+    }, [id]);
     // A running timer saves itself; a stopped entry only with Opslaan.
     useLeaveGuard(() => !!entry && !entry.running && dirty.current.size > 0);
     if (!entry || !form)
@@ -2558,11 +2562,13 @@ function TimePanel({ id, onClose }) {
             if (same) dirty.current.delete(key);
         }
     };
+    saveNowRef.current = saveNow;
     const later = (key, ms, when = () => true) => {
         if (!running) return;
         const p = pending.current.get(key);
         if (p) clearTimeout(p.timer);
         pending.current.set(key, {
+            when,
             timer: setTimeout(() => when() && saveNow(key), ms),
         });
     };
@@ -2599,7 +2605,7 @@ function TimePanel({ id, onClose }) {
         later(`x:${name}`, EXTRA_AUTOSAVE_DELAY_MS);
     };
     const opdrachtArg =
-        project && project.time.opdracht ? form.opdrachtId || null : undefined;
+        project && project.time && project.time.opdracht ? form.opdrachtId || null : undefined;
     const problem = rangeProblem({
         start: form.start,
         end: form.end,
@@ -2659,7 +2665,7 @@ function TimePanel({ id, onClose }) {
     };
     const missing = info ? missingRequired(info.defs, form.extra) : [];
     // "Titel verplicht": marked here; a logged entry can't be saved without it, a running timer asks at Stop.
-    const needDesc = !!(project && project.time.descriptionRequired);
+    const needDesc = !!(project && project.time && project.time.descriptionRequired);
     const descMissing = needDesc && !running && !form.description.trim();
     return (
         <SidePanel
@@ -2746,7 +2752,7 @@ function TimePanel({ id, onClose }) {
                 <ProjectLine project={project} place="notion" />
                 {running && <RunningState start={form.start} />}
             </div>
-            {project && project.time.opdracht && (
+            {project && project.time && project.time.opdracht && (
                 <Field icon={FIELD_ICON.opdracht} label={t("time.opdracht")}>
                     <Select
                         value={form.opdrachtId}
@@ -3034,6 +3040,15 @@ function TimeForm({
         }
         return { start: s, end: addMinutes(s, 60), allDay: false };
     });
+    // A time slot has times: a whole day chosen as an appointment becomes its first hour from 09:00.
+    useEffect(() => {
+        if (kind !== "slot") return;
+        setWhen((w) => {
+            if (!w.allDay) return w;
+            const from = new Date(w.start.getFullYear(), w.start.getMonth(), w.start.getDate(), 9);
+            return { ...w, start: from, end: addMinutes(from, 60), allDay: false };
+        });
+    }, [kind]);
     // Busy or free: until chosen it follows Hele dag, a whole day free as in Google Calendar, and a
     // time slot its project's setting (Wim, 2026-12-09).
     const [chosenTransparency, setTransparency] = useState(null);

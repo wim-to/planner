@@ -496,6 +496,8 @@ function TodayButton() {
         <button
             type="button"
             className="btn today-btn"
+            aria-label={t("view.today")}
+            title={t("view.today")}
             disabled={shown}
             onClick={() => useStore.getState().setAnchor(new Date())}
         >

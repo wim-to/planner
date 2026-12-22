@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
@@ -42,7 +41,7 @@ object Surfaces {
 
     /** Opens the app on [screen] (MainActivity.SCREEN_*), with [action] to do there first. */
     fun open(context: Context, screen: String, action: String? = null, code: Int = 0): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java)
+        val intent = MainActivity.tap(context)
             .putExtra(MainActivity.EXTRA_SCREEN, screen)
         action?.let { intent.putExtra(MainActivity.EXTRA_ACTION, it) }
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

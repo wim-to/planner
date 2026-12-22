@@ -175,8 +175,14 @@ async function routineEvents(ctx, calendars, tz, from, to) {
     ids.map(async (id) => {
       const cal = known.get(id);
       if (!cal) return [];
-      const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(id)}/events?${query}`, { token: await cal.account.token() });
-      return (data.items || []).filter((e) => e.status !== 'cancelled').map((e) => eventIn(e, id, tz)).filter((e) => e.routineId);
+      const items = [];
+      let page = '';
+      do {
+        const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(id)}/events?${query}${page && `&pageToken=${enc(page)}`}`, { token: await cal.account.token() });
+        items.push(...(data.items || []));
+        page = data.nextPageToken || '';
+      } while (page);
+      return items.filter((e) => e.status !== 'cancelled').map((e) => eventIn(e, id, tz)).filter((e) => e.routineId);
     }),
   );
   return lists.flat();

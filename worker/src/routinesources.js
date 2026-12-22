@@ -63,12 +63,12 @@ export function routinePairs(sources) {
 
 /**
  * The project of a routine in [category] from the databases [key]: the first source of those
- * databases that names the category, else the first that takes all; null: none takes it (the
- * routine is left out, as in the apps).
+ * databases that names the category, else the first that takes all, else the
+ * first (as in the apps: a routine is never left out); null: no source has them.
  */
 export function projectOf(sources, key, category) {
   const same = sources.filter((s) => sourceReady(s.source) && sourceKey(s.source) === key);
   const cat = category || '';
-  const hit = same.find((s) => Array.isArray(s.source.cats) && s.source.cats.includes(cat)) || same.find((s) => s.source.cats == null);
+  const hit = same.find((s) => Array.isArray(s.source.cats) && s.source.cats.includes(cat)) || same.find((s) => s.source.cats == null) || same[0];
   return hit ? hit.project : null;
 }

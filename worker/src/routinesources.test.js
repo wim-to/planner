@@ -24,7 +24,9 @@ test('projects with their own routine databases: every source in project order',
   assert.equal(projectOf(all, 'A|AL', 'Huis').id, 'p2');
   assert.equal(projectOf(all, 'A|AL', 'Sport').id, 'p1');
   assert.equal(projectOf(all, 'B|BL', 'Sport').id, 'p2');
-  assert.equal(projectOf(all, 'B|BL', 'Huis'), null);
+  // A category no source of those databases names: the first of them, as in the apps.
+  assert.equal(projectOf(all, 'B|BL', 'Huis').id, 'p2');
+  assert.equal(projectOf(all, 'X|XL', 'Huis'), null);
 });
 
 test('no project has its own: the shared pair, split by the projects\' categories', () => {

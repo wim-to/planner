@@ -101,6 +101,10 @@ input[type="radio"],
 a[href] {
     cursor: pointer;
 }
+::placeholder {
+    color: var(--text-2);
+    opacity: 1;
+}
 button:disabled,
 [aria-disabled="true"] {
     cursor: not-allowed;
@@ -324,8 +328,13 @@ select.input {
     align-items: center;
     gap: 8px;
     min-height: 32px;
+    overflow-wrap: anywhere;
+}
+.check > span {
+    min-width: 0;
 }
 .check input {
+    flex: none;
     width: 16px;
     height: 16px;
     accent-color: var(--accent-strong);
@@ -2602,7 +2611,7 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 .list-row-open:has(+ .move-arrows) {
     flex: 1 1 0;
 }
-.list-row-open:hover {
+.list-row-open:is(button, a):hover {
     background: var(--surface-2);
 }
 .list-row-open > svg {
@@ -4703,7 +4712,8 @@ fieldset > legend.section-title {
     font-size: 14px;
 }
 .stats-part .grow {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 240px;
 }
 .stats-part .dot {
@@ -4713,6 +4723,8 @@ fieldset > legend.section-title {
     flex: none;
 }
 .stats-val {
+    flex: none;
+    white-space: nowrap;
     margin-left: 16px;
     color: var(--text-2);
     font-variant-numeric: tabular-nums;

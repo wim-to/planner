@@ -582,8 +582,11 @@ export function TaskList({ board = false, routines = !board, drawer = null }) {
     const buckets = useBuckets(routines, drawer);
     const unplan = useStore((s) => s.unplan);
     const projects = useStore((s) => s.settings.projects);
-    const loading = useStore((s) =>
-        Object.values(s.tasks).some((v) => v.loading),
+    // Loading too before the first load began: nothing is known about the tasks yet.
+    const loading = useStore(
+        (s) =>
+            Object.values(s.tasks).some((v) => v.loading) ||
+            (s.accounts.google.connected && !s.loadParts.tasks && !Object.keys(s.tasks).length),
     );
     // A source that failed to load: its error is shown (SourceErrors), not "no open tasks".
     const failed = useStore((s) => Object.values(s.tasks).some((v) => v.error));
@@ -1360,6 +1363,7 @@ export function DeadlineInputs({
                 <TimeInput
                     step={300}
                     value={time}
+                    placeholder={t("common.none")}
                     disabled={!day}
                     onChange={onTime}
                     onBlur={onTimeCommit}

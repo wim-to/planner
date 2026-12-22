@@ -32,8 +32,9 @@ concurrency:
   group: agent-testers-${{ github.ref }}
   cancel-in-progress: true
 
+# Read only: the testers' jobs run actions of others. Only `summary` may write its results branch.
 permissions:
-  contents: write
+  contents: read
 
 env:
   BRIEF: ${{ inputs.brief }}
@@ -77,7 +78,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Build the debug APK
         working-directory: android
         run: ./gradlew assembleDebug
@@ -92,7 +93,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Let the agent use the app
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           PERSONA: ${{ matrix.persona }}
@@ -151,6 +152,8 @@ jobs:
     needs: [android, desktop]
     if: always()
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:

@@ -323,14 +323,14 @@ function budgeted(fetchImpl, accessToken, budget) {
 const calPath = (id) => `/calendars/${encodeURIComponent(id)}/events`;
 
 /**
- * All events of a calendar in [min, max) (single instances), with the calendar's time zone as
+ * All events of a calendar in [min, max) (single instances, or each series once), with the calendar's time zone as
  * `events.timeZone`; null when the calendar can't be read.
  */
-async function listEvents(call, calendarId, min, max) {
+async function listEvents(call, calendarId, min, max, { singleEvents = true } = {}) {
   const events = [];
   let pageToken = '';
   do {
-    const query = new URLSearchParams({ timeMin: min.toISOString(), timeMax: max.toISOString(), singleEvents: 'true', maxResults: '2500' });
+    const query = new URLSearchParams({ timeMin: min.toISOString(), timeMax: max.toISOString(), singleEvents: String(singleEvents), maxResults: '2500' });
     if (pageToken) query.set('pageToken', pageToken);
     const response = await call(`${calPath(calendarId)}?${query}`);
     if (!response.ok) return null;
@@ -409,21 +409,26 @@ export async function clearCopies(calsync, calendarId, accessToken, fetchImpl, {
   if (!tags.length) return { status: 404, body: { error: 'not_a_destination' } };
   const { call } = budgeted(fetchImpl, accessToken, budget);
   let deleted = 0;
+  let refused = 0;
   let more = false;
   try {
-    const events = await listEvents(call, calendarId, new Date('2000-01-01T00:00:00Z'), new Date('2100-01-01T00:00:00Z'));
+    // The sync's copies are single events: a series somebody made there is listed once, not per day until 2100.
+    const events = await listEvents(call, calendarId, new Date('2000-01-01T00:00:00Z'), new Date('2100-01-01T00:00:00Z'), { singleEvents: false });
     if (!events) return { status: 502, body: { error: 'calendar_unreachable' } };
     const regex = copyPattern(tags);
     for (const event of events) {
       if (!regex.test(event.description || '')) continue;
       const response = await call(`${calPath(calendarId)}/${encodeURIComponent(event.id)}?sendUpdates=none`, { method: 'DELETE' });
       if (response.ok || response.status === 404 || response.status === 410) deleted += 1;
+      else refused += 1;
     }
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;
     more = true;
   }
-  return { status: 200, body: { deleted, more } };
+  // Nothing went and Google refuses the rest: said as an error, not as finished.
+  if (refused && !deleted) return { status: 502, body: { error: 'calendar_unreachable' } };
+  return { status: 200, body: { deleted, more: more || refused > 0 } };
 }
 
 const budgetOf = (env) => Math.max(5, parseInt(env.CALSYNC_BUDGET, 10) || DEFAULT_BUDGET);
@@ -506,6 +511,8 @@ export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.
     const owner = await googleUser(new Request(request.url, { headers: { Authorization: `Bearer ${renewed.body.access_token}` } }), env, fetchImpl, now);
     if (owner !== sub) return json(400, { error: 'wrong_account' });
     await env.SYNC.put(stateKey(sub), JSON.stringify({ rt: await seal(refreshToken, env.STATE_SECRET) }));
+    // The last run was with the sign-in before this one: "sign in again" goes, and the next tick runs.
+    await env.SYNC.delete(runKey(sub));
     return json(200, { enabled: true });
   }
 
@@ -532,59 +539,64 @@ export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.
 /** Cron: runs every account whose schedule is due, as long as the budget lasts. */
 export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now()) {
   if (!env.SYNC || !env.STATE_SECRET) return { ran: 0 };
-  let ran = 0;
-  let budget = budgetOf(env);
+  const accounts = [];
   let cursor;
   do {
     const page = await env.SYNC.list({ prefix: 'cs:u:', cursor });
     for (const { name } of page.keys) {
-      if (budget < 5) return { ran };
       const sub = name.slice('cs:u:'.length);
-      const state = await readState(env, sub);
-      let calsync;
-      try {
-        calsync = await readSettings(env, sub);
-      } catch {
-        // Its settings can't be read now: the next tick tries again, the accounts after it go on.
-        continue;
-      }
-      if (!isDue(calsync, state, now)) continue;
-      const refreshToken = await unseal(state.rt, env.STATE_SECRET);
-      let renewed;
-      try {
-        renewed = refreshToken
-          ? await exchangeToken('google', env, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl)
-          : { status: 400, body: { error: 'invalid_grant' } };
-      } catch {
-        // Google can't be reached: noted for this account, and the ones after it still get their turn.
-        renewed = { status: 502, body: { error: 'service_error' } };
-      }
-      budget -= 1;
-      if (renewed.status !== 200) {
-        // A revoked or expired sign-in: stop and let the app ask to turn the sync on again.
-        const refused = renewed.body.error === 'invalid_grant';
-        await saveRun(env, sub, now, { ok: false, error: refused ? 'reauth' : 'service_error' }, { dropToken: refused ? state.rt : null });
-        continue;
-      }
-      // One account's trouble (a network error, an answer that can't be read) must not stop the
-      // accounts after it.
-      let result;
-      try {
-        result = await withLock(env, sub, now, async () => {
-          const outcome = await runAccount(calsync, renewed.body.access_token, fetchImpl, { now, budget });
-          await saveRun(env, sub, now, outcome, { started: true });
-          return outcome;
-        });
-      } catch {
-        budget -= 1;
-        await saveRun(env, sub, now, { ok: false, error: 'service_error' });
-        continue;
-      }
-      if (!result) continue;
-      budget -= result.calls;
-      ran += 1;
+      accounts.push({ sub, state: await readState(env, sub) });
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
+  // The longest waiting first, so a budget that runs out never skips the same accounts every time.
+  accounts.sort((a, b) => (a.state.lastRun || 0) - (b.state.lastRun || 0));
+  let ran = 0;
+  let budget = budgetOf(env);
+  for (const { sub, state } of accounts) {
+    if (budget < 5) return { ran };
+    let calsync;
+    try {
+      calsync = await readSettings(env, sub);
+    } catch {
+      // Its settings can't be read now: the next tick tries again, the accounts after it go on.
+      continue;
+    }
+    if (!isDue(calsync, state, now)) continue;
+    const refreshToken = await unseal(state.rt, env.STATE_SECRET);
+    let renewed;
+    try {
+      renewed = refreshToken
+        ? await exchangeToken('google', env, { grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl)
+        : { status: 400, body: { error: 'invalid_grant' } };
+    } catch {
+      // Google can't be reached: noted for this account, and the ones after it still get their turn.
+      renewed = { status: 502, body: { error: 'service_error' } };
+    }
+    budget -= 1;
+    if (renewed.status !== 200) {
+      // A revoked or expired sign-in: stop and let the app ask to turn the sync on again.
+      const refused = renewed.body.error === 'invalid_grant';
+      await saveRun(env, sub, now, { ok: false, error: refused ? 'reauth' : 'service_error' }, { dropToken: refused ? state.rt : null });
+      continue;
+    }
+    // One account's trouble (a network error, an answer that can't be read) must not stop the
+    // accounts after it.
+    let result;
+    try {
+      result = await withLock(env, sub, now, async () => {
+        const outcome = await runAccount(calsync, renewed.body.access_token, fetchImpl, { now, budget });
+        await saveRun(env, sub, now, outcome, { started: true });
+        return outcome;
+      });
+    } catch {
+      budget -= 1;
+      await saveRun(env, sub, now, { ok: false, error: 'service_error' });
+      continue;
+    }
+    if (!result) continue;
+    budget -= result.calls;
+    ran += 1;
+  }
   return { ran };
 }

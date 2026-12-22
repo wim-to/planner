@@ -34,6 +34,12 @@ export function rangeProblem({ start, end, allDay = false, open = false }) {
   return end <= start ? 'end' : null;
 }
 
+/**
+ * True when the form shows an end date: a range over more days, every whole-day one (it can become
+ * longer), and one whose end is not after its start, so that the next day can be picked.
+ */
+export const showsEndDate = (range) => !!range.allDay || isMultiDay(range) || !!rangeProblem(range);
+
 /** `date` moved to the calendar day "yyyy-mm-dd", keeping its time of day. */
 export function onDay(date, day) {
   const [y, m, d] = day.split('-').map(Number);

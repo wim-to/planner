@@ -91,3 +91,15 @@ test('undo: a revert that answers false counts as not undone', async () => {
   const ok = undo.push('y', async () => true);
   assert.equal(await undo.undo(ok.id), true);
 });
+
+test('a task for today stays among the coming ones until the day ends', () => {
+  const now = new Date(2026, 11, 14, 15).getTime();
+  const task = (key, over) => ({ key, title: 'Offerte', deadline: null, ps: null, pe: null, ...over });
+  const tasks = [
+    task('yesterday', { deadline: '2026-12-13' }),
+    task('friday', { deadline: '2026-12-18' }),
+    task('today', { deadline: '2026-12-14' }),
+    task('running', { ps: new Date(2026, 11, 14, 14).toISOString(), pe: new Date(2026, 11, 14, 16).toISOString() }),
+  ];
+  assert.deepEqual(search('offerte', { tasks }, 30, now).map((r) => r.key), ['today', 'running', 'friday', 'yesterday']);
+});
