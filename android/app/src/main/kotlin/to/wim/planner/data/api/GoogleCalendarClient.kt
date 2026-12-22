@@ -21,6 +21,7 @@ import to.wim.planner.data.model.GuestRights
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingNotes
 import to.wim.planner.data.model.QuickActions
+import to.wim.planner.data.model.SeriesHistory
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.a
@@ -191,6 +192,33 @@ class GoogleCalendarClient(
             page = r.s("nextPageToken")
         } while (page != null && ++n < 8)
         return if (page == null) out else null
+    }
+
+    /**
+     * The series [eventId] and its occurrences up to [until] (deleted ones included, and five weeks
+     * more for one that was moved ahead), as Google sends them; null when it is gone or starts
+     * later. Fails when Google doesn't give them all.
+     */
+    suspend fun history(calendarId: String, eventId: String, until: Long, zone: ZoneId): SeriesHistory? {
+        val series = try {
+            raw(calendarId, eventId)
+        } catch (e: ApiException) {
+            if (e.notFound) return null
+            throw e
+        }
+        val start = series.o("start").s("dateTime")?.let { Dates.parse(it, zone) }
+        if (series.s("status") == "cancelled" || series.a("recurrence").isEmpty() || start == null || start >= until) return null
+        val url = "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}/instances?showDeleted=true&maxResults=2500&timeMax=${enc(Dates.offsetIso(until + 35 * Dates.DAY, zone))}"
+        val items = mutableListOf<JsonElement>()
+        var page: String? = null
+        var n = 0
+        do {
+            if (n++ == 20) throw IllegalStateException("too many occurrences")
+            val r = caller.obj("GET", url + page?.let { "&pageToken=${enc(it)}" }.orEmpty())
+            items += r.a("items")
+            page = r.s("nextPageToken")
+        } while (page != null)
+        return SeriesHistory(series, items.mapNotNull { it as? JsonObject })
     }
 
     /**

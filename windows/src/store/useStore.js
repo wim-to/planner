@@ -2981,7 +2981,7 @@ export const useStore = create((set, get) => {
      * Starts a Toggl timer for a Planner project with Toggl (a running Toggl timer of that account
      * is stopped by Toggl itself). The answer goes into the lists; Toggl is not loaded again.
      */
-    async startTogglTimer({ projectId, description = '', togglProjectId, taskId = null, billable, start }) {
+    async startTogglTimer({ projectId, description = '', togglProjectId, taskId = null, billable, start, fromForm = false }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       const cfg = project && project.toggl;
       if (!cfg) return false;
@@ -2995,7 +2995,7 @@ export const useStore = create((set, get) => {
         if (entry) {
           // Toggl stops this account's other running timer: show that one as stopped.
           const stopOthers = (l) => l.map((e) => (e.running && e.source === 'toggl' && (e.acct || '0') === acct && e.id !== entry.id ? { ...e, running: false, end: entry.start } : e));
-          set((s) => ({ togglEntries: replaceTogglEntry(stopOthers(s.togglEntries), entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(stopOthers(s.timeBoard.entries), entry.id, entry) }, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty()) }));
+          set((s) => ({ togglEntries: replaceTogglEntry(stopOthers(s.togglEntries), entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(stopOthers(s.timeBoard.entries), entry.id, entry) }, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty(), fromForm) }));
         }
         return true;
       } catch (e) {
@@ -3445,7 +3445,7 @@ export const useStore = create((set, get) => {
         // The new timer is this device's timer, also when other timers still run.
         get().platform.storage.set(ACTIVE_TIMER_KEY, entry.id);
         // Its own panel opens, also when it was started with a single click (Wim, 2026-12-11).
-        set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry], activeTimerId: entry.id, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty()) }));
+        set((s) => ({ entries: [...s.entries.filter((e) => e.id !== entry.id), entry], activeTimerId: entry.id, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty(), fromForm) }));
         // A timer started offline is told to the phones once it has its real id (remapId).
         if (!isTempId(entry.id)) timerPush?.started(entry);
         // `switched`: started from the stop panel after "Timer wisselen?" (the old timer needed input first).

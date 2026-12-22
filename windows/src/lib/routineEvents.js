@@ -5,7 +5,9 @@
 // stays in the calendar. The same rules are in android/app/.../data/model/RoutineEvents.kt.
 
 import { ymd } from './dates.js';
+import { endSeriesBefore } from './recurring.js';
 import { isDue } from './routines.js';
+import { dateLine } from './zones.js';
 
 /** How long a planned routine lasts when neither it nor its category says (minutes). */
 export const DEFAULT_ROUTINE_MIN = 15;
@@ -172,15 +174,19 @@ export function seriesStartDay(r, today) {
 /**
  * The repeating events [r] should have (one per time), as {id, time, body}: none when it is paused,
  * not "Altijd inplannen", has no times or no calendar. [tz]: the IANA time zone the times are in.
+ * Each starts at its first moment after [now]: what has begun is the past, which pastCopies keeps.
  */
-export function seriesEvents(r, conf, today, tz) {
+export function seriesEvents(r, conf, now, tz) {
   const place = routinePlace(r, conf);
   const rule = seriesRule(r);
   if (!r.always || r.paused || !place.cal || !rule || !r.times.length) return [];
-  const day = seriesStartDay(r, today);
-  if (!day) return [];
+  const [y, mo, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  const today = seriesStartDay(r, now);
+  const later = seriesStartDay(r, new Date(y, mo, d + 1));
+  if (!today || !later) return [];
   return r.times.map((time) => {
     const [h, m] = time.split(':').map(Number);
+    const day = new Date(y, mo, d, h, m) < now ? later : today;
     const end = h * 60 + m + place.minutes;
     const endDay = end >= 1440 ? ymd(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) + 1)) : day;
     const endAt = `${pad(Math.floor((end % 1440) / 60))}:${pad(end % 60)}`;
@@ -209,14 +215,55 @@ export function seriesEvents(r, conf, today, tz) {
  * `same`: the ones to write that were like that before (their `cal|id`): only the supply changed, say.
  * After a pause or "Altijd inplannen" off none is: Google doesn't have them any more.
  */
-export function seriesChanges(before, after, conf, today, tz, confBefore = conf) {
-  const want = after ? seriesEvents(after, conf, today, tz) : [];
-  const had = before ? seriesEvents({ ...before, paused: false, always: true }, confBefore, today, tz) : [];
+export function seriesChanges(before, after, conf, now, tz, confBefore = conf) {
+  const want = after ? seriesEvents(after, conf, now, tz) : [];
+  const had = before ? seriesEvents({ ...before, paused: false, always: true }, confBefore, now, tz) : [];
   const keep = new Set(want.map((w) => `${w.cal}|${w.id}`));
   const remove = had.filter((h) => !keep.has(`${h.cal}|${h.id}`)).map((h) => ({ id: h.id, cal: h.cal }));
   const looks = (x, r, c) => JSON.stringify([x.cal, x.id, x.body, routinePlace(r, c).color ?? null]);
   const were = new Set(before && before.always && !before.paused ? had.map((h) => looks(h, before, confBefore)) : []);
   return { write: want, remove, same: new Set(want.filter((w) => were.has(looks(w, after, conf))).map((w) => `${w.cal}|${w.id}`)) };
+}
+
+// What a moment holds besides its times: kept in the past, and what makes one day differ from its series.
+const KEPT = ['summary', 'description', 'location', 'colorId', 'transparency', 'visibility'];
+const instant = (at) => new Date(at.dateTime);
+const compact = (d) => d.toISOString().replace(/\D/g, '').slice(0, 12);
+const pastProps = (item) => Object.fromEntries(Object.entries(item.extendedProperties?.private || {}).filter(([k]) => k !== SERIES_PROP));
+const pastBody = (item, id) => ({
+  id,
+  ...Object.fromEntries(KEPT.filter((k) => item[k] !== undefined).map((k) => [k, item[k]])),
+  start: item.start,
+  end: item.end,
+  reminders: { useDefault: false, overrides: [] },
+  extendedProperties: { private: pastProps(item) },
+});
+
+/**
+ * The events that keep the past of an "Altijd inplannen" series before it is written again or
+ * deleted: a copy of [series] that ends before [cut], without the days that were deleted, and an
+ * event of its own for each day that was changed on its own. [items]: its occurrences, deleted
+ * ones included; both as Google sends them. The copy isn't the routine's series (no SERIES_PROP),
+ * and its id is fixed, so a second try writes the same one. Empty without a past. [moved]: also a
+ * moment from before [cut] that was moved to after it (the routine goes on, so that one is still to come).
+ */
+export function pastCopies(series, items, cut, moved = false) {
+  const long = instant(series.end) - instant(series.start);
+  const days = items.filter((i) => i.originalStartTime?.dateTime).map((i) => ({ i, at: instant(i.originalStartTime) }));
+  const shown = days.filter(({ i, at }) => i.status !== 'cancelled' && i.start?.dateTime && (instant(i.start) < cut || (moved && at < cut)));
+  const look = (i) => JSON.stringify([KEPT.map((k) => i[k] ?? null), Object.entries(pastProps(i)).sort()]);
+  const own = shown.filter(({ i, at }) => +instant(i.start) !== +at || instant(i.end) - instant(i.start) !== long || look(i) !== look(series));
+  const plain = shown.filter((x) => !own.includes(x)).map((x) => +x.at);
+  const id = `${series.id}p${compact(instant(series.start))}`;
+  const out = [];
+  if (plain.length) {
+    // Until the last one there was: a series ended in Google itself doesn't go on.
+    const last = Math.max(...plain);
+    const left = days.filter(({ at }) => +at <= last && !plain.includes(+at)).map(({ at }) => at);
+    const recurrence = endSeriesBefore(series.recurrence, new Date(last + 1000), false);
+    out.push({ ...pastBody(series, id), recurrence: left.length ? [...recurrence, dateLine('EXDATE', left, false)] : recurrence });
+  }
+  return [...out, ...own.map(({ i, at }) => pastBody(i, `${id}d${compact(at)}`))];
 }
 
 /** The body of a single planned moment of [r] on [day] ("YYYY-MM-DD") at [time] ("HH:MM", null: the whole day) for [minutes]. */

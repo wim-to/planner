@@ -674,8 +674,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 when (hit) {
                     is DropHit.Time -> vm.dropProject(item.project.id, hit.start, item.minutes)
                     // A day without an hour: the form, on that day.
-                    is DropHit.AllDay -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
-                    is DropHit.Day -> eventTarget = EventTarget.New(nextHour(hit.day), true, project = item.project.id)
+                    is DropHit.AllDay -> openTarget(EventTarget.New(nextHour(hit.day), true, project = item.project.id))
+                    is DropHit.Day -> openTarget(EventTarget.New(nextHour(hit.day), true, project = item.project.id))
                     DropHit.Taken, DropHit.Routines, DropHit.Cancel, null -> {}
                 }
             }
@@ -697,11 +697,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
 
     // Private mode: a private item shows without its details and doesn't open (Wim, 2026-12-15).
-    val openEvent = { e: CalEvent -> eventTarget = EventTarget.Existing(e) }
-    val openTask = { t: Task -> taskPlan = false; taskComplete = false; taskOpen = t }
-    val openEntry = { e: TimeEntry -> entryOpen = e }
+    // A form can lie under what is tapped (a reminder's event over a half-changed task, a widget's "+"
+    // over a new event): one with unsaved changes asks first (audit 2026-12-22, round 20).
+    val openEvent = { e: CalEvent -> openTarget(EventTarget.Existing(e)) }
+    val openTask = { t: Task -> replacing(taskForm, taskOpen?.id == t.id && !taskPlan) { taskPlan = false; taskComplete = false; taskOpen = t } }
+    val openEntry = { e: TimeEntry -> replacing(entryForm, entryOpen?.id == e.id) { entryOpen = e } }
     // A timer that started opens its own screen, also after a single tap on ▶ (Wim, 2026-12-11).
-    LaunchedEffect(Unit) { vm.started.collect { e -> taskOpen = null; entryOpen = e } }
+    // A form with unsaved changes stays, as on the PC (panelAfterStart): the timer bar shows the timer.
+    LaunchedEffect(Unit) { vm.started.collect { e -> if (!taskForm.dirty && !entryForm.dirty) { taskOpen = null; entryOpen = e } } }
     val play = { t: Task -> vm.startTimer(t.projectId, t.title, t) }
     // The days the task groups show one by one; in the month view the week of the chosen day (as on Windows and the web).
     // Timer in "+": Notion connected and a project with time tracking set up.
@@ -729,19 +732,24 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         // "+" on another day than today: a new task is planned for that day (the whole day).
         val otherDay = day?.takeIf { at == null && it != Dates.dayOf(now, zone) }
         when (kind) {
-            NewKind.EVENT -> eventTarget = EventTarget.New(start, false, end, allDay = allDay)
-            NewKind.SLOT -> eventTarget = EventTarget.New(start, true, end)
+            NewKind.EVENT -> openTarget(EventTarget.New(start, false, end, allDay = allDay))
+            NewKind.SLOT -> openTarget(EventTarget.New(start, true, end))
             // A time picked in the calendar is the new task's planning, as on the PC.
             // A tap (no drag) picks a moment: the task has only a start (Wim, 2026-12-04).
-            NewKind.TASK -> quickAdd = when {
-                at != null -> QuickAdd(start = at, end = end, allDay = allDay)
-                otherDay != null -> QuickAdd(start = Dates.startOfDay(otherDay, zone), end = Dates.startOfDay(otherDay.plusDays(1), zone), allDay = true)
-                else -> QuickAdd()
+            NewKind.TASK -> replacing(addForm, false) {
+                addSeq++
+                quickAdd = when {
+                    at != null -> QuickAdd(start = at, end = end, allDay = allDay)
+                    otherDay != null -> QuickAdd(start = Dates.startOfDay(otherDay, zone), end = Dates.startOfDay(otherDay.plusDays(1), zone), allDay = true)
+                    else -> QuickAdd()
+                }
             }
             NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
             NewKind.ROUTINE -> if (vm.routinesReady()) {
-                routineNewAt = at?.let { a -> Dates.dayOf(a, zone).toString() + if (allDay) "" else " " + Dates.minuteOfDay(a, zone).let { m -> "%02d:%02d".format(m / 60, m % 60) } }
-                routineOpen = ""
+                replacing(routineForm, routineOpen == "") {
+                    routineNewAt = at?.let { a -> Dates.dayOf(a, zone).toString() + if (allDay) "" else " " + Dates.minuteOfDay(a, zone).let { m -> "%02d:%02d".format(m / 60, m % 60) } }
+                    routineOpen = ""
+                }
             } else {
                 settingsStart = SettingsPage.ROUTINES
                 showSettings = true
@@ -952,7 +960,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     Row(Modifier.padding(bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         to.wim.planner.ui.tasks.ProjectChips(
                             drawerProjects, weekGoals, drag,
-                            onTap = { p -> eventTarget = EventTarget.New(Dates.nextHour(now, zone), true, project = p.id) },
+                            onTap = { p -> openTarget(EventTarget.New(Dates.nextHour(now, zone), true, project = p.id)) },
                             modifier = Modifier.weight(1f),
                         )
                         DrawerFilterButton(PanelFilter.drawerChanged(settings, calIds, calHidden)) { panelFilter = 4 }
@@ -960,7 +968,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 }
                 TasksPanel(model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload, filter = to.wim.planner.data.model.PanelTaskFilter(), group = TasksGroup.DEADLINE, goals = emptyMap(), modifier = mod, header = head, onComplete = { t, status -> vm.completeTask(t, status) }, canComplete = vm::canComplete, completeChoices = vm::completeChoices,
                     routines = todoRoutines, drawerHidden = PanelFilter.drawerPart(calHidden),
-                    onPlan = { t -> taskComplete = false; taskPlan = true; taskOpen = t }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
+                    onPlan = { t -> replacing(taskForm, false) { taskComplete = false; taskPlan = true; taskOpen = t } }, canPlan = { t -> vm.repo.planAccess(t) != to.wim.planner.data.model.GtaskTimes.Access.NONE },
                     folded = view.tasksCollapsed, onFold = { k, shut -> vm.setFolded(to.wim.planner.data.model.FoldList.TASKS, k, shut) })
             }
             // Taken opened over the whole screen: the task list, with its own filter (on the list's row) and new task ("+").
@@ -1233,7 +1241,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             calendars = to.wim.planner.data.model.CalendarOrder.sort(state.data.calendars.filter { it.writable }, settings),
             colorOf = { settings.cal[it.id]?.color ?: it.color },
             zone = zone,
-            onOpen = { e -> importList = null; eventTarget = EventTarget.New(e.start, false, e.end, imported = e) },
+            onOpen = { e -> importList = null; openTarget(EventTarget.New(e.start, false, e.end, imported = e)) },
             onAdd = { calId, chosen -> vm.addImported(calId, chosen) { left -> importList = left.ifEmpty { null } } },
             onDismiss = { importList = null },
         )
@@ -1243,7 +1251,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         // the other event (audit 2026-12-22, round 16). The same for a time entry below.
         key((it as? EventTarget.Existing)?.event?.key ?: it) {
             CompositionLocalProvider(LocalOpenForm provides eventForm) {
-                EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> replacing(eventForm, false) { eventTarget = null; newTimerEvent = s; newTimer = true } })
+                EventDialog(it, model, vm, onOpenTask = openTask, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> replacing(eventForm, false) { eventTarget = null; newTimerEvent = s; newTimer = true } })
             }
         }
     }
@@ -1267,7 +1275,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 // A database that asks which done status: that task opens with "Taak voltooien?" (the first, when several).
                 val (ask, plain) = tasks.partition { vm.completeChoices(it).isNotEmpty() }
                 if (plain.isNotEmpty()) vm.completeTasks(plain)
-                ask.firstOrNull()?.let { taskPlan = false; taskComplete = true; completeAsk++; taskOpen = it }
+                ask.firstOrNull()?.let { replacing(taskForm, false) { taskPlan = false; taskComplete = true; completeAsk++; taskOpen = it } }
             },
             onDismiss = { completeMany = null },
         )
@@ -1281,7 +1289,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 } else {
                     // A running or visible entry, or one of "Recent".
                     val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
-                    TimeEntryDialog(live, model, vm, onOpenTask = { t -> replacing(entryForm, false) { entryOpen = null; taskOpen = t } }, onRestart = { replacing(entryForm, false) { entryOpen = null; vm.restartEntry(live) } }, onDismiss = { entryOpen = null })
+                    TimeEntryDialog(live, model, vm, onOpenTask = { t -> replacing(entryForm, false) { entryOpen = null; openTask(t) } }, onRestart = { replacing(entryForm, false) { entryOpen = null; vm.restartEntry(live) } }, onDismiss = { entryOpen = null })
                 }
             }
         }
@@ -1367,7 +1375,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     prompt?.let { TimerPromptDialog(it, vm) }
-    if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
+    if (search) SearchScreen(model, onOpenTask = { search = false; openTask(it) }, onOpenEvent = { search = false; openEvent(it) }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false; settingsStart = null }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) }, start = settingsStart)
     routineOpen?.let { id ->
         CompositionLocalProvider(LocalOpenForm provides routineForm) {

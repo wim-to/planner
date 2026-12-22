@@ -68,6 +68,7 @@ import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.DateText
+import to.wim.planner.ui.components.DiscardDialog
 import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
@@ -263,6 +264,9 @@ private fun RoutinePanel(
     val changes = Routines.planChanges(startRows, rows)
     val planDirty = changes.isNotEmpty()
     val dirty = planDirty || st != startState || (title.isNotBlank() && title.trim() != stored.name)
+    // The pencil's page replaces this one, so changes that are not saved are asked about first.
+    var askEdit by rememberSaveable { mutableStateOf(false) }
+    if (askEdit) DiscardDialog(onDiscard = { askEdit = false; onEdit() }, onKeep = { askEdit = false })
     // A moment whose end is at or before its start can't be saved, as on the PC (audit B3).
     val plansValid = to.wim.planner.data.model.RoutineSave.plansValid(rows)
     FullScreenDialog(
@@ -280,7 +284,7 @@ private fun RoutinePanel(
         onDelete = onDelete,
         deleteLabel = stringResource(R.string.action_delete),
         actions = {
-            IconTooltip(stringResource(R.string.action_edit)) { IconButton(onClick = onEdit, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit)) } }
+            IconTooltip(stringResource(R.string.action_edit)) { IconButton(onClick = { if (dirty) askEdit = true else onEdit() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit)) } }
             // Openen in Notion, as on a task (Wim, 2026-12-14).
             IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion))

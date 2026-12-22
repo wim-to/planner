@@ -1925,6 +1925,13 @@ class PlannerRepository(
         return ev
     }
 
+    /** What an "Altijd inplannen" series held up to [until]; null when nothing, or without a connection to read it. */
+    suspend fun routineHistory(calendarId: String, id: String, until: Long): to.wim.planner.data.model.SeriesHistory? = try {
+        cal(calendarId).history(calendarId, id, until, zone())
+    } catch (e: ApiException) {
+        if (e.offline) null else throw e
+    }
+
     /** Changes fields of a planned routine's event. Throws when Google refuses it. */
     suspend fun patchRoutineEvent(calendarId: String, eventId: String, fields: JsonObject): CalEvent? =
         cal(calendarId).patch(calendarId, eventId, fields, zone())?.also { putRoutineEvents(it, null) }

@@ -27,6 +27,9 @@ data class RoutineEvent(val calId: String, val id: String, val minutes: Int?, va
 /** A repeating event of "Altijd inplannen" to write: its fixed [id], [time], calendar and body. */
 data class SeriesEvent(val id: String, val time: String, val cal: String, val body: JsonObject)
 
+/** A [series] and its occurrences, deleted ones included, as Google sends them. */
+data class SeriesHistory(val series: JsonObject, val items: List<JsonObject>)
+
 /** The series to write and the ones to delete ([RoutineEvents.seriesChanges]). */
 data class SeriesChanges(
     val write: List<SeriesEvent>,
@@ -224,14 +227,15 @@ object RoutineEvents {
         (0L until 366L).map { today.plusDays(it) }.firstOrNull { Routines.isDue(r.copy(paused = false), it) }
 
     /** The repeating events [r] should have (one per time): none when paused, not always, without times or calendar. */
-    fun seriesEvents(r: Routine, cats: Map<String, RoutineCat>, today: LocalDate, zone: ZoneId, projects: List<Project> = emptyList()): List<SeriesEvent> {
+    fun seriesEvents(r: Routine, cats: Map<String, RoutineCat>, today: LocalDate, zone: ZoneId, projects: List<Project> = emptyList(), clock: LocalTime = LocalTime.MIN): List<SeriesEvent> {
         val place = place(r, cats, projects)
         val rule = seriesRule(r)
         val cal = place.cal
         if (!r.always || r.paused || cal == null || rule == null || r.times.isEmpty()) return emptyList()
-        val day = seriesStartDay(r, today) ?: return emptyList()
+        val first = seriesStartDay(r, today) ?: return emptyList()
+        val later = seriesStartDay(r, today.plusDays(1)) ?: return emptyList()
         return r.times.map { time ->
-            val start = day.atTime(LocalTime.parse(time))
+            val start = LocalTime.parse(time).let { (if (it < clock) later else first).atTime(it) }
             val end = start.plusMinutes(place.minutes.toLong())
             SeriesEvent(
                 id = seriesId(r, time),
@@ -264,11 +268,50 @@ object RoutineEvents {
         catsBefore: Map<String, RoutineCat> = cats,
         projects: List<Project> = emptyList(),
         projectsBefore: List<Project> = projects,
+        clock: LocalTime = LocalTime.MIN,
     ): SeriesChanges {
-        val want = after?.let { seriesEvents(it, cats, today, zone, projects) }.orEmpty()
-        val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone, projectsBefore) }.orEmpty()
+        val want = after?.let { seriesEvents(it, cats, today, zone, projects, clock) }.orEmpty()
+        val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone, projectsBefore, clock) }.orEmpty()
         val keep = want.map { "${it.cal}|${it.id}" }.toSet()
         return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id }, if (before?.always == true && !before.paused) want.toSet() intersect had.toSet() else emptySet())
+    }
+
+    // What a moment holds besides its times: kept in the past, and what makes one day differ from its series.
+    private val KEPT = listOf("summary", "description", "location", "colorId", "transparency", "visibility")
+    private val COMPACT = java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmm").withZone(java.time.ZoneOffset.UTC)
+
+    /**
+     * The events that keep the past of an "Altijd inplannen" series before it is written again or
+     * deleted: a copy of it that ends before [cut], without the days that were deleted, and an event
+     * of its own for each day that was changed on its own. The copy isn't the routine's series (no
+     * [SERIES_PROP]), and its id is fixed, so a second try writes the same one. Empty without a past.
+     * [moved]: also a moment from before [cut] that was moved to after it (the routine goes on).
+     * Windows: pastCopies (lib/routineEvents.js).
+     */
+    fun pastCopies(old: SeriesHistory, cut: Long, moved: Boolean = false): List<JsonObject> {
+        fun at(o: JsonObject, key: String) = o.o(key).s("dateTime")?.let { Dates.parse(it, ZoneId.systemDefault()) }
+        fun props(o: JsonObject) = o.o("extendedProperties").o("private")?.filterKeys { it != SERIES_PROP }.orEmpty()
+        fun look(o: JsonObject) = KEPT.map { o.s(it) } to props(o)
+        val series = old.series
+        val start = at(series, "start") ?: return emptyList()
+        val long = (at(series, "end") ?: return emptyList()) - start
+        fun body(o: JsonObject, id: String) = JsonObject(
+            jsonOf("id" to id, "reminders" to NO_REMINDERS) + o.filterKeys { it in KEPT || it == "start" || it == "end" } +
+                ("extendedProperties" to JsonObject(mapOf("private" to JsonObject(props(o))))),
+        )
+        val days = old.items.mapNotNull { i -> at(i, "originalStartTime")?.let { it to i } }
+        val shown = days.filter { (at, i) -> i.s("status") != "cancelled" && at(i, "start")?.let { it < cut || (moved && at < cut) } == true }
+        val (own, same) = shown.partition { (at, i) -> at(i, "start") != at || (at(i, "end") ?: 0) - at != long || look(i) != look(series) }
+        val plain = same.map { it.first }.toSet()
+        val id = "${series.s("id")}p${COMPACT.format(Instant.ofEpochMilli(start))}"
+        val copy = plain.maxOrNull()?.let { last ->
+            // Until the last one there was: a series ended in Google itself doesn't go on.
+            val left = days.map { it.first }.filter { it <= last && it !in plain }
+            val lines = series.a("recurrence").mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            val rules = Recurrence.withSkipped(Recurrence.endBefore(lines, last + 1000, false, java.time.ZoneOffset.UTC), left, false, java.time.ZoneOffset.UTC)
+            JsonObject(body(series, id) + jsonOf("recurrence" to rules))
+        }
+        return listOfNotNull(copy) + own.map { (at, i) -> body(i, "${id}d${COMPACT.format(Instant.ofEpochMilli(at))}") }
     }
 
     /** The body of a single planned moment of [r] on [day] at [time] (null: the whole day) for [minutes]. */

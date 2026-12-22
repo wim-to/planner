@@ -1,5 +1,6 @@
 package to.wim.planner.data.model
 
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -151,5 +152,43 @@ class RoutineEventsTest {
         val moved = RoutineEvents.withCategoryProject(projects, "Medicatie", "p2")
         assertEquals(listOf(emptyList(), listOf("Medicatie")), moved.map { it.routineCats })
         assertEquals(listOf(emptyList<String>(), emptyList()), RoutineEvents.withCategoryProject(moved, "Medicatie", null).map { it.routineCats })
+    }
+
+    /** The same case as Windows: lib/routineEvents.test.js. */
+    @Test fun `the past of a series ends after its last block, changed days are events of their own`() {
+        fun at(d: String, t: String = "08:00") = jsonOf("dateTime" to "2026-12-${d}T$t:00Z", "timeZone" to "UTC")
+        val series = jsonOf(
+            "id" to "rtaaaabbbb0800", "summary" to "Pil", "start" to at("01"), "end" to at("01", "08:15"), "recurrence" to listOf("RRULE:FREQ=DAILY"),
+            "transparency" to "opaque", "extendedProperties" to mapOf("private" to mapOf("plannerRoutine" to "aaaabbbb", "plannerRoutineAt" to "08:00")),
+        )
+        fun day(d: String, start: JsonObject = at(d), end: JsonObject = at(d, "08:15"), extra: JsonObject = jsonOf()) =
+            JsonObject(series - "recurrence" + ("originalStartTime" to at(d)) + ("start" to start) + ("end" to end) + extra)
+        val cut = java.time.Instant.parse("2026-12-05T00:00:00Z").toEpochMilli()
+        // The 4th went to a day still to come, the 6th was done early.
+        val items = listOf(day("01"), day("02", extra = jsonOf("description" to "Later")), day("03"), day("04", at("09"), at("09", "08:15")), day("06", at("04", "20:00"), at("04", "20:15")))
+        val out = RoutineEvents.pastCopies(SeriesHistory(series, items), cut)
+        assertEquals(
+            listOf(
+                Triple("rtaaaabbbb0800p202612010800", "2026-12-01T08:00:00Z", null),
+                Triple("rtaaaabbbb0800p202612010800d202612020800", "2026-12-02T08:00:00Z", "Later"),
+                Triple("rtaaaabbbb0800p202612010800d202612060800", "2026-12-04T20:00:00Z", null),
+            ),
+            out.map { Triple(it.s("id"), it.o("start").s("dateTime"), it.s("description")) },
+        )
+        assertEquals(listOf("RRULE:FREQ=DAILY;UNTIL=20261203T080000Z", "EXDATE:20261202T080000Z").map { JsonPrimitive(it) }, out[0].a("recurrence"))
+        assertEquals(emptyList<JsonObject>(), RoutineEvents.pastCopies(SeriesHistory(series, listOf(day("06"))), cut))
+        // The routine goes on: the 4th that was moved ahead is still to come and stays; nothing else of later does.
+        val ahead = SeriesHistory(series, listOf(day("04", at("09"), at("09", "08:15")), day("06")))
+        assertEquals(emptyList<JsonObject>(), RoutineEvents.pastCopies(ahead, cut))
+        assertEquals(listOf("2026-12-09T08:00:00Z"), RoutineEvents.pastCopies(ahead, cut, moved = true).map { it.o("start").s("dateTime") })
+    }
+
+    /** The same case as Windows: lib/routineEvents.test.js. */
+    @Test fun `a series starts at its first moment still to come, what has begun today is the past`() {
+        fun at(change: Routine.() -> Routine) = RoutineEvents.seriesEvents(
+            r { copy(always = true, category = "Medicatie", times = listOf("08:00", "15:00", "20:00")).change() }, cats, LocalDate.parse("2026-12-22"), zone, clock = java.time.LocalTime.parse("15:00"),
+        ).map { it.body.o("start").s("dateTime")!!.take(16) }
+        assertEquals(listOf("2026-12-23T08:00", "2026-12-22T15:00", "2026-12-22T20:00"), at { this })
+        assertEquals(listOf("2026-12-29T08:00", "2026-12-22T15:00", "2026-12-22T20:00"), at { copy(repeat = "days", days = listOf(2)) })
     }
 }

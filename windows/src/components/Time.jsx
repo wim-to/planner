@@ -778,7 +778,7 @@ export function TimerForm({ onDone, task = null, projectId: askedProject = null,
       }
       if (toggl) {
         // Started: the timer's own panel replaces this form (startedPanel), so it is not closed here.
-        await startTogglTimer({ ...tgArgs(), start: startOf() || undefined });
+        await startTogglTimer({ ...tgArgs(), start: startOf() || undefined, fromForm: true });
         return;
       }
       if (!info) return;

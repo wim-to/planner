@@ -147,7 +147,7 @@ test('saving a routine writes only what the form changed (audit 2026-12-22, roun
 
 test('a change the calendar does not show leaves the "Altijd inplannen" series alone', async () => {
   const written = [];
-  const google = { event: async () => ({ status: 'confirmed' }), insert: async (cal, body) => written.push(body.summary), patch: async () => {}, remove: async () => {} };
+  const google = { event: async () => ({ status: 'confirmed' }), history: async () => null, insert: async (cal, body) => written.push(body.summary), patch: async () => {}, remove: async () => {} };
   const s = store({ ...notion(false), update: async () => {} }, { google: () => google });
   await s.get().loadRoutines();
   const r = s.get().routines.list[0];
@@ -162,10 +162,12 @@ async function withCalendar() {
   const cal = new Map();
   const mem = new Map();
   let offline = false;
+  let days = [];
   const send = async (service, req) => {
     if (offline) return { status: 0, data: null };
     const id = /events\/([^/?]+)$/.exec(req.path)?.[1];
     const method = req.method || 'GET';
+    if (/\/instances$/.test(req.path)) return days ? { status: 200, data: { items: req.path.includes('0800/') ? days : [] } } : { status: 500, data: {} };
     if (method === 'GET') return cal.has(id) ? { status: 200, data: cal.get(id) } : { status: 404, data: {} };
     if (method === 'POST' && cal.has(req.body.id)) return { status: 409, data: {} };
     const key = id || req.body.id;
@@ -175,12 +177,12 @@ async function withCalendar() {
   const outbox = createOutbox({ storage: { get: (k) => mem.get(k), set: (k, v) => mem.set(k, v) }, send });
   const g = createGoogle(outbox.request);
   const two = { ...page, properties: { ...page.properties, [P.times]: { rich_text: [{ plain_text: '08:00, 20:00' }] } } };
-  const s = store({ ...notion(false), queryAll: async (db) => (db === 'db' ? [two] : []), update: async () => {} }, { google: () => g });
+  const s = store({ ...notion(false), queryAll: async (db) => (db === 'db' ? [two] : []), update: async () => {}, archive: async () => {} }, { google: () => g });
   const live = () => [...cal.values()].filter((e) => e.status !== 'cancelled');
   await s.get().loadRoutines();
   s.get().ensureRoutineSeries();
   await new Promise((r) => setTimeout(r, 30));
-  return { s, outbox, setOffline: (x) => { offline = x; }, times: () => live().map((e) => e.start.dateTime.slice(11, 16)).sort(), cal };
+  return { s, outbox, setOffline: (x) => { offline = x; }, setDays: (x) => { days = x; }, times: () => live().map((e) => e.start.dateTime.slice(11, 16)).sort(), cal };
 }
 
 test('offline, each time of an "Altijd inplannen" routine is written by itself (audit 2026-12-22, round 9)', async () => {
@@ -194,6 +196,46 @@ test('offline, each time of an "Altijd inplannen" routine is written by itself (
     await c.outbox.flush();
     assert.deepEqual(c.times(), want);
   }
+});
+
+/** The 08:00 series as it has run since 1 December, with one day done later, one deleted and one planned back from January. */
+async function withPast() {
+  const c = await withCalendar();
+  const id = [...c.cal.keys()].find((k) => k.endsWith('0800'));
+  const at = (d, h = 8) => ({ dateTime: `2025-12-${d}T${String(h).padStart(2, '0')}:00:00Z`, timeZone: 'UTC' });
+  const old = { ...c.cal.get(id), start: at('01'), end: { ...at('01'), dateTime: '2025-12-01T08:15:00Z' } };
+  c.cal.set(id, old);
+  const day = (d, x = {}) => ({ ...old, recurrence: undefined, id: `${id}_${d}`, originalStartTime: at(d), start: at(d), end: { ...at(d), dateTime: `2025-12-${d}T08:15:00Z` }, ...x });
+  c.setDays([day('01'), day('02', { start: at('02', 11), end: { ...at('02'), dateTime: '2025-12-02T11:15:00Z' } }), { id: 'x', status: 'cancelled', originalStartTime: at('03') }, day('04')]);
+  return { ...c, id, r: c.s.get().routines.list[0], past: () => [...c.cal.values()].filter((e) => e.status !== 'cancelled' && e.start.dateTime < '2026').map((e) => [e.start.dateTime, e.recurrence || null]) };
+}
+const KEPT_PAST = [
+  ['2025-12-01T08:00:00Z', ['RRULE:FREQ=DAILY;UNTIL=20251204T080000Z', 'EXDATE:20251202T080000Z,20251203T080000Z']],
+  ['2025-12-02T11:00:00Z', null],
+];
+
+test('a changed "Altijd inplannen" routine keeps its past in the calendar', async () => {
+  for (const change of [{ name: 'Vitamine' }, { times: ['09:00', '20:00'] }, { paused: true }, { always: false }]) {
+    const c = await withPast();
+    await c.s.get().saveRoutine({ ...c.r, ...change }, c.r);
+    assert.deepEqual(c.past(), KEPT_PAST, JSON.stringify(change));
+    // The kept part is no series of the routine: only the new one is.
+    assert.ok([...c.cal.values()].filter((e) => e.start.dateTime < '2026' && e.id !== c.id).every((e) => e.extendedProperties.private.plannerRoutine === 'aaaabbbb' && !e.extendedProperties.private.plannerRoutineAt));
+  }
+});
+
+test('the past of a routine that cannot be read leaves its series alone', async () => {
+  const c = await withPast();
+  const before = structuredClone(c.cal.get(c.id));
+  c.setDays(null);
+  await c.s.get().saveRoutine({ ...c.r, name: 'Vitamine' }, c.r);
+  assert.deepEqual(c.cal.get(c.id), before);
+});
+
+test('deleting a routine takes its past out of the calendar too', async () => {
+  const c = await withPast();
+  await c.s.get().deleteRoutine(c.r);
+  assert.deepEqual(c.past(), []);
 });
 
 test('offline, a routine paused and resumed is back in the calendar', async () => {
@@ -327,6 +369,7 @@ function world({ supply = false, always = true } = {}) {
   };
   const google = {
     event: async (cal, id) => w.cal.get(id) || null,
+    history: async () => null,
     insert: async (cal, body) => {
       if (w.cal.has(body.id)) throw Object.assign(new Error('there'), { status: 409 });
       w.cal.set(body.id, body);

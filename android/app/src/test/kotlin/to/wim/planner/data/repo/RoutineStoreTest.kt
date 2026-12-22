@@ -19,7 +19,12 @@ import to.wim.planner.data.model.HealthLinks
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.SeriesHistory
 import to.wim.planner.data.model.Supply
+import to.wim.planner.data.model.a
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
 import to.wim.planner.data.model.RoutineCat
 import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.RoutinesConf
@@ -56,6 +61,13 @@ class RoutineStoreTest {
         }
         override suspend fun delete(cal: String, id: String) {
             if (events.remove("$cal|$id") != null) deleted["$cal|$id"] = now
+        }
+        /** The occurrences of each series, for its past; null when Google refuses to say. */
+        var days: Map<String, List<JsonObject>>? = emptyMap()
+        override suspend fun history(cal: String, id: String, until: Long): SeriesHistory? {
+            val series = events["$cal|$id"] ?: return null
+            val items = (days ?: throw IllegalStateException("refused"))[id] ?: return null
+            return SeriesHistory(series, items)
         }
         override suspend fun reload() { reloads++ }
     }
@@ -274,6 +286,51 @@ class RoutineStoreTest {
         assertEquals(setOf("def@x|rt${pills.key}0800", "def@x|rt${pills.key}2000"), cal.events.keys)
         s.save(pills.copy(paused = true))
         assertTrue(cal.events.isEmpty())
+    }
+
+    /** The routine's 08:00 series as it has run since 1 December: one day done later, one deleted. */
+    private suspend fun withPast(cal: FakeCalendar, s: RoutineStore): Routine {
+        val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        val id = "rt${r.key}0800"
+        fun at(day: String, time: String = "08:00") = jsonOf("dateTime" to "2026-12-${day}T$time:00Z", "timeZone" to "UTC")
+        val series = JsonObject(cal.events.getValue("def@x|$id") + ("start" to at("01")) + ("end" to at("01", "08:15")))
+        cal.events["def@x|$id"] = series
+        fun day(day: String, time: String = "08:00", end: String = "08:15") =
+            JsonObject(series - "recurrence" + ("originalStartTime" to at(day)) + ("start" to at(day, time)) + ("end" to at(day, end)))
+        val gone = JsonObject(mapOf("status" to JsonPrimitive("cancelled"), "originalStartTime" to at("03")))
+        cal.days = mapOf(id to listOf(day("01"), day("02", "11:00", "11:15"), gone, day("04")))
+        return r
+    }
+
+    private fun past(cal: FakeCalendar) = cal.events.values.filter { it.o("start").s("dateTime")!! < "2026-12-14" }
+
+    /** Issue 441: changing the routine started its series again today, so its past blocks went. */
+    @Test fun `a changed Altijd inplannen routine keeps its past in the calendar`() = runBlocking {
+        val changes = listOf<(Routine) -> Routine>({ it.copy(name = "Vitamine") }, { it.copy(times = listOf("09:00", "20:00")) }, { it.copy(paused = true) }, { it.copy(always = false) })
+        for (change in changes) {
+            val cal = FakeCalendar(zone)
+            val s = store(calendar = cal)
+            val r = withPast(cal, s)
+            s.save(change(r), r)
+            val kept = past(cal)
+            assertEquals(listOf("2026-12-01T08:00:00Z", "2026-12-02T11:00:00Z"), kept.map { it.o("start").s("dateTime") })
+            assertEquals(listOf("RRULE:FREQ=DAILY;UNTIL=20261204T080000Z", "EXDATE:20261202T080000Z,20261203T080000Z"), kept[0].a("recurrence").map { (it as JsonPrimitive).content })
+            assertTrue(kept.all { it.o("extendedProperties").o("private")!!.keys == setOf(RoutineEvents.ROUTINE_PROP) })
+        }
+    }
+
+    @Test fun `the past of a routine that cannot be read leaves its series alone, deleting the routine takes it along`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val r = withPast(cal, s)
+        val days = cal.days
+        val before = cal.events.toMap()
+        cal.days = null
+        runCatching { s.save(r.copy(paused = true), r) }
+        assertEquals(before, cal.events.toMap())
+        cal.days = days
+        s.delete(r)
+        assertEquals(emptyList<JsonObject>(), past(cal))
     }
 
     @Test fun `status back to open removes the page, the event stays`() = runBlocking {

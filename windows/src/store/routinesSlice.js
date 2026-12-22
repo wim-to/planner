@@ -7,7 +7,8 @@ import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, ro
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
-import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesEvents, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
+import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, seriesChanges, seriesEvents, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
+import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
 import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
@@ -265,17 +266,23 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   const syncSeries = async (before, after, confBefore = confP()) => {
     const g = google();
     if (!get().accounts.google.connected) return;
-    const { write, remove, same } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
+    const now = new Date();
+    const { write, remove, same } = seriesChanges(before, after, confP(), now, tz(), confBefore);
     if (!write.length && !remove.length) return;
     let failed = null;
     for (const x of remove) {
-      await g.remove(x.cal, x.id, 'none').catch((e) => {
+      try {
+        // Deleting the routine deletes its past too.
+        if (after) await keepPast(x, now, write.length > 0);
+        await g.remove(x.cal, x.id, 'none');
+      } catch (e) {
         if (!e || (e.status !== 404 && e.status !== 410)) failed = failed || e || new Error();
-      });
+      }
     }
     for (const x of write) {
       const kept = same.has(`${x.cal}|${x.id}`);
       try {
+        if (!kept) await keepPast(x, now, true);
         if ((await writeSeries(after, x, kept)) === null) ensured.delete(x.id);
       } catch (e) {
         // Nothing changed about this one: whether Google still has it is asked again at the next load.
@@ -287,25 +294,45 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     await get().loadEvents({ quiet: true });
   };
   /**
+   * Puts the past of series [x] in events of its own (pastCopies), before it is written again from
+   * [now] on or deleted: that takes its past blocks out of the calendar. When it fails the series stays
+   * as it is. [goesOn]: the routine still plans. Without a connection the past can't be read: the change goes on without it.
+   */
+  const keepPast = async (x, now, goesOn) => {
+    const g = google();
+    let old;
+    try {
+      old = await g.history(x.cal, x.id, now);
+    } catch (e) {
+      if (isNetworkError(e)) return;
+      throw e;
+    }
+    if (old) for (const body of pastCopies(old.series, old.items, now, goesOn)) await put(x.cal, body);
+  };
+  /** Writes an event with an id of its own; one that is there already, also a deleted one, becomes this. */
+  const put = (cal, body) =>
+    google()
+      .insert(cal, body, 'none')
+      .catch((e) => {
+        if (!e || e.status !== 409) throw e;
+        const { id, ...rest } = body;
+        return google().patch(cal, id, { ...rest, status: 'confirmed' }, 'none');
+      });
+  /**
    * Writes one series of [r]; with [keep] only when Google doesn't have it. True when it was written,
    * null when it was deleted and stays so. Deleted after the routine as it is known here was last
    * changed, another device took it out (another time, paused, off) and this one hasn't loaded that
    * yet, or it was deleted in Google itself (audit 2026-12-22, round 10).
    */
   const writeSeries = async (r, x, keep) => {
-    const g = google();
     // Asked before writing: a write that has to wait would come back as a change of the whole series.
     if (keep) {
-      const there = await g.event(x.cal, x.id);
+      const there = await google().event(x.cal, x.id);
       if (there && there.status !== 'cancelled') return false;
       if (there && !(Date.parse(r.edited) > Date.parse(there.updated))) return null;
     }
     const { color } = placeOf(r);
-    const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
-    await g.insert(x.cal, { id: x.id, ...body }, 'none').catch(async (e) => {
-      if (!e || e.status !== 409) throw e;
-      await g.patch(x.cal, x.id, body, 'none');
-    });
+    await put(x.cal, { id: x.id, ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' });
     return true;
   };
   // "Altijd inplannen" set before routines were in Google, or a time that never got there: written

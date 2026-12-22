@@ -415,6 +415,19 @@ Four fresh reviewers. Nothing serious. Fixed:
 
 What stays open is in issue 441.
 
+## Twentieth round, with fresh eyes
+
+The server, the sync and the accounts were clean. Two things that lost data, both older than the rebuild:
+
+- **Changing or pausing an "Altijd inplannen" routine removed its past blocks from Google Calendar.** It was
+  listed as a small open point. The past now stays, as events of its own.
+- **Phone: typed text could go without a question**, the same kind as round 16. A timer that started (▶ on a
+  widget while another timer ran) closed a task with unsaved changes. A widget's "+", or a task tapped in an
+  event that lay over it, replaced the open form. Now the form stays, or Planner asks first.
+
+Smaller, fixed: on the PC ▶ on a task replaced a time entry or a new timer with unsaved changes; on the phone
+the pencil of a routine dropped a name or plan that was not saved.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

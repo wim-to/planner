@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_ROUTINE_MIN, categoryProjects, eventLogs, routineProject, momentEvent, routineCalendars, routinePlace, seriesChanges, seriesEvents, seriesId, seriesRoutines, seriesRule, seriesStartDay, withEventLogs } from './routineEvents.js';
+import { DEFAULT_ROUTINE_MIN, categoryProjects, eventLogs, routineProject, momentEvent, pastCopies, routineCalendars, routinePlace, seriesChanges, seriesEvents, seriesId, seriesRoutines, seriesRule, seriesStartDay, withEventLogs } from './routineEvents.js';
 import { calendarMoments, normalizeRoutine, overview, unplannedOnly } from './routines.js';
 import { dayBlocks } from './planning.js';
 
@@ -142,4 +142,34 @@ test('a routine of a project is planned in the project time calendar, in the pro
   assert.equal(routineProject(r({ category: 'Medicatie', projectId: 'gone' }), projects).id, 'p1');
   assert.deepEqual([...routineCalendars(null, [{ id: 'x', slotCal: 'x@c', routineSources: [{ db: 'd', log: 'l' }] }])], ['x@c']);
   assert.deepEqual(Object.fromEntries(Object.entries(categoryProjects(projects)).map(([k, v]) => [k, v.id])), { Medicatie: 'p1', Planten: 'p2' });
+});
+
+test('the past of a series: ended after its last block, days of their own, nothing when there is none', () => {
+  const at = (d, t = '08:00') => ({ dateTime: `2026-12-${d}T${t}:00Z`, timeZone: 'UTC' });
+  const props = { private: { plannerRoutine: 'aaaabbbb', plannerRoutineAt: '08:00' } };
+  const series = { id: 'rtaaaabbbb0800', summary: 'Pil', start: at('01'), end: at('01', '08:15'), recurrence: ['RRULE:FREQ=DAILY'], transparency: 'opaque', extendedProperties: props };
+  const day = (d, x) => ({ ...series, recurrence: undefined, id: `i${d}`, originalStartTime: at(d), start: at(d), end: at(d, '08:15'), ...x });
+  const cut = new Date('2026-12-05T00:00:00Z');
+  const out = pastCopies(series, [day('01'), day('02', { description: 'Later' }), day('03'), day('04', { start: at('09'), end: at('09', '08:15') }), day('06', { start: at('04', '20:00'), end: at('04', '20:15') })], cut);
+  // The 4th went to a day still to come, the 6th was done early.
+  assert.deepEqual(out.map((e) => [e.id, e.start.dateTime, e.description]), [
+    ['rtaaaabbbb0800p202612010800', '2026-12-01T08:00:00Z', undefined],
+    ['rtaaaabbbb0800p202612010800d202612020800', '2026-12-02T08:00:00Z', 'Later'],
+    ['rtaaaabbbb0800p202612010800d202612060800', '2026-12-04T20:00:00Z', undefined],
+  ]);
+  assert.deepEqual(out[0].recurrence, ['RRULE:FREQ=DAILY;UNTIL=20261203T080000Z', 'EXDATE:20261202T080000Z']);
+  assert.deepEqual(out[0].extendedProperties, { private: { plannerRoutine: 'aaaabbbb' } });
+  assert.deepEqual(pastCopies(series, [day('06')], cut), []);
+  // The routine goes on: the 4th that was moved ahead is still to come and stays; nothing else of later does.
+  const ahead = day('04', { start: at('09'), end: at('09', '08:15') });
+  assert.deepEqual(pastCopies(series, [ahead, day('06')], cut), []);
+  assert.deepEqual(pastCopies(series, [ahead, day('06')], cut, true).map((e) => e.start.dateTime), ['2026-12-09T08:00:00Z']);
+});
+
+test('a series starts at its first moment still to come: what has begun today is the past, never twice', () => {
+  const now = new Date(2026, 11, 22, 15, 0);
+  const at = (days) => seriesEvents(r({ always: true, category: 'Medicatie', times: '08:00, 15:00, 20:00', ...days }), conf, now, 'UTC').map((x) => x.body.start.dateTime.slice(0, 16));
+  assert.deepEqual(at({}), ['2026-12-23T08:00', '2026-12-22T15:00', '2026-12-22T20:00']);
+  // Tuesdays only: the next one is a week later.
+  assert.deepEqual(at({ repeat: 'days', days: [2] }), ['2026-12-29T08:00', '2026-12-22T15:00', '2026-12-22T20:00']);
 });
