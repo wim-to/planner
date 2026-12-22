@@ -45,6 +45,16 @@ data class SeriesChanges(
  * lib/routineEvents.js (twin tests in RoutineEventsTest).
  */
 object RoutineEvents {
+    /**
+     * Whether a deleted series ([deletedAt], ISO) stays deleted for a routine last changed in Notion at
+     * [edited] as this phone knows it. Deleted after that, another device took it out (another time,
+     * paused, off) and this one hasn't loaded that yet, or it was deleted in Google itself.
+     */
+    fun staysDeleted(deletedAt: String?, edited: String): Boolean {
+        fun at(iso: String?) = runCatching { java.time.OffsetDateTime.parse(iso).toInstant() }.getOrNull()
+        return !(at(edited) ?: return true).isAfter(at(deletedAt) ?: return true)
+    }
+
     /** How long a planned routine lasts when neither it nor its category says (minutes). */
     const val DEFAULT_MIN = 15
 

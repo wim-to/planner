@@ -386,3 +386,31 @@ test("two changes right after each other keep what another tab saved in between 
   assert.deepEqual(server.data, { plans: { X: { ps: '2026-12-23T10:00' } }, meetings: {} });
   assert.deepEqual(a.shown, server.data);
 });
+
+test('a change undone after the answer to its save got lost stays undone (audit 2026-12-22, round 10)', async () => {
+  let server = { updatedAt: 1, data: { plans: { other: { ps: 'o' } }, meetings: {} } };
+  let lose = false;
+  const request = async (method, body) => {
+    if (method === 'GET') return { status: 200, data: structuredClone(server) };
+    if (body.baseUpdatedAt !== server.updatedAt) return { status: 409, data: structuredClone(server) };
+    server = { updatedAt: server.updatedAt + 1, data: structuredClone(body.data) };
+    return lose ? { status: 0, data: null } : { status: 200, data: { updatedAt: server.updatedAt } };
+  };
+  const storage = memStorage();
+  const make = () => createSyncDoc({ name: 'planning', kind: 'planning', storage, initial: emptyPlanning(), request, ...noTimer });
+  let doc = make();
+  await doc.pull();
+  const before = structuredClone(doc.get());
+  lose = true;
+  doc.change({ plans: { ...before.plans, mine: { ps: 'm' } }, meetings: {} });
+  await doc.flush();
+  assert.deepEqual(server.data.plans.mine, { ps: 'm' });
+  lose = false;
+  // Also after the app was closed and opened again.
+  doc = make();
+  doc.change(before);
+  await doc.flush();
+  assert.deepEqual(server.data.plans, { other: { ps: 'o' } });
+  assert.deepEqual(doc.get().plans, { other: { ps: 'o' } });
+  assert.equal(storage.get(syncKey('planning')).lost, undefined);
+});

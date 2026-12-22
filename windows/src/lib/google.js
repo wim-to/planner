@@ -106,6 +106,7 @@ export function fromGoogle(item, calId) {
     // Declined by you, or by the calendar's own owner when it is another account's calendar you see (its id is that address).
     selfDeclined: attendees.some((a) => (a.self || (a.email || '').toLowerCase() === calId.toLowerCase()) && a.responseStatus === 'declined'),
     status: item.status || 'confirmed',
+    updated: item.updated || null,
     transparency: item.transparency || 'opaque',
     colorId: item.colorId || null,
     // Its Planner project and the colour Planner wrote for that project (lib/eventStyle.js).

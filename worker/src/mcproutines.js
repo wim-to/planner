@@ -264,8 +264,13 @@ async function writeLog(d, r, before0, after0) {
   const delta = stockDelta(r, before, after, ymdOf(d.now));
   if (delta) {
     const left = round2(r.supply.stock + delta);
-    await writeStock(d, r, left);
-    return { id, left };
+    // The log is written: an error here would read as "not ticked off", and trying again counts it twice.
+    try {
+      await writeStock(d, r, left);
+      return { id, left };
+    } catch {
+      return { id, left: r.supply.stock, note: 'This was saved, but the supply could not be updated: correct it in Planner.' };
+    }
   }
   return { id, left: r.supply ? r.supply.stock : null };
 }
@@ -319,10 +324,10 @@ export function routineTools({ ToolError }) {
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };
       }
     }
-    const { id, left } = await writeLog(d, r, before, after);
+    const { id, left, note } = await writeLog(d, r, before, after);
     const logs = [...(after ? [{ ...after, id }] : []), ...d.logs.filter((l) => !before || l.id !== before.id)];
     const out = routineOut(r.supply ? { ...r, supply: { ...r.supply, stock: left } } : r, { ...d, logs });
-    return { changed: true, state, routine: out };
+    return { changed: true, state, routine: out, ...(note ? { note } : {}) };
   }
 
   async function planRoutine(args, ctx) {

@@ -315,7 +315,8 @@ class QuickActionReceiver : BroadcastReceiver() {
         suspend fun tickRoutine(app: PlannerApp, r: Reminder, state: String): Boolean {
             val (key, day, time) = Reminders.routineMoment(r.id) ?: return true
             val store = app.routines
-            val routine = store.state.value.list.firstOrNull { it.key == key } ?: return true
+            // Not loaded (or deleted): nothing is saved, so it doesn't say it was.
+            val routine = store.state.value.list.firstOrNull { it.key == key } ?: return false
             val now = store.now()
             val moment = Routines.calendarMoments(listOf(routine), store.state.value.all, java.time.LocalDate.parse(day), now, store.state.value.series).firstOrNull { it.time == time }
             return runCatching {

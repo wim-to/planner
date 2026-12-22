@@ -85,6 +85,8 @@ export function normalizeRoutine(r = {}) {
     // The databases it lives in ("<db>|<log>") and its project (lib/routineSources.js), once known.
     ...(typeof r.source === 'string' && r.source ? { source: r.source } : {}),
     ...(typeof r.projectId === 'string' ? { projectId: r.projectId } : {}),
+    // When its page was last changed in Notion, as loaded.
+    ...(r.edited ? { edited: r.edited } : {}),
   };
 }
 
@@ -189,6 +191,7 @@ export function routineFromPage(page, v = vocabOfPage('routines', page)) {
   return normalizeRoutine({
     id: page.id,
     url: page.url,
+    edited: page.last_edited_time || null,
     name: plain(p[P.name]?.title),
     icon: text(P.icon),
     times: text(P.times),
@@ -1006,6 +1009,17 @@ export function remapRoutines({ list, logs }, temp, real) {
   const bare = (id) => id.replace(/-/g, '');
   const own = (x) => (x.id === temp ? { ...x, id: real } : x);
   return { list: list.map(own), logs: logs.map((l) => (l.routine === bare(temp) ? { ...own(l), routine: bare(real) } : own(l))) };
+}
+
+/**
+ * Pages [loaded] from Notion with the ones this device wrote while they were read ([written], ids)
+ * as they are [shown]: changed, new or gone. The answer may be from before that write.
+ */
+export function keepWritten(loaded, shown, written) {
+  if (!written.size) return loaded;
+  const mine = new Map(shown.filter((x) => written.has(x.id)).map((x) => [x.id, x]));
+  const have = new Set(loaded.map((x) => x.id));
+  return [...[...mine.values()].filter((x) => !have.has(x.id)), ...loaded.flatMap((x) => (written.has(x.id) ? mine.get(x.id) || [] : x))];
 }
 
 /**

@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,6 +46,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Where routines are read from and written to: the person's own Notion ([NotionRoutines]) or the demo's memory. */
 interface RoutineBackend {
@@ -174,9 +177,10 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
 interface RoutineCalendar {
     /**
      * Writes a new event; one with a fixed id (a series) that exists already is brought back and
-     * updated. With [keep] one that is still there stays as it is: only a deleted one comes back.
+     * updated. With [keep] one that is still there stays as it is, and one deleted since the routine
+     * was last changed ([edited]) stays deleted (null then, [RoutineEvents.staysDeleted]).
      */
-    suspend fun insert(cal: String, body: JsonObject, series: Boolean = false, keep: Boolean = false): CalEvent?
+    suspend fun insert(cal: String, body: JsonObject, series: Boolean = false, keep: Boolean = false, edited: String = ""): CalEvent?
 
     suspend fun patch(cal: String, id: String, body: JsonObject): CalEvent?
 
@@ -292,39 +296,82 @@ class RoutineStore(
         d.supply = true
     }
 
-    /** Sets [routine]'s stock to [stock] (shown at once, back on failure). Throws [RoutineWriteException]. */
-    private suspend fun writeStock(routine: Routine, stock: Double) {
-        val c = conf(routine) ?: return
-        val id = routine.id ?: return
-        val old = _state.value.list.firstOrNull { it.id == id }?.supply?.stock ?: return
-        fun put(value: Double) = setList { list -> list.map { r -> if (r.id == id && r.supply != null) r.copy(supply = r.supply.copy(stock = value)) else r } }
-        put(stock)
+    /**
+     * The routine and log pages written while a load runs (how many writes go on, and the number of
+     * the last one that ended): that load may have read them from before (audit 2026-12-22, round 10).
+     */
+    private class Write(var going: Int = 0, var ended: Long = 0)
+
+    private val writes = HashMap<String, Write>()
+    private var writeCount = 0L
+
+    /** Notes that page [id] is being written; [written] ends it. */
+    private fun writing(id: String) {
+        synchronized(writes) { writes.getOrPut(id) { Write() }.going++ }
+    }
+
+    private fun written(id: String) {
+        synchronized(writes) { writes.getOrPut(id) { Write() }.let { it.going--; it.ended = ++writeCount } }
+    }
+
+    private fun writtenSince(from: Long): Set<String> = synchronized(writes) { writes.filterValues { it.going > 0 || it.ended > from }.keys.toSet() }
+
+    /** One tick, and one stock change, of a routine at a time: each counts on from the one before it. */
+    private val tickTurns = ConcurrentHashMap<String, Mutex>()
+    private val stockTurns = ConcurrentHashMap<String, Mutex>()
+
+    private fun ConcurrentHashMap<String, Mutex>.of(routine: Routine): Mutex = getOrPut(routine.key) { Mutex() }
+
+    /**
+     * Changes [routine]'s stock by [delta] (shown at once, back on failure). On the stock Notion has
+     * now: another device may have used or filled it up since the last load (audit 2026-12-22, round
+     * 10). On the one known here when that can't be told within 4 s or a change of it waits here.
+     * Throws [RoutineWriteException].
+     */
+    private suspend fun changeStock(routine: Routine, delta: Double) = stockTurns.of(routine).withLock {
+        val c = conf(routine) ?: return@withLock
+        val id = routine.id ?: return@withLock
+        fun shown() = _state.value.list.firstOrNull { it.id == id }?.supply?.stock
+        if (shown() == null) return@withLock
+        fun put(fn: (Double) -> Double) = setList { list -> list.map { r -> if (r.id == id && r.supply != null) r.copy(supply = r.supply.copy(stock = Math.round(fn(r.supply.stock) * 100) / 100.0)) else r } }
+        writing(id)
+        put { it + delta }
         try {
             val d = names(c)
-            backend.update(c.acct, id, JsonObject(mapOf(d.db.props.stock to jsonOf("number" to stock))))
+            val there = if (unsent(id)) null else soon { backend.page(c.acct, id)?.let { Routines.fromPage(it, d.db).supply?.stock } }
+            if (there != null) put { there + delta }
+            backend.update(c.acct, id, JsonObject(mapOf(d.db.props.stock to jsonOf("number" to (shown() ?: return@withLock)))))
         } catch (e: Exception) {
-            put(old)
+            put { it - delta }
             throw RoutineWriteException(e)
+        } finally {
+            written(id)
         }
+    }
+
+    /** What [read] gives within 4 s, else null: a check that doesn't hold up the write for long. */
+    private suspend fun <T> soon(read: suspend () -> T?): T? = withTimeoutOrNull(4_000) {
+        var out: T? = null
+        each { out = read() }
+        out
     }
 
     /** A tick-off uses some of the supply, undoing or skipping it gives that back ([Routines.stockDelta]). */
     private suspend fun spendStock(routine: Routine, before: RoutineLog?, after: RoutineLog?) {
         val now = _state.value.list.firstOrNull { it.id == routine.id } ?: routine
         val delta = Routines.stockDelta(now, before, after, now().toLocalDate().toString())
-        val s = now.supply ?: return
         if (delta == 0.0) return
         // A failed stock write puts the stock shown back and keeps the log change (the next load shows Notion's stock).
-        runCatching { writeStock(now, Math.round((s.stock + delta) * 100) / 100.0) }
+        runCatching { changeStock(now, delta) }
     }
 
     /** Aangevuld: one pack more in [routine]'s supply. Returns its undo, or null without a pack size. Throws [RoutineWriteException]. */
     suspend fun restock(routine: Routine, amount: Double? = null): (suspend () -> Unit)? {
         val now = _state.value.list.firstOrNull { it.id == routine.id } ?: routine
         val next = (if (amount == null) Routines.restocked(now) else Routines.restocked(now, amount)) ?: return null
-        val old = now.supply!!.stock
-        writeStock(now, next)
-        return { writeStock(now, old) }
+        val delta = next - now.supply!!.stock
+        changeStock(now, delta)
+        return { changeStock(now, -delta) }
     }
 
     private suspend fun ensureHcColumn(d: Db, log: Boolean) {
@@ -447,7 +494,8 @@ class RoutineStore(
         val key = dbKey()
         // Other databases than the ones shown: what is shown goes.
         val was = _state.value
-        if (key != shownKey) _state.update { RoutinesState(loading = true, events = it.events) } else _state.update { it.copy(loading = true, error = null) }
+        val others = key != shownKey
+        if (others) _state.update { RoutinesState(loading = true, events = it.events) } else _state.update { it.copy(loading = true, error = null) }
         val today = now().toLocalDate()
         // The calendar, the drawer and the tabs' periods need a few weeks; the 120 days only the stats (Wim, 2026-12-16).
         val from = (if (history) today.minusDays(Routines.LOG_DAYS) else Routines.recentFrom(today)).toString()
@@ -456,6 +504,7 @@ class RoutineStore(
             logReadAt > 0 && clock() - logFullAt < LOG_FULL_MS && covered
         shownKey = key
         val startedAt = clock()
+        val from0 = synchronized(writes) { writeCount }
         try {
             // Notion keeps the edit time per minute: a margin so a change made while the last load ran is read again.
             val since = java.time.Instant.ofEpochMilli(logReadAt - LOG_MARGIN_MS).toString()
@@ -487,15 +536,17 @@ class RoutineStore(
             // A tick-off that waits in the offline queue stays until it is sent.
             // The merge and the comparison off the drawing thread too; done again here only when a tick came in meanwhile.
             fun next(st: RoutinesState): List<RoutineLog> {
-                val log = if (partial) Routines.mergeLog(st.logs.filter { l -> !Outbox.isTempId(l.id) }, loaded, gone, from) else loaded
+                val read = if (partial) Routines.mergeLog(st.logs.filter { l -> !Outbox.isTempId(l.id) }, loaded, gone, from) else loaded
+                val log = if (others) read else Routines.keepWritten(read, st.logs, writtenSince(from0)) { l -> l.id }
                 val logs = Routines.keepWaitingLogs(log, st.logs, waits)
                 return if (logs == st.logs) st.logs else logs
             }
             val before = _state.value
             val ready = withContext(Dispatchers.Default) { next(before) }
             _state.update {
+                val now = if (others) list else Routines.keepWritten(list, it.list, writtenSince(from0)) { r -> r.id.orEmpty() }
                 RoutinesState(
-                    if (list == it.list) it.list else list,
+                    if (now == it.list) it.list else now,
                     if (it.logs === before.logs) ready else next(it),
                     loading = false, error = null, loaded = true, events = it.events, cats = cats(), projects = settings().projects,
                 )
@@ -532,6 +583,7 @@ class RoutineStore(
         if (before == null && after == null) return ""
         val id = before?.id ?: "tmp-${++temp}"
         var saved = id
+        writing(id)
         when {
             before != null && after != null -> swapLog(id, after.copy(id = id))
             after != null -> setLogs { listOf(after.copy(id = id)) + it }
@@ -547,8 +599,11 @@ class RoutineStore(
                     val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset, d.log))
                     val real = page.s("id") ?: id
                     // The page's created_time is when it was ticked off ([Routines.doneTime]).
-                    swapLog(id, after.copy(id = real, created = page.s("created_time") ?: java.time.Instant.now().toString()))
                     saved = real
+                    if (real != id) writing(real)
+                    // A load that ran meanwhile may have brought the new page already.
+                    if (real != id) setLogs { logs -> logs.filter { it.id != real } }
+                    swapLog(id, after.copy(id = real, created = page.s("created_time") ?: java.time.Instant.now().toString()))
                 }
                 else -> backend.archive(c.acct, id)
             }
@@ -559,6 +614,9 @@ class RoutineStore(
                 else -> setLogs { listOf(before!!) + it }
             }
             throw RoutineWriteException(e)
+        } finally {
+            written(id)
+            if (saved != id) written(saved)
         }
         spendStock(routine, before, after)
         return saved
@@ -586,6 +644,7 @@ class RoutineStore(
         }
         if (id != null) {
             val before = _state.value.list.firstOrNull { it.id == id }
+            writing(id)
             setList { list -> list.map { if (it.id == id) r else it } }
             try {
                 fun props(x: Routine) = Routines.props(x, d.hc, d.db, d.category, d.supply, d.minutes)
@@ -595,6 +654,8 @@ class RoutineStore(
             } catch (e: Exception) {
                 if (before != null) setList { list -> list.map { if (it.id == id) before else it } }
                 throw RoutineWriteException(e)
+            } finally {
+                written(id)
             }
             // "Altijd inplannen" in Google follows (a failure there leaves the routine saved).
             runCatching { syncSeries(before, r) }
@@ -606,7 +667,9 @@ class RoutineStore(
             throw RoutineWriteException(e)
         }
         val saved = r.copy(id = page.s("id"), url = page.s("url").orEmpty())
-        setList { it + saved }
+        saved.id?.let(::writing)
+        setList { list -> list.filter { it.id != saved.id } + saved }
+        saved.id?.let(::written)
         runCatching { syncSeries(null, saved) }
         return saved
     }
@@ -616,6 +679,7 @@ class RoutineStore(
         val c = conf(routine) ?: return
         val id = routine.id ?: return
         val before = _state.value
+        writing(id)
         _state.update { s -> s.copy(list = s.list.filter { it.id != id }, logs = s.logs.filter { it.routine != routine.key }) }
         try {
             val d = names(c)
@@ -626,6 +690,8 @@ class RoutineStore(
         } catch (e: Exception) {
             _state.update { it.copy(list = before.list, logs = before.logs) }
             throw RoutineWriteException(e)
+        } finally {
+            written(id)
         }
         runCatching { syncSeries(routine, null) }
     }
@@ -635,7 +701,9 @@ class RoutineStore(
      * when [pick] is true. A count routine gets one more today. Returns what puts it back
      * ("Ongedaan maken"), or null when there was nothing to change. Throws [RoutineWriteException].
      */
-    suspend fun tick(routine: Routine, state: String = "done", time: String? = null, pick: Boolean = false): (suspend () -> Unit)? {
+    suspend fun tick(routine: Routine, state: String = "done", time: String? = null, pick: Boolean = false): (suspend () -> Unit)? = tickTurns.of(routine).withLock { tickNow(routine, state, time, pick) }
+
+    private suspend fun tickNow(routine: Routine, state: String, time: String?, pick: Boolean): (suspend () -> Unit)? {
         val now = now()
         val logs = _state.value.all
         val before: RoutineLog?
@@ -663,11 +731,7 @@ class RoutineStore(
     private suspend fun freshLog(routine: Routine, log: RoutineLog?): RoutineLog? {
         if (log == null || RoutineEvents.isEventLog(log) || unsent(log.id)) return log
         val c = conf(routine) ?: return log
-        val now = withTimeoutOrNull(4_000) {
-            var page: RoutineLog? = null
-            each { page = backend.page(c.acct, log.id)?.let { Routines.logFromPage(it, names(c).log) } }
-            page
-        }
+        val now = soon { backend.page(c.acct, log.id)?.let { Routines.logFromPage(it, names(c).log) } }
         return now?.takeIf { it.day == log.day && it.state == log.state }?.copy(event = log.event) ?: log
     }
 
@@ -814,7 +878,7 @@ class RoutineStore(
         for ((calId, id) in ch.remove) each { c.delete(calId, id) }?.let { failed = failed ?: it }
         for (w in ch.write) {
             val kept = w in ch.same
-            val e = each { writeSeries(c, w, kept) } ?: continue
+            val e = each { if (!writeSeries(c, after, w, kept) && kept) seriesChecked.remove(w.id) } ?: continue
             // Nothing changed about this one: whether Google still has it is asked again at the next load.
             if (kept) seriesChecked.remove(w.id) else failed = failed ?: e
         }
@@ -834,10 +898,9 @@ class RoutineStore(
         e
     }
 
-    /** Writes one series; with [keep] only when Google doesn't have it. */
-    private suspend fun writeSeries(c: RoutineCalendar, w: SeriesEvent, keep: Boolean) {
-        c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep)
-    }
+    /** Writes one series of [r]; with [keep] only when Google doesn't have it. False when it was deleted and stays so ([RoutineEvents.staysDeleted]). */
+    private suspend fun writeSeries(c: RoutineCalendar, r: Routine?, w: SeriesEvent, keep: Boolean): Boolean =
+        c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep, edited = r?.edited.orEmpty()) != null
 
     private val seriesChecked = HashSet<String>()
 
@@ -858,8 +921,10 @@ class RoutineStore(
             if (r.key !in st.series) continue
             for (w in RoutineEvents.seriesEvents(r, cats(), now().toLocalDate(), zone(), settings().projects)) {
                 if ("${r.key}|${w.time}" in have || !seriesChecked.add(w.id)) continue
-                // Google can't be asked: tried again at the next load.
-                if (each { writeSeries(c, w, keep = true) } == null) asked = true else seriesChecked.remove(w.id)
+                // Google can't be asked, or it was deleted since: looked at again at the next load.
+                var there = false
+                each { there = writeSeries(c, r, w, keep = true) }
+                if (there) asked = true else seriesChecked.remove(w.id)
             }
         }
         if (asked) runCatching { c.reload() }
@@ -949,7 +1014,7 @@ class RoutineStore(
             throw RoutineWriteException(e)
         }
         val done = mutableListOf<AutoTick>()
-        if (routine.isCount) {
+        if (routine.isCount) return tickTurns.of(routine).withLock {
             for ((day, us) in units.groupBy { it.day }) {
                 val before = freshLog(routine, Routines.dayEntry(routine, day, _state.value.logs))
                 val base = before ?: RoutineLog("", routine.key, day.toString(), null, "done", 0)
@@ -957,7 +1022,7 @@ class RoutineStore(
                 val id = writeLog(routine, before, after)
                 done += AutoTick(routine, us, label(us.last()), undoOf(routine, before, after, id))
             }
-            return done
+            done
         }
         for (u in units) {
             val m = HealthLinks.openMoment(routine, u.day, _state.value.all, now()) ?: continue

@@ -10,7 +10,7 @@ import { addDays, ymd } from '../lib/dates.js';
 import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesEvents, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
@@ -38,6 +38,25 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     get().scheduleNotifications?.();
   };
   const setList = (fn) => set((s) => ({ routines: { ...s.routines, list: fn(s.routines.list) } }));
+  // The routine and log pages written while a load runs (an id: the number of writes going on, or
+  // when the last one ended): that load may have read them from before (audit 2026-12-22, round 10).
+  const writes = new Map();
+  let clock = 0;
+  /** Notes that page [id] is being written; the answer ends it, with the page's real id for a new one. */
+  const writing = (id) => {
+    const w = writes.get(id) || { going: 0, ended: 0 };
+    w.going += 1;
+    writes.set(id, w);
+    return (real) => {
+      clock += 1;
+      w.going -= 1;
+      w.ended = clock;
+      if (real && real !== id) writes.set(real, { going: 0, ended: clock });
+    };
+  };
+  const writtenSince = (from) => new Set([...writes].filter(([, w]) => w.going || w.ended > from).map(([id]) => id));
+  /** One change of a routine's stock at a time: each reads what the one before it wrote. */
+  const stockTurns = new Map();
   // Per pair of databases ("<db>|<log>"): the names they use (lib/routineNames.js), read from their
   // columns once, and which optional columns they have (Health Connect, Categorie, Voorraad, Duur).
   const meta = new Map();
@@ -74,31 +93,48 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     const m = metaOf(c);
     return { hc: m.hc.db, category: m.category, supply: m.supply, minutes: m.minutes };
   };
-  /** Sets [routine]'s stock to [stock] (shown at once, back on failure); true when it was written. */
-  const writeStock = async (routine, stock) => {
-    const c = confOf(routine);
-    const n = N(c.acct);
-    const now = get().routines.list.find((x) => x.id === routine.id);
-    if (!now || !now.supply) return false;
-    const old = now.supply.stock;
-    const put = (value) => setList((list) => list.map((x) => (x.id === routine.id && x.supply ? { ...x, supply: { ...x.supply, stock: value } } : x)));
-    put(stock);
-    get().scheduleNotifications?.();
-    try {
-      const v = (await names(n, c)).db;
-      await n.update(routine.id, { [v.props.stock]: { number: stock } });
-      return true;
-    } catch (e) {
-      put(old);
-      toast(t('toast.saveFailed', { error: errText(e) }), 'error');
-      return false;
-    }
+  /** What [read] gives within 4 s, else null: a check that doesn't hold up the write for long. */
+  const soon = (read) => Promise.race([read().catch(() => null), new Promise((done) => { setTimeout(done, 4000, null); })]);
+  const cents = (x) => Math.round(x * 100) / 100;
+  /**
+   * Changes [routine]'s stock by [delta] (shown at once, back on failure); true when it was written.
+   * On the stock Notion has now: another device may have used or filled it up since the last load
+   * (audit 2026-12-22, round 10). On the one known here when that can't be told or a change waits here.
+   */
+  const changeStock = (routine, delta) => {
+    const run = async () => {
+      const { id } = routine;
+      const c = confOf(routine);
+      const n = N(c.acct);
+      const supplyOf = () => get().routines.list.find((x) => x.id === id)?.supply;
+      if (!supplyOf()) return false;
+      const put = (fn) => setList((list) => list.map((x) => (x.id === id && x.supply ? { ...x, supply: { ...x.supply, stock: cents(fn(x.supply.stock)) } } : x)));
+      const done = writing(id);
+      put((x) => x + delta);
+      try {
+        const v = (await names(n, c)).db;
+        const there = unsent(id) ? null : await soon(async () => (await n.page(id)).properties[v.props.stock]?.number);
+        if (Number.isFinite(there)) put(() => there + delta);
+        await n.update(id, { [v.props.stock]: { number: supplyOf()?.stock ?? cents(delta) } });
+        get().scheduleNotifications?.();
+        return true;
+      } catch (e) {
+        put((x) => x - delta);
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      } finally {
+        done();
+      }
+    };
+    const turn = (stockTurns.get(routine.id) || Promise.resolve()).then(run);
+    stockTurns.set(routine.id, turn.catch(() => {}));
+    return turn;
   };
   /** A tick-off uses some of the supply, undoing or skipping it gives that back (lib/routines.js stockDelta). */
   const spendStock = async (routine, before, after) => {
     const now = get().routines.list.find((x) => x.id === routine.id) || routine;
     const delta = stockDelta(now, before, after, ymd(new Date()));
-    if (delta) await writeStock(now, Math.round((now.supply.stock + delta) * 100) / 100);
+    if (delta) await changeStock(now, delta);
   };
   const ensureHcColumn = async (n, c) => {
     const m = metaOf(c);
@@ -124,23 +160,28 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     const c = confOf(routine);
     const n = N(c.acct);
     const id = before ? before.id : tempId();
+    const done = writing(id);
+    let saved = id;
     if (before && after) swapLog(id, { ...after, id });
     else if (after) setLogs((logs) => [{ ...after, id }, ...logs]);
     else swapLog(id, null);
     try {
       const offset = zoneOffset(new Date(`${(after || before).day}T12:00:00`));
       const v = (await names(n, c)).log;
-      let saved = id;
       if (before && after) await n.update(id, logProps(routine, after, offset, v));
       else if (after) {
         const page = await n.create(c.log, logProps(routine, after, offset, v));
         // The page's created_time is when it was ticked off (lib/routines.js doneTime).
-        swapLog(id, { ...after, id: page.id, created: page.created_time || new Date().toISOString() });
         saved = page.id;
+        // A load that ran meanwhile may have brought the new page already.
+        setLogs((logs) => logs.filter((l) => l.id !== page.id));
+        swapLog(id, { ...after, id: page.id, created: page.created_time || new Date().toISOString() });
       } else await n.archive(id);
+      done(saved);
       await spendStock(routine, before, after);
       return saved;
     } catch (e) {
+      done();
       if (before && after) swapLog(id, before);
       else if (after) swapLog(id, null);
       else setLogs((logs) => [before, ...logs]);
@@ -158,8 +199,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     if (!log || isEventLog(log) || unsent(log.id)) return log;
     const c = confOf(routine);
     const n = N(c.acct);
-    const read = (async () => logFromPage(await n.page(log.id), (await names(n, c)).log))().catch(() => null);
-    const now = await Promise.race([read, new Promise((done) => { setTimeout(done, 4000, null); })]);
+    const now = await soon(async () => logFromPage(await n.page(log.id), (await names(n, c)).log));
     return now && now.day === log.day && now.state === log.state ? { ...log, ...now } : log;
   }
 
@@ -200,7 +240,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     for (const x of write) {
       const kept = same.has(`${x.cal}|${x.id}`);
       try {
-        await writeSeries(after, x, kept);
+        if ((await writeSeries(after, x, kept)) === null) ensured.delete(x.id);
       } catch (e) {
         // Nothing changed about this one: whether Google still has it is asked again at the next load.
         if (kept) ensured.delete(x.id);
@@ -210,13 +250,19 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     if (failed) toast(t('toast.saveFailed', { error: errText(failed) }), 'error');
     await get().loadEvents({ quiet: true });
   };
-  /** Writes one series of [r]; with [keep] only when Google doesn't have it. True when it was written. */
+  /**
+   * Writes one series of [r]; with [keep] only when Google doesn't have it. True when it was written,
+   * null when it was deleted and stays so. Deleted after the routine as it is known here was last
+   * changed, another device took it out (another time, paused, off) and this one hasn't loaded that
+   * yet, or it was deleted in Google itself (audit 2026-12-22, round 10).
+   */
   const writeSeries = async (r, x, keep) => {
     const g = google();
     // Asked before writing: a write that has to wait would come back as a change of the whole series.
     if (keep) {
       const there = await g.event(x.cal, x.id);
       if (there && there.status !== 'cancelled') return false;
+      if (there && !(Date.parse(r.edited) > Date.parse(there.updated))) return null;
     }
     const { color } = placeOf(r);
     const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
@@ -245,7 +291,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         let wrote = false;
         for (const x of todo) {
           // Nobody asked for this one: it is tried again at the next load.
-          wrote = (await writeSeries(r, x, true).catch(() => void ensured.delete(x.id))) || wrote;
+          const did = await writeSeries(r, x, true).catch(() => null);
+          if (did === null) ensured.delete(x.id);
+          wrote = did || wrote;
         }
         if (wrote) await get().loadEvents({ quiet: true });
       })();
@@ -319,10 +367,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         return;
       }
       const key = dbKey();
+      const others = key !== shownKey;
       // Other databases than the ones shown: what is shown goes.
-      if (key !== shownKey) set({ routines: { ...EMPTY, loading: true } });
+      if (others) set({ routines: { ...EMPTY, loading: true } });
       else set((s) => ({ routines: { ...s.routines, loading: true, error: null } }));
       shownKey = key;
+      const from = clock;
       try {
         const sources = routineSourcesOf(get().settings);
         const since = ymd(addDays(new Date(), -LOG_DAYS));
@@ -345,8 +395,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
           }),
         );
         if (dbKey() !== key) return;
-        const list = parts.flatMap((x) => x.list);
-        const loaded = parts.flatMap((x) => x.logs);
+        const written = others ? new Set() : writtenSince(from);
+        const list = keepWritten(parts.flatMap((x) => x.list), get().routines.list, written);
+        const loaded = keepWritten(parts.flatMap((x) => x.logs), get().routines.logs, written);
         // A tick-off that waits in the offline queue stays until it is sent.
         const logs = keepWaitingLogs(loaded, get().routines.logs, waits);
         fresh = true;
@@ -389,6 +440,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (r.id) {
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
+          const done = writing(r.id);
           try {
             const was = before ? routineProps(before, columnsOf(c), v) : {};
             const props = Object.fromEntries(Object.entries(routineProps(r, columnsOf(c), v)).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k])));
@@ -396,13 +448,16 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
           } catch (e) {
             if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
             throw e;
+          } finally {
+            done();
           }
           await syncSeries(before || null, r);
           return r;
         }
         const page = await n.create(c.db, routineProps(r, columnsOf(c), v));
         const saved = { ...r, id: page.id, url: page.url || '' };
-        setList((list) => [...list, saved]);
+        writing(saved.id)();
+        setList((list) => [...list.filter((x) => x.id !== saved.id), saved]);
         await syncSeries(null, saved);
         return saved;
       } catch (e) {
@@ -417,9 +472,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const routine = get().routines.list.find((x) => x.id === routine0.id) || routine0;
       const next = amount == null ? restocked(routine) : restocked(routine, amount);
       if (next == null) return false;
-      const old = routine.supply.stock;
-      if (!(await writeStock(routine, next))) return false;
-      get().pushUndo(t('routines.restockedToast', { name: routine.name }), () => writeStock(routine, old));
+      const delta = cents(next - routine.supply.stock);
+      if (!(await changeStock(routine, delta))) return false;
+      get().pushUndo(t('routines.restockedToast', { name: routine.name }), () => changeStock(routine, -delta));
       return true;
     },
 
@@ -436,6 +491,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const n = N(c.acct);
       const list = get().routines.list;
       const logs = get().routines.logs;
+      const done = writing(routine.id);
       set((s) => ({ routines: { ...s.routines, list: s.routines.list.filter((x) => x.id !== routine.id), logs: s.routines.logs.filter((l) => l.routine !== routine.id.replace(/-/g, '')) } }));
       try {
         const pages = await n.queryAll(c.log, routineLogQuery(routine.id, (await names(n, c)).log));
@@ -448,6 +504,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         set((s) => ({ routines: { ...s.routines, list, logs } }));
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
+      } finally {
+        done();
       }
     },
 

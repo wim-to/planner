@@ -237,6 +237,20 @@ eighth round's fixes and caught before they went live. Every fix has a test that
 | Timer (Android) | Tapping ▶ on an old entry twice started two timers | Medium | FIXED |
 | Planner connector (server) | Moving a timed event with only days made it an all-day event; one timer in a database shared by two projects counted as two; a write that timed out read as not done | Medium | FIXED |
 
+## Tenth round, the same day
+
+Four fresh reviewers again. One serious problem, mostly made by the ninth round's fix and caught before
+it went live. Every fix has a test that failed before.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Routines (Android) | A phone that had only reloaded its calendar put back an "Altijd inplannen" series the PC had just taken out (another time, paused) | High | FIXED |
+| Routines (all) | A tick or "Aangevuld" wrote the supply from the number known here and so took away what another device had changed | Medium | FIXED |
+| Routines (all) | A tick made while the routines were loading showed as not ticked; ticking again made a second page | Medium | FIXED |
+| Routines (Android) | Two quick +1's on a counting routine could count once | Medium | FIXED |
+| Settings and planning (all) | A change undone after the answer to its save got lost came back | Medium | FIXED |
+| Planner connector (server) | A write whose connection dropped said "try again"; an answer cut off half-way was read as an empty event and written over; a tick whose supply update failed read as not ticked | Medium | FIXED |
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

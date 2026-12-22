@@ -68,9 +68,9 @@ export async function answer(message, user, { env, fetchImpl, now, wait }) {
       } catch (error) {
         if (error instanceof AuthError) throw error;
         if (error instanceof ToolError) return rpcResult(id, toolText(error.message, true));
-        if (isTimeout(error)) return rpcResult(id, toolText(tool.annotations?.readOnlyHint ? 'A service took too long to answer. Try again in a moment.' : 'A service took too long to answer, so the change may or may not have been made. Look at it first (list_events, list_tasks, get_running_timers) before trying again.', true));
-        console.error('mcp tool failed', tool.name, error && error.message);
-        return rpcResult(id, toolText('Something went wrong in Planner. Try again in a moment.', true));
+        const what = isTimeout(error) ? 'A service took too long to answer' : 'Something went wrong in Planner';
+        if (!isTimeout(error)) console.error('mcp tool failed', tool.name, error && error.message);
+        return rpcResult(id, toolText(tool.annotations?.readOnlyHint ? `${what}. Try again in a moment.` : `${what}, so the change may or may not have been made. Look at it first (list_events, list_tasks, list_routines, get_running_timers) before trying again.`, true));
       }
     }
     default:

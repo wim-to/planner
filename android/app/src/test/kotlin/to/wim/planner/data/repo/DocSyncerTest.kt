@@ -288,4 +288,28 @@ class DocSyncerTest {
         val out = PlannerRepository.settingsNormalize(doc)["routines"]!!.jsonObject["cats"]!!.jsonObject
         assertEquals(setOf("Gezondheid"), out.keys)
     }
+
+    @Test
+    fun `a change undone after the answer to its save got lost stays undone`() = runBlocking {
+        val server = FakeServer(SyncedDoc(3, json("""{"theme":"dark"}""")))
+        var lose = false
+        val shaky = object : DocApi by server {
+            override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult {
+                val r = server.put(data, baseUpdatedAt)
+                if (lose) throw ApiException(null, 0, "offline").also { lose = false }
+                return r
+            }
+        }
+        val store = MemoryState()
+        val s = syncer(shaky, store)
+        s.sync()
+        s.update(json("""{"theme":"light"}"""))
+        lose = true
+        runCatching { s.sync() }
+        assertEquals("light", (server.doc!!.data["theme"] as JsonPrimitive).content)
+        s.update(json("""{"theme":"dark"}"""))
+        s.sync()
+        assertEquals("dark", (server.doc!!.data["theme"] as JsonPrimitive).content)
+        assertTrue(store.state.lost.isEmpty())
+    }
 }

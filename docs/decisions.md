@@ -16,6 +16,14 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
   leave it alone. Each time of a routine is a series of its own: one that can't be read or written
   doesn't stop the others, and a missing one is looked for by itself.
 - **A routine that counts** reads today's page first (4 seconds at most) and adds one to that number.
+- **A deleted series stays deleted** when it was deleted after the routine, as this device knows it,
+  was last changed in Notion: another device took it out and this one hasn't loaded that yet, or it was
+  deleted in Google. A later change of the routine brings a missing one back at the next load.
+- **A supply** changes by an amount (one tick, one pack) on the number Notion has now.
+- **A page written while the routines load** keeps what was written (`keepWritten`): the load may have
+  read it from before.
+- **Settings and planning**: a save without an answer is remembered (`lost`). When the server turns
+  out to have it, what changed since is compared with that, so an undo stays an undo.
 - **Undo of a time entry** compares with what was saved, not with what is on screen: a load right
   after a save can still bring the old text.
 - **The phone never lets OkHttp send a create again by itself** (`OneShot` in `data/api/Http.kt`). A
@@ -26,7 +34,8 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
 
 Once per session Planner writes the "Altijd inplannen" series it doesn't see in the calendar. "Not seen"
 often only meant "not in the loaded weeks", and writing it again made it start today. Now an existing
-series is only read; it is written when Google doesn't have it or has it as deleted. A change of the
+series is only read; it is written when Google doesn't have it, or has it as deleted from before the
+routine's last change (see above). A change of the
 routine itself is still written as before.
 
 On the phone every change now runs outside the screen (`PlannerViewModel.write`, the app's own scope),

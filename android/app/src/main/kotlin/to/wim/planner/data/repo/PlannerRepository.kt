@@ -1838,12 +1838,21 @@ class PlannerRepository(
      * Writes a planned routine's event ([RoutineEvents]): one with a fixed id (an "Altijd inplannen"
      * series) that exists already, also deleted before, is brought back and updated. A series is not
      * shown until the calendar is read again ([routineReload]). With [keep] one that is still there
-     * stays as it is. Throws when Google refuses it.
+     * stays as it is, and so does one deleted since [edited] (null then, [RoutineEvents.staysDeleted]).
+     * Throws when Google refuses it.
      */
-    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false, keep: Boolean = false): CalEvent? {
+    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false, keep: Boolean = false, edited: String = ""): CalEvent? {
         val id = body.s("id")
         // Asked before writing: a write that has to wait would come back as a change of the whole series.
-        if (keep && id != null) cal(calendarId).event(calendarId, id, zone())?.let { return it }
+        if (keep && id != null) {
+            val there = try {
+                cal(calendarId).raw(calendarId, id)
+            } catch (e: ApiException) {
+                if (e.notFound) null else throw e
+            }
+            if (there != null && there.s("status") != "cancelled") return GoogleCalendarClient.parseEvent(calendarId, there, zone())
+            if (there != null && to.wim.planner.data.model.RoutineEvents.staysDeleted(there.s("updated"), edited)) return null
+        }
         val ev = try {
             cal(calendarId).insertRaw(calendarId, body, zone())
         } catch (e: ApiException) {

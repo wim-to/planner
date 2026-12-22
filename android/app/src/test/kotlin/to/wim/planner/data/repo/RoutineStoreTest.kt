@@ -1,5 +1,7 @@
 package to.wim.planner.data.repo
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +19,7 @@ import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.Supply
 import to.wim.planner.data.model.RoutineCat
+import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.RoutinesConf
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -30,12 +33,16 @@ class RoutineStoreTest {
     /** Google Calendar in memory: events by calendar and id, the way the app reads them. */
     private class FakeCalendar(val zone: ZoneId) : RoutineCalendar {
         val events = linkedMapOf<String, JsonObject>()
+        /** When each deleted event was deleted. */
+        val deleted = mutableMapOf<String, String>()
+        var now = "2026-12-14T08:00:00Z"
         var reloads = 0
         private var next = 0
         private fun parse(cal: String, o: JsonObject) = GoogleCalendarClient.parseEvent(cal, o, zone)
-        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean): CalEvent? {
+        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean, edited: String): CalEvent? {
             val id = (body["id"] as? JsonPrimitive)?.content ?: "e${++next}"
             if (keep) events["$cal|$id"]?.let { return parse(cal, it) }
+            if (keep && deleted["$cal|$id"]?.let { RoutineEvents.staysDeleted(it, edited) } == true) return null
             val o = JsonObject(body + ("id" to JsonPrimitive(id)) + ("status" to JsonPrimitive("confirmed")))
             events["$cal|$id"] = o
             return parse(cal, o)
@@ -45,7 +52,9 @@ class RoutineStoreTest {
             events["$cal|$id"] = o
             return parse(cal, o)
         }
-        override suspend fun delete(cal: String, id: String) { events.remove("$cal|$id") }
+        override suspend fun delete(cal: String, id: String) {
+            if (events.remove("$cal|$id") != null) deleted["$cal|$id"] = now
+        }
         override suspend fun reload() { reloads++ }
     }
 
@@ -331,10 +340,10 @@ class RoutineStoreTest {
         var offline = false
         val kept = mutableListOf<String>()
 
-        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean): CalEvent? {
+        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean, edited: String): CalEvent? {
             if (keep) kept += (body["id"] as JsonPrimitive).content
             if (keep && offline) throw java.io.IOException("offline")
-            return inner.insert(cal, body, series, keep)
+            return inner.insert(cal, body, series, keep, edited)
         }
     }
 
@@ -384,5 +393,109 @@ class RoutineStoreTest {
         assertEquals(5, s.state.value.logs.single().count)
         undo()
         assertEquals(4, s.state.value.logs.single().count)
+    }
+
+    /** Notion as two devices share it, with single pages to read and the time of each page's last change. */
+    private class SharedNotion(val inner: MemoryRoutines = MemoryRoutines()) : RoutineBackend by inner {
+        var now = "2026-12-14T07:00:00.000Z"
+        var reading: (suspend () -> Unit)? = null
+        private val edited = mutableMapOf<String, String>()
+        private fun JsonObject.id() = (this["id"] as JsonPrimitive).content
+        private fun stamped(p: JsonObject) = JsonObject(p + ("last_edited_time" to JsonPrimitive(edited[p.id()] ?: "2026-12-14T07:00:00.000Z")))
+
+        override suspend fun query(acct: String, db: String, filter: kotlinx.serialization.json.JsonElement?, sorts: kotlinx.serialization.json.JsonElement?): List<JsonObject> {
+            val out = inner.query(acct, db, filter, sorts).map(::stamped)
+            if (db == "log") reading?.also { reading = null }?.invoke()
+            return out
+        }
+        override suspend fun update(acct: String, id: String, props: JsonObject) {
+            inner.update(acct, id, props)
+            edited[id] = now
+        }
+        override suspend fun page(acct: String, id: String): JsonObject? {
+            val p = inner.pages[id]?.second
+            kotlinx.coroutines.yield()
+            return p?.let(::stamped)
+        }
+    }
+
+    @Test fun `a series another device took out is not brought back from an older routine`() = runBlocking {
+        for (change in listOf<(Routine) -> Routine>({ it.copy(times = listOf("08:00", "21:00")) }, { it.copy(paused = true) }, { it.copy(always = false) })) {
+            val notion = SharedNotion()
+            val cal = FakeCalendar(zone)
+            val pc = store(notion, cal)
+            val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+            val phone = store(notion, cal)
+            phone.load()
+            notion.now = "2026-12-14T08:00:00.000Z"
+            pc.save(change(r), r)
+            val left = cal.events.keys.toSet()
+            // Google's push reloads the events only: the phone still has the routine as it was.
+            phone.ensureSeries()
+            assertEquals(left, cal.events.keys.toSet())
+            phone.load()
+            phone.ensureSeries()
+            assertEquals(left, cal.events.keys.toSet())
+        }
+    }
+
+    @Test fun `a series that should be there after a later change comes back`() = runBlocking {
+        val notion = SharedNotion()
+        val cal = FakeCalendar(zone)
+        val pc = store(notion, cal)
+        val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+        val key = cal.events.keys.single()
+        cal.delete("def@x", key.substringAfter("|"))
+        val phone = store(notion, cal)
+        phone.load()
+        phone.ensureSeries()
+        assertTrue(cal.events.isEmpty())
+        // Resumed later, and only Notion got it: looked at again after the next load.
+        notion.now = "2026-12-14T09:00:00.000Z"
+        notion.update("0", r.id!!, JsonObject(emptyMap()))
+        phone.load()
+        phone.ensureSeries()
+        assertEquals(setOf(key), cal.events.keys.toSet())
+    }
+
+    private fun stockIn(notion: SharedNotion, r: Routine): Double = Routines.fromPage(notion.inner.pages.getValue(r.id!!).second).supply!!.stock
+
+    @Test fun `a supply another device used or filled up is counted on from there`() = runBlocking {
+        val notion = SharedNotion()
+        val pc = store(notion)
+        val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00", "20:00"), supply = Supply(5.0, pack = 30.0)))
+        val phone = store(notion)
+        phone.load()
+        pc.restock(r)
+        val undo = phone.tick(r, time = "08:00", pick = true)!!
+        assertEquals(34.0, stockIn(notion, r), 0.0)
+        assertEquals(34.0, phone.state.value.list.single().supply!!.stock, 0.0)
+        val back = pc.restock(r)!!
+        assertEquals(64.0, stockIn(notion, r), 0.0)
+        undo()
+        back()
+        assertEquals(35.0, stockIn(notion, r), 0.0)
+    }
+
+    @Test fun `a tick made while the routines load stays shown`() = runBlocking {
+        val notion = SharedNotion()
+        val s = store(notion)
+        val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), supply = Supply(5.0)))
+        notion.reading = { s.tick(r, time = "08:00", pick = true) }
+        s.load(full = true)
+        assertEquals(listOf("08:00" to "done"), s.state.value.logs.map { it.time to it.state })
+        assertEquals(4.0, s.state.value.list.single().supply!!.stock, 0.0)
+        assertNull(s.tick(r, time = "08:00", pick = true))
+        assertEquals(1, notion.inner.pages.values.count { it.first == "log" })
+    }
+
+    @Test fun `two taps at the same moment on a count routine count twice`() = runBlocking {
+        val notion = SharedNotion()
+        val s = store(notion)
+        val r = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.tick(r)
+        val taps = List(2) { async { s.tick(r) } }
+        taps.awaitAll()
+        assertEquals(3, s.state.value.logs.single().count)
     }
 }

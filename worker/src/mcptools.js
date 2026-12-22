@@ -135,7 +135,11 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
         if (calls > CALL_BUDGET) throw new ToolError('This asks too much at once. Ask for fewer calendars, a shorter period or one project.');
         response = await fetchImpl(url, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
         if (response.status === 204) return {};
-        data = await response.json().catch(() => ({}));
+        // An answer cut off half-way is no empty event or page: a write would be made from that (audit 2026-12-22, round 10).
+        data = await response.text().then((text) => (text ? JSON.parse(text) : {})).catch((error) => {
+          if (response.ok) throw error;
+          return {};
+        });
         const again = retryWait(service, { status: response.status, data, retryAfter: response.headers.get('Retry-After') }, attempt);
         if (again == null) break;
         await sleep(again);
@@ -470,8 +474,10 @@ async function createEvent(args, ctx) {
   if (typeof args.location === 'string') body.location = args.location;
   const minutes = reminderArgs(args);
   if (minutes !== undefined) body.reminders = remindersBody(minutes, null);
+  // Read before writing: a failure after it would read as an event that wasn't made.
+  const projects = eventProjects(await ctx.settings());
   const created = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events`, { method: 'POST', token: await account.token(), body });
-  return { created: eventOut(created, entry.id, eventProjects(await ctx.settings())) };
+  return { created: eventOut(created, entry.id, projects) };
 }
 
 /** The event, unless it is a whole series: an id from before the event was made to repeat would change or delete every occurrence. */

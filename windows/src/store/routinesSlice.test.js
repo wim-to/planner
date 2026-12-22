@@ -11,6 +11,7 @@ const P = VOCABS.nl.props;
 const page = {
   id: 'aaaa-bbbb',
   url: '',
+  last_edited_time: '2026-12-22T09:00:00.000Z',
   properties: {
     [P.name]: { title: [{ plain_text: 'Pil' }] },
     [P.times]: { rich_text: [{ plain_text: '08:00' }] },
@@ -123,7 +124,10 @@ test('"Altijd inplannen": a series Google still has is left alone, a deleted one
     return written;
   };
   assert.deepEqual(await run(async () => ({ status: 'confirmed' })), []);
-  assert.deepEqual(await run(async () => ({ status: 'cancelled' })), ['insert', 'patch']);
+  // Deleted before the routine was last changed: that change wants it back.
+  assert.deepEqual(await run(async () => ({ status: 'cancelled', updated: '2026-12-22T08:00:00.000Z' })), ['insert', 'patch']);
+  // Deleted after it: another device took it out, and this one still has the older routine (round 10).
+  assert.deepEqual(await run(async () => ({ status: 'cancelled', updated: '2026-12-22T09:00:30.000Z' })), []);
   // Google can't be asked: nothing is written, not now and not from the queue.
   assert.deepEqual(await run(async () => { throw new Error('offline'); }), []);
 });
@@ -229,4 +233,67 @@ test('a count routine counts on from what another device counted (audit 2026-12-
   const r = { ...s.get().routines.list[0], repeat: 'count' };
   await s.get().tickRoutine(r);
   assert.deepEqual(updates.map((x) => x[L.count].number), [5]);
+});
+
+/** Notion in memory, shared with another device: a routine with a supply, its log, and a read to hold up. */
+function sharedNotion() {
+  const L = VOCABS.nl.log;
+  const shared = { stock: 5, logs: [], hold: null };
+  const routine = () => ({ ...page, properties: { ...page.properties, [P.always]: { checkbox: false }, [P.stock]: { number: shared.stock }, [P.per]: { number: 1 }, [P.pack]: { number: 30 } } });
+  shared.notion = {
+    columns: async (db) => Object.values(db === 'db' ? P : L),
+    queryAll: async (db) => {
+      const out = db === 'db' ? [routine()] : structuredClone(shared.logs);
+      await shared.hold;
+      return out;
+    },
+    page: async (id) => (id === page.id ? routine() : shared.logs.find((l) => l.id === id)),
+    update: async (id, props) => {
+      if (props[P.stock]) shared.stock = props[P.stock].number;
+    },
+    create: async (db, props) => {
+      const made = { id: `log${shared.logs.length}`, created_time: new Date().toISOString(), properties: props };
+      shared.logs.push(made);
+      return made;
+    },
+    archive: async (id) => (shared.logs = shared.logs.filter((l) => l.id !== id)),
+  };
+  return shared;
+}
+
+test('a supply another device used or filled up is counted on from there (audit 2026-12-22, round 10)', async () => {
+  const shared = sharedNotion();
+  const s = store(shared.notion);
+  const undo = [];
+  s.get().pushUndo = (label, fn) => undo.push(fn);
+  await s.get().loadRoutines();
+  const r = s.get().routines.list[0];
+  shared.stock = 35;
+  assert.equal(await s.get().tickRoutine(r), true);
+  assert.equal(shared.stock, 34);
+  assert.equal(s.get().routines.list[0].supply.stock, 34);
+  shared.stock = 30;
+  await s.get().restockRoutine(r);
+  assert.equal(shared.stock, 60);
+  shared.stock = 59;
+  await undo.at(-1)();
+  assert.equal(shared.stock, 29);
+});
+
+test('a tick made while the routines load stays shown, and is not made twice', async () => {
+  const shared = sharedNotion();
+  const s = store(shared.notion);
+  s.get().pushUndo = () => {};
+  await s.get().loadRoutines();
+  let go;
+  shared.hold = new Promise((done) => (go = done));
+  const loading = s.get().loadRoutines();
+  await settle();
+  assert.equal(await s.get().tickRoutine(s.get().routines.list[0]), true);
+  go();
+  await loading;
+  assert.equal(s.get().routines.logs.length, 1);
+  assert.equal(s.get().routines.list[0].supply.stock, 4);
+  assert.equal(await s.get().tickRoutine(s.get().routines.list[0]), false);
+  assert.equal(shared.logs.length, 1);
 });

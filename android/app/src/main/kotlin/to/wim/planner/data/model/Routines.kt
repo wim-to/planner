@@ -47,6 +47,8 @@ data class Routine(
     val source: String = "",
     /** The project whose routine source holds it ([RoutineSources.projectOf]). */
     val projectId: String? = null,
+    /** When its page was last changed in Notion (ISO), as loaded; "" when that isn't known. */
+    val edited: String = "",
 ) {
     val isCount: Boolean get() = repeat == "count"
 
@@ -240,6 +242,17 @@ data class RoutinesConf(
  */
 object Routines {
     /**
+     * Pages [loaded] from Notion with the ones this phone wrote while they were read ([written], ids)
+     * as they are [shown]: changed, new or gone. The answer may be from before that write.
+     */
+    fun <T> keepWritten(loaded: List<T>, shown: List<T>, written: Set<String>, id: (T) -> String): List<T> {
+        if (written.isEmpty()) return loaded
+        val mine = shown.filter { id(it) in written }.associateBy(id)
+        val have = loaded.map(id).toSet()
+        return mine.values.filter { id(it) !in have } + loaded.mapNotNull { if (id(it) in written) mine[id(it)] else it }
+    }
+
+    /**
      * The log after a load: Notion's [loaded] pages, plus the entries of [shown] that wait in the
      * offline queue ([waiting]: a `local-` id), so a load never undoes a tick-off made offline.
      */
@@ -407,6 +420,7 @@ object Routines {
             Routine(
                 id = page.s("id"),
                 url = page.s("url").orEmpty(),
+                edited = page.s("last_edited_time").orEmpty(),
                 name = plain(p.o(c.name).a("title")),
                 icon = text(c.icon),
                 times = parseTimes(text(c.times)),

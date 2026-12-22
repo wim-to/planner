@@ -117,6 +117,8 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     baseData: (saved && saved.baseData) || null,
     // Since when the server says it has no document (GONE_MS); null: it has one, or nothing was sent.
     gone: (saved && saved.gone) || null,
+    // Documents sent without an answer (the first and the last one): the server may have them.
+    lost: (saved && saved.lost) || [],
   };
   // What the app shows: behind `data` for a moment when another tab's change was just taken in.
   let shown = state.data;
@@ -164,7 +166,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     storage.set(key, stored());
     seen = JSON.stringify(storage.get(key) ?? null);
   }
-  const stored = () => ({ data: state.data, base: state.base, dirty: state.dirty, baseData: state.baseData, ...(state.gone ? { gone: state.gone } : {}) });
+  const stored = () => ({ data: state.data, base: state.base, dirty: state.dirty, baseData: state.baseData, ...(state.gone ? { gone: state.gone } : {}), ...(state.lost.length ? { lost: state.lost } : {}) });
   /** Notes since when the document is gone on the server, or (null) that it isn't. */
   const setGone = (at) => {
     if (state.gone === at) return;
@@ -200,9 +202,12 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     if ((updatedAt || 0) < state.base) return;
     const remote = normalize(remoteData && typeof remoteData === 'object' ? remoteData : structuredClone(initial));
     const dirty = dirtyKeys();
+    // The server has what this device sent itself, only the answer got lost: what changed here since
+    // (undone, say) is the difference with that (audit 2026-12-22, round 10).
+    const from = state.lost.find((x) => deepEqual(x, remoteData)) || state.baseData;
     let merged;
     if (!dirty.length) merged = remote;
-    else if (state.baseData) merged = normalize(merge3(remote, state.data, normalize(structuredClone(state.baseData))));
+    else if (from) merged = normalize(merge3(remote, state.data, normalize(structuredClone(from))));
     // Never synced on this device: the empty document is where its changes started from. Taking the
     // changed keys whole would put a new device's empty project list over the account's.
     else if (!state.base) merged = normalize(merge3(remote, state.data, normalize(structuredClone(initial))));
@@ -211,6 +216,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     state.data = merged;
     state.baseData = remoteData && typeof remoteData === 'object' ? remoteData : remote;
     state.base = updatedAt || 0;
+    state.lost = [];
     persist();
     if (changed) tell();
   }
@@ -244,6 +250,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       if (res.status === 200 && res.data && res.data.updatedAt) {
         state.base = res.data.updatedAt;
         state.baseData = structuredClone(sent);
+        state.lost = [];
         for (const [k, r] of Object.entries(state.dirty)) if (r <= sentRev) delete state.dirty[k];
         persist();
         onStatus('saved');
@@ -253,7 +260,12 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
         adopt(res.data.data, res.data.updatedAt);
         continue;
       }
-      onStatus(res.status === 0 || res.status >= 500 ? 'offline' : 'error');
+      const unanswered = res.status === 0 || res.status >= 500;
+      if (unanswered) {
+        state.lost = [...state.lost.slice(0, 1), structuredClone(sent)].filter((x, i, all) => !i || !deepEqual(x, all[0]));
+        persist();
+      }
+      onStatus(unanswered ? 'offline' : 'error');
       return false;
     }
     onStatus('error');
@@ -313,6 +325,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       state.dirty = {};
       state.baseData = null;
       state.gone = null;
+      state.lost = [];
       storage.set(key, null);
       seen = JSON.stringify(storage.get(key) ?? null);
       onStatus('saved');

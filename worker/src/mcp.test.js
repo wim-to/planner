@@ -801,3 +801,26 @@ test('a write that got no answer in time says it may have been made', async () =
   const made = await callTool(env, token, slow, 'create_event', { calendar_id: 'work@group', title: 'x', start: '2026-12-09T14:00' });
   assert.match(made.text, /may or may not have been made/);
 });
+
+test('a write whose answer is lost, or cut off, never says to just try again (audit 2026-12-22, round 10)', async () => {
+  const { env, token } = await setup();
+  const f = fakeServices({ ...GOOGLE });
+  const lost = async (url, init) => {
+    if (init?.method === 'POST') throw new Error('Network connection lost.');
+    return f.fetchImpl(url, init);
+  };
+  const made = await callTool(env, token, lost, 'create_event', { title: 'X', start: '2026-12-09T14:00' });
+  assert.match(made.text, /may or may not have been made/);
+});
+
+test('an event whose answer was cut off is not written over as if it were empty', async () => {
+  const { env, token } = await setup();
+  const f = fakeServices({ ...GOOGLE, [`PATCH ${CAL}calendars/me%40gmail.com/events/e1`]: (body) => [200, { id: 'e1', ...body }] });
+  const cut = async (url, init = {}) => {
+    if (!String(url).endsWith('/events/e1') || (init.method || 'GET') !== 'GET') return f.fetchImpl(url, init);
+    return new Response('{"id":"e1","descr', { status: 200 });
+  };
+  const r = await callTool(env, token, cut, 'update_event', { calendar_id: 'me@gmail.com', event_id: 'e1', append_description: 'extra' });
+  assert.equal(r.isError, true);
+  assert.equal(f.calls.filter((c) => c.method === 'PATCH').length, 0);
+});
