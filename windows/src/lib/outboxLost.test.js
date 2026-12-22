@@ -363,3 +363,41 @@ test('a queue kept by the version before this one: a create that arrived, moved 
   w.t += 60000; const r = await createOutbox(opt(w, s)).flush();
   assert.equal(w.items.get(id).start.dateTime, ev(15).start.dateTime, JSON.stringify(r));
 });
+
+// The last check of round 5.
+test('a place added to an event whose create got lost stays when only its color changed elsewhere', async () => {
+  const w = world(); const ob = createOutbox(opt(w)); w.lose = () => 'after';
+  const a = await ob.request('google', { method: 'POST', path: P, body: { summary: 'D', ...ev(9) } });
+  w.lose = () => 'before'; await ob.request('google', { method: 'PATCH', path: `${P}/${a.data.id}`, body: { location: 'Ghent', reminders: { useDefault: false, overrides: [] } } });
+  w.t += 600000; w.edit(a.data.id, (x) => { x.colorId = '5'; x.reminders = { useDefault: true }; });
+  w.lose = () => null; w.t += 60000; const r = await ob.flush(); const it = w.items.get(a.data.id);
+  assert.deepEqual([it.location, it.colorId, it.reminders.useDefault, r.conflicts.length], ['Ghent', '5', false, 0]);
+});
+for (const behind of [10000, 60000]) test(`a clock ${behind / 1000} s behind: a delete and a change after a lost create still go`, async () => {
+  for (const wipe of [true, false]) {
+    const w = world(); const ob = createOutbox({ ...opt(w), now: () => w.t - behind }); w.lose = () => 'after';
+    const a = await ob.request('google', { method: 'POST', path: P, body: { summary: 'D', ...ev(9) } });
+    const it = w.items.get(a.data.id); it.created = it.updated; w.lose = () => 'before'; w.t -= 25000;
+    await ob.request('google', wipe ? { method: 'DELETE', path: `${P}/${a.data.id}` } : { method: 'PATCH', path: `${P}/${a.data.id}`, body: { location: 'Ghent' } });
+    w.lose = () => null; w.t += 60000; const r = await ob.flush();
+    assert.deepEqual([w.items.get(a.data.id)?.location, r.conflicts.length], [wipe ? undefined : 'Ghent', 0]);
+    assert.equal(w.items.has(a.data.id), !wipe);
+  }
+});
+test('an event that ends in another time zone is moved while its text changed elsewhere', async () => {
+  const w = seeded(); const zoned = (h, end) => ({ start: { ...ev(h).start, timeZone: 'Europe/Brussels' }, end: { ...ev(h).end, timeZone: end } });
+  Object.assign(w.items.get('e1'), zoned(10, 'America/New_York'));
+  const ob = createOutbox(opt(w, mem(), () => ({ id: 'e1', summary: 'Old', ...zoned(10, 'Europe/Brussels') }))); w.lose = () => 'before';
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: zoned(11, 'Europe/Brussels') });
+  w.t += 600000; w.edit('e1', (x) => { x.description = 'gate 4'; });
+  w.lose = () => null; w.t += 60000; const r = await ob.flush(); const it = w.items.get('e1');
+  assert.deepEqual([it.start.dateTime, it.description, r.conflicts.length], [ev(11).start.dateTime, 'gate 4', 0]);
+});
+test('Undo of a delete that had arrived, its answer lost: text typed elsewhere before stays', async () => {
+  const w = seeded(); const ob = createOutbox(opt(w, mem(), () => ({ id: 'e1', summary: 'Old', ...ev(9) })));
+  w.items.get('e1').description = 'typed on the phone'; w.lose = () => 'after';
+  await ob.request('google', { method: 'PATCH', path: `${P}/e1`, body: { status: 'confirmed' } });
+  await ob.request('google', { method: 'POST', path: P, body: { id: 'e1', summary: 'Old', description: '', status: 'confirmed', ...ev(9) } });
+  w.lose = () => null; w.t += 60000; await ob.flush();
+  assert.equal(w.items.get('e1').description, 'typed on the phone');
+});

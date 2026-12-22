@@ -2215,6 +2215,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        old series and keeps this event on its own.
      - A single event that starts repeating becomes the first of its series.
      - Tasks linked to the opened event move along to its new id.
+     - Moving all events of a monthly or yearly series moves each to the new rule's day in its own
+       month (2026-12-22), not by a fixed number of days: from the second Tuesday to the third
+       Wednesday, or from 1 May to 30 April. Left out days and a last day move the same way.
 
      After saving, the occurrences load from Google. Ongedaan maken deletes a new series and makes an
      event that started repeating a single one again; a changed series has no undo.
@@ -2393,8 +2396,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     says what it said before the change, or what an earlier try of this change wrote, is written. A
     field that somebody else changed meanwhile keeps the latest of the two changes, and the user is
     told when the change from here lost (“… is intussen elders gewijzigd. Je offline wijziging is niet
-    bewaard.”). Two devices that change different fields both keep their change. Date fields of one
-    item count as one field. A gone item drops the change (and is told); a refused write is
+    bewaard.”). So for an event, and on the PC and website for a Notion task, two devices that change
+    different fields both keep their change. For the rest (ClickUp, Google Tasks, time entries, and
+    Notion tasks on the phone) the app doesn't know what the item said before; there the times of
+    the changes decide. Date fields of one item count as one field. A gone item drops the change (and is told); a refused write is
     dropped and told with the service's reason; no answer, 401, 429, Google's "rate limit
     exceeded" (a 403 with reason `rateLimitExceeded` or `userRateLimitExceeded`) or a server error
     keeps it, and with it the later writes of that service and account. A write whose account is

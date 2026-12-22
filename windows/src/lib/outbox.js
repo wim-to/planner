@@ -203,6 +203,9 @@ export function accountName(accounts, service, acct) {
 /** No answer, or one from a server on the way that says nothing about the write: it may have been done. */
 const isNoAnswer = (res) => !!res && [0, 502, 503, 504].includes(res.status);
 
+/** A Google event that nobody changed since it was made, by Google's own clock (this device's may be off). */
+const isUntouched = (service, item) => service === 'google' && !!item && !!item.created && Math.abs(Date.parse(item.updated) - Date.parse(item.created)) < 2000;
+
 /** An answer that leaves open whether the write was done; a refused sign-in or "too many calls" means it was not. */
 const isUnknown = (status) => status === 0 || status === 408 || status >= 500;
 
@@ -474,6 +477,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     if (d.action === 'create' && d.target && !d.own) {
       const mine = (o) => !isSending(o) && o.d.action === 'update' && sameTarget(o, service, d.target);
       restore = restore || state.ops.some((o) => o.d.action === 'delete' && sameTarget(o, service, d.target));
+      // An event brought back whose delete had arrived: the write that says so may have arrived too.
+      restore = restore || (!req.body.recurrence && state.ops.some((o) => mine(o) && o.req.body && o.req.body.status === 'confirmed'));
       if (restore) for (const o of state.ops.filter(mine)) changes = joined(changes, { body: o.req.body, times: timesOf(o), base: o.base });
       state.ops = state.ops.filter((o) => !mine(o));
     }
@@ -672,6 +677,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
    * is remembered: once a write of our own goes over it, the item's time no longer shows it.
    */
   const newerThan = (op, item, times) => {
+    if ((op.own || op.made) && isUntouched(op.service, item)) return () => false;
     const keys = [`${op.service}:${item && item.id}`, `${op.service}:${op.d.target}`];
     const stamp = STAMP_MS(op.service, item && item[STAMPS[op.service]]);
     const own = Math.max(...keys.map((k) => state.written[k] || 0));
@@ -704,7 +710,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       const ours = op.tried && (op.own || op.service !== 'google');
       const body = mine.restore ? mine.changes && mine.changes.body : ours ? onlyFields(full, (p) => get(full, p) !== get(op.tried.body, p)) : full;
       const times = { ...timesOf(mine), ...(mine.changes && mine.changes.times) };
-      const left = settle(op.service, item, { body, tried: op.tried && op.tried.body, base: mine.changes && mine.changes.base, newer: newerThan(op, item, times) });
+      const left = settle(op.service, item, { body, tried: op.tried && op.tried.body, base: mine.restore ? mine.changes && mine.changes.base : ours ? baseOf(full, op.tried.body) : null, newer: newerThan(op, item, times) });
       then = { times, base: baseOf(left.body, item) };
       if (left.lost) report.conflicts.push({ service: op.service, label: op.label || '' });
       if (!left.written && fieldsOf(left.body).length) req = changeRequest(op.service, mine.req, left.body, item.id);

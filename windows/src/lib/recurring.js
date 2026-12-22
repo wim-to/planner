@@ -290,8 +290,9 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
   const b = new Date(clockOf(to, allDay ? undefined : zone));
   const days = Math.floor(b / 86400000) - Math.floor(a / 86400000);
   const months = monthMove(recurrence, from, to, allDay, zone);
-  return (recurrence || []).map((line) => {
-    if (!/^RRULE:/i.test(line)) return mapDates(line, zone, (d) => (months ? months.occurrence(d) : shiftOnClock(d, from, to, allDay ? undefined : zone)), allDay);
+  return (recurrence || []).flatMap((line) => {
+    // A line whose days don't exist under the new rule goes.
+    if (!/^RRULE:/i.test(line)) return mapDates(line, zone, (d) => (months ? months.occurrence(d) : shiftOnClock(d, from, to, allDay ? undefined : zone)), allDay) || [];
     const parts = line.slice(6).split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).toUpperCase(), p.slice(p.indexOf('=') + 1).toUpperCase()]);
     const freq = (parts.find(([k]) => k === 'FREQ') || [])[1];
     const moved = parts.map(([k, v]) => {

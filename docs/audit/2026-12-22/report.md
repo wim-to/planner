@@ -155,6 +155,32 @@ new event options of #438), each finding with a failing test. This time the shar
    is cleared by a list kept by hand.
 5. Whole documents are exchanged, by apps of different versions.
 
+## Fifth round, the same day
+
+Four fresh reviewers went over the fourth round before it went live. They found four serious problems,
+three of them made by the fourth round itself. Every fix has a test that failed before.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Offline queue (all) | A new item was dropped when another one with the same name was made or deleted around the same time | High | FIXED |
+| Offline queue (all) | An event sent again under its own id (undo of a delete, a routine's series) was dropped because it was there already | High | FIXED |
+| Timer (Windows, website) | A timer with a filled in required field couldn't be stopped | High | FIXED |
+| Repeating events (all) | Moving a monthly or yearly series over the end of a month put it on the wrong day and lost its links | High | FIXED |
+| Offline queue (all) | A rename and a delete made offline still deleted an event that was changed elsewhere later | Medium | FIXED |
+| Offline queue (all) | Only another time zone, the same moment: not sent | Low | FIXED |
+| Timer (all) | Text typed at Stop was lost when the timer had been stopped on another device | Medium | FIXED |
+| Repeating events (all) | A day added by hand was in both parts after a split, or stayed after deleting this and following | Medium | FIXED |
+| Settings sync (website) | Two open tabs: one could show, and then save, an older version | Medium | FIXED |
+| Accounts (server) | A sign-in disconnected, deleted or replaced during its renewal came back | Medium | FIXED |
+| Accounts (Android) | A call that was still under way when somebody else signed in could be repeated with the new account | Medium | FIXED |
+
+A last check of only these fixes found nothing serious, and five smaller side effects in the offline
+queue and the move of a series; those are fixed too.
+
+What stays open is in the issue "Planner audit: what is left after five rounds".
+
+## Still open after both rounds
+
 Open, because they need another storage format, which every device reads: account ids that are never
 used again (4), and the settings on the server's writer instead of KV, which can answer with an older
 copy for a moment. Also open, low: a website event form in a foreign time zone during the hour the

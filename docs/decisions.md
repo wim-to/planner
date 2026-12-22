@@ -1,5 +1,15 @@
 # Technical decisions
 
+## 2026-12-22: Fifth audit round: monthly series move by their rule
+
+- **A monthly or yearly series moves by its rule, not by days.** Every occurrence goes to the new
+  rule's day, as many months on as the dragged one. A fixed number of days is wrong as soon as months
+  differ in length or the weekday count changes.
+- **A lost create is only taken for an item found there when it can't be anything else**: same name and
+  everything else written equal, and not an item the queue made or saw already.
+- **A request belongs to the main account it started under** (Android). When another one signs in
+  meanwhile it isn't sent, or repeated, with the new token.
+
 ## 2026-12-22: Fourth audit round: the offline queue compares fields
 
 Earlier rounds fixed cases; this one looked for what they share. The same on every platform.

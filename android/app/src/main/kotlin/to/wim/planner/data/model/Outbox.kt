@@ -302,6 +302,8 @@ class Outbox(
         if (d.action == "create" && d.target != null && !d.own) {
             restore = restore || ops.any { it.d.action == "delete" && sameTarget(it, service, d.target) }
             fun mine(o: OutboxOp) = o.n != inflight && o.d.action == "update" && sameTarget(o, service, d.target)
+            // An event brought back whose delete had arrived: the write that says so may have arrived too.
+            restore = restore || ((req.body as? JsonObject)?.containsKey("recurrence") != true && ops.any { mine(it) && (it.req.body as? JsonObject).s("status") == "confirmed" })
             if (restore) for (o in ops.filter(::mine)) changes = joined(changes, OutboxChanges(mergeBodies(null, o.req.body), timesOf(o), o.base))
             ops.removeAll(::mine)
         }
@@ -448,12 +450,19 @@ class Outbox(
         }
     }
 
+    /** A Google event that nobody changed since it was made, by Google's own clock (this phone's may be off). */
+    private fun isUntouched(service: String, item: JsonObject?): Boolean {
+        val made = stampMs(item?.get("created")) ?: return false
+        return service == "google" && kotlin.math.abs((stampMs(item?.get("updated")) ?: return false) - made) < 2_000
+    }
+
     /**
      * Tells per field whether [item] changed elsewhere after it was asked for ([times]). A change
      * made elsewhere is remembered: once a write of our own goes over it, the item's time no longer
      * shows it.
      */
     private fun newerThan(op: OutboxOp, item: JsonObject?, times: Map<String, Long>): (List<String>, Boolean) -> Boolean = synchronized(lock) {
+        if ((op.d.own || op.made != null) && isUntouched(op.service, item)) return { _, _ -> false }
         val keys = listOf("${op.service}:${item.s("id")}", "${op.service}:${op.d.target}")
         val stamp = stampMs(STAMPS[op.service]?.let { item?.get(it) })
         val own = keys.maxOf { state.written[it] ?: 0 }
@@ -485,13 +494,16 @@ class Outbox(
                 // Made here: what changed since the try that made it. Brought back (Undo) and never gone:
                 // what changed after that. Anything else (a series under an id of its own, a queue
                 // kept by an older version) is written as a whole.
+                val ours = tried != null && (op.d.own || op.service != "google")
                 val body = when {
                     mine.restore -> mine.changes?.body ?: JsonObject(emptyMap())
-                    tried != null && (op.d.own || op.service != "google") -> OutboxFields.only(full) { OutboxFields.at(full, it) != OutboxFields.at(tried.body, it) }
+                    ours -> OutboxFields.only(full) { OutboxFields.at(full, it) != OutboxFields.at(tried?.body, it) }
                     else -> full
                 }
                 times = timesOf(mine) + mine.changes?.times.orEmpty()
-                val left = OutboxFields.settle(op.service, item, body, tried?.body, mine.changes?.base, newerThan(op, item, times))
+                // Made here: a field the try didn't name was empty.
+                val known = if (mine.restore) mine.changes?.base else if (ours) OutboxFields.base(full, (tried?.body as? JsonObject) ?: JsonObject(emptyMap())) else null
+                val left = OutboxFields.settle(op.service, item, body, tried?.body, known, newerThan(op, item, times))
                 base = OutboxFields.base(left.left, item)
                 if (left.lost) report.conflicts += OutboxItem(op.service, op.label)
                 if (!left.written && OutboxFields.of(left.left).isNotEmpty()) req = OutboxLookup.change(op.service, mine.req, left.left, id)

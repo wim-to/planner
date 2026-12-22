@@ -405,4 +405,69 @@ class OutboxLostTest {
         val r = w.outbox(s).flush()
         assertEquals("$r", 2, w.items.size)
     }
+
+    @Test
+    fun `a place added to an event whose create got lost stays when only its color changed elsewhere`() = runBlocking {
+        val w = World()
+        val ob = w.outbox()
+        w.lose = { _, _ -> Lose.AFTER }
+        val id = idOf(ob.request("google", g("POST", """{"summary":"D",${at(10)}}""", null)))
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("google", g("PATCH", """{"location":"Ghent","reminders":{"useDefault":false,"overrides":[]}}""", id))
+        w.t += 600_000
+        w.edit(id, json("""{"colorId":"5","reminders":{"useDefault":true}}"""))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = ob.flush()
+        assertEquals(listOf("Ghent", "5", 0), listOf(w.items[id].s("location"), w.items[id].s("colorId"), r.conflicts.size))
+        assertEquals("false", w.items[id].o("reminders")?.get("useDefault").toString())
+    }
+
+    @Test
+    fun `a clock that is behind doesn't stop the delete of an event whose create got lost`() = runBlocking {
+        val w = World()
+        val ob = w.outbox()
+        w.lose = { _, _ -> Lose.AFTER }
+        val id = idOf(ob.request("google", g("POST", """{"summary":"D",${at(10)}}""", null)))
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("google", g("DELETE", id = id))
+        // Google's clock is ahead of this phone's.
+        val stamp = Instant.ofEpochMilli(w.t + 60_000).toString()
+        w.items[id] = JsonObject(w.items.getValue(id) + mapOf("created" to JsonPrimitive(stamp), "updated" to JsonPrimitive(stamp)))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = ob.flush()
+        assertEquals(listOf(false, 0), listOf(id in w.items, r.conflicts.size))
+    }
+
+    @Test
+    fun `an event that ends in another time zone is moved while its text changed elsewhere`() = runBlocking {
+        fun zoned(h: Int, end: String) = """"start":{"dateTime":"2026-12-22T$h:00:00Z","timeZone":"Europe/Brussels"},"end":{"dateTime":"2026-12-22T${h + 1}:00:00Z","timeZone":"$end"}"""
+        val w = seeded()
+        w.items["e1"] = json("""{"id":"e1","summary":"Old",${zoned(12, "America/New_York")},"updated":"2026-12-21T09:00:00Z"}""")
+        val ob = w.outbox { _, _ -> json("""{"id":"e1","summary":"Old",${zoned(12, "Europe/Brussels")}}""") }
+        w.lose = { _, _ -> Lose.BEFORE }
+        ob.request("google", g("PATCH", "{${zoned(14, "Europe/Brussels")}}"))
+        w.t += 600_000
+        w.edit("e1", json("""{"description":"gate 4"}"""))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        val r = ob.flush()
+        assertEquals(listOf("2026-12-22T14:00:00Z", "gate 4", 0), listOf(w.start("e1"), w.items["e1"].s("description"), r.conflicts.size))
+    }
+
+    @Test
+    fun `Undo of a delete that had arrived, its answer lost, keeps text typed elsewhere before`() = runBlocking {
+        val w = seeded()
+        val base = w.items["e1"]
+        val ob = w.outbox { _, _ -> base }
+        w.edit("e1", json("""{"description":"typed on the PC"}"""))
+        w.lose = { _, _ -> Lose.AFTER }
+        ob.request("google", g("PATCH", """{"status":"confirmed"}"""))
+        ob.request("google", g("POST", """{"id":"e1","summary":"Old","description":"","status":"confirmed",${at(12)}}""", null))
+        w.lose = { _, _ -> null }
+        w.t += 60_000
+        ob.flush()
+        assertEquals("typed on the PC", w.items["e1"].s("description"))
+    }
 }

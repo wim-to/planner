@@ -104,3 +104,7 @@ test('a monthly series dragged over the end of a month goes to the last day of t
   const got = move(S(['RRULE:FREQ=MONTHLY'], D(2026, 1, 1)), D(2026, 5, 1), -1);
   assert.ok(got.includes('2026-04-30'), got.slice(0, 5).join(' '));
 });
+test('a left out day that has no place under the new rule goes, without leaving an empty line', () => {
+  const lines = ['RRULE:FREQ=MONTHLY', 'EXDATE:20270215T090000Z'];
+  assert.deepEqual(R.moveRecurrence(lines, D(2026, 12, 15), D(2026, 12, 31), false, 'Europe/Brussels').filter((l) => !/^RRULE/.test(l)), []);
+});

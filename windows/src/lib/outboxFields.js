@@ -13,6 +13,8 @@ export const sameMoment = (a, b) => (a || null) === (b || null) || (!!a && !!b &
 
 /** A Notion property as written (or read) against the same property as read; null when that can't be told. */
 export function sameProperty(written, readBack) {
+  // It had nothing: is it still empty?
+  if (written === null) return nothing(readBack && readBack[readBack.type]);
   const type = written && typeof written === 'object' ? Object.keys(written).find((k) => k !== 'type' && k !== 'id') : null;
   if (!type) return null;
   if (!readBack || !(type in readBack)) return false;
@@ -70,17 +72,21 @@ function within(a, b) {
   return a === b;
 }
 const isTime = (x) => !!x && !!(x.date || x.dateTime);
-const sameTime = (a, b) => (isTime(a) && isTime(b) ? (a.date || null) === (b.date || null) && sameMoment(a.dateTime, b.dateTime) && (!a.timeZone || !b.timeZone || a.timeZone === b.timeZone) : a === b || (nothing(a) && nothing(b)));
+const sameTime = (a, b, zones) => (isTime(a) && isTime(b) ? (a.date || null) === (b.date || null) && sameMoment(a.dateTime, b.dateTime) && (!zones || !a.timeZone || !b.timeZone || a.timeZone === b.timeZone) : a === b || (nothing(a) && nothing(b)));
 const day = (x) => (x ? String(x).slice(0, 10) : '');
 const clickupStatus = (x) => String((x && typeof x === 'object' ? x.status : x) ?? '').toLowerCase();
 
-/** Whether the field at `path` of `body` (as written, or as read earlier) is what `item` says; null when that can't be told. */
-export function sameField(service, path, body, item) {
+/**
+ * Whether the field at `path` of `body` (as written, or as read earlier) is what `item` says; null
+ * when that can't be told. Without `zones` only the moment of a time counts: what the app knows of
+ * an event has one time zone, the event may have another one for its end.
+ */
+export function sameField(service, path, body, item, zones = true) {
   const w = at(body, path);
   const g = at(item, path);
   const k = path[0];
   if (service === 'notion') return k === 'properties' ? sameProperty(w, g) : k === 'archived' ? !!w === !!(item && (item.archived || item.in_trash)) : null;
-  if (service === 'google') return k === 'start' || k === 'end' ? sameTime(w, g) : within(w, g);
+  if (service === 'google') return k === 'start' || k === 'end' ? sameTime(w, g, zones) : k === 'reminders' && nothing(w) ? nothing(g) || (!!g.useDefault && nothing(g.overrides)) : within(w, g);
   if (service === 'gtasks') {
     if (k === 'title') return String(w ?? '').trim() === String(g ?? '').trim();
     if (k === 'due') return day(w) === day(g);
@@ -129,7 +135,7 @@ export function settle(service, item, { body, tried = null, base = null, newer }
     if (same !== true) open += 1;
     if (same === true) continue;
     if (tried && at(tried, p) !== undefined && (ours || sameField(service, p, tried, item) === true)) continue;
-    if (base && at(base, p) !== undefined && sameField(service, p, base, item) === true) continue;
+    if (base && at(base, p) !== undefined && sameField(service, p, base, item, false) === true) continue;
     if (newer(p, ours)) lost.add(fieldKey(p));
   }
   for (const pair of PAIRS) if (pair.some((k) => lost.has(k))) for (const k of pair) if (body && k in body) lost.add(k);

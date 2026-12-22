@@ -73,11 +73,11 @@ object OutboxFields {
         return abs((ms(a) ?: return false) - (ms(b) ?: return false)) < MINUTE_MS
     }
 
-    private fun sameTime(a: JsonElement?, b: JsonElement?): Boolean {
+    private fun sameTime(a: JsonElement?, b: JsonElement?, zoned: Boolean): Boolean {
         fun isTime(x: JsonElement?) = x is JsonObject && (x.s("date") != null || x.s("dateTime") != null)
         if (!isTime(a) || !isTime(b)) return a == b || (nothing(a) && nothing(b))
         val zones = setOfNotNull((a as JsonObject).s("timeZone"), (b as JsonObject).s("timeZone"))
-        return a.s("date") == b.s("date") && sameMoment(a.s("dateTime"), b.s("dateTime")) && zones.size < 2
+        return a.s("date") == b.s("date") && sameMoment(a.s("dateTime"), b.s("dateTime")) && (!zoned || zones.size < 2)
     }
 
     private fun bare(id: String?) = id.orEmpty().replace("-", "").lowercase()
@@ -92,6 +92,8 @@ object OutboxFields {
 
     /** A Notion property as [written] (or read) against the same property as read; null when that can't be told. */
     fun sameProperty(written: JsonElement?, readBack: JsonElement?): Boolean? {
+        // It had nothing: is it still empty?
+        if (written is JsonNull) return nothing((readBack as? JsonObject)?.let { it[it.s("type").orEmpty()] })
         val w = written as? JsonObject ?: return null
         val type = w.keys.firstOrNull { it != "type" && it != "id" } ?: return null
         val got = (readBack as? JsonObject)?.get(type) ?: return false
@@ -121,8 +123,15 @@ object OutboxFields {
 
     private fun text(x: JsonElement?) = (x as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-    /** Whether the field at [path] of [body] (as written, or as read earlier) is what [item] says; null when that can't be told. */
-    fun same(service: String, path: List<String>, body: JsonElement?, item: JsonObject?): Boolean? {
+    /** Google fills in the calendar's own reminders for an event without any. */
+    private fun noReminders(x: JsonElement?) = nothing(x) || (x is JsonObject && x["useDefault"] == JsonPrimitive(true) && nothing(x["overrides"]))
+
+    /**
+     * Whether the field at [path] of [body] (as written, or as read earlier) is what [item] says; null
+     * when that can't be told. Not [zoned]: only the moment of a time counts, because what the app knows
+     * of an event has one time zone and the event may have another one for its end.
+     */
+    fun same(service: String, path: List<String>, body: JsonElement?, item: JsonObject?, zoned: Boolean = true): Boolean? {
         val w = at(body, path)
         val g = at(item, path)
         val k = path.first()
@@ -132,7 +141,11 @@ object OutboxFields {
                 "archived" -> (w == JsonPrimitive(true)) == (item?.get("archived") == JsonPrimitive(true) || item?.get("in_trash") == JsonPrimitive(true))
                 else -> null
             }
-            "google" -> if (k == "start" || k == "end") sameTime(w, g) else within(w, g)
+            "google" -> when {
+                k == "start" || k == "end" -> sameTime(w, g, zoned)
+                k == "reminders" && nothing(w) -> noReminders(g)
+                else -> within(w, g)
+            }
             "gtasks" -> when (k) {
                 "title" -> text(w).trim() == text(g).trim()
                 "due" -> text(w).take(DATE_LENGTH) == text(g).take(DATE_LENGTH)
@@ -180,7 +193,7 @@ object OutboxFields {
             if (same != true) open += 1
             if (same == true) continue
             if (at(tried, p) != null && (ours || same(service, p, tried, item) == true)) continue
-            if (at(base, p) != null && same(service, p, base, item) == true) continue
+            if (at(base, p) != null && same(service, p, base, item, zoned = false) == true) continue
             if (newer(p, ours)) lost += p
         }
         for (pair in PAIRS) if (pair.any { listOf(it) in lost }) for (k in pair) if ((body as? JsonObject)?.containsKey(k) == true) lost += listOf(k)
