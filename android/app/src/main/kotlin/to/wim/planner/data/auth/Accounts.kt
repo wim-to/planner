@@ -111,8 +111,11 @@ class Accounts(
     /** Changes with every main account that leaves or comes: an answer asked for before belongs to the old one. */
     @Volatile private var session = 0
 
-    /** Accounts ("service:acct") disconnected while a list was under way: that list may still have them. */
-    private val justGone = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    /**
+     * Accounts ("service:acct") being disconnected (false) or disconnected (true): a list asked for
+     * before that was done may still have them. Forgotten by the first sync that starts afterwards.
+     */
+    private val justGone = ConcurrentHashMap<String, Boolean>()
 
     private val _lists = MutableStateFlow(Service.entries.associateWith(::infosOf))
     /** Every account per service; for Google the main account ([MAIN]) first. */
@@ -280,7 +283,7 @@ class Accounts(
             is ServerResult.Ok -> {
                 if (at != session) return AddResult.Refused(GOOGLE_REQUIRED)
                 val acct = r.value.acct
-                justGone -= "${service.id}:$acct"
+                justGone.remove("${service.id}:$acct")
                 // A disconnect of this id still waiting for the server would remove it again.
                 store.loadUnlinks(service).takeIf { acct in it }?.let { store.saveUnlinks(service, it - acct) }
                 adopt(service, acct, r.value, announce = false)
@@ -311,10 +314,15 @@ class Accounts(
                 store.saveUnlinks(s, emptySet())
             }
         } else if (srv != null && onServer(service, acct)) {
-            justGone += "${service.id}:$acct"
-            val done = runSuspendCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok
-            val pending = store.loadUnlinks(service)
-            store.saveUnlinks(service, if (done) pending - acct else pending + acct)
+            val key = "${service.id}:$acct"
+            justGone[key] = false
+            try {
+                val done = runSuspendCatching { withGoogle { srv.delete(it, service, acct) } }.getOrNull() is ServerResult.Ok
+                val pending = store.loadUnlinks(service)
+                store.saveUnlinks(service, if (done) pending - acct else pending + acct)
+            } finally {
+                justGone.replace(key, true)
+            }
         }
         remove(service, acct)
     }
@@ -421,7 +429,7 @@ class Accounts(
     /** One sync with the server: null when it worked, otherwise why not. */
     private suspend fun doSync(srv: TokenServer): String? {
         val at = session
-        justGone.clear()
+        justGone.values.removeAll { it }
         for (s in Service.entries) {
             for (acct in store.loadUnlinks(s)) {
                 val r = withGoogle { srv.delete(it, s, acct) }
@@ -437,7 +445,7 @@ class Accounts(
         for (s in Service.entries) {
             val entries = answer.accounts[s].orEmpty()
             for (entry in entries) {
-                if ("${s.id}:${entry.acct}" in justGone) continue
+                if ("${s.id}:${entry.acct}" in justGone.keys) continue
                 val local = store.load(s, entry.acct)
                 val same = local != null && local.server && !local.expired &&
                     local.accessToken == entry.accessToken && local.expiresAt == entry.expiresAt &&

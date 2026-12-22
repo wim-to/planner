@@ -92,8 +92,18 @@ class RecurrenceTest {
         assertEquals("FREQ=MONTHLY;BYMONTHDAY=4", move("FREQ=MONTHLY;BYMONTHDAY=2", "2026-11-02", "2026-11-04"))
         assertEquals("FREQ=MONTHLY;BYDAY=2TU", move("FREQ=MONTHLY;BYDAY=1MO", "2026-11-02", "2026-11-10"))
         assertEquals("FREQ=MONTHLY;BYDAY=-1FR", move("FREQ=MONTHLY;BYDAY=-1MO", "2026-11-30", "2026-11-27"))
+        // A fifth week is the last one: not every month has five.
+        assertEquals("FREQ=MONTHLY;BYDAY=-1MO", move("FREQ=MONTHLY;BYDAY=1MO", "2026-11-02", "2026-11-30"))
         assertEquals("FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=5", move("FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=2", "2026-11-02", "2026-12-05"))
         assertEquals("FREQ=WEEKLY;BYDAY=MO", move("FREQ=WEEKLY;BYDAY=MO", "2026-11-02", "2026-11-02", 15))
+    }
+
+    @Test
+    fun `the days of a rule are those of the series' own time zone`() {
+        // 21:00 on Monday in New York is Tuesday 3:00 here; three hours later there is Tuesday too.
+        val from = java.time.Instant.parse("2026-11-03T02:00:00Z").toEpochMilli()
+        val ny = java.time.ZoneId.of("America/New_York")
+        assertEquals(listOf("RRULE:FREQ=WEEKLY;BYDAY=TU"), Recurrence.move(listOf("RRULE:FREQ=WEEKLY;BYDAY=MO"), from, from + 3 * Dates.HOUR, false, ny, zone))
     }
 
     @Test

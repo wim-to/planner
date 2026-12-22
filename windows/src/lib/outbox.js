@@ -204,7 +204,11 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   let memoryOnly = false;
   /** Takes the queue as another window left it; every change starts with it, so none is overwritten. */
   const load = () => {
-    if (!memoryOnly) state = read();
+    if (memoryOnly) return;
+    const before = state.ops.length;
+    state = read();
+    // Another window sent or added writes: the number shown here follows.
+    if (state.ops.length !== before) onChange(state.ops.length);
   };
   let seq = state.ops.reduce((m, o) => Math.max(m, o.n || 0), 0);
   let flushing = null;
@@ -253,6 +257,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       save();
       return { status: 200, data: answer, queued: true };
     }
+    // A create holds the whole event: changes to it that still wait add nothing (Undo of a delete).
+    if (d.action === 'create' && d.target) state.ops = state.ops.filter((o) => isSending(o) || o.d.action !== 'update' || !sameTarget(o, service, d.target));
     seq += 1;
     state.ops.push({ k: `${at.toString(36)}${Math.floor(random() * 1e9).toString(36)}`, n: seq, service, req, d, at, temp, label: name });
     save();

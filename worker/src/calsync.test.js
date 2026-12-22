@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { bufferMs, copyInWindow, copyOf, isDue, patchFor, planJob, runAccount, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
+import { bufferMs, copyInWindow, copyOf, forgetCalsync, isDue, patchFor, planJob, runAccount, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
 import { storageKey } from './sync.js';
 
 const TAG = 'Sync-123:';
@@ -326,6 +326,28 @@ test('turning the sync off during a run does not bring the token back', async ()
     assert.equal(state.rt, undefined, start);
     assert.equal(state.result.ok, true);
     assert.equal((await (await handleRequest(call('/calsync/status', 'GET', 'good-1'), e, google.fetchImpl)).json()).enabled, false);
+  }
+});
+
+test('deleting your data during a run leaves nothing of the run behind', async () => {
+  for (const start of ['cron', 'manual', 'broken']) {
+    const e = env();
+    e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+    const google = fakeGoogle({ dest: [], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z')] });
+    assert.equal((await handleRequest(call('/calsync/token', 'PUT', 'good-1', { refresh_token: 'rt-1' }), e, google.fetchImpl)).status, 200);
+    let forgot = false;
+    const during = async (input, init = {}) => {
+      if (!forgot && String(input).includes('/events')) {
+        forgot = true;
+        await forgetCalsync(e, '1');
+      }
+      if (start === 'broken' && String(input).includes('/events')) throw new Error('network');
+      return google.fetchImpl(input, init);
+    };
+    if (start === 'manual') assert.equal((await handleRequest(call('/calsync/run', 'POST', 'good-1'), e, during)).status, 200);
+    else await scheduledCalsync(e, during, NOW);
+    assert.equal(forgot, true);
+    assert.deepEqual([...e.SYNC.map.keys()].filter((k) => k.startsWith('cs:')), [], start);
   }
 });
 

@@ -1,5 +1,35 @@
 # Technical decisions
 
+## 2026-12-22: Rare cases with repeating events, undo offline and deleted data
+
+A second look at the changes of this day found cases at the edges. The same on every platform,
+unless it says otherwise:
+
+- **A series keeps its own time zone** when its time changes or it is split. It used to get the
+  device's, so a series from New York shifted in the weeks when only one side changed the clock. The
+  days in the rule are counted on that zone's calendar.
+- **"This and following" without a new time**, from an occurrence that was moved on its own, starts
+  the new series where the series had it, not at the moved time.
+- **A fifth Monday becomes the last one** (`-1MO`) when a monthly series moves there: `5MO` would
+  skip the months without one.
+- **Undo of a delete without a connection** queues the whole event under its own id instead of a
+  change to an event Google may never have had.
+- **A document the server lost is made again** after the server said so for 6 minutes
+  (`GONE_MS`). Before, that device never saved again. The wait is longer than the 5 minutes the
+  server may still accept a sign-in after "Delete your data", so a device that hasn't signed in
+  again can't bring deleted data back.
+- **"Delete your data" sends what waits first** and says how many changes would be lost.
+- **"Delete your data" during a calendar sync** no longer leaves a result of that run on the server:
+  a run writes only while its lock is there, and the lock goes with the data.
+- **Calendar links:** the zone in the link (`ctz`) wins over the UTC its times are written in.
+- **PC and website:** tasks linked to an event stay linked when it goes to another calendar, and the
+  number of waiting changes follows what another tab sent.
+- **Phone:** a Toggl entry asks before its end moves to the next day (as a Notion entry does), and
+  an account that is being disconnected no longer comes back from a list asked for just before.
+
+Known and left as it is: "this and following" gives the later occurrences new ids in Google, so a
+task linked to one of those later meetings loses the link.
+
 ## 2026-12-22: The PC and website in a smaller window
 
 Every screen was looked at in four sizes and four languages. Between 900 and about 1200 px, with

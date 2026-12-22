@@ -3,6 +3,7 @@ package to.wim.planner.data.repo
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
+import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.PutResult
 import to.wim.planner.data.api.SyncedDoc
 import to.wim.planner.data.model.SyncMerge
@@ -14,6 +15,8 @@ data class SyncState(
     val baseUpdatedAt: Long = 0,
     /** Whose document this is ([DocSyncer.ownerOf] the main account's address); null: not known. */
     val owner: String? = null,
+    /** Since when the server says it no longer has this document ([DocSyncer.GONE_MS]); null: it has it. */
+    val gone: Long? = null,
 ) {
     val dirty: Boolean get() = local != (base ?: JsonObject(emptyMap()))
 }
@@ -45,6 +48,7 @@ class DocSyncer(
     private val normalize: (JsonObject) -> JsonObject = { it },
     /** The document as a fresh install writes it: what "unchanged" means before the first sync. */
     private val defaults: JsonObject = JsonObject(emptyMap()),
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** One [sync] at a time: two at once would each push from the state the other is changing. */
     private val lock = Mutex()
@@ -67,7 +71,7 @@ class DocSyncer(
         stateLock.withLock {
             val s = store.load()
             val other = s.baseUpdatedAt > 0 && (owner == null || s.owner != owner)
-            store.save(if (other) SyncState(owner = owner) else s.copy(owner = owner))
+            store.save(if (other) SyncState(owner = owner) else s.copy(owner = owner, gone = null))
             other
         }
     }
@@ -94,10 +98,16 @@ class DocSyncer(
 
     /**
      * Pulls and pushes. Returns the local document after the sync. Throws the server's or the
-     * network's error; the local copy is kept, so nothing the user changed is lost.
+     * network's error; the local copy is kept, so nothing the user changed is lost. A document the
+     * server lost is made again once it said so for [GONE_MS].
      */
     suspend fun sync(): JsonObject = lock.withLock {
-        val remote = api.get()
+        val remote = try {
+            api.get()
+        } catch (e: ApiException) {
+            if (e.code == 401) setGone(null)
+            throw e
+        }
         // Read after the GET: a change made while it was under way is merged, not overwritten.
         var s = stateLock.withLock {
             val loaded = store.load()
@@ -109,14 +119,27 @@ class DocSyncer(
             when (val r = api.put(sent.local, sent.baseUpdatedAt)) {
                 is PutResult.Saved -> s = stateLock.withLock {
                     // Keep edits made while the PUT was under way: they stay local changes.
-                    store.load().copy(base = sent.local, baseUpdatedAt = r.updatedAt).also { store.save(it) }
+                    store.load().copy(base = sent.local, baseUpdatedAt = r.updatedAt, gone = null).also { store.save(it) }
                 }
                 is PutResult.Conflict -> s = stateLock.withLock {
                     adopt(store.load(), r.remote).also { store.save(it) }
                 }
+                is PutResult.Gone -> {
+                    val since = sent.gone ?: now()
+                    if (now() - since < GONE_MS) {
+                        setGone(since)
+                        throw r.error
+                    }
+                    s = stateLock.withLock { store.load().copy(baseUpdatedAt = 0, gone = null).also { store.save(it) } }
+                }
             }
         }
         s.local
+    }
+
+    private suspend fun setGone(at: Long?) = stateLock.withLock {
+        val s = store.load()
+        if (s.gone != at) store.save(s.copy(gone = at))
     }
 
     private fun normalized(s: SyncState) = s.copy(base = normalize(s.base ?: defaults), local = normalize(s.local))
@@ -129,6 +152,14 @@ class DocSyncer(
     }
 
     companion object {
+        /**
+         * How long the server must say that this phone's document is gone before it is made again.
+         * "Delete your data" on another device ends every sign-in, but the server may still know one
+         * for 5 minutes (worker/src/sync.js CACHE_MS): a phone that hasn't signed in again must not
+         * bring the data back. Windows: lib/syncDoc.js.
+         */
+        const val GONE_MS = 6 * 60_000L
+
         /** An account's address as kept with its documents: a hash, because the settings go into Android's backup. */
         fun ownerOf(email: String?): String? = email?.trim()?.lowercase()?.takeIf { '@' in it }?.let {
             java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) }

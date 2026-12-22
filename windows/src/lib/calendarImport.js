@@ -2,6 +2,8 @@
 // Outlook "add to calendar" link, a Google Calendar event link). Plain logic, the same rules as the
 // Android app's data/model/CalendarImport.kt. Nothing here touches the network.
 
+import { validZone, wallTime } from './zones.js';
+
 /** At most this many events are read from one file; a bigger file is a calendar export, not an invite. */
 export const MAX_EVENTS = 200;
 /** Files above this size are not read. */
@@ -9,56 +11,6 @@ export const MAX_BYTES = 1_000_000;
 
 const HOUR = 3600000;
 const DAY = 86400000;
-
-// Outlook writes Windows time zone names; these are the common ones (the rest falls back to local time).
-const WINDOWS_ZONES = {
-  'Romance Standard Time': 'Europe/Paris',
-  'W. Europe Standard Time': 'Europe/Berlin',
-  'Central Europe Standard Time': 'Europe/Budapest',
-  'Central European Standard Time': 'Europe/Warsaw',
-  'GMT Standard Time': 'Europe/London',
-  'Greenwich Standard Time': 'Atlantic/Reykjavik',
-  'E. Europe Standard Time': 'Europe/Chisinau',
-  'FLE Standard Time': 'Europe/Kiev',
-  'GTB Standard Time': 'Europe/Bucharest',
-  'UTC': 'UTC',
-  'Eastern Standard Time': 'America/New_York',
-  'Central Standard Time': 'America/Chicago',
-  'Mountain Standard Time': 'America/Denver',
-  'Pacific Standard Time': 'America/Los_Angeles',
-  'India Standard Time': 'Asia/Kolkata',
-  'China Standard Time': 'Asia/Shanghai',
-  'Tokyo Standard Time': 'Asia/Tokyo',
-  'AUS Eastern Standard Time': 'Australia/Sydney',
-};
-
-function validZone(name) {
-  if (!name) return null;
-  const clean = name.replace(/^"|"$/g, '').replace(/^\//, '');
-  const zone = WINDOWS_ZONES[clean] || clean;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone });
-    return zone;
-  } catch {
-    return null;
-  }
-}
-
-/** The offset (ms) of `zone` from UTC at instant `ms`. */
-function offsetAt(zone, ms) {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(ms));
-  const v = Object.fromEntries(parts.map((p) => [p.type, Number(p.value)]));
-  return Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute, v.second) - Math.floor(ms / 1000) * 1000;
-}
-
-/** A wall-clock time in `zone` (an IANA name, or null for this device's zone) as a Date. */
-function wallTime(y, mo, d, h, mi, s, zone) {
-  if (!zone) return new Date(y, mo - 1, d, h, mi, s);
-  const guess = Date.UTC(y, mo - 1, d, h, mi, s);
-  let ms = guess - offsetAt(zone, guess);
-  ms = guess - offsetAt(zone, ms);
-  return new Date(ms);
-}
 
 /**
  * An iCalendar date or date-time: {date, allDay} or null. `zone` is the TZID (or a link's time zone);
@@ -127,11 +79,12 @@ function zonedLine(p) {
 
 /**
  * The zone a repeating event repeats in: 9:00 in New York stays 9:00 there, also in the weeks when
- * the clock changed on one side only. None for a whole day or a time without a zone.
+ * the clock changed on one side only. None for a whole day or a time without a zone. `own`: the zone
+ * a Google Calendar link names (ctz); its times may still be written in UTC.
  */
-function repeatZone(recurrence, value, tz, allDay) {
+function repeatZone(recurrence, value, tz, allDay, own = null) {
   if (!recurrence.length || allDay) return {};
-  const zone = /Z$/i.test((value || '').trim()) ? 'UTC' : validZone(tz);
+  const zone = own || (/Z$/i.test((value || '').trim()) ? 'UTC' : validZone(tz));
   return zone ? { timeZone: zone } : {};
 }
 
@@ -283,7 +236,7 @@ export function parseLink(raw, now = Date.now()) {
       if (q.get('eid')) return existing(q.get('eid'));
       const when = templateTimes(q.get('dates'), q.get('ctz'), now);
       const recur = q.getAll('recur').filter((r) => /^(RRULE|EXDATE|RDATE)[:;]/i.test(r));
-      return { kind: 'events', events: [{ title: (q.get('text') || '').trim(), ...when, location: (q.get('location') || '').trim(), description: (q.get('details') || '').trim(), recurrence: recur, ...repeatZone(recur, (q.get('dates') || '').split('/')[0], q.get('ctz'), when.allDay) }] };
+      return { kind: 'events', events: [{ title: (q.get('text') || '').trim(), ...when, location: (q.get('location') || '').trim(), description: (q.get('details') || '').trim(), recurrence: recur, ...repeatZone(recur, (q.get('dates') || '').split('/')[0], q.get('ctz'), when.allDay, validZone(q.get('ctz'))) }] };
     }
     const eid = q.get('eid') || (/\/(?:event|eventedit)\/([A-Za-z0-9_-]+=*)\/?$/.exec(url.pathname) || [])[1];
     if (eid) return existing(eid);

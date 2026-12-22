@@ -432,6 +432,11 @@ export function meetingLinkStep(link, { events = [], calendars = [], eventErrors
   return { action: 'fetch' };
 }
 
+/** The links of the events for which `match(link)` holds, now to the calendar and event `to(link)` answers. */
+export function moveMeetingLinks(meetings, match, to) {
+  return Object.fromEntries(Object.entries(meetings || {}).map(([key, link]) => [key, link && match(link) ? { ...link, ...to(link) } : link]));
+}
+
 /** Drops a task's link; the planning stays. */
 export function unlinkFromMeeting(meetings, key) {
   const out = { ...meetings };

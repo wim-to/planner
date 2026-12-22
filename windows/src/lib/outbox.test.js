@@ -550,3 +550,33 @@ test('a storage that is full: the queue goes on in memory', async () => {
   assert.equal((await box.flush()).sent, 2);
   assert.equal(box.count(), 0);
 });
+
+test('another window sees that the waiting changes were sent', async () => {
+  const storage = memStorage();
+  let online = false;
+  const { send } = fakeSend(() => (online ? { status: 200, data: { id: 'e' } } : offline()));
+  const a = createOutbox({ storage, send });
+  const seen = [];
+  const b = createOutbox({ storage, send, onChange: (n) => seen.push(n) });
+  await a.request('google', { method: 'PATCH', path: 'calendars/c/events/e', body: { summary: 'A' } });
+  assert.equal(b.count(), 1);
+  online = true;
+  await a.flush();
+  await b.flush();
+  assert.deepEqual(seen, [1, 0]);
+});
+
+test('a create of an event that waits already takes the place of its waiting changes', async () => {
+  const storage = memStorage();
+  let online = false;
+  const { send, calls } = fakeSend((service, req) => (!online ? offline() : req.method === 'GET' || !req.method ? { status: 404, data: {} } : { status: 200, data: { id: 'e' } }));
+  const box = createOutbox({ storage, send });
+  await box.request('google', { method: 'PATCH', path: 'calendars/c/events/e', body: { status: 'confirmed' } });
+  const res = await box.request('google', { method: 'POST', path: 'calendars/c/events', body: { id: 'e', summary: 'A', status: 'confirmed' } });
+  assert.equal(res.data.summary, 'A');
+  online = true;
+  calls.length = 0;
+  const report = await box.flush();
+  assert.deepEqual([report.sent, report.gone, box.count()], [1, [], 0]);
+  assert.deepEqual(calls.map((c) => (c.req || c[1] || c).method), ['POST']);
+});

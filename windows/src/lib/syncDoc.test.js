@@ -188,3 +188,32 @@ test('pull never goes back to an older copy than the last one saved', async () =
   await doc.pull();
   assert.equal(doc.get().theme, 'dark');
 });
+
+test('a document deleted from the server: refused while the old sign-in may still count, then saved as new', async () => {
+  let at = 1000;
+  let answer = { status: 200, data: { updatedAt: 10, data: { theme: 'dark' } } };
+  const puts = [];
+  const storage = memStorage();
+  const make = () => createSyncDoc({ name: 'settings', kind: 'settings', storage, initial: {}, now: () => at, request: async (method, body) => (method === 'PUT' ? (puts.push(body.baseUpdatedAt), typeof answer === 'function' ? answer(body) : answer) : answer.pull || answer), ...noTimer });
+  let doc = make();
+  await doc.pull();
+  const server = (body) => (body.baseUpdatedAt ? { status: 503, data: { error: 'no_document' } } : { status: 200, data: { updatedAt: 99 } });
+  server.pull = { status: 404, data: null };
+  answer = server;
+  doc.change({ theme: 'light' });
+  assert.equal(await doc.pull(), false);
+  at += 5 * 60000;
+  assert.equal(await doc.pull(), false);
+  assert.deepEqual(puts, [10, 10]);
+  // Signed out by the delete: the wait starts again with the next sign-in.
+  answer = { status: 401, data: null };
+  assert.equal(await doc.pull(), false);
+  answer = server;
+  at += 60 * 60000;
+  assert.equal(await doc.pull(), false);
+  doc = make();
+  at += 7 * 60000;
+  assert.equal(await doc.pull(), true);
+  assert.deepEqual(puts, [10, 10, 10, 10, 0]);
+  assert.deepEqual([doc.get(), doc.isDirty()], [{ theme: 'light' }, false]);
+});

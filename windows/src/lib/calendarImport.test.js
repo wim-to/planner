@@ -119,6 +119,11 @@ test('a repeating event keeps the time zone it repeats in, with a name Google kn
   assert.equal(once.timeZone, undefined);
   const link = parseLink('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Call&dates=20261208T090000/20261208T100000&ctz=America/New_York&recur=RRULE:FREQ%3DDAILY');
   assert.equal(link.events[0].timeZone, 'America/New_York');
+  // A link that names its zone repeats there, also with its times written in UTC.
+  const utc = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=Call&dates=20261208T140000Z/20261208T150000Z&recur=RRULE:FREQ%3DDAILY';
+  assert.equal(parseLink(`${utc}&ctz=America/New_York`).events[0].timeZone, 'America/New_York');
+  assert.equal(parseLink(`${utc}&ctz=Nowhere/Land`).events[0].timeZone, 'UTC');
+  assert.equal(parseLink(utc).events[0].timeZone, 'UTC');
 });
 
 test('cancellations and broken events give nothing', () => {

@@ -268,6 +268,35 @@ class ServerAccountsTest {
     }
 
     @Test
+    fun `a list asked for while an account is being disconnected doesn't bring it back`() = runBlocking {
+        store.save(Service.GOOGLE, StoredAccount("g", "gr", null, "wim@x.nl"))
+        store.save(Service.NOTION, StoredAccount("n1", null, null, "Werk", server = true))
+        server.put(Service.NOTION, ServerToken("n1", null, "Werk"))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var disconnecting: kotlinx.coroutines.Job? = null
+        val late = object : TokenServer by server {
+            override suspend fun delete(google: String, service: Service, acct: String): ServerResult<Unit> {
+                gate.await()
+                return server.delete(google, service, acct)
+            }
+
+            override suspend fun list(google: String) = server.list(google).also {
+                gate.complete(Unit)
+                disconnecting?.join()
+            }
+        }
+        val slow = Accounts(store, api, late, identity) { now }
+        disconnecting = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { slow.disconnect(Service.NOTION) }
+        slow.syncServer()
+        assertNull(store.load(Service.NOTION))
+
+        // Connected again on another device: the next list brings it here.
+        server.put(Service.NOTION, ServerToken("n2", null, "Werk"))
+        slow.syncServer()
+        assertEquals("n2", store.load(Service.NOTION)?.accessToken)
+    }
+
+    @Test
     fun `signing out of the main Google account also drops sign-ins the server never got and disconnects that waited`() = runBlocking {
         // A Notion sign-in from before the server kept them, and a disconnect that could not be sent.
         store.save(Service.NOTION, StoredAccount("old", "nr", null, "Werk"))

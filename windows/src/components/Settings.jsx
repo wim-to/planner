@@ -2311,7 +2311,10 @@ function GoogleAccountPage({ acct }) {
     }
   };
   const forget = async () => {
-    const ok = await ask({ title: t('forget.title'), body: t('forget.body'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
+    // What waits goes to its own service first; what can't be sent is lost with the sign-out.
+    const lost = await useStore.getState().unsentChanges();
+    const unsent = lost === 1 ? t('account.unsent1') : lost ? t('account.unsent', { n: lost }) : '';
+    const ok = await ask({ title: t('forget.title'), body: unsent ? `${unsent} ${t('forget.body')}` : t('forget.body'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
     if (!ok) return;
     setBusy(true);
     await deleteServerData();

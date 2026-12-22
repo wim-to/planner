@@ -75,6 +75,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     var billable by rememberSaveable { mutableStateOf(entry.billable ?: false) }
     var saving by rememberKept { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmNextDay by rememberSaveable { mutableStateOf(false) }
     // What the form opened with, to know whether closing would lose a change.
     val filled = listOf(description, day, startMin, endMin, projectId, taskId, billable).joinToString("|")
     val opened = rememberSaveable { filled }
@@ -86,6 +87,13 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     val end = if (running) null else TimeTracking.editedEnd(entry.start, entry.end, d, startMin, endMin, zone) ?: start
     val edit = TogglEdit(description, projectId.takeIf { it > 0 }, start, end, taskId.takeIf { it > 0 }, billable)
     val valid = Toggl.validEdit(edit, running) && (!running || start <= tick)
+    val save = {
+        saving = true
+        vm.saveTogglEntry(entry, edit) { ok ->
+            saving = false
+            if (ok) onDismiss()
+        }
+    }
     FullScreenDialog(
         title = "",
         confirm = stringResource(R.string.action_save),
@@ -94,11 +102,9 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         dirty = filled != opened,
         onDismiss = onDismiss,
         onConfirm = {
-            saving = true
-            vm.saveTogglEntry(entry, edit) { ok ->
-                saving = false
-                if (ok) onDismiss()
-            }
+            // An end that moves to the next day here is asked about, as for a Notion time entry.
+            val over = { a: Long, b: Long? -> b != null && Dates.dayOf(b, zone) != Dates.dayOf(a, zone) }
+            if (over(start, end) && !over(entry.start, entry.end)) confirmNextDay = true else save()
         },
         actions = {
             // As the event's "Open in Google": Toggl's timer page (Toggl has no link to one entry).
@@ -170,6 +176,19 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         }
         if (!valid) Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
         }
+    }
+    if (confirmNextDay) {
+        ConfirmDialog(
+            stringResource(R.string.timer_next_day_title),
+            stringResource(R.string.timer_next_day_body),
+            stringResource(R.string.timer_next_day),
+            onConfirm = {
+                confirmNextDay = false
+                save()
+            },
+            onDismiss = { confirmNextDay = false },
+            dismiss = stringResource(R.string.timer_edit_end),
+        )
     }
     if (confirmDelete) {
         ConfirmDialog(

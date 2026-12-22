@@ -16,6 +16,7 @@ const ONE = { ...MASTER, id: 's_1', recurrence: undefined, recurringEventId: 's'
 
 const sent = [];
 let gone = null;
+let offline = false;
 const platform = {
   kind: 'web',
   storage: localJson(globalThis.localStorage),
@@ -23,6 +24,7 @@ const platform = {
   completeSignIn: async () => null,
   async request(service, req) {
     const path = String(req.path);
+    if (offline) return { status: 0, data: null };
     if (gone && req.method === 'PATCH' && path.endsWith(gone)) return { status: 404, data: {} };
     if (req.method && req.method !== 'GET') {
       if (service === 'google' && path.startsWith('calendars/')) sent.push([req.method, path.replace('calendars/', ''), req.body, req.query]);
@@ -97,6 +99,65 @@ test('Undo of a delete brings the event itself back, with its links; a lost one 
   assert.deepEqual([body.location, body.visibility, body.extendedProperties.private.plannerProject, body.reminders.overrides[0].minutes], ['Room 1', 'private', 'p1', 5]);
   assert.deepEqual(s().planning.meetings['notion:t1'], { cal: 'work', ev: s().events[0].id, o: 0 });
   assert.equal(s().events[0].id, body.id);
+});
+
+test('"this and following" from a moved occurrence: without a new time the series stays on its own days', async () => {
+  // Planned on Monday 30 November, moved on its own to Wednesday; only the title changes now.
+  const wed = { ...ONE, start: { dateTime: '2026-12-02T15:00:00+01:00' }, end: { dateTime: '2026-12-02T17:00:00+01:00' } };
+  sent.length = 0;
+  useStore.setState({ askScope: async () => 'following' });
+  await s().saveEvent(fromGoogle(wed, 'work'), { title: 'New' });
+  const body = sent[0][2];
+  assert.deepEqual([body.summary, body.recurrence], ['New', ['RRULE:FREQ=WEEKLY;BYDAY=MO']]);
+  assert.match(body.start.dateTime, /^2026-11-30T10:00/);
+  assert.match(body.end.dateTime, /^2026-11-30T11:00/);
+});
+
+test('a series in another time zone keeps that zone', async () => {
+  const start = MASTER.start;
+  MASTER.start = { ...start, timeZone: 'America/New_York' };
+  const later = { start: new Date(2026, 10, 30, 12), end: new Date(2026, 10, 30, 13), allDay: false };
+  assert.equal((await save('all', later))[0][2].start.timeZone, 'America/New_York');
+  assert.equal((await save('following', later))[0][2].start.timeZone, 'America/New_York');
+  assert.equal((await save('following', { title: 'New' }))[0][2].start.timeZone, 'America/New_York');
+  MASTER.start = start;
+});
+
+test('an event that goes to another calendar keeps its tasks', async () => {
+  const link = (ev) => useStore.setState({ planning: { ...s().planning, meetings: { 'notion:t1': { cal: 'work', ev, o: 0 }, 'notion:t2': { cal: 'work', ev: 'other' } } } });
+  // Whether the event is really there is asked of Google, which this one doesn't know.
+  const { reconcileMeetings } = s();
+  useStore.setState({ reconcileMeetings: async () => {} });
+  const linked = () => s().planning.meetings['notion:t1'];
+  link('s_1');
+  await save('this', { calId: 'home' });
+  assert.deepEqual(linked(), { cal: 'home', ev: sent[0][2].id, o: 0 });
+  link('s_20261130T090000Z');
+  await save('all', { calId: 'home' });
+  assert.deepEqual(linked(), { cal: 'home', ev: 's_20261130T090000Z', o: 0 });
+  link('e2');
+  useStore.setState({ askScope: async () => 'this' });
+  await s().saveEvent(fromGoogle({ ...MASTER, id: 'e2', recurrence: undefined }, 'work'), { calId: 'home' });
+  assert.deepEqual(linked(), { cal: 'home', ev: 'e2', o: 0 });
+  assert.deepEqual(s().planning.meetings['notion:t2'], { cal: 'work', ev: 'other' });
+  useStore.setState({ reconcileMeetings });
+});
+
+test('Undo of a delete without a connection: the event is back at once, and nothing of it is lost', async () => {
+  const ev = fromGoogle({ id: 'e9', summary: 'Review', status: 'confirmed', start: MASTER.start, end: MASTER.end }, 'work');
+  let undo;
+  useStore.setState({ events: [ev], ask: async () => ({ value: 'this' }), pushUndo: (_, run) => (undo = run), planning: { ...s().planning, meetings: { 'notion:t1': { cal: 'work', ev: 'e9', o: 0 } } } });
+  offline = true;
+  await s().deleteEvent(ev);
+  await undo();
+  const [back] = s().events;
+  assert.deepEqual([back.id, back.title, back.start], ['e9', 'Review', ev.start]);
+  assert.deepEqual(s().planning.meetings['notion:t1'], { cal: 'work', ev: 'e9', o: 0 });
+  offline = false;
+  sent.length = 0;
+  await s().flushOutbox();
+  const last = sent.at(-1);
+  assert.deepEqual([last[0], last[2].id, last[2].summary, last[2].status], ['POST', 'e9', 'Review', 'confirmed']);
 });
 
 test('a calendar file: only what failed is left for another try, and a series keeps its own zone', async () => {

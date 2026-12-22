@@ -95,6 +95,9 @@ object Recurrence {
         return (e.originalStart ?: e.start) <= first
     }
 
+    /** The time zone the series [master] repeats in, or null for this device's (a day, or a name nobody knows). */
+    fun zoneOf(master: JsonObject): ZoneId? = master.o("start").s("timeZone")?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+
     private val DAYS = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 
     /** An RRULE UNTIL as a local date and time. A day counts in full: its midnight for a series that starts at 0:00, else its last second. */
@@ -104,11 +107,12 @@ object Recurrence {
         if (value.endsWith("Z")) at.atZone(ZoneOffset.UTC).withZoneSameInstant(zone).toLocalDateTime() else at
     }.getOrNull()
 
-    /** "2TU" (or "-1TU") for the day of the month [to] is, in the way [value] counted [from]; null when [value] isn't [from]'s day. */
+    /** "2TU" (or "-1TU") for the day of the month [to] is, in the way [value] counted [from]; null when [value] isn't [from]'s day. A fifth week becomes the last: not every month has five. */
     private fun movedNth(value: String, from: LocalDate, to: LocalDate): String? {
         val m = Regex("([+-]?)(\\d)([A-Z]{2})").matchEntire(value) ?: return null
         if (m.groupValues[3] != DAYS[from.dayOfWeek.value - 1]) return null
-        val nth = if (m.groupValues[1] == "-" && to.dayOfMonth > to.lengthOfMonth() - 7) -1 else (to.dayOfMonth + 6) / 7
+        val week = (to.dayOfMonth + 6) / 7
+        val nth = if (week > 4 || (m.groupValues[1] == "-" && to.dayOfMonth > to.lengthOfMonth() - 7)) -1 else week
         return "$nth${DAYS[to.dayOfWeek.value - 1]}"
     }
 
@@ -117,11 +121,14 @@ object Recurrence {
      * ([allDay]). The days in the rule move along (every Monday becomes every Wednesday, the 14th
      * the 16th): Google keeps the rule as it is written, so without this the series stays on its
      * old days beside a first occurrence on the new one. An UNTIL moves by the same amount, so the
-     * series keeps as many occurrences, and takes the form Google asks ([until]). Windows: moveRecurrence.
+     * series keeps as many occurrences, and takes the form Google asks ([until]). The days are those
+     * of the calendar in [zone], the series' own time zone ([zoneOf]); what becomes a day is one on
+     * this device's calendar ([device]). Windows: moveRecurrence.
      */
-    fun move(lines: List<String>, from: Long, to: Long, allDay: Boolean, zone: ZoneId): List<String> {
+    fun move(lines: List<String>, from: Long, to: Long, allDay: Boolean, zone: ZoneId, device: ZoneId = zone): List<String> {
+        val next = if (allDay) device else zone
         val a = Instant.ofEpochMilli(from).atZone(zone).toLocalDateTime()
-        val b = Instant.ofEpochMilli(to).atZone(zone).toLocalDateTime()
+        val b = Instant.ofEpochMilli(to).atZone(next).toLocalDateTime()
         val days = ChronoUnit.DAYS.between(a.toLocalDate(), b.toLocalDate())
         return lines.map { line ->
             if (!line.startsWith("RRULE:")) return@map line
@@ -129,7 +136,7 @@ object Recurrence {
             val freq = parts.firstOrNull { it.first == "FREQ" }?.second
             "RRULE:" + parts.joinToString(";") { (k, v) ->
                 val value = when {
-                    k == "UNTIL" -> readUntil(v, a, zone)?.plus(Duration.between(a, b))?.let { until(it.atZone(zone).toInstant().toEpochMilli(), allDay, zone) }
+                    k == "UNTIL" -> readUntil(v, a, zone)?.let { until(Dates.shiftOnClock(it.atZone(zone).toInstant().toEpochMilli(), from, to, next), allDay, next) }
                     days == 0L -> null
                     k == "BYDAY" && freq == "WEEKLY" -> v.split(',').joinToString(",") { d -> DAYS.indexOf(d).let { if (it < 0) d else DAYS[Math.floorMod(it + days, 7)] } }
                     k == "BYDAY" && (freq == "MONTHLY" || freq == "YEARLY") -> movedNth(v, a.toLocalDate(), b.toLocalDate())

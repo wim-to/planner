@@ -99,10 +99,12 @@ object CalendarImport {
 
     /**
      * The zone a repeating event repeats in: 9:00 in New York stays 9:00 there, also in the weeks when
-     * the clock changed on one side only. None for a whole day or a time without a zone.
+     * the clock changed on one side only. None for a whole day or a time without a zone. [own]: [tz]
+     * is the event's own zone also when its times are in UTC, as a link's ctz.
      */
-    private fun repeatZone(recurrence: List<String>, value: String?, tz: String?, allDay: Boolean): String? = when {
+    private fun repeatZone(recurrence: List<String>, value: String?, tz: String?, allDay: Boolean, own: Boolean = false): String? = when {
         recurrence.isEmpty() || allDay -> null
+        own && knownZone(tz) != null -> knownZone(tz)?.id
         value?.trim()?.endsWith("Z", ignoreCase = true) == true -> "UTC"
         else -> knownZone(tz)?.id
     }
@@ -296,7 +298,7 @@ object CalendarImport {
                 val t = templateTimes(get("dates"), get("ctz"), zone, now)
                 val recur = q.filter { it.first == "recur" }.map { it.second }.filter { Regex("^(RRULE|EXDATE|RDATE)[:;]", RegexOption.IGNORE_CASE).containsMatchIn(it) }
                 return CalendarLink.Events(
-                    listOf(ImportedEvent(get("text").orEmpty().trim(), t.start, t.end, t.allDay, get("location").orEmpty().trim(), get("details").orEmpty().trim(), recur, repeatZone(recur, get("dates")?.substringBefore('/'), get("ctz"), t.allDay))),
+                    listOf(ImportedEvent(get("text").orEmpty().trim(), t.start, t.end, t.allDay, get("location").orEmpty().trim(), get("details").orEmpty().trim(), recur, repeatZone(recur, get("dates")?.substringBefore('/'), get("ctz"), t.allDay, own = true))),
                 )
             }
             val eid = get("eid") ?: Regex("/(?:event|eventedit)/([A-Za-z0-9_-]+=*)/?$").find(path)?.groupValues?.get(1)

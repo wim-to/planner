@@ -605,6 +605,17 @@ class OutboxTest {
     }
 
     @Test
+    fun `a whole event written under its own id replaces the changes to it that wait`() = runBlocking {
+        val ob = Outbox(MemStorage(), FakeSend { _, _, _ -> offline }.send)
+        ob.request("google", req("DELETE", "calendars/c/events/e"))
+        ob.request("google", req("PATCH", "calendars/c/events/e", """{"status":"confirmed"}"""))
+        ob.request("google", req("PATCH", "calendars/c/events/other", """{"summary":"y"}"""))
+        ob.request("google", req("POST", "calendars/c/events", """{"id":"e","summary":"x"}"""))
+        assertEquals(mapOf("e" to "create", "other" to "update"), ob.targets("google"))
+        assertEquals(3, ob.count())
+    }
+
+    @Test
     fun `clear empties the queue and its file`() = runBlocking {
         val storage = MemStorage()
         val ob = Outbox(storage, FakeSend { _, _, _ -> offline }.send)

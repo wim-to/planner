@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.PutResult
 import to.wim.planner.data.api.SyncedDoc
 import to.wim.planner.data.model.PlannerJson
@@ -209,5 +210,39 @@ class DocSyncerTest {
         store.state = SyncState(json("""{"theme":"dark"}"""))
         assertEquals(false, syncer.claim(a))
         assertEquals("dark", (store.state.local["theme"] as kotlinx.serialization.json.JsonPrimitive).content)
+    }
+
+    @Test
+    fun `a document the server lost is made again, but not while an old sign-in may still work`() = runBlocking {
+        val server = object : DocApi {
+            var doc: SyncedDoc? = null
+            var refused = false
+
+            override suspend fun get() = if (refused) throw ApiException(null, 401, "unauthorized") else doc
+
+            override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult {
+                if (doc == null && baseUpdatedAt > 0) return PutResult.Gone(ApiException(null, 503, "no_document"))
+                return PutResult.Saved(1).also { doc = SyncedDoc(1, data) }
+            }
+        }
+        var t = 1_000L
+        val start = SyncState(json("""{"theme":"dark"}"""), json("""{"theme":"light"}"""), 9)
+        val store = MemoryState(start)
+        val syncer = DocSyncer(server, store, PlannerRepository::settingsMerge, { it }, now = { t })
+        suspend fun fails() = assertTrue(runCatching { syncer.sync() }.exceptionOrNull() is ApiException)
+        fails()
+        t += DocSyncer.GONE_MS - 1
+        fails()
+        // The sign-in ended: the data was deleted on purpose. The count starts again.
+        server.refused = true
+        fails()
+        assertEquals(start, store.state)
+        server.refused = false
+        fails()
+        assertEquals(null, server.doc)
+        t += DocSyncer.GONE_MS
+        assertEquals(json("""{"theme":"dark"}"""), syncer.sync())
+        assertEquals(json("""{"theme":"dark"}"""), server.doc?.data)
+        assertEquals(SyncState(json("""{"theme":"dark"}"""), json("""{"theme":"dark"}"""), 1), store.state)
     }
 }
