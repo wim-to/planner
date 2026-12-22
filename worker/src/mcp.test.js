@@ -321,6 +321,25 @@ test('start_timer stops the running timer and starts one linked to a task', asyn
   assert.equal(clickupTask.isError, true);
 });
 
+test('start_timer stops no timer when several run, and says which timers it could not read (audit 2026-12-22, round 11)', async () => {
+  const { env, token } = await setup();
+  const two = timeServices([runningPage, { ...runningPage, id: 'dddddddd-dddd-dddd-dddd-dddddddddddd' }]);
+  const refused = await callTool(env, token, two.fetchImpl, 'start_timer', { project: 'Klant A', description: 'Call' });
+  assert.equal(refused.isError, true);
+  assert.match(refused.text, /2 timers are running/);
+  assert.ok(!two.calls.some((c) => c.method === 'PATCH' || c.url.endsWith('/v1/pages')));
+
+  const fake = timeServices([runningPage]);
+  const down = async (url, init) => (String(url).endsWith('/query') ? Response.json({ message: 'down' }, { status: 500 }) : fake.fetchImpl(url, init));
+  const list = await callTool(env, token, down, 'get_running_timers');
+  assert.deepEqual(list.data.running, []);
+  assert.match(list.data.problems[0], /Klant A could not be read/);
+  const started = await callTool(env, token, down, 'start_timer', { project: 'Klant A', description: 'Call' });
+  assert.equal(started.isError, false, started.text);
+  assert.match(started.data.problems[0], /may be running/);
+  assert.match((await callTool(env, token, down, 'stop_timer')).text, /could not be read/);
+});
+
 test('start_timer says that the old timer was stopped when the new one fails', async () => {
   const { env, token } = await setup();
   const fake = timeServices([runningPage]);

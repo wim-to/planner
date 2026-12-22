@@ -19,6 +19,12 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
 - **A deleted series stays deleted** when it was deleted after the routine, as this device knows it,
   was last changed in Notion: another device took it out and this one hasn't loaded that yet, or it was
   deleted in Google. A later change of the routine brings a missing one back at the next load.
+- **A routine is read from Notion before it is saved** or its category's calendar changes (4 seconds
+  at most): the form's change goes on that, and the series follow from it.
+- **An open form follows its entry** where nothing was typed (`followForm`, Android
+  `TimeTracking.follow`), so a timer stopped elsewhere keeps its end.
+- **A slot with text of your own** stays when one task is left, as the event would take that text along.
+- **The connector switches from one running timer only.** When several run it stops none and asks.
 - **A supply** changes by an amount (one tick, one pack) on the number Notion has now.
 - **A page written while the routines load** keeps what was written (`keepWritten`): the load may have
   read it from before.

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -77,8 +78,28 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmNextDay by rememberSaveable { mutableStateOf(false) }
     // What the form opened with, to know whether closing would lose a change.
-    val filled = listOf(description, day, startMin, endMin, projectId, taskId, billable).joinToString("|")
-    val opened = rememberSaveable { filled }
+    var seen by rememberKept { mutableStateOf(entry) }
+    var endMin0 by rememberSaveable { mutableIntStateOf(endMin) }
+    val filled = listOf(description, day, startMin, endMin, projectId, taskId, billable)
+    fun of(e: TimeEntry) = listOf(e.description, Dates.dayOf(e.start, zone).toString(), Dates.minuteOfDay(e.start, zone), endMin0, e.togglProjectId ?: 0L, e.togglTaskId ?: 0L, e.billable ?: false)
+    // What Toggl says now, for every field that was not changed here.
+    LaunchedEffect(entry) {
+        if (seen == entry) return@LaunchedEffect
+        description = TimeTracking.follow(description, seen.description, entry.description)
+        if (day == Dates.dayOf(seen.start, zone).toString() && startMin == Dates.minuteOfDay(seen.start, zone)) {
+            day = Dates.dayOf(entry.start, zone).toString()
+            startMin = Dates.minuteOfDay(entry.start, zone)
+        }
+        entry.end?.let {
+            val now = Dates.minuteOfDay(it, zone)
+            endMin = TimeTracking.follow(endMin, endMin0, now)
+            endMin0 = now
+        }
+        projectId = TimeTracking.follow(projectId, seen.togglProjectId ?: 0L, entry.togglProjectId ?: 0L)
+        taskId = TimeTracking.follow(taskId, seen.togglTaskId ?: 0L, entry.togglTaskId ?: 0L)
+        billable = TimeTracking.follow(billable, seen.billable ?: false, entry.billable ?: false)
+        seen = entry
+    }
     // A running timer's clock, to the second.
     val tick by vm.now.collectAsState()
 
@@ -99,7 +120,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
         confirm = stringResource(R.string.action_save),
         confirmEnabled = valid,
         saving = saving,
-        dirty = filled != opened,
+        dirty = filled != of(seen),
         onDismiss = onDismiss,
         onConfirm = {
             // An end that moves to the next day here is asked about, as for a Notion time entry.

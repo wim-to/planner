@@ -2443,7 +2443,8 @@ export const useStore = create((set, get) => {
     /**
      * A task leaves a slot (dragged out, planned elsewhere, removed in the panel): the slot keeps its
      * length. With one task left the slot turns back into that planned task: the event
-     * is deleted and the task planned at its start for its own length.
+     * is deleted and the task planned at its start for its own length, unless the event holds text
+     * somebody wrote in it: that would go with it, so then the slot stays with its one task.
      */
     async leaveSlot(task, ev) {
       const last = await inTurn(ev.id, async () => {
@@ -2452,7 +2453,7 @@ export const useStore = create((set, get) => {
         // As it is now: with a task added on another device it isn't down to one.
         const cur = await freshSlot(known);
         const r = slotAfterLeave(cur, get().slotItems(cur), task.key);
-        if (r.dissolve) {
+        if (r.dissolve && !withSlotNotes(cur.description, '')) {
           await get().removeEventQuietly(cur);
           return { cur, dissolve: r.dissolve };
         }
@@ -2965,7 +2966,7 @@ export const useStore = create((set, get) => {
         if (!cfg) return false;
         const acct = acctOf(cfg);
         try {
-          const body = togglStartBody({ workspaceId: entry.workspaceId, description: entry.description || '', projectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: typeof entry.billable === 'boolean' ? entry.billable : undefined, start: new Date(entry.start) });
+          const body = togglStartBody({ workspaceId: entry.workspaceId, description: entry.description || '', projectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: typeof entry.billable === 'boolean' ? entry.billable : undefined, tags: entry.tags || [], start: new Date(entry.start) });
           const raw = await TG(acct).startEntry(entry.workspaceId, body);
           try {
             await TG(entry.acct).deleteEntry(entry.workspaceId, entry.togglId);

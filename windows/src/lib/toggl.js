@@ -81,8 +81,25 @@ export function togglEntryBody({ description, projectId = null, taskId = null, b
   return { ...body, stop: end.toISOString().replace(/\.\d{3}Z$/, 'Z'), duration: Math.max(0, Math.round((end - start) / 1000)) };
 }
 
+/** What the form of a Toggl entry shows; a running one has no end yet. */
+export const togglForm = (entry, now = new Date()) => ({
+  description: entry.description,
+  togglProjectId: entry.togglProjectId == null ? '' : String(entry.togglProjectId),
+  taskId: entry.togglTaskId == null ? '' : String(entry.togglTaskId),
+  billable: !!entry.billable,
+  start: entry.start,
+  end: entry.end || now,
+});
+
+/**
+ * An open form after its entry changed elsewhere: what is still as it was filled in ([seen]) follows
+ * the entry ([fresh]), what was typed stays. A timer stopped on another device would else be saved
+ * with the end of when its form opened (audit 2026-12-22, round 11). Android: TimeTracking.follow.
+ */
+export const followForm = (form, seen, fresh) => Object.fromEntries(Object.keys(form).map((k) => [k, k in fresh && JSON.stringify(form[k]) === JSON.stringify(seen[k]) ? fresh[k] : form[k]]));
+
 /** The POST body that starts a Toggl timer now (a running entry: duration -1, no stop). */
-export function togglStartBody({ workspaceId, description, projectId = null, taskId = null, billable, start = new Date() }) {
+export function togglStartBody({ workspaceId, description, projectId = null, taskId = null, billable, tags = [], start = new Date() }) {
   return {
     created_with: 'Planner',
     workspace_id: workspaceId,
@@ -90,6 +107,7 @@ export function togglStartBody({ workspaceId, description, projectId = null, tas
     project_id: Number.isInteger(projectId) && projectId > 0 ? projectId : null,
     task_id: Number.isInteger(taskId) && taskId > 0 && Number.isInteger(projectId) && projectId > 0 ? taskId : null,
     ...(typeof billable === 'boolean' ? { billable } : {}),
+    ...(tags.length ? { tags } : {}),
     start: start.toISOString().replace(/\.\d{3}Z$/, 'Z'),
     duration: -1,
   };

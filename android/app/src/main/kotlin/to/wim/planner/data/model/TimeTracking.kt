@@ -262,6 +262,13 @@ object TimeTracking {
     }
 
     /**
+     * What an open form shows after its entry changed elsewhere: [now], unless [shown] was changed
+     * here since it was filled in with [seen]. A timer stopped on another device would else be saved
+     * with the end of when its form opened (audit 2026-12-22, round 11). Windows: followForm.
+     */
+    fun <T> follow(shown: T, seen: T, now: T): T = if (shown == seen) now else shown
+
+    /**
      * The end of a logged entry ([start0] to [end0]) as edited to [day], [startMin] and [endMin]. The
      * form has one day, the start's: an entry over midnight keeps the day it ended on, and an end
      * before the start is the next day. Null when the end is the start.

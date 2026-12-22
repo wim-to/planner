@@ -2,6 +2,7 @@ package to.wim.planner.data.repo
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -436,6 +437,54 @@ class RoutineStoreTest {
             phone.load()
             phone.ensureSeries()
             assertEquals(left, cal.events.keys.toSet())
+        }
+    }
+
+    @Test fun `a change on a phone that still has the routine of before leaves its other times alone`() = runBlocking {
+        val rename: (Routine) -> Routine = { it.copy(name = "Pillen 500 mg") }
+        val nine: (Routine) -> Routine = { it.copy(times = listOf("09:00")) }
+        val pause: (Routine) -> Routine = { it.copy(paused = true) }
+        for ((there, here, left) in listOf(
+            Triple(nine, rename, listOf("0900")),
+            Triple(pause, rename, emptyList()),
+            Triple(nine, { r: Routine -> r.copy(times = listOf("10:00")) }, listOf("1000")),
+            Triple(pause, null, emptyList()),
+        )) {
+            val notion = SharedNotion()
+            val cal = FakeCalendar(zone)
+            val pc = store(notion, cal)
+            val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+            val phone = store(notion, cal)
+            phone.load()
+            notion.now = "2026-12-14T08:00:00.000Z"
+            pc.save(there(r), r)
+            val old = phone.state.value.list.single()
+            if (here != null) phone.save(here(old), old) else phone.setCat("", RoutineCat(cal = "def@x", minutes = 45))
+            assertEquals(left, cal.events.keys.map { it.takeLast(4) })
+        }
+    }
+
+    @Test fun `a stock typed in the form and a tick at the same moment both count`() = runBlocking {
+        for (tickFirst in listOf(true, false)) {
+            val notion = SharedNotion()
+            val slow = object : RoutineBackend by notion {
+                override suspend fun page(acct: String, id: String): JsonObject? = notion.page(acct, id).also { kotlinx.coroutines.delay(20) }
+                override suspend fun update(acct: String, id: String, props: JsonObject) {
+                    kotlinx.coroutines.delay(20)
+                    notion.update(acct, id, props)
+                }
+            }
+            val s = store(slow)
+            val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), supply = Supply(stock = 5.0)))
+            val both = listOf<suspend () -> Unit>({ s.tick(s.state.value.list.single()) }, { s.save(r.copy(supply = Supply(stock = 30.0)), r) }).let { if (tickFirst) it else it.reversed() }
+            val first = launch { both[0]() }
+            kotlinx.coroutines.delay(5)
+            both[1]()
+            first.join()
+            val shown = s.state.value.list.single().supply!!.stock
+            assertEquals(30.0, shown, 1.0)
+            s.load()
+            assertEquals(shown, s.state.value.list.single().supply!!.stock, 0.0)
         }
     }
 

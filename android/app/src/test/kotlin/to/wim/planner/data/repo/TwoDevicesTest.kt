@@ -192,6 +192,17 @@ class TwoDevicesTest {
     }
 
     @Test
+    fun `a slot with a note of its own stays when one task is left`() = runBlocking {
+        val (repo, _) = shown()
+        description = "Door code 4412\n\n" + list('a', 'b')
+        assertTrue(repo.planTask(repo.state.value.data.tasks.first(), Plan(ms(15), ms(16), false)))
+        assertTrue(sent.none { it.first.startsWith("DELETE") })
+        assertTrue(description, "Door code 4412" in description)
+        assertEquals(listOf(id('b')), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
     fun `a task leaves a slot that got a third one on the PC, the slot stays`() = runBlocking {
         val (repo, _) = shown()
         description = list('a', 'b', 'c')

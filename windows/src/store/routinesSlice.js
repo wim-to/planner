@@ -96,26 +96,49 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   /** What [read] gives within 4 s, else null: a check that doesn't hold up the write for long. */
   const soon = (read) => Promise.race([read().catch(() => null), new Promise((done) => { setTimeout(done, 4000, null); })]);
   const cents = (x) => Math.round(x * 100) / 100;
+  /** Runs [run] after what else writes routine [id]'s page: its stock and its form, one at a time. */
+  const pageTurn = (id, run) => {
+    const turn = (stockTurns.get(id) || Promise.resolve()).then(run);
+    stockTurns.set(id, turn.catch(() => {}));
+    return turn;
+  };
+  /**
+   * [routine] as Notion has it now, null when that can't be told within 4 s or a change of it waits
+   * here, false when it is deleted. A copy of before a change on another device would undo that
+   * change in the calendar (audit 2026-12-22, round 11).
+   */
+  const freshRoutine = async (routine) => {
+    if (unsent(routine.id)) return null;
+    const c = confOf(routine);
+    const n = N(c.acct);
+    return soon(async () => {
+      const page = await n.page(routine.id);
+      if (page.archived || page.in_trash) return false;
+      return { ...routineFromPage(page, (await names(n, c)).db), source: routine.source, projectId: routine.projectId };
+    });
+  };
   /**
    * Changes [routine]'s stock by [delta] (shown at once, back on failure); true when it was written.
    * On the stock Notion has now: another device may have used or filled it up since the last load
    * (audit 2026-12-22, round 10). On the one known here when that can't be told or a change waits here.
    */
-  const changeStock = (routine, delta) => {
-    const run = async () => {
+  const changeStock = (routine, delta) =>
+    pageTurn(routine.id, async () => {
       const { id } = routine;
       const c = confOf(routine);
       const n = N(c.acct);
-      const supplyOf = () => get().routines.list.find((x) => x.id === id)?.supply;
-      if (!supplyOf()) return false;
+      const known = get().routines.list.find((x) => x.id === id)?.supply?.stock;
+      if (known == null) return false;
       const put = (fn) => setList((list) => list.map((x) => (x.id === id && x.supply ? { ...x, supply: { ...x.supply, stock: cents(fn(x.supply.stock)) } } : x)));
       const done = writing(id);
       put((x) => x + delta);
       try {
         const v = (await names(n, c)).db;
         const there = unsent(id) ? null : await soon(async () => (await n.page(id)).properties[v.props.stock]?.number);
-        if (Number.isFinite(there)) put(() => there + delta);
-        await n.update(id, { [v.props.stock]: { number: supplyOf()?.stock ?? cents(delta) } });
+        // Counted here, not read back from the list: a load may have emptied that meanwhile.
+        const stock = cents((Number.isFinite(there) ? there : known) + delta);
+        put(() => stock);
+        await n.update(id, { [v.props.stock]: { number: stock } });
         get().scheduleNotifications?.();
         return true;
       } catch (e) {
@@ -125,11 +148,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       } finally {
         done();
       }
-    };
-    const turn = (stockTurns.get(routine.id) || Promise.resolve()).then(run);
-    stockTurns.set(routine.id, turn.catch(() => {}));
-    return turn;
-  };
+    });
   /** A tick-off uses some of the supply, undoing or skipping it gives that back (lib/routines.js stockDelta). */
   const spendStock = async (routine, before, after) => {
     const now = get().routines.list.find((x) => x.id === routine.id) || routine;
@@ -423,7 +442,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
 
     /**
      * Saves a new or changed routine; returns it as saved, or null. [base] is the routine the form
-     * started from: only what differs from it changes (lib/routines.js mergeRoutine).
+     * started from: only what differs from it changes (lib/routines.js mergeRoutine), on the routine
+     * as Notion has it now.
      */
     async saveRoutine(input, base = null) {
       const old = input && input.id ? get().routines.list.find((x) => x.id === input.id) : null;
@@ -438,21 +458,29 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (r.supply) await ensureSupplyColumns(n, c);
         if (r.minutes) await ensureMinutesColumn(n, c);
         if (r.id) {
-          const before = get().routines.list.find((x) => x.id === r.id);
-          setList((list) => list.map((x) => (x.id === r.id ? r : x)));
+          const known = old || get().routines.list.find((x) => x.id === r.id) || null;
+          const show = (next) => setList((list) => list.map((x) => (x.id === r.id ? next(x) : x)));
+          show(() => r);
           const done = writing(r.id);
-          try {
-            const was = before ? routineProps(before, columnsOf(c), v) : {};
-            const props = Object.fromEntries(Object.entries(routineProps(r, columnsOf(c), v)).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k])));
-            if (Object.keys(props).length) await n.update(r.id, props);
-          } catch (e) {
-            if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
-            throw e;
-          } finally {
-            done();
-          }
-          await syncSeries(before || null, r);
-          return r;
+          const { before, saved } = await pageTurn(r.id, async () => {
+            const now = known ? await freshRoutine(known) : null;
+            const from = now || known;
+            // A tick-off may have changed the stock shown while this one waited for its turn.
+            const cur = get().routines.list.find((x) => x.id === r.id);
+            const next = known ? { ...mergeRoutine(known, r, now || cur || known), source: r.source, projectId: r.projectId } : r;
+            const was = from ? routineProps(from, columnsOf(c), v) : {};
+            const props = Object.fromEntries(Object.entries(routineProps(next, columnsOf(c), v)).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k])));
+            show(() => next);
+            try {
+              if (Object.keys(props).length) await n.update(r.id, props);
+            } catch (e) {
+              if (from) show(() => from);
+              throw e;
+            }
+            return { before: from, saved: next };
+          }).finally(done);
+          await syncSeries(before, saved);
+          return saved;
         }
         const page = await n.create(c.db, routineProps(r, columnsOf(c), v));
         const saved = { ...r, id: page.id, url: page.url || '' };
@@ -634,7 +662,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const cats = { ...(before.cats || {}), [name]: { ...(before.cats && before.cats[name]), ...patch } };
       get().updateSettings((s) => ({ ...s, routines: { ...s.routines, cats } }));
       const touched = get().routines.list.filter((r) => r.always && (name === '' || (r.category || '') === name));
-      for (const r of touched) await syncSeries(r, r, before);
+      const now = await Promise.all(touched.map(freshRoutine));
+      for (const [i, r] of touched.entries()) if (now[i] !== false) await syncSeries(now[i] || r, now[i] || r, before);
     },
 
     /**

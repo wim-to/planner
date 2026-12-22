@@ -112,6 +112,13 @@ async function slotOf(names, elsewhere, loaded = ['a', 'b', 'c', 'd']) {
   return { ev, task: (n) => tasks.find((x) => x.id === n) };
 }
 
+test('a slot with a note of its own stays when one task is left (audit 2026-12-22, round 11)', async () => {
+  const { ev, task } = await slotOf(['a', 'b'], `Door code 4412\n\n${block('a', 'b')}`);
+  await s().leaveSlot(task('a'), ev);
+  assert.match(slot.description, /Door code/);
+  assert.deepEqual(keysNow(), [key('b')]);
+});
+
 test('a task added to a slot keeps the task another device added a moment before', async () => {
   const { ev, task } = await slotOf(['a', 'b'], ['a', 'b', 'd']);
   await s().addToSlot(task('c'), ev);

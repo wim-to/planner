@@ -1662,7 +1662,8 @@ class PlannerRepository(
 
     /**
      * [task] leaves [slot] ([members]: its tasks as they were): the slot shrinks by the task's own
-     * length; with one task left it turns back into that planned task (the event is deleted).
+     * length; with one task left it turns back into that planned task (the event is deleted), unless
+     * the event holds text somebody wrote in it: that would go with it, so then the slot stays.
      */
     private suspend fun leaveSlot(slot: CalEvent, task: Task, members: List<Task>) {
         val last = inTurn(slot.id) {
@@ -1673,7 +1674,7 @@ class PlannerRepository(
             val lines = slotLines(known, cur, members.map { it.id })
             val r = Slots.afterLeave(cur.start, cur.end, lines.map { it.id }, lines.mapNotNull { l -> l.minutes?.let { l.id to it } }.toMap(), task.id)
             val dissolve = r.dissolve
-            if (dissolve != null) {
+            if (dissolve != null && Slots.withNotes(cur.description.orEmpty(), "").isEmpty()) {
                 deleteEvent(cur, notify = false, quiet = true)
                 return@inTurn cur to dissolve
             }
@@ -3551,7 +3552,7 @@ class PlannerRepository(
      * scope gives ([Toggl.startProjectId]). Toggl's answer goes into the shown list; nothing is
      * loaded again. Answers the new entry, or null when it failed.
      */
-    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null): TimeEntry? {
+    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, tags: List<String> = emptyList()): TimeEntry? {
         val project = _settings.value.project(projectId) ?: return null
         val cfg = project.toggl ?: return null
         val acct = cfg.acct ?: Accounts.FIRST
@@ -3560,7 +3561,7 @@ class PlannerRepository(
             val chosen = choice ?: from?.let { TogglChoice(it.togglProjectId, it.togglTaskId, it.billable) }
             val pid = if (chosen != null) chosen.projectId else Toggl.startProjectId(cfg, wsProjects)
             // With [stop]: time that already ended is saved instead of a timer started.
-            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects), stop)
+            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects), stop, tags)
             val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
             _state.update { st ->
                 val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))
@@ -3620,7 +3621,7 @@ class PlannerRepository(
      * the old start and the stopped entry goes. Answers false when the new timer did not start.
      */
     private suspend fun resumeToggl(entry: TimeEntry, id: Long, workspace: Long, acct: String): Boolean {
-        startTogglTimer(entry.projectId, entry.description, start = entry.start, from = entry) ?: return false
+        startTogglTimer(entry.projectId, entry.description, start = entry.start, from = entry, tags = entry.tags) ?: return false
         runCatching { toggl.account(acct).deleteEntry(workspace, id) }.onFailure { report(it as? Exception ?: return@onFailure, Service.TOGGL) }
         _state.update { st ->
             val d = st.data.copy(togglRaw = Toggl.remove(st.data.togglRaw, id))

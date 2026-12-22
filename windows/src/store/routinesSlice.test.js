@@ -297,3 +297,102 @@ test('a tick made while the routines load stays shown, and is not made twice', a
   assert.equal(await s.get().tickRoutine(s.get().routines.list[0]), false);
   assert.equal(shared.logs.length, 1);
 });
+
+/** One Notion and one Google Calendar, for several devices; [delay] in ms per call. */
+function world({ supply = false, always = true } = {}) {
+  const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  const w = { cal: new Map(), delay: {}, clock: Date.parse('2026-12-22T10:00:30Z'), edited: page.last_edited_time };
+  w.props = { ...page.properties, [P.always]: { checkbox: always }, ...(supply ? { [P.stock]: { number: 5 }, [P.per]: { number: 1 } } : {}) };
+  const routine = () => ({ ...page, last_edited_time: w.edited, properties: structuredClone(w.props) });
+  const read = (v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Array.isArray(x) ? x.map((y) => ({ ...y, plain_text: y.plain_text ?? y.text?.content ?? '' })) : x]));
+  const minutes = () => {
+    w.clock += 60000;
+    return new Date(w.clock).toISOString();
+  };
+  const theirs = {
+    columns: async (db) => Object.values(db === 'db' ? P : VOCABS.nl.log),
+    queryAll: async (db) => (db === 'db' ? [routine()] : []),
+    page: async () => {
+      const now = routine();
+      await wait(w.delay.page);
+      return now;
+    },
+    update: async (id, props) => {
+      await wait(w.delay.update);
+      for (const [k, v] of Object.entries(props)) w.props[k] = read(v);
+      w.edited = minutes();
+    },
+    create: async () => ({ id: 'log1', created_time: w.edited }),
+    archive: async () => {},
+  };
+  const google = {
+    event: async (cal, id) => w.cal.get(id) || null,
+    insert: async (cal, body) => {
+      if (w.cal.has(body.id)) throw Object.assign(new Error('there'), { status: 409 });
+      w.cal.set(body.id, body);
+    },
+    patch: async (cal, id, body) => w.cal.set(id, { ...w.cal.get(id), ...body }),
+    remove: async (cal, id) => w.cal.set(id, { ...w.cal.get(id), status: 'cancelled', updated: minutes() }),
+  };
+  w.live = () => [...w.cal.values()].filter((e) => e.status !== 'cancelled').map((e) => e.start.dateTime.slice(11, 16)).sort();
+  w.device = async () => {
+    const { get } = store(theirs, { google: () => google });
+    get().pushUndo = () => {};
+    get().updateSettings = (f) => Object.assign(get().settings, f(get().settings));
+    await get().loadRoutines();
+    return { get, one: () => get().routines.list[0] };
+  };
+  return w;
+}
+
+test('a change on a device that still has the routine of before leaves its other times alone (audit 2026-12-22, round 11)', async () => {
+  for (const [there, here, left] of [
+    [{ times: ['09:00'] }, { name: 'Pil 500 mg' }, ['09:00']],
+    [{ paused: true }, { name: 'Pil 500 mg' }, []],
+    [{ times: ['09:00'] }, { times: ['10:00'] }, ['10:00']],
+    [{ paused: true }, null, []],
+  ]) {
+    const w = world();
+    const pc = await w.device();
+    pc.get().ensureRoutineSeries();
+    await settle();
+    const phone = await w.device();
+    assert.deepEqual(w.live(), ['08:00']);
+    await pc.get().saveRoutine({ ...pc.one(), ...there }, pc.one());
+    if (here) await phone.get().saveRoutine({ ...phone.one(), ...here }, phone.one());
+    else await phone.get().setRoutineCat('', { minutes: 30 });
+    for (const d of [pc, phone]) {
+      await d.get().loadRoutines();
+      d.get().ensureRoutineSeries();
+    }
+    await settle();
+    assert.deepEqual(w.live(), left);
+  }
+});
+
+test('a stock typed in the form and a tick at the same moment both count (audit 2026-12-22, round 11)', async () => {
+  for (const tickFirst of [true, false]) {
+    const w = world({ supply: true, always: false });
+    w.delay = { page: 20, update: 20 };
+    const d = await w.device();
+    const opened = d.one();
+    const save = () => d.get().saveRoutine({ ...opened, supply: { ...opened.supply, stock: 30 } }, opened);
+    const tick = () => d.get().tickRoutine(d.one());
+    const first = tickFirst ? tick() : save();
+    await new Promise((r) => setTimeout(r, 5));
+    await Promise.all([first, tickFirst ? save() : tick()]);
+    assert.ok(w.props[P.stock].number >= 29, `Notion has ${w.props[P.stock].number}`);
+    assert.equal(d.one().supply.stock, w.props[P.stock].number);
+  }
+});
+
+test('the stock is right when the routines go from the screen while it is read (audit 2026-12-22, round 11)', async () => {
+  const w = world({ supply: true, always: false });
+  w.delay = { page: 20 };
+  const d = await w.device();
+  const ticked = d.get().tickRoutine(d.one());
+  await new Promise((r) => setTimeout(r, 5));
+  d.get().routines.list.length = 0;
+  await ticked;
+  assert.equal(w.props[P.stock].number, 4);
+});

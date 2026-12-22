@@ -251,6 +251,24 @@ it went live. Every fix has a test that failed before.
 | Settings and planning (all) | A change undone after the answer to its save got lost came back | Medium | FIXED |
 | Planner connector (server) | A write whose connection dropped said "try again"; an answer cut off half-way was read as an empty event and written over; a tick whose supply update failed read as not ticked | Medium | FIXED |
 
+## Eleventh round, the same day
+
+Four fresh reviewers again. The server and the ninth and tenth rounds' fixes had no serious problem;
+the phone had one, from before the rebuild. The fixes have tests; the time screens themselves (Compose, React)
+and the order of the watch's switch are only covered by reading.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Time entries (Android; Toggl also PC and website) | A timer's screen that was open while the timer was stopped on another device saved the time of when it was opened as the end | High | FIXED |
+| Routines (all) | Changing a routine, or its category's calendar, on a device that hadn't loaded another device's new time or pause wrote the old "Altijd inplannen" series again | Medium | FIXED |
+| Routines (all) | A stock typed in the form and a tick at the same moment: one of the two was lost | Medium | FIXED |
+| Routines (PC, website) | The supply could be written as -1 when the routines were loaded anew during a tick | Medium | FIXED |
+| Time slots (all) | A slot with a note of your own was deleted when one task was left in it | Medium | FIXED |
+| Toggl (all) | Undoing a stop lost the entry's tags | Medium | FIXED |
+| Watch | Switching timers stopped the old one before it was sure that the new one could start | Medium | FIXED |
+| Planner connector (server) | Starting a timer stopped every running timer, and a timer that couldn't be read counted as "nothing runs" | Medium | FIXED |
+| Settings (PC, website) | A new Notion source whose fields couldn't be read was kept as having no date fields | Low | FIXED |
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

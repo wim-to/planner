@@ -15,6 +15,11 @@ class TimeTrackingTest {
 
     private fun at(hm: String) = Dates.parse("2026-11-28T$hm:00", zone)!!
 
+    @Test fun `an open form follows its entry where nothing was changed`() {
+        assertEquals(660, TimeTracking.follow(shown = 570, seen = 570, now = 660))
+        assertEquals(600, TimeTracking.follow(shown = 600, seen = 570, now = 660))
+    }
+
     @Test
     fun `stop rounds start and end to the nearest step, at least one step (as Time Tracker and the web app)`() {
         assertEquals(at("09:00") to at("10:45"), TimeTracking.stopTimes(at("09:07"), at("10:38"), 15))

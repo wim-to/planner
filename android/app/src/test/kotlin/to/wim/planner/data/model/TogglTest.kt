@@ -206,6 +206,8 @@ class TogglThrottleTest {
     fun `a new Toggl timer is posted with Planner as its maker and a running duration`() {
         val body = Toggl.startBody(7, " Mail ", 42, 1_764_752_400_123)
         assertEquals("""{"created_with":"Planner","workspace_id":7,"description":"Mail","project_id":42,"task_id":null,"start":"2025-12-03T09:00:00Z","duration":-1}""", body.toString())
+        assertEquals("[\"invoice\"]", Toggl.startBody(7, "", null, 0, tags = listOf("invoice"))["tags"].toString())
+        assertTrue("tags" !in body)
         assertEquals(null, Toggl.startBody(7, "", null, 0)["project_id"].let { if (it is kotlinx.serialization.json.JsonNull) null else it })
     }
 

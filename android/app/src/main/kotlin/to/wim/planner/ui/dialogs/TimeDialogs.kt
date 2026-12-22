@@ -143,7 +143,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     val context = LocalContext.current
     val project = model.settings.project(entry.projectId)
     val cfg = project?.time
-    val opdracht0 = entry.opdrachtIds.firstOrNull().orEmpty()
+    // What the fields were filled in with, to know which ones were changed here.
+    var opdracht0 by rememberSaveable { mutableStateOf(entry.opdrachtIds.firstOrNull().orEmpty()) }
     var description by rememberSaveable { mutableStateOf(entry.description) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(entry.start, zone).toString()) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
@@ -151,7 +152,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     var opdracht by rememberSaveable { mutableStateOf(opdracht0) }
     // "Stoppen om" of a running timer; null stops now.
     var stopMin by rememberSaveable { mutableStateOf<Int?>(null) }
-    val endMin0 = rememberSaveable { endMin }
+    var endMin0 by rememberSaveable { mutableIntStateOf(endMin) }
     var options by rememberKept { mutableStateOf<List<Pair<String, String>>?>(null) }
     var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by rememberKept { mutableStateOf(entry.extraValues) }
@@ -175,6 +176,14 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             day = Dates.dayOf(entry.start, zone).toString()
             startMin = Dates.minuteOfDay(entry.start, zone)
         }
+        entry.end?.let {
+            val now = Dates.minuteOfDay(it, zone)
+            endMin = TimeTracking.follow(endMin, endMin0, now)
+            endMin0 = now
+        }
+        val linked = entry.opdrachtIds.firstOrNull().orEmpty()
+        opdracht = TimeTracking.follow(opdracht, opdracht0, linked)
+        opdracht0 = linked
         extras = extras + entry.extraValues.filterKeys { "x:$it" !in dirty }
     }
     val d = LocalDate.parse(day)

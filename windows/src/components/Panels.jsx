@@ -174,7 +174,7 @@ import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
 import { slotCalOf } from "../lib/slotCal.js";
 import { slotBar } from "../lib/weekGoal.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
-import { togglEditProblem } from "../lib/toggl.js";
+import { followForm, togglEditProblem, togglForm } from "../lib/toggl.js";
 import { mergeClean, rangeProblem } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
 import {
@@ -2274,25 +2274,14 @@ function TogglPanel({ id, onClose }) {
     const [form, setForm] = useState(null);
     const [busy, setBusy] = useState(false);
     const acct = entry ? entry.acct || "0" : "0";
+    // What the entry was when the form was last filled from it.
+    const seen = useRef(null);
     useEffect(() => {
-        if (entry)
-            setForm(
-                (f) =>
-                    f || {
-                        description: entry.description,
-                        togglProjectId:
-                            entry.togglProjectId == null
-                                ? ""
-                                : String(entry.togglProjectId),
-                        taskId:
-                            entry.togglTaskId == null
-                                ? ""
-                                : String(entry.togglTaskId),
-                        billable: !!entry.billable,
-                        start: entry.start,
-                        end: entry.end || new Date(),
-                    },
-            );
+        if (!entry) return;
+        const fresh = togglForm(entry);
+        const was = seen.current;
+        seen.current = fresh;
+        setForm((f) => (f ? followForm(f, was, fresh) : fresh));
     }, [entry]);
     if (!entry || !form)
         return (

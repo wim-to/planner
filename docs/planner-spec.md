@@ -1264,7 +1264,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   this in the project colour ("Samen in een tijdslot"). A new slot starts at the earliest task and
   lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
-  in the block menu fits it to its tasks). With one task left the slot turns back into that planned
+  in the block menu fits it to its tasks). With one task left (and no text of your own in the event) the slot turns back into that planned
   task, for its own length (unknown: the slot's). However a task joins a slot (dropped on it, its
   "Taak toevoegen" row, the new slot form), it is planned in it, so Taken's Niet ingepland no longer
   lists it (Wim, 2026-12-11: the PC planned only a task moved within its slot): at its own time when

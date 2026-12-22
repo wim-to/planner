@@ -956,8 +956,8 @@ async function runningOf(project, ctx) {
 
 const timeProjects = (settings) => projectsOf(settings).filter((p) => p.time && p.time.db);
 
-/** The running timers, Notion and Toggl, of every project (or one): [{kind: 'notion', page, setup, project} | {kind: 'toggl', raw, acct, project}]. */
-async function allRunning(ctx, settings, projectKey) {
+/** The running timers, Notion and Toggl, of every project (or one); [unread] gets the projects that couldn't be read: [{kind: 'notion', page, setup, project} | {kind: 'toggl', raw, acct, project}]. */
+async function allRunning(ctx, settings, projectKey, unread = []) {
   const one = projectKey ? findProject(settings, projectKey) : null;
   const projects = one ? (one.time && one.time.db ? [one] : []) : timeProjects(settings);
   if (one && !(one.time && one.time.db) && !one.toggl) throw new ToolError(`"${one.name}" has no time tracking in Planner.`);
@@ -968,19 +968,24 @@ async function allRunning(ctx, settings, projectKey) {
       out.push(...(await runningOf(project, ctx)).filter((x) => !out.some((o) => o.page.id === x.page.id)).map((x) => ({ kind: 'notion', ...x })));
     } catch (error) {
       if (projectKey || !(error instanceof ToolError)) throw error;
+      unread.push(project.name);
     }
   }
-  if (!one || one.toggl) out.push(...(await time().togglRunning(ctx, settings, one)));
+  if (!one || one.toggl) out.push(...(await time().togglRunning(ctx, settings, one, unread)));
   return out;
 }
 
 /** A running timer as Claude sees it. */
 const runningOut = (item, ctx) => (item.kind === 'toggl' ? time().togglOut(item, ctx.now) : entryOut(item.page, item.setup.cfg, item.project));
 
+/** Says which projects' timers couldn't be read, so an empty list isn't taken for "nothing runs". */
+const notRead = (unread) => (unread.length ? { problems: [`The running timers of ${[...new Set(unread)].join(', ')} could not be read: one may be running there.`] } : {});
+
 async function getRunningTimers(args, ctx) {
   const settings = await ctx.settings();
-  const running = await allRunning(ctx, settings, args.project);
-  return { running: running.map((item) => runningOut(item, ctx)) };
+  const unread = [];
+  const running = await allRunning(ctx, settings, args.project, unread);
+  return { running: running.map((item) => runningOut(item, ctx)), ...notRead(unread) };
 }
 
 /** What blocks stopping an entry, as a sentence, or null (timeTracking.js stopBlocker). */
@@ -1060,8 +1065,11 @@ async function startTimer(args, ctx) {
 
   // As "Timer wisselen?" in Planner: the running timers stop first, unless they should keep running.
   const stopped = [];
+  const unread = [];
   if (!args.keep_running) {
-    const running = await allRunning(ctx, settings);
+    const running = await allRunning(ctx, settings, undefined, unread);
+    // The apps switch from one timer; of several, which one stops is the person's choice (or a colleague's timer).
+    if (running.length > 1) throw new ToolError(`${running.length} timers are running (get_running_timers shows them). Stop the one to switch from with stop_timer and its entry_id, then start with keep_running.`);
     for (const item of running) {
       const problem = item.kind === 'notion' ? stopProblem(item.setup.cfg, item.page, undefined) : null;
       if (problem) throw new ToolError(`The running timer of ${item.project.name} can't stop yet: ${problem} Or start with keep_running.`);
@@ -1074,7 +1082,7 @@ async function startTimer(args, ctx) {
   }
   if (toggl) {
     const started = await afterStop(stopped, () => time().togglStart(project, String(args.description || '').trim(), ctx));
-    return { started, ...(stopped.length ? { stopped } : {}) };
+    return { started, ...(stopped.length ? { stopped } : {}), ...notRead(unread) };
   }
 
   let description = String(args.description || '').trim();
@@ -1105,20 +1113,21 @@ async function startTimer(args, ctx) {
     ctx.fetchImpl,
     ctx.now,
   ).catch(() => null);
-  return { started: entry, ...(stopped.length ? { stopped } : {}) };
+  return { started: entry, ...(stopped.length ? { stopped } : {}), ...notRead(unread) };
 }
 
 async function stopTimer(args, ctx) {
   const settings = await ctx.settings();
-  const running = await allRunning(ctx, settings, args.project);
+  const unread = [];
+  const running = await allRunning(ctx, settings, args.project, unread);
   let chosen = running;
   if (args.entry_id) {
     const text = String(args.entry_id).trim();
     const id = notionPageId(text);
     chosen = running.filter((r) => (r.kind === 'toggl' ? text === `toggl:${r.raw.id}` : id && notionPageId(r.page.id) === id));
-    if (!chosen.length) throw new ToolError('That timer isn\'t running. get_running_timers shows the running ones.');
+    if (!chosen.length) throw new ToolError(['That timer isn\'t running. get_running_timers shows the running ones.', ...(notRead(unread).problems || [])].join(' '));
   }
-  if (!chosen.length) throw new ToolError('No timer is running.');
+  if (!chosen.length) throw new ToolError(notRead(unread).problems?.[0] || 'No timer is running.');
   if (chosen.length > 1) throw new ToolError(`${chosen.length} timers are running: say which one with entry_id (get_running_timers shows them).`);
   const tz = await ctx.timeZone();
   const endMs = args.end ? toMoment(args.end, tz, 'end') : ctx.now;
