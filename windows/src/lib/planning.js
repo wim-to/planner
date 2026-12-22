@@ -68,9 +68,9 @@ export function keyFromUrl(line) {
 export function parseSlot(description, title = '') {
   const text = String(description || '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(p|div|li|ol|ul)[^>]*>/gi, '\n')
+    .replace(/<\/?(p|div|li|ol|ul)[^<>]*>/gi, '\n')
     .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<[^<>]+>/g, '')
     .replace(/&amp;/g, '&');
   let project = null;
   const items = [];
@@ -134,12 +134,12 @@ export function slotDescription(projectName, tasks) {
 function slotNotes(description) {
   let text = String(description || '');
   // Edited in Google Calendar, the description is HTML.
-  if (/<\/?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\b[^>]*>/i.test(text)) {
+  if (/<\/?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\b[^<>]*>/i.test(text)) {
     text = text
       .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/?(p|div|li|ol|ul)\b[^>]*>/gi, '\n')
+      .replace(/<\/?(p|div|li|ol|ul)\b[^<>]*>/gi, '\n')
       .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
-      .replace(/<[^>]+>/g, '')
+      .replace(/<[^<>]+>/g, '')
       .replace(/&nbsp;/g, ' ')
       .replace(/&lt;/g, '<')
       .replace(/&gt;/g, '>')

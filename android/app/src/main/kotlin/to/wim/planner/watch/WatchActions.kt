@@ -40,7 +40,7 @@ object WatchActions {
                     val d = TimeTracking.restartDetails(entry)
                     val cfg = repo.settings.value.project(d.projectId)?.time
                     if (cfg?.ready != true) return answer(false, WatchResult.ON_PHONE)
-                    if ((cfg.descriptionRequired && d.description.isBlank()) || TimeTracking.taskMissing(cfg, d.taskId)) return answer(false, WatchResult.ON_PHONE)
+                    if (TimeTracking.needsForm(cfg, d.description, d.taskId)) return answer(false, WatchResult.ON_PHONE)
                     stopRunning()?.let { return answer(false, it) }
                     answer(repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) != null, WatchResult.FAILED)
                 } else if (action.kind == WatchStart.EVENT) {
@@ -148,14 +148,14 @@ object WatchActions {
     private fun answerOf(id: String, problem: String?) = WatchResult(id, problem == null, problem)
 
     /**
-     * Starts a timer as ▶ on a task in the app does: the opdracht that can be chosen alone, the
+     * Starts a timer (from the watch or a widget) as ▶ on a task in the app does: the opdracht that can be chosen alone, the
      * fields' default values. Null when it started, else the problem ([WatchResult.ON_PHONE] when a
      * description, task or Toggl's choices need the app).
      */
-    private suspend fun startChecked(app: PlannerApp, projectId: String, description: String, task: Task?, stopRunning: suspend () -> String?): String? {
+    suspend fun startChecked(app: PlannerApp, projectId: String, description: String, task: Task?, stopRunning: suspend () -> String? = { null }): String? {
         val repo = app.repository
         val cfg = repo.settings.value.project(projectId)?.time?.takeIf { it.ready } ?: return WatchResult.ON_PHONE
-        if ((cfg.descriptionRequired && description.isBlank()) || TimeTracking.taskMissing(cfg, task?.takeIf { it.kind == SourceKind.NOTION }?.id)) return WatchResult.ON_PHONE
+        if (TimeTracking.needsForm(cfg, description, task?.takeIf { it.kind == SourceKind.NOTION }?.id)) return WatchResult.ON_PHONE
         val opdracht = if (cfg.opdracht != null) {
             TimeTracking.pickOpdracht(repo.opdrachtOptions(projectId, task).map { it.first }, task?.let { app.device.get(DeviceKeys.OPDRACHT + it.id) })
         } else null

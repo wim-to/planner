@@ -57,8 +57,8 @@ object RemoteTimer {
      * A stop only ends the entry it names. [hasProject] says whether the project is set up for
      * time tracking here. Nothing is written to Notion; the next refresh reads the real entries.
      */
-    fun apply(entries: List<TimeEntry>, event: RemoteTimerEvent, hasProject: (String) -> Boolean, now: Long): List<TimeEntry>? {
-        val local = TimeTracking.current(entries)
+    fun apply(entries: List<TimeEntry>, event: RemoteTimerEvent, hasProject: (String) -> Boolean, now: Long, preferredId: String? = null): List<TimeEntry>? {
+        val local = TimeTracking.current(entries, preferredId)
         return when (event) {
             is RemoteTimerEvent.Stopped -> {
                 if (entries.none { it.id == event.entryId && it.running }) return null

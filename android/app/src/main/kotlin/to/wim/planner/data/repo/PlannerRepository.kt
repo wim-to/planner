@@ -61,6 +61,7 @@ import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.Contacts
+import to.wim.planner.data.model.ListEdits
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
@@ -420,6 +421,9 @@ class PlannerRepository(
     /** Event changes made here, applied again to a load that was under way when they were made. */
     private val eventEdits = EventEdits()
     private val taskEdits = TaskEdits()
+    /** The same for the time entries: Notion's and Toggl's. */
+    private val entryEdits = ListEdits<TimeEntry> { it.id }
+    private val togglEdits = ListEdits<TogglRawEntry> { "${it.acct}:${it.id}" }
     /** Timers started or stopped here, against Notion's query lag (TimeTracking.reconcile). */
     private val recentlyStarted = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val recentlyStopped = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, TimeEntry>>()
@@ -553,6 +557,7 @@ class PlannerRepository(
         }
         recentlyStarted.remove(temp)?.let { recentlyStarted[id] = it }
         recentlyStopped.remove(temp)?.let { (at, e) -> recentlyStopped[id] = at to e.copy(id = id) }
+        entryEdits.rename(temp, id) { it.copy(id = id) }
         recompute()
         scope.launch { saveCache() }
     }
@@ -757,7 +762,7 @@ class PlannerRepository(
             )
             if (session == sessions) {
                 val shown = withEdits(data, editSeq, startedAt)
-                if (writes == 0) setLoaded(shown)
+                if (writes == 0) setLoaded(shown) { withEdits(data, editSeq, startedAt) }
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed, loadedParts = LoadPart.entries.toSet()) }
                 saveCache()
                 // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
@@ -824,9 +829,24 @@ class PlannerRepository(
     /** [data] from a load with the event changes made here since it started ([editSeq]) and the task changes it can't know about ([TaskEdits]). */
     private fun withEdits(data: PlannerData, editSeq: Long, startedAt: Long): PlannerData {
         val tasks = taskEdits.apply(data.tasks, startedAt, clock())
+        val entries = entryEdits.apply(data.entries, startedAt)
+        // Stopped or saved meanwhile: also in Recent; deleted meanwhile: gone there too.
+        val gone = data.entries.mapTo(HashSet()) { it.id } - entries.mapTo(HashSet()) { it.id }
+        val recent = entryEdits.since(startedAt).let { since ->
+            if (since.isEmpty() && gone.isEmpty()) data.recent
+            else TimeTracking.mergeRecent(listOf(since.filter { !it.running }, data.recent.filter { r -> r.id !in gone && since.none { it.id == r.id } }))
+        }
         val edits = eventEdits.since(editSeq)
-        if (edits.isEmpty()) return if (tasks == data.tasks) data else data.copy(tasks = tasks)
-        return data.copy(events = EventEdits.apply(data.events, edits), ahead = EventEdits.apply(data.ahead, edits), tasks = tasks)
+        return data.copy(
+            events = if (edits.isEmpty()) data.events else EventEdits.apply(data.events, edits),
+            ahead = if (edits.isEmpty()) data.ahead else EventEdits.apply(data.ahead, edits),
+            tasks = tasks,
+            entries = entries,
+            recent = recent,
+            togglRaw = togglEdits.apply(data.togglRaw, startedAt),
+            // "Hier verdergaan" or a timer started while this load ran.
+            activeTimerId = _state.value.data.activeTimerId,
+        )
     }
 
     /** Today and the next [AHEAD_DAYS] days: what the widgets and the reminders need. */
@@ -1199,7 +1219,7 @@ class PlannerRepository(
         val loaded = jobs.awaitAll().flatten().distinctBy { it.id }
         // A failed query never clears entries or the running timer; a start or stop made here is
         // covered for a minute while Notion's query catches up.
-        val r = TimeTracking.reconcile(loaded, old.entries, failed, recentlyStarted, recentlyStopped, clock())
+        val r = TimeTracking.reconcile(loaded, old.entries, failed, recentlyStarted, recentlyStopped, clock(), old.activeTimerId)
         if (r.stoppedElsewhere != null && timeProjects.any { it.id == r.stoppedElsewhere.projectId }) _notices.emit(Notice.TimerStoppedElsewhere)
         r.entries to schemas
     }
@@ -1369,10 +1389,10 @@ class PlannerRepository(
      * A load's [data] shown: the lists that came back the same keep the instances shown before
      * ([PlannerData.reusing]), and the membership is worked out again only when it changed, both
      * off the drawing thread. The calendar then sees nothing new and is not worked out again: a
-     * load every minute that changed nothing no longer makes the screen stutter.
+     * load every minute that changed nothing no longer makes the screen stutter. [again] gives the load
+     * with the changes made here until now.
      */
-    private suspend fun setLoaded(data: PlannerData) {
-        if (data.zone == null) return setLoaded(data.copy(zone = zone().id))
+    private suspend fun setLoaded(data: PlannerData, again: () -> PlannerData) {
         val before = _state.value
         val (d, membership, toggl) = withContext(Dispatchers.Default) {
             val d = data.reusing(before.data)
@@ -1381,8 +1401,8 @@ class PlannerRepository(
             Triple(d, m, t)
         }
         _state.update {
-            // A change made here meanwhile: as before, worked out again with it.
-            if (it.data !== before.data) it.copy(data = data, initial = false, membership = membershipOf(data), toggl = togglOf(data))
+            // A change made here meanwhile: laid over the load too, and worked out again with it.
+            if (it.data !== before.data) again().let { n -> it.copy(data = n, initial = false, membership = membershipOf(n), toggl = togglOf(n)) }
             else it.copy(data = d, initial = false, membership = membership, toggl = toggl)
         }
     }
@@ -3107,7 +3127,7 @@ class PlannerRepository(
     fun applyRemoteTimer(event: RemoteTimerEvent): Boolean {
         var changed = false
         replaceEntries { list ->
-            val next = RemoteTimer.apply(list, event, { id -> _settings.value.project(id)?.time?.ready == true }, clock())
+            val next = RemoteTimer.apply(list, event, { id -> _settings.value.project(id)?.time?.ready == true }, clock(), _state.value.data.activeTimerId)
             changed = next != null
             next ?: list
         }
@@ -3136,14 +3156,32 @@ class PlannerRepository(
 
     /** Changes the entries; the same change reaches the copy of an entry in "Recent". */
     private fun replaceEntries(transform: (List<TimeEntry>) -> List<TimeEntry>) {
+        var before = emptyList<TimeEntry>()
+        var after = emptyList<TimeEntry>()
         _state.update { st ->
             val entries = transform(st.data.entries)
+            before = st.data.entries
+            after = entries
             val byId = entries.associateBy { it.id }
             val ids = st.data.entries.map { it.id }.toSet()
             // An entry dropped from the list (deleted, gone) leaves Recent too; an edited one is updated there.
             val recent = st.data.recent.mapNotNull { r -> byId[r.id] ?: r.takeIf { it.id !in ids } }
             st.copy(data = st.data.copy(entries = entries, recent = recent))
         }
+        entryEdits.record(clock(), before, after)
+    }
+
+    /** Changes the loaded Toggl entries and what is shown of them. */
+    private fun replaceToggl(transform: (List<TogglRawEntry>) -> List<TogglRawEntry>) {
+        var before = emptyList<TogglRawEntry>()
+        var after = emptyList<TogglRawEntry>()
+        _state.update { st ->
+            before = st.data.togglRaw
+            after = transform(before)
+            val d = st.data.copy(togglRaw = after)
+            st.copy(data = d, toggl = togglOf(d))
+        }
+        togglEdits.record(clock(), before, after)
     }
 
     private suspend fun statusType(cfg: TimeConfig): String {
@@ -3422,6 +3460,7 @@ class PlannerRepository(
                 TimeTracking.editProperties(cfg, description, updated.start, end, opdrachtId, z, extra, writeDate = times, dateFormat = _settings.value.dateFormat)
             }
             notionOf(cfg).updatePage(entry.id, props)
+            entryEdits.saved(clock(), updated)
             if (stopping) {
                 recentlyStarted.remove(entry.id)
                 recentlyStopped[entry.id] = clock() to updated
@@ -3640,10 +3679,7 @@ class PlannerRepository(
         if (!Toggl.validEdit(edit, entry.running)) return false
         return try {
             val updated = toggl.account(acct).updateEntry(workspace, id, edit, entry.running, acct)
-            _state.update { st ->
-                val d = st.data.copy(togglRaw = Toggl.replace(st.data.togglRaw, updated))
-                st.copy(data = d, toggl = togglOf(d))
-            }
+            replaceToggl { Toggl.replace(it, updated) }
             if (!quiet) {
                 val undo: (suspend () -> Unit)? = if (entry.running) null else {
                     {
@@ -3678,10 +3714,7 @@ class PlannerRepository(
             // With [stop]: time that already ended is saved instead of a timer started.
             val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects), stop, tags)
             val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
-            _state.update { st ->
-                val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))
-                st.copy(data = d, toggl = togglOf(d))
-            }
+            replaceToggl { Toggl.afterStart(it, raw) }
             if (stop != null) _notices.emit(Notice.TimerCreated)
             Toggl.shown(raw, project, _settings.value.projects, Toggl.catalog(_state.value.data.togglProjects))
         } catch (e: Exception) {
@@ -3703,11 +3736,7 @@ class PlannerRepository(
         return try {
             val raw = toggl.account(acct).stopEntry(workspace, id, acct)
             val end = raw?.end ?: clock()
-            _state.update { st ->
-                val list = st.data.togglRaw.map { if (it.id == id && it.acct == acct) raw ?: it.copy(running = false, end = maxOf(it.start, end)) else it }
-                val d = st.data.copy(togglRaw = list)
-                st.copy(data = d, toggl = togglOf(d))
-            }
+            replaceToggl { list -> list.map { if (it.id == id && it.acct == acct) raw ?: it.copy(running = false, end = maxOf(it.start, end)) else it } }
             val stopped = entry.copy(running = false, end = maxOf(entry.start, end))
             if (edit != null) {
                 if (!saveTogglEntry(stopped, edit.copy(stop = maxOf(end, edit.start + 1000)), quiet = true)) return null
@@ -3750,10 +3779,7 @@ class PlannerRepository(
     private suspend fun resumeToggl(entry: TimeEntry, id: Long, workspace: Long, acct: String): Boolean {
         startTogglTimer(entry.projectId, entry.description, start = entry.start, from = entry, tags = entry.tags) ?: return false
         runCatching { toggl.account(acct).deleteEntry(workspace, id) }.onFailure { report(it as? Exception ?: return@onFailure, Service.TOGGL) }
-        _state.update { st ->
-            val d = st.data.copy(togglRaw = Toggl.remove(st.data.togglRaw, id))
-            st.copy(data = d, toggl = togglOf(d))
-        }
+        replaceToggl { Toggl.remove(it, id) }
         return true
     }
 
@@ -3763,18 +3789,12 @@ class PlannerRepository(
         val workspace = entry.togglWorkspaceId ?: return false
         return try {
             toggl.account(entry.togglAcct).deleteEntry(workspace, id)
-            _state.update { st ->
-                val d = st.data.copy(togglRaw = Toggl.remove(st.data.togglRaw, id))
-                st.copy(data = d, toggl = togglOf(d))
-            }
+            replaceToggl { Toggl.remove(it, id) }
             _notices.emit(Notice.EntryDeleted)
             true
         } catch (e: Exception) {
             if ((e as? ApiException)?.notFound == true) {
-                _state.update { st ->
-                    val d = st.data.copy(togglRaw = Toggl.remove(st.data.togglRaw, id))
-                    st.copy(data = d, toggl = togglOf(d))
-                }
+                replaceToggl { Toggl.remove(it, id) }
                 return true
             }
             report(e, Service.TOGGL)
@@ -3838,6 +3858,8 @@ class PlannerRepository(
         gttAt = 0
         eventEdits.clear()
         taskEdits.clear()
+        entryEdits.clear()
+        togglEdits.clear()
         _state.value = PlannerState(initial = false)
         // After a save that was still running, so that one doesn't bring the old account's data back.
         cacheLock.withLock {

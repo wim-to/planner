@@ -124,6 +124,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -1317,8 +1318,10 @@ private fun NotifySection(settings: PlannerSettings, calendars: List<CalendarInf
     val saved by vm.deviceNotify.collectAsState()
     val d = DeviceNotify.of(saved, settings)
     val lists = notifyLists(settings, calendars, vm)
-    val notificationsOff = !NotificationManagerCompat.from(context).areNotificationsEnabled()
-    val alarmsOff = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !vm.exactAlarmsAllowed()
+    // Asked again when Planner is back on screen after Android's own settings.
+    val shown = LocalWindowInfo.current.isWindowFocused
+    val notificationsOff = remember(shown) { !NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    val alarmsOff = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && remember(shown) { !vm.exactAlarmsAllowed() }
     if (notificationsOff) {
         WarningTile(stringResource(R.string.notifications_off), stringResource(R.string.notifications_off_help)) {
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

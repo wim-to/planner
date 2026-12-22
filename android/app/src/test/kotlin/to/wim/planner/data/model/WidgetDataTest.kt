@@ -192,4 +192,12 @@ class WidgetDataTest {
         // No project with a goal.
         assertNull(WidgetData.weekGoal(settings.copy(projects = settings.projects.drop(1)), entries, day, now, zone, at("00:00", monday), at("00:00", day.plusDays(2))))
     }
+
+    @Test
+    fun `on the day the clock changes an item stands at its own hour`() {
+        val change = LocalDate.of(2027, 3, 28)
+        val noon = AgendaItem("n", "n", at("12:00", change), at("13:00", change), false, null)
+        val b = WidgetData.blocks(listOf(noon), change, zone).single()
+        assertEquals(listOf(720, 780), listOf(b.from, b.to))
+    }
 }

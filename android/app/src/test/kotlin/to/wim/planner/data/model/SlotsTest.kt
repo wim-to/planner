@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SlotsTest {
@@ -171,5 +172,13 @@ class SlotsTest {
         // Twice gives the same.
         val once = Slots.withNotes(html, list)
         assertEquals(once, Slots.withNotes(once, list))
+    }
+
+    @Test
+    fun `a description of thousands of half links is read at once`() {
+        val text = "<a href=\"x\" ".repeat(20_000)
+        val start = System.nanoTime()
+        Slots.plainText(text)
+        assertTrue("took too long", System.nanoTime() - start < 2_000_000_000L)
     }
 }

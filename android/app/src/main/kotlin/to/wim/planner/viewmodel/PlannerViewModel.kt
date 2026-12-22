@@ -1230,7 +1230,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** An .ics file opened with or shared to Planner: one event opens the new-event form, several the list to add. */
     private suspend fun importIcs(text: String?) {
         // A file of a whole calendar takes a while to read: never on the main thread.
-        val events = withContext(Dispatchers.Default) { CalendarImport.parseIcs(text, zone) }
+        val events = withContext(Dispatchers.Default) { runCatching { CalendarImport.parseIcs(text, zone) }.getOrDefault(emptyList()) }
         if (events.isEmpty()) {
             _notices.tryEmit(Notice.ImportNone)
             return
@@ -2045,14 +2045,20 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
      */
     fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, open: Boolean = true, onDone: (Boolean) -> Unit = {}) {
+        // A second tap before the first timer shows would start two.
+        if (!oneAtATime.take(startKey)) return
         write {
-            val started = repo.startTogglTimer(projectId, description, start, from, choice, stop)
-            if (started != null) {
-                _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
-                device.set(KEY_LAST_PROJECT, projectId)
-                TimeTracking.openAfterStart(started, open)?.let { _started.emit(it) }
+            try {
+                val started = repo.startTogglTimer(projectId, description, start, from, choice, stop)
+                if (started != null) {
+                    _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
+                    device.set(KEY_LAST_PROJECT, projectId)
+                    TimeTracking.openAfterStart(started, open)?.let { _started.emit(it) }
+                }
+                whenOpen(onDone)(started != null)
+            } finally {
+                oneAtATime.release(startKey)
             }
-            whenOpen(onDone)(started != null)
         }
     }
 

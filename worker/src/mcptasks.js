@@ -132,6 +132,13 @@ export function taskTools(h) {
     const text = String(taskId ?? '').trim();
     const settings = await ctx.settings();
     const notFound = () => new ToolError(`Planner has no task "${text}" in its task sources. list_tasks shows the task_id of each.`);
+    // A source that doesn't have the task is no error; one that couldn't be asked is, when no other has it.
+    let failed = null;
+    const elsewhere = (error) => {
+      if (!(error instanceof ToolError)) return false;
+      if (![400, 401, 403, 404].includes(error.status)) failed ||= error;
+      return true;
+    };
     if (text.startsWith('notion:')) {
       const id = notionPageId(text);
       if (!id) throw notFound();
@@ -143,14 +150,14 @@ export function taskTools(h) {
           token = await ctx.serviceToken('notion', acct);
           page = await ctx.call('notion', `${NOTION_API}pages/${enc(id)}`, { token });
         } catch (error) {
-          if (error instanceof ToolError) continue;
+          if (elsewhere(error)) continue;
           throw error;
         }
         const db = bareId(page.parent?.database_id);
         const hit = list.find(({ source }) => (source.acct || '0') === acct && bareId(source.db) === db);
         if (hit && !page.archived && !page.in_trash) return { src: 'notion', id: page.id, title: titleOf(page.properties), ...hit, token, page };
       }
-      throw notFound();
+      throw failed || notFound();
     }
     if (text.startsWith('clickup:')) {
       const id = text.slice('clickup:'.length);
@@ -163,14 +170,14 @@ export function taskTools(h) {
           token = await ctx.serviceToken('clickup', acct);
           task = await ctx.call('clickup', `${CLICKUP_API}task/${enc(id)}`, { token });
         } catch (error) {
-          if (error instanceof ToolError) continue;
+          if (elsewhere(error)) continue;
           throw error;
         }
         const where = { list: task.list?.id, space: task.space?.id, folder: task.folder?.id, workspace: task.team_id };
         const hit = list.find(({ source }) => (source.acct || '0') === acct && String(where[source.level || 'list'] ?? '') === String(source.id)) || list.find(({ source }) => (source.acct || '0') === acct && Object.values(where).some((v) => String(v ?? '') === String(source.id)));
         if (hit) return { src: 'clickup', id: task.id, title: task.name || '', ...hit, token, task };
       }
-      throw notFound();
+      throw failed || notFound();
     }
     if (text.startsWith('gtasks:')) {
       const id = text.slice('gtasks:'.length);
@@ -183,12 +190,12 @@ export function taskTools(h) {
           token = !source.acct || source.acct === 'main' ? ctx.googleToken : await ctx.serviceToken('google', source.acct);
           item = await ctx.call('google', `${TASKS_API}lists/${enc(source.id)}/tasks/${enc(id)}`, { token });
         } catch (error) {
-          if (error instanceof ToolError) continue;
+          if (elsewhere(error)) continue;
           throw error;
         }
         if (!item.deleted) return { src: 'gtasks', id: item.id, title: item.title || '', ...hit, token, item };
       }
-      throw notFound();
+      throw failed || notFound();
     }
     throw new ToolError(`task_id must be one from list_tasks (it starts with notion:, clickup: or gtasks:), not "${text}".`);
   }

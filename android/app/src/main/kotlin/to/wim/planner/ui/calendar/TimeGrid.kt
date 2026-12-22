@@ -149,6 +149,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.scrollBy
@@ -326,14 +327,25 @@ private val FLING = 400.dp
 /** How near the top or bottom of the hours a dragged item scrolls them on, and how fast at most (per frame). */
 private val EDGE = 48.dp
 private val EDGE_STEP = 6.dp
-private val SLOT_ROW = 22.dp
+
+/** A height made for one line of text, growing with the phone's text size so the line isn't cut in half. */
+@Composable
+private fun textHeight(dp: Dp): Dp = dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+
+/** The least height of a block: one line. */
+private val MIN_BLOCK: Dp @Composable get() = textHeight(18.dp)
+
+/** From this height a block has room for its time under its title. */
+private val TWO_LINES: Dp @Composable get() = textHeight(36.dp)
+
+private val SLOT_ROW: Dp @Composable get() = textHeight(22.dp)
 /** The title line of an event block (with its top padding): [ChipLayout] counts the lines under it. */
-private val SLOT_TITLE = 20.dp
+private val SLOT_TITLE: Dp @Composable get() = textHeight(20.dp)
 /** How far above the all-day row a drop still lands on it: the date line over it. */
 private val ALL_DAY_REACH = 32.dp
 
 /** One line of the all-day row: a 20 dp chip and the 2 dp gap below it. */
-private val ALL_DAY_LINE = 22.dp
+private val ALL_DAY_LINE: Dp @Composable get() = textHeight(22.dp)
 
 /** The all-day row's lines before the rest folds into "+N" (audit S-4, as Google Calendar). */
 private const val ALL_DAY_MAX = 3
@@ -419,7 +431,7 @@ fun TimeGrid(
     val lane = BlockText.lane(days.size).dp
     val lanePx = with(density) { lane.toPx() }
     val slopPx = with(density) { 12.dp.toPx() }
-    val minBlockPx = with(density) { 18.dp.toPx() }
+    val minBlockPx = with(density) { MIN_BLOCK.toPx() }
     val grid = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val allDayRow = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // True while the dates themselves are the all-day drop target (no all-day row, HeaderLines.AllDay.DROP):
@@ -1057,7 +1069,7 @@ private fun DayHeader(
                     maxLines = 1,
                     softWrap = false,
                 )
-                Box(Modifier.size(24.dp).background(if (isToday) primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(textHeight(24.dp)).background(if (isToday) primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
                     Text(
                         day.dayOfMonth.toString(),
                         style = MaterialTheme.typography.labelLarge,
@@ -1078,14 +1090,18 @@ private fun LoggedCell(total: Long, colW: Dp, modifier: Modifier, onClick: () ->
     // The icon stays in Week and 3 dagen on a phone too (Wim, 2026-12-16: "4u11" alone read as a time);
     // only a column too narrow for icon and "4u11" together drops it (LoggedLook).
     val hours = Format.duration(total, stringResource(R.string.hour_short))
-    val look = LoggedLook.of(colW.value)
+    val style = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    fun width(text: String) = with(density) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp().value }
+    val look = LoggedLook.of(colW.value, width(hours), width(hours.replace(" ", "")))
     val tight = look.closedUp
     Row(modifier.clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (look.icon) {
             Icon(Icons.Outlined.Timer, null, Modifier.size(if (tight) 10.dp else 12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(if (tight) 1.dp else 2.dp))
         }
-        Text(if (tight) hours.replace(" ", "") else hours, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+        Text(if (tight) hours.replace(" ", "") else hours, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1320,7 +1336,7 @@ private fun DayColumn(
             val selected = b.key == selectedKey
             val bottom = yOf((if (selected) resizeEnd else null) ?: b.end, day, from, to, zone, hourPx)
             // A task with no end is one row high, like a task in a time slot.
-            val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(18.dp)
+            val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(MIN_BLOCK)
             val x = width * col / cols
             // An event fades once it is over; an open task, and a time slot or meeting holding open
             // tasks, only after the end of their day (Wim, 2026-12-12).
@@ -1337,7 +1353,7 @@ private fun DayColumn(
                 b.event != null -> EventBlock(
                     b.event, model, drag, box, grab,
                     past = past,
-                    compact = h < 36.dp,
+                    compact = h < TWO_LINES,
                     narrow = narrow,
                     height = h,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
@@ -1352,7 +1368,7 @@ private fun DayColumn(
                 // As long as its Google event; a long press lets go of it selected, with a handle on its end.
                 b.moment != null -> RoutineChip(
                     b.moment, drag, box, grab = grab, showTime = true, narrow = narrow,
-                    tall = !b.noEnd && h >= 36.dp,
+                    tall = !b.noEnd && h >= TWO_LINES,
                     onHold = if (b.noEnd) null else ({ onSelect(b.key) }),
                 )
             }
@@ -1374,7 +1390,7 @@ private fun DayColumn(
             Box(
                 Modifier.offset(x = left + width / cols / 2 - HANDLE / 2, y = dp(bottom) - HANDLE / 2).size(HANDLE)
                     .semantics { contentDescription = label }
-                    .pointerInput(itemKey, day) {
+                    .pointerInput(itemKey, day, hourPx, bStart, bEnd) {
                         var y = 0f
                         detectVerticalDragGestures(
                             onDragStart = {
@@ -1456,7 +1472,7 @@ private fun DayColumn(
             val top = yOf(pStart, day, from, to, zone, hourPx)
             val bottom = yOf(pEnd, day, from, to, zone, hourPx)
             Box(
-                Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top).coerceAtLeast(18.dp)).padding(1.dp)
+                Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top).coerceAtLeast(MIN_BLOCK)).padding(1.dp)
                     .border(if (target != null) 3.dp else 2.dp, tint, RoundedCornerShape(6.dp))
                     .background(tint.copy(alpha = if (target != null) 0.2f else 0.12f), RoundedCornerShape(BLOCK_RADIUS)),
             ) {

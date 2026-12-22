@@ -576,4 +576,23 @@ class TimeTrackingTest {
         assertNull(TimeTracking.stoppedMeanwhile(entry, at("08:45"), entry))
         assertNull(TimeTracking.stoppedMeanwhile(entry, at("08:45"), null))
     }
+
+    @Test
+    fun `a start from a widget or the watch asks for the form only when something is missing`() {
+        val req = cfg.copy(descriptionRequired = true, taskRelation = "Taak", taskRequired = true)
+        assertTrue(TimeTracking.needsForm(req, "", "page1"))
+        assertTrue(TimeTracking.needsForm(req, "Mail", null))
+        assertTrue(!TimeTracking.needsForm(req, "Mail", "page1"))
+        assertTrue(!TimeTracking.needsForm(cfg.copy(descriptionRequired = false, taskRequired = false), "", null))
+    }
+
+    @Test
+    fun `the timer shown here counts as the one stopped elsewhere, not a newer one of someone else`() {
+        val shown = TimeEntry("a", "p", "", at("08:00"), null, running = true)
+        val other = TimeEntry("b", "p", "", at("09:00"), null, running = true)
+        val ended = shown.copy(running = false, end = at("10:00"))
+        val now = at("12:00")
+        assertEquals("a", TimeTracking.reconcile(listOf(ended, other), listOf(shown, other), emptySet(), emptyMap(), emptyMap(), now, "a").stoppedElsewhere?.id)
+        assertNull(TimeTracking.reconcile(listOf(ended, other), listOf(shown, other), emptySet(), emptyMap(), emptyMap(), now, "b").stoppedElsewhere)
+    }
 }

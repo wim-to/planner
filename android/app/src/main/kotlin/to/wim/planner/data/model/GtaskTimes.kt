@@ -283,7 +283,7 @@ object GtaskTimes {
         if (Dates.isDateOnly(value)) return Dates.parseDay(value)?.let { it.toString() to null }
         val ms = Dates.parse(value, zone) ?: return null
         val m = Dates.minuteOfDay(ms, zone)
-        return Dates.dayOf(ms, zone).toString() to "%02d:%02d".format(m / 60, m % 60)
+        return Dates.dayOf(ms, zone).toString() to "%02d:%02d".format(java.util.Locale.ROOT, m / 60, m % 60)
     }
 
     /** [state] after Google took [day] and [time] for [task]: the old time doesn't come back on the next match. */

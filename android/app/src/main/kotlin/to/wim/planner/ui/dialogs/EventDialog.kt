@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -153,6 +154,7 @@ import to.wim.planner.data.model.SlotDone
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.model.TimePeriods
 import to.wim.planner.data.model.WeekGoal
 import to.wim.planner.ui.Format
@@ -1093,7 +1095,7 @@ private fun DoneTaskRow(done: SlotDone, model: CalendarModel, tile: Color, onRem
         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = tile),
         modifier = Modifier
             .fillMaxWidth()
-            .height(TaskRowHeight)
+            .heightIn(min = TaskRowHeight)
             .then(if (onOpen != null) Modifier.clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onOpen) else Modifier),
     )
 }
@@ -1126,17 +1128,12 @@ private fun TaskOrderRow(
         headlineContent = { Text(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = if (project == null && deadline == null && own == null) null else {
             {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (own != null) {
-                        Text(if (own.noEnd) Format.time(own.start) else Format.time(own.start) + " – " + Format.time(own.end), maxLines = 1)
-                        Spacer(Modifier.width(8.dp))
-                    }
+                // What doesn't fit beside the rest goes on a next line, whole.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (own != null) Text(if (own.noEnd) Format.time(own.start) else Format.time(own.start) + " – " + Format.time(own.end), maxLines = 1)
                     // Its deadline label, as in Taken (Wim, 2026-12-12).
-                    if (deadline != null) {
-                        DeadlineChip(deadline, model.now, model.zone)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    if (project != null) {
+                    if (deadline != null) DeadlineChip(deadline, model.now, model.zone)
+                    if (project != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         ColorDot(hexColor(project.color), size = 8)
                         Spacer(Modifier.width(6.dp))
                         Text(project.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1153,7 +1150,7 @@ private fun TaskOrderRow(
         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = tile),
         modifier = Modifier
             .fillMaxWidth()
-            .height(TaskRowHeight)
+            .heightIn(min = TaskRowHeight)
             .clickable(onClickLabel = stringResource(R.string.action_edit), onClick = onOpen),
     )
 }
@@ -1506,12 +1503,14 @@ private fun MeetingNoteSection(e: CalEvent, vm: PlannerViewModel, onLink: () -> 
 private fun NotePicker(choices: suspend () -> List<NoteChoice>, zone: java.time.ZoneId, onPick: (NoteChoice) -> Unit, onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var all by remember { mutableStateOf<List<NoteChoice>?>(null) }
-    LaunchedEffect(Unit) { all = runCatching { choices() }.getOrDefault(emptyList()) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runSuspendCatching { choices() }.onSuccess { all = it }.onFailure { failed = true } }
     InputSheet(title = stringResource(R.string.note_link), onDismiss = onDismiss) {
         SheetRow(Icons.Rounded.Search) { PlainField(query, { query = it }, stringResource(R.string.search), Modifier.weight(1f)) }
         val loaded = all
         val list = remember(loaded, query) { loaded.orEmpty().filter { query.isBlank() || it.title.contains(query, ignoreCase = true) } }
         when {
+            failed -> Text(stringResource(R.string.load_failed), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
             loaded == null -> Text(stringResource(R.string.loading), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             list.isEmpty() -> Text(stringResource(if (query.isBlank()) R.string.note_none else R.string.search_no_results), Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

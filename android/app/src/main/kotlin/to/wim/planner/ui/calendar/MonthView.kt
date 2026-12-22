@@ -147,7 +147,8 @@ fun MonthView(
         // costly to compose): how many item lines fit under a day number. A tap anywhere opens the
         // day under it; holding a day starts a new item on it.
         BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)
+            // The month doesn't scroll: its last week stays above "+" and the running timer.
+            Modifier.fillMaxWidth().weight(1f).padding(bottom = 88.dp)
                 .onGloballyPositioned { weeksArea[0] = it }
                 // The month doesn't scroll, but a pull downwards goes on to pull-to-refresh, and a
                 // finger that moved is a pull, not a tap that opens a day.

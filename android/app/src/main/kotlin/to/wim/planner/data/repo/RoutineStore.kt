@@ -878,7 +878,7 @@ class RoutineStore(
         val calId = place.cal ?: return null
         val body = RoutineEvents.momentEvent(routine, place, day, time, minutes, free ?: place.free, zone())
         // The category's colour, as a project's time slot has its project's.
-        val colored = place.color?.let { JsonObject(body + ("colorId" to JsonPrimitive(to.wim.planner.data.api.GoogleCalendarClient.nearestColor(it)))) } ?: body
+        val colored = colored(body, place.color)
         val ev = google { cal().insert(calId, colored) } ?: return null
         putEvent(ev)
         return {
@@ -944,7 +944,7 @@ class RoutineStore(
         if (m == null) {
             if (state == "open") return null
             val now = now()
-            val time = "%02d:%02d".format(now.hour, now.minute)
+            val time = "%02d:%02d".format(java.util.Locale.ROOT, now.hour, now.minute)
             if (routine.isCount) return if (state == "done") tick(routine) else null
             val after = RoutineLog("", routine.key, now.toLocalDate().toString(), time, state, 1)
             val id = writeLog(routine, null, after)
@@ -1012,9 +1012,13 @@ class RoutineStore(
         for (body in RoutineEvents.pastCopies(old, until, goesOn)) c.insert(calId, body, series = true)
     }
 
+    /** [body] in Google's colour nearest to the category's [color]. */
+    private fun colored(body: JsonObject, color: String?): JsonObject =
+        if (color == null) body else JsonObject(body + ("colorId" to JsonPrimitive(to.wim.planner.data.api.GoogleCalendarClient.nearestColor(color))))
+
     /** Writes one series of [r]; with [keep] only when Google doesn't have it. False when it was deleted and stays so ([RoutineEvents.staysDeleted]). */
     private suspend fun writeSeries(c: RoutineCalendar, r: Routine?, w: SeriesEvent, keep: Boolean): Boolean =
-        c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep, edited = r?.edited.orEmpty()) != null
+        c.insert(w.cal, colored(JsonObject(w.body + ("id" to JsonPrimitive(w.id))), r?.let { place(it).color }), series = true, keep = keep, edited = r?.edited.orEmpty()) != null
 
     private val seriesChecked = HashSet<String>()
 

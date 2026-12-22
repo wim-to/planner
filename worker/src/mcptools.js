@@ -149,7 +149,7 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
       const message = data?.error?.message || data?.message || data?.err || (typeof data?.error === 'string' ? data.error : '') || response.statusText || 'error';
       if (service === 'toggl' && (response.status === 402 || response.status === 429)) throw new ToolError('Toggl allows only a few calls an hour and that limit is reached. Try again later.');
       const names = { google: 'Google', notion: 'Notion', clickup: 'ClickUp', toggl: 'Toggl' };
-      throw new ToolError(`${names[service] || service} answered ${response.status}: ${String(message).slice(0, 300)}`);
+      throw Object.assign(new ToolError(`${names[service] || service} answered ${response.status}: ${String(message).slice(0, 300)}`), { status: response.status });
     },
     google: (path, init = {}) => ctx.call('google', path.startsWith('https://') ? path : CALENDAR_API + path, { token: googleToken, ...init }),
     /** Forgets a cached lookup (a document this call just changed). */
@@ -256,9 +256,9 @@ export function gtasksApiId(linkId) {
 export function parseSlot(description) {
   const text = String(description || '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(p|div|li|ol|ul)[^>]*>/gi, '\n')
+    .replace(/<\/?(p|div|li|ol|ul)[^<>]*>/gi, '\n')
     .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<[^<>]+>/g, '')
     .replace(/&amp;/g, '&');
   let project = null;
   const tasks = [];
@@ -496,7 +496,7 @@ async function updateEvent(args, ctx) {
   // A copy made by the calendar sync is written again from the original on every run (its label starts
   // the description): a change here would be undone, or leave the copy behind. Its reminders are its own.
   const others = ['title', 'location', 'description', 'append_description', 'start', 'end', 'all_day'].some((k) => args[k] !== undefined && args[k] !== null);
-  if (others && /^\s*(?:<[^>]*>\s*)*Sync-\d+:/.test(String(current.description || ''))) throw new ToolError('This event is a copy made by calendar sync, which writes it again on every run. Change the original event. Only its reminders can be changed here.');
+  if (others && /^\s*(?:<[^<>]*>\s*)*Sync-\d+:/.test(String(current.description || ''))) throw new ToolError('This event is a copy made by calendar sync, which writes it again on every run. Change the original event. Only its reminders can be changed here.');
   const body = {};
   if (typeof args.title === 'string' && args.title.trim()) body.summary = args.title.trim();
   if (typeof args.location === 'string') body.location = args.location;

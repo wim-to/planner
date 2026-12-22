@@ -100,6 +100,8 @@ object HealthSync {
         val finished = done.toMutableSet()
         for (r in linked) {
             val link = r.hc ?: continue
+            // Not allowed to read this kind (yet): tried again once it is, not marked as done.
+            if (HealthConnect.permission(link.kind) !in granted) continue
             val units = HealthLinks.uncounted(r, HealthLinks.units(link, data, HealthLinks.backfillDays(from, today)), store.state.value.logs)
             try {
                 ticks += store.autoTick(r, units) { label(app, it) }.size

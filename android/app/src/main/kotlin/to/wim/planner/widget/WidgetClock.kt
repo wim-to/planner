@@ -11,6 +11,13 @@ object WidgetClock {
     /** The Chronometer's format for a timer that has run [elapsedMs]: "0:%s" under an hour, else "%s". */
     fun format(elapsedMs: Long): String = if (elapsedMs < HOUR) "0:%s" else "%s"
 
+    /** The text size at which a clock of [chars] bold characters fits [width] on one line, at most [max] (all in dp). */
+    fun size(width: Float, chars: Int, max: Float): Float = (width / (chars * CHAR)).coerceIn(MIN_SIZE, max.coerceAtLeast(MIN_SIZE))
+
+    /** A character of "0:00:00" in bold, on average, as a part of the text size. */
+    private const val CHAR = 0.53f
+    private const val MIN_SIZE = 10f
+
     /** True when the timer reached its first hour between [beforeMs] and [nowMs] elapsed, so the widget is redrawn. */
     fun reachedHour(beforeMs: Long, nowMs: Long): Boolean = beforeMs < HOUR && nowMs >= HOUR
 }
