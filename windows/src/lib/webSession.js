@@ -138,6 +138,8 @@ export function buildWebUrl(service, origin, path, query) {
 export function createWebSessions({ storage, fetchImpl, origin, now = () => Date.now(), onChange = () => {}, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   const refreshing = {};
   let syncing = null;
+  // Counts the accounts connected and disconnected here, see doSync.
+  let changed = 0;
   const key = (service) => `planner.auth.${service}`;
   const get = (service) => {
     const s = storage.get(key(service));
@@ -273,6 +275,8 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     const same = alive();
     for (const service of LINKED) {
       for (const acct of pendingUnlinks(service)) {
+        // Connected again while the ones before it were sent.
+        if (!pendingUnlinks(service).includes(acct)) continue;
         const { status } = await serverCall('DELETE', `${service}/${acct}`);
         if (status !== 200 || !same()) return false;
         storage.set(
@@ -281,8 +285,11 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
         );
       }
     }
+    const at = changed;
     const { status, data } = await serverCall('GET', '');
     if (status !== 200 || !data || typeof data !== 'object' || !same()) return false;
+    // Connected or disconnected here while the server answered: that answer may not know it yet.
+    if (at !== changed) return doSync();
     const expired = Array.isArray(data.expiredAccounts) ? data.expiredAccounts : [];
     for (const service of LINKED) {
       let remote = remoteAccounts(data, service);
@@ -329,6 +336,9 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
     if (!same()) throw new Error('Sign-in failed (google_required)');
     if (status !== 200 || !data || !data.access_token || !isAcct(data.acct)) throw addError(status, data);
     const item = accountFrom(data);
+    changed += 1;
+    // A disconnect of this id that still waits for the server would take it away again, everywhere.
+    if (pendingUnlinks(service).includes(item.acct)) storage.set(`planner.unlink.${service}`, pendingUnlinks(service).filter((x) => x !== item.acct));
     upsert(service, item);
     onChange({ service, acct: item.acct, reason: 'signedIn' });
     return { acct: item.acct, name: item.name };
@@ -420,6 +430,7 @@ export function createWebSessions({ storage, fetchImpl, origin, now = () => Date
       () => false,
     );
     if (!same()) return;
+    changed += 1;
     if (!done) storage.set(`planner.unlink.${service}`, [...new Set([...pendingUnlinks(service), id])]);
     if (id === '0' && LEGACY.includes(service)) set(service, null);
     saveList(

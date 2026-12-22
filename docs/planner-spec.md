@@ -432,7 +432,7 @@ accounts: only a source of calendars and Google Tasks lists, never the main acco
 service ever had (key `tk:<sub>:<service>`, where the single sign-in always lived, so older apps
 keep working with it). **An id is an account's for good** (2026-12-22): it never comes to mean another
 account, also not after disconnecting, and the same account gets its own id back when it is connected
-again. The server remembers whose `"0"` is in `tko:<sub>:<service>` (the id made from that account, not
+again (not yet an extra account connected before 3.15.1, which had a random id). The server remembers whose `"0"` is in `tko:<sub>:<service>` (the id made from that account, not
 its name or address).
 - `POST /tokens/<service>` adds an account: the token answer the app got from
   `/auth/<service>/token` (`access_token, refresh_token, expires_in`, and `workspace_id,
@@ -513,6 +513,9 @@ The apps (web, Windows, Android, the same behaviour):
   in a row leave it out, so one wrong answer doesn't sign the phone out. An answer without an
   `accounts` object is no list; the worker answers 500 rather than leave accounts out when it can't
   read its index.
+- Connecting an account drops a disconnect of the same id that still waits for the server, and an
+  account list that was asked for before an account was connected or disconnected here isn't used
+  (Windows and website ask again; Android waits for two lists).
 - When `GET /tokens` fails, Android says why instead of "sign in again": Settings › Accounts shows
   "Je verbindingen konden niet opgehaald worden van de Planner-server (<reason>)" and a source whose
   account is missing shows the same reason in the error bar. "Meld je opnieuw aan bij …" is only for

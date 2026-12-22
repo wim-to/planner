@@ -114,6 +114,11 @@ export class AccountStore {
         if (current && current.owed && current.at === record.at) {
           const { owed: _owed, ...rest } = current;
           await this.storage.put(key, rest);
+        } else if (current && current.at !== record.at) {
+          // Saved or deleted meanwhile: this older copy may have reached KV last, so it is written again.
+          await this.storage.put(key, { ...current, owed: true });
+          next = Math.min(next, now + OWED_MS);
+          continue;
         }
       } else if (record.owed) {
         next = Math.min(next, now + OWED_MS);

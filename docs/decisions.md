@@ -1,5 +1,12 @@
 # Technical decisions
 
+## 2026-12-22: Connecting an account wins from a disconnect that still waits
+
+Ids are permanent, so connecting an account again gives it the id it had. A disconnect of that id made
+without a connection would then remove it on every device at the next sync. The latest choice counts:
+connecting drops the waiting disconnect (Android did this already). An account list the server was asked
+for before such a change is asked for again instead of used.
+
 ## 2026-12-22: an unfinished planned task on today is separate from its old day, not one bar
 
 Wim, about a task drawn as one bar over 21 and 22 December: it must not stretch over the days. The item

@@ -257,6 +257,40 @@ test('a disconnect while the server is unreachable is sent on the next sync', as
   assert.equal(s.accounts().clickup.connected, false, 'not brought back');
 });
 
+test('connecting again before a waiting disconnect is sent keeps the account', async () => {
+  const { server } = tokenServer({ toggl: [{ acct: '0', access_token: 'goodkey123', expires_at: null, account_key: '7' }] });
+  let refused = false;
+  const fetchImpl = async (url, init = {}) => (refused && init.method === 'DELETE' ? reply(503, {}) : server.fetchImpl(url, init));
+  const s = createWebSessions({ storage: withGoogle(), fetchImpl, origin: ORIGIN });
+  await s.sync();
+  refused = true;
+  await s.signOut('toggl', '0');
+  refused = false;
+  await s.connectKey('toggl', 'goodkey123');
+  await s.sync();
+  assert.equal(server.entries.toggl.length, 1, 'still on the server');
+  assert.equal(s.accounts().toggl.connected, true);
+});
+
+test('an account connected while a sync waits for its list is not dropped by that list', async () => {
+  const { server } = tokenServer({});
+  let hold = null;
+  const fetchImpl = async (url, init) => {
+    const answer = await server.fetchImpl(url, init);
+    if (url === `${ORIGIN}/tokens` && hold) await hold;
+    return answer;
+  };
+  const s = createWebSessions({ storage: withGoogle(), fetchImpl, origin: ORIGIN });
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  const sync = s.sync();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await s.connectKey('toggl', 'goodkey123');
+  release();
+  await sync;
+  assert.equal(s.accounts().toggl.connected, true);
+});
+
 test('a Notion 401 asks the server to renew that account; 410 marks it expired', async () => {
   const { server, calls } = tokenServer({ notion: [{ acct: '0', access_token: 'n1', expires_at: null, workspace_name: 'Werk' }] });
   server.good = 'n2';

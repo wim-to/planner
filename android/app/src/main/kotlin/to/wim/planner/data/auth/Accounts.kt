@@ -441,6 +441,8 @@ class Accounts(
         justGone.values.removeAll { it }
         for (s in Service.entries) {
             for (acct in store.loadUnlinks(s)) {
+                // Connected again while the ones before it were sent.
+                if (acct !in store.loadUnlinks(s)) continue
                 val r = withGoogle { srv.delete(it, s, acct) }
                 if (at != session) return null
                 if (r !is ServerResult.Ok) return reason(r)

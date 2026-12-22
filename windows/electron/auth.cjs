@@ -272,6 +272,8 @@ function createAuth({
   let picking = null;
   const refreshing = {};
   let syncing = null;
+  // Counts the accounts connected and disconnected here, see doSync.
+  let changed = 0;
   // Goes up with every main sign-in and sign-out: an answer for the account before it is not kept.
   let session = 0;
   const alive = () => {
@@ -377,13 +379,18 @@ function createAuth({
     for (const service of LINKED) {
       const accts = pendingUnlinks(service);
       for (const acct of accts) {
+        // Connected again while the ones before it were sent.
+        if (!pendingUnlinks(service).includes(acct)) continue;
         const { status } = await serverCall('DELETE', `${service}/${acct}`);
         if (status !== 200 || !same()) return false;
         flags.set(`unlink.${service}`, pendingUnlinks(service).filter((x) => x !== acct));
       }
     }
+    const at = changed;
     const { status, data } = await serverCall('GET', '');
     if (status !== 200 || !data || typeof data !== 'object' || !same()) return false;
+    // Connected or disconnected here while the server answered: that answer may not know it yet.
+    if (at !== changed) return doSync();
     const expired = Array.isArray(data.expiredAccounts) ? data.expiredAccounts : [];
     for (const service of LINKED) {
       let remote = remoteAccounts(data, service);
@@ -430,6 +437,9 @@ function createAuth({
     if (!same()) throw new Error('Sign-in failed (google_required)');
     if (status !== 200 || !data || !data.access_token || !isAcct(data.acct)) throw addError(status, data);
     const item = accountFrom(data);
+    changed += 1;
+    // A disconnect of this id that still waits for the server would take it away again, everywhere.
+    if (pendingUnlinks(service).includes(item.acct)) flags.set(`unlink.${service}`, pendingUnlinks(service).filter((x) => x !== item.acct));
     upsert(service, item);
     onChange({ service, acct: item.acct, reason: 'signedIn' });
     return { acct: item.acct, name: item.name };
@@ -598,6 +608,7 @@ function createAuth({
       () => false,
     );
     if (!same()) return;
+    changed += 1;
     if (!done) flags.set(`unlink.${service}`, [...new Set([...pendingUnlinks(service), id])]);
     if (id === '0' && LEGACY.includes(service)) tokens.set(service, null);
     saveList(

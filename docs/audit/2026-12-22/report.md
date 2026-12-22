@@ -179,6 +179,19 @@ queue and the move of a series; those are fixed too.
 
 What stays open is in the issue "Planner audit: what is left after five rounds".
 
+## Sixth round, the same day
+
+A fresh look at the rebuilt accounts and server storage (3.16.0), the move of existing data to it, and
+older app versions against it. The move and older versions were sound. One serious problem, from before
+the rebuild. Every fixed item has a test that failed before, except the Android guard.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Accounts (Windows, website) | An account disconnected while the server couldn't be reached and then connected again was disconnected on every device at the next sync | High | FIXED |
+| Accounts (server) | An extra account connected before 3.15.1 gets another id when it is disconnected and connected again, so its projects lose it. The server doesn't know the old id any more | Medium | OPEN, needs a new kind of stored data |
+| Accounts (Windows, website) | An account connected or disconnected while a sync was under way could disappear or come back until the next sync | Low | FIXED |
+| Server storage | When something was saved or deleted while an older version was being copied to KV, the backup copy could stay old | Low | FIXED |
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):
