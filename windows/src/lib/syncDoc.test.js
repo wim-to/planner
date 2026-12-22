@@ -217,3 +217,30 @@ test('a document deleted from the server: refused while the old sign-in may stil
   assert.deepEqual(puts, [10, 10, 10, 10, 0]);
   assert.deepEqual([doc.get(), doc.isDirty()], [{ theme: 'light' }, false]);
 });
+
+test('a device that never synced: a change made before its first sync leaves the rest of the account alone', async () => {
+  const initial = { theme: 'system', projects: [], cal: {} };
+  const account = { theme: 'dark', projects: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], cal: { c1: { on: true } } };
+  for (const via of ['pull', 'flush']) {
+    const puts = [];
+    const doc = createSyncDoc({
+      name: 'settings',
+      kind: 'settings',
+      storage: memStorage(),
+      initial,
+      request: async (method, body) => {
+        if (method === 'GET') return { status: 200, data: { updatedAt: 70, data: account } };
+        puts.push(structuredClone(body));
+        return body.baseUpdatedAt === 70 ? { status: 200, data: { updatedAt: 80 } } : { status: 409, data: { updatedAt: 70, data: account } };
+      },
+      ...noTimer,
+    });
+    doc.change({ ...initial, projects: [{ id: 'n', name: 'New' }], cal: { c2: { on: false } } });
+    if (via === 'pull') await doc.pull();
+    else await doc.flush();
+    const saved = puts.at(-1).data;
+    assert.deepEqual(saved.projects.map((p) => p.id).sort(), ['a', 'b', 'n'], via);
+    assert.deepEqual(saved.cal, { c1: { on: true }, c2: { on: false } });
+    assert.equal(saved.theme, 'dark');
+  }
+});

@@ -60,6 +60,14 @@ const isAllDay = (event) => Boolean(event.start && event.start.date);
 /** Start of an event in ms; all-day dates count from midnight UTC (only used for matching). */
 export const startMs = (event) => (isAllDay(event) ? Date.parse(`${event.start.date}T00:00:00Z`) : Date.parse(event.start.dateTime));
 
+/**
+ * Finds the label and iCalUID of a copy made with one of `tags`. Only at the start of the
+ * description, where copyOf puts it (Google may have wrapped it in HTML), as in the Apps Script: an
+ * event that merely mentions the label, such as a meeting with a copy's text pasted into its notes,
+ * is no copy and is never changed or deleted.
+ */
+const copyPattern = (tags) => new RegExp(`^\\s*(?:<[^>]*>\\s*)*(?:${tags.map(escapeRegExp).join('|')})\\s*([^\\s<]+)`);
+
 /** The destination event (Calendar API body) for one source event. */
 export function copyOf(source, config, tag) {
   let summary = source.summary || '';
@@ -171,7 +179,7 @@ export function comesBack(source, calendarId, dest, jobs, destUids) {
   const description = source.description || '';
   for (const job of jobs) {
     if (job.DESTINATION_CALENDAR_ID !== calendarId) continue;
-    const match = description.match(new RegExp(`${escapeRegExp(job.SYNC_TAG)}\\s*(\\S+)`));
+    const match = description.match(copyPattern([job.SYNC_TAG]));
     if (!match) continue;
     if (destUids.has(match[1])) return true;
     const from = sourceIds(job).filter((id) => id !== calendarId);
@@ -189,7 +197,7 @@ export function comesBack(source, calendarId, dest, jobs, destUids) {
 export function planJob(job, destEvents, sources, jobs = [job]) {
   const tag = job.SYNC_TAG;
   // The copy's description is `<tag> <iCalUID>`, then a blank line and the source's own description.
-  const regex = new RegExp(`${escapeRegExp(tag)}\\s*(\\S+)`);
+  const regex = copyPattern([tag]);
   const managed = new Map();
   const remove = [];
   for (const event of destEvents) {
@@ -361,7 +369,7 @@ export async function clearCopies(calsync, calendarId, accessToken, fetchImpl, {
   try {
     const events = await listEvents(call, calendarId, new Date('2000-01-01T00:00:00Z'), new Date('2100-01-01T00:00:00Z'));
     if (!events) return { status: 502, body: { error: 'calendar_unreachable' } };
-    const regex = new RegExp(`(?:${tags.map(escapeRegExp).join('|')})\\s*\\S+`);
+    const regex = copyPattern(tags);
     for (const event of events) {
       if (!regex.test(event.description || '')) continue;
       const response = await call(`${calPath(calendarId)}/${encodeURIComponent(event.id)}?sendUpdates=none`, { method: 'DELETE' });

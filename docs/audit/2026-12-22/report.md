@@ -62,8 +62,8 @@ checked in code and with unit tests).
 
 ## Open, on purpose
 
-- A new Notion or ClickUp item can be made twice when the service made it but its answer was lost:
-  those services have no id we can give in advance.
+- ~~A new Notion or ClickUp item can be made twice when the service made it but its answer was
+  lost.~~ Solved in the second round, below.
 - "This and following" gives later occurrences new ids, so a task linked to one of those later
   meetings loses the link. The exception dates of an imported series don't move with the series.
 - Undoing "timer stopped" while another timer runs leaves both running.
@@ -79,3 +79,23 @@ checked in code and with unit tests).
 - Moving to Notion's newer API, needed for databases with several data sources.
 - Making a Google Meet link, repeating every n weeks or n times, a checkbox or select as "done",
   reopening a task through the AI connector.
+
+## Second round, the same day
+
+A second, independent look at sync, accounts, data loss and the fixes above (PRs #419 to #434). None
+of those fixes caused a new problem that was found.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Settings sync (PC/web) | A device that never synced put its empty project list over the account's when a setting changed before the first sync | High | FIXED |
+| Offline queue (PC/web) | Waiting changes were dropped as "account gone" when the main Google sign-in had expired | High | FIXED |
+| Offline queue (all) | A Notion page, ClickUp task or Google task whose answer was lost was made twice | High | FIXED |
+| Offline queue (all) | Such an item or event came back after deleting it offline; a moved event stood in two calendars | Medium | FIXED |
+| Offline queue (web) | A "timeout" from the server showed an error instead of waiting, so trying again could double the item | Medium | FIXED |
+| Calendar sync (server) | An event that mentioned the sync label anywhere could be deleted as a leftover copy | Low | FIXED |
+
+Not tested with a real account or device: the lookups run against imitations of Notion, ClickUp and
+Google Tasks that follow their documentation. Left open: a lost item that someone changed in the
+service before the app is back is made again; the check "changed elsewhere since" uses the device's
+clock, so a clock that is minutes wrong can let the wrong change win; two website tabs that are both
+offline share one copy of the settings, so the last one to save it wins.

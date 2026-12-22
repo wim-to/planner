@@ -180,25 +180,29 @@ class OutboxTest {
     fun `an item made offline - changes go into its create, deleting drops it`() = runBlocking {
         val f = FakeSend { _, _, _ -> offline }
         val ob = Outbox(MemStorage(), f.send)
+        // Behind a write that waits, so the create itself was never sent.
+        ob.request("notion", req("PATCH", "pages/other", """{"properties":{}}"""))
         val made = ob.request("notion", req("POST", "pages", """{"parent":{"database_id":"db"},"properties":{"Name":{"title":[{"text":{"content":"T"}}]}}}"""))
         val id = (made.data as JsonObject).s("id")!!
         assertTrue(Outbox.isTempId(id))
         ob.request("notion", req("PATCH", "pages/$id", """{"properties":{"Status":{"status":{"name":"Klaar"}}}}"""))
-        assertEquals(1, ob.count())
-        assertEquals(listOf("Name", "Status"), (ob.list()[0].req.body as JsonObject).o("properties")!!.keys.toList())
+        assertEquals(2, ob.count())
+        assertEquals(listOf("Name", "Status"), (ob.list()[1].req.body as JsonObject).o("properties")!!.keys.toList())
         ob.request("notion", req("PATCH", "pages/$id", """{"archived":true}"""))
-        assertEquals(0, ob.count())
+        assertEquals(listOf("other"), ob.list().map { it.d.target })
     }
 
     @Test
     fun `moving an event made offline creates it in the other calendar`() = runBlocking {
         val f = FakeSend { _, _, _ -> offline }
         val ob = Outbox(MemStorage(), f.send)
+        // Behind a write that waits, so the create itself was never sent.
+        ob.request("google", req("PATCH", "calendars/a/events/other", """{"summary":"Y"}"""))
         val made = ob.request("google", req("POST", "calendars/a/events", """{"summary":"X"}"""))
         val id = (made.data as JsonObject).s("id")
         ob.request("google", req("POST", "calendars/a/events/$id/move", query = mapOf("destination" to "b@x.be")))
-        assertEquals(1, ob.count())
-        assertEquals("calendars/b%40x.be/events", ob.list()[0].req.path)
+        assertEquals(2, ob.count())
+        assertEquals("calendars/b%40x.be/events", ob.list()[1].req.path)
     }
 
     @Test
