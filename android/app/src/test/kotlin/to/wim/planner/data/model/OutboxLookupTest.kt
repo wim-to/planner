@@ -271,4 +271,73 @@ class OutboxLookupTest {
         assertTrue(task("gtasks", """{"title":"n","due":"2026-12-22T00:00:00.000Z"}""", """{"id":"t","title":"n","due":"2026-12-22T00:00:00.000Z","status":"needsAction"}"""))
         assertFalse(task("gtasks", """{"title":"n"}""", """{"id":"t","title":"n","status":"completed"}"""))
     }
+
+    @Test
+    fun `times match to the minute - Notion drops the seconds of a timer`() {
+        fun made(start: String) = OutboxLookup.isMadeFrom(
+            "notion",
+            json("""{"properties":{"D":{"date":{"start":"2026-12-22T11:00:37+01:00"}}}}"""),
+            json("""{"id":"p","properties":{"D":{"type":"date","date":{"start":"$start","end":null}}}}"""),
+        )
+        assertTrue(made("2026-12-22T11:00:00.000+01:00"))
+        assertFalse(made("2026-12-22T11:02:00.000+01:00"))
+        assertFalse(made("2026-12-22"))
+    }
+
+    @Test
+    fun `an older change without an answer never ends up over a newer one of the same item`() = runBlocking {
+        var start = "09:00"
+        var updated = 1000L
+        var t = 2000L
+        val hung = CompletableDeferred<OutboxResponse>()
+        val ob = Outbox(MemStorage(), { _, r ->
+            val to = (r.body as? JsonObject).s("start")
+            if (to == "10:00" && !hung.isCompleted) {
+                hung.await()
+            } else {
+                if (to != null) { start = to; updated = t }
+                OutboxResponse(200, json("""{"id":"e1","start":"$start","updated":"${Instant.ofEpochMilli(updated)}"}"""))
+            }
+        }, now = { t })
+        fun move(id: String, to: String) = OutboxRequest("PATCH", "calendars/c/events/$id", body = json("""{"start":"$to"}"""))
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { ob.request("google", move("e1", "10:00")) }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { ob.request("google", move("e1", "11:00")) }
+        assertEquals("09:00", start)
+        t += 30_000L
+        hung.complete(OutboxResponse(0))
+        first.join()
+        second.join()
+        assertEquals(1, ob.count())
+        t += 1000L
+        ob.flush()
+        assertEquals("11:00" to 0, start to ob.count())
+    }
+
+    @Test
+    fun `signing out while a change is sent - nothing is kept or sent for the next account`() = runBlocking {
+        val sent = mutableListOf<String?>()
+        val hung = CompletableDeferred<OutboxResponse>()
+        val ob = Outbox(MemStorage(), { _, r -> sent += (r.body as? JsonObject).s("a"); hung.await() })
+        fun patch(a: String) = OutboxRequest("PATCH", "calendars/c/events/e1", body = json("""{"a":"$a"}"""))
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { ob.request("google", patch("1")) }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { ob.request("google", patch("2")) }
+        ob.clear()
+        hung.complete(OutboxResponse(0))
+        first.join()
+        second.join()
+        assertEquals(listOf("1"), sent)
+        assertEquals(0, ob.count())
+    }
+
+    @Test
+    fun `a change that still names the temporary id goes to the page that was made`() = runBlocking {
+        val n = Notion()
+        val ob = n.outbox()
+        n.down = true
+        val id = idOf(ob.request("notion", newPage("Taak")))
+        n.down = false
+        ob.flush()
+        assertEquals(200, ob.request("notion", patch(id, """{"properties":{"Status":{"status":{"name":"Klaar"}}}}""")).status)
+        assertEquals("Klaar", n.pages[0].o("properties").o("Status").o("status").s("name"))
+    }
 }

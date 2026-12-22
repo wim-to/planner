@@ -82,6 +82,27 @@ test('everything of the account goes, and nothing of another one', async () => {
   assert.deepEqual(g.revoked, ['token=del-me-1'], 'every device is signed out at Google');
 });
 
+test('several sign-ins of one service go in one go: each list is written once', async () => {
+  const env = await setup();
+  const more = ['a1111111111', 'a2222222222', 'a3333333333'];
+  for (const acct of more) await env.SYNC.put(tokenKey('me', 'notion', acct), await seal(JSON.stringify({ access_token: 'n', workspace_id: WS }), SECRET));
+  await env.SYNC.put(indexKey('me', 'notion'), JSON.stringify(more));
+  // Workers KV takes one write a second for a key.
+  const written = new Map();
+  for (const op of ['put', 'delete']) {
+    const real = env.SYNC[op].bind(env.SYNC);
+    env.SYNC[op] = async (key, ...rest) => {
+      written.set(key, (written.get(key) || 0) + 1);
+      if (written.get(key) > 1) throw new Error('429 Too Many Requests');
+      return real(key, ...rest);
+    };
+  }
+  const res = await handleRequest(req('/sync/all', 'DELETE', 'del-me-7'), env, google().fetchImpl);
+  assert.equal(res.status, 200);
+  assert.deepEqual([...env.SYNC.map.keys()].filter((k) => k.includes('me')), []);
+  assert.deepEqual(JSON.parse(env.SYNC.map.get(notionIndexKey(WS))), ['you']);
+});
+
 test('a device that still has a copy can not put it back; a new start can', async () => {
   const env = await setup();
   const g = google();

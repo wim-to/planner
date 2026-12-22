@@ -209,8 +209,17 @@ async function remove(env, sub, service, acct) {
 
 /** Every sign-in of the account goes (forget.js), also the ones that can't be read any more. */
 export async function removeAllTokens(env, sub) {
+  // Each list is written once: Workers KV takes one write a second for a key, and an account may
+  // have several sign-ins of one service or in one workspace.
+  // In this order a step that fails leaves what is needed to finish it when asked again.
+  const workspaces = new Set((await loadAll(env, sub, 'notion')).map((item) => item.entry.workspace_id).filter(Boolean));
+  for (const id of workspaces) await unfileNotion(env, sub, id);
   for (const service of TOKEN_SERVICES) {
-    for (const acct of [...(await loadIndex(env, sub, service)), '0']) await remove(env, sub, service, acct);
+    for (const acct of [...(await loadIndex(env, sub, service)), '0']) {
+      await env.SYNC.delete(tokenKey(sub, service, acct));
+      await env.SYNC.delete(refusalKey(sub, service, acct));
+    }
+    await env.SYNC.delete(indexKey(sub, service));
   }
 }
 

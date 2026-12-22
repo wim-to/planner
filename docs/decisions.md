@@ -1,5 +1,28 @@
 # Technical decisions
 
+## 2026-12-22: Third audit round: order of changes, seconds, ticks, all-day copies
+
+Reviewers who had not seen the earlier findings went over the code after the second round. The same
+on every platform, unless it says otherwise:
+
+- **A timer started on a bad connection was still made twice**: Notion drops the seconds of a time,
+  so the check of the second round didn't recognize it. Times now match to the minute.
+- **Changes to one item are sent one after another.** A slow first change that got no answer was
+  kept behind a newer one that had already arrived, and then undid it. Other items don't wait.
+- **A routine ticked offline** was counted twice after it was sent, and the next tick failed: the
+  routines kept the temporary id. They now get the real one, and a load only keeps a temporary tick
+  while it waits.
+- **Android: signing out while a change was being sent** without an answer kept that change in the
+  queue of the next account. The people and the Time list of the old account also stayed in memory.
+- **Server: settings after "Delete your data"**: the server hid that the document was gone behind a
+  general error, so other devices never saved again.
+- **Server: all-day copies between calendars in different time zones** were made and deleted in turns
+  or stood there twice at the edge of the window.
+- **Server: the AI connector no longer changes or deletes a whole series.** It could when it was
+  given the series' id. Rejected: a confirmation by the assistant, which it could give itself.
+- **Server: the last result of the calendar sync has its own key**, so a run that ends just after Off
+  can't put the sign-in back.
+
 ## 2026-12-22: Second audit round: lost answers, a new device, an expired sign-in
 
 An independent second look at sync, accounts and data loss. The same on every platform, unless it

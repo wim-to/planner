@@ -1,15 +1,15 @@
 package to.wim.planner.data.model
 
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.OffsetDateTime
+import kotlin.math.abs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import java.net.URLEncoder
-import java.time.Instant
-import java.time.OffsetDateTime
-import kotlin.math.abs
 
 /**
  * Finds the item of a create whose answer was lost: Notion, ClickUp and Google Tasks give no way
@@ -136,11 +136,11 @@ object OutboxLookup {
     private fun plain(rich: JsonElement): String =
         (rich as? JsonArray).orEmpty().joinToString("") { r -> (r as? JsonObject).let { it.s("plain_text") ?: it.o("text").s("content").orEmpty() } }
 
-    /** One moment, however it is written; a date without a time only equals that same date. */
+    /** One moment, however it is written (Notion drops the seconds of a time); a date without a time only equals that same date. */
     private fun sameMoment(a: String?, b: String?): Boolean {
         if (a == b) return true
         fun ms(x: String?) = runCatching { OffsetDateTime.parse(x).toInstant().toEpochMilli() }.getOrNull()
-        return ms(a ?: return false) != null && ms(a) == ms(b ?: return false)
+        return abs((ms(a) ?: return false) - (ms(b) ?: return false)) < 60_000L
     }
 
     /** What was merged into the create [req] after the try with [sent] that made the item [id], as a change of it; null when nothing. */

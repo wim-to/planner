@@ -2351,7 +2351,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     was saved: a new item gets a temporary id (`local-…`; a new Google event gets its real id from
     the app, so it is never made twice). The queue waits per service and account (2026-12-03): while
     an account of a service has waiting writes, new writes with that account join the queue, so
-    their order is kept, and an account that can't be reached never holds up another. A change of a waiting item is merged into the waiting write;
+    their order is kept, and an account that can't be reached never holds up another. Writes to one item
+    that are sent straight away go one after another too (2026-12-22), so an older one that gets no
+    answer never ends up over a newer one. A change of a waiting item is merged into the waiting write;
     deleting an item made offline drops it, unless it may have reached the service (below). The synced settings and planning documents already
     work offline (section 3). Things that need a read first (changing "this and following" or all
     events of a series, sign-ins) still say "no connection".
@@ -2374,14 +2376,16 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     in Google by then, it is told as gone.
     A new Notion page, ClickUp task or Google task whose answer was lost may exist as well, and
     those services take no id from the app (2026-12-22). It is looked for first, among the items
-    made around that moment in the same database or list, with everything that was written equal:
+    made around that moment in the same database or list, with everything that was written equal
+    (times to the minute, because Notion drops the seconds):
     found, it is used and the later changes are written to it; not found, it is made. Without an
     answer to that question it waits. Deleting such an item offline deletes the one that was made
     after all, and an event that may exist is moved after it was made, never made again in the
     other calendar.
     A new item's real id replaces the temporary one in the waiting writes and in the app (tasks,
     timers, the timer chosen with "Hier verdergaan", plans and meeting links in the planning
-    document). A timer started offline reaches the phones once it has its real id. A load never
+    document, routines and their log; on the website in every open tab). A tick-off that was sent
+    counts once: a load keeps a temporary one only while it is still in the queue. A timer started offline reaches the phones once it has its real id. A load never
     undoes a waiting change: items with a waiting write keep their local version.
   - **Showing it:** offline, or while changes wait, the refresh button becomes a cloud icon
     (Windows/web: "Offline" and the number of waiting changes; Android: the icon with a badge);

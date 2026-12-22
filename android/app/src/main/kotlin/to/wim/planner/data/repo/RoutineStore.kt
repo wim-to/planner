@@ -225,6 +225,8 @@ class RoutineStore(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Google Calendar, where planned moments are events; null: none (planning is refused). */
     var calendar: RoutineCalendar? = null,
+    /** Whether the page with this id is still in the offline queue. */
+    private val waits: (String) -> Boolean = { Outbox.isTempId(it) },
 ) {
     private val _state = MutableStateFlow(RoutinesState())
     val state: StateFlow<RoutinesState> = _state.asStateFlow()
@@ -474,7 +476,7 @@ class RoutineStore(
             // The merge and the comparison off the drawing thread too; done again here only when a tick came in meanwhile.
             fun next(st: RoutinesState): List<RoutineLog> {
                 val log = if (partial) Routines.mergeLog(st.logs.filter { l -> !Outbox.isTempId(l.id) }, loaded, gone, from) else loaded
-                val logs = Routines.keepWaitingLogs(log, st.logs) { id -> Outbox.isTempId(id) }
+                val logs = Routines.keepWaitingLogs(log, st.logs, waits)
                 return if (logs == st.logs) st.logs else logs
             }
             val before = _state.value
@@ -496,6 +498,17 @@ class RoutineStore(
     fun clear() {
         shownKey = ""
         _state.value = RoutinesState()
+    }
+
+    /** A routine or tick made offline got its real id: the next change goes to that page. */
+    fun remap(temp: String, real: String) = _state.update { st ->
+        if (st.logs.none { it.id == temp } && st.list.none { it.id == temp }) return@update st
+        // The log names its routine without dashes ([Routine.key]).
+        val key = temp.replace("-", "")
+        st.copy(
+            list = st.list.map { if (it.id == temp) it.copy(id = real) else it },
+            logs = st.logs.map { if (it.id == temp) it.copy(id = real) else if (it.routine == key) it.copy(routine = real.replace("-", "")) else it },
+        )
     }
 
     /** Writes one log change: [before] as it was (null: new), [after] as it becomes (null: gone). Returns the page id. */

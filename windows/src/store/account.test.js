@@ -95,3 +95,13 @@ test('deleting your data from the server: signed out and nothing sent back, or n
   await new Promise((r) => setTimeout(r, 1500));
   assert.deepEqual(p.sync, ['DELETE all']);
 });
+
+test('the real id of an item made offline also replaces the temporary one in the routines', async () => {
+  const s = () => useStore.getState();
+  await s().init(platform());
+  useStore.setState({ routines: { ...s().routines, list: [{ id: 'local-2', name: 'Lopen' }], logs: [{ id: 'local-1', routine: 'local2', day: '2026-12-22', state: 'done', count: 1 }] } });
+  s().remapId('local-1', 'page-1');
+  s().remapId('local-2', 'aa-bb');
+  assert.deepEqual(s().routines.logs.map((l) => [l.id, l.routine]), [['page-1', 'aabb']]);
+  assert.deepEqual(s().routines.list, [{ id: 'aa-bb', name: 'Lopen' }]);
+});

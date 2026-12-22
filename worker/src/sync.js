@@ -131,7 +131,9 @@ export async function saveThroughWriter(env, sub, key, data, base, now) {
       body: JSON.stringify({ key, data, base, now }),
     });
     const body = await response.json();
-    return response.status === 200 || response.status === 409 ? { status: response.status, body } : null;
+    // `no_document` is the writer's own answer too: after some minutes of it the app makes the document again.
+    const answered = response.status === 200 || response.status === 409 || (response.status === 503 && body?.error === 'no_document');
+    return answered ? { status: response.status, body } : null;
   } catch {
     return null;
   }

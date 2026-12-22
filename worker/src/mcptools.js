@@ -474,21 +474,26 @@ async function createEvent(args, ctx) {
   return { created: eventOut(created, entry.id, eventProjects(await ctx.settings())) };
 }
 
+/** The event, unless it is a whole series: an id from before the event was made to repeat would change or delete every occurrence. */
+function notSeries(event) {
+  if (Array.isArray(event.recurrence) && event.recurrence.length) throw new ToolError('This event repeats, and this id is the whole series. Take the event_id of the occurrence meant from list_events; the whole series is changed in Planner itself.');
+  return event;
+}
+
 async function updateEvent(args, ctx) {
   const { entry, account } = await calendarOf(ctx, args.calendar_id);
   const eventId = checkId(args.event_id, 'event_id');
   const token = await account.token();
   const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
+  const current = notSeries(await ctx.call('google', url, { token }));
   const body = {};
   if (typeof args.title === 'string' && args.title.trim()) body.summary = args.title.trim();
   if (typeof args.location === 'string') body.location = args.location;
   const minutes = reminderArgs(args);
-  let current = null;
-  const read = async () => current || (current = await ctx.call('google', url, { token }));
   const append = typeof args.append_description === 'string' && args.append_description ? args.append_description : null;
   if (typeof args.description === 'string' || append) {
     if (typeof args.description === 'string' && append) throw new ToolError('Give description or append_description, not both.');
-    const had = String((await read()).description || '');
+    const had = String(current.description || '');
     // A time slot keeps its project and tasks in the description.
     if (eventKind(current, entry.id, eventProjects(await ctx.settings())) === 'time_slot') throw new ToolError("This is a time slot: Planner keeps its tasks in the description, so it can't be changed here.");
     if (append) body.description = had ? `${had}\n${append}` : append;
@@ -496,10 +501,9 @@ async function updateEvent(args, ctx) {
       throw new ToolError('This event has a longer description than list_events shows, and it would be lost. Use append_description to add to it, or replace_description to replace all of it.');
     } else body.description = args.description;
   }
-  if (minutes !== undefined) body.reminders = remindersBody(minutes, (await read()).reminders);
+  if (minutes !== undefined) body.reminders = remindersBody(minutes, current.reminders);
   if (args.start || args.end || typeof args.all_day === 'boolean') {
     const tz = await ctx.timeZone();
-    await read();
     const wasDay = !!current.start?.date;
     const allDay = typeof args.all_day === 'boolean' ? args.all_day : args.start ? undefined : wasDay;
     let { start, end } = args;
@@ -560,7 +564,10 @@ async function respondToInvite(args, ctx) {
 async function deleteEvent(args, ctx) {
   const { entry, account } = await calendarOf(ctx, args.calendar_id);
   const eventId = checkId(args.event_id, 'event_id');
-  await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`, { method: 'DELETE', token: await account.token() });
+  const token = await account.token();
+  const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
+  notSeries(await ctx.call('google', url, { token }));
+  await ctx.call('google', url, { method: 'DELETE', token });
   return { deleted: { calendar_id: entry.id, event_id: eventId } };
 }
 

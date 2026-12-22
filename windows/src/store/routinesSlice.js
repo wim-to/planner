@@ -16,8 +16,8 @@ import { oneAtATimePer } from '../lib/oneAtATime.js';
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
-/** The routines state and actions; [ctx] gives the store's own helpers. */
-export function routinesSlice(set, get, { N, toast, t, errText, google }) {
+/** The routines state and actions; [ctx] gives the store's own helpers (`waits`: whether the page with this id is still in the offline queue). */
+export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId }) {
   // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first.
   const pairs = () => routinePairs(get().settings).filter((p) => accountConnected(get().accounts, 'notion', p.acct));
   const ready = () => pairs().length > 0;
@@ -296,7 +296,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google }) {
         const list = parts.flatMap((x) => x.list);
         const loaded = parts.flatMap((x) => x.logs);
         // A tick-off that waits in the offline queue stays until it is sent.
-        const logs = keepWaitingLogs(loaded, get().routines.logs, isTempId);
+        const logs = keepWaitingLogs(loaded, get().routines.logs, waits);
         fresh = true;
         set({ routines: { list, logs, loading: false, error: null, loaded: true } });
         get().scheduleNotifications?.();
