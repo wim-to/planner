@@ -49,6 +49,7 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SlotCalendar
 import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.EventReminders
+import to.wim.planner.data.model.EventRepeat
 import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.Birthdays
@@ -144,6 +145,7 @@ import to.wim.planner.data.model.o
 import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.model.s
 import to.wim.planner.data.model.toJson
+import java.time.Instant
 import java.time.ZoneId
 
 /** Everything loaded from Google, Notion and ClickUp for the visible range. */
@@ -1923,6 +1925,18 @@ class PlannerRepository(
 
     private fun currentTask(t: Task): Task = _state.value.data.tasks.firstOrNull { it.id == t.id } ?: t
 
+    /** The series [e] belongs to, or null when it can't be read now (its form then shows no repeat). */
+    suspend fun seriesOf(e: CalEvent): JsonObject? {
+        val id = e.recurringEventId ?: return null
+        return runSuspendCatching { cal(e.calendarId).raw(e.calendarId, id) }.getOrNull()?.takeIf { EventRepeat.linesOf(it).isNotEmpty() }
+    }
+
+    /** Tasks linked to event [from] of [calendarId] (or to [also]) go to [to]: it got another id with another repeat. */
+    private fun moveLinks(calendarId: String, from: String, to: String, also: String = from) {
+        if (_planning.value.meetings.values.none { it.cal == calendarId && (it.ev == from || it.ev == also) }) return
+        updatePlanning { p -> p.copy(meetings = p.meetings.mapValues { (_, l) -> if (l.cal == calendarId && (l.ev == from || l.ev == also)) l.copy(ev = to) else l }) }
+    }
+
     /** Saves changes from the Afspraak or Tijdslot dialog. Tasks inside follow a new time. */
     suspend fun updateEvent(
         e: CalEvent,
@@ -1960,6 +1974,9 @@ class PlannerRepository(
         val send = if (notify) "all" else "none"
         val series = e.recurringEventId
         var seriesNow: JsonObject? = null
+        // An event that starts repeating, as Google answered it: the undo goes to it.
+        var remade: CalEvent? = null
+        val repeat = draft.repeat
         return try {
             // A changed guest list: kept attendees exactly as Google has them, new ones added.
             draft.guests?.let { g ->
@@ -1971,7 +1988,24 @@ class PlannerRepository(
                 val source = if (series == null || scope == SeriesScope.THIS) e.id else series
                 fields["reminders"] = EventReminders.body(draft.reminders.minutes, EventReminders.others(cal(e.calendarId).raw(e.calendarId, source)))
             }
+            // The times the event gets: a status event keeps those Google takes for it.
+            fun time(key: String) = fields[key]?.let { o -> (o as? JsonObject).let { Dates.parse(it.s("dateTime") ?: it.s("date"), z) } }
+            val start = time("start") ?: e.start
+            val end = time("end") ?: e.end
+            val asDates = (fields["start"] as? JsonObject)?.let { it.s("date") != null } ?: GoogleCalendarClient.asDates(e)
             when {
+                series == null && repeat != null -> {
+                    // Google asks the times and their time zone beside a rule.
+                    val zone = if (asDates) z else runSuspendCatching { Recurrence.zoneOf(cal(e.calendarId).raw(e.calendarId, e.id)) }.getOrNull() ?: z
+                    val at = EventRepeat.apply(repeat, start, end, start, asDates, zone)
+                    fields.putAll(GoogleCalendarClient.times(at.start, at.end, asDates, zone))
+                    fields["recurrence"] = at.lines.toJson()
+                    remade = cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z, send)
+                    remade?.let(::replaceEvent)
+                    // Its occurrences come from Google, each with its own id: the linked tasks go to the first, and back on undo.
+                    val first = EventRepeat.instanceId(e.id, at.start, asDates, z)
+                    if (at.lines != null) moveLinks(e.calendarId, e.id, first) else moveLinks(e.calendarId, EventRepeat.instanceId(e.id, e.start, GoogleCalendarClient.asDates(e), z), e.id)
+                }
                 series == null || scope == SeriesScope.THIS -> cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)
                 scope == SeriesScope.ALL || Recurrence.isFirst(e, cal(e.calendarId).raw(e.calendarId, series).also { seriesNow = it }, z) -> {
                     // Keep the series' own first date: shift its master by as much as this instance moved.
@@ -1989,9 +2023,25 @@ class PlannerRepository(
                         val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
                         Recurrence.move(rules, ms, moved, asDates, sz, z).takeIf { it != rules }?.let { all["recurrence"] = it.toJson() }
                     }
+                    if (repeat != null) {
+                        // Another rule for the whole series. One that stops repeating stays as the event that was open.
+                        val days = if (fields.containsKey("start")) asDates else master.o("start").s("date") != null
+                        val clock = if (days) z else Recurrence.zoneOf(master) ?: z
+                        val own = if (fields.containsKey("start")) Dates.shiftOnClock(ms, e.start, start, clock) else ms
+                        val ownEnd = if (fields.containsKey("start")) {
+                            Dates.shiftOnClock(own, start, end, clock)
+                        } else {
+                            Dates.parse(master.o("end").s("dateTime") ?: master.o("end").s("date"), z) ?: Dates.shiftOnClock(own, start, end, clock)
+                        }
+                        val stops = repeat.kind == EventRepeat.NONE
+                        val at = EventRepeat.apply(repeat, if (stops) start else own, if (stops) end else ownEnd, EventRepeat.occurrenceAt(e, start, clock), days, clock, EventRepeat.linesOf(master))
+                        all.putAll(GoogleCalendarClient.times(at.start, at.end, days, clock))
+                        all["recurrence"] = at.lines.toJson()
+                    }
                     cal(e.calendarId).patch(e.calendarId, series, JsonObject(all), z, send)
+                    if (repeat?.kind == EventRepeat.NONE) moveLinks(e.calendarId, e.id, series)
                 }
-                else -> splitSeries(e, seriesNow ?: cal(e.calendarId).raw(e.calendarId, series), JsonObject(fields), send)
+                else -> splitSeries(e, seriesNow ?: cal(e.calendarId).raw(e.calendarId, series), JsonObject(fields), send, repeat)
             }
             if (!draft.allDay && (isSlot(e) || !e.allDay)) {
                 // A slot's or event's tasks: one it held moves along with it; one added in the dialog
@@ -2006,6 +2056,8 @@ class PlannerRepository(
                 val p = Planning.planOf(t, z)
                 if (p == null || p.start != draft.start || p.end != draft.end) planTask(t, Plan(draft.start, draft.end, false), keepHosts = true, quiet = true)
             }
+            // Google makes the occurrences of another rule.
+            if (repeat != null) reloadRange()
             if (!quiet) {
                 // Undo writes the old values back, for one event (not a series) whose guest list stayed.
                 val back = if (series == null || scope == SeriesScope.THIS) UndoEdits.eventDraft(e, draft) else null
@@ -2013,7 +2065,7 @@ class PlannerRepository(
                     null
                 } else {
                     {
-                        val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
+                        val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: remade ?: e
                         val oldProject = if (slotTasks != null) Slots.parse(e, _settings.value).projectId else null
                         updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone)
                         Unit
@@ -2102,9 +2154,9 @@ class PlannerRepository(
      * old one had left, then the old series ends before [e]. The new one is made first, so a
      * failure never leaves the series cut short without its second half. It keeps the series' time
      * zone. Without a new time it starts where the series had [e] and is as long as the series: an
-     * occurrence moved on its own before stays the exception it was.
+     * occurrence moved on its own before stays the exception it was. [repeat]: the rule it goes on with.
      */
-    private suspend fun splitSeries(e: CalEvent, master: JsonObject, fields: JsonObject, send: String) {
+    private suspend fun splitSeries(e: CalEvent, master: JsonObject, fields: JsonObject, send: String, repeat: EventRepeat.Rule? = null) {
         val masterId = e.recurringEventId ?: return
         val z = zone()
         val client = cal(e.calendarId)
@@ -2126,9 +2178,17 @@ class PlannerRepository(
             Dates.shiftOnClock(at, time(master.o("start")) ?: at, time(master.o("end")) ?: at, sz)
         }
         val days = if (edited != null) edited.s("date") != null else asDates
-        val times = GoogleCalendarClient.times(start, end, days, if (days) z else sz)
-        val next = Recurrence.move(Recurrence.continueFrom(rules, before, last), at, start, days, sz, z)
-        val body = GoogleCalendarClient.followingBody(master, times, JsonObject(fields - "start" - "end"), next)
+        val clock = if (days) z else sz
+        val times = GoogleCalendarClient.times(start, end, days, clock)
+        val rest = Recurrence.continueFrom(rules, before, last)
+        val next = if (repeat != null) {
+            val rule = EventRepeat.following(repeat, rules, rest, Instant.ofEpochMilli(at).atZone(if (asDates) z else sz).toLocalDateTime(), if (asDates) z else sz)
+            EventRepeat.apply(rule, start, end, start, days, clock).lines
+        } else {
+            Recurrence.move(rest, at, start, days, sz, z)
+        }
+        val whole = GoogleCalendarClient.followingBody(master, times, JsonObject(fields - "start" - "end"), next.orEmpty())
+        val body = if (next == null) JsonObject(whole - "recurrence") else whole
         val made = client.insertRaw(e.calendarId, body, z, send, conference = body.containsKey("conferenceData"))
         try {
             client.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, at, asDates, z)), z, send)
@@ -2136,6 +2196,8 @@ class PlannerRepository(
             if (made != null) runSuspendCatching { client.delete(e.calendarId, made.id, send) }
             throw ex
         }
+        // Its linked tasks stay with the event that was open.
+        if (repeat != null && made != null) moveLinks(e.calendarId, e.id, if (next == null) made.id else EventRepeat.instanceId(made.id, start, days, z))
     }
 
     /**

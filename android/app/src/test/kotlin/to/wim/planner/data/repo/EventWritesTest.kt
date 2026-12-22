@@ -6,9 +6,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import to.wim.planner.data.api.ClickUpClient
@@ -28,6 +30,7 @@ import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.EventRepeat
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.OutboxResponse
 import to.wim.planner.data.model.OutboxStorage
@@ -147,6 +150,57 @@ class EventWritesTest {
             assertEquals("America/New_York", sent.first().second.o("start").s("timeZone"))
             assertEquals("America/New_York", sent.first().second.o("end").s("timeZone"))
         }
+        scope.cancel()
+    }
+
+    private fun draft(repeat: EventRepeat.Rule, e: CalEvent = one()) = EventDraft(e.title, e.start, e.end, false, null, repeat = repeat)
+
+    @Test
+    fun `another rule for the whole series, from here on, or none`() = runBlocking {
+        val repo = repo()
+        val two = EventRepeat.Rule(EventRepeat.WEEKLY, 2, listOf(1))
+        assertEquals("[\"RRULE:FREQ=WEEKLY;BYDAY=MO\"]", repo.seriesOf(one()).a("recurrence").toString())
+        suspend fun save(r: EventRepeat.Rule, way: SeriesScope): List<Pair<String, JsonObject?>> {
+            sent.clear()
+            assertTrue(repo.updateEvent(one(), draft(r), false, scope = way))
+            return sent.toList()
+        }
+
+        val (call, all) = save(two, SeriesScope.ALL).single()
+        assertEquals("PATCH work/events/s", call)
+        assertEquals("[\"RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO\"]", all.a("recurrence").toString())
+        assertEquals("2026-11-02T10:00:00+01:00", all.o("start").s("dateTime"))
+
+        // The last Monday of the month: the first one on or after the series' start.
+        val monthly = save(EventRepeat.Rule(EventRepeat.MONTHLY, by = EventRepeat.By.LAST), SeriesScope.ALL).single().second
+        assertEquals("[\"RRULE:FREQ=MONTHLY;BYDAY=-1MO\"]", monthly.a("recurrence").toString())
+        assertEquals(listOf("2026-11-30T10:00:00+01:00", "2026-11-30T11:00:00+01:00"), listOf("start", "end").map { monthly.o(it).s("dateTime") })
+
+        val following = save(two.copy(end = EventRepeat.End.COUNT, count = 4), SeriesScope.FOLLOWING)
+        assertEquals(listOf("POST work/events", "PATCH work/events/s"), following.map { it.first })
+        assertEquals("[\"RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;COUNT=4\"]", following[0].second.a("recurrence").toString())
+        assertEquals("[\"RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261130T085959Z\"]", following[1].second.a("recurrence").toString())
+
+        // No longer repeating: the event that was open is the one that stays.
+        val once = save(EventRepeat.Rule(), SeriesScope.ALL).single().second!!
+        assertEquals(JsonNull, once["recurrence"])
+        assertEquals("2026-11-30T10:00:00+01:00", once.o("start").s("dateTime"))
+        assertFalse(save(EventRepeat.Rule(), SeriesScope.FOLLOWING).first().second!!.containsKey("recurrence"))
+        scope.cancel()
+    }
+
+    @Test
+    fun `one event starts repeating, and undo makes it one event again`() = runBlocking {
+        val e = CalEvent("work", "e2", "Review", start = ms(12, 6, 14), end = ms(12, 6, 15))
+        val repo = repo()
+        val notices = mutableListOf<Notice>()
+        scope.launch { repo.notices.collect { notices += it } }
+        assertTrue(repo.updateEvent(e, draft(EventRepeat.Rule(EventRepeat.DAILY, 2), e), false))
+        val (call, body) = sent.single()
+        assertEquals(listOf("PATCH work/events/e2", "[\"RRULE:FREQ=DAILY;INTERVAL=2\"]", "Europe/Brussels"), listOf(call, body.a("recurrence").toString(), body.o("start").s("timeZone")))
+        sent.clear()
+        (notices.last() as Notice.EventSaved).undo!!()
+        assertEquals(JsonNull, sent.single().second!!["recurrence"])
         scope.cancel()
     }
 

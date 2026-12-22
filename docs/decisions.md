@@ -3715,3 +3715,15 @@ be switched off, because Google shows the first event on its date even when the 
 out. Left out: changing the rule of an existing event (its linked tasks and meeting note hang on
 the event's id, which becomes the series' id), intervals such as every two weeks, and ending after a
 number of times.
+
+## 2026-12-22: Repeat options as in Google Calendar
+
+Wim: "feature parity with Google Calendar is the goal." On the phone, the PC and the website an event
+can now also repeat every so many days, weeks, months or years, monthly on a weekday (the fourth or
+last Tuesday) and end after a number of times, and an existing event's repeat can be changed or
+removed (spec, "Recurring events"). This replaces what the 2026-12-21 entry left out. The rule is read
+from the series in Google when the event opens (one extra request); rules made elsewhere that the
+form can't show stay untouched. A changed rule asks for this and following or all events only. Google
+gives the occurrences of a changed series new ids, so tasks linked to the opened event are moved to
+the new one; a task linked to another occurrence of that series can lose its link. No new
+dependency, permission or address.

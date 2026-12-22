@@ -17,6 +17,7 @@ const ONE = { ...MASTER, id: 's_1', recurrence: undefined, recurringEventId: 's'
 const sent = [];
 let gone = null;
 let offline = false;
+let listed = [];
 const platform = {
   kind: 'web',
   storage: localJson(globalThis.localStorage),
@@ -33,6 +34,7 @@ const platform = {
     }
     if (path === 'users/me/calendarList') return { status: 200, data: { items: ['work', 'home'].map((id) => ({ id, summary: id, primary: id === 'work', accessRole: 'owner' })) } };
     if (path.endsWith('/events/s')) return { status: 200, data: MASTER };
+    if (path === 'calendars/work/events') return { status: 200, data: { items: listed } };
     if (path.endsWith('/events')) return { status: 200, data: { items: [] } };
     return { status: 404, data: {} };
   },
@@ -170,4 +172,52 @@ test('a calendar file: only what failed is left for another try, and a series ke
   const bad = { ...ev, title: 'Bad' };
   assert.deepEqual(await s().addImported('work', [ev, bad]), [bad]);
   useStore.setState({ createEvent });
+});
+
+test('repeating events: another rule for the whole series, from here on, or none', async () => {
+  const { NO_REPEAT } = await import('../lib/eventRepeat.js');
+  // The event is Monday 30 November 2026; the series began on Monday 2 November.
+  const two = { ...NO_REPEAT, kind: 'weekly', every: 2, days: [1] };
+  const [all] = await save('all', { repeat: two });
+  assert.deepEqual([all[1], all[2].recurrence], ['work/events/s', ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO']]);
+  assert.match(all[2].start.dateTime, /^2026-11-02T10:00/);
+
+  // The last Monday of the month: the first one on or after the series' start.
+  const [monthly] = await save('all', { repeat: { ...NO_REPEAT, kind: 'monthly', by: 'last' } });
+  assert.deepEqual(monthly[2].recurrence, ['RRULE:FREQ=MONTHLY;BYDAY=-1MO']);
+  assert.match(monthly[2].start.dateTime, /^2026-11-30T10:00/);
+  assert.match(monthly[2].end.dateTime, /^2026-11-30T11:00/);
+
+  const following = await save('following', { repeat: { ...two, end: 'count', count: 4 } });
+  assert.deepEqual(following.map(([m, p]) => [m, p]), [['POST', 'work/events'], ['PATCH', 'work/events/s']]);
+  assert.deepEqual(following[0][2].recurrence, ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;COUNT=4']);
+  assert.match(following[0][2].start.dateTime, /^2026-11-30T10:00/);
+  assert.deepEqual(following[1][2], { recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261130T085959Z'] });
+
+  // No longer repeating: the event that was open is the one that stays.
+  const [once] = await save('all', { repeat: NO_REPEAT });
+  assert.equal(once[2].recurrence, null);
+  assert.match(once[2].start.dateTime, /^2026-11-30T10:00/);
+  const [single] = await save('following', { repeat: NO_REPEAT });
+  assert.equal('recurrence' in single[2], false);
+});
+
+test('one event starts repeating, and undo makes it one event again', async () => {
+  const { NO_REPEAT } = await import('../lib/eventRepeat.js');
+  const raw = { ...MASTER, id: 'e2', recurrence: undefined };
+  // Google lists its occurrences, not the series.
+  listed = [{ ...raw, id: 'e2_20261102T090000Z', recurringEventId: 'e2' }];
+  sent.length = 0;
+  useStore.setState((st) => ({ planning: { ...st.planning, meetings: { task: { cal: 'work', ev: 'e2' } } } }));
+  let undo;
+  useStore.setState({ askScope: async () => 'this', pushUndo: (_, run) => (undo = run) });
+  await s().saveEvent(fromGoogle(raw, 'work'), { repeat: { ...NO_REPEAT, kind: 'daily', every: 2 } });
+  assert.deepEqual([sent[0][0], sent[0][1], sent[0][2].recurrence], ['PATCH', 'work/events/e2', ['RRULE:FREQ=DAILY;INTERVAL=2']]);
+  assert.ok(sent[0][2].start.timeZone);
+  assert.equal(s().planning.meetings.task.ev, 'e2_20261102T090000Z');
+  listed = [raw];
+  sent.length = 0;
+  await undo();
+  assert.deepEqual([sent[0][1], sent[0][2].recurrence], ['work/events/e2', null]);
+  assert.equal(s().planning.meetings.task.ev, 'e2');
 });

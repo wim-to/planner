@@ -100,7 +100,8 @@ import {
     placeName,
     statusKind,
 } from "../lib/statusEvents.js";
-import { NO_REPEAT, repeatProblem, repeatRule } from "../lib/eventRepeat.js";
+import { asDates } from "../lib/google.js";
+import { NO_REPEAT, repeatProblem, repeatRule, sameRepeat, seriesRepeat } from "../lib/eventRepeat.js";
 import { RepeatFields } from "./RepeatFields.jsx";
 import { TimeFields } from "./TimeFields.jsx";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
@@ -685,6 +686,7 @@ function EventPanel({ calId, id, onClose }) {
         ownAddresses,
         platform,
         calColor,
+        loadSeries,
     } = useStore.getState();
     const [form, setForm] = useState(null);
     // The block menu's actions, also here (the calendar opens them with a right-click).
@@ -730,6 +732,19 @@ function EventPanel({ calId, id, onClose }) {
         setForm((f) => ({ ...f, ...patch }));
     };
     const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
+    // An occurrence doesn't carry its rule: the series does. Without it (offline) the field stays away.
+    const [series, setSeries] = useState(null);
+    // How it repeats, once changed here (lib/eventRepeat.js).
+    const [repeat, setRepeat] = useState(null);
+    const seriesId = ev ? ev.recurringEventId : null;
+    useEffect(() => {
+        let live = true;
+        setSeries(null);
+        if (seriesId) loadSeries(calId, seriesId).then((x) => live && setSeries(x));
+        return () => {
+            live = false;
+        };
+    }, [calId, seriesId, loadSeries]);
     // Unsaved changes: closing by hand asks "Wijzigingen weggooien?" first.
     const unsaved = useRef(false);
     unsaved.current = false;
@@ -791,7 +806,11 @@ function EventPanel({ calId, id, onClose }) {
         ...ownAddresses(form.calId),
         ...ev.attendees.filter((a) => a.self).map((a) => a.email),
     ];
-    const problem = canEdit ? rangeProblem(form) : null;
+    // Project time, a planned routine and a birthday repeat (or don't) by their own rules.
+    const repeatable = canEdit && !isSlot && !ev.routineId && !["birthday", "fromGmail"].includes(ev.eventType) && (!seriesId || !!series);
+    const kept = repeatable && (seriesId ? seriesRepeat(series, ev, form.start, asDates(series, form.allDay)) : { value: NO_REPEAT, start: form.start });
+    const newRepeat = repeatable && repeat && !sameRepeat(repeat, kept.value, kept.start) ? repeat : null;
+    const problem = canEdit ? rangeProblem(form) || (newRepeat && repeatProblem(newRepeat, kept.start)) : null;
     // Only what was changed here: a change made elsewhere since loading stays.
     const collectChanges = () => {
         const changes = { calId: form.calId };
@@ -829,6 +848,7 @@ function EventPanel({ calId, id, onClose }) {
                 end: form.end,
                 allDay: form.allDay,
             });
+        if (newRepeat) changes.repeat = newRepeat;
         if (!isSlot && form.description !== ev.description)
             changes.description = form.description;
         if (!isSlot && !status && form.location !== (ev.location || ""))
@@ -865,6 +885,7 @@ function EventPanel({ calId, id, onClose }) {
         )
             return;
         dirty.current.clear();
+        setRepeat(null);
     };
     const save = () => run(saveNow);
     // Ja / Nee / Misschien: asked once, then the answer is sent and the other changes here saved
@@ -1038,6 +1059,7 @@ function EventPanel({ calId, id, onClose }) {
             {/* The date and time first, in a card without a heading (never "Wanneer"). */}
             <FormCard>
             {canEdit ? (
+                <>
                 <TimeFields
                     value={form}
                     onChange={(v) =>
@@ -1045,6 +1067,10 @@ function EventPanel({ calId, id, onClose }) {
                     }
                     allowAllDay={!isSlot}
                 />
+                {repeatable && (
+                    <RepeatFields value={newRepeat || kept.value} onChange={setRepeat} start={kept.start} other={kept.value.kind === "other"} />
+                )}
+                </>
             ) : (
                 <p style={{ margin: 0 }}>
                     {ev.allDay

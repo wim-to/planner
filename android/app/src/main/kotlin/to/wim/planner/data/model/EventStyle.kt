@@ -80,7 +80,7 @@ object EventStyle {
      * (Windows/web: onlyStyle): nothing the guests see, so they are not told and an invitation can take it.
      */
     fun onlyStyle(e: CalEvent, calendarId: String, draft: EventDraft, zone: ZoneId): Boolean {
-        if (draft.guests != null || calendarId != e.calendarId) return false
+        if (draft.guests != null || draft.repeat != null || calendarId != e.calendarId) return false
         val fields = GoogleCalendarClient.changedFields(e, draft, zone)
         return (draft.style != null || "reminders" in fields) && fields.keys.all { it == "reminders" }
     }

@@ -92,6 +92,9 @@ object Format {
 
     fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")
 
+    /** "Tuesday" in the app's language. */
+    fun weekday(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+
     fun dayLong(day: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMMM", locale).format(day)
 
     fun dayMedium(day: LocalDate): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")

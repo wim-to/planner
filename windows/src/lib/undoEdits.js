@@ -6,6 +6,7 @@
 import { guestsChanged, guestsOf } from './guests.js';
 import { ownColor } from './eventStyle.js';
 import { ownMinutes } from './eventReminders.js';
+import { NO_REPEAT } from './eventRepeat.js';
 
 const TIME_KEYS = ['start', 'end', 'allDay'];
 
@@ -23,6 +24,8 @@ export function eventRevert(ev, changes) {
   if (changes.reminders !== undefined) back.reminders = ownMinutes(ev.reminders);
   if (changes.transparency !== undefined) back.transparency = ev.transparency || 'opaque';
   if (changes.start) Object.assign(back, { start: ev.start, end: ev.end, allDay: !!ev.allDay });
+  // Only an event that didn't repeat gets here: a changed series has no undo.
+  if (changes.repeat) Object.assign(back, { repeat: NO_REPEAT, start: ev.start, end: ev.end, allDay: !!ev.allDay });
   if (changes.calId && changes.calId !== ev.calId) back.calId = ev.calId;
   if (changes.style) back.style = { projectId: ev.projectId || null, color: ownColor(ev) };
   if (changes.status)

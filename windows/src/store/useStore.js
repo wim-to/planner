@@ -54,7 +54,7 @@ import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLo
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
-import { withoutCreated } from '../lib/eventRepeat.js';
+import { followingRepeat, instanceId, occurrenceAt, withRepeat, withoutCreated } from '../lib/eventRepeat.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
 import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { STATS_FILTER_FIELD, normalizeStatsFilter } from '../lib/statsFilter.js';
@@ -1308,10 +1308,20 @@ export const useStore = create((set, get) => {
       return left;
     },
 
+    /** The series an occurrence belongs to, or null when it can't be read now (its form then shows no repeat). */
+    async loadSeries(calId, id) {
+      try {
+        const series = await api.google.event(calId, id);
+        return series && series.recurrence ? series : null;
+      } catch {
+        return null;
+      }
+    },
+
     /** For a repeating event: 'this' | 'following' | 'all', or null when cancelled. */
-    askScope(ev, verb, { following = true } = {}) {
+    askScope(ev, verb, { self = true, following = true } = {}) {
       if (!ev.recurringEventId) return Promise.resolve('this');
-      return get().ask(scopeQuestion(verb, { following }, t));
+      return get().ask(scopeQuestion(verb, { self, following }, t));
     },
 
     /** Asks whether Google should email the guests about a new or changed guest list: 'all', 'none' or null (cancel). */
@@ -1333,7 +1343,7 @@ export const useStore = create((set, get) => {
       // invitation the series can't be split into a new event of your own (lib/eventStyle.js).
       const styleOnly = onlyStyle(ev, changes);
       const invitation = ev.hasGuests && !ev.organizerSelf;
-      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit', { following: !(styleOnly && invitation) });
+      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit', { self: !changes.repeat, following: !(styleOnly && invitation) });
       if (!scope) return null;
       let sendUpdates = 'none';
       const newGuests = changes.guests && guestsChanged(guestsOf(ev.rawAttendees), changes.guests) ? changes.guests : null;
@@ -1368,6 +1378,11 @@ export const useStore = create((set, get) => {
         // An event Google keeps from 0:00 to 0:00 with times keeps times (shown as all-day).
         allDay = asDates(ev, allDay);
         if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
+        // An event that starts repeating (or, undone, stops): its rule, with the times and time zone Google needs beside it.
+        if (changes.repeat && !ev.recurringEventId) {
+          const at = withRepeat(ev, changes.start ? changes : ev, changes.repeat, (changes.start ? changes : ev).start, allDay);
+          Object.assign(body, toGoogleTimes(at.start, at.end, allDay, seriesZone(ev)), { recurrence: at.recurrence });
+        }
         // The guest list as Google has it now: an answer or guest added since loading is kept.
         if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
         if (scope !== 'this') {
@@ -1383,6 +1398,15 @@ export const useStore = create((set, get) => {
               const recurrence = moveRecurrence(series.recurrence, series.start, shifted.start, allDay, seriesZone(series));
               if (recurrence.length && JSON.stringify(recurrence) !== JSON.stringify(series.recurrence)) body.recurrence = recurrence;
             }
+            if (changes.repeat) {
+              // Another rule for the whole series. One that stops repeating stays as the event that was open.
+              const now = changes.start ? changes : ev;
+              const own = changes.start ? shiftSeriesTimes(series, ev, changes.start, changes.end, allDay) : series;
+              const days = changes.start ? allDay : asDates(series);
+              const at = withRepeat(series, changes.repeat.kind === 'none' ? now : own, changes.repeat, occurrenceAt(series, ev, now.start, days), days);
+              Object.assign(body, toGoogleTimes(at.start, at.end, days, seriesZone(series)), { recurrence: at.recurrence });
+              if (changes.repeat.kind === 'none') get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ ev: series.id }));
+            }
             // To the other calendar first: when Google refuses that, nothing has changed yet.
             const calId = moves ? (await api.google.move(ev.calId, series.id, changes.calId)).calId : ev.calId;
             if (Object.keys(body).length) await api.google.patch(calId, series.id, body, sendUpdates);
@@ -1394,7 +1418,8 @@ export const useStore = create((set, get) => {
             const instances = hasCount(series.recurrence) ? await api.google.instances(ev.calId, series.id) : null;
             const { start, end } = changes.start ? changes : followingTimes(series, splitAt);
             const asDays = changes.start ? allDay : asDates(series);
-            const recurrence = moveRecurrence(splitRecurrence(series, splitAt, instances), splitAt, start, asDays, seriesZone(series));
+            const rest = splitRecurrence(series, splitAt, instances);
+            const recurrence = changes.repeat ? withRepeat({ timeZone: series.timeZone }, { start, end }, followingRepeat(series, ev, changes.repeat, rest), start, asDays).recurrence : moveRecurrence(rest, splitAt, start, asDays, seriesZone(series));
             // The new series first: when that fails, the old one still holds every occurrence.
             const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end, allDay: asDays, recurrence }), sendUpdates);
             try {
@@ -1404,6 +1429,8 @@ export const useStore = create((set, get) => {
               await api.google.remove(made.calId, made.id, sendUpdates).catch(() => {});
               throw e;
             }
+            // Its linked tasks stay with the event that was open.
+            if (changes.repeat) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: made.calId, ev: recurrence ? instanceId(made.id, start, asDays) : made.id }));
           }
           await get().loadEvents({ quiet: true });
           set({ panel: null });
@@ -1430,6 +1457,14 @@ export const useStore = create((set, get) => {
         else if (changes.start && !saved.allDay) await get().planEventTasks(ev, saved);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
+        if (changes.repeat) {
+          // Its occurrences come from Google, each with its own id: the linked tasks go to the first, and back on undo.
+          const was = ev.recurrence ? instanceId(ev.id, ev.start, asDates(ev)) : ev.id;
+          const is = changes.repeat.kind === 'none' ? saved.id : instanceId(saved.id, saved.start, allDay);
+          get().moveMeetings((l) => l.cal === saved.calId && (l.ev === was || l.ev === saved.id), () => ({ ev: is }));
+          await get().loadEvents({ quiet: true });
+          set({ panel: null });
+        }
         if (back) get().pushUndo(t(eventUndoLabel(changes)), () => get().saveEvent(get().currentEvent(saved) || saved, { ...back, noUndo: true }));
         await get().reconcileMeetings();
         return saved;

@@ -111,6 +111,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import to.wim.planner.R
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GoogleCalendarClient
@@ -221,11 +222,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val imported = (target as? EventTarget.New)?.imported
     val allDay0 = existing?.allDay ?: imported?.allDay ?: (target as EventTarget.New).allDay
     val recurrence = imported?.recurrence.orEmpty()
-    // How a new event repeats (EventRepeat); an imported one keeps its file's rule.
-    var repeatKind by rememberSaveable { mutableStateOf(EventRepeat.NONE) }
-    var repeatDays by rememberSaveable { mutableStateOf("") }
-    var repeatUntil by rememberSaveable { mutableStateOf<String?>(null) }
-    val repeatRule = EventRepeat.Rule(repeatKind, repeatDays.split(',').mapNotNull { it.toIntOrNull() }, repeatUntil?.let(LocalDate::parse))
+    // How the event repeats, once chosen here (EventRepeat); an imported one keeps its file's rule.
+    var chosenRepeat by rememberSaveable(stateSaver = RepeatSaver) { mutableStateOf<EventRepeat.Rule?>(null) }
+    // An occurrence doesn't carry its rule: the series does. Without it (offline) the rows stay away.
+    var master by remember { mutableStateOf<JsonObject?>(null) }
+    LaunchedEffect(existing?.key) { master = existing?.let { vm.repo.seriesOf(it) } }
     val slotInfo = existing?.let { Slots.parse(it, model.settings) }
     val writable = CalendarOrder.sort(model.data.calendars.filter { it.writable }, model.settings)
     val canEdit = existing == null || (model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true && existing.organizerSelf)
@@ -300,22 +301,29 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var askInvite by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var askScope by remember { mutableStateOf<((SeriesScope) -> Unit)?>(null) }
     var scopeFollowing by remember { mutableStateOf(true) }
+    var scopeSelf by remember { mutableStateOf(true) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var saving by rememberKept { mutableStateOf(false) }
-    // What the form held when it opened: closing it with something else in it asks first.
-    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText, repeatKind, repeatDays, repeatUntil).joinToString("\u0001")
-    val opened = rememberSaveable { filled }
-    val changed = filled != opened
-    // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
-    var answering by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
     val d = LocalDate.parse(day)
     val ed = LocalDate.parse(endDay)
     val startMs = if (allDay) Dates.startOfDay(d, zone) else Dates.at(d, startMin, zone)
     val endMs = if (allDay) Dates.startOfDay(ed.plusDays(1), zone) else Dates.at(ed, endMin, zone)
+    // The repeat as it is, the day it is read from, and the other one chosen here.
+    val repeatable = !isSlot && recurrence.isEmpty() && (existing == null || (canEdit && !existing.onDevice && EventRepeat.canChange(existing) && (existing.recurringEventId == null || master != null)))
+    val series = master?.takeIf { repeatable && existing != null }
+    val (keptRepeat, repeatStart) = if (series != null && existing != null) EventRepeat.ofSeries(series, existing, startMs, GoogleCalendarClient.asDates(existing, allDay), zone) else EventRepeat.Rule() to d
+    val newRepeat = chosenRepeat?.takeIf { repeatable && !EventRepeat.same(it, keptRepeat, repeatStart) }
+    // What the form held when it opened: closing it with something else in it asks first.
+    val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { it.email }, guestText, slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText, newRepeat).joinToString("\u0001")
+    val opened = rememberSaveable { filled }
+    val changed = filled != opened
+    // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
+    var answering by remember { mutableStateOf<Pair<String, Int>?>(null) }
+
     val ends = endMs > startMs
-    val repeatWrong = EventRepeat.problem(repeatRule, d)
-    val valid = ends && !repeatWrong && cal.isNotEmpty()
+    val repeatWrong = newRepeat?.let { EventRepeat.problem(it, repeatStart) }
+    val valid = ends && repeatWrong == null && cal.isNotEmpty()
 
     // Moving the start keeps the length, as in Google Calendar.
     fun moveStart(newStart: Long) {
@@ -341,6 +349,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         if (existing?.recurringEventId != null) {
             scopeFollowing = !(styleOnly && !canEdit)
+            scopeSelf = newRepeat == null
             askScope = run
         } else run(SeriesScope.THIS)
     }
@@ -364,7 +373,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,
-            recurrence = if (existing != null || isSlot) emptyList() else recurrence.ifEmpty { EventRepeat.lines(repeatRule, d, allDay, zone, statusType) },
+            recurrence = if (existing != null || isSlot) emptyList() else recurrence.ifEmpty { newRepeat?.let { EventRepeat.lines(it, d, allDay, zone, statusType) }.orEmpty() },
+            repeat = newRepeat.takeIf { existing != null },
             timeZone = imported?.timeZone.takeIf { recurrence.isNotEmpty() },
             statusType = statusType,
             status = status,
@@ -580,12 +590,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormRow(Icons.Outlined.Repeat) {
                 Text(stringResource(R.string.event_repeats), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             }
-        } else if (existing == null && !isSlot) {
-            RepeatRows(repeatRule, d, wrong = repeatWrong) { r ->
-                repeatKind = r.kind
-                repeatDays = r.days.joinToString(",")
-                repeatUntil = r.until?.toString()
-            }
+        } else if (repeatable) {
+            RepeatRows(newRepeat ?: keptRepeat, repeatStart, repeatWrong, other = keptRepeat.kind == EventRepeat.OTHER) { chosenRepeat = it }
         }
         if (!ends && cal.isNotEmpty()) {
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
@@ -744,7 +750,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             dismissButton = { TextButton(onClick = { askInvite = null; go(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
-    askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing) }
+    askScope?.let { go -> ScopeDialog(onPick = { askScope = null; go(it) }, onDismiss = { askScope = null }, following = scopeFollowing, self = scopeSelf) }
     answering?.let { (value, label) ->
         if (existing == null) return@let
         ConfirmDialog(
@@ -1128,6 +1134,21 @@ private fun Invitation(e: CalEvent, context: android.content.Context, showGuests
     }
 }
 
+/** A chosen repeat over a rotation, as its fields in order. */
+private val RepeatSaver = listSaver<EventRepeat.Rule?, String>(
+    save = { r -> if (r == null) emptyList() else listOf(r.kind, "${r.every}", r.days.joinToString(","), r.by.name, r.end.name, r.until?.toString().orEmpty(), "${r.count}", r.weekStart.orEmpty()) },
+    restore = { v ->
+        if (v.size < 8) {
+            null
+        } else {
+            EventRepeat.Rule(
+                v[0], v[1].toInt(), v[2].split(',').mapNotNull { it.toIntOrNull() }, EventRepeat.By.valueOf(v[3]), EventRepeat.End.valueOf(v[4]),
+                v[5].ifEmpty { null }?.let(LocalDate::parse), v[6].toInt(), v[7].ifEmpty { null },
+            )
+        }
+    },
+)
+
 private val GuestListSaver = listSaver<List<Guest>, String>(
     save = { list -> list.flatMap { listOf(it.email, it.name) } },
     restore = { flat -> flat.chunked(2).map { Guest(it[0], it.getOrElse(1) { "" }) } },
@@ -1277,11 +1298,11 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
  * dialog with a list of choices (as Google Calendar and the PC ask it), answered with OK.
  */
 @Composable
-fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit, following: Boolean = true) {
+fun ScopeDialog(onPick: (SeriesScope) -> Unit, onDismiss: () -> Unit, following: Boolean = true, self: Boolean = true) {
     SeriesQuestion(
         title = stringResource(R.string.scope_edit_title),
         text = null,
-        choices = Recurrence.scopeChoices(following),
+        choices = Recurrence.scopeChoices(following, self),
         confirm = stringResource(R.string.action_ok),
         destructive = false,
         notifyOption = false,
