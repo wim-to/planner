@@ -275,6 +275,7 @@ class PlannerApp : Application() {
                 override suspend fun reload() = repository.routineReload()
             },
             waits = { id -> Outbox.isTempId(id) && outbox.targets("notion").containsKey(id) },
+            unsent = { id -> Outbox.isTempId(id) || outbox.targets("notion").containsKey(id) },
         )
         repository.onRemap = routines::remap
         // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).

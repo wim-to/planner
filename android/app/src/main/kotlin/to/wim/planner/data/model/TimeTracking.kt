@@ -347,6 +347,20 @@ object TimeTracking {
         return now to (start?.takeIf { it != entry.start && it < end } ?: fresh.start)
     }
 
+    /**
+     * [entry], as a form opened it, with the text, times and extra values that were written here
+     * between [before] and [now] (the entry as it was shown at the press and is shown now): typed
+     * back to how the form opened, a field is then still a change (web `writtenMeanwhile`).
+     */
+    fun writtenMeanwhile(entry: TimeEntry, before: TimeEntry?, now: TimeEntry?): TimeEntry {
+        if (before == null || now == null || before == now) return entry
+        return entry.copy(
+            description = if (before.description != now.description) now.description else entry.description,
+            start = if (before.start != now.start) now.start else entry.start,
+            extraValues = entry.extraValues + now.extraValues.filter { (k, v) -> before.extraValues[k] != v },
+        )
+    }
+
     /** Properties written at Stop (or when a logged entry is edited). */
     fun stopProperties(
         cfg: TimeConfig,

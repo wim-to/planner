@@ -507,6 +507,13 @@ async function updateEvent(args, ctx) {
     const wasDay = !!current.start?.date;
     const allDay = typeof args.all_day === 'boolean' ? args.all_day : args.start ? undefined : wasDay;
     let { start, end } = args;
+    if (!wasDay && allDay !== true && isDay(end)) {
+      // Only a day for the end of a timed event: it keeps its times, and on one day its length.
+      const [from, to] = [current.start.dateTime, current.end.dateTime].map((iso) => Date.parse(iso));
+      if (!start || isDay(start)) start = `${start || offsetIso(from, tz).slice(0, 10)}T${offsetIso(from, tz).slice(11, 16)}`;
+      const first = toMoment(start, tz, 'start');
+      end = end === offsetIso(first, tz).slice(0, 10) ? offsetIso(first + to - from, tz) : `${end}T${offsetIso(to, tz).slice(11, 16)}`;
+    }
     if (!start) start = wasDay ? current.start.date : current.start.dateTime;
     // Only another day for a timed event: it keeps its time ("move it to Friday"), unless it has to become all-day.
     else if (!wasDay && allDay !== true && !end && isDay(start)) start = `${start}T${offsetIso(Date.parse(current.start.dateTime), tz).slice(11, 16)}`;
@@ -951,7 +958,8 @@ async function allRunning(ctx, settings, projectKey) {
   const out = [];
   for (const project of projects) {
     try {
-      out.push(...(await runningOf(project, ctx)).map((x) => ({ kind: 'notion', ...x })));
+      // Two projects can share one time database: its timer is one timer.
+      out.push(...(await runningOf(project, ctx)).filter((x) => !out.some((o) => o.page.id === x.page.id)).map((x) => ({ kind: 'notion', ...x })));
     } catch (error) {
       if (projectKey || !(error instanceof ToolError)) throw error;
     }

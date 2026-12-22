@@ -305,6 +305,22 @@ export function stoppedMeanwhile(entry, start, fresh) {
   return { entry: { ...entry, ...fresh, id: entry.id, url: fresh.url || entry.url }, start: typed ? start : fresh.start };
 }
 
+/**
+ * `entry`, as a form opened it, with the text, times and extra values that were written here between
+ * `before` and `now` (the entry as it was shown at the press and is shown now): typed back to how the
+ * form opened, a field is then still a change. Android `TimeTracking.writtenMeanwhile`.
+ */
+export function writtenMeanwhile(entry, before, now) {
+  if (!before || !now || before === now) return entry;
+  const time = (d) => (d ? d.getTime() : null);
+  const out = { ...entry };
+  if ((before.description || '') !== (now.description || '')) out.description = now.description;
+  if (time(before.start) !== time(now.start)) out.start = now.start;
+  const extra = changedValues(before.extraValues, now.extraValues);
+  if (extra && Object.keys(extra).length) out.extraValues = { ...entry.extraValues, ...extra };
+  return out;
+}
+
 /** Of the extra values `values`, those that differ from `known`; undefined stays undefined. */
 export function changedValues(known, values) {
   if (!values) return undefined;

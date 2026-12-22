@@ -2,6 +2,7 @@ package to.wim.planner.data.repo
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -323,5 +324,65 @@ class RoutineStoreTest {
         s.autoTick(r, listOf(run(today, "b", 30), run(today, "c", 30))) { "Wandelen" }
         assertEquals(setOf("07:00", "18:00"), s.state.value.logs.map { it.time }.toSet())
         assertEquals(setOf("a", "b"), s.state.value.logs.flatMap { it.hc }.toSet())
+    }
+
+    /** A calendar without a connection: reads fail, writes wait in the queue and are done at once here. */
+    private class OfflineCalendar(val inner: FakeCalendar) : RoutineCalendar by inner {
+        var offline = false
+        val kept = mutableListOf<String>()
+
+        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean): CalEvent? {
+            if (keep) kept += (body["id"] as JsonPrimitive).content
+            if (keep && offline) throw java.io.IOException("offline")
+            return inner.insert(cal, body, series, keep)
+        }
+    }
+
+    @Test fun `offline, each time of an always planned routine is written by itself`() = runBlocking {
+        val calendar = OfflineCalendar(FakeCalendar(zone))
+        val s = store(calendar = calendar)
+        val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        fun times() = calendar.inner.events.keys.map { it.takeLast(4) }.sorted()
+        assertEquals(listOf("0800", "2000"), times())
+        calendar.offline = true
+        val changed = s.save(r.copy(times = listOf("08:00", "21:00")), r)
+        assertEquals(listOf("0800", "2100"), times())
+        // Paused and resumed: the times are written again without asking.
+        val paused = s.save(changed.copy(paused = true), changed)
+        assertEquals(emptyList<String>(), times())
+        s.save(paused.copy(paused = false), paused)
+        assertEquals(listOf("0800", "2100"), times())
+    }
+
+    @Test fun `a missing time of an always planned routine is looked for by itself`() = runBlocking {
+        val calendar = OfflineCalendar(FakeCalendar(zone))
+        val backend = MemoryRoutines()
+        val s = store(backend, calendar)
+        withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        val gone = calendar.inner.events.keys.single { it.endsWith("2000") }
+        calendar.inner.events.remove(gone)
+        s.load()
+        calendar.offline = true
+        s.ensureSeries()
+        assertFalse(gone in calendar.inner.events)
+        calendar.offline = false
+        s.ensureSeries()
+        assertTrue(gone in calendar.inner.events)
+    }
+
+    @Test fun `a count routine counts on from what another device counted`() = runBlocking {
+        val inner = MemoryRoutines()
+        val backend = object : RoutineBackend by inner {
+            override suspend fun page(acct: String, id: String) = inner.query(acct, "log", null, null).firstOrNull { (it["id"] as? JsonPrimitive)?.content == id }
+        }
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.tick(r)
+        val log = s.state.value.logs.single()
+        inner.update("0", log.id, Routines.logProps(r, log.copy(count = 4), "+01:00"))
+        val undo = s.tick(r)!!
+        assertEquals(5, s.state.value.logs.single().count)
+        undo()
+        assertEquals(4, s.state.value.logs.single().count)
     }
 }

@@ -302,4 +302,44 @@ class TwoDevicesTest {
         assertEquals("POST", sent.single().first.substringBefore(' '))
         scope.cancel()
     }
+
+    @Test
+    fun `undo of a saved entry goes back, also when a load still brought the old text`() = runBlocking {
+        val (repo, _) = shown()
+        page = timer("2026-12-22T09:00:00.000+01:00", null)
+        val open = running(repo)
+        assertTrue(repo.stopTimer(open, null, end = ms(11)))
+        val stopped = repo.state.value.data.entries.single()
+        val notices = mutableListOf<Notice>()
+        val job = scope.launch { repo.notices.collect { notices += it } }
+        assertTrue(repo.saveEntry(stopped, stopped.start, stopped.end, "Nieuw", null))
+        show(repo, stopped)
+        sent.clear()
+        notices.filterIsInstance<Notice.TimerSaved>().single().undo!!()
+        assertEquals(setOf("Naam"), sent.single().second.o("properties")?.keys)
+        assertTrue(sent.single().second.toString().contains("\"Mail\""))
+        job.cancel()
+        scope.cancel()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun show(repo: PlannerRepository, entry: TimeEntry) {
+        val state = PlannerRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(repo) as MutableStateFlow<PlannerState>
+        state.value = state.value.copy(data = state.value.data.copy(entries = listOf(entry)))
+    }
+
+    @Test
+    fun `text typed back while its autosave is being sent is saved`() = runBlocking {
+        val (repo, _) = shown()
+        page = timer("2026-12-22T09:00:00.000+01:00", null)
+        val open = running(repo)
+        var save: Job? = null
+        // The start is checked first: the save is pressed during that check.
+        meanwhile = { save = scope.launch { repo.saveEntry(open, open.start, null, "Mail", null) } }
+        assertTrue(repo.autoSave(open, description = "typo", start = ms(8, 30)))
+        save!!.join()
+        assertTrue(sent.last().second.toString().contains("\"Mail\""))
+        assertEquals("Mail", repo.runningEntry()!!.description)
+        scope.cancel()
+    }
 }

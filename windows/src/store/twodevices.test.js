@@ -18,6 +18,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let slot = null;
 let page = null;
 let slow = [];
+let slowWrite = [];
+/** What a Notion query still answers when it is behind on the page itself. */
+let stale = null;
 let refuseDelete = false;
 let refuseField = false;
 const sent = [];
@@ -25,10 +28,10 @@ const notion = [];
 const ok = (data) => ({ status: 200, data });
 const accounts = async () => ({
   google: { connected: true },
-  notion: { connected: false },
+  notion: { connected: true },
   clickup: { connected: false },
   toggl: { connected: false },
-  list: { google: [{ acct: 'main', name: 'a@x.com', main: true }], notion: [], clickup: [], toggl: [] },
+  list: { google: [{ acct: 'main', name: 'a@x.com', main: true }], notion: [{ acct: '0', name: 'W' }], clickup: [], toggl: [] },
 });
 const platform = {
   kind: 'web',
@@ -46,13 +49,14 @@ const platform = {
         return ok(now);
       }
       if (path === 'pages/p1' && method === 'PATCH') {
+        await wait(slowWrite.shift() || 0);
         notion.push(req.body.properties);
         const typed = Object.fromEntries(Object.entries(req.body.properties).map(([k, v]) => [k, { ...page.properties[k], ...v }]));
         page = { ...page, properties: { ...page.properties, ...typed } };
         return ok(page);
       }
       if (path === 'databases/d') return ok({ id: 'd', properties: { Name: { type: 'title', title: {} }, Datum: { type: 'date' }, Status: { type: 'status', status: { options: [], groups: [] } } } });
-      return ok({ results: page && path.endsWith('/query') ? [page] : [] });
+      return ok({ results: page && path.endsWith('/query') ? [stale || page] : [] });
     }
     if (service === 'clickup') {
       if (method === 'DELETE' && refuseDelete) return { status: 403, data: { err: 'no' } };
@@ -97,7 +101,7 @@ async function slotOf(names, elsewhere, loaded = ['a', 'b', 'c', 'd']) {
   useStore.setState((st) => ({
     settings: { ...st.settings, projects: [{ id: 'P', name: 'Acme', slotCal: 'work', sources: [{ type: 'clickup', listId: 'L', acct: '0' }] }] },
     tasks: { x: { list: tasks } },
-    undo: null,
+    undoEntry: null,
     ask: async () => true,
   }));
   slot = { id: 'slot1', status: 'confirmed', summary: 'Acme', description: typeof names === 'string' ? names : block(...names), organizer: { self: true }, start: { dateTime: at(10) }, end: { dateTime: at(12) } };
@@ -223,4 +227,48 @@ test('saving an entry writes only what was changed here', async () => {
   await s().saveEntry(entry, { description: 'old text', start: ago(60), end: ago(5) });
   assert.deepEqual(notion.map((x) => Object.keys(x)), [['Datum']]);
   assert.equal(page.properties.Name.title[0].plain_text, 'text from the phone');
+});
+
+// ----- round 9 -----
+const titleOf = () => {
+  const t = page.properties.Name.title[0];
+  return t.plain_text ?? t.text.content;
+};
+
+test('undo of a saved entry goes back, also when Notion still answered the old text', async () => {
+  const entry = entryOf({ running: false, end: ago(10) });
+  stale = structuredClone(page);
+  await s().saveEntry(entry, { description: 'new text' });
+  assert.equal(titleOf(), 'new text');
+  await s().undo();
+  await wait(20);
+  stale = null;
+  assert.equal(titleOf(), 'old text');
+});
+
+test('a saved opdracht shows at once, in the Tijd tab too, and its undo puts the old one back', async () => {
+  const entry = entryOf({ running: false, end: ago(10), opdrachtIds: ['A'] });
+  useStore.setState((st) => ({
+    settings: { ...st.settings, projects: [{ id: 'P', name: 'P', sources: [], time: { ...time, opdracht: 'Opdracht' } }] },
+    entries: [],
+    timeBoard: { ...st.timeBoard, entries: [entry] },
+  }));
+  stale = structuredClone(page);
+  await s().saveEntry(entry, { opdrachtId: 'B' });
+  assert.deepEqual(s().timeBoard.entries[0].opdrachtIds, ['B']);
+  assert.deepEqual(page.properties.Opdracht.relation, [{ id: 'B' }]);
+  await s().undo();
+  await wait(20);
+  stale = null;
+  assert.deepEqual(page.properties.Opdracht.relation, [{ id: 'A' }]);
+  useStore.setState((st) => ({ timeBoard: { ...st.timeBoard, entries: [] } }));
+});
+
+test('text typed back while its autosave is still being sent is saved', async () => {
+  const entry = entryOf();
+  slowWrite = [100];
+  const typo = s().autoSaveEntry(entry, { description: 'typo' });
+  await wait(20);
+  await Promise.all([typo, s().saveEntry(entry, { description: 'old text', start: entry.start, end: null, opdrachtId: null, extraValues: {} })]);
+  assert.equal(titleOf(), 'old text');
 });

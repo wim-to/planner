@@ -7,7 +7,7 @@ import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, ro
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
-import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
+import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesEvents, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
 import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
@@ -17,7 +17,7 @@ const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false }
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers (`waits`: whether the page with this id is still in the offline queue). */
-export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId }) {
+export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId }) {
   // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first.
   const pairs = () => routinePairs(get().settings).filter((p) => accountConnected(get().accounts, 'notion', p.acct));
   const ready = () => pairs().length > 0;
@@ -149,6 +149,20 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     }
   }
 
+  /**
+   * Today's page of a count routine as Notion has it now: another device may have counted since the
+   * last load, and one more on the old number would take that away (audit 2026-12-22, round 9). As it
+   * is known here when that can't be told within 4 s or a change of it waits here.
+   */
+  async function freshLog(routine, log) {
+    if (!log || isEventLog(log) || unsent(log.id)) return log;
+    const c = confOf(routine);
+    const n = N(c.acct);
+    const read = (async () => logFromPage(await n.page(log.id), (await names(n, c)).log))().catch(() => null);
+    const now = await Promise.race([read, new Promise((done) => { setTimeout(done, 4000, null); })]);
+    return now && now.day === log.day && now.state === log.state ? { ...log, ...now } : log;
+  }
+
   /** Puts [routine]'s log back to [before] after [after] was written under [id]. */
   const revert = (routine, before, after, id) => {
     const now = get().routines.logs.find((l) => l.id === id) || { ...after, id };
@@ -169,35 +183,51 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
    * [keep]: nothing changed here, so a series Google still has is left alone, like one whose event
    * stays as it was (only the supply changed, say). Written again it would
    * start today: its past moments and the changes to single days would go.
+   * Each time of the routine is a series of its own: one that can't be read or written (offline,
+   * say) doesn't stop the others (audit 2026-12-22, round 9).
    */
-  const syncSeries = async (before, after, confBefore = confP(), keep = false) => {
+  const syncSeries = async (before, after, confBefore = confP()) => {
     const g = google();
     if (!get().accounts.google.connected) return;
     const { write, remove, same } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
     if (!write.length && !remove.length) return;
-    try {
-      for (const x of remove) await g.remove(x.cal, x.id, 'none').catch((e) => (e && (e.status === 404 || e.status === 410) ? null : Promise.reject(e)));
-      for (const x of write) {
-        const color = after && placeOf(after).color;
-        // Asked before writing: a write that has to wait would come back as a change of the whole series.
-        if (keep || same.has(`${x.cal}|${x.id}`)) {
-          const there = await g.event(x.cal, x.id);
-          if (there && there.status !== 'cancelled') continue;
-        }
-        const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
-        await g.insert(x.cal, { id: x.id, ...body }, 'none').catch(async (e) => {
-          if (!e || e.status !== 409) throw e;
-          await g.patch(x.cal, x.id, body, 'none');
-        });
-      }
-      await get().loadEvents({ quiet: true });
-    } catch (e) {
-      // Nobody asked for this one: it is tried again at the next load.
-      if (keep) return void ensured.delete(after.id.replace(/-/g, ''));
-      toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+    let failed = null;
+    for (const x of remove) {
+      await g.remove(x.cal, x.id, 'none').catch((e) => {
+        if (!e || (e.status !== 404 && e.status !== 410)) failed = failed || e || new Error();
+      });
     }
+    for (const x of write) {
+      const kept = same.has(`${x.cal}|${x.id}`);
+      try {
+        await writeSeries(after, x, kept);
+      } catch (e) {
+        // Nothing changed about this one: whether Google still has it is asked again at the next load.
+        if (kept) ensured.delete(x.id);
+        else failed = failed || e;
+      }
+    }
+    if (failed) toast(t('toast.saveFailed', { error: errText(failed) }), 'error');
+    await get().loadEvents({ quiet: true });
   };
-  // "Altijd inplannen" set before routines were in Google: written once per session when its series is not seen.
+  /** Writes one series of [r]; with [keep] only when Google doesn't have it. True when it was written. */
+  const writeSeries = async (r, x, keep) => {
+    const g = google();
+    // Asked before writing: a write that has to wait would come back as a change of the whole series.
+    if (keep) {
+      const there = await g.event(x.cal, x.id);
+      if (there && there.status !== 'cancelled') return false;
+    }
+    const { color } = placeOf(r);
+    const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
+    await g.insert(x.cal, { id: x.id, ...body }, 'none').catch(async (e) => {
+      if (!e || e.status !== 409) throw e;
+      await g.patch(x.cal, x.id, body, 'none');
+    });
+    return true;
+  };
+  // "Altijd inplannen" set before routines were in Google, or a time that never got there: written
+  // once per session when its series is not seen.
   const ensured = new Set();
   // Old pages Ingepland turned into events this session (migratePlannedRoutines).
   const migrated = new Set();
@@ -206,12 +236,19 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   let fresh = false;
   const ensureSeries = () => {
     if (!fresh || !ready() || !get().accounts.google.connected) return;
-    const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => e.routineId));
+    const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => `${e.routineId}|${e.routineAt}`));
     for (const r of get().routines.list) {
-      const id = r.id.replace(/-/g, '');
-      if (!r.always || r.paused || ensured.has(id) || seen.has(id) || !placeOf(r).cal) continue;
-      ensured.add(id);
-      syncSeries(null, r, undefined, true);
+      const todo = seriesEvents(r, confP(), new Date(), tz()).filter((x) => !ensured.has(x.id) && !seen.has(`${r.id.replace(/-/g, '')}|${x.time}`));
+      if (!todo.length) continue;
+      for (const x of todo) ensured.add(x.id);
+      (async () => {
+        let wrote = false;
+        for (const x of todo) {
+          // Nobody asked for this one: it is tried again at the next load.
+          wrote = (await writeSeries(r, x, true).catch(() => void ensured.delete(x.id))) || wrote;
+        }
+        if (wrote) await get().loadEvents({ quiet: true });
+      })();
     }
   };
   /** A single planned moment of [r] as an event: {body for createEvent} or null (no calendar: says so). */
@@ -427,7 +464,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       let after = null;
       if (routine.repeat === 'count') {
         if (state !== 'done') return false;
-        before = dayEntry(routine, now, logs);
+        before = await freshLog(routine, dayEntry(routine, now, logs));
         after = before ? { ...before, count: before.count + 1 } : { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: null, state: 'done', count: 1 };
       } else {
         const states = momentStates(routine, now, logs, now);

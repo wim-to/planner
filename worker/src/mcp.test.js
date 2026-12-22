@@ -769,3 +769,35 @@ test('a change made while another device saves is made again on top of that one'
   await changeDoc({ env, sub: '1234', now: NOW, forget() {} }, 'planning', (d) => { d.plans.second = { ps: '2026-12-10' }; }, Error);
   assert.deepEqual(Object.keys(saved.plans), ['first', 'second']);
 });
+
+test('update_event with only days keeps a timed event timed (audit 2026-12-22, round 9)', async () => {
+  const times = async (args) => {
+    const { sent, result } = await updateWith(TIMED, args);
+    assert.equal(result.isError, false, result.text);
+    return [sent.start.dateTime, sent.end.dateTime];
+  };
+  assert.deepEqual(await times({ start: '2026-07-03', end: '2026-07-03' }), ['2026-07-03T10:00:00+02:00', '2026-07-03T11:00:00+02:00']);
+  assert.deepEqual(await times({ end: '2026-07-02' }), ['2026-07-01T10:00:00+02:00', '2026-07-02T11:00:00+02:00']);
+  assert.deepEqual(await times({ start: '2026-07-03T14:00', end: '2026-07-03' }), ['2026-07-03T14:00:00+02:00', '2026-07-03T15:00:00+02:00']);
+  const day = await updateWith(TIMED, { start: '2026-07-03', end: '2026-07-04', all_day: true });
+  assert.deepEqual([day.sent.start.date, day.sent.end.date], ['2026-07-03', '2026-07-05']);
+});
+
+test('one timer in a time database that two projects share is one timer', async () => {
+  const { env, token } = await setup();
+  const shared = { ...SETTINGS, projects: [...SETTINGS.projects, { ...SETTINGS.projects[0], id: 'p9', name: 'Klant B' }] };
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 1, data: shared }));
+  const stopped = await callTool(env, token, timeServices([runningPage]).fetchImpl, 'stop_timer', { description: 'Mails', end: '2026-12-08T10:31' });
+  assert.equal(stopped.isError, false, stopped.text);
+});
+
+test('a write that got no answer in time says it may have been made', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices(GOOGLE);
+  const slow = async (url, init) => {
+    if (String(url).includes('/events')) throw Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+    return fake.fetchImpl(url, init);
+  };
+  const made = await callTool(env, token, slow, 'create_event', { calendar_id: 'work@group', title: 'x', start: '2026-12-09T14:00' });
+  assert.match(made.text, /may or may not have been made/);
+});

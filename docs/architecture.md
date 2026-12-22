@@ -239,7 +239,7 @@ reached every service (the indicator's "last updated").
 
 ### Time limits
 
-Every request gives up after 30 seconds, on every platform. Android: OkHttp's 20 s to connect and 30 s to read (`data/api/Http.kt`). Windows: `electron/timeoutFetch.cjs` around the main process's `fetch` and `net.fetch`. Website: `src/lib/timeoutFetch.js` around `window.fetch`. Server: `worker/src/timeout.js` around its calls to Google, Notion, ClickUp, Toggl and Firebase; a call that runs out of time answers the app with `504 {error: "timeout"}`. A request that ran out of time is treated exactly like one without a connection: the app shows the last known data with the offline line, and a change waits in the outbox and is sent again later ("Offline" above).
+Every request gives up after 30 seconds, on every platform. Android: OkHttp's 20 s to connect and 30 s to read (`data/api/Http.kt`); OkHttp's own second try after a dropped connection is off for calls that make something, so nothing is made twice. Windows: `electron/timeoutFetch.cjs` around the main process's `fetch` and `net.fetch`. Website: `src/lib/timeoutFetch.js` around `window.fetch`. Server: `worker/src/timeout.js` around its calls to Google, Notion, ClickUp, Toggl and Firebase; a call that runs out of time answers the app with `504 {error: "timeout"}`. A request that ran out of time is treated exactly like one without a connection: the app shows the last known data with the offline line, and a change waits in the outbox and is sent again later ("Offline" above).
 
 ### Time zones and travelling
 

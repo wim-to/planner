@@ -207,6 +207,7 @@ export function seriesEvents(r, conf, today, tz) {
  * to write ({id, cal, body}) and the ones to delete ({id, cal}): an old time, an old calendar, a
  * pause, "Altijd inplannen" off or the routine gone. [confBefore]: the settings before (a category's calendar changed).
  * `same`: the ones to write that were like that before (their `cal|id`): only the supply changed, say.
+ * After a pause or "Altijd inplannen" off none is: Google doesn't have them any more.
  */
 export function seriesChanges(before, after, conf, today, tz, confBefore = conf) {
   const want = after ? seriesEvents(after, conf, today, tz) : [];
@@ -214,7 +215,7 @@ export function seriesChanges(before, after, conf, today, tz, confBefore = conf)
   const keep = new Set(want.map((w) => `${w.cal}|${w.id}`));
   const remove = had.filter((h) => !keep.has(`${h.cal}|${h.id}`)).map((h) => ({ id: h.id, cal: h.cal }));
   const looks = (x, r, c) => JSON.stringify([x.cal, x.id, x.body, routinePlace(r, c).color ?? null]);
-  const were = new Set(had.map((h) => looks(h, before, confBefore)));
+  const were = new Set(before && before.always && !before.paused ? had.map((h) => looks(h, before, confBefore)) : []);
   return { write: want, remove, same: new Set(want.filter((w) => were.has(looks(w, after, conf))).map((w) => `${w.cal}|${w.id}`)) };
 }
 

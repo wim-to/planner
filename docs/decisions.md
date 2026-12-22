@@ -13,7 +13,14 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
 - **One at a time**: changes of the same slot or time entry wait for each other (`inTurn`), so an edit
   that is still being checked can't land after a Stop pressed later.
 - **An "Altijd inplannen" series** is only written when its event changes; other changes of the routine
-  leave it alone.
+  leave it alone. Each time of a routine is a series of its own: one that can't be read or written
+  doesn't stop the others, and a missing one is looked for by itself.
+- **A routine that counts** reads today's page first (4 seconds at most) and adds one to that number.
+- **Undo of a time entry** compares with what was saved, not with what is on screen: a load right
+  after a save can still bring the old text.
+- **The phone never lets OkHttp send a create again by itself** (`OneShot` in `data/api/Http.kt`). A
+  connection that drops after the call was sent counts as no answer; the offline queue then looks for
+  the item before it makes it. Reads and changes, which can safely be sent twice, are still retried.
 
 ## 2026-12-22: Planner leaves a routine's series alone unless the routine changes
 

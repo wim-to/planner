@@ -31,7 +31,10 @@ data class SeriesEvent(val id: String, val time: String, val cal: String, val bo
 data class SeriesChanges(
     val write: List<SeriesEvent>,
     val remove: List<Pair<String, String>>,
-    /** The ones to write that were like that before: only the routine's supply changed, say. */
+    /**
+     * The ones to write that were like that before: only the routine's supply changed, say. None
+     * after a pause or "Altijd inplannen" off: Google doesn't have them any more.
+     */
     val same: Set<SeriesEvent> = emptySet(),
 )
 
@@ -255,7 +258,7 @@ object RoutineEvents {
         val want = after?.let { seriesEvents(it, cats, today, zone, projects) }.orEmpty()
         val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone, projectsBefore) }.orEmpty()
         val keep = want.map { "${it.cal}|${it.id}" }.toSet()
-        return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id }, want.toSet() intersect had.toSet())
+        return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id }, if (before?.always == true && !before.paused) want.toSet() intersect had.toSet() else emptySet())
     }
 
     /** The body of a single planned moment of [r] on [day] at [time] (null: the whole day) for [minutes]. */

@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { routinesSlice } from './routinesSlice.js';
 import { VOCABS } from '../lib/routineNames.js';
+import { createGoogle } from '../lib/google.js';
+import { createOutbox } from '../lib/outbox.js';
+import { ymd } from '../lib/dates.js';
 
 // A routine with "Altijd inplannen" on, as Notion gives it.
 const P = VOCABS.nl.props;
@@ -148,4 +151,82 @@ test('a change the calendar does not show leaves the "Altijd inplannen" series a
   assert.deepEqual(written, []);
   await s.get().saveRoutine({ ...r, name: 'Vitamine' }, r);
   assert.deepEqual(written, ['Vitamine']);
+});
+
+/** A store on a calendar with an offline queue, as the apps have it; [times] are the live series. */
+async function withCalendar() {
+  const cal = new Map();
+  const mem = new Map();
+  let offline = false;
+  const send = async (service, req) => {
+    if (offline) return { status: 0, data: null };
+    const id = /events\/([^/?]+)$/.exec(req.path)?.[1];
+    const method = req.method || 'GET';
+    if (method === 'GET') return cal.has(id) ? { status: 200, data: cal.get(id) } : { status: 404, data: {} };
+    if (method === 'POST' && cal.has(req.body.id)) return { status: 409, data: {} };
+    const key = id || req.body.id;
+    cal.set(key, method === 'DELETE' ? { ...cal.get(key), status: 'cancelled' } : { ...cal.get(key), status: 'confirmed', ...req.body });
+    return { status: method === 'DELETE' ? 204 : 200, data: method === 'DELETE' ? null : cal.get(key) };
+  };
+  const outbox = createOutbox({ storage: { get: (k) => mem.get(k), set: (k, v) => mem.set(k, v) }, send });
+  const g = createGoogle(outbox.request);
+  const two = { ...page, properties: { ...page.properties, [P.times]: { rich_text: [{ plain_text: '08:00, 20:00' }] } } };
+  const s = store({ ...notion(false), queryAll: async (db) => (db === 'db' ? [two] : []), update: async () => {} }, { google: () => g });
+  const live = () => [...cal.values()].filter((e) => e.status !== 'cancelled');
+  await s.get().loadRoutines();
+  s.get().ensureRoutineSeries();
+  await new Promise((r) => setTimeout(r, 30));
+  return { s, outbox, setOffline: (x) => { offline = x; }, times: () => live().map((e) => e.start.dateTime.slice(11, 16)).sort(), cal };
+}
+
+test('offline, each time of an "Altijd inplannen" routine is written by itself (audit 2026-12-22, round 9)', async () => {
+  for (const [change, want] of [[['08:00', '21:00'], ['08:00', '21:00']], [['08:00', '20:00', '22:00'], ['08:00', '20:00', '22:00']]]) {
+    const c = await withCalendar();
+    assert.deepEqual(c.times(), ['08:00', '20:00']);
+    const r = c.s.get().routines.list[0];
+    c.setOffline(true);
+    await c.s.get().saveRoutine({ ...r, times: change }, r);
+    c.setOffline(false);
+    await c.outbox.flush();
+    assert.deepEqual(c.times(), want);
+  }
+});
+
+test('offline, a routine paused and resumed is back in the calendar', async () => {
+  const c = await withCalendar();
+  c.setOffline(true);
+  await c.s.get().setRoutinePaused(c.s.get().routines.list[0], true);
+  await c.s.get().setRoutinePaused(c.s.get().routines.list[0], false);
+  c.setOffline(false);
+  await c.outbox.flush();
+  assert.deepEqual(c.times(), ['08:00', '20:00']);
+});
+
+test('one missing time of a routine is written, the time that is there is not', async () => {
+  const c = await withCalendar();
+  const [id] = [...c.cal.keys()].filter((k) => k.endsWith('2000'));
+  c.cal.delete(id);
+  const inserts = [];
+  const s = store({ ...notion(false), queryAll: async (db) => (db === 'db' ? [{ ...page, properties: { ...page.properties, [P.times]: { rich_text: [{ plain_text: '08:00, 20:00' }] } } }] : []) }, { google: () => ({ event: async () => null, insert: async (cal, body) => inserts.push(body.id) }) });
+  await s.get().loadRoutines();
+  s.get().events = [{ id: 'x', routineId: 'aaaabbbb', routineAt: '08:00' }];
+  s.get().ensureRoutineSeries();
+  await settle();
+  await settle();
+  assert.deepEqual(inserts, [id]);
+});
+
+test('a count routine counts on from what another device counted (audit 2026-12-22, round 9)', async () => {
+  const updates = [];
+  const day = ymd(new Date());
+  const L = VOCABS.nl.log;
+  const log = (count) => ({ id: 'l1', properties: { [L.routine]: { relation: [{ id: 'aaaa-bbbb' }] }, [L.moment]: { date: { start: day } }, [L.status]: { select: { name: 'Gedaan' } }, [L.count]: { number: count } } });
+  const counted = { ...page, properties: { ...page.properties, [P.repeat]: { select: { name: 'Aantal keer' } }, [P.always]: { checkbox: false } } };
+  const n = { ...notion(false), queryAll: async (db) => (db === 'db' ? [counted] : [log(1)]), page: async () => log(4), update: async (id, props) => updates.push(props) };
+  const s = store(n);
+  s.get().pushUndo = () => {};
+  await s.get().loadRoutines();
+  const r = { ...s.get().routines.list[0], repeat: 'count' };
+  await s.get().tickRoutine(r);
+  assert.deepEqual(updates.map((x) => x[L.count].number), [5]);
 });

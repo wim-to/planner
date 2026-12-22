@@ -11,8 +11,10 @@ import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Outbox
@@ -45,10 +47,28 @@ class OkHttpTransport(
             val b = Request.Builder().url(url)
             headers.forEach { (k, v) -> b.header(k, v) }
             val reqBody = body?.toRequestBody(json) ?: if (method in setOf("POST", "PUT", "PATCH")) "".toRequestBody(json) else null
-            b.method(method, reqBody)
+            b.method(method, if (reqBody != null && makes(method, url)) OneShot(reqBody) else reqBody)
             val response = client.newCall(b.build()).await()
             response.use { HttpResponse(it.code, it.body.string(), it.header("Retry-After")) }
         }
+}
+
+/** Whether a call makes something new: a POST, except Notion's and Google's searches. */
+internal fun makes(method: String, url: String) = method == "POST" && url.substringBefore('?').substringAfterLast('/') !in setOf("query", "search")
+
+/**
+ * A body OkHttp never sends again by itself. When a connection drops after the call was sent, the
+ * service may have done it: sent again silently, a task or a timer would be there twice (audit
+ * 2026-12-22, round 9). It is "no answer" instead, and the offline queue looks for the item first.
+ */
+private class OneShot(private val body: RequestBody) : RequestBody() {
+    override fun contentType() = body.contentType()
+
+    override fun contentLength() = body.contentLength()
+
+    override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+
+    override fun isOneShot() = true
 }
 
 private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->

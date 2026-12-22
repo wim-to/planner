@@ -222,6 +222,21 @@ went live. Every fix has a test that failed before.
 | Routines (all) | Changing something the calendar doesn't show (a reminder, the stock) still wrote the series again | Medium | FIXED |
 | Planner connector (server) | `update_event` and a late start push worked from an old copy | Medium | FIXED |
 
+## Ninth round, the same day
+
+Four fresh reviewers again. Three serious problems: one from before the rebuild, two made by the
+eighth round's fixes and caught before they went live. Every fix has a test that failed before.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Making things (Android) | When a connection dropped after a new task, page or timer was sent, the network library sent it again by itself: it could be there twice | High | FIXED |
+| Routines (all) | Changing one time of an "Altijd inplannen" routine without a connection: the old time went and the new one was never written | High | FIXED |
+| Time entries (PC, website) | "Ongedaan maken" after saving a time entry could say it was done and write nothing | High | FIXED |
+| Time entries (all) | Text typed back while its autosave was still being sent was not saved | Medium | FIXED |
+| Routines (all) | A routine that counts added one to the number known here and so took away what another device had counted | Medium | FIXED |
+| Timer (Android) | Tapping ▶ on an old entry twice started two timers | Medium | FIXED |
+| Planner connector (server) | Moving a timed event with only days made it an all-day event; one timer in a database shared by two projects counted as two; a write that timed out read as not done | Medium | FIXED |
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

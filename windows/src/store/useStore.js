@@ -33,7 +33,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { changedValues, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -340,6 +340,9 @@ export const useStore = create((set, get) => {
     tail.then(() => entryTurns.get(id) === tail && entryTurns.delete(id));
     return mine;
   };
+  /** The entry as it is shown here: the days on screen, the recent ones or the Tijd tab's own list. */
+  const shownEntry = (id) => [...get().entries, ...get().recent.list, ...get().timeBoard.entries].find((e) => e.id === id) || null;
+  const editShown = (edit) => set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.map(edit) } }));
   /** lib/timeTracking.js stoppedMeanwhile for `entry`: stopped here since it was opened, or on another device. */
   const stoppedSince = async (project, entry, start) => {
     if (!entry.running || !start) return null;
@@ -549,7 +552,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
-    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id) }),
+    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)) }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -3491,7 +3494,9 @@ export const useStore = create((set, get) => {
       }
     },
     saveEntry(entry, fields) {
-      return inTurn(entry.id, () => get().saveEntryNow(entry, fields));
+      const before = shownEntry(entry.id);
+      // What an autosave wrote while this one waited for its turn counts as the old text.
+      return inTurn(entry.id, () => get().saveEntryNow(writtenMeanwhile(entry, before, shownEntry(entry.id)), fields));
     },
     async saveEntryNow(entry, { description, start, end, opdrachtId, extraValues, noUndo = false }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
@@ -3509,15 +3514,16 @@ export const useStore = create((set, get) => {
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
-        const edit = (e) => (e.id === entry.id ? { ...e, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
-        set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) } }));
-        if (entry.running) timerPush?.changed({ ...entry, description: description ?? entry.description ?? '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
+        const edit = (e) => (e.id === entry.id ? { ...e, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
+        editShown(edit);
+        if (entry.running && shownEntry(entry.id)?.running !== false) timerPush?.changed({ ...entry, description: description ?? entry.description ?? '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
         await Promise.all([get().loadTime(), get().loadRecent()]);
         // "Ongedaan maken": the entry's old fields go back (lib/undoEdits.js).
         if (!noUndo) {
           const back = entryRevert(entry, { description, start, end, opdrachtId, extraValues });
-          const saved = { ...edit(entry), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }) };
-          get().pushUndo(t('undo.entrySaved'), () => get().saveEntry([...get().entries, ...get().recent.list].find((e) => e.id === entry.id) || saved, { ...back, noUndo: true }));
+          // Compared with what was saved, not with what is shown: a load may still have brought the old text (audit round 9).
+          const saved = edit(entry);
+          get().pushUndo(t('undo.entrySaved'), () => get().saveEntry(saved, { ...back, noUndo: true }));
         }
         return true;
       } catch (e) {
@@ -3541,11 +3547,7 @@ export const useStore = create((set, get) => {
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, editProperties(project.time, { description, start, extra }));
-        set((s) => ({
-          entries: s.entries.map((e) =>
-            e.id === entry.id ? { ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e,
-          ),
-        }));
+        editShown((e) => (e.id === entry.id ? { ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e));
         return true;
       } catch (e) {
         if (isPageGone(e)) await get().pageGone(entry);

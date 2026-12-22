@@ -3234,7 +3234,13 @@ class PlannerRepository(
         stopping: Boolean = false,
         quiet: Boolean = false,
         extraValues: Map<String, String>? = null,
-    ): Boolean = inTurn(entry.id) { saveEntryNow(entry, start, end, description, opdrachtId, stopping, quiet, extraValues) }
+    ): Boolean {
+        val before = shownEntry(entry.id)
+        // What an autosave wrote while this one waited for its turn counts as the old text.
+        return inTurn(entry.id) { saveEntryNow(TimeTracking.writtenMeanwhile(entry, before, shownEntry(entry.id)), start, end, description, opdrachtId, stopping, quiet, extraValues) }
+    }
+
+    private fun shownEntry(id: String) = _state.value.data.entries.firstOrNull { it.id == id }
 
     private suspend fun saveEntryNow(
         entry: TimeEntry,
@@ -3304,8 +3310,8 @@ class PlannerRepository(
                     null
                 } else {
                     {
-                        val now = _state.value.data.entries.firstOrNull { it.id == entry.id } ?: updated
-                        saveEntry(now, if (times) entry.start else now.start, if (times) entry.end else now.end, description?.let { entry.description }, opdrachtId?.let { entry.opdrachtIds.firstOrNull() ?: "" }, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" })
+                        // Compared with what was saved, not with what is shown: a load may still have brought the old text.
+                        saveEntry(updated, if (times) entry.start else updated.start, if (times) entry.end else updated.end, description?.let { entry.description }, opdrachtId?.let { entry.opdrachtIds.firstOrNull() ?: "" }, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" })
                         Unit
                     }
                 }

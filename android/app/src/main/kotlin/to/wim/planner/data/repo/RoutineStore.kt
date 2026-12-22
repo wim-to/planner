@@ -2,6 +2,7 @@ package to.wim.planner.data.repo
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ import to.wim.planner.data.model.RoutinesConf
 import to.wim.planner.data.model.RoutinesCache
 import to.wim.planner.data.model.RoutineSource
 import to.wim.planner.data.model.RoutineSources
+import to.wim.planner.data.model.SeriesEvent
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.a
@@ -52,6 +54,9 @@ interface RoutineBackend {
     suspend fun update(acct: String, id: String, props: JsonObject)
 
     suspend fun archive(acct: String, id: String)
+
+    /** One page as Notion has it now; null when it can't be read. */
+    suspend fun page(acct: String, id: String): JsonObject? = null
 
     suspend fun searchPages(acct: String, query: String): List<DatabaseHit>
 
@@ -83,6 +88,8 @@ class NotionRoutines(private val notion: NotionClient) : RoutineBackend {
     }
 
     override suspend fun archive(acct: String, id: String) = notion.account(acct).archivePage(id)
+
+    override suspend fun page(acct: String, id: String) = notion.account(acct).page(id)
 
     override suspend fun searchPages(acct: String, query: String) = notion.account(acct).searchPages(query)
 
@@ -230,6 +237,8 @@ class RoutineStore(
     var calendar: RoutineCalendar? = null,
     /** Whether the page with this id is still in the offline queue. */
     private val waits: (String) -> Boolean = { Outbox.isTempId(it) },
+    /** Whether a change of the page with this id has not reached Notion yet. */
+    private val unsent: (String) -> Boolean = { Outbox.isTempId(it) },
 ) {
     private val _state = MutableStateFlow(RoutinesState())
     val state: StateFlow<RoutinesState> = _state.asStateFlow()
@@ -633,7 +642,7 @@ class RoutineStore(
         val after: RoutineLog
         if (routine.isCount) {
             if (state != "done") return null
-            before = Routines.dayEntry(routine, now.toLocalDate(), logs)
+            before = freshLog(routine, Routines.dayEntry(routine, now.toLocalDate(), logs))
             after = before?.copy(count = before.count + 1) ?: RoutineLog("", routine.key, now.toLocalDate().toString(), null, "done", 1)
         } else {
             val states = Routines.momentStates(routine, now.toLocalDate(), logs, now)
@@ -644,6 +653,22 @@ class RoutineStore(
         }
         val id = writeLog(routine, before, after)
         return undoOf(routine, before, after, id)
+    }
+
+    /**
+     * Today's page of a count routine as Notion has it now: another device may have counted since the
+     * last load, and one more on the old number would take that away (audit 2026-12-22, round 9). As it
+     * is known here when that can't be told within 4 s or a change of it waits here.
+     */
+    private suspend fun freshLog(routine: Routine, log: RoutineLog?): RoutineLog? {
+        if (log == null || RoutineEvents.isEventLog(log) || unsent(log.id)) return log
+        val c = conf(routine) ?: return log
+        val now = withTimeoutOrNull(4_000) {
+            var page: RoutineLog? = null
+            each { page = backend.page(c.acct, log.id)?.let { Routines.logFromPage(it, names(c).log) } }
+            page
+        }
+        return now?.takeIf { it.day == log.day && it.state == log.state }?.copy(event = log.event) ?: log
     }
 
     /** What puts [routine]'s log back to [before] after [after] was written under [id] ("Ongedaan maken"). */
@@ -776,38 +801,68 @@ class RoutineStore(
 
     /**
      * Writes the "Altijd inplannen" series when [before] becomes [after] ([RoutineEvents.seriesChanges]).
-     * [keep]: nothing changed here, so a series Google still has is left alone, like one whose event
-     * stays as it was ([SeriesChanges.same]). Written again it would
-     * start today: its past moments and the changes to single days would go.
+     * One whose event stays as it was ([SeriesChanges.same]) is left alone when Google still has it.
+     * Written again it would start today: its past moments and the changes to single days would go.
+     * Each time of the routine is a series of its own: one that can't be read or written (offline,
+     * say) doesn't stop the others (audit 2026-12-22, round 9).
      */
-    private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = cats(), projectsBefore: List<Project> = settings().projects, keep: Boolean = false) {
+    private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = cats(), projectsBefore: List<Project> = settings().projects) {
         val ch = RoutineEvents.seriesChanges(before, after, cats(), now().toLocalDate(), zone(), catsBefore, settings().projects, projectsBefore)
         if (ch.write.isEmpty() && ch.remove.isEmpty()) return
         val c = calendar ?: return
-        google {
-            for ((calId, id) in ch.remove) c.delete(calId, id)
-            for (w in ch.write) c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep || w in ch.same)
-            c.reload()
+        var failed: Throwable? = null
+        for ((calId, id) in ch.remove) each { c.delete(calId, id) }?.let { failed = failed ?: it }
+        for (w in ch.write) {
+            val kept = w in ch.same
+            val e = each { writeSeries(c, w, kept) } ?: continue
+            // Nothing changed about this one: whether Google still has it is asked again at the next load.
+            if (kept) seriesChecked.remove(w.id) else failed = failed ?: e
         }
+        google {
+            c.reload()
+            failed?.let { throw it }
+        }
+    }
+
+    /** Runs one write of several; its failure is returned, so the others still go. */
+    private suspend fun each(block: suspend () -> Unit): Throwable? = try {
+        block()
+        null
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e
+    }
+
+    /** Writes one series; with [keep] only when Google doesn't have it. */
+    private suspend fun writeSeries(c: RoutineCalendar, w: SeriesEvent, keep: Boolean) {
+        c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep)
     }
 
     private val seriesChecked = HashSet<String>()
 
     /**
      * Writes the series of "Altijd inplannen" routines that have none in the calendar yet (made
-     * before routines were in Google, or on a device without a calendar): once per routine per run,
+     * before routines were in Google, on a device without a calendar, or a time that never got
+     * there): once per time per run,
      * and only once the routines are loaded from Notion, not while the offline copy shows.
      */
     suspend fun ensureSeries() {
         val st = _state.value
         // Not from the offline copy: a series turned off on another device since would be written again (audit B2).
-        if (!st.loaded || st.cached || calendar == null) return
-        val have = st.events.mapNotNull { it.event?.series?.let { _ -> it.routine } }.toSet()
+        val c = calendar ?: return
+        if (!st.loaded || st.cached) return
+        val have = st.events.mapNotNull { l -> l.event?.series?.let { "${l.routine}|$it" } }.toSet()
+        var asked = false
         for (r in st.list) {
-            if (r.key !in st.series || r.key in have || !seriesChecked.add(r.key)) continue
-            // Google can't be asked: tried again at the next load.
-            runCatching { syncSeries(null, r, keep = true) }.onFailure { seriesChecked.remove(r.key) }
+            if (r.key !in st.series) continue
+            for (w in RoutineEvents.seriesEvents(r, cats(), now().toLocalDate(), zone(), settings().projects)) {
+                if ("${r.key}|${w.time}" in have || !seriesChecked.add(w.id)) continue
+                // Google can't be asked: tried again at the next load.
+                if (each { writeSeries(c, w, keep = true) } == null) asked = true else seriesChecked.remove(w.id)
+            }
         }
+        if (asked) runCatching { c.reload() }
     }
 
     private val migrated = HashSet<String>()
@@ -896,7 +951,7 @@ class RoutineStore(
         val done = mutableListOf<AutoTick>()
         if (routine.isCount) {
             for ((day, us) in units.groupBy { it.day }) {
-                val before = Routines.dayEntry(routine, day, _state.value.logs)
+                val before = freshLog(routine, Routines.dayEntry(routine, day, _state.value.logs))
                 val base = before ?: RoutineLog("", routine.key, day.toString(), null, "done", 0)
                 val after = base.copy(count = base.count + us.size, hc = base.hc + us.map { it.key }, label = label(us.last()))
                 val id = writeLog(routine, before, after)

@@ -1832,7 +1832,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             _prompt.value = TimerPrompt.Switch(run, d.projectId, d.description, null, null, d.extraValues, restart = d)
             return
         }
-        write { restartNow(d) }
+        // A second tap before the first timer shows would start two.
+        if (!oneAtATime.take(startKey)) return
+        write {
+            try {
+                restartNow(d)
+            } finally {
+                oneAtATime.release(startKey)
+            }
+        }
     }
 
     /** True when the timer started. */
