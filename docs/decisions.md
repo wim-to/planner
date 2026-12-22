@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-22: Your data on Planner's server can be deleted
+
+There was no way to remove what the server keeps: signing out leaves it for the other devices. The
+main Google account's page now has **Delete your data from Planner's server** on the PC, the website
+and the phone (`DELETE /sync/all`, `worker/src/forget.js`; `deleteServerData` in both apps). The
+server deletes first and revokes the Google access last, so a failed step can be repeated.
+
+A device that was not told about it must not put its copy back, so `saveDoc` now refuses a save that
+builds on a document the server doesn't have (503; the app keeps trying, also in the rare case
+where Cloudflare's storage lags behind a first save). A first save (base 0) is always taken.
+
 ## 2026-12-22: Build tools updated for known security warnings
 
 Vite 6.4.6 (a hole in its development server), semver 7.8.6 and Electron 45.8.2. `electron-updater`

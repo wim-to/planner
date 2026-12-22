@@ -694,6 +694,11 @@
     <string name="source_dates_deadline_only">Le attività compaiono in Attività in base alla scadenza.</string>
     <string name="source_dates_planning_only">La data è la pianificazione: queste attività compaiono solo nel calendario, non in Attività né nella barra laterale.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="forget_row">Elimina i tuoi dati dal server di Planner</string>
+    <string name="forget_title">Eliminare i tuoi dati dal server di Planner?</string>
+    <string name="forget_body">Le tue impostazioni, la pianificazione e gli account collegati vengono eliminati e la sessione viene chiusa. Non si può annullare. I tuoi calendari, le attività e le registrazioni di tempo restano nel loro servizio.</string>
+    <string name="forget_done">I tuoi dati sono stati eliminati dal server di Planner</string>
+    <string name="forget_failed">I tuoi dati non sono stati eliminati. Controlla la connessione e riprova.</string>
     <string name="gtt_title">Google Tasks (avanzato)</string>
     <string name="gtt_on">Google Tasks (avanzato) collegato</string>
     <string name="gtt_row_on">Google Tasks (avanzato)</string>

@@ -583,6 +583,13 @@ async function syncWrite(token, fetchImpl, mutation) {
   return null;
 }
 
+/** Forgets every Google Tasks times sign-in of the account (forget.js). */
+export async function forgetGtaskTimes(env, sub) {
+  const key = storeKey(sub);
+  for (const a of await loadAccounts(env, key)) accessCache.delete(cacheKey(sub, a.email));
+  await env.SYNC.delete(key);
+}
+
 export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socketImpl, now = Date.now() } = {}) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/gtasktimes\//, '');

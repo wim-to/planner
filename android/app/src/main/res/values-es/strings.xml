@@ -694,6 +694,11 @@
     <string name="source_dates_deadline_only">Las tareas aparecen en Tareas según su fecha límite.</string>
     <string name="source_dates_planning_only">La fecha es la planificación: estas tareas solo aparecen en el calendario, no en Tareas ni en la barra lateral.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="forget_row">Eliminar tus datos del servidor de Planner</string>
+    <string name="forget_title">¿Eliminar tus datos del servidor de Planner?</string>
+    <string name="forget_body">Se eliminan tus ajustes, tu planificación y tus cuentas conectadas, y se cierra tu sesión. No se puede deshacer. Tus calendarios, tareas y registros de tiempo siguen en su propio servicio.</string>
+    <string name="forget_done">Tus datos se han eliminado del servidor de Planner</string>
+    <string name="forget_failed">Tus datos no se han eliminado. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="gtt_title">Google Tasks (avanzado)</string>
     <string name="gtt_on">Google Tasks (avanzado) conectado</string>
     <string name="gtt_row_on">Google Tasks (avanzado)</string>

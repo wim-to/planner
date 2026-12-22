@@ -5,6 +5,7 @@
 //   GET /sync/<doc>   -> 200 {updatedAt, data} | 404 when nothing is stored yet
 //   PUT /sync/<doc>   {data, baseUpdatedAt} -> 200 {updatedAt} | 409 {updatedAt, data} when another
 //                     device saved in between (the app merges and tries again)
+//   DELETE /sync/all  -> 200: everything this server keeps for the account goes (forget.js)
 //
 // <doc> is `settings` or `planning`. The caller sends its Google access token as
 // `Authorization: Bearer …`. The worker asks Google whose token it is and that it was issued to
@@ -40,6 +41,11 @@ export function isMainToken(info) {
   return scopes.includes(PROFILE_SCOPE) || scopes.includes('profile');
 }
 
+/** The tokens of an account whose data was deleted are not trusted from memory any more. */
+function forgetChecked(sub) {
+  for (const [token, hit] of checked) if (hit.sub === sub) checked.delete(token);
+}
+
 /** Remembers checked tokens for a few minutes so every save doesn't ask Google again. */
 const checked = new Map();
 
@@ -72,6 +78,9 @@ export async function saveDoc(env, key, data, base, now, recent = null) {
   let stored = await env.SYNC.get(key, 'json');
   const last = recent && recent.get(key);
   if (last && (!stored || last.updatedAt > stored.updatedAt)) stored = last;
+  // A copy from before the account's data was deleted (forget.js) must not bring it back; a read of
+  // KV that lags behind the first save is answered the same way, and the app tries again.
+  if (!stored && base > 0) return { status: 503, body: { error: 'no_document' } };
   if (stored && stored.updatedAt > base) return { status: 409, body: stored };
   const next = { updatedAt: Math.max(now, (stored && stored.updatedAt + 1) || 0), data };
   await env.SYNC.put(key, JSON.stringify(next));
@@ -91,10 +100,17 @@ export class AccountWriter {
     this.queue = Promise.resolve();
   }
 
+  async delete(keys) {
+    for (const key of keys) await this.env.SYNC.delete(key);
+    this.recent.clear();
+    return { status: 200, body: {} };
+  }
+
   async fetch(request) {
     const body = await request.json().catch(() => null);
-    if (!body || typeof body.key !== 'string' || !body.data || typeof body.data !== 'object') return json(400, { error: 'invalid_request' });
-    const run = this.queue.then(() => saveDoc(this.env, body.key, body.data, Number(body.base) || 0, Number(body.now) || Date.now(), this.recent));
+    const erase = Array.isArray(body?.erase);
+    if (!erase && (!body || typeof body.key !== 'string' || !body.data || typeof body.data !== 'object')) return json(400, { error: 'invalid_request' });
+    const run = this.queue.then(() => (erase ? this.delete(body.erase) : saveDoc(this.env, body.key, body.data, Number(body.base) || 0, Number(body.now) || Date.now(), this.recent)));
     this.queue = run.catch(() => {});
     try {
       const result = await run;
@@ -118,6 +134,26 @@ export async function saveThroughWriter(env, sub, key, data, base, now) {
     return response.status === 200 || response.status === 409 ? { status: response.status, body } : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Deletes both documents of an account, through its writer: that one remembers what it saved last
+ * and would otherwise hand it to the next device. False when the writer can't be reached.
+ */
+export async function deleteDocs(env, sub) {
+  const keys = DOCS.map((doc) => storageKey(sub, doc));
+  forgetChecked(sub);
+  if (!env.WRITER) {
+    for (const key of keys) await env.SYNC.delete(key);
+    return true;
+  }
+  try {
+    const stub = env.WRITER.get(env.WRITER.idFromName(sub));
+    const response = await stub.fetch('https://writer/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ erase: keys }) });
+    return response.status === 200;
+  } catch {
+    return false;
   }
 }
 

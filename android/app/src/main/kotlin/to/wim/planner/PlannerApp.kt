@@ -93,6 +93,7 @@ class PlannerApp : Application() {
 
     private val routinesCache by lazy { CacheFile(this, to.wim.planner.data.repo.DataFiles.ROUTINES) }
     lateinit var device: DevicePrefs
+    private lateinit var syncClient: SyncClient
 
     /** The main Google account's name and photo for the account button. */
     lateinit var profile: ProfileStore
@@ -152,6 +153,15 @@ class PlannerApp : Application() {
         finishSignOut()
     }
 
+    /**
+     * Deletes what Planner's server keeps for the main account, then signs this phone out. Throws
+     * when the server didn't do it: nothing changes here then.
+     */
+    suspend fun deleteServerData() {
+        syncClient.deleteAll()
+        signOutMain()
+    }
+
     private suspend fun finishSignOut() {
         accounts.disconnect(Service.GOOGLE, Accounts.MAIN)
         repository.clear()
@@ -198,6 +208,7 @@ class PlannerApp : Application() {
         callers = mapOf("google" to googleCaller, "gtasks" to googleCaller, "notion" to notionCaller, "clickup" to clickupCaller)
         val togglCaller = ServiceCaller(http, accounts, Service.TOGGL, authHeader = TogglClient::authHeader, refusedCodes = setOf(401, 403))
         val sync = SyncClient(googleCaller)
+        syncClient = sync
         fun api(doc: String) = demo?.docs?.invoke(doc) ?: object : DocApi {
             override suspend fun get(): SyncedDoc? = sync.get(doc)
 

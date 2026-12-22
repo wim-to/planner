@@ -880,6 +880,26 @@ export const useStore = create((set, get) => {
       saveCache();
     },
     /**
+     * "Delete your data from Planner's server": everything the server keeps for this account goes
+     * (worker/src/forget.js), then this device signs out. False when the server didn't do it:
+     * nothing changes here then.
+     */
+    async deleteServerData() {
+      const res = await get()
+        .platform.request('sync', { method: 'DELETE', path: 'all' })
+        .catch(() => null);
+      if (!res || res.status !== 200) {
+        toast(t('forget.failed'), 'error');
+        return false;
+      }
+      // Nothing is left to send: the sign-out's last save would only be refused.
+      docs.settings.reset();
+      docs.planning.reset();
+      await get().signOut('google');
+      toast(t('forget.done'));
+      return true;
+    },
+    /**
      * After signing out of the main Google account: everything that belongs to it leaves this
      * device (the synced documents with their unsent changes, the offline copy, the writes that
      * waited, what is in memory and this device's choices that name its projects), so the next

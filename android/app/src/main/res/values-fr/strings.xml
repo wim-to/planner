@@ -694,6 +694,11 @@
     <string name="source_dates_deadline_only">Les tâches apparaissent dans Tâches selon leur échéance.</string>
     <string name="source_dates_planning_only">La date est la planification : ces tâches n’apparaissent que dans le calendrier, pas dans Tâches ni dans la barre latérale.</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
+    <string name="forget_row">Supprimer vos données du serveur Planner</string>
+    <string name="forget_title">Supprimer vos données du serveur Planner ?</string>
+    <string name="forget_body">Vos paramètres, votre planification et vos comptes connectés sont supprimés et vous êtes déconnecté. Cette action est irréversible. Vos agendas, tâches et entrées de temps restent dans leur propre service.</string>
+    <string name="forget_done">Vos données sont supprimées du serveur Planner</string>
+    <string name="forget_failed">Vos données n’ont pas été supprimées. Vérifiez votre connexion et réessayez.</string>
     <string name="gtt_title">Google Tasks (avancé)</string>
     <string name="gtt_on">Google Tasks (avancé) connecté</string>
     <string name="gtt_row_on">Google Tasks (avancé)</string>

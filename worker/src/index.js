@@ -3,6 +3,7 @@
 //  - /api/<notion|clickup|toggl>/...    pass-through for the web version (proxy.js)
 //  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV; saves
 //                                       go through the account's writer, the Durable Object AccountWriter)
+//  - DELETE /sync/all                   deletes everything kept for a Google account (forget.js)
 //  - /tokens/...                        Notion, ClickUp and Toggl sign-ins per Google account, encrypted
 //                                       (tokens.js, KV), so they follow the Google account
 //  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
@@ -28,6 +29,7 @@ import { messagePage } from './page.js';
 import { handleProxy } from './proxy.js';
 import { AccountWriter, handleSync } from './sync.js';
 import { handleCalsync, scheduledCalsync } from './calsync.js';
+import { handleForget } from './forget.js';
 import { handleTokens } from './tokens.js';
 import { handlePush } from './push.js';
 import { handleGtaskTimes } from './gtasktimes.js';
@@ -126,6 +128,7 @@ async function route(request, env, fetchImpl, { wait, now } = {}) {
     return handleAuth(request, env, auth[1], auth[2], fetchImpl);
   }
   if (url.pathname.startsWith('/api/')) return handleProxy(request, fetchImpl);
+  if (url.pathname === '/sync/all') return handleForget(request, env, fetchImpl, now);
   if (url.pathname.startsWith('/sync/')) return handleSync(request, env, fetchImpl);
   if (url.pathname === '/tokens' || url.pathname.startsWith('/tokens/')) return handleTokens(request, env, fetchImpl, now, wait);
   if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);

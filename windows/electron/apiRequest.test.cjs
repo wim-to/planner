@@ -29,6 +29,9 @@ test('refuses anything outside the allowed shape', () => {
   assert.throws(() => validate('google', { path: 'https://evil.example/x' }));
   assert.throws(() => validate('google', { path: '//evil.example/x' }));
   assert.throws(() => validate('sync', { path: 'other' }));
+  assert.equal(validate('sync', { method: 'DELETE', path: 'all' }).path, 'all');
+  assert.throws(() => validate('sync', { method: 'DELETE', path: 'settings' }), /Invalid path/);
+  assert.throws(() => validate('sync', { method: 'PUT', path: 'all', body: {} }), /Invalid path/);
   assert.throws(() => validate('google', { path: 'x', query: { a: { b: 1 } } }));
   assert.throws(() => validate('google', { method: 'GET', path: 'x', body: {} }));
   assert.throws(() => validate('notion', { method: 'POST', path: 'x', body: { big: 'a'.repeat(600000) } }));

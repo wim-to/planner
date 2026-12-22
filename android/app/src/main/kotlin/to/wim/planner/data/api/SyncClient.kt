@@ -38,6 +38,11 @@ class SyncClient(private val caller: ServiceCaller, private val base: String = A
         PutResult.Conflict(SyncedDoc(r.l("updatedAt") ?: 0, r.o("data") ?: JsonObject(emptyMap())))
     }
 
+    /** Deletes everything Planner's server keeps for this account (`worker/src/forget.js`). */
+    suspend fun deleteAll() {
+        caller.obj("DELETE", "$base/sync/all")
+    }
+
     companion object {
         const val SETTINGS = "settings"
         const val PLANNING = "planning"
