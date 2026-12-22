@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { ownerKey, seal, serviceAccounts, serviceToken, tokenKey, unseal } from './tokens.js';
+import { keptIdsKey, ownerKey, seal, serviceAccounts, serviceToken, tokenKey, unseal } from './tokens.js';
 import { memoryWriters } from './testkit.js';
 
 const SECRET = 's'.repeat(40);
@@ -108,6 +108,30 @@ for (const writer of [true, false]) {
   });
 }
 
+for (const writer of [true, false]) {
+  test(`an account with an id from before ids were permanent gets it back (${writer ? 'writer' : 'KV'})`, async () => {
+    const w = world({ writer });
+    const old = 'aoldrandom1';
+    await w.put(tokenKey('me', 'notion', '0'), { access_token: 'x', refresh_token: 'rx', expires_at: null, updated_at: 1, workspace_id: 'A', account_key: 'A' });
+    await w.put(tokenKey('me', 'notion', old), { access_token: 'y', refresh_token: 'ry', expires_at: null, updated_at: 1, workspace_id: 'B', account_key: 'B' });
+    w.e.SYNC.map.set(`tki:me:notion`, JSON.stringify([old]));
+    assert.deepEqual(await accts(w, 'notion'), ['0', old]);
+    await w.call('DELETE', `/tokens/notion/${old}`);
+    assert.equal((await w.call('POST', '/tokens/notion', notion('B'))).body.acct, old);
+    assert.notEqual((await w.call('POST', '/tokens/notion', notion('C'))).body.acct, old);
+  });
+
+  test(`a second account does not take the free 0 when it is connected again (${writer ? 'writer' : 'KV'})`, async () => {
+    const w = world({ writer });
+    // The first account was disconnected before its owner was kept.
+    const old = 'aoldrandom1';
+    await w.put(tokenKey('me', 'notion', old), { access_token: 'y', refresh_token: 'ry', expires_at: null, updated_at: 1, workspace_id: 'B', account_key: 'B' });
+    w.e.SYNC.map.set(`tki:me:notion`, JSON.stringify([old]));
+    await w.call('DELETE', `/tokens/notion/${old}`);
+    assert.equal((await w.call('POST', '/tokens/notion', notion('B'))).body.acct, old);
+  });
+}
+
 test('an account whose 0 was given up before this change still finds a first account', async () => {
   const w = world();
   assert.equal((await w.call('POST', '/tokens/clickup', { access_token: 'cu-1', account_key: '1' })).body.acct, '0');
@@ -144,6 +168,19 @@ test('a sign-in stays sealed in the storage and its copy, and survives a restart
   w.e.SYNC.map.clear();
   w.e.WRITER.restart();
   assert.deepEqual(await accts(w, 'notion'), ['0']);
+});
+
+test('"delete my data" also clears the kept ids', async () => {
+  const w = world();
+  await w.call('POST', '/tokens/notion', notion('A'));
+  const old = 'aoldrandom1';
+  await w.put(tokenKey('me', 'notion', old), { access_token: 'y', refresh_token: 'ry', expires_at: null, updated_at: 1, workspace_id: 'B', account_key: 'B' });
+  await w.call('DELETE', `/tokens/notion/${old}`);
+  assert.ok(w.e.SYNC.map.has(keptIdsKey('me', 'notion')));
+  const { fetch } = w;
+  w.fetch = async (url, init) => (String(url).endsWith('/revoke') ? new Response('{}') : fetch(url, init));
+  assert.equal((await w.call('DELETE', '/sync/all')).status, 200);
+  assert.deepEqual([...w.e.SYNC.map.keys()].filter((k) => k.startsWith('tk')), []);
 });
 
 test('"delete my data" also clears whose 0 was', async () => {
