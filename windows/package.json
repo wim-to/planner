@@ -44,6 +44,14 @@
     "wait-on": "^9.5.1",
     "zustand": "^5.1.0"
   },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    },
+    "app-builder-lib": {
+      "semver": "^7.8.6"
+    }
+  },
   "build": {
     "appId": "to.wim.planner",
     "productName": "Planner",
