@@ -1417,6 +1417,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private fun forgetAccountView() {
         doneJob?.cancel()
         _doneTasks.value = DoneTasks()
+        timeBoardJob?.cancel()
+        _timeBoard.value = TimeBoard()
         // The filters named projects of the account that left.
         _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap())
     }

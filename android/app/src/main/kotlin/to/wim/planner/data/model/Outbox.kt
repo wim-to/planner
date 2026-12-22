@@ -129,6 +129,17 @@ class Outbox(
     /** Items made here with their answer received ("service:id"): never the lost one of another create. */
     private val known = LinkedHashSet<String>()
 
+    /** Temporary ids and the real ones they became: a write can still come with the temporary one. */
+    private val realIds = LinkedHashMap<String, String>()
+
+    /** The writes to one item that are sent straight away, one after another ([request]). */
+    private class Turn(val lock: Mutex = Mutex(), var users: Int = 0)
+
+    private val turns = HashMap<String, Turn>()
+
+    /** Goes up when the queue is emptied: a write asked before that is not sent or kept any more. */
+    @Volatile private var session = 0
+
     private val _waiting = MutableStateFlow(state.ops.size)
 
     /** The number of queued writes. */
@@ -241,6 +252,8 @@ class Outbox(
 
     /** Empties the queue (sign-out): nothing made with this account is sent later. */
     fun clear() = synchronized(lock) {
+        session++
+        realIds.clear()
         state = OutboxState()
         save()
     }
@@ -251,10 +264,30 @@ class Outbox(
 
     fun flushing(): Boolean = flushLock.isLocked
 
-    /** Sends [req] or, when it is a write that cannot be sent now, queues it and answers at once. */
+    /**
+     * Sends [req] or, when it is a write that cannot be sent now, queues it and answers at once.
+     * Writes to one item go one after another: an older one that gets no answer is queued first, and
+     * the newer one then comes behind it instead of being undone by it when the queue is sent.
+     */
     suspend fun request(service: String, req: OutboxRequest): OutboxResponse {
+        val asked = session
+        val key = "$service:${describe(service, req)?.target ?: return requestNow(service, req, asked)}"
+        val turn = synchronized(turns) { turns.getOrPut(key) { Turn() }.also { it.users++ } }
+        try {
+            return turn.lock.withLock { requestNow(service, req, asked) }
+        } finally {
+            synchronized(turns) { if (--turn.users == 0) turns.remove(key) }
+        }
+    }
+
+    private suspend fun requestNow(service: String, req: OutboxRequest, asked: Int): OutboxResponse {
+        // Signed out while it waited for its turn.
+        if (asked != session) return OutboxResponse(0)
         var r = req
         var d = describe(service, r) ?: return send(service, r)
+        // Asked with the temporary id of an item that was sent meanwhile.
+        d.target?.takeIf { isTempId(it) }?.let { temp -> synchronized(lock) { realIds[temp] }?.let { real -> r = replaceIn(r, temp, real) } }
+        d = describe(service, r) ?: d
         // A new Google event gets its id here, so sending it twice never makes two events.
         if (service == "google" && d.action == "create" && d.target == null) {
             val id = newEventId(random)
@@ -265,7 +298,8 @@ class Outbox(
         if (pendingFor(service, r.acct)) return enqueue(service, r, d)
         val sentAt = now()
         val res = send(service, r)
-        if (res.status == 0) return enqueue(service, r, d, sentAt)
+        // Signed out while it was sent: never kept for the account that signs in next.
+        if (res.status == 0) return if (asked == session) enqueue(service, r, d, sentAt) else res
         if (d.action == "create") (res.data as? JsonObject).s("id")?.let { remember(service, it) }
         return res
     }
@@ -342,6 +376,8 @@ class Outbox(
         val temp = op.temp ?: return
         if (realId == null || realId == temp) return
         synchronized(lock) {
+            realIds[temp] = realId
+            if (realIds.size > KNOWN_MAX) realIds.remove(realIds.keys.first())
             state = state.copy(
                 ops = state.ops.map { o ->
                     if (!encode(o).contains(temp)) return@map o

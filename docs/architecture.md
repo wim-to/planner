@@ -211,7 +211,9 @@ their request door: reads and non-item writes pass straight through; an item wri
 answer, or that comes while its service has writes waiting, is queued and answered with a made-up
 answer (`optimisticAnswer`: the request's fields on top of the item as the app has it,
 `toGoogleRaw` for events, a temporary `local-…` id for new pages and tasks). `flushOutbox` runs
-before every refresh and poll; `remapId` swaps a temporary id for the real one everywhere.
+before every refresh and poll; `remapId` swaps a temporary id for the real one everywhere, and the last 50 pairs stay in
+`planner.outbox.ids` so another window learns them (Android: in memory, one process). Writes to one
+item take turns (`turns`; Android a `Mutex` per item); emptying the queue ends the turns too.
 Loads pass their results through `overlay` with `outbox.targets(service)`, so a waiting change is
 never undone by a refresh. The queue waits per service and account (`queueKey`): a write that can't
 be sent now (no answer, 401, 429, a server error, or Google's 403 "rate limit exceeded",
@@ -251,7 +253,7 @@ Signing out of the main Google account clears what belongs to it on that device:
 
 ### Calendar sync (Agendasynchronisatie)
 
-Settings (key `calsync`, the owner's Apps Script field names) are edited in Settings, hidden on screens of 599 px and narrower. Each source is read from now minus its after-buffer to the end of the window plus its before-buffer, so a source event that just ended still has its running copy; a copy is matched to its source by the label and the id after it (any id without spaces, so copies of events with unusual ids are not made again); the outcome of a run is saved on top of the state as it is then, so switching the sync off during a run stays off. Choosing a frequency hands the Google renewal token to the server (`PUT /calsync/token`); **Uit** takes it back (`DELETE`). The server copies events every 15 minutes (cron) at the chosen frequency. After a settings change, or with **Nu synchroniseren**, the app asks for a run (`POST /calsync/run`) and shows "N nieuw, N bijgewerkt, N verwijderd". Copies carry a label (`Sync-NNNNN:`); a label already in the destination calendar is adopted. **Kopieën wissen** removes them in rounds.
+Settings (key `calsync`, the owner's Apps Script field names) are edited in Settings, hidden on screens of 599 px and narrower. Each source is read from now minus its after-buffer to the end of the window plus its before-buffer, so a source event that just ended still has its running copy; a copy is matched to its source by the label and the id after it (any id without spaces, so copies of events with unusual ids are not made again); the outcome of a run is saved on top of the state as it is then, so switching the sync off during a run stays off. The last run has its own key (`cs:run:…`) next to the one with the encrypted token, so a run never writes the token back after Off or "Delete your data". All-day events are read a day wider on both sides, because two calendars can have different time zones: a copy stays when its source is in the window in either zone, and is made only when it is in both. Choosing a frequency hands the Google renewal token to the server (`PUT /calsync/token`); **Uit** takes it back (`DELETE`). The server copies events every 15 minutes (cron) at the chosen frequency. After a settings change, or with **Nu synchroniseren**, the app asks for a run (`POST /calsync/run`) and shows "N nieuw, N bijgewerkt, N verwijderd". Copies carry a label (`Sync-NNNNN:`); a label already in the destination calendar is adopted. **Kopieën wissen** removes them in rounds.
 
 ### Google Tasks (advanced)
 

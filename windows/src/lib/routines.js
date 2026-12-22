@@ -988,9 +988,16 @@ export function unpackRoutinesCache(cache, key) {
   return { list: cache.list, logs: cache.logs, vocab: cache.vocab && cache.vocab.db && cache.vocab.log ? cache.vocab : null, columns: cache.columns && typeof cache.columns === 'object' ? cache.columns : {} };
 }
 
+/** The routines and log with the [real] id of an item made offline; the log names its routine without dashes. */
+export function remapRoutines({ list, logs }, temp, real) {
+  const bare = (id) => id.replace(/-/g, '');
+  const own = (x) => (x.id === temp ? { ...x, id: real } : x);
+  return { list: list.map(own), logs: logs.map((l) => (l.routine === bare(temp) ? { ...own(l), routine: bare(real) } : own(l))) };
+}
+
 /**
  * The log after a load: Notion's [loaded] pages, plus the entries of [shown] that wait in the
- * offline queue ([waiting]: a `local-` id), so a load never undoes a tick-off made offline.
+ * offline queue ([waiting] tells by its id), so a load never undoes a tick-off made offline.
  */
 export function keepWaitingLogs(loaded, shown, waiting) {
   const have = new Set(loaded.map((l) => l.id));

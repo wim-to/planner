@@ -824,3 +824,79 @@ test('a ClickUp task and a Google task whose answer got lost are found again too
     assert.deepEqual([r.remaining, items.length, items[0].name || items[0].title], [0, 1, 'm'], service);
   }
 });
+
+test('a timer started at any second is found again: Notion keeps times to the minute', async () => {
+  const n = lossyNotion();
+  const send = async (service, req) => {
+    const res = await n.send(service, req);
+    for (const page of n.pages) if (page.properties.Datum) page.properties.Datum.date.start = page.properties.Datum.date.start.replace(/T(\d\d:\d\d):\d\d/, 'T$1:00');
+    return res;
+  };
+  const ob = createOutbox({ storage: memStorage(), ...n, send });
+  n.net.lose = true;
+  await ob.request('notion', newPage('Werk', { Datum: { date: { start: '2026-12-22T11:00:37+01:00' } } }));
+  n.net.lose = false;
+  await ob.flush();
+  assert.equal(n.pages.length, 1);
+  const page = { id: 'x', properties: { Datum: { type: 'date', date: { start: '2026-12-22T11:02:00.000+01:00' } } } };
+  assert.equal(isMadeFrom('notion', { properties: { Datum: { date: { start: '2026-12-22T11:00:37+01:00' } } } }, page), false);
+});
+
+test('an older change without an answer never ends up over a newer one of the same item', async () => {
+  const event = { id: 'e1', start: '09:00', updated: new Date(1000).toISOString() };
+  let clock = 2000;
+  const hung = [];
+  const send = async (service, req) => {
+    if (req.method === 'PATCH') {
+      if (req.body.start === '10:00' && !hung.length) return new Promise((done) => hung.push(() => done(offline())));
+      Object.assign(event, req.body, { updated: new Date(clock).toISOString() });
+    }
+    return { status: 200, data: { ...event } };
+  };
+  const ob = createOutbox({ storage: memStorage(), send, now: () => clock });
+  const move = (start) => ob.request('google', { method: 'PATCH', path: 'calendars/c/events/e1', body: { start } });
+  const first = move('10:00');
+  const second = move('11:00');
+  // Another item doesn't wait for it.
+  assert.equal((await ob.request('google', { method: 'PATCH', path: 'calendars/c/events/e2', body: {} })).status, 200);
+  clock += 30000;
+  hung[0]();
+  await Promise.all([first, second]);
+  clock += 1000;
+  await ob.flush();
+  assert.equal(event.start, '11:00');
+  assert.equal(ob.count(), 0);
+});
+
+test('a change that waited for another one is not sent any more after signing out', async () => {
+  const sent = [];
+  let answer;
+  const ob = createOutbox({ storage: memStorage(), send: (_s, req) => (sent.push(req.body), new Promise((done) => (answer = done))) });
+  const patch = (body) => ob.request('google', { method: 'PATCH', path: 'calendars/c/events/e1', body });
+  const first = patch({ a: 1 });
+  const second = patch({ a: 2 });
+  ob.clear();
+  answer({ status: 200, data: {} });
+  await first;
+  await assert.rejects(second, /session-ended/);
+  assert.deepEqual(sent, [{ a: 1 }]);
+});
+
+test('two windows: the one that made an item learns the real id from the one that sent it', async () => {
+  const n = lossyNotion();
+  const storage = memStorage();
+  const seen = [];
+  const a = createOutbox({ storage, ...n, onRemap: (temp, real) => seen.push([temp, real]) });
+  const b = createOutbox({ storage, ...n });
+  n.net.down = true;
+  const { data } = await a.request('notion', newPage('Taak'));
+  n.net.down = false;
+  await b.flush();
+  // An edit in the first window, still with the temporary id.
+  const res = await a.request('notion', { method: 'PATCH', path: `pages/${data.id}`, body: { properties: { Status: { status: { name: 'Klaar' } } } } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(seen, [[data.id, 'page-1']]);
+  assert.equal(n.pages[0].properties.Status.status.name, 'Klaar');
+  a.clear();
+  assert.deepEqual(Object.keys(storage.m), []);
+});

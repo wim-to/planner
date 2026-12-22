@@ -99,3 +99,24 @@ Google Tasks that follow their documentation. Left open: a lost item that someon
 service before the app is back is made again; the check "changed elsewhere since" uses the device's
 clock, so a clock that is minutes wrong can let the wrong change win; two website tabs that are both
 offline share one copy of the settings, so the last one to save it wins.
+
+## Third round, the same day
+
+Three fresh reviewers (sync and server, offline and data loss, accounts) looked at the code with the
+fixes of the second round in it, without its findings. No leak between accounts on the server.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Offline queue (all) | A timer started on a bad connection was still made twice: Notion drops seconds (gap in the second round's fix) | High | FIXED |
+| Routines (all) | A tick made offline counted twice after it was sent, and later ticks failed | High | FIXED |
+| Offline queue (all) | An older change without an answer was written over a newer one | High | FIXED |
+| Offline queue (Android) | A change that was being sent while signing out could wait in the next account's queue | High | FIXED |
+| Settings sync (server) | After "Delete your data" another device never saved its settings again | Medium | FIXED |
+| Calendar sync (server) | All-day copies doubled or deleted between calendars in different time zones | Medium | FIXED |
+| AI connector (server) | Changing or deleting could hit a whole series | Medium | FIXED |
+| Calendar sync (server) | A run that ended just after Off could put the sign-in back | Low | FIXED |
+| Sign-out (Android) | Names of people and the Time list of the old account stayed in memory | Low | FIXED |
+| Website | A second tab kept the temporary id of an item another tab had sent | Low | FIXED |
+
+Still open: a settings change made offline is lost when its tab closes and another offline tab saves
+later.

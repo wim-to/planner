@@ -21,6 +21,9 @@
 // - A create whose answer was lost (`tried`) may have reached the service. Notion, ClickUp and
 //   Google Tasks give no way to send it twice safely, so the item is looked for first and used
 //   when it is there; deleting such an item offline deletes the one that was made after all.
+// - Writes to one item that are sent straight away go one after another, so an older one that gets
+//   no answer never ends up over a newer one.
+import { SESSION_ENDED } from './sessionGate.js';
 
 const TEMP = 'local-';
 export const isTempId = (id) => typeof id === 'string' && id.startsWith(TEMP);
@@ -197,6 +200,8 @@ const LOOK_AFTER_MS = 5 * 60000;
 // A service needs a moment before a new item shows up in its lists.
 const SETTLE_MS = 5000;
 const LOOK_PAGES = 5;
+// Temporary ids remembered with their real one.
+const IDS_MAX = 50;
 
 /** The request that lists the items made around `at`, where a create `req` may have landed; null when there is no such list. */
 export function lookupRequest(service, req, at) {
@@ -225,8 +230,8 @@ const plainText = (arr) => (Array.isArray(arr) ? arr.map((x) => x.plain_text ?? 
 const bareId = (id) => String(id ?? '').replace(/-/g, '').toLowerCase();
 const sameSet = (a, b) => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-/** One moment, however it is written; a date without a time only equals that same date. */
-const sameMoment = (a, b) => (a || null) === (b || null) || (!!a && !!b && !DATE_ONLY.test(a) && !DATE_ONLY.test(b) && Date.parse(a) === Date.parse(b));
+/** One moment, however it is written (Notion drops the seconds of a time); a date without a time only equals that same date. */
+const sameMoment = (a, b) => (a || null) === (b || null) || (!!a && !!b && !DATE_ONLY.test(a) && !DATE_ONLY.test(b) && Math.abs(Date.parse(a) - Date.parse(b)) < 60000);
 
 /** A Notion property as written against the same property as read. */
 function sameProperty(written, readBack) {
@@ -322,6 +327,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     state = read();
     // Another window sent or added writes: the number shown here follows.
     if (state.ops.length !== before) onChange(state.ops.length);
+    tellIds();
   };
   let seq = state.ops.reduce((m, o) => Math.max(m, o.n || 0), 0);
   let flushing = null;
@@ -330,6 +336,24 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   let inflight = null;
   // Items this window made and got the answer of: never the lost one of another create.
   const known = new Set();
+  // The last write per item that was sent straight away, while it runs (see request).
+  const turns = new Map();
+  // Goes up when the queue is emptied (main sign-out).
+  let session = 0;
+  // Temporary ids and the real ones they became, in the storage too: another window made the item,
+  // this one sent it. `told` are the ones this window passed on (or found when it started).
+  const idsKey = `${key}.ids`;
+  const readIds = () => storage.get(idsKey) || {};
+  let ids = readIds();
+  const told = new Set(Object.keys(ids));
+  const tellIds = () => {
+    ids = { ...ids, ...readIds() };
+    for (const [temp, x] of Object.entries(ids)) {
+      if (told.has(temp)) continue;
+      told.add(temp);
+      onRemap(temp, x.id, x.service);
+    }
+  };
   const isSending = (o) => o.k === inflight || (!!state.sending && state.sending.k === o.k && Math.abs(now() - state.sending.at) < SENDING_MS);
   const save = () => {
     if (!state.ops.length) {
@@ -398,9 +422,42 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
 
   const pending = (service) => (service ? state.ops.filter((o) => o.service === service).length : state.ops.length);
 
+  /**
+   * Sends a write, or keeps it when there is no answer. Writes to one item go one after another:
+   * an older one that gets no answer is kept first, and the newer one then comes behind it instead
+   * of being undone by it when the queue is sent.
+   */
   async function request(service, req) {
+    const item = describe(service, req)?.target;
+    if (!item) return requestNow(service, req);
+    const turn = `${service}:${item}`;
+    const before = turns.get(turn);
+    const at = session;
+    const mine = before
+      ? before.catch(() => {}).then(() => {
+          if (at !== session) throw new Error(SESSION_ENDED);
+          return requestNow(service, req);
+        })
+      : requestNow(service, req);
+    turns.set(turn, mine);
+    try {
+      return await mine;
+    } finally {
+      if (turns.get(turn) === mine) turns.delete(turn);
+    }
+  }
+
+  async function requestNow(service, req) {
     let d = describe(service, req);
     if (!d) return send(service, req);
+    // Asked with the temporary id of an item that was sent meanwhile.
+    if (isTempId(d.target)) {
+      load();
+      if (ids[d.target]) {
+        req = replaceIn(req, d.target, ids[d.target].id);
+        d = describe(service, req);
+      }
+    }
     // A new Google event gets its id here, so sending it twice never makes two events.
     if (service === 'google' && d.action === 'create' && !d.target) {
       req = { ...req, body: { ...(req.body || {}), id: newEventId(random) } };
@@ -497,6 +554,10 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       const nd = describe(o.service, req) || o.d;
       return { ...o, req, d: { ...nd, target: nd.target ?? o.d.target } };
     });
+    const list = Object.entries({ ...ids, ...readIds(), [op.temp]: { id: realId, service: op.service } });
+    ids = Object.fromEntries(list.slice(-IDS_MAX));
+    told.add(op.temp);
+    storage.set(idsKey, ids);
     onRemap(op.temp, realId, op.service, data);
   }
 
@@ -633,6 +694,10 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
 
   /** Empties the queue without sending (main sign-out: the writes belong to the account that left). */
   function clear() {
+    session += 1;
+    turns.clear();
+    ids = {};
+    storage.set(idsKey, null);
     state = { ops: [], written: {} };
     save();
   }

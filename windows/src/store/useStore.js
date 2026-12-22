@@ -45,7 +45,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, followingTimes, hasCount, isFirst, scopeQuestion, moveRecurrence, seriesZone, shiftSeriesTimes, splitRecurrence } from '../lib/recurring.js';
-import { formatStock, momentStates, normalizeRoutinesFilter, routineReminders } from '../lib/routines.js';
+import { formatStock, momentStates, normalizeRoutinesFilter, remapRoutines, routineReminders } from '../lib/routines.js';
 import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -490,7 +490,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
-    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google }),
+    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id) }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -538,6 +538,7 @@ export const useStore = create((set, get) => {
         tasks: replaceId(s.tasks, temp, real),
         entries: replaceId(s.entries, temp, real),
         recent: replaceId(s.recent, temp, real),
+        routines: { ...s.routines, ...remapRoutines(s.routines, temp, real) },
         panel: replaceId(s.panel, temp, real),
         activeTimerId: wasActive ? real : s.activeTimerId,
       });

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { bufferMs, copyInWindow, copyOf, forgetCalsync, isDue, patchFor, planJob, runAccount, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
+import { bufferMs, copyInWindow, copyOf, forgetCalsync, isDue, patchFor, planJob, runAccount, runKey, scheduledCalsync, seal, stateKey, unseal } from './calsync.js';
 import { storageKey } from './sync.js';
 
 const TAG = 'Sync-123:';
@@ -118,7 +118,8 @@ test('the refresh token is sealed and only opens with the same secret', async ()
   assert.equal(await unseal(sealed, 'secret-b'), null);
 });
 
-function fakeGoogle(calendars) {
+/** `zones`: a calendar's time zone as hours ahead of UTC with its name, UTC when left out. */
+function fakeGoogle(calendars, zones = {}) {
   const calls = [];
   const fetchImpl = async (input, init = {}) => {
     const url = new URL(String(input));
@@ -135,10 +136,11 @@ function fakeGoogle(calendars) {
     const cal = calendars[decodeURIComponent(m[1])];
     if (!cal) return new Response('{}', { status: 404 });
     if (!m[2] && (init.method || 'GET') === 'GET') {
-      // Like Google: events that end after timeMin and start before timeMax (all-day ones in the calendar's zone, UTC here).
-      const ms = (edge) => Date.parse(edge.dateTime || `${edge.date}T00:00:00Z`);
+      // Like Google: events that end after timeMin and start before timeMax (all-day ones in the calendar's zone).
+      const [hours, timeZone] = zones[decodeURIComponent(m[1])] || [0, 'UTC'];
+      const ms = (edge) => (edge.dateTime ? Date.parse(edge.dateTime) : Date.parse(`${edge.date}T00:00:00Z`) - hours * 3600000);
       const [min, max] = [Date.parse(url.searchParams.get('timeMin')), Date.parse(url.searchParams.get('timeMax'))];
-      return Response.json({ timeZone: 'UTC', items: cal.filter((event) => ms(event.end) > min && ms(event.start) < max) });
+      return Response.json({ timeZone, items: cal.filter((event) => ms(event.end) > min && ms(event.start) < max) });
     }
     if (!m[2] && init.method === 'POST') {
       const body = JSON.parse(init.body);
@@ -199,6 +201,8 @@ function memoryKv() {
   };
 }
 
+/** What the server keeps of account `sub`: the token and the last run, each under its own key. */
+const kept = (e, sub) => ({ ...JSON.parse(e.SYNC.map.get(stateKey(sub)) || '{}'), ...JSON.parse(e.SYNC.map.get(runKey(sub)) || '{}') });
 const env = () => ({ SYNC: memoryKv(), STATE_SECRET: 's'.repeat(40), GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gs' });
 const call = (path, method, token, body) =>
   new Request(`https://planner.example.dev${path}`, {
@@ -254,7 +258,7 @@ test('a revoked sign-in stops the schedule and asks to turn it on again', async 
   e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
   e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: await seal('revoked', e.STATE_SECRET) }));
   await scheduledCalsync(e, fakeGoogle({}).fetchImpl, NOW);
-  const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+  const state = kept(e, '1');
   assert.equal(state.rt, undefined);
   assert.equal(state.result.error, 'reauth');
 });
@@ -329,7 +333,7 @@ test('turning the sync off during a run does not bring the token back', async ()
     };
     if (start === 'cron') assert.deepEqual(await scheduledCalsync(e, during, NOW), { ran: 1 });
     else assert.equal((await handleRequest(call('/calsync/run', 'POST', 'good-1'), e, during)).status, 200);
-    const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+    const state = kept(e, '1');
     assert.equal(state.rt, undefined, start);
     assert.equal(state.result.ok, true);
     assert.equal((await (await handleRequest(call('/calsync/status', 'GET', 'good-1'), e, google.fetchImpl)).json()).enabled, false);
@@ -376,7 +380,7 @@ test('a token that was replaced during a run is kept, and trouble at Google keep
   for (const status of [429, 401, 503]) {
     e.SYNC.map.set(stateKey('1'), JSON.stringify({ rt: revoked }));
     await scheduledCalsync(e, async () => Response.json({ error: 'nope' }, { status }), NOW);
-    const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+    const state = kept(e, '1');
     assert.equal(state.rt, revoked, String(status));
     assert.equal(state.result.error, 'service_error');
   }
@@ -391,7 +395,7 @@ test('the cron records a run that broke and carries on', async () => {
     throw new Error('network down');
   };
   assert.deepEqual(await scheduledCalsync(e, broken, NOW), { ran: 0 });
-  const state = JSON.parse(e.SYNC.map.get(stateKey('1')));
+  const state = kept(e, '1');
   assert.deepEqual(state.result, { ok: false, error: 'service_error' });
   assert.ok(state.rt);
 });
@@ -459,7 +463,35 @@ test('a network error at one account\'s sign-in does not stop the accounts after
     return google.fetchImpl(input, init);
   };
   assert.deepEqual(await scheduledCalsync(e, fetchImpl, NOW), { ran: 1 });
-  const first = JSON.parse(e.SYNC.map.get(stateKey('1')));
+  const first = kept(e, '1');
   assert.deepEqual(first.result, { ok: false, error: 'service_error' });
   assert.ok(first.rt, 'the sign-in stays');
+});
+
+test('an all-day copy is made once and not removed when the calendars are in different time zones', async () => {
+  const brussels = [1, 'Europe/Brussels'];
+  for (const [zones, name] of [[{ dest: brussels }, 'source in UTC'], [{ work: brussels }, 'destination in UTC']]) {
+    const cals = { dest: [], work: [{ id: 'day', iCalUID: 'day@google.com', summary: 'Day off', start: { date: '2026-12-01' }, end: { date: '2026-12-02' } }] };
+    const google = fakeGoogle(cals, zones);
+    // Every quarter from the evening before the day to the morning after it.
+    for (let at = Date.parse('2026-11-30T21:00:00Z'); at <= Date.parse('2026-12-02T05:00:00Z'); at += 15 * 60 * 1000) await runAccount(settings, 'good-1', google.fetchImpl, { now: at });
+    assert.equal(cals.dest.length, 1, name);
+  }
+});
+
+test('turning the sync off during a run wipes the token, also when KV still shows the old value', async () => {
+  const e = env();
+  e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+  const google = fakeGoogle({ dest: [], work: [] });
+  await handleRequest(call('/calsync/token', 'PUT', 'good-1', { refresh_token: 'rt-1' }), e, google.fetchImpl);
+  const old = e.SYNC.map.get(stateKey('1'));
+  // The run is in another part of the world: it reads the token from before for a while.
+  const far = { ...e, SYNC: { ...e.SYNC, get: async (key, type) => (key === stateKey('1') ? (type === 'json' ? JSON.parse(old) : old) : e.SYNC.get(key, type)) } };
+  const during = async (input, init = {}) => {
+    if (String(input).includes('/events')) await handleRequest(call('/calsync/token', 'DELETE', 'good-1'), e, google.fetchImpl);
+    return google.fetchImpl(input, init);
+  };
+  await scheduledCalsync(far, during, NOW);
+  assert.equal(e.SYNC.map.has(stateKey('1')), false);
+  assert.equal([...e.SYNC.map.values()].some((v) => v.includes('"rt"')), false);
 });

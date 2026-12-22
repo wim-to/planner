@@ -17,7 +17,7 @@ const page = {
 };
 
 /** A store with only the routines slice; [notion] answers the reads, [inserts] collects the series written. */
-function store(notion) {
+function store(notion, ctx = {}) {
   let state = {
     settings: { lang: 'nl', routines: { db: 'db', log: 'log', acct: '0', cats: { '': { cal: 'cal@x' } } } },
     accounts: { notion: { connected: true }, google: { connected: true } },
@@ -29,7 +29,7 @@ function store(notion) {
   };
   const get = () => state;
   const google = { insert: async (cal, body) => inserts.push(body.id), patch: async () => {}, remove: async () => {} };
-  Object.assign(state, routinesSlice(set, get, { N: () => notion, toast: () => {}, t: (k) => k, errText: String, google: () => google }));
+  Object.assign(state, routinesSlice(set, get, { N: () => notion, toast: () => {}, t: (k) => k, errText: String, google: () => google, ...ctx }));
   state.loadEvents = async () => {};
   state.scheduleNotifications = () => {};
   return { get, inserts };
@@ -94,4 +94,16 @@ test("a routine whose category no source names still loads, in the first source'
   assert.equal(s.get().routines.error, null);
   assert.deepEqual(s.get().routines.list.map((r) => r.projectId), s.get().routines.list.map(() => 'p'));
   assert.ok(s.get().routines.list.length > 0);
+});
+
+test('a tick made offline stays while it waits, and is gone from the log once it was sent', async () => {
+  const waiting = new Set(['local-1']);
+  const s = store(notion(false), { waits: (id) => waiting.has(id) });
+  await s.get().loadRoutines();
+  s.get().routines.logs = [{ id: 'local-1', routine: 'aaaabbbb', day: '2026-12-22', time: null, state: 'done', count: 1 }];
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['local-1']);
+  waiting.clear();
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs, []);
 });

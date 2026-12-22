@@ -207,6 +207,20 @@ test('create_event, update_event and delete_event write to Google', async () => 
   assert.match(unknown.text, /no calendar/);
 });
 
+test('update_event and delete_event never touch a whole series', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}calendars/me%40gmail.com/events/ev1`]: () => [200, { id: 'ev1', recurrence: ['RRULE:FREQ=WEEKLY'], start: { dateTime: '2026-12-08T10:00:00+01:00' }, end: { dateTime: '2026-12-08T11:00:00+01:00' } }],
+  });
+  for (const [tool, args] of [['update_event', { title: 'New' }], ['delete_event', {}]]) {
+    const result = await callTool(env, token, fake.fetchImpl, tool, { calendar_id: 'primary', event_id: 'ev1', ...args });
+    assert.equal(result.isError, true);
+    assert.match(result.text, /whole series/);
+  }
+  assert.equal(fake.calls.some((c) => c.url.includes('/events/') && c.method !== 'GET'), false);
+});
+
 test('list_projects and list_tasks read the synced settings and the sources', async () => {
   const { env, token } = await setup();
   const fake = fakeServices({

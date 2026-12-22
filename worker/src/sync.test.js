@@ -187,6 +187,14 @@ test('when the writer cannot be reached the save is refused for now and nothing 
   assert.equal(env.SYNC.map.get(storageKey('a1', 'planning')), undefined);
 });
 
+test('a save on a document that is gone says so through the writer too, so the app can make it again', async () => {
+  const env = { GOOGLE_CLIENT_ID: 'planner-id', SYNC: memoryKv() };
+  env.WRITER = writers(env);
+  const put = await save(env, google(), 'good-a1', { plans: { x: 1 } }, 5);
+  assert.equal(put.status, 503);
+  assert.deepEqual(await put.json(), { error: 'no_document' });
+});
+
 test('the writer keeps nothing of its own and refuses what is not a save', async () => {
   const ctx = { storage: { put() { throw new Error('the writer must not store'); } } };
   const env = { SYNC: memoryKv() };

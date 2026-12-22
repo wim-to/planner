@@ -22,6 +22,8 @@ export const DEFAULT_BUDGET = 45;
 export const FREQUENCIES = [0, 15, 30, 60, 1440];
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const stateKey = (sub) => `cs:u:${sub}`;
+/** The outcome of the last run, apart from the token: a run never writes the token's own key. */
+export const runKey = (sub) => `cs:run:${sub}`;
 const lockKey = (sub) => `cs:lock:${sub}`;
 
 const json = (status, body) =>
@@ -191,7 +193,8 @@ export function comesBack(source, calendarId, dest, jobs, destUids) {
 /**
  * Works out what one job has to do: which copies to create, patch and delete.
  * `destEvents` are the destination's events in the window, `sources` is
- * [{config, events, ok}] per source calendar (ok=false when it could not be read) and `jobs` all of
+ * [{config, events, ok, fits}] per source calendar (ok=false when it could not be read; fits(event)
+ * says whether a copy that isn't there may be made, always when left out) and `jobs` all of
  * the account's jobs, whose copies are recognised in the sources.
  */
 export function planJob(job, destEvents, sources, jobs = [job]) {
@@ -213,7 +216,7 @@ export function planJob(job, destEvents, sources, jobs = [job]) {
   const handled = new Set();
   const destUids = new Set(destEvents.map((event) => event.iCalUID).filter(Boolean));
   let allOk = true;
-  for (const { config, events, ok } of sources) {
+  for (const { config, events, ok, fits = () => true } of sources) {
     if (!ok) {
       allOk = false;
       continue;
@@ -232,7 +235,7 @@ export function planJob(job, destEvents, sources, jobs = [job]) {
         managed.delete(key);
         const changes = patchFor(existing, wanted);
         if (changes) patch.push({ id: existing.id, body: changes });
-      } else {
+      } else if (fits(source)) {
         create.push(wanted);
       }
     }
@@ -337,11 +340,15 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
       for (const { config, until: end } of configs) {
         if (!config || typeof config.id !== 'string' || config.id === dest) continue;
         // Read wider by this source's buffers, then keep the events whose copy is in the window.
-        const from = new Date(now - bufferMs(config.bufferAfterH, config.bufferAfterM));
-        const until = new Date(end + bufferMs(config.bufferBeforeH, config.bufferBeforeM));
+        // A day wider still: an all-day event begins and ends at another moment in each time zone.
+        const from = new Date(now - bufferMs(config.bufferAfterH, config.bufferAfterM) - DAY_MS);
+        const until = new Date(end + bufferMs(config.bufferBeforeH, config.bufferBeforeM) + DAY_MS);
         const events = await listEvents(call, config.id, from, until);
-        const inWindow = events ? events.filter((event) => copyInWindow(event, config, now, end, events.timeZone)) : [];
-        sources.push({ config, events: inWindow, ok: Boolean(events) });
+        // A copy stays while its day runs in one of the two zones, and is made while it runs in both:
+        // otherwise the destination no longer lists it and every run would make another one.
+        const here = (event) => copyInWindow(event, config, now, end, events.timeZone);
+        const there = (event) => copyInWindow(event, config, now, end, destEvents.timeZone);
+        sources.push({ config, events: events ? events.filter((event) => here(event) || there(event)) : [], ok: Boolean(events), fits: (event) => here(event) && there(event) });
         if (!events) result.ok = false;
       }
       const plan = planJob(job, destEvents, sources, jobs);
@@ -389,19 +396,26 @@ async function readSettings(env, sub) {
   return (doc && doc.data && doc.data.calsync) || null;
 }
 
+/** The token and the last run together; the run was kept with the token before 2026-12-22. */
+async function readState(env, sub) {
+  const [state, run] = [await env.SYNC.get(stateKey(sub), 'json'), await env.SYNC.get(runKey(sub), 'json')];
+  return { ...state, ...run };
+}
+
 /**
- * Saves the outcome of a run on top of the state as it is now, not as it was read before the run:
- * turning the sync off during a run must not bring the token back. `dropToken` is the sealed token
- * Google refused; it is only removed while it is still the stored one. Nothing is written for an
- * account whose data was deleted meanwhile (forget.js): `started` says the run began under a lock,
- * which goes with that data; without a lock the state itself has to be there still.
+ * Saves the outcome of a run under its own key: turning the sync off during a run must not bring
+ * the token back, also when Workers KV still shows the old value here. `dropToken` is the sealed
+ * token Google refused; it is only removed while it is still the stored one. Nothing is written for
+ * an account whose data was deleted meanwhile (forget.js): `started` says the run began under a
+ * lock, which goes with that data; without a lock the token has to be there still.
  */
 async function saveRun(env, sub, lastRun, result, { dropToken = null, started = false } = {}) {
   const stored = await env.SYNC.get(stateKey(sub), 'json');
   if (started ? !(await env.SYNC.get(lockKey(sub))) : !stored) return;
-  const latest = stored || {};
-  if (dropToken && latest.rt === dropToken) delete latest.rt;
-  await env.SYNC.put(stateKey(sub), JSON.stringify({ ...latest, lastRun, result }));
+  // Signed in again on another device meanwhile: the refusal was about the token before it.
+  if (dropToken && (!stored || stored.rt !== dropToken)) return;
+  if (dropToken) await env.SYNC.delete(stateKey(sub));
+  await env.SYNC.put(runKey(sub), JSON.stringify({ lastRun, result }));
 }
 
 /** A short-lived lock so a manual run and a scheduled run of the same account don't overlap. */
@@ -421,6 +435,7 @@ export async function forgetCalsync(env, sub) {
   // The lock too: a run still under way then writes nothing back (saveRun).
   await env.SYNC.delete(lockKey(sub));
   await env.SYNC.delete(stateKey(sub));
+  await env.SYNC.delete(runKey(sub));
 }
 
 export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.now()) {
@@ -432,14 +447,15 @@ export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.
   const sub = await googleUser(request, env, fetchImpl, now);
   if (!sub) return json(401, { error: 'unauthorized' });
   const accessToken = /^Bearer\s+(\S+)$/.exec(request.headers.get('Authorization'))[1];
-  const state = (await env.SYNC.get(stateKey(sub), 'json')) || {};
 
   if (route === 'GET /calsync/status') {
+    const state = await readState(env, sub);
     return json(200, { enabled: Boolean(state.rt), lastRun: state.lastRun || null, result: state.result || null });
   }
 
   if (route === 'DELETE /calsync/token') {
     await env.SYNC.delete(stateKey(sub));
+    await env.SYNC.delete(runKey(sub));
     return json(200, { enabled: false });
   }
 
@@ -452,7 +468,7 @@ export async function handleCalsync(request, env, fetchImpl = fetch, now = Date.
     if (renewed.status !== 200) return json(renewed.status, { error: renewed.body.error });
     const owner = await googleUser(new Request(request.url, { headers: { Authorization: `Bearer ${renewed.body.access_token}` } }), env, fetchImpl, now);
     if (owner !== sub) return json(400, { error: 'wrong_account' });
-    await env.SYNC.put(stateKey(sub), JSON.stringify({ ...state, rt: await seal(refreshToken, env.STATE_SECRET) }));
+    await env.SYNC.put(stateKey(sub), JSON.stringify({ rt: await seal(refreshToken, env.STATE_SECRET) }));
     return json(200, { enabled: true });
   }
 
@@ -487,7 +503,7 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
     for (const { name } of page.keys) {
       if (budget < 5) return { ran };
       const sub = name.slice('cs:u:'.length);
-      const state = await env.SYNC.get(name, 'json');
+      const state = await readState(env, sub);
       const calsync = await readSettings(env, sub);
       if (!isDue(calsync, state, now)) continue;
       const refreshToken = await unseal(state.rt, env.STATE_SECRET);

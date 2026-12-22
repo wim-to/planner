@@ -423,6 +423,9 @@ class PlannerRepository(
     /** True when the last call to Google, Notion, ClickUp or the Planner server got no answer. */
     val offline: StateFlow<Boolean> = outbox?.offline ?: MutableStateFlow(false).asStateFlow()
 
+    /** Also told when an item made offline got its real id: the routines keep their own log. */
+    var onRemap: (temp: String, real: String) -> Unit = { _, _ -> }
+
     /** Changes made offline that wait to be sent. */
     val waiting: StateFlow<Int> = outbox?.waiting ?: MutableStateFlow(0).asStateFlow()
 
@@ -430,7 +433,10 @@ class PlannerRepository(
         outbox?.let { ob ->
             ob.current = ::currentOf
             ob.label = ::labelOf
-            ob.onRemap = { temp, real, service, _ -> remap(temp, real, service) }
+            ob.onRemap = { temp, real, service, _ ->
+                remap(temp, real, service)
+                onRemap(temp, real)
+            }
             ob.accountExists = ::accountExists
             // Back online (any answer after none): send what waits at once.
             scope.launch {
@@ -3370,6 +3376,8 @@ class PlannerRepository(
         recentlyStopped.clear()
         optionCache.clear()
         notionMeCache.clear()
+        knownPeople.clear()
+        togglPeriodStamps.clear()
         birthYears.clear()
         contactsKey = null
         contactsAt = 0

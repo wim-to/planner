@@ -46,7 +46,7 @@ class RoutineStoreTest {
         override suspend fun reload() { reloads++ }
     }
 
-    private fun store(backend: RoutineBackend = MemoryRoutines(), calendar: RoutineCalendar? = FakeCalendar(zone), cats: Map<String, RoutineCat> = mapOf("" to RoutineCat(cal = "def@x", minutes = 20))): RoutineStore {
+    private fun store(backend: RoutineBackend = MemoryRoutines(), calendar: RoutineCalendar? = FakeCalendar(zone), cats: Map<String, RoutineCat> = mapOf("" to RoutineCat(cal = "def@x", minutes = 20)), waits: (String) -> Boolean = { it.startsWith("local-") }): RoutineStore {
         var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = cats))
         return RoutineStore(
             backend,
@@ -56,6 +56,7 @@ class RoutineStoreTest {
             { zone },
             { nowAt.atZone(zone).toInstant().toEpochMilli() },
             calendar,
+            waits,
         )
     }
 
@@ -102,6 +103,39 @@ class RoutineStoreTest {
         back.load()
         assertTrue(back.state.value.logs.any { it.id == "local-1" })
         assertEquals(false, back.state.value.cached)
+    }
+
+    @Test fun `a tick made offline is counted once after it was sent, and the next change goes to its page`() = runBlocking {
+        val notion = MemoryRoutines()
+        val first = store(notion)
+        val r = withRoutine(first, Routine(name = "Pillen", times = listOf("08:00")))
+        val waiting = mutableSetOf("local-1")
+        val phone = store(OfflineRoutines(notion), waits = { it in waiting })
+        phone.restore(first.snapshot()!!)
+        phone.tick(r, time = "08:00", pick = true)
+        val copy = phone.snapshot()
+        assertEquals(listOf("local-1"), phone.state.value.logs.map { it.id })
+        // Sent: the page has its real id from now on.
+        phone.remap("local-1", "page-1")
+        assertEquals(listOf("page-1" to r.key), phone.state.value.logs.map { it.id to it.routine })
+        // Sent while the routines weren't told (the app was stopped): a load leaves the temporary one out.
+        waiting.clear()
+        val back = store(notion, waits = { it in waiting })
+        back.restore(copy)
+        back.load()
+        assertEquals(emptyList<String>(), back.state.value.logs.map { it.id })
+    }
+
+    @Test fun `a routine made offline keeps its ticks when it gets its real id`() = runBlocking {
+        val notion = MemoryRoutines()
+        val s = store(OfflineRoutines(notion))
+        val first = store(notion).also { it.load() }
+        s.restore(first.snapshot())
+        val r = s.save(Routine(name = "Lopen", times = listOf("08:00")))
+        s.tick(r, time = "08:00", pick = true)
+        s.remap(r.id!!, "aa-bb")
+        assertEquals(listOf("aa-bb"), s.state.value.list.map { it.id })
+        assertEquals(listOf("aabb"), s.state.value.logs.map { it.routine })
     }
 
     @Test fun `the offline copy never writes an Altijd inplannen series`() = runBlocking {
