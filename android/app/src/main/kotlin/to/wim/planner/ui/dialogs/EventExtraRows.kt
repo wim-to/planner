@@ -165,11 +165,12 @@ private fun RightRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 /**
- * An event's attachments: a tap opens the file. While it can be edited a file is added by its
- * Google Drive link; the link holds no name, so a new one's (not in [saved]) can be typed.
+ * An event's attachments: a tap opens the file. While it can be edited files are chosen in Google's
+ * own picker ([onPick], in the browser; [pickFailed]) or added by their Google Drive link; a link
+ * holds no name, so the name of a new one (not in [saved]) can be typed.
  */
 @Composable
-internal fun AttachmentRows(files: List<Attachment>, saved: List<Attachment>, enabled: Boolean, onOpen: (String) -> Unit, onChange: (List<Attachment>) -> Unit) {
+internal fun AttachmentRows(files: List<Attachment>, saved: List<Attachment>, enabled: Boolean, onOpen: (String) -> Unit, pickFailed: Boolean, onPick: () -> Unit, onChange: (List<Attachment>) -> Unit) {
     if (!enabled && files.isEmpty()) return
     var text by rememberSaveable { mutableStateOf("") }
     val known = saved.map { it.url }.toSet()
@@ -183,7 +184,7 @@ internal fun AttachmentRows(files: List<Attachment>, saved: List<Attachment>, en
     )
     files.forEachIndexed { i, f ->
         val icon = if (i == 0) Icons.Outlined.AttachFile else null
-        val old = f.url in known
+        val old = f.url in known || f.mimeType != null
         FormRow(icon, onClick = if (old) ({ onOpen(f.url) }) else null) {
             if (old) {
                 Text(f.title.ifEmpty { f.url }, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -198,7 +199,11 @@ internal fun AttachmentRows(files: List<Attachment>, saved: List<Attachment>, en
         }
     }
     if (!enabled || files.size >= EventExtras.MAX_ATTACHMENTS) return
-    FormRow(if (files.isEmpty()) Icons.Outlined.AttachFile else null) {
+    FormRow(if (files.isEmpty()) Icons.Outlined.AttachFile else null, onClick = onPick) {
+        Text(stringResource(R.string.attach_pick), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+    }
+    if (pickFailed) Tile(padding = Note) { ErrorText(stringResource(R.string.attach_pick_failed)) }
+    FormRow(null) {
         PlainField(
             text,
             { v ->

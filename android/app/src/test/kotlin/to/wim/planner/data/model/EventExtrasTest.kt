@@ -34,6 +34,13 @@ class EventExtrasTest {
         }
     }
 
+    @Test fun pickedFilesAreAddedOnceUpToTheLimit() {
+        val own = listOf(Attachment("u1", "Own"))
+        val picked = listOf(Attachment("u1", "Again", "m"), Attachment("u2", "Plan", "m"), Attachment("u3"))
+        assertEquals(listOf(Attachment("u1", "Own"), Attachment("u2", "Plan", "m"), Attachment("u3", "File")), EventExtras.addPicked(own, picked, "File"))
+        assertEquals(EventExtras.MAX_ATTACHMENTS, EventExtras.addPicked(own, List(40) { Attachment("p$it", "x") }, "File").size)
+    }
+
     @Test fun guestRightsStartAsGoogleHasThem() {
         assertEquals(GuestRights(), EventExtras.rights(JsonObject(emptyMap())))
         assertEquals(GuestRights(true, false, false), EventExtras.rights(json("""{"guestsCanModify":true,"guestsCanInviteOthers":false,"guestsCanSeeOtherGuests":false}""")))

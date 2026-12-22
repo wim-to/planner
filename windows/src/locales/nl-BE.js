@@ -201,6 +201,8 @@ export default {
   'guests.rights.modify': 'De afspraak bewerken',
   'guests.rights.invite': 'Anderen uitnodigen',
   'guests.rights.see': 'De gastenlijst zien',
+  'attach.pick': 'Kiezen uit Google Drive',
+  'attach.pickFailed': 'Kiezen uit Google Drive is mislukt. Plak een link.',
   'attach.add': 'Link naar een Google Drive-bestand',
   'attach.name': 'Naam van het bestand',
   'attach.remove': '{name} verwijderen',

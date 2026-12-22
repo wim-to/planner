@@ -35,7 +35,7 @@ secrets: see [installation.md](installation.md).
 In the [Google Cloud console](https://console.cloud.google.com), create a project **Planner**.
 
 1. **APIs & Services → Library:** enable **Google Calendar API**, **Google Tasks API** and **Google People API** (contacts as
-   guest suggestions).
+   guest suggestions). For attachments also the two of section 8.
 2. **Google Auth Platform → Branding** (the consent screen): app name Planner, support e-mail,
    home page `https://planner.wim.to`, privacy policy `https://planner.wim.to/privacy`, authorised
    domain `wim.to`. **No logo:** uploading one makes Google require verification first.
@@ -164,6 +164,22 @@ Optional: without it the location field is plain text.
 
 Check: open a new appointment, type "Groenplaats" under Locatie: Google Maps places show up.
 
+## 8. Google Drive: choosing an event's attachments
+
+Optional: without it "Choose from Google Drive" shows an error and pasting a link still works.
+
+1. https://console.cloud.google.com, project `planner-516108` (Planner). **APIs & Services →
+   Library**: enable **Google Picker API** and **Google Drive API**.
+2. **Google Auth Platform → Data access → Add scopes:** `https://www.googleapis.com/auth/drive.file`
+   (only the files someone picks; Google doesn't count it as sensitive). Nobody has to sign in again:
+   it is asked for when someone chooses a file.
+
+Nothing changes in Cloudflare or at the redirect address: the picker is a sign-in page of Google's
+(`trigger_onepick`) that comes back to `/auth/google/callback`.
+
+Check: open a new appointment, **Choose from Google Drive** under the attachments, choose a file: it
+stands in the form by its name.
+
 ## Addresses the worker answers
 
 | Address | What |
@@ -171,6 +187,8 @@ Check: open a new appointment, type "Groenplaats" under Locatie: Google Maps pla
 | `GET /auth/<google\|notion\|clickup>/start?platform=<web\|windows\|android\|android-debug>&challenge=…[&port=…]` | Starts a sign-in. Windows also sends the local `port` it listens on. |
 | `GET /auth/<service>/callback` | The service comes back here; the worker passes `service`, `code` and `state` on to `/` (web), `http://127.0.0.1:<port>/callback` (Windows) or `planner://auth` / `planner-debug://auth` (Android). |
 | `POST /auth/<service>/token` `{code, state, verifier}` | Swaps the code for tokens. |
+| `GET /auth/google/start?…&pick=1` | Google's file picker instead of a sign-in; the callback comes back with `service=drive` and `picked_file_ids`. The website gets it in a small window that passes it on and closes. |
+| `POST /auth/google/files` `{code, state, verifier, picked}` | Reads the name, link and kind of the picked files (at most 25) with a Google token that is used once, not kept and not handed out (`src/drive.js`). |
 | `GET`/`POST /auth/google/native` `{code}` | Android's one-tap sign-in: `GET` answers the web client id and the scopes, `POST` swaps the one-time code from Google Play services for tokens (no redirect address). |
 | `POST /auth/<google\|notion>/refresh` `{refresh_token}` | Renews a token. |
 | `/api/notion/<path>`, `/api/clickup/<path>`, `/api/toggl/<path>` | Web version only: forwarded to `api.notion.com/v1/<path>`, `api.clickup.com/api/v2/<path>` and (only `GET`) `api.track.toggl.com/api/v9/<path>` with the caller's `Authorization`. Refused for other websites. |

@@ -119,3 +119,62 @@ test('a tab whose account changed in another tab writes nothing more and starts 
   assert.equal((await two.request('google', { path: 'users/me/calendarList' })).status, 401);
   assert.equal(reloads, 1);
 });
+
+test('Google Drive: the picker opens in its own window and answers on the channel', async () => {
+  const channels = [];
+  class Channel {
+    constructor(name) {
+      this.name = name;
+      channels.push(this);
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+  const windows = [];
+  const posted = [];
+  let status = 200;
+  let blocked = false;
+  const p = createWebPlatform({
+    storage: localJson(memStore()),
+    pending: memStore(),
+    location: { origin: 'https://planner.wim.to', href: 'https://planner.wim.to/', search: '' },
+    history: { replaceState: () => {} },
+    fetchImpl: async (url, init) => (posted.push({ url, body: JSON.parse(init.body) }), { status, json: async () => (status === 200 ? { files: [{ fileUrl: 'u', title: 'Plan', mimeType: 'm' }] } : { error: 'drive_failed' }) }),
+    openWindow: () => (blocked ? null : (windows.push({ location: {} }), windows.at(-1))),
+    Channel,
+  });
+  const open = async () => {
+    const n = windows.length;
+    const result = p.pickDriveFiles();
+    result.catch(() => {});
+    assert.equal(windows.length, n + 1, 'opened in the click itself');
+    await new Promise((r) => setTimeout(r, 20));
+    const url = new URL(windows.at(-1).location.href);
+    return { result, url, challenge: url.searchParams.get('challenge'), answer: (data) => channels.at(-1).onmessage({ data }) };
+  };
+
+  const one = await open();
+  assert.equal(one.url.pathname, '/auth/google/start');
+  assert.equal(one.url.searchParams.get('pick'), '1');
+  // Another tab's choice is not this one's.
+  one.answer({ challenge: 'other', code: 'X', state: 'X', picked_file_ids: 'x' });
+  one.answer({ challenge: one.challenge, code: 'C', state: 'S', picked_file_ids: 'a1' });
+  assert.deepEqual(await one.result, [{ fileUrl: 'u', title: 'Plan', mimeType: 'm' }]);
+  assert.equal(posted[0].url, 'https://planner.wim.to/auth/google/files');
+  assert.deepEqual({ ...posted[0].body, verifier: '' }, { code: 'C', state: 'S', verifier: '', picked: 'a1' });
+  assert.equal(channels[0].closed, true);
+
+  const cancelled = await open();
+  cancelled.answer({ challenge: cancelled.challenge, error: 'access_denied' });
+  assert.equal(await cancelled.result, null);
+
+  const waiting = await open();
+  const next = await open();
+  assert.equal(await waiting.result, null);
+  status = 502;
+  next.answer({ challenge: next.challenge, code: 'C', state: 'S', picked_file_ids: 'a1' });
+  await assert.rejects(next.result, /drive_failed/);
+  blocked = true;
+  await assert.rejects(p.pickDriveFiles(), /popup_blocked/);
+});

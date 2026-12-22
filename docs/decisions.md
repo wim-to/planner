@@ -3788,3 +3788,17 @@ ask for. For the same reason Planner can't read a file's name or share it with t
 zone per event, not one for the start and another for the end. Every write to an event now says that
 Planner knows calls and attachments (`conferenceDataVersion=1`, `supportsAttachments=true`); without
 it Google ignores them. No new dependency, permission, sign-in scope or address.
+
+## 2026-12-22: Attachments chosen in Google's own file picker
+
+Wim: include it. Next to pasting a link, an event's attachments can be chosen from Google Drive, on the
+phone, the PC and the website (this replaces "only by a pasted link" above). All three use Google's
+picker for apps: a consent page (`trigger_onepick`, scope `drive.file` only) that comes back through
+the redirect address Planner already has. Not the JavaScript picker for websites: that needs Google's
+scripts and an API key in the page, so a looser Content Security Policy, and doesn't work in the PC
+app or on the phone. `drive.file` gives access only to the picked files, so Planner still can't look
+around in someone's Drive. Only the server gets the token: it reads the files' names, links and kinds
+(`www.googleapis.com/drive`), then drops the token; nothing is stored. The token isn't revoked,
+because Google would end the whole sign-in with it. The website opens the picker in a small window, so
+a half-filled event isn't lost. Google asks for consent at every choice; that comes with this picker.
+No new dependency or Android permission.

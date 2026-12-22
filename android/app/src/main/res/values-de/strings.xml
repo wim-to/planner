@@ -240,6 +240,8 @@
     <string name="guest_rights_modify">Termin bearbeiten</string>
     <string name="guest_rights_invite">Weitere Personen einladen</string>
     <string name="guest_rights_see">Gästeliste sehen</string>
+    <string name="attach_pick">Aus Google Drive auswählen</string>
+    <string name="attach_pick_failed">Die Auswahl aus Google Drive ist fehlgeschlagen. Füge einen Link ein.</string>
     <string name="attach_add">Link zu einer Google-Drive-Datei</string>
     <string name="attach_name">Name der Datei</string>
     <string name="attach_remove">%1$s entfernen</string>

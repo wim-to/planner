@@ -141,6 +141,10 @@ class MainActivity : ComponentActivity() {
     private fun handleSignInLink(intent: Intent?) {
         val uri = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || uri.host != "auth") return
+        if (uri.getQueryParameter("service") == "drive") {
+            vm.completeDrivePick(uri.getQueryParameter("code"), uri.getQueryParameter("state"), uri.getQueryParameter("picked_file_ids"), uri.getQueryParameter("error"))
+            return
+        }
         vm.completeSignIn(uri.getQueryParameter("service"), uri.getQueryParameter("code"), uri.getQueryParameter("state"), uri.getQueryParameter("error"))
     }
 

@@ -584,6 +584,7 @@
     accounts,
     syncAccounts: accounts,
     signIn: async () => ({ acct: '0', name: 'Demo' }),
+    pickDriveFiles: async () => [{ fileUrl: 'https://drive.google.com/file/d/demo-file-0001/view', title: 'Project plan.pdf', mimeType: 'application/pdf' }],
     connectKey: async () => {
       throw new Error('KEY_REFUSED');
     },

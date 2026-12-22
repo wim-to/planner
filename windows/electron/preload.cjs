@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('plannerAPI', {
   accounts: () => ipcRenderer.invoke('auth:accounts'),
   syncAccounts: () => ipcRenderer.invoke('auth:sync'),
   signIn: (service, options) => ipcRenderer.invoke('auth:signIn', service, options),
+  pickDriveFiles: () => ipcRenderer.invoke('auth:pickDriveFiles'),
   connectKey: (service, key) => ipcRenderer.invoke('auth:connectKey', service, key),
   cancelSignIn: () => ipcRenderer.invoke('auth:cancelSignIn'),
   signOut: (service, acct) => ipcRenderer.invoke('auth:signOut', service, acct),

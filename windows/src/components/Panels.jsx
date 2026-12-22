@@ -1251,7 +1251,6 @@ function EventPanel({ calId, id, onClose }) {
                     value={extras ? form.attachments : ev.attachments || []}
                     saved={ev.attachments || []}
                     onChange={extras ? (attachments) => edit({ attachments }) : null}
-                    onOpen={(url) => platform.openExternal(url)}
                 />
             )}
                     </FormCard>

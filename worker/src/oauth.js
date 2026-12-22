@@ -32,6 +32,8 @@ export const GOOGLE_SCOPES = [
  */
 export const PROFILE_SCOPE = 'https://www.googleapis.com/auth/userinfo.profile';
 export const GOOGLE_EXTRA_SCOPES = GOOGLE_SCOPES.filter((scope) => scope !== 'profile');
+/** Choosing attachments (drive.js): only the files picked in Google's own picker, never the rest of Drive. */
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 /** Where each app wants the code delivered. `windows` uses a local port chosen by the app. */
 export const APP_LINKS = {
@@ -132,25 +134,36 @@ export function parseStart(service, params, now = Date.now()) {
   // extra=1: an extra Google account (fewer scopes, see GOOGLE_EXTRA_SCOPES).
   const extra = params.get('extra');
   if (extra !== null && (service !== 'google' || extra !== '1')) return null;
+  // pick=1: not a sign-in but Google's file picker, for an event's attachments (drive.js).
+  const pick = params.get('pick');
+  if (pick !== null && (service !== 'google' || pick !== '1' || extra !== null)) return null;
   return {
     s: service,
     p: platform,
     c: challenge,
     ...(extra ? { x: 1 } : {}),
+    ...(pick ? { f: 1 } : {}),
     ...(platform === 'windows' ? { port: Number(port) } : {}),
     exp: now + STATE_TTL_MS,
   };
 }
 
 /** The service's consent page for this sign-in. */
-export function authorizeUrl(service, env, { redirectUri, state, extra = false }) {
+export function authorizeUrl(service, env, { redirectUri, state, extra = false, pick = false }) {
   const url = new URL(SERVICES[service].authorizeUrl);
   url.searchParams.set('client_id', SERVICES[service].clientId(env));
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('state', state);
   if (service !== 'clickup') url.searchParams.set('response_type', 'code');
   if (service === 'notion') url.searchParams.set('owner', 'user');
-  if (service === 'google') {
+  if (service === 'google' && pick) {
+    // Google asks for this scope alone, and consent every time, to show its picker. No offline
+    // access: the token is used once, for the names of the chosen files.
+    url.searchParams.set('scope', DRIVE_SCOPE);
+    url.searchParams.set('prompt', 'consent');
+    url.searchParams.set('trigger_onepick', 'true');
+    url.searchParams.set('allow_multiple', 'true');
+  } else if (service === 'google') {
     url.searchParams.set('scope', (extra ? GOOGLE_EXTRA_SCOPES : GOOGLE_SCOPES).join(' '));
     // offline + consent: Google only hands out a refresh token when both are asked for.
     // select_account: an extra Google account is another account than the one already signed in.
@@ -168,8 +181,9 @@ export function appRedirect(stateData, params, origin) {
   if (stateData.p === 'web') url = new URL(`${origin}/`);
   else if (stateData.p === 'windows') url = new URL(`http://127.0.0.1:${stateData.port}/callback`);
   else url = new URL(APP_LINKS[stateData.p]);
-  url.searchParams.set('service', stateData.s);
-  for (const name of ['code', 'state', 'error']) {
+  // 'drive': an answer of the file picker, which no app may take for a sign-in.
+  url.searchParams.set('service', stateData.f ? 'drive' : stateData.s);
+  for (const name of ['code', 'state', 'error', ...(stateData.f ? ['picked_file_ids'] : [])]) {
     const value = params.get(name);
     if (value) url.searchParams.set(name, value);
   }

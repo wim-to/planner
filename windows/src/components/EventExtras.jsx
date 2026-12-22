@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Attach16Regular, Dismiss20Regular } from "@fluentui/react-icons";
 import { ymd } from "../lib/dates.js";
 import {
     GUEST_RIGHTS,
     MAX_ATTACHMENTS,
     VISIBILITIES,
+    addPicked,
     changeZone,
     driveLink,
     fromZone,
@@ -14,6 +15,7 @@ import {
     setRight,
     zoneOptions,
 } from "../lib/eventExtras.js";
+import { useStore } from "../store/useStore.js";
 import { FIELD_ICON } from "./fieldIcons.jsx";
 import { Select } from "./Select.jsx";
 import { TimeFields } from "./TimeFields.jsx";
@@ -86,10 +88,28 @@ export function GuestRights({ value, onChange }) {
  * An event's attachments: each opens its file. While it can be edited (`onChange`) a file is
  * added by its Google Drive link; the link holds no name, so a new one's can be typed.
  */
-export function Attachments({ value, saved = [], onChange = null, onOpen }) {
+export function Attachments({ value, saved = [], onChange = null }) {
     const t = useT();
     const [text, setText] = useState("");
     const [wrong, setWrong] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const platform = useStore((s) => s.platform);
+    // The picker takes a while in the browser: its files go into the form as it is by then.
+    const latest = useRef(null);
+    useEffect(() => {
+        latest.current = { value, onChange };
+        return () => (latest.current = null);
+    });
+    const pick = async () => {
+        setFailed(false);
+        try {
+            const files = await platform.pickDriveFiles();
+            const now = latest.current;
+            if (files && now?.onChange) now.onChange(addPicked(now.value, files, t("attach.kind.file")));
+        } catch {
+            if (latest.current) setFailed(true);
+        }
+    };
     if (!onChange && !value.length) return null;
     const known = new Set(saved.map((a) => a.fileUrl));
     const add = (typed) => {
@@ -110,8 +130,8 @@ export function Attachments({ value, saved = [], onChange = null, onOpen }) {
             </span>
             {value.map((a) => (
                 <div key={a.fileUrl} className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
-                    {known.has(a.fileUrl) ? (
-                        <button type="button" className="btn subtle grow" style={{ justifyContent: "flex-start", minWidth: 0 }} onClick={() => onOpen(a.fileUrl)}>
+                    {known.has(a.fileUrl) || a.mimeType ? (
+                        <button type="button" className="btn subtle grow" style={{ justifyContent: "flex-start", minWidth: 0 }} onClick={() => platform.openExternal(a.fileUrl)}>
                             <span className="ellipsis">{a.title || a.fileUrl}</span>
                         </button>
                     ) : (
@@ -129,6 +149,16 @@ export function Attachments({ value, saved = [], onChange = null, onOpen }) {
                     )}
                 </div>
             ))}
+            {onChange && value.length < MAX_ATTACHMENTS && (
+                <button type="button" className="btn" style={{ alignSelf: "flex-start" }} onClick={pick}>
+                    {t("attach.pick")}
+                </button>
+            )}
+            {failed && (
+                <p className="error-line" role="alert" style={{ margin: 0 }}>
+                    {t("attach.pickFailed")}
+                </p>
+            )}
             {onChange && value.length < MAX_ATTACHMENTS && (
                 <input
                     className="input"

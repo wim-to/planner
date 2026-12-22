@@ -306,6 +306,17 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val hadCall = EventExtras.hasCall(existing)
     var meet by rememberSaveable { mutableStateOf(hadCall) }
     var files by rememberSaveable(stateSaver = AttachmentsSaver) { mutableStateOf(existing?.attachments.orEmpty()) }
+    // Files chosen in Google's picker, back from the browser.
+    val picked by vm.drivePick.collectAsState()
+    var pickFailed by rememberSaveable { mutableStateOf(false) }
+    val fileName = stringResource(R.string.attach_file)
+    LaunchedEffect(picked) {
+        picked?.let {
+            pickFailed = it.failed
+            files = EventExtras.addPicked(files, it.files, fileName)
+            vm.takeDrivePick()
+        }
+    }
     // Google Meet, visibility, time zone and Drive files: not on a slot or a status event.
     val extras = canEdit && !isSlot && statusType == null
     val canMeet = extras && (hadCall || model.data.calendars.firstOrNull { it.id == cal }?.meet != false)
@@ -673,7 +684,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 LinkField(description, { description = it }, stringResource(R.string.description_hint), Modifier.weight(1f), enabled = canEdit)
             }
-            if (!isSlot && statusType == null) AttachmentRows(files, existing?.attachments.orEmpty(), extras, { context.openWeb(it) }) { files = it }
+            if (!isSlot && statusType == null) AttachmentRows(files, existing?.attachments.orEmpty(), extras, { context.openWeb(it) }, pickFailed, { pickFailed = false; context.openWeb(vm.drivePickUrl()) }) { files = it }
             if (existing != null) Invitation(existing, context, showGuests = !editGuests)
             }
             if (existing != null && !existing.allDay && !model.isSlot(existing) && !StatusEvents.takesNoTasks(existing)) {

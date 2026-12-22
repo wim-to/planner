@@ -1,5 +1,6 @@
 // Cloudflare Worker entry point for Planner at https://planner.wim.to.
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
+//  - /auth/google/files                the files chosen in Google's picker (drive.js; nothing stored)
 //  - /api/<notion|clickup|toggl>/...    pass-through for the web version (proxy.js)
 //  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV; saves
 //                                       go through the account's writer, the Durable Object AccountWriter)
@@ -25,7 +26,8 @@
 // See docs/sign-in-setup.md.
 
 import { appRedirect, authorizeUrl, challengeFor, exchangeToken, GOOGLE_SCOPES, parseStart, SERVICES, signState, verifyState } from './oauth.js';
-import { messagePage } from './page.js';
+import { pickedFiles, pickedIds } from './drive.js';
+import { messagePage, pickedPage } from './page.js';
 import { handleProxy } from './proxy.js';
 import { AccountWriter, handleSync } from './sync.js';
 import { handleCalsync, scheduledCalsync } from './calsync.js';
@@ -62,7 +64,7 @@ async function handleAuth(request, env, service, action, fetchImpl) {
     const data = parseStart(service, url.searchParams);
     if (!data || !env.STATE_SECRET || !SERVICES[service].clientId(env)) return messagePage(400, 'badRequest', language);
     const state = await signState(data, env.STATE_SECRET);
-    return Response.redirect(authorizeUrl(service, env, { redirectUri, state, extra: data.x === 1 }), 302);
+    return Response.redirect(authorizeUrl(service, env, { redirectUri, state, extra: data.x === 1, pick: data.f === 1 }), 302);
   }
 
   if (request.method === 'GET' && action === 'callback') {
@@ -70,20 +72,27 @@ async function handleAuth(request, env, service, action, fetchImpl) {
     if (!data || data.s !== service) return messagePage(400, 'expired', language);
     // A sign-in for Claude (mcpauth.js): the worker itself redeems Google's code.
     if (data.p === 'mcp') return service === 'google' ? mcpCallback(request, env, data, fetchImpl) : messagePage(400, 'badRequest', language);
+    // The website opened the picker in a small window: that page hands the answer to the website and closes.
+    if (data.f && data.p === 'web') return pickedPage(data.c, url.searchParams, language);
     const target = appRedirect(data, url.searchParams, url.origin);
     // The web page and Windows (a local address) take a plain redirect. A browser may block an
     // automatic jump to an app link, so Android gets a page with a button as well.
     if (data.p === 'web' || data.p === 'windows') return Response.redirect(target, 302);
-    return messagePage(200, 'openApp', language, target);
+    return messagePage(200, data.f ? 'openPicked' : 'openApp', language, target);
   }
 
-  if (request.method === 'POST' && action === 'token') {
-    const { code, state, verifier } = await readJson(request);
+  // `files`: the same as a sign-in's `token`, for an answer of the file picker. Neither takes the other's.
+  if (request.method === 'POST' && (action === 'token' || (action === 'files' && service === 'google'))) {
+    const { code, state, verifier, picked } = await readJson(request);
     const data = await verifyState(state, env.STATE_SECRET);
-    if (!data || data.s !== service || data.p === 'mcp' || typeof code !== 'string' || typeof verifier !== 'string') {
+    if (!data || data.s !== service || data.p === 'mcp' || (data.f === 1) !== (action === 'files') || typeof code !== 'string' || typeof verifier !== 'string') {
       return json(400, { error: 'invalid_request' });
     }
     if ((await challengeFor(verifier)) !== data.c) return json(400, { error: 'invalid_grant' });
+    if (action === 'files') {
+      const files = await pickedFiles(env, { code, ids: pickedIds(picked), redirectUri }, fetchImpl);
+      return json(files.status, files.body);
+    }
     const result = await exchangeToken(
       service,
       env,

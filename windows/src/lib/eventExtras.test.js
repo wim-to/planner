@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_RIGHTS, callName, canMeet, changeZone, driveLink, fromZone, newMeet, onZone, ownZone, rightsBody, rightsOf, seriesInZone, setRight, visibilityOf, zoneOf, zoneOptions } from './eventExtras.js';
+import { DEFAULT_RIGHTS, MAX_ATTACHMENTS, addPicked, callName, canMeet, changeZone, driveLink, fromZone, newMeet, onZone, ownZone, rightsBody, rightsOf, seriesInZone, setRight, visibilityOf, zoneOf, zoneOptions } from './eventExtras.js';
 import { fromGoogle, calendarFromGoogle, toGoogleRaw } from './google.js';
 import { guestsChanged, guestsOf, mergeAttendees, setOptional } from './guests.js';
 import { eventRevert } from './undoEdits.js';
@@ -15,6 +15,16 @@ test('only links to a Google Drive file can be attached', () => {
   assert.deepEqual(driveLink(`https://drive.google.com/file/d/${id}/view`), { url: `https://drive.google.com/file/d/${id}/view`, kind: 'file' });
   assert.equal(driveLink(`https://drive.google.com/open?id=${id}`).kind, 'file');
   for (const x of ['', 'report.pdf', 'https://example.com/d/1AbCdEfGhIjKlMnOp', 'https://drive.google.com/drive/my-drive', `http://drive.google.com/file/d/${id}`, `https://drive.google.com.example.com/file/d/${id}`]) assert.equal(driveLink(x), null, x);
+});
+
+test('files from the picker are added once, by name, up to what an event takes', () => {
+  const own = [{ fileUrl: 'u1', title: 'Own' }];
+  assert.deepEqual(addPicked(own, [{ fileUrl: 'u1', title: 'Again', mimeType: 'm' }, { fileUrl: 'u2', title: 'Plan', mimeType: 'm' }, { fileUrl: 'u3', title: '', mimeType: null }], 'File'), [
+    { fileUrl: 'u1', title: 'Own' },
+    { fileUrl: 'u2', title: 'Plan', mimeType: 'm' },
+    { fileUrl: 'u3', title: 'File' },
+  ]);
+  assert.equal(addPicked(own, Array.from({ length: 40 }, (_, i) => ({ fileUrl: `p${i}`, title: 'x' })), 'File').length, MAX_ATTACHMENTS);
 });
 
 test('guest permissions start as Google has them, and changing the event brings the others along', () => {

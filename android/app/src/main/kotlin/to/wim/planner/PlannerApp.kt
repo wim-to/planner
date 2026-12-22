@@ -24,6 +24,7 @@ import to.wim.planner.widget.TasksWidget
 import to.wim.planner.data.api.ClickUpClient
 import to.wim.planner.data.api.ClickUpIdentity
 import to.wim.planner.data.api.TogglClient
+import to.wim.planner.data.api.DrivePicker
 import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.GoogleContactsClient
 import to.wim.planner.data.api.GoogleTasksClient
@@ -84,6 +85,8 @@ class PlannerApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     lateinit var accounts: Accounts
+        private set
+    lateinit var drivePicker: DrivePicker
         private set
     lateinit var repository: PlannerRepository
 
@@ -182,6 +185,7 @@ class PlannerApp : Application() {
         val demo = if (BuildConfig.DEBUG) DemoSetup.load(this) else null
         demoMode = demo != null
         val http = demo?.http ?: OkHttpTransport()
+        drivePicker = DrivePicker(http)
         accounts = Accounts(
             demo?.tokens ?: EncryptedTokenStore(this),
             AuthClient(http),

@@ -17,13 +17,15 @@ export async function createPkce(cryptoImpl = globalThis.crypto) {
 }
 
 /** The sign-in start page for the web version (same origin as the page). */
-export function startUrl(origin, service, challenge, { extra = false } = {}) {
+export function startUrl(origin, service, challenge, { extra = false, pick = false } = {}) {
   if (!SERVICES.includes(service)) throw new Error('Unknown service');
   const url = new URL(`/auth/${service}/start`, origin);
   url.searchParams.set('platform', 'web');
   url.searchParams.set('challenge', challenge);
   // An extra Google account: the server asks for fewer scopes, so it can't act as a Planner account.
   if (extra && service === 'google') url.searchParams.set('extra', '1');
+  // Google's file picker instead of a sign-in (worker/src/drive.js).
+  if (pick && service === 'google') url.searchParams.set('pick', '1');
   return url.toString();
 }
 

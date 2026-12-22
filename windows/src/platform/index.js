@@ -11,6 +11,8 @@
 //                             replaced). Windows: resolves when signed in ({acct, name} for an added
 //                             account); web: leaves the page for the sign-in. Errors MAIN_ACCOUNT
 //                             ("Dit is al je hoofdaccount"), TOO_MANY_ACCOUNTS, …google_required…
+//   pickDriveFiles()          Google's file picker in the browser (web: a small window): the chosen
+//                             files [{fileUrl, title, mimeType}], null when nothing was chosen
 //   connectKey('toggl', key)  adds a Toggl account with its API token; KEY_REFUSED when Toggl refuses it
 //   cancelSignIn()
 //   signOut(service, acct?)   signOut('google'): out of the main account (this device only);
