@@ -334,6 +334,19 @@ object TimeTracking {
     fun atStop(known: TimeEntry, given: TimeEntry, fresh: TimeEntry?): TimeEntry =
         fresh?.copy(id = given.id, url = fresh.url ?: given.url, start = if (given.start != known.start) given.start else fresh.start) ?: given
 
+    /**
+     * An edit of a timer that ran here: the stopped entry to edit instead when [fresh], the page as
+     * Notion has it now, was stopped on another device meanwhile (null: it runs on, or unknown).
+     * Writing only a start would take that end away. A [start] changed here is used when it is
+     * before the end; the second value is the start to write (web `stoppedMeanwhile`).
+     */
+    fun stoppedMeanwhile(entry: TimeEntry, start: Long?, fresh: TimeEntry?): Pair<TimeEntry, Long>? {
+        val end = fresh?.end ?: return null
+        if (fresh.running) return null
+        val now = fresh.copy(id = entry.id, url = fresh.url ?: entry.url)
+        return now to (start?.takeIf { it != entry.start && it < end } ?: fresh.start)
+    }
+
     /** Properties written at Stop (or when a logged entry is edited). */
     fun stopProperties(
         cfg: TimeConfig,

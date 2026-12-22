@@ -346,3 +346,43 @@ test('a tab does not store its copy again after another tab signed out', async (
   a.change({ ...a.get(), theme: 'dark' });
   assert.equal(storage.m['planner.sync.settings'], null);
 });
+
+test("two changes right after each other keep what another tab saved in between (audit 2026-12-22, round 7)", async () => {
+  const kept = new Map();
+  const storage = { get: (k) => (kept.has(k) ? JSON.parse(kept.get(k)) : null), set: (k, v) => (v == null ? kept.delete(k) : kept.set(k, JSON.stringify(v))) };
+  const server = { data: { plans: {}, meetings: { k1: { ev: '1' }, k2: { ev: '2' } } }, at: 10 };
+  const request = async (method, body) => {
+    if (method === 'GET') return { status: 200, data: { data: structuredClone(server.data), updatedAt: server.at } };
+    if (body.baseUpdatedAt !== server.at) return { status: 409, data: { data: structuredClone(server.data), updatedAt: server.at } };
+    server.data = structuredClone(body.data);
+    server.at += 1;
+    return { status: 200, data: { updatedAt: server.at } };
+  };
+  const tab = () => {
+    const t = {};
+    t.doc = createSyncDoc({ name: 'planning', kind: 'planning', request, storage, initial: emptyPlanning(), debounceMs: 1e6, setTimer: () => 0, clearTimer: () => {}, onData: (d) => { t.shown = d; } });
+    t.shown = t.doc.get();
+    t.save = (next) => {
+      t.shown = next;
+      t.doc.change(next);
+    };
+    return t;
+  };
+  const a = tab();
+  await a.doc.pull();
+  const b = tab();
+  await b.doc.pull();
+  b.save({ ...b.shown, plans: { X: { ps: '2026-12-23T10:00' } } });
+  await b.doc.flush();
+  const unlink = (k) => {
+    const meetings = { ...a.shown.meetings };
+    delete meetings[k];
+    a.save({ ...a.shown, meetings });
+  };
+  // As reconcileMeetings does: twice before the other tab's change is shown here.
+  unlink('k1');
+  unlink('k2');
+  await a.doc.flush();
+  assert.deepEqual(server.data, { plans: { X: { ps: '2026-12-23T10:00' } }, meetings: {} });
+  assert.deepEqual(a.shown, server.data);
+});

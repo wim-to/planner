@@ -118,6 +118,12 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     // Since when the server says it has no document (GONE_MS); null: it has one, or nothing was sent.
     gone: (saved && saved.gone) || null,
   };
+  // What the app shows: behind `data` for a moment when another tab's change was just taken in.
+  let shown = state.data;
+  const tell = () => {
+    shown = state.data;
+    onData(state.data, { remote: true });
+  };
   let rev = Object.values(state.dirty).reduce((m, r) => Math.max(m, r), 0);
   let timer = null;
   let busy = null;
@@ -149,7 +155,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     }
     seen = text;
     // After the caller is done with its own change.
-    if (changed) queueMicrotask(() => onData(state.data, { remote: true }));
+    if (changed) queueMicrotask(tell);
     return true;
   }
 
@@ -167,9 +173,12 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
   };
   const dirtyKeys = () => Object.keys(state.dirty);
 
-  function change(next) {
-    const keys = changedKeys(kind, state.data, next);
+  function change(wanted) {
+    const keys = changedKeys(kind, shown, wanted);
     if (!keys.length) return;
+    // Made from what the app shows: only the difference with that is this device's change.
+    const next = shown === state.data ? wanted : normalize(merge3(state.data, wanted, shown));
+    shown = wanted;
     rev += 1;
     for (const k of keys) state.dirty[k] = rev;
     state.data = next;
@@ -203,7 +212,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
     state.baseData = remoteData && typeof remoteData === 'object' ? remoteData : remote;
     state.base = updatedAt || 0;
     persist();
-    if (changed) onData(state.data, { remote: true });
+    if (changed) tell();
   }
 
   async function run(fn) {
@@ -299,6 +308,7 @@ export function createSyncDoc({ name, kind, request, storage, initial, normalize
       timer = null;
       generation += 1;
       state.data = normalize(structuredClone(initial));
+      shown = state.data;
       state.base = 0;
       state.dirty = {};
       state.baseData = null;

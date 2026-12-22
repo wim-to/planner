@@ -31,8 +31,9 @@ class RoutineStoreTest {
         var reloads = 0
         private var next = 0
         private fun parse(cal: String, o: JsonObject) = GoogleCalendarClient.parseEvent(cal, o, zone)
-        override suspend fun insert(cal: String, body: JsonObject, series: Boolean): CalEvent? {
+        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean): CalEvent? {
             val id = (body["id"] as? JsonPrimitive)?.content ?: "e${++next}"
+            if (keep) events["$cal|$id"]?.let { return parse(cal, it) }
             val o = JsonObject(body + ("id" to JsonPrimitive(id)) + ("status" to JsonPrimitive("confirmed")))
             events["$cal|$id"] = o
             return parse(cal, o)
@@ -154,6 +155,24 @@ class RoutineStoreTest {
         next.load()
         next.ensureSeries()
         assertTrue(cal.events.isNotEmpty())
+    }
+
+    @Test fun `a series Google still has is left as it is when only its events are not loaded`() = runBlocking {
+        val notion = MemoryRoutines()
+        val cal = FakeCalendar(zone)
+        val first = store(notion, cal)
+        val r = withRoutine(first, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+        val key = cal.events.keys.single()
+        // Changed in Google since: written again, it would start today and lose this.
+        cal.events[key] = JsonObject(cal.events.getValue(key) + ("summary" to JsonPrimitive("Pillen, eigen tekst")))
+        val before = cal.events.toMap()
+        val next = store(notion, cal)
+        next.load()
+        next.ensureSeries()
+        assertEquals(before, cal.events.toMap())
+        // A change made here is still written.
+        next.save(r.copy(times = listOf("09:00")))
+        assertTrue(before != cal.events.toMap())
     }
 
     @Test fun `the offline copy of other databases is not shown`() = runBlocking {

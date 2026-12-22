@@ -1,12 +1,14 @@
 package to.wim.planner.data.model
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -354,13 +356,15 @@ class Outbox(
      * Sends [req] or, when it is a write that cannot be sent now, queues it and answers at once.
      * Writes to one item go one after another: an older one that gets no answer is queued first, and
      * the newer one then comes behind it instead of being undone by it when the queue is sent.
+     * One that is on its way is finished (sent or queued) also when whoever asked it stops: cut off
+     * halfway, nobody would know whether the service has it.
      */
     suspend fun request(service: String, req: OutboxRequest): OutboxResponse {
         val asked = Asked(session, now())
         val key = "$service:${describe(service, req)?.target ?: return requestNow(service, req, asked)}"
         val turn = synchronized(turns) { turns.getOrPut(key) { Turn() }.also { it.users++ } }
         try {
-            return turn.lock.withLock { requestNow(service, req, asked) }
+            return turn.lock.withLock { withContext(NonCancellable) { requestNow(service, req, asked) } }
         } finally {
             synchronized(turns) { if (--turn.users == 0) turns.remove(key) }
         }

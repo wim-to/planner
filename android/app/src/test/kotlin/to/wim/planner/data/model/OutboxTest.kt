@@ -1,5 +1,6 @@
 package to.wim.planner.data.model
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -645,5 +646,17 @@ class OutboxTest {
         assertEquals(0, ob.count())
         assertEquals(0, ob.waiting.value)
         assertNull(storage.text)
+    }
+
+    @Test
+    fun `a write whose screen closes while it is on its way is still queued when no answer comes`() = runBlocking {
+        val answer = kotlinx.coroutines.CompletableDeferred<OutboxResponse>()
+        val ob = Outbox(MemStorage(), { _, _ -> answer.await() })
+        val asking = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { ob.request("google", req("PATCH", "calendars/c/events/e1", """{"summary":"x"}""")) }
+        asking.cancel()
+        kotlinx.coroutines.yield()
+        answer.complete(offline)
+        asking.join()
+        assertEquals(1, ob.count())
     }
 }

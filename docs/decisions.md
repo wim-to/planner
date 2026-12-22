@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-22: Planner leaves a routine's series alone unless the routine changes
+
+Once per session Planner writes the "Altijd inplannen" series it doesn't see in the calendar. "Not seen"
+often only meant "not in the loaded weeks", and writing it again made it start today. Now an existing
+series is only read; it is written when Google doesn't have it or has it as deleted. A change of the
+routine itself is still written as before.
+
+On the phone every change now runs outside the screen (`PlannerViewModel.write`, the app's own scope),
+and the offline queue finishes a write that is under way (`Outbox.request`). A screen that closes no
+longer takes its change with it.
+
 ## 2026-12-22: The server keeps the id of a disconnected account
 
 Extra accounts connected before 3.15.1 have a random id that can't be made again from the account, so

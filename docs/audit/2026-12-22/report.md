@@ -192,6 +192,21 @@ the rebuild. Every fixed item has a test that failed before, except the Android 
 | Accounts (Windows, website) | An account connected or disconnected while a sync was under way could disappear or come back until the next sync | Low | FIXED |
 | Server storage | When something was saved or deleted while an older version was being copied to KV, the backup copy could stay old | Low | FIXED |
 
+## Seventh round, the same day
+
+Four fresh reviewers (server, accounts and settings sync, offline queue, Android) read 3.16.1 and the
+fix after it. Two serious problems, both from before the rebuild. Nothing writes to the wrong account.
+Every fix has a test that failed before, except that the phone's screens use it (Android).
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Routines (all) | An "Altijd inplannen" series that wasn't among the loaded events was written again as from today: its past blocks and changes to single days disappeared, without anyone changing the routine (looking three months back was enough) | High | FIXED |
+| Phone | Leaving the app right after a change could stop that change halfway, without a message | High | FIXED |
+| Timer (all) | Changing the start of a timer that was stopped on another device meanwhile removed its end | Medium | FIXED |
+| Planning (website) | Two changes in one go could undo what another open tab had just saved | Medium | FIXED |
+| Google Tasks times (server) | An account connected while Google refused another one was forgotten | Low | FIXED |
+| Server storage | A delete that was interrupted could come back after a day | Low | FIXED |
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

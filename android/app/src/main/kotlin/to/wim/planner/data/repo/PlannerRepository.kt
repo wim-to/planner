@@ -1775,15 +1775,18 @@ class PlannerRepository(
     /**
      * Writes a planned routine's event ([RoutineEvents]): one with a fixed id (an "Altijd inplannen"
      * series) that exists already, also deleted before, is brought back and updated. A series is not
-     * shown until the calendar is read again ([routineReload]). Throws when Google refuses it.
+     * shown until the calendar is read again ([routineReload]). With [keep] one that is still there
+     * stays as it is. Throws when Google refuses it.
      */
-    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false): CalEvent? {
+    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false, keep: Boolean = false): CalEvent? {
         val id = body.s("id")
         val ev = try {
             cal(calendarId).insertRaw(calendarId, body, zone())
         } catch (e: ApiException) {
             if (e.code != 409 || id == null) throw e
-            cal(calendarId).patch(calendarId, id, JsonObject(body - "id" + ("status" to JsonPrimitive("confirmed"))), zone())
+            // Not found reads as null too, but Google just said it knows this id: a deleted one.
+            val there = if (keep) cal(calendarId).event(calendarId, id, zone()) else null
+            there ?: cal(calendarId).patch(calendarId, id, JsonObject(body - "id" + ("status" to JsonPrimitive("confirmed"))), zone())
         }
         if (ev != null && !series) putRoutineEvents(ev, null)
         return ev
@@ -3133,6 +3136,12 @@ class PlannerRepository(
     ): Boolean {
         val p = _settings.value.project(entry.projectId)
         val cfg = p?.time ?: return false
+        if (!stopping && entry.running && end == null) {
+            TimeTracking.stoppedMeanwhile(entry, start, freshEntry(entry, cfg))?.let { (now, from) ->
+                recentlyStarted.remove(entry.id)
+                return saveEntry(now, from, now.end, description, opdrachtId, quiet = quiet, extraValues = extraValues)
+            }
+        }
         val z = zone()
         val updated = entry.copy(
             start = start,
@@ -3195,6 +3204,12 @@ class PlannerRepository(
      */
     suspend fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null): Boolean {
         val cfg = _settings.value.project(entry.projectId)?.time ?: return false
+        if (start != null) {
+            TimeTracking.stoppedMeanwhile(entry, start, freshEntry(entry, cfg))?.let { (now, from) ->
+                recentlyStarted.remove(entry.id)
+                return saveEntry(now, from, now.end, description, null, quiet = true, extraValues = extraValues)
+            }
+        }
         val z = zone()
         return try {
             val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)

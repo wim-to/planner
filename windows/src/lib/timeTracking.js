@@ -293,6 +293,18 @@ export function entryAtStop(known, given, fresh) {
   return { ...given, ...fresh, id: given.id, url: fresh.url || given.url, start: typed || !fresh.start ? given.start : fresh.start };
 }
 
+/**
+ * An edit of a timer that ran here: the stopped entry to edit instead when `fresh`, the page as
+ * Notion has it now, was stopped on another device meanwhile (null: it runs on, or unknown).
+ * Writing only a start would take that end away. A `start` changed here is used when it is before
+ * the end. Returns { entry, start }. Android `TimeTracking.stoppedMeanwhile`.
+ */
+export function stoppedMeanwhile(entry, start, fresh) {
+  if (!fresh || fresh.running || !fresh.end) return null;
+  const typed = start && entry.start && start.getTime() !== entry.start.getTime() && start < fresh.end;
+  return { entry: { ...entry, ...fresh, id: entry.id, url: fresh.url || entry.url }, start: typed ? start : fresh.start };
+}
+
 /** Of the extra values `values`, those that differ from `known`; undefined stays undefined. */
 export function changedValues(known, values) {
   if (!values) return undefined;

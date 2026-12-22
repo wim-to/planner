@@ -564,7 +564,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 val r = snackbar.showSnackbar(text, res.getString(R.string.action_retry), withDismissAction = true, duration = SnackbarDuration.Indefinite)
                 if (shown != mine) return@launch
                 failedStop = null
-                if (r == SnackbarResult.ActionPerformed) n.retry()
+                if (r == SnackbarResult.ActionPerformed) vm.retry { n.retry() }
             }
         }
         vm.notices.collect { n ->

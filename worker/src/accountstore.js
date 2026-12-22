@@ -129,6 +129,12 @@ export class AccountStore {
         next = Math.min(next, until);
         continue;
       }
+      // The mark of a deleted key goes only once KV's copy is surely gone: the object may have
+      // stopped between the two, and the old copy would be read as the account's again.
+      if (record.value == null && !(await this.copy(key, record))) {
+        next = Math.min(next, now + OWED_MS);
+        continue;
+      }
       const current = await this.storage.get(key);
       if (current && current.at === record.at) await this.storage.delete(key);
     }

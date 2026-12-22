@@ -663,7 +663,8 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     const reads = await Promise.all(list.map((a) => readAccount(sub, a, deps, now, fetchImpl)));
     // A master token Google no longer accepts stays useless: forget it so the app asks again.
     const expired = list.filter((a, i) => reads[i].expired);
-    if (expired.length) await saveAccounts(env, key, list.filter((a, i) => !reads[i].expired));
+    // Read again: an account may have been connected (or this one again) while Google answered.
+    if (expired.length) await saveAccounts(env, key, (await loadAccounts(env, key)).filter((a) => !expired.some((x) => sameEmail(x.email, a.email) && x.master === a.master)));
     const ok = list.map((a, i) => [a, reads[i]]).filter(([, r]) => r.data);
     if (!ok.length) {
       if (expired.length === list.length) return json(410, { error: 'expired', expired: expired.map((a) => a.email) });

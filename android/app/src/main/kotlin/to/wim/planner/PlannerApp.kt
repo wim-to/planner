@@ -266,7 +266,7 @@ class PlannerApp : Application() {
             connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
             // Planned moments are events in the category's Google Calendar ([RoutineEvents]).
             calendar = object : to.wim.planner.data.repo.RoutineCalendar {
-                override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean) = repository.putRoutineEvent(cal, body, series)
+                override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean, keep: Boolean) = repository.putRoutineEvent(cal, body, series, keep)
 
                 override suspend fun patch(cal: String, id: String, body: kotlinx.serialization.json.JsonObject) = repository.patchRoutineEvent(cal, id, body)
 

@@ -1156,7 +1156,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   the event. Without a calendar for the category, planning says so and opens nothing in Google.
   **Altijd inplannen** puts the fixed-time moments in as a recurring Google series per time
   (`plannerRoutineAt` HH:MM, ids `rt<routine><HHMM>`), rewritten when the times or days change
-  and removed when the routine pauses, stops always-planning or is deleted. Ticking a planned
+  and removed when the routine pauses, stops always-planning or is deleted. A series that is only not among
+  the loaded events is left as it is; a missing or deleted one is written. Ticking a planned
   moment off writes the log page (Gedaan / Overgeslagen) and keeps the event. Log pages Ingepland
   from before become events (2026-12-15): once the routines and the calendar are loaded, each such
   page gets an event in its category's calendar (none when an event already holds that moment) and

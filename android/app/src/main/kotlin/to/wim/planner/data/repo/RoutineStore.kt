@@ -165,8 +165,11 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
  * when Google refuses it; [reload] reads the calendars again (a series written or deleted).
  */
 interface RoutineCalendar {
-    /** Writes a new event; one with a fixed id (a series) that exists already is brought back and updated. */
-    suspend fun insert(cal: String, body: JsonObject, series: Boolean = false): CalEvent?
+    /**
+     * Writes a new event; one with a fixed id (a series) that exists already is brought back and
+     * updated. With [keep] one that is still there stays as it is: only a deleted one comes back.
+     */
+    suspend fun insert(cal: String, body: JsonObject, series: Boolean = false, keep: Boolean = false): CalEvent?
 
     suspend fun patch(cal: String, id: String, body: JsonObject): CalEvent?
 
@@ -764,14 +767,18 @@ class RoutineStore(
         return tickMoment(m, state)
     }
 
-    /** Writes the "Altijd inplannen" series when [before] becomes [after] ([RoutineEvents.seriesChanges]). */
-    private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = cats(), projectsBefore: List<Project> = settings().projects) {
+    /**
+     * Writes the "Altijd inplannen" series when [before] becomes [after] ([RoutineEvents.seriesChanges]).
+     * [keep]: nothing changed here, so a series Google still has is left alone. Written again it would
+     * start today: its past moments and the changes to single days would go.
+     */
+    private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = cats(), projectsBefore: List<Project> = settings().projects, keep: Boolean = false) {
         val ch = RoutineEvents.seriesChanges(before, after, cats(), now().toLocalDate(), zone(), catsBefore, settings().projects, projectsBefore)
         if (ch.write.isEmpty() && ch.remove.isEmpty()) return
         val c = calendar ?: return
         google {
             for ((calId, id) in ch.remove) c.delete(calId, id)
-            for (w in ch.write) c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true)
+            for (w in ch.write) c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep)
             c.reload()
         }
     }
@@ -790,7 +797,7 @@ class RoutineStore(
         val have = st.events.mapNotNull { it.event?.series?.let { _ -> it.routine } }.toSet()
         for (r in st.list) {
             if (r.key !in st.series || r.key in have || !seriesChecked.add(r.key)) continue
-            runCatching { syncSeries(null, r) }
+            runCatching { syncSeries(null, r, keep = true) }
         }
     }
 

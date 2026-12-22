@@ -164,8 +164,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     const e = m && m.log && m.log.event;
     return e ? get().events.find((x) => x.calId === e.calId && x.id === e.id) || null : null;
   };
-  /** Writes [r]'s "Altijd inplannen" series after it changed from [before] (null: new); a failure only says so. */
-  const syncSeries = async (before, after, confBefore = confP()) => {
+  /**
+   * Writes [r]'s "Altijd inplannen" series after it changed from [before] (null: new); a failure only says so.
+   * [keep]: nothing changed here, so a series Google still has is left alone. Written again it would
+   * start today: its past moments and the changes to single days would go.
+   */
+  const syncSeries = async (before, after, confBefore = confP(), keep = false) => {
     const g = google();
     if (!get().accounts.google.connected) return;
     const { write, remove } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
@@ -175,7 +179,14 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       for (const x of write) {
         const color = after && placeOf(after).color;
         const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
-        await g.insert(x.cal, { id: x.id, ...body }, 'none').catch((e) => (e && e.status === 409 ? g.patch(x.cal, x.id, body, 'none') : Promise.reject(e)));
+        await g.insert(x.cal, { id: x.id, ...body }, 'none').catch(async (e) => {
+          if (!e || e.status !== 409) throw e;
+          if (keep) {
+            const there = await g.event(x.cal, x.id);
+            if (there && there.status !== 'cancelled') return;
+          }
+          await g.patch(x.cal, x.id, body, 'none');
+        });
       }
       await get().loadEvents({ quiet: true });
     } catch (e) {
@@ -196,7 +207,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const id = r.id.replace(/-/g, '');
       if (!r.always || r.paused || ensured.has(id) || seen.has(id) || !placeOf(r).cal) continue;
       ensured.add(id);
-      syncSeries(null, r);
+      syncSeries(null, r, undefined, true);
     }
   };
   /** A single planned moment of [r] as an event: {body for createEvent} or null (no calendar: says so). */

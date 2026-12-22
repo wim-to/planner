@@ -559,4 +559,16 @@ class TimeTrackingTest {
         assertEquals(at("08:45"), TimeTracking.atStop(known, known.copy(start = at("08:45")), fresh).start)
         assertEquals(known, TimeTracking.atStop(known, known, null))
     }
+
+    @Test
+    fun `stoppedMeanwhile - an edit of a timer another device stopped keeps its end`() {
+        val entry = TimeEntry(id = "p", projectId = "P", description = "old", start = at("09:00"), end = null, running = true)
+        val stopped = entry.copy(id = "p-x", end = at("10:00"), running = false)
+        assertEquals(stopped.copy(id = "p") to at("08:45"), TimeTracking.stoppedMeanwhile(entry, at("08:45"), stopped))
+        // Not changed here, or after the end: the start Notion has.
+        assertEquals(at("09:00"), TimeTracking.stoppedMeanwhile(entry, at("09:00"), stopped)!!.second)
+        assertEquals(at("09:00"), TimeTracking.stoppedMeanwhile(entry, at("10:30"), stopped)!!.second)
+        assertNull(TimeTracking.stoppedMeanwhile(entry, at("08:45"), entry))
+        assertNull(TimeTracking.stoppedMeanwhile(entry, at("08:45"), null))
+    }
 }

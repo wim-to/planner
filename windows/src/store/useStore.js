@@ -33,7 +33,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, currentRunning, deleteConfirmKeys, dropStale, editProperties, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { changedValues, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -329,6 +329,13 @@ export const useStore = create((set, get) => {
     if (isTempId(id) || (outbox && outbox.targets('notion').has(id))) return null;
     const read = timeN(project).page(id).then((page) => (page && page.properties ? entryFromPage(page, project.time, project.id) : null), () => null);
     return Promise.race([read, new Promise((done) => { setTimeout(done, 4000, null); })]);
+  };
+  /** Saves an edit of a timer another device stopped meanwhile (lib/timeTracking.js stoppedMeanwhile): its end stays. */
+  const saveStopped = ({ entry, start }, fields) => {
+    recentlyStarted.delete(entry.id);
+    set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? entry : e)) }));
+    timerPush?.stopped(entry.id);
+    return get().saveEntry(entry, { ...fields, start, end: entry.end });
   };
   const patchTask = (key, changes) => {
     tasksGuard.wrote();
@@ -3425,6 +3432,8 @@ export const useStore = create((set, get) => {
     async saveEntry(entry, { description, start, end, opdrachtId, extraValues, noUndo = false }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
+      const stopped = entry.running && start ? stoppedMeanwhile(entry, start, await freshEntry(project, entry.id)) : null;
+      if (stopped) return saveStopped(stopped, { description, opdrachtId, extraValues, noUndo });
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
@@ -3451,6 +3460,8 @@ export const useStore = create((set, get) => {
     async autoSaveEntry(entry, { description, start, extraValues }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
+      const stopped = start ? stoppedMeanwhile(entry, start, await freshEntry(project, entry.id)) : null;
+      if (stopped) return saveStopped(stopped, { description, extraValues, noUndo: true });
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, editProperties(project.time, { description, start, extra }));
