@@ -28,7 +28,7 @@
 //   when it is there; deleting such an item offline deletes the one that was made after all.
 // - Writes to one item that are sent straight away go one after another, so an older one that gets
 //   no answer never ends up over a newer one.
-import { baseOf, fieldKey, fieldTimes, fieldsOf, holds, onlyFields, sameField, sameMoment, sameProperty, settle } from './outboxFields.js';
+import { baseOf, fieldKey, fieldTimes, fieldsOf, holds, onlyFields, sameField, sameMoment, sameProperty, seenBase, settle } from './outboxFields.js';
 import { SESSION_ENDED } from './sessionGate.js';
 
 const TEMP = 'local-';
@@ -335,12 +335,13 @@ const errorOf = (data) => (data && (data.error?.message || data.message || data.
 
 /**
  * The queue. `send(service, req)` is the platform door ({status, data}); `current(service, d)`
- * gives the item as the app has it (raw, for the made-up answer) and `label(service, req, d)` a
+ * gives the item as the app has it (raw, for the made-up answer), `seen(service, d)` the fields the
+ * service said when it was last read (what the item was before a change) and `label(service, req, d)` a
  * name for messages. `onChange(count)` after every change of the queue, `onRemap(tempId,
  * realId, service, data)` when an item made offline got its real id. `accountExists(service,
  * acct)` says whether a write's account is still on this device (see accountKnown).
  */
-export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, accountExists = () => true, accountWho = () => '', alone = (_name, fn) => fn(), now = Date.now, random = Math.random, pause = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+export function createOutbox({ storage, key = 'planner.outbox', send, current = () => null, seen = () => null, label = () => '', onChange = () => {}, onRemap = () => {}, accountExists = () => true, accountWho = () => '', alone = (_name, fn) => fn(), now = Date.now, random = Math.random, pause = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
   // `k` names a write: the same one in every window that shares this storage (two tabs, the mini
   // timer). Writes kept before `k` existed are named after their number.
   const read = () => {
@@ -414,7 +415,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const times = fieldTimes(req.body, at);
     const tried = triedAt != null ? { at: triedAt, body: req.body || {} } : null;
     // What the item said before this change.
-    const base = d.action === 'update' ? baseOf(req.body, cur) : null;
+    const base = d.action === 'update' ? seenBase(req.body, seen(service, d)) || baseOf(req.body, cur) : null;
     // The last queued write for the same item: merge into it where possible.
     const idx = d.target == null ? -1 : state.ops.findLastIndex((o) => sameTarget(o, service, d.target));
     const last = idx === -1 || isSending(state.ops[idx]) ? null : state.ops[idx];

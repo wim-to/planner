@@ -22,6 +22,9 @@ object OutboxFields {
     private const val DATE_LENGTH = 10
     private val NESTED = setOf("properties", "extendedProperties")
 
+    /** ClickUp never says whether a date has a time, so these fields follow the date they belong to. */
+    private val FOLLOWERS = setOf("due_date_time", "start_date_time")
+
     /** Fields that only make sense together. */
     private val PAIRS = listOf(listOf("start", "end"), listOf("due_date", "due_date_time"), listOf("start_date", "start_date_time"))
 
@@ -174,6 +177,9 @@ object OutboxFields {
         return item?.let { of(body).fold(JsonObject(emptyMap())) { out, p -> fill(out, p, at(it, p) ?: JsonNull) } }
     }
 
+    /** As [base], from what the app last read of the item ([seen]): a field it didn't keep stays unknown. */
+    fun seenBase(body: JsonElement?, seen: JsonObject?): JsonObject? = seen?.let { base(only(body) { p -> at(it, p) != null }, it) }
+
     /** What is [left] to write; [lost]: a field was left as somebody else changed it; [written]: the item says it all already. */
     class Settled(val left: JsonObject, val lost: Boolean, val written: Boolean)
 
@@ -191,7 +197,7 @@ object OutboxFields {
         for (p in of(body)) {
             val same = same(service, p, body, item)
             if (same != true) open += 1
-            if (same == true) continue
+            if (same == true || p.first() in FOLLOWERS) continue
             if (at(tried, p) != null && (ours || same(service, p, tried, item) == true)) continue
             if (at(base, p) != null && same(service, p, base, item, zoned = false) == true) continue
             if (newer(p, ours)) lost += p

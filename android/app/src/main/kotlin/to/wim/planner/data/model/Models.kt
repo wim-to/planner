@@ -186,6 +186,8 @@ data class Task(
     val doneAt: Long? = null,
     /** Notion: when the page was last changed (ISO); stands in for the done time in [Stats.onTime]. */
     val edited: String? = null,
+    /** The fields Planner writes, as the service said them, for a change that has to wait ([OutboxFields.seenBase]). */
+    val seen: JsonObject? = null,
 ) {
     /** [planWhere], or what it was before the model for a task from an older cache. */
     val planIn: String get() = planWhere ?: if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.PLANNER
@@ -240,4 +242,6 @@ data class TimeEntry(
     val status: String? = null,
     /** Notion: the entry has its project's invoiced status (Wim, 2026-12-08); Tijd's filter can leave it out. */
     val invoiced: Boolean = false,
+    /** Notion: the properties Planner writes, as Notion said them ([Task.seen]). */
+    val seen: JsonObject? = null,
 )

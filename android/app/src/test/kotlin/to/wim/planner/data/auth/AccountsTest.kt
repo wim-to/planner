@@ -55,6 +55,7 @@ class FakeTokenServer : TokenServer {
     var expired = emptySet<Pair<Service, String>>()
     var refreshResult: ServerResult<ServerToken> = ServerResult.Gone
     var addConflict: String? = null
+    var placedAs: String? = null
     var offline = false
     val calls = mutableListOf<String>()
     val uploads = mutableListOf<StoredAccount>()
@@ -89,8 +90,8 @@ class FakeTokenServer : TokenServer {
     override suspend fun upload(google: String, service: Service, acct: String, account: StoredAccount, now: Long) =
         answer("upload ${service.id}/$acct", google) {
             uploads += account
-            val t = ServerToken(account.accessToken, account.expiresAt, account.label, acct)
-            entries[service to acct] = t
+            val t = ServerToken(account.accessToken, account.expiresAt, account.label, placedAs ?: acct)
+            entries[service to t.acct] = t
             ServerResult.Ok(t)
         }
 
@@ -325,6 +326,17 @@ class ServerAccountsTest {
         assertEquals(listOf("upload notion/0 g"), server.calls.filter { it.startsWith("upload") })
         assertEquals("nr", server.uploads.single().refreshToken)
         assertNull(store.load(Service.NOTION)!!.refreshToken)
+    }
+
+    @Test
+    fun `an older sign-in handed over gets the id the server gives it, not another account's 0`() = runBlocking {
+        store.save(Service.NOTION, StoredAccount("old", "nr", now + 60_000, "Werk"))
+        server.placedAs = "a0000000009"
+        accounts.syncServer()
+        accounts.syncServer()
+        assertEquals(listOf("a0000000009"), accounts.accounts(Service.NOTION).map { it.acct })
+        assertEquals("old", accounts.token(Service.NOTION, "a0000000009"))
+        assertEquals(1, server.uploads.size)
     }
 
     @Test

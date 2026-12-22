@@ -203,6 +203,12 @@ function accountFrom(entry, acct = entry.acct) {
   };
 }
 
+/** The accounts with the one a hand-over (PUT) answered: the server says which id it has. */
+function takeIn(list, data) {
+  const item = accountFrom(data, isAcct(data.acct) ? data.acct : '0');
+  return [item, ...list.filter((a) => a.acct !== item.acct)];
+}
+
 /** What PUT /tokens/<service> gets for a sign-in from before the server kept them (a token answer). */
 function uploadBody(session, now = Date.now()) {
   return {
@@ -386,7 +392,7 @@ function createAuth({
         // Signed in on this PC before the server kept sign-ins: hand it over once (with its refresh token).
         const up = await serverCall('PUT', service, uploadBody(legacy, now()));
         if (!same()) return false;
-        if (up.status === 200 && up.data && up.data.access_token) remote = [accountFrom(up.data, '0'), ...remote];
+        if (up.status === 200 && up.data && up.data.access_token) remote = takeIn(remote, up.data);
         else continue;
       }
       if (legacy) tokens.set(service, null);

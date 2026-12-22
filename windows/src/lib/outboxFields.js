@@ -116,6 +116,11 @@ export function baseOf(body, item) {
   return out;
 }
 
+/** As baseOf, from what the app last read of the item (`seen`): a field it didn't keep stays unknown. */
+export const seenBase = (body, seen) => (seen ? baseOf(onlyFields(body, (p) => at(seen, p) !== undefined), seen) : null);
+
+// ClickUp never says whether a date has a time, so these fields follow the date they belong to.
+const FOLLOWERS = ['due_date_time', 'start_date_time'];
 // Fields that only make sense together.
 const PAIRS = [['start', 'end'], ['due_date', 'due_date_time'], ['start_date', 'start_date_time']];
 
@@ -133,7 +138,7 @@ export function settle(service, item, { body, tried = null, base = null, newer }
   for (const p of fieldsOf(body)) {
     const same = sameField(service, p, body, item);
     if (same !== true) open += 1;
-    if (same === true) continue;
+    if (same === true || FOLLOWERS.includes(p[0])) continue;
     if (tried && at(tried, p) !== undefined && (ours || sameField(service, p, tried, item) === true)) continue;
     if (base && at(base, p) !== undefined && sameField(service, p, base, item, false) === true) continue;
     if (newer(p, ours)) lost.add(fieldKey(p));

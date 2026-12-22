@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { AccountWriter, storageKey } from './sync.js';
+import { storageKey } from './sync.js';
+import { memoryWriters } from './testkit.js';
 import { indexKey, notionIndexKey, refusalKey, seal, tokenKey } from './tokens.js';
 import { stateKey } from './calsync.js';
 import { storeKey } from './gtasktimes.js';
@@ -42,14 +43,7 @@ const req = (path, method, token, body) =>
 
 async function setup() {
   const env = { SYNC: memoryKv(), STATE_SECRET: SECRET, GOOGLE_CLIENT_ID: 'gid' };
-  const made = new Map();
-  env.WRITER = {
-    idFromName: (name) => name,
-    get: (id) => {
-      if (!made.has(id)) made.set(id, new AccountWriter({}, env));
-      return { fetch: (url, init) => made.get(id).fetch(new Request(url, init)) };
-    },
-  };
+  env.WRITER = memoryWriters(env);
   const put = (key, value) => env.SYNC.put(key, value);
   const sealed = (entry) => seal(JSON.stringify(entry), SECRET);
   const extra = 'a0123456789';

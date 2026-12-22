@@ -181,7 +181,7 @@ What stays open is in the issue "Planner audit: what is left after five rounds".
 
 ## Still open after both rounds
 
-Open, because they need another storage format, which every device reads: account ids that are never
-used again (4), and the settings on the server's writer instead of KV, which can answer with an older
-copy for a moment. Also open, low: a website event form in a foreign time zone during the hour the
-clock skips.
+Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):
+account ids are never used again (4), and the settings and sign-ins are kept in storage that always
+answers with the latest version. Still open, low: a website event form in a foreign time zone during
+the hour the clock skips.

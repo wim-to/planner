@@ -28,7 +28,7 @@ export async function handleForget(request, env, fetchImpl = fetch, now = Date.n
   if (!env.SYNC) return json(503, { error: 'not_configured' });
   const sub = await googleUser(request, env, fetchImpl, now);
   if (!sub) return json(401, { error: 'unauthorized' });
-  await removeAllTokens(env, sub);
+  if (!(await removeAllTokens(env, sub))) return json(503, { error: 'writer_unavailable' });
   await forgetCalsync(env, sub);
   await forgetGtaskTimes(env, sub);
   await env.SYNC.delete(devicesKey(sub));

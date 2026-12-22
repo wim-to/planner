@@ -6,7 +6,7 @@
 // Windows app's lib/ (notion.js, clickup.js, gtasks.js, timeTracking.js). See docs/mcp.md.
 
 import { retryWait } from './retry.js';
-import { storageKey } from './sync.js';
+import { readDoc } from './sync.js';
 import { serviceAccounts, serviceToken } from './tokens.js';
 import { notifyTimer } from './push.js';
 import { routineTools } from './mcproutines.js';
@@ -150,8 +150,8 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
     google: (path, init = {}) => ctx.call('google', path.startsWith('https://') ? path : CALENDAR_API + path, { token: googleToken, ...init }),
     /** Forgets a cached lookup (a document this call just changed). */
     forget: (key) => cache.delete(key),
-    settings: () => once('settings', async () => ((env.SYNC && (await env.SYNC.get(storageKey(sub, 'settings'), 'json'))) || {}).data || {}),
-    planning: () => once('planning', async () => ((env.SYNC && (await env.SYNC.get(storageKey(sub, 'planning'), 'json'))) || {}).data || {}),
+    settings: () => once('settings', async () => ((env.SYNC && (await readDoc(env, sub, 'settings'))) || {}).data || {}),
+    planning: () => once('planning', async () => ((env.SYNC && (await readDoc(env, sub, 'planning'))) || {}).data || {}),
     /** The token of a kept sign-in; a ToolError when that account isn't connected (any more). */
     serviceToken: (service, acct = '0') =>
       once(`tk:${service}:${acct}`, async () => {

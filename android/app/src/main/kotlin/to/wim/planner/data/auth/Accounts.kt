@@ -482,8 +482,11 @@ class Accounts(
     }
 
     private suspend fun refreshOnServer(srv: TokenServer, service: Service, acct: String, current: StoredAccount, failedToken: String): String? {
-        if (!current.server && !upload(srv, service, acct, current)) {
-            throw java.io.IOException("Could not hand the ${service.id} sign-in to the server")
+        if (!current.server) {
+            val placed = upload(srv, service, acct, current)
+                ?: throw java.io.IOException("Could not hand the ${service.id} sign-in to the server")
+            // The server knows this account under an id of its own: this one is another account's now.
+            if (placed != acct) return null
         }
         if (!service.refreshes) {
             // ClickUp and Toggl tokens don't expire; another device may have connected again with a new one.
@@ -519,12 +522,15 @@ class Accounts(
         return if (at == session) call(fresh) else first
     }
 
-    private suspend fun upload(srv: TokenServer, service: Service, acct: String, account: StoredAccount): Boolean {
+    /** Hands an older sign-in to the server. The id the server keeps it under, or null when that failed. */
+    private suspend fun upload(srv: TokenServer, service: Service, acct: String, account: StoredAccount): String? {
         val at = session
         val r = withGoogle { srv.upload(it, service, acct, account, clock()) }
-        if (at != session || store.load(service, acct) == null) return false // Disconnected meanwhile.
-        if (r is ServerResult.Ok) adopt(service, acct, r.value)
-        return r is ServerResult.Ok
+        if (at != session || store.load(service, acct) == null) return null // Disconnected meanwhile.
+        val entry = (r as? ServerResult.Ok)?.value ?: return null
+        if (entry.acct != acct) store.save(service, acct, null)
+        adopt(service, entry.acct, entry)
+        return entry.acct
     }
 
     private suspend fun adopt(service: Service, acct: String, entry: ServerToken, announce: Boolean = true): String {

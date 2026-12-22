@@ -431,6 +431,7 @@ object TimeTracking {
             facets = Facets.notionFacets(props, listOf(cfg.status, cfg.running, cfg.done)),
             status = status?.takeIf { it.isNotEmpty() },
             invoiced = !running && cfg.invoiced.isNotEmpty() && status == cfg.invoiced,
+            seen = NotionProps.seen(props, listOf(cfg.title, cfg.date, cfg.status, cfg.taskRelation, cfg.opdracht) + cfg.extraProps.map { it.propName }),
         )
     }
 }
@@ -551,6 +552,10 @@ object TimeFields {
 
 /** Readers for Notion property values (Notion API 2022-06-28). */
 object NotionProps {
+    /** The properties [names] of a page as Notion said them, for a change that has to wait ([OutboxFields.seenBase]). */
+    fun seen(props: JsonObject?, names: List<String?>): JsonObject =
+        jsonOf("properties" to JsonObject(names.filterNotNull().mapNotNull { n -> props?.get(n)?.let { n to it } }.toMap()))
+
     fun plainText(prop: JsonObject?): String {
         if (prop == null) return ""
         val type = prop.s("type")

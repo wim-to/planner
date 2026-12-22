@@ -2,15 +2,15 @@
 //  - /auth/<google|notion|clickup>/...  sign-in (oauth.js)
 //  - /auth/google/files                the files chosen in Google's picker (drive.js; nothing stored)
 //  - /api/<notion|clickup|toggl>/...    pass-through for the web version (proxy.js)
-//  - /sync/<settings|planning>          settings and planning per Google account (sync.js, KV; saves
-//                                       go through the account's writer, the Durable Object AccountWriter)
+//  - /sync/<settings|planning>          settings and planning per Google account (sync.js; kept in the
+//                                       account's Durable Object, AccountWriter in writer.js)
 //  - DELETE /sync/all                   deletes everything kept for a Google account (forget.js)
 //  - /tokens/...                        Notion, ClickUp and Toggl sign-ins per Google account, encrypted
-//                                       (tokens.js, KV), so they follow the Google account
+//                                       (tokens.js, writer.js), so they follow the Google account
 //  - /calsync/...                       calendar sync: copies events between calendars (calsync.js,
 //                                       also run every 15 minutes by the cron trigger)
 //  - /gtasktimes/...                    Google Tasks times, a test that is off until connected
-//                                       (gtasktimes.js; the sign-in is sealed in KV)
+//                                       (gtasktimes.js; the sign-in is sealed)
 //  - /push/...                          timer notifications and change messages on the phones through
 //                                       Firebase Cloud Messaging (push.js, fcm.js; phone tokens per Google
 //                                       account and the Notion workspace list in KV)
@@ -29,7 +29,8 @@ import { appRedirect, authorizeUrl, challengeFor, exchangeToken, GOOGLE_SCOPES, 
 import { pickedFiles, pickedIds } from './drive.js';
 import { messagePage, pickedPage } from './page.js';
 import { handleProxy } from './proxy.js';
-import { AccountWriter, handleSync } from './sync.js';
+import { handleSync } from './sync.js';
+import { AccountWriter } from './writer.js';
 import { handleCalsync, scheduledCalsync } from './calsync.js';
 import { handleForget } from './forget.js';
 import { handleTokens } from './tokens.js';
