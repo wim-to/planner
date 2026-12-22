@@ -1,7 +1,11 @@
 package to.wim.planner.data.repo
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,10 +15,13 @@ import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.HcLink
 import to.wim.planner.data.model.HcUnit
+import to.wim.planner.data.model.HealthLinks
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.Supply
 import to.wim.planner.data.model.RoutineCat
+import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.RoutinesConf
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -28,11 +35,16 @@ class RoutineStoreTest {
     /** Google Calendar in memory: events by calendar and id, the way the app reads them. */
     private class FakeCalendar(val zone: ZoneId) : RoutineCalendar {
         val events = linkedMapOf<String, JsonObject>()
+        /** When each deleted event was deleted. */
+        val deleted = mutableMapOf<String, String>()
+        var now = "2026-12-14T08:00:00Z"
         var reloads = 0
         private var next = 0
         private fun parse(cal: String, o: JsonObject) = GoogleCalendarClient.parseEvent(cal, o, zone)
-        override suspend fun insert(cal: String, body: JsonObject, series: Boolean): CalEvent? {
+        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean, edited: String): CalEvent? {
             val id = (body["id"] as? JsonPrimitive)?.content ?: "e${++next}"
+            if (keep) events["$cal|$id"]?.let { return parse(cal, it) }
+            if (keep && deleted["$cal|$id"]?.let { RoutineEvents.staysDeleted(it, edited) } == true) return null
             val o = JsonObject(body + ("id" to JsonPrimitive(id)) + ("status" to JsonPrimitive("confirmed")))
             events["$cal|$id"] = o
             return parse(cal, o)
@@ -42,7 +54,9 @@ class RoutineStoreTest {
             events["$cal|$id"] = o
             return parse(cal, o)
         }
-        override suspend fun delete(cal: String, id: String) { events.remove("$cal|$id") }
+        override suspend fun delete(cal: String, id: String) {
+            if (events.remove("$cal|$id") != null) deleted["$cal|$id"] = now
+        }
         override suspend fun reload() { reloads++ }
     }
 
@@ -156,6 +170,41 @@ class RoutineStoreTest {
         assertTrue(cal.events.isNotEmpty())
     }
 
+    @Test fun `a series Google still has is left as it is when only its events are not loaded`() = runBlocking {
+        val notion = MemoryRoutines()
+        val cal = FakeCalendar(zone)
+        val first = store(notion, cal)
+        val r = withRoutine(first, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+        val key = cal.events.keys.single()
+        // Changed in Google since: written again, it would start today and lose this.
+        cal.events[key] = JsonObject(cal.events.getValue(key) + ("summary" to JsonPrimitive("Pillen, eigen tekst")))
+        val before = cal.events.toMap()
+        val next = store(notion, cal)
+        next.load()
+        next.ensureSeries()
+        assertEquals(before, cal.events.toMap())
+        // A change made here is still written.
+        next.save(r.copy(times = listOf("09:00")))
+        assertTrue(before != cal.events.toMap())
+    }
+
+    @Test fun `a routine's change is written on what another device made of it`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val opened = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), always = true, supply = Supply(stock = 30.0, unit = "st")))
+        // Ticked off meanwhile, and the series was changed in Google Calendar.
+        s.save(opened.copy(supply = opened.supply!!.copy(stock = 28.0)), opened)
+        val key = cal.events.keys.single()
+        cal.events[key] = JsonObject(cal.events.getValue(key) + ("summary" to JsonPrimitive("Eigen tekst")))
+        val before = cal.events.toMap()
+        val saved = s.save(opened.copy(remind = !opened.remind), opened)
+        assertEquals(28.0, saved.supply!!.stock, 0.0)
+        assertEquals(!opened.remind, saved.remind)
+        assertEquals(before, cal.events.toMap())
+        s.save(opened.copy(times = listOf("09:00")), opened)
+        assertTrue(before != cal.events.toMap())
+    }
+
     @Test fun `the offline copy of other databases is not shown`() = runBlocking {
         val first = store()
         withRoutine(first, Routine(name = "Pillen", times = listOf("08:00")))
@@ -240,6 +289,26 @@ class RoutineStoreTest {
         assertEquals(1, cal.events.size)
     }
 
+    /** Found by the audit of 2026-12-22 (round 12): "Done" on a reminder of 23:00, tapped after midnight, wrote nothing. */
+    @Test fun `a reminder is ticked off on its own day, also after midnight`() = runBlocking {
+        var at = LocalDateTime.of(2026, 12, 14, 22, 0)
+        var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = mapOf("" to RoutineCat())))
+        val s = RoutineStore(MemoryRoutines(), { settings }, { f -> settings = f(settings) }, { true }, { zone }, { at.atZone(zone).toInstant().toEpochMilli() }, null, { false })
+        s.load()
+        val pills = s.save(Routine(name = "Pillen", times = listOf("23:00"), remind = true, supply = Supply(stock = 10.0, per = 1.0)))
+        val water = s.save(Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        val day = at.toLocalDate()
+        at = LocalDateTime.of(2026, 12, 15, 0, 10)
+        assertTrue(s.tickReminder(pills, day, "23:00", "done"))
+        assertTrue(s.tickReminder(water, day, null, "done"))
+        assertEquals(setOf("$day 23:00 done", "$day null done"), s.state.value.logs.map { "${it.day} ${it.time} ${it.state}" }.toSet())
+        // Already done: nothing to write. A time the routine no longer has: said, so the reminder comes back.
+        assertTrue(s.tickReminder(pills, day, "23:00", "done"))
+        assertEquals(false, s.tickReminder(pills, day, "21:00", "done"))
+        assertEquals(2, s.state.value.logs.size)
+        assertEquals(9.0, s.state.value.list.first { it.id == pills.id }.supply!!.stock, 0.0)
+    }
+
     @Test fun `ticking an Altijd moment writes its page and a per-day count adds one`() = runBlocking {
         val s = store(calendar = null, cats = emptyMap())
         val pills = withRoutine(s, Routine(name = "Pillen", times = listOf("20:00"), always = true))
@@ -286,5 +355,314 @@ class RoutineStoreTest {
         s.autoTick(r, listOf(run(today, "b", 30), run(today, "c", 30))) { "Wandelen" }
         assertEquals(setOf("07:00", "18:00"), s.state.value.logs.map { it.time }.toSet())
         assertEquals(setOf("a", "b"), s.state.value.logs.flatMap { it.hc }.toSet())
+    }
+
+    /** A calendar without a connection: reads fail, writes wait in the queue and are done at once here. */
+    private class OfflineCalendar(val inner: FakeCalendar) : RoutineCalendar by inner {
+        var offline = false
+        val kept = mutableListOf<String>()
+
+        override suspend fun insert(cal: String, body: JsonObject, series: Boolean, keep: Boolean, edited: String): CalEvent? {
+            if (keep) kept += (body["id"] as JsonPrimitive).content
+            if (keep && offline) throw java.io.IOException("offline")
+            return inner.insert(cal, body, series, keep, edited)
+        }
+    }
+
+    @Test fun `offline, each time of an always planned routine is written by itself`() = runBlocking {
+        val calendar = OfflineCalendar(FakeCalendar(zone))
+        val s = store(calendar = calendar)
+        val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        fun times() = calendar.inner.events.keys.map { it.takeLast(4) }.sorted()
+        assertEquals(listOf("0800", "2000"), times())
+        calendar.offline = true
+        val changed = s.save(r.copy(times = listOf("08:00", "21:00")), r)
+        assertEquals(listOf("0800", "2100"), times())
+        // Paused and resumed: the times are written again without asking.
+        val paused = s.save(changed.copy(paused = true), changed)
+        assertEquals(emptyList<String>(), times())
+        s.save(paused.copy(paused = false), paused)
+        assertEquals(listOf("0800", "2100"), times())
+    }
+
+    @Test fun `a missing time of an always planned routine is looked for by itself`() = runBlocking {
+        val calendar = OfflineCalendar(FakeCalendar(zone))
+        val backend = MemoryRoutines()
+        val s = store(backend, calendar)
+        withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        val gone = calendar.inner.events.keys.single { it.endsWith("2000") }
+        calendar.inner.events.remove(gone)
+        s.load()
+        calendar.offline = true
+        s.ensureSeries()
+        assertFalse(gone in calendar.inner.events)
+        calendar.offline = false
+        s.ensureSeries()
+        assertTrue(gone in calendar.inner.events)
+    }
+
+    @Test fun `a count routine counts on from what another device counted`() = runBlocking {
+        val inner = MemoryRoutines()
+        val backend = object : RoutineBackend by inner {
+            override suspend fun page(acct: String, id: String) = inner.query(acct, "log", null, null).firstOrNull { (it["id"] as? JsonPrimitive)?.content == id }
+        }
+        val s = store(backend)
+        val r = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.tick(r)
+        val log = s.state.value.logs.single()
+        inner.update("0", log.id, Routines.logProps(r, log.copy(count = 4), "+01:00"))
+        val undo = s.tick(r)!!
+        assertEquals(5, s.state.value.logs.single().count)
+        undo()
+        assertEquals(4, s.state.value.logs.single().count)
+    }
+
+    /** Notion as two devices share it, with single pages to read and the time of each page's last change. */
+    private class SharedNotion(val inner: MemoryRoutines = MemoryRoutines()) : RoutineBackend by inner {
+        var now = "2026-12-14T07:00:00.000Z"
+        var reading: (suspend () -> Unit)? = null
+        private val edited = mutableMapOf<String, String>()
+        private fun JsonObject.id() = (this["id"] as JsonPrimitive).content
+        private fun stamped(p: JsonObject) = JsonObject(p + ("last_edited_time" to JsonPrimitive(edited[p.id()] ?: "2026-12-14T07:00:00.000Z")))
+
+        override suspend fun query(acct: String, db: String, filter: kotlinx.serialization.json.JsonElement?, sorts: kotlinx.serialization.json.JsonElement?): List<JsonObject> {
+            val out = inner.query(acct, db, filter, sorts).map(::stamped)
+            if (db == "log") reading?.also { reading = null }?.invoke()
+            return out
+        }
+        override suspend fun update(acct: String, id: String, props: JsonObject) {
+            inner.update(acct, id, props)
+            edited[id] = now
+        }
+        override suspend fun page(acct: String, id: String): JsonObject? {
+            val p = inner.pages[id]?.second
+            kotlinx.coroutines.yield()
+            return p?.let(::stamped)
+        }
+    }
+
+    @Test fun `a series another device took out is not brought back from an older routine`() = runBlocking {
+        for (change in listOf<(Routine) -> Routine>({ it.copy(times = listOf("08:00", "21:00")) }, { it.copy(paused = true) }, { it.copy(always = false) })) {
+            val notion = SharedNotion()
+            val cal = FakeCalendar(zone)
+            val pc = store(notion, cal)
+            val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+            val phone = store(notion, cal)
+            phone.load()
+            notion.now = "2026-12-14T08:00:00.000Z"
+            pc.save(change(r), r)
+            val left = cal.events.keys.toSet()
+            // Google's push reloads the events only: the phone still has the routine as it was.
+            phone.ensureSeries()
+            assertEquals(left, cal.events.keys.toSet())
+            phone.load()
+            phone.ensureSeries()
+            assertEquals(left, cal.events.keys.toSet())
+        }
+    }
+
+    @Test fun `a change on a phone that still has the routine of before leaves its other times alone`() = runBlocking {
+        val rename: (Routine) -> Routine = { it.copy(name = "Pillen 500 mg") }
+        val nine: (Routine) -> Routine = { it.copy(times = listOf("09:00")) }
+        val pause: (Routine) -> Routine = { it.copy(paused = true) }
+        for ((there, here, left) in listOf(
+            Triple(nine, rename, listOf("0900")),
+            Triple(pause, rename, emptyList()),
+            Triple(nine, { r: Routine -> r.copy(times = listOf("10:00")) }, listOf("1000")),
+            Triple(pause, null, emptyList()),
+        )) {
+            val notion = SharedNotion()
+            val cal = FakeCalendar(zone)
+            val pc = store(notion, cal)
+            val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+            val phone = store(notion, cal)
+            phone.load()
+            notion.now = "2026-12-14T08:00:00.000Z"
+            pc.save(there(r), r)
+            val old = phone.state.value.list.single()
+            if (here != null) phone.save(here(old), old) else phone.setCat("", RoutineCat(cal = "def@x", minutes = 45))
+            assertEquals(left, cal.events.keys.map { it.takeLast(4) })
+        }
+    }
+
+    @Test fun `a stock typed in the form and a tick at the same moment both count`() = runBlocking {
+        for (tickFirst in listOf(true, false)) {
+            val notion = SharedNotion()
+            val slow = object : RoutineBackend by notion {
+                override suspend fun page(acct: String, id: String): JsonObject? = notion.page(acct, id).also { kotlinx.coroutines.delay(20) }
+                override suspend fun update(acct: String, id: String, props: JsonObject) {
+                    kotlinx.coroutines.delay(20)
+                    notion.update(acct, id, props)
+                }
+            }
+            val s = store(slow)
+            val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), supply = Supply(stock = 5.0)))
+            val both = listOf<suspend () -> Unit>({ s.tick(s.state.value.list.single()) }, { s.save(r.copy(supply = Supply(stock = 30.0)), r) }).let { if (tickFirst) it else it.reversed() }
+            val first = launch { both[0]() }
+            kotlinx.coroutines.delay(5)
+            both[1]()
+            first.join()
+            val shown = s.state.value.list.single().supply!!.stock
+            assertEquals(30.0, shown, 1.0)
+            s.load()
+            assertEquals(shown, s.state.value.list.single().supply!!.stock, 0.0)
+        }
+    }
+
+    @Test fun `a series that should be there after a later change comes back`() = runBlocking {
+        val notion = SharedNotion()
+        val cal = FakeCalendar(zone)
+        val pc = store(notion, cal)
+        val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+        val key = cal.events.keys.single()
+        cal.delete("def@x", key.substringAfter("|"))
+        val phone = store(notion, cal)
+        phone.load()
+        phone.ensureSeries()
+        assertTrue(cal.events.isEmpty())
+        // Resumed later, and only Notion got it: looked at again after the next load.
+        notion.now = "2026-12-14T09:00:00.000Z"
+        notion.update("0", r.id!!, JsonObject(emptyMap()))
+        phone.load()
+        phone.ensureSeries()
+        assertEquals(setOf(key), cal.events.keys.toSet())
+    }
+
+    private fun stockIn(notion: SharedNotion, r: Routine): Double = Routines.fromPage(notion.inner.pages.getValue(r.id!!).second).supply!!.stock
+
+    @Test fun `a supply another device used or filled up is counted on from there`() = runBlocking {
+        val notion = SharedNotion()
+        val pc = store(notion)
+        val r = withRoutine(pc, Routine(name = "Pillen", times = listOf("08:00", "20:00"), supply = Supply(5.0, pack = 30.0)))
+        val phone = store(notion)
+        phone.load()
+        pc.restock(r)
+        val undo = phone.tick(r, time = "08:00", pick = true)!!
+        assertEquals(34.0, stockIn(notion, r), 0.0)
+        assertEquals(34.0, phone.state.value.list.single().supply!!.stock, 0.0)
+        val back = pc.restock(r)!!
+        assertEquals(64.0, stockIn(notion, r), 0.0)
+        undo()
+        back()
+        assertEquals(35.0, stockIn(notion, r), 0.0)
+    }
+
+    @Test fun `a tick made while the routines load stays shown`() = runBlocking {
+        val notion = SharedNotion()
+        val s = store(notion)
+        val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), supply = Supply(5.0)))
+        notion.reading = { s.tick(r, time = "08:00", pick = true) }
+        s.load(full = true)
+        assertEquals(listOf("08:00" to "done"), s.state.value.logs.map { it.time to it.state })
+        assertEquals(4.0, s.state.value.list.single().supply!!.stock, 0.0)
+        assertNull(s.tick(r, time = "08:00", pick = true))
+        assertEquals(1, notion.inner.pages.values.count { it.first == "log" })
+    }
+
+    @Test fun `two taps at the same moment on a count routine count twice`() = runBlocking {
+        val notion = SharedNotion()
+        val s = store(notion)
+        val r = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.tick(r)
+        val taps = List(2) { async { s.tick(r) } }
+        taps.awaitAll()
+        assertEquals(3, s.state.value.logs.single().count)
+    }
+
+    @Test fun `a phone that saw no category column does not empty the one the PC made`() = runBlocking {
+        val inner = MemoryRoutines()
+        val category = to.wim.planner.data.model.RoutineNames.VOCABS.values.map { it.props.category }.toSet()
+        val added = mutableListOf<JsonObject>()
+        var made = false
+        val backend = object : RoutineBackend by inner {
+            override suspend fun props(acct: String, db: String) = inner.props(acct, db).filter { it.first !in category } + if (made) category.map { it to "select" } else emptyList()
+            override suspend fun addProps(acct: String, db: String, props: JsonObject) {
+                added += props
+                inner.addProps(acct, db, props)
+            }
+        }
+        val s = store(backend)
+        val walk = withRoutine(s, Routine(name = "Lopen", times = listOf("08:00")))
+        made = true
+        s.save(walk.copy(category = "Sport"), walk)
+        assertTrue(added.none { p -> p.keys.any { it in category } })
+        assertEquals("Sport", s.state.value.list.single().category)
+        // Not there yet: made without a list of options, which would empty one made meanwhile.
+        made = false
+        val other = store(backend)
+        withRoutine(other, Routine(name = "Pil", category = "Medicatie"))
+        assertTrue(added.last { p -> p.keys.any { it in category } }.values.none { "options" in it.toString() })
+    }
+
+    /** Notion that answers the log only once [gate] opens. */
+    private class SlowLog(val inner: MemoryRoutines) : RoutineBackend by inner {
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        override suspend fun query(acct: String, db: String, filter: kotlinx.serialization.json.JsonElement?, sorts: kotlinx.serialization.json.JsonElement?): List<JsonObject> {
+            if (db == "log") gate?.await()
+            return inner.query(acct, db, filter, sorts)
+        }
+    }
+
+    @Test
+    fun `history asked for while it is being loaded is waited for, so nothing counts twice`() = runBlocking {
+        val notion = MemoryRoutines()
+        val unit = HcUnit("a", nowAt.toLocalDate().minusDays(80), "exercise", minutes = 40)
+        val first = store(notion)
+        first.load()
+        val r = first.save(Routine(name = "Sporten", repeat = "count", count = 3, period = "week", hc = HcLink("exercise", min = 20)))
+        first.needHistory()
+        first.autoTick(r, listOf(unit)) { "x" }
+        val slow = SlowLog(notion)
+        val s = store(slow)
+        s.load()
+        assertFalse(s.historyLoaded())
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        slow.gate = gate
+        val screen = launch { s.needHistory() }
+        kotlinx.coroutines.delay(50)
+        val opens = launch { kotlinx.coroutines.delay(100); gate.complete(Unit) }
+        s.needHistory()
+        assertTrue(s.historyLoaded())
+        val routine = s.state.value.list.single()
+        s.autoTick(routine, HealthLinks.uncounted(routine, listOf(unit), s.state.value.logs)) { "x" }
+        screen.join()
+        opens.join()
+        assertEquals(1, notion.pages.values.count { it.first == "log" })
+    }
+
+    @Test
+    fun `a short load that ends after the whole history does not take it away`() = runBlocking {
+        val notion = MemoryRoutines()
+        val slow = SlowLog(notion)
+        val s = store(slow)
+        s.load()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        slow.gate = gate
+        val short = launch { s.load(full = true) }
+        kotlinx.coroutines.delay(50)
+        slow.gate = null
+        s.needHistory()
+        assertTrue(s.historyLoaded())
+        gate.complete(Unit)
+        short.join()
+        assertTrue(s.historyLoaded())
+        assertFalse(s.state.value.loading)
+    }
+
+    @Test
+    fun `undoing a rename keeps what the PC changed meanwhile`() = runBlocking {
+        val notion = SharedNotion()
+        val phone = store(notion); phone.load()
+        val r = phone.save(Routine(name = "Pillen", times = listOf("08:00")))
+        val pc = store(notion); pc.load()
+        val p = pc.state.value.list.single { it.id == r.id }
+        pc.save(p.copy(times = listOf("08:00", "20:00")), p)
+        // The phone has not reloaded: a rename and Ongedaan maken, as PlannerViewModel.saveRoutineNow does.
+        val before = phone.state.value.list.single { it.id == r.id }
+        val saved = phone.save(before.copy(name = "Vitamines"), before)
+        assertEquals(listOf("08:00", "20:00"), saved.times)
+        phone.save(before, before.copy(name = "Vitamines"))
+        val end = store(notion); end.load()
+        assertEquals(listOf("Pillen" to listOf("08:00", "20:00")), end.state.value.list.map { it.name to it.times })
     }
 }

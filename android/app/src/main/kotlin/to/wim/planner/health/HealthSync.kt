@@ -88,7 +88,7 @@ object HealthSync {
         if (linked.isEmpty()) return@withLock 0
         // Going back up to 120 days: the whole log must be there, else what was counted before is ticked again.
         store.needHistory()
-        if (store.state.value.error != null) return@withLock null
+        if (store.state.value.error != null || !store.historyLoaded()) return@withLock null
         val granted = HealthConnect.granted(app)
         val from = HealthLinks.backfillFrom(today, HealthConnect.HISTORY in granted)
         val data = try {
@@ -100,8 +100,7 @@ object HealthSync {
         val finished = done.toMutableSet()
         for (r in linked) {
             val link = r.hc ?: continue
-            val counted = HealthLinks.counted(r, store.state.value.logs)
-            val units = HealthLinks.units(link, data, HealthLinks.backfillDays(from, today)).filter { it.key !in counted }
+            val units = HealthLinks.uncounted(r, HealthLinks.units(link, data, HealthLinks.backfillDays(from, today)), store.state.value.logs)
             try {
                 ticks += store.autoTick(r, units) { label(app, it) }.size
                 finished += r.key

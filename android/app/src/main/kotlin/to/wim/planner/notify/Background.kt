@@ -214,6 +214,9 @@ object Background {
         runCatching { hooks.ensure(targets) }
     }
 
+    /** How long a stop waits to hear about a timer this phone doesn't know. */
+    private const val ASK_MS = 8_000L
+
     /** How a stop from the notification or the watch ended. */
     enum class Stop { STOPPED, ON_PHONE, FAILED, GONE }
 
@@ -221,7 +224,19 @@ object Background {
     suspend fun stopTimer(app: PlannerApp, entryId: String): Stop {
         app.ensureStarted()
         val repo = app.repository
-        val known = repo.state.value.data.entries.firstOrNull { it.id == entryId && it.running }
+        fun running() = repo.state.value.data.entries.firstOrNull { it.id == entryId && it.running }
+        var known = running()
+        if (known == null && repo.state.value.data.entries.none { it.id == entryId }) {
+            // Never heard of here (Android stopped the app right after the start): asked before the
+            // timer is called gone, and its notification stays when that can't be told now.
+            val told = kotlinx.coroutines.withTimeoutOrNull(ASK_MS) {
+                val (from, to) = repo.aheadWindow()
+                repo.refresh(from, to)
+                repo.state.value.errors.isEmpty()
+            }
+            known = running()
+            if (known == null && told != true) return Stop.FAILED
+        }
         if (known == null) {
             Notifications.hideTimer(app)
             return Stop.GONE

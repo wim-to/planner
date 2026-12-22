@@ -1150,7 +1150,7 @@ function NotionFields({ project, index, src }) {
     let live = true;
     schemaFor(src.db).then(
       (x) => live && setSchema(x),
-      () => live && setSchema({ props: [] }),
+      () => live && setSchema({ props: [], failed: true }),
     );
     return () => {
       live = false;
@@ -1161,7 +1161,8 @@ function NotionFields({ project, index, src }) {
   const guessP = fields ? fields.planning : null;
   const guessD = fields ? fields.deadline : null;
   useEffect(() => {
-    if (schema && !manual) updateSource(project.id, index, { manual: true, planning: guessP, deadline: guessD });
+    // Not when the database couldn't be read: that would be kept as "no date fields".
+    if (schema && !schema.failed && !manual) updateSource(project.id, index, { manual: true, planning: guessP, deadline: guessD });
   }, [schema, manual, guessP, guessD, project.id, index]);
   if (!schema) return <p className="muted small" style={{ margin: 0 }}>{t('common.loading')}</p>;
   const props = dateProps(schema);
@@ -2433,7 +2434,7 @@ function CalendarSync() {
 
   const chooseDestination = async (j, calId) => {
     const job = c.jobs[j];
-    const tag = await tagForDestination(job, calId, (id) => googleSearch(id, 'Sync-'));
+    const tag = await tagForDestination(job, calId, (id) => googleSearch(id, 'Sync-'), (useStore.getState().accounts.list?.google || []).map((a) => a.name).filter(Boolean));
     await setJob(j, { DESTINATION_CALENDAR_ID: calId, SYNC_TAG: tag, SOURCES: job.SOURCES.filter((s) => s.id !== calId) });
   };
   const removeJob = async (j) => {

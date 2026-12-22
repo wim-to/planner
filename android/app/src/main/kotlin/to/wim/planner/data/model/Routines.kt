@@ -47,6 +47,8 @@ data class Routine(
     val source: String = "",
     /** The project whose routine source holds it ([RoutineSources.projectOf]). */
     val projectId: String? = null,
+    /** When its page was last changed in Notion (ISO), as loaded; "" when that isn't known. */
+    val edited: String = "",
 ) {
     val isCount: Boolean get() = repeat == "count"
 
@@ -240,6 +242,17 @@ data class RoutinesConf(
  */
 object Routines {
     /**
+     * Pages [loaded] from Notion with the ones this phone wrote while they were read ([written], ids)
+     * as they are [shown]: changed, new or gone. The answer may be from before that write.
+     */
+    fun <T> keepWritten(loaded: List<T>, shown: List<T>, written: Set<String>, id: (T) -> String): List<T> {
+        if (written.isEmpty()) return loaded
+        val mine = shown.filter { id(it) in written }.associateBy(id)
+        val have = loaded.map(id).toSet()
+        return mine.values.filter { id(it) !in have } + loaded.mapNotNull { if (id(it) in written) mine[id(it)] else it }
+    }
+
+    /**
      * The log after a load: Notion's [loaded] pages, plus the entries of [shown] that wait in the
      * offline queue ([waiting]: a `local-` id), so a load never undoes a tick-off made offline.
      */
@@ -407,6 +420,7 @@ object Routines {
             Routine(
                 id = page.s("id"),
                 url = page.s("url").orEmpty(),
+                edited = page.s("last_edited_time").orEmpty(),
                 name = plain(p.o(c.name).a("title")),
                 icon = text(c.icon),
                 times = parseTimes(text(c.times)),
@@ -474,6 +488,44 @@ object Routines {
     private fun title(s: String): JsonObject = jsonOf("title" to listOf(mapOf("type" to "text", "text" to mapOf("content" to s))))
 
     private fun select(name: String?): JsonObject = jsonOf("select" to name?.let { mapOf("name" to it) })
+
+    /**
+     * The routine [now] with what [input] changed since [base], the routine the form started from:
+     * what another device or a tick-off changed meanwhile (the stock, say) stays. Windows: mergeRoutine.
+     */
+    fun merge(base: Routine, input: Routine, now: Routine): Routine {
+        val b = normalize(base)
+        val i = normalize(input)
+        val n = normalize(now)
+        fun <T> pick(of: (Routine) -> T): T = if (of(i) == of(b)) of(n) else of(i)
+        val (bs, si, ns) = Triple(b.supply, i.supply, n.supply)
+        // The supply is several columns: each on its own.
+        val supply = if (bs != null && si != null && ns != null) {
+            fun <T> each(of: (Supply) -> T): T = if (of(si) == of(bs)) of(ns) else of(si)
+            Supply(each { it.stock }, each { it.unit }, each { it.per }, each { it.pack }, each { it.warnLeft }, each { it.warnDays })
+        } else {
+            pick { it.supply }
+        }
+        return n.copy(
+            name = pick { it.name },
+            icon = pick { it.icon },
+            times = pick { it.times },
+            repeat = pick { it.repeat },
+            days = pick { it.days },
+            every = pick { it.every },
+            from = pick { it.from },
+            count = pick { it.count },
+            period = pick { it.period },
+            always = pick { it.always },
+            remind = pick { it.remind },
+            keep = pick { it.keep },
+            paused = pick { it.paused },
+            hc = pick { it.hc },
+            category = pick { it.category },
+            supply = supply,
+            minutes = pick { it.minutes },
+        )
+    }
 
     /**
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
@@ -716,6 +768,9 @@ object Routines {
             return if (i >= 0) left.removeAt(i) else null
         }
         val picked = moments.map { take(it) }.toMutableList()
+        // A second page of a moment ticked on two devices is not another moment's (audit 2026-12-22, round 14).
+        fun ticked(l: RoutineLog) = l.state == "done" || l.state == "skipped"
+        left.removeAll { l -> ticked(l) && picked.any { it != null && ticked(it) && it.time == l.time } }
         moments.indices.forEach { i -> if (picked[i] == null && left.isNotEmpty()) picked[i] = left.removeAt(0) }
         val today = now.toLocalDate().toString()
         val nowMin = now.hour * 60 + now.minute

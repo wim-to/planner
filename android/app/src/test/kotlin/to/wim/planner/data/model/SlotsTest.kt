@@ -149,4 +149,27 @@ class SlotsTest {
         assertEquals(false, Slots.isSlot(e.copy(title = "Werk", attendees = listOf(Attendee("x@y"))), s))
         assertEquals(false, Slots.isSlot(e.copy(title = "Werk"), PlannerSettings()))
     }
+
+    @Test
+    fun `a list made from an older copy goes on the one the slot has now`() {
+        fun lines(vararg ids: String) = ids.map { SlotLine(it, it, it) }
+        fun ids(known: List<String>, wanted: List<SlotLine>, now: List<SlotLine>) = Slots.rebase(known, wanted, now).map { it.id }
+        assertEquals(listOf("b", "a", "c"), ids(listOf("a", "b"), lines("b", "a"), lines("a", "b", "c")))
+        assertEquals(listOf("b"), ids(listOf("a", "b"), lines("b", "a"), lines("b")))
+        assertEquals(listOf("a", "new"), ids(listOf("a", "b"), lines("a", "new"), lines("a", "b")))
+    }
+
+    @Test
+    fun `text around Planner's list stays, also when Google made HTML of it`() {
+        val url = "https://www.notion.so/" + "a".repeat(32)
+        val list = Slots.format("Werk", listOf("Offerte" to url), listOf(45))
+        assertEquals(list, Slots.withNotes("", list))
+        assertEquals(list, Slots.withNotes(list, list))
+        assertEquals("Eerst bellen\n\n$list\n\nKamer 4", Slots.withNotes("Eerst bellen\n\n$list\n\nKamer 4", list))
+        val html = "Eerst bellen<br><br>" + list.replace("\n", "<br>").replace(url, "<a href=\"$url\">$url</a>") + "<br><br>Kamer 4 &amp; 5"
+        assertEquals("Eerst bellen\n\n$list\n\nKamer 4 & 5", Slots.withNotes(html, list))
+        // Twice gives the same.
+        val once = Slots.withNotes(html, list)
+        assertEquals(once, Slots.withNotes(once, list))
+    }
 }

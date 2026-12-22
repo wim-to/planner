@@ -633,6 +633,10 @@ project that exists in `plannerProject` (in any calendar, since 2026-12-17, so a
 calendar or moved to one stays a slot), or is in some project's slot calendar with the slot
 description or a project's name as its title (Windows/web `isSlot`, Android `Slots.isSlot`).
 
+**Two devices, one slot** (every app, 2026-12-22): the task list is changed on the slot as Google has it
+at that moment, so a task another device added stays and one it took out doesn't come back. Text
+other than Planner's own lines stays in the description.
+
 **Tasks in a slot** (every app, the same rule; Wim, 2026-12-19): a task keeps a planning of its
 own inside its slot, e.g. 15:00-16:00 in a slot of 10:00-17:00. A task listed in a slot is inside it
 only while it is open and its planning lies inside the slot's window (timed, starting at or after
@@ -1156,7 +1160,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   the event. Without a calendar for the category, planning says so and opens nothing in Google.
   **Altijd inplannen** puts the fixed-time moments in as a recurring Google series per time
   (`plannerRoutineAt` HH:MM, ids `rt<routine><HHMM>`), rewritten when the times or days change
-  and removed when the routine pauses, stops always-planning or is deleted. Ticking a planned
+  and removed when the routine pauses, stops always-planning or is deleted. A series that is only not among
+  the loaded events is left as it is; a missing or deleted one is written. Ticking a planned
   moment off writes the log page (Gedaan / Overgeslagen) and keeps the event. Log pages Ingepland
   from before become events (2026-12-15): once the routines and the calendar are loaded, each such
   page gets an event in its category's calendar (none when an event already holds that moment) and
@@ -1259,7 +1264,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   this in the project colour ("Samen in een tijdslot"). A new slot starts at the earliest task and
   lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
-  in the block menu fits it to its tasks). With one task left the slot turns back into that planned
+  in the block menu fits it to its tasks). With one task left (and no text of your own in the event) the slot turns back into that planned
   task, for its own length (unknown: the slot's). However a task joins a slot (dropped on it, its
   "Taak toevoegen" row, the new slot form), it is planned in it, so Taken's Niet ingepland no longer
   lists it (Wim, 2026-12-11: the PC planned only a task moved within its slot): at its own time when
@@ -1339,7 +1344,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   custom task id such as `DEV-123`; a Google Tasks link is `tasks.google.com/task/<id>`. Google's own link holds a web id whose base64 is the task's API id (`Xk7_qR2mVb9cT4Lw` → `WGs3X3FSMm1WYjljVDRMdw`); every app reads it as that API id, and a link that already holds the API id (Planner's fallback link) stays as it is. Read as written, an open Google task in a slot counted as completed (2026-12-20).
   **Block menu** (Wim, 2026-12-03; reworked 2026-12-17): right-click, the menu key or Shift+F10 on
   a block (PC/web); a long-press let go without moving (Android; long-press and move still drags).
-  On a slot it holds "Opsplitsen in taken" (the slot goes, its tasks follow one another from its
+  On a slot it holds "Opsplitsen in taken" (the slot goes, or stays without tasks when it holds a text of your own; its tasks follow one another from its
   start, each for its own length) and "Lengte aanpassen aan de taken" (its length becomes its tasks'
   total); each can be undone, and both are also in the slot's own screen: "Meer acties" (⋯) in the
   side panel's footer (PC), ⋮ in the top bar (Android). "Omzetten naar projecttijd" and "Kopiëren als

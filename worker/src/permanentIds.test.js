@@ -81,6 +81,15 @@ for (const writer of [true, false]) {
     assert.equal((await w.call('POST', '/tokens/notion', notion('B'))).body.acct, b);
   });
 
+  test(`${where}: an old app's copy never replaces the newer sign-in the server has under its own id`, async () => {
+    const w = world({ writer });
+    await w.call('POST', '/tokens/notion', notion('A'));
+    const b = (await w.call('POST', '/tokens/notion', notion('B', { access_token: 'new-B', refresh_token: 'new-rB' }))).body.acct;
+    assert.equal((await w.call('PUT', '/tokens/notion', notion('B', { access_token: 'old-B', refresh_token: 'old-rB' }))).body.acct, b);
+    const list = (await w.call('GET', '/tokens')).body.accounts.notion;
+    assert.deepEqual(list.map((a) => a.access_token), ['t-A', 'new-B']);
+  });
+
   test(`${where}: a sign-in from before owners were kept is the owner of 0`, async () => {
     const w = world({ writer });
     await w.put(tokenKey('me', 'notion'), { access_token: 'x', refresh_token: 'rx', expires_at: null, updated_at: 1, workspace_id: 'A', account_key: 'A' });

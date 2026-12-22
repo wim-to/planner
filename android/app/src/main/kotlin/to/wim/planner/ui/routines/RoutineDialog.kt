@@ -116,6 +116,8 @@ fun RoutineDialog(
     val stored = id?.let { k -> state.list.firstOrNull { it.id == k } }
     val start = remember(id) { stored ?: Routine(times = listOf("08:00")) }
     var r by rememberKept(id) { mutableStateOf(start) }
+    // The routine as the fields opened with it: only what differs from it is saved.
+    var opened by rememberKept(id) { mutableStateOf(start) }
     var saving by rememberKept { mutableStateOf(false) }
     var askDelete by rememberSaveable { mutableStateOf(false) }
     if (id != null && stored == null) {
@@ -123,13 +125,13 @@ fun RoutineDialog(
         androidx.compose.runtime.LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val fieldsDirty = Routines.normalize(r) != Routines.normalize(stored ?: start)
+    val fieldsDirty = Routines.normalize(r) != Routines.normalize(if (stored == null) start else opened)
     // An existing routine opens on its planning and history; its fields are on a page of their own
     // behind the pencil (Wim, 2026-12-14). A new one opens on its fields.
     var editing by rememberKept(id) { mutableStateOf(id == null) }
     val save: () -> Unit = {
         saving = true
-        vm.saveRoutine(r.copy(name = r.name.trim())) { saved ->
+        vm.saveRoutine(r.copy(name = r.name.trim()), opened.takeIf { stored != null }) { saved ->
             saving = false
             if (saved != null) {
                 if (stored == null) {
@@ -141,7 +143,7 @@ fun RoutineDialog(
             }
         }
     }
-    if (stored != null && !editing) RoutinePanel(vm, settings, stored, moment, planFirst, saving, onEdit = { r = stored; editing = true }, onDelete = { askDelete = true }, onDismiss = onDismiss)
+    if (stored != null && !editing) RoutinePanel(vm, settings, stored, moment, planFirst, saving, onEdit = { r = stored; opened = stored; editing = true }, onDelete = { askDelete = true }, onDismiss = onDismiss)
     if (editing) {
         FullScreenDialog(
             title = if (stored == null) "" else stringResource(R.string.routine_edit_title),

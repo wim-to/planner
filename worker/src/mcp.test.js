@@ -321,6 +321,37 @@ test('start_timer stops the running timer and starts one linked to a task', asyn
   assert.equal(clickupTask.isError, true);
 });
 
+test('start_timer stops no timer when several run, and says which timers it could not read (audit 2026-12-22, round 11)', async () => {
+  const { env, token } = await setup();
+  const two = timeServices([runningPage, { ...runningPage, id: 'dddddddd-dddd-dddd-dddd-dddddddddddd' }]);
+  const refused = await callTool(env, token, two.fetchImpl, 'start_timer', { project: 'Klant A', description: 'Call' });
+  assert.equal(refused.isError, true);
+  assert.match(refused.text, /2 timers are running/);
+  assert.ok(!two.calls.some((c) => c.method === 'PATCH' || c.url.endsWith('/v1/pages')));
+
+  const fake = timeServices([runningPage]);
+  const down = async (url, init) => (String(url).endsWith('/query') ? Response.json({ message: 'down' }, { status: 500 }) : fake.fetchImpl(url, init));
+  const list = await callTool(env, token, down, 'get_running_timers');
+  assert.deepEqual(list.data.running, []);
+  assert.match(list.data.problems[0], /Klant A could not be read/);
+  const started = await callTool(env, token, down, 'start_timer', { project: 'Klant A', description: 'Call' });
+  assert.equal(started.isError, false, started.text);
+  assert.match(started.data.problems[0], /may be running/);
+  assert.match((await callTool(env, token, down, 'stop_timer')).text, /could not be read/);
+});
+
+test('start_timer says that the old timer was stopped when the new one fails', async () => {
+  const { env, token } = await setup();
+  const fake = timeServices([runningPage]);
+  const failing = async (url, init) => (init?.method === 'POST' && String(url).endsWith('/v1/pages') ? Response.json({ message: 'no' }, { status: 400 }) : fake.fetchImpl(url, init));
+  const result = await callTool(env, token, failing, 'start_timer', { project: 'Klant A', description: 'Call' });
+  assert.equal(result.isError, true);
+  assert.match(result.text, /did not start, and the timer that ran before is stopped already/);
+  const none = timeServices([]);
+  const alone = async (url, init) => (init?.method === 'POST' && String(url).endsWith('/v1/pages') ? Response.json({ message: 'no' }, { status: 400 }) : none.fetchImpl(url, init));
+  assert.doesNotMatch((await callTool(env, token, alone, 'start_timer', { project: 'Klant A', description: 'Call' })).text, /stopped already/);
+});
+
 test('stop_timer stops the one running timer, and asks which when several run', async () => {
   const { env, token } = await setup();
   const none = await callTool(env, token, timeServices([]).fetchImpl, 'stop_timer');
@@ -660,6 +691,15 @@ test('update_event keeps the length of a moved all-day event and can switch betw
   assert.equal(toTimed.sent.end.dateTime, '2026-07-02T10:00:00+02:00');
 });
 
+test('update_event keeps the time of a timed event that only gets another day', async () => {
+  const moved = await updateWith(TIMED, { start: '2026-07-03' });
+  assert.equal(moved.sent.start.dateTime, '2026-07-03T10:00:00+02:00');
+  assert.equal(moved.sent.end.dateTime, '2026-07-03T11:00:00+02:00');
+  const winter = await updateWith(TIMED, { start: '2026-12-03' });
+  assert.equal(winter.sent.start.dateTime, '2026-12-03T10:00:00+01:00');
+  assert.equal(winter.sent.end.dateTime, '2026-12-03T11:00:00+01:00');
+});
+
 test('update_event never loses a description it only showed in part, nor a time slot\'s tasks', async () => {
   const long = 'x'.repeat(1500);
   const refused = await updateWith({ ...TIMED, description: long }, { description: 'short' });
@@ -672,6 +712,18 @@ test('update_event never loses a description it only showed in part, nor a time 
   const slotted = await updateWith(slot, { append_description: 'hi' });
   assert.match(slotted.result.text, /time slot/);
   assert.equal(slotted.sent, undefined);
+});
+
+test('update_event leaves a calendar sync copy to the sync, but for its reminders, and says a slot moved alone (audit 2026-12-22, round 18)', async () => {
+  const copy = { ...TIMED, summary: 'Meeting', description: 'Sync-11111: s@google.com' };
+  for (const args of [{ append_description: 'Bring the contract' }, { description: '' }, { title: 'New' }, { location: 'Gent' }, { start: '2026-07-02T10:00' }]) {
+    const { result, sent } = await updateWith(copy, args);
+    assert.match(result.text, /copy made by calendar sync/);
+    assert.equal(sent, undefined);
+  }
+  assert.ok((await updateWith(copy, { reminder_minutes: [10] })).sent.reminders);
+  const slot = { ...TIMED, description: 'Tijdslot van de Planner\nProject: Klant A', extendedProperties: { private: { plannerProject: 'p1' } } };
+  assert.match((await updateWith(slot, { start: '2026-07-02T10:00' })).result.data.note, /plan_task/);
 });
 
 test('a time without an offset is the person\'s own, also in a calendar with another zone; guests are mentioned', async () => {
@@ -747,4 +799,59 @@ test('a change made while another device saves is made again on top of that one'
   };
   await changeDoc({ env, sub: '1234', now: NOW, forget() {} }, 'planning', (d) => { d.plans.second = { ps: '2026-12-10' }; }, Error);
   assert.deepEqual(Object.keys(saved.plans), ['first', 'second']);
+});
+
+test('update_event with only days keeps a timed event timed (audit 2026-12-22, round 9)', async () => {
+  const times = async (args) => {
+    const { sent, result } = await updateWith(TIMED, args);
+    assert.equal(result.isError, false, result.text);
+    return [sent.start.dateTime, sent.end.dateTime];
+  };
+  assert.deepEqual(await times({ start: '2026-07-03', end: '2026-07-03' }), ['2026-07-03T10:00:00+02:00', '2026-07-03T11:00:00+02:00']);
+  assert.deepEqual(await times({ end: '2026-07-02' }), ['2026-07-01T10:00:00+02:00', '2026-07-02T11:00:00+02:00']);
+  assert.deepEqual(await times({ start: '2026-07-03T14:00', end: '2026-07-03' }), ['2026-07-03T14:00:00+02:00', '2026-07-03T15:00:00+02:00']);
+  const day = await updateWith(TIMED, { start: '2026-07-03', end: '2026-07-04', all_day: true });
+  assert.deepEqual([day.sent.start.date, day.sent.end.date], ['2026-07-03', '2026-07-05']);
+});
+
+test('one timer in a time database that two projects share is one timer', async () => {
+  const { env, token } = await setup();
+  const shared = { ...SETTINGS, projects: [...SETTINGS.projects, { ...SETTINGS.projects[0], id: 'p9', name: 'Klant B' }] };
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 1, data: shared }));
+  const stopped = await callTool(env, token, timeServices([runningPage]).fetchImpl, 'stop_timer', { description: 'Mails', end: '2026-12-08T10:31' });
+  assert.equal(stopped.isError, false, stopped.text);
+});
+
+test('a write that got no answer in time says it may have been made', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices(GOOGLE);
+  const slow = async (url, init) => {
+    if (String(url).includes('/events')) throw Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+    return fake.fetchImpl(url, init);
+  };
+  const made = await callTool(env, token, slow, 'create_event', { calendar_id: 'work@group', title: 'x', start: '2026-12-09T14:00' });
+  assert.match(made.text, /may or may not have been made/);
+});
+
+test('a write whose answer is lost, or cut off, never says to just try again (audit 2026-12-22, round 10)', async () => {
+  const { env, token } = await setup();
+  const f = fakeServices({ ...GOOGLE });
+  const lost = async (url, init) => {
+    if (init?.method === 'POST') throw new Error('Network connection lost.');
+    return f.fetchImpl(url, init);
+  };
+  const made = await callTool(env, token, lost, 'create_event', { title: 'X', start: '2026-12-09T14:00' });
+  assert.match(made.text, /may or may not have been made/);
+});
+
+test('an event whose answer was cut off is not written over as if it were empty', async () => {
+  const { env, token } = await setup();
+  const f = fakeServices({ ...GOOGLE, [`PATCH ${CAL}calendars/me%40gmail.com/events/e1`]: (body) => [200, { id: 'e1', ...body }] });
+  const cut = async (url, init = {}) => {
+    if (!String(url).endsWith('/events/e1') || (init.method || 'GET') !== 'GET') return f.fetchImpl(url, init);
+    return new Response('{"id":"e1","descr', { status: 200 });
+  };
+  const r = await callTool(env, token, cut, 'update_event', { calendar_id: 'me@gmail.com', event_id: 'e1', append_description: 'extra' });
+  assert.equal(r.isError, true);
+  assert.equal(f.calls.filter((c) => c.method === 'PATCH').length, 0);
 });

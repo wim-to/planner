@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -110,6 +113,7 @@ import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.model.SlotSnap
 import to.wim.planner.data.model.SlotDone
+import to.wim.planner.data.model.SlotLine
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.SourceKind
@@ -550,7 +554,7 @@ class PlannerRepository(
         recentlyStarted.remove(temp)?.let { recentlyStarted[id] = it }
         recentlyStopped.remove(temp)?.let { (at, e) -> recentlyStopped[id] = at to e.copy(id = id) }
         recompute()
-        scope.launch { saveCache(_state.value.data) }
+        scope.launch { saveCache() }
     }
 
     /** Events, tasks and time entries just loaded, with the ones that have a queued write as this phone has them. */
@@ -579,6 +583,17 @@ class PlannerRepository(
                 // Google's times as read last: the first frames show Google tasks with their time;
                 // gttAt stays 0, so the first refresh reads them again.
                 d.gtt?.let { c -> setGtaskTimes(GttState(connected = true, email = c.email, tasks = c.tasks, accounts = c.accounts.ifEmpty { listOfNotNull(c.email) }.map { GttAccount(it) })) }
+            }
+        }
+        if (cache == null) return
+        // Every change here reaches the offline copy a moment later, not only the next load's: when Android
+        // stops the app in between, a timer just started is still known to its notification's Stop and a
+        // waiting write is still built on (audit 2026-12-22, round 18).
+        savedData = _state.value.data
+        scope.launch {
+            _state.map { it.data }.distinctUntilChanged { a, b -> a === b }.collectLatest {
+                delay(SAVE_AFTER_MS)
+                withContext(kotlinx.coroutines.NonCancellable) { saveCache() }
             }
         }
     }
@@ -737,13 +752,14 @@ class PlannerRepository(
                 togglProjects = togglLoad.projects,
                 onlineAt = if (errors.values.none { it.offline }) clock() else old.onlineAt,
                 gtt = _state.value.data.gtt,
+                options = _state.value.data.options,
                 zone = z.id,
             )
             if (session == sessions) {
                 val shown = withEdits(data, editSeq, startedAt)
                 if (writes == 0) setLoaded(shown)
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed, loadedParts = LoadPart.entries.toSet()) }
-                saveCache(shown)
+                saveCache()
                 // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
                 if (errors.keys.none { it.startsWith("src:") }) {
                     val plans = _planning.value.plans
@@ -794,7 +810,7 @@ class PlannerRepository(
         val shown = withEdits(data, editSeq, startedAt)
         if (writes == 0) setData(shown, initial = false)
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false, loadedParts = LoadPart.entries.toSet()) }
-        saveCache(shown)
+        saveCache()
     }
 
     /** The Google calendars the app shows (and the projects' slot calendars), each with its account: what [CalendarWatcher] keeps a push channel on. */
@@ -843,7 +859,7 @@ class PlannerRepository(
         if (session != sessions) return@withLock
         val edits = eventEdits.since(editSeq)
         _state.update { st -> st.copy(data = st.data.copy(ahead = EventEdits.apply(events, edits), aheadAt = clock())) }
-        saveCache(_state.value.data)
+        saveCache()
     }
 
     /**
@@ -891,7 +907,7 @@ class PlannerRepository(
             if (_settings.value.cal[calendarId]?.color != null) {
                 updateSettings { s -> s.cal[calendarId]?.let { p -> s.copy(cal = s.cal + (calendarId to p.copy(color = null))) } ?: s }
             }
-            saveCache(_state.value.data)
+            saveCache()
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             put(old)
@@ -1329,13 +1345,24 @@ class PlannerRepository(
         }
     }
 
+    private val cacheLock = Mutex()
+    /** What the offline copy holds, so the same data is not written twice. */
+    private var savedData: PlannerData? = null
+
     /**
-     * Saves [data] as the offline copy. Turning months of events, tasks and time into JSON takes a
-     * while: it is done off the thread that draws the screen.
+     * Saves what is shown now as the offline copy. Turning months of events, tasks and time into JSON
+     * takes a while: it is done off the thread that draws the screen. One at a time, so an older copy
+     * never lands over a newer one, and nothing of an account that signed out meanwhile.
      */
-    private suspend fun saveCache(data: PlannerData) {
-        val c = cache ?: return
-        c.write(withContext(Dispatchers.Default) { PlannerJson.encodeToString(PlannerData.serializer(), data) })
+    private suspend fun saveCache() = cacheLock.withLock {
+        val c = cache ?: return@withLock
+        val session = sessions
+        val data = _state.value.data
+        if (data === savedData) return@withLock
+        val text = withContext(Dispatchers.Default) { PlannerJson.encodeToString(PlannerData.serializer(), data) }
+        if (session != sessions) return@withLock
+        c.write(text)
+        savedData = data
     }
 
     /**
@@ -1395,9 +1422,14 @@ class PlannerRepository(
      * planned outside its slot is no longer in it, and nothing plans it back (Wim, 2026-12-19).
      */
     private suspend fun followMovedHosts(from: Long, to: Long) {
+        // Taken out of the meeting on another device? Without an answer nothing is moved: the task's new
+        // time would be lost (audit 2026-12-22, round 12).
+        val shown = _state.value.membership
+        val sure = (shown.corrections.isEmpty() && shown.missing.isEmpty()) || freshLinks()
         val m = _state.value.membership
         val z = zone()
         m.drop.forEach { dropLink(it) }
+        if (!sure) return
         for ((key, link) in MembershipRules.checkable(m.missing, _state.value.data.calendars.map { it.id })) {
             val t = _state.value.data.tasks.firstOrNull { it.meetingKey == key } ?: continue
             val p = Planning.planOf(t, z)
@@ -1417,6 +1449,16 @@ class PlannerRepository(
         val todo = _state.value.membership.corrections.filter { (t, p) -> followed.add(t.id + "@" + p.start + "-" + p.end) }
         for ((t, p) in todo) planTask(t, p, keepHosts = true, quiet = true)
         if (todo.isNotEmpty()) _notices.emit(Notice.FollowedHost(todo.size))
+    }
+
+    /** The planning document as the server has it now; false when that can't be told. */
+    private suspend fun freshLinks(): Boolean {
+        val session = sessions
+        val was = _planning.value
+        val doc = runSuspendCatching { planningSync.sync() }.getOrNull() ?: return false
+        if (session != sessions) return false
+        if (_planning.compareAndSet(was, PlanningDoc.decode(doc))) recompute()
+        return true
     }
 
     private fun dropLink(key: String) = updatePlanning { it.copy(meetings = it.meetings - key) }
@@ -1520,6 +1562,22 @@ class PlannerRepository(
                 val newHost = event(hostKey)
                 val oldHost = event(oldHostKey)
                 // Planned at another time inside its slot's or event's window it stays in it (Wim, 2026-12-19 and 2026-12-20).
+                if (newHost != null && isSlot(newHost)) {
+                    // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
+                    val joining = oldHost?.key != newHost.key
+                    // Into a slot: the slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line.
+                    val taken = changeSlot(event(newHost.key) ?: newHost, listOf(task.id)) { _, now ->
+                        val was = now.firstOrNull { it.id == task.id }
+                        val line = SlotLine(task.id, updated.title, updated.url, if (joining) bring else was?.minutes)
+                        val open = now.filter { it.open || it.id == task.id }
+                        Slots.dropInto(open, line, index) { it.id } + (now - open.toSet())
+                    }
+                    if (!taken) {
+                        // Refused, or deleted on another device: it stays where it was (audit 2026-12-22, round 15).
+                        if (previous != plan) planTask(currentTask(updated), previous, keepHosts = true, quiet = true)
+                        return false
+                    }
+                }
                 val staysIn = newHost == null && oldHost != null && !oldHost.allDay && Slots.inWindow(plan, Planning.noEnd(task), oldHost.start, oldHost.end)
                 // Meeting links: set when dropped on a meeting, dropped when it leaves one.
                 if (newHost != null && !isSlot(newHost) && plan != null) {
@@ -1537,18 +1595,6 @@ class PlannerRepository(
                     // Out of its slot: the slot keeps its length, or turns back into a task with one left.
                     leaveSlot(oldHost, task, oldMembers)
                 }
-                if (newHost != null && isSlot(newHost)) {
-                    // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
-                    val joining = oldHost?.key != newHost.key
-                    val current = if (!joining) oldMembers else _state.value.membership.members[newHost.key].orEmpty()
-                    val slotNow = event(newHost.key) ?: newHost
-                    // Into a slot: the slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line.
-                    writeSlotTasks(
-                        slotNow,
-                        Slots.dropInto(current.distinctBy { it.id }, updated, index) { it.id },
-                        extra = if (joining) mapOf(task.id to bring) else emptyMap(),
-                    )
-                }
             }
             val undo: (suspend () -> Unit)? = snapshot?.let { snap -> { restore(snap) } }
             if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo, allDay = plan.allDay, end = if (plan.noEnd) null else plan.end))
@@ -1564,23 +1610,82 @@ class PlannerRepository(
         }
     }
 
+    /** One read, check and write of a slot or a time entry at a time ([inTurn]). */
+    private val turns = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
     /**
-     * Writes a slot's description with [tasks] in this order (only slot events without guests), each
-     * with its own length (the slot's own lines, plus [extra] for tasks joining), in the project's
-     * nearest Google colour. With [end] the slot gets that end and its tasks follow.
+     * Runs [run] once what was started before for [id] (a slot's event, a time entry) is done: an
+     * edit that still checks the page would otherwise land after a Stop pressed later and take its
+     * end away (audit 2026-12-22, round 8). Not reentrant: [run] calls no other function in turn.
      */
-    private suspend fun writeSlotTasks(slot: CalEvent, tasks: List<Task>, extra: Map<String, Int> = emptyMap(), end: Long? = null) {
-        if (slot.guests.isNotEmpty()) return
-        val info = Slots.parse(slot, _settings.value)
-        val project = info.projectId?.let { _settings.value.project(it) }
-        val minutes = info.minutes + extra
-        // Its completed tasks stay in the description, after the open ones (Wim, 2026-12-11).
-        val rest = doneOf(slot, tasks.map { it.id })
-        val desc = Slots.format(
-            project?.name,
-            tasks.map { it.title to it.url } + rest.map { it.title to it.url },
-            tasks.map { minutes[it.id] } + rest.map { minutes[it.id] },
-        )
+    private suspend fun <T> inTurn(id: String, run: suspend () -> T): T = turns.getOrPut(id) { Mutex() }.withLock { run() }
+
+    /** [slot] as Google has it now; as it is known here when that can't be told within 4 s or a change of it waits here. */
+    private suspend fun freshSlot(slot: CalEvent): CalEvent = slotNow(slot) ?: slot
+
+    /** [freshSlot], or null when Google says the event is deleted. */
+    private suspend fun slotNow(slot: CalEvent): CalEvent? {
+        if (demo != null || Outbox.isTempId(slot.id) || slot.id in outbox?.targets("google").orEmpty()) return slot
+        var now: CalEvent? = slot
+        withTimeoutOrNull(FRESH_MS) {
+            try {
+                now = cal(slot.calendarId).event(slot.calendarId, slot.id, zone())
+            } catch (e: ApiException) {
+                now = slot
+            } catch (e: NotSignedInException) {
+                now = slot
+            }
+        }
+        return now
+    }
+
+    /**
+     * The tasks in the slot [now] as Google has it, read after [known], the copy shown here. A line
+     * whose task was planned elsewhere since goes, as in the list shown; one that [known] doesn't
+     * have was added on another device and stays. [also]: tasks that count as in it.
+     */
+    private fun slotLines(known: CalEvent, now: CalEvent, also: Collection<String> = emptyList()): List<SlotLine> {
+        val st = _state.value
+        val here = (st.membership.members[known.key].orEmpty().map { it.id } + doneOf(known, emptyList()).map { it.id } + also).toSet()
+        val had = Slots.parse(known, _settings.value).taskIds.toSet()
+        val info = Slots.parse(now, _settings.value)
+        val tasks = st.data.tasks.associateBy { it.id }
+        return info.taskIds.filter { it in here || it !in had }.map { id ->
+            val t = tasks[id]
+            SlotLine(id, t?.title ?: info.titles[id].orEmpty(), t?.url ?: info.urls[id].orEmpty(), info.minutes[id], open = if (t != null) !t.done else id !in had)
+        }
+    }
+
+    /**
+     * Writes the list [change] makes of [slot]'s tasks as Google has them now, so what another device
+     * added or took out meanwhile stays (audit 2026-12-22, round 8). [also]: see [slotLines]. With
+     * [end] the slot gets that end.
+     */
+    private suspend fun changeSlot(slot: CalEvent, also: Collection<String> = emptyList(), end: Long? = null, change: (CalEvent, List<SlotLine>) -> List<SlotLine>): Boolean =
+        inTurn(slot.id) {
+            val now = slotNow(slot)
+            if (now == null) {
+                // Deleted on another device: Google would answer a write of it as if it went well.
+                eventEdits.record(clock(), removeKey = slot.key)
+                _state.update { st ->
+                    val d = st.data.copy(events = st.data.events.filter { it.key != slot.key }, ahead = st.data.ahead.filter { it.key != slot.key })
+                    st.copy(data = d, membership = membershipOf(d))
+                }
+                _notices.emit(Notice.WriteFailed(Service.GOOGLE, false, null))
+                return@inTurn false
+            }
+            putSlot(now, change(now, slotLines(slot, now, also)), end)
+        }
+
+    /**
+     * Writes a slot's description with [lines] (only slot events without guests), the open tasks
+     * first and its completed ones after them (Wim, 2026-12-11), in the project's nearest Google
+     * colour. With [end] the slot gets that end. Only in its turn ([changeSlot]). False when Google refused it.
+     */
+    private suspend fun putSlot(slot: CalEvent, lines: List<SlotLine>, end: Long? = null): Boolean {
+        if (slot.guests.isNotEmpty()) return false
+        val project = Slots.parse(slot, _settings.value).projectId?.let { _settings.value.project(it) }
+        val desc = Slots.withNotes(slot.description, Slots.formatLines(project?.name, lines))
         val color = GoogleCalendarClient.nearestColor(project?.color)
         val fields = LinkedHashMap<String, JsonElement>()
         fields["description"] = JsonPrimitive(desc)
@@ -1588,16 +1693,15 @@ class PlannerRepository(
         // The project's id on the event itself, so a renamed project keeps its slots ([Slots.projectProp]).
         if (project != null && project.id != slot.projectId) fields.putAll(Slots.projectProp(project.id))
         if (end != null) fields.putAll(GoogleCalendarClient.times(slot.start, end, false, zone()))
-        val was = slot
         beforeEdit[slot.key] = slot
         replaceEvent(slot.copy(description = desc, end = end ?: slot.end))
-        try {
+        return try {
             cal(slot.calendarId).patch(slot.calendarId, slot.id, JsonObject(fields), zone()).also { beforeEdit.remove(slot.key, slot) }?.let(::replaceEvent)
-            // Its tasks move along and stay inside it, each keeping its own time where it can ([Slots.follow]).
-            if (end != null) followSlot(tasks, slot.start, slot.end, slot.start, end)
+            true
         } catch (e: Exception) {
-            replaceEvent(was)
+            replaceEvent(slot)
             report(e, Service.GOOGLE)
+            false
         } finally {
             beforeEdit.remove(slot.key, slot)
         }
@@ -1619,23 +1723,30 @@ class PlannerRepository(
 
     /**
      * [task] leaves [slot] ([members]: its tasks as they were): the slot shrinks by the task's own
-     * length; with one task left it turns back into that planned task (the event is deleted).
+     * length; with one task left it turns back into that planned task (the event is deleted), unless
+     * the event holds text somebody wrote in it: that would go with it, so then the slot stays.
      */
     private suspend fun leaveSlot(slot: CalEvent, task: Task, members: List<Task>) {
-        val cur = event(slot.key) ?: return
-        val info = Slots.parse(cur, _settings.value)
-        // Its completed tasks count too: a slot that still holds them stays (as on Windows and the web).
-        val r = Slots.afterLeave(cur.start, cur.end, members.map { it.id } + doneOf(cur, members.map { it.id }).map { it.id }, info.minutes, task.id)
-        val dissolve = r.dissolve
-        if (dissolve != null) {
-            val rest = members.firstOrNull { it.id == dissolve.first }
-            deleteEvent(cur, notify = false, quiet = true)
-            // A task with a time of its own in the slot keeps it; else it starts at the slot's start for its own length.
-            val own = rest != null && Slots.inWindow(rest, cur.start, cur.end, zone()) && Slots.ownTime(rest, cur.start, cur.end, zone()) != null
-            if (rest != null && !own) planTask(currentTask(rest), Plan(cur.start, cur.start + dissolve.second * Dates.MINUTE, false), keepHosts = true, quiet = true)
-            return
-        }
-        writeSlotTasks(cur, members.filter { it.id != task.id }, end = r.end.takeIf { it != cur.end })
+        val last = inTurn(slot.id) {
+            val known = event(slot.key) ?: return@inTurn null
+            // As it is now: with a task added on another device it isn't down to one.
+            val cur = freshSlot(known)
+            // Its completed tasks count too: a slot that still holds them stays (as on Windows and the web).
+            val lines = slotLines(known, cur, members.map { it.id })
+            val r = Slots.afterLeave(cur.start, cur.end, lines.map { it.id }, lines.mapNotNull { l -> l.minutes?.let { l.id to it } }.toMap(), task.id)
+            val dissolve = r.dissolve
+            if (dissolve != null && Slots.withNotes(cur.description.orEmpty(), "").isEmpty()) {
+                deleteEvent(cur, notify = false, quiet = true)
+                return@inTurn cur to dissolve
+            }
+            if (task.id in lines.map { it.id }) putSlot(cur, lines.filter { it.id != task.id }) else replaceEvent(cur)
+            null
+        } ?: return
+        val (cur, dissolve) = last
+        val rest = _state.value.data.tasks.firstOrNull { it.id == dissolve.first && !it.done } ?: return
+        // A task with a time of its own in the slot keeps it; else it starts at the slot's start for its own length.
+        val own = Slots.inWindow(rest, cur.start, cur.end, zone()) && Slots.ownTime(rest, cur.start, cur.end, zone()) != null
+        if (!own) planTask(rest, Plan(cur.start, cur.start + dissolve.second * Dates.MINUTE, false), keepHosts = true, quiet = true)
     }
 
     /** The completed tasks of [slot] ([Membership.done]) other than [except], in their order. */
@@ -1656,14 +1767,14 @@ class PlannerRepository(
         Planning.planOf(task, zone())?.takeIf { !it.allDay }?.let { ((it.end - it.start) / Dates.MINUTE).toInt().coerceAtLeast(15) } ?: 60
 
     /** What an undo needs: the slots holding [tasks] (plus [slots]) as they are now, every task in them with its planning, and their meeting links. */
-    class Snapshot(val slots: List<CalEvent>, val plans: List<Pair<Task, Plan?>>, val links: Map<String, MeetingLink?>)
+    class Snapshot(val slots: List<CalEvent>, val plans: List<Pair<Task, Plan?>>, val links: Map<String, MeetingLink?>, /** The tasks the change was about. */ val asked: List<String> = emptyList())
 
     fun capture(tasks: List<Task>, slots: List<CalEvent> = emptyList()): Snapshot {
         val m = _state.value.membership
         val hosts = (tasks.mapNotNull { m.hostOf[it.id] }.mapNotNull { event(it) } + slots).filter { isSlot(it) }.distinctBy { it.key }
         val all = (tasks + hosts.flatMap { m.members[it.key].orEmpty() }).distinctBy { it.id }
         val z = zone()
-        return Snapshot(hosts, all.map { it to Planning.planOf(it, z) }, all.associate { it.meetingKey to _planning.value.meetings[it.meetingKey] })
+        return Snapshot(hosts, all.map { it to Planning.planOf(it, z) }, all.associate { it.meetingKey to _planning.value.meetings[it.meetingKey] }, tasks.map { it.id })
     }
 
     /** Puts back what [capture] saw; [made]: slots made since, which are deleted. */
@@ -1673,12 +1784,23 @@ class PlannerRepository(
         for (e in snap.slots) {
             val cur = event(e.key)
             if (cur != null) {
-                val fields = LinkedHashMap<String, JsonElement>(GoogleCalendarClient.times(e.start, e.end, false, z))
-                fields["description"] = JsonPrimitive(e.description)
-                try {
-                    cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z)?.let(::replaceEvent)
-                } catch (ex: Exception) {
-                    report(ex, Service.GOOGLE)
+                inTurn(e.id) {
+                    // A task another device added since stays.
+                    val now = freshSlot(cur)
+                    val mine = Slots.parse(e, _settings.value).taskIds + snap.asked
+                    val added = if (now === cur) emptyList() else slotLines(cur, now).filter { it.id !in mine }
+                    val description = if (added.isEmpty()) {
+                        e.description
+                    } else {
+                        val project = Slots.parse(e, _settings.value).projectId?.let { _settings.value.project(it) }
+                        Slots.withNotes(e.description, Slots.formatLines(project?.name, slotLines(e, e, mine) + added))
+                    }
+                    val fields = GoogleCalendarClient.times(e.start, e.end, false, z) + ("description" to JsonPrimitive(description))
+                    try {
+                        cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z)?.let(::replaceEvent)
+                    } catch (ex: Exception) {
+                        report(ex, Service.GOOGLE)
+                    }
                 }
             } else {
                 reviveEvent(e, fields = GoogleCalendarClient.times(e.start, e.end, false, z) + ("description" to JsonPrimitive(e.description)))
@@ -1699,8 +1821,10 @@ class PlannerRepository(
     /** Reorders the tasks inside a slot. */
     suspend fun reorderSlot(slotKey: String, taskIds: List<String>) {
         val slot = event(slotKey) ?: return
-        val byId = _state.value.membership.members[slotKey].orEmpty().associateBy { it.id }
-        writeSlotTasks(slot, taskIds.mapNotNull { byId[it] })
+        changeSlot(slot) { _, now ->
+            val byId = now.associateBy { it.id }
+            taskIds.mapNotNull { byId[it] } + now.filter { it.id !in taskIds }
+        }
     }
 
     /** Removes a task from its meeting: drops the link, the planning stays; Ongedaan maken links it again (spec 4.4). */
@@ -1775,10 +1899,22 @@ class PlannerRepository(
     /**
      * Writes a planned routine's event ([RoutineEvents]): one with a fixed id (an "Altijd inplannen"
      * series) that exists already, also deleted before, is brought back and updated. A series is not
-     * shown until the calendar is read again ([routineReload]). Throws when Google refuses it.
+     * shown until the calendar is read again ([routineReload]). With [keep] one that is still there
+     * stays as it is, and so does one deleted since [edited] (null then, [RoutineEvents.staysDeleted]).
+     * Throws when Google refuses it.
      */
-    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false): CalEvent? {
+    suspend fun putRoutineEvent(calendarId: String, body: JsonObject, series: Boolean = false, keep: Boolean = false, edited: String = ""): CalEvent? {
         val id = body.s("id")
+        // Asked before writing: a write that has to wait would come back as a change of the whole series.
+        if (keep && id != null) {
+            val there = try {
+                cal(calendarId).raw(calendarId, id)
+            } catch (e: ApiException) {
+                if (e.notFound) null else throw e
+            }
+            if (there != null && there.s("status") != "cancelled") return GoogleCalendarClient.parseEvent(calendarId, there, zone())
+            if (there != null && to.wim.planner.data.model.RoutineEvents.staysDeleted(there.s("updated"), edited)) return null
+        }
         val ev = try {
             cal(calendarId).insertRaw(calendarId, body, zone())
         } catch (e: ApiException) {
@@ -1935,12 +2071,21 @@ class PlannerRepository(
         val mine = (length / Dates.MINUTE).toInt()
         val theirs = ((otherPlan.end - otherPlan.start) / Dates.MINUTE).toInt()
         val (s0, e0) = SlotSnap.merged(start to length, otherPlan.start to (otherPlan.end - otherPlan.start))
-        // It leaves the slot or meeting it was in first, so it stands on its own.
-        if (_state.value.membership.hostOf[task.id] != null && !planTask(task, Plan(s0, e0, false), null, null, quiet = true)) return
+        // Out of its meeting first, so nothing plans it back at the meeting's time; out of its slot only
+        // once the new one is there: refused, all is as it was (audit 2026-12-22, round 16).
+        val oldSlot = event(_state.value.membership.hostOf[task.id])?.takeIf { isSlot(it) }
+        val oldMembers = oldSlot?.let { _state.value.membership.members[it.key] }.orEmpty()
+        val link = _planning.value.meetings[task.meetingKey]
+        if (link != null) dropLink(task.meetingKey)
         val first = start <= otherPlan.start
         val ordered = if (first) listOf(currentTask(task), other) else listOf(other, currentTask(task))
         val lengths = if (first) listOf(mine, theirs) else listOf(theirs, mine)
-        val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true, minutes = lengths) ?: return
+        val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true, minutes = lengths)
+        if (ev == null) {
+            if (link != null) updatePlanning { it.copy(meetings = mapOf(task.meetingKey to link) + it.meetings) }
+            return
+        }
+        if (oldSlot != null) leaveSlot(oldSlot, currentTask(task), oldMembers)
         _notices.emit(Notice.Merged { restore(snap, listOf(ev)) })
     }
 
@@ -1948,13 +2093,20 @@ class PlannerRepository(
 
     /** A slot goes away; its tasks are planned one after another from its start, each for its own length. */
     suspend fun splitSlot(slot: CalEvent) {
-        val kids = _state.value.membership.members[slot.key].orEmpty()
-        val info = Slots.parse(slot, _settings.value)
-        val snap = capture(kids, listOf(slot))
-        // A task with a time of its own in the slot keeps it; the others follow one another from its start.
-        val own = kids.filter { Slots.ownTime(it, slot.start, slot.end, zone()) != null }.map { it.id }.toSet()
-        val plan = BlockMenu.sequence(slot.start, kids.map { it.id }.filter { it !in own }, info.minutes, ((slot.end - slot.start) / Dates.MINUTE).toInt())
-        if (!deleteEvent(slot, notify = false, quiet = true)) return
+        val (kids, plan, snap) = inTurn(slot.id) {
+            // As it is now: a task or note another device added since would go with it (audit 2026-12-22, round 13).
+            val cur = freshSlot(event(slot.key) ?: slot)
+            val lines = slotLines(slot, cur).filter { it.open }.map { it.id }
+            val tasks = _state.value.data.tasks.associateBy { it.id }
+            val kids = lines.mapNotNull { tasks[it] }
+            val snap = capture(kids, listOf(slot)).let { s -> Snapshot(s.slots.map { if (it.key == cur.key) cur else it }, s.plans, s.links, s.asked) }
+            // A task with a time of its own in the slot keeps it; the others follow one another from its start.
+            val own = kids.filter { Slots.inWindow(it, cur.start, cur.end, zone()) && Slots.ownTime(it, cur.start, cur.end, zone()) != null }.map { it.id }.toSet()
+            val plan = BlockMenu.sequence(cur.start, kids.map { it.id }.filter { it !in own }, Slots.parse(cur, _settings.value).minutes, ((cur.end - cur.start) / Dates.MINUTE).toInt())
+            // Text somebody wrote in it stays, in a slot without tasks.
+            val ok = if (Slots.withNotes(cur.description.orEmpty(), "").isEmpty()) deleteEvent(cur, notify = false, quiet = true) else putSlot(cur, emptyList())
+            if (ok) Triple(kids, plan, snap) else null
+        } ?: return
         for ((id, s, en) in plan) kids.firstOrNull { it.id == id }?.let { planTask(currentTask(it), Plan(s, en, false), keepHosts = true, quiet = true) }
         _notices.emit(Notice.SlotAction("split") { restore(snap) })
     }
@@ -1967,7 +2119,9 @@ class PlannerRepository(
         val end = plan.lastOrNull()?.third ?: return
         if (end == slot.end) return
         val snap = capture(kids, listOf(slot))
-        writeSlotTasks(slot, kids, end = end)
+        // Its tasks move along and stay inside it, each keeping its own time where it can ([Slots.follow]).
+        if (!changeSlot(slot, end = end) { _, now -> now }) return
+        followSlot(kids, slot.start, slot.end, slot.start, end)
         _notices.emit(Notice.SlotAction("fit") { restore(snap) })
     }
 
@@ -2024,7 +2178,15 @@ class PlannerRepository(
         quiet: Boolean = false,
         /** The slot's completed tasks as the dialog keeps them (null: as they are now). */
         slotDone: List<SlotDone>? = null,
-    ): Boolean {
+        /** The tasks the slot had where [slotTasks] and [slotDone] come from; another one in it now was added elsewhere and stays. */
+        slotKnown: Collection<String>? = null,
+    ): Boolean = if (slotTasks != null && isSlot(e)) {
+        inTurn(e.id) { updateEventNow(e, draft, notify, slotProjectId, slotTasks, scope, quiet, slotDone, slotKnown) }
+    } else {
+        updateEventNow(e, draft, notify, slotProjectId, slotTasks, scope, quiet, slotDone, slotKnown)
+    }
+
+    private suspend fun updateEventNow(e: CalEvent, draft: EventDraft, notify: Boolean, slotProjectId: String?, slotTasks: List<Task>?, scope: SeriesScope, quiet: Boolean, slotDone: List<SlotDone>?, slotKnown: Collection<String>?): Boolean {
         val z = zone()
         val before = _state.value.membership.members[e.key].orEmpty()
         val beforeDone = _state.value.membership.done[e.key].orEmpty()
@@ -2059,14 +2221,16 @@ class PlannerRepository(
             if (project != null && project.id != e.projectId) fields.putAll(Slots.projectProp(project.id))
             // The completed tasks stay after the open ones; every task keeps its own length.
             val rest = (slotDone ?: doneOf(e, emptyList())).filter { d -> slotTasks.none { it.id == d.id } }
-            val minutes = Slots.parse(e, _settings.value).minutes
-            fields["description"] = JsonPrimitive(
-                Slots.format(
-                    project?.name,
-                    slotTasks.map { it.title to it.url } + rest.map { it.title to it.url },
-                    slotTasks.map { minutes[it.id] } + rest.map { minutes[it.id] },
-                ),
-            )
+            val had = Slots.parse(e, _settings.value)
+            // Another list or project only: the slot's text may have changed elsewhere since.
+            if (project?.id != had.projectId || slotTasks.map { it.id } + rest.map { it.id } != had.taskIds) {
+                val now = freshSlot(e)
+                val info = Slots.parse(now, _settings.value)
+                fun line(id: String, title: String, url: String, open: Boolean) = SlotLine(id, title, url, info.minutes[id] ?: had.minutes[id], open)
+                val wanted = slotTasks.map { line(it.id, it.title, it.url, true) } + rest.map { line(it.id, it.title, it.url, false) }
+                val known = slotKnown ?: had.taskIds
+                fields["description"] = JsonPrimitive(Slots.withNotes(now.description, Slots.formatLines(project?.name, Slots.rebase(known, wanted, slotLines(e, now, info.taskIds)))))
+            }
         }
         val kids = slotTasks ?: _state.value.membership.members[e.key].orEmpty()
         // An event that starts repeating, as Google answered it: the undo goes to it.
@@ -2076,7 +2240,18 @@ class PlannerRepository(
             // A changed guest list: kept attendees exactly as Google has them, new ones added.
             draft.guests?.let { g ->
                 val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
-                fields["attendees"] = Guests.merge(cal(e.calendarId).raw(e.calendarId, source).a("attendees"), g)
+                // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 17).
+                val shown = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
+                val now = if (source in outbox?.targets("google").orEmpty()) GoogleCalendarClient.rawEvent(shown, z).a("attendees") else cal(e.calendarId).raw(e.calendarId, source).a("attendees")
+                fields["attendees"] = Guests.merge(now, g, Guests.of(e.attendees))
+            }
+            // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
+            if (draft.attachments != null && fields.containsKey("attachments")) {
+                val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
+                // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 13).
+                val waits = source in outbox?.targets("google").orEmpty()
+                val now = (if (waits) null else runSuspendCatching { EventExtras.attachments(cal(e.calendarId).raw(e.calendarId, source)) }.getOrNull()) ?: e.attachments
+                fields["attachments"] = EventExtras.attachmentsBody(EventExtras.rebase(e.attachments, draft.attachments, now))
             }
             // Own reminders keep the e-mail reminders Google has on the event ([EventReminders.others]).
             if (draft.reminders?.minutes != null && fields.containsKey("reminders")) {
@@ -2178,8 +2353,10 @@ class PlannerRepository(
                 } else {
                     {
                         val now = _state.value.data.events.firstOrNull { it.key == e.key } ?: remade ?: e
+                        // Takes back what was added or taken out here only.
+                        val files = draft.attachments?.let { EventExtras.rebase(it, e.attachments, now.attachments) }
                         val oldProject = if (slotTasks != null) Slots.parse(e, _settings.value).projectId else null
-                        updateEvent(now, back, notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone)
+                        updateEvent(now, if (files == null) back else back.copy(attachments = files), notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone, slotKnown = slotTasks?.let { l -> l.map { it.id } + (slotDone ?: beforeDone).map { it.id } })
                         Unit
                     }
                 }
@@ -2900,6 +3077,22 @@ class PlannerRepository(
 
     fun runningEntry(): TimeEntry? = _state.value.data.running
 
+    private val starting = Mutex()
+
+    /**
+     * Runs [start] for a ▶ outside the app (widget, watch), one at a time: a second tap while the
+     * first is still being sent does nothing (null), or it would start a second timer (audit
+     * 2026-12-22, round 13). The app's own buttons have their guard in the view model.
+     */
+    suspend fun <T : Any> startOnce(start: suspend () -> T): T? {
+        if (!starting.tryLock()) return null
+        return try {
+            start()
+        } finally {
+            starting.unlock()
+        }
+    }
+
     /**
      * A timer change pushed from Windows or the website (RemoteTimer): changes the entries here
      * only, never Notion. True when something changed.
@@ -2971,7 +3164,7 @@ class PlannerRepository(
         val list = optionsOrKept(kept, load)
         if (list !== kept && kept != list) {
             _state.update { it.copy(data = it.data.copy(options = it.data.options + (key to list))) }
-            saveCache(_state.value.data)
+            saveCache()
         }
         return list
     }
@@ -3068,14 +3261,23 @@ class PlannerRepository(
 
     /** Stops [entry] now or at [end] ("Stoppen om"), rounded the same way; [extraValues] are written with it. */
     suspend fun stopTimer(entry: TimeEntry, opdrachtId: String?, description: String? = null, end: Long? = null, extraValues: Map<String, String>? = null, quiet: Boolean = false): Boolean {
-        val p = _settings.value.project(entry.projectId)
-        val cfg = p?.time ?: return false
-        val stopEnd = end ?: clock()
+        val pressed = clock()
+        fun listed() = _state.value.data.entries.firstOrNull { it.id == entry.id }
+        val shown = listed()
+        return inTurn(entry.id) {
+            // A start saved while this waited for its turn is the one it ends with, unless another was typed for the stop.
+            val now = listed()?.takeIf { it.running && shown?.start == entry.start }
+            stopTimerNow(if (now != null) entry.copy(start = now.start) else entry, opdrachtId, description, end ?: pressed, extraValues, quiet)
+        }
+    }
+
+    private suspend fun stopTimerNow(entry: TimeEntry, opdrachtId: String?, description: String?, stopEnd: Long, extraValues: Map<String, String>?, quiet: Boolean): Boolean {
+        val cfg = _settings.value.project(entry.projectId)?.time ?: return false
         // Only what was changed here is written: the page may have changed on another device since the last refresh.
         val known = _state.value.data.entries.firstOrNull { it.id == entry.id } ?: entry
-        val fresh = freshEntry(entry, cfg)
+        val fresh = known.takeIf { it.stopped } ?: freshEntry(entry, cfg)
         if (fresh != null && !fresh.running && fresh.end != null) {
-            // Stopped on another device already: that stop stays.
+            // Stopped here or on another device already: that stop stays.
             replaceEntries { list -> list.map { if (it.id == entry.id) fresh.copy(id = it.id, url = fresh.url ?: it.url) else it } }
             recentlyStarted.remove(entry.id)
             // What was filled in here is still written, beside that stop.
@@ -3083,23 +3285,38 @@ class PlannerRepository(
             val opdracht = opdrachtId?.takeIf { it !in known.opdrachtIds }
             val extra = extraValues?.filter { (k, v) -> known.extraValues[k] != v }.orEmpty()
             if (text != null || opdracht != null || extra.isNotEmpty()) {
-                return saveEntry(fresh.copy(id = entry.id, url = fresh.url ?: entry.url), fresh.start, fresh.end, text, opdracht, quiet = quiet, extraValues = extra)
+                return saveEntryNow(fresh.copy(id = entry.id, url = fresh.url ?: entry.url), fresh.start, fresh.end, text, opdracht, quiet = quiet, givenExtra = extra)
             }
             if (!quiet) _notices.emit(Notice.TimerStopped(null))
             return true
         }
         val now = TimeTracking.atStop(known, entry, fresh)
         val (s, e) = TimeTracking.stopTimes(now.start, stopEnd, cfg.roundingMinutes)
-        return saveEntry(
+        return saveEntryNow(
             now,
             s,
             e,
             description?.takeIf { it.trim() != known.description },
             opdrachtId?.takeIf { it !in now.opdrachtIds },
             stopping = true,
-            extraValues = extraValues?.filter { (k, v) -> known.extraValues[k] != v },
+            givenExtra = extraValues?.filter { (k, v) -> known.extraValues[k] != v },
             quiet = quiet,
         )
+    }
+
+    private val TimeEntry.stopped: Boolean get() = !running && end != null
+
+    /**
+     * [TimeTracking.stoppedMeanwhile] for an edit of [entry], which ran when it was opened: stopped
+     * here since, or on another device.
+     */
+    private suspend fun stoppedSince(entry: TimeEntry, start: Long, cfg: TimeConfig): Pair<TimeEntry, Long>? {
+        if (!entry.running) return null
+        val here = _state.value.data.entries.firstOrNull { it.id == entry.id }?.takeIf { it.stopped }
+        val (now, from) = TimeTracking.stoppedMeanwhile(entry, start, here ?: freshEntry(entry, cfg)) ?: return null
+        val stopped = now.copy(id = entry.id, url = now.url ?: entry.url)
+        replaceEntries { list -> list.map { if (it.id == entry.id) stopped else it } }
+        return stopped to from
     }
 
     /** A time entry as Notion has it now; null when that can't be told within 4 s or a change of it waits here. */
@@ -3111,6 +3328,8 @@ class PlannerRepository(
                 TimeTracking.parseEntry(notionOf(cfg).page(entry.id), cfg, entry.projectId, zone())
             } catch (e: ApiException) {
                 null
+            } catch (e: NotSignedInException) {
+                null
             }
         }
     }
@@ -3120,6 +3339,8 @@ class PlannerRepository(
      * writes the description, the range, the extra values and, when [opdrachtId] is not null, the
      * opdracht ("" clears it); it keeps the status. A stop also writes the done status. A page
      * that is gone in Notion is dropped here with [Notice.PageGone]; a failed stop offers a retry.
+     * An edit writes only what differs from [entry], as it was opened: the rest may have changed on
+     * another device since.
      */
     suspend fun saveEntry(
         entry: TimeEntry,
@@ -3131,23 +3352,59 @@ class PlannerRepository(
         quiet: Boolean = false,
         extraValues: Map<String, String>? = null,
     ): Boolean {
-        val p = _settings.value.project(entry.projectId)
-        val cfg = p?.time ?: return false
+        val before = shownEntry(entry.id)
+        // What an autosave wrote while this one waited for its turn counts as the old text.
+        return inTurn(entry.id) { saveEntryNow(TimeTracking.writtenMeanwhile(entry, before, shownEntry(entry.id)), start, end, description, opdrachtId, stopping, quiet, extraValues) }
+    }
+
+    private fun shownEntry(id: String) = _state.value.data.entries.firstOrNull { it.id == id }
+
+    private suspend fun saveEntryNow(
+        entry: TimeEntry,
+        start: Long,
+        end: Long?,
+        givenDescription: String?,
+        givenOpdracht: String?,
+        stopping: Boolean = false,
+        quiet: Boolean = false,
+        givenExtra: Map<String, String>? = null,
+    ): Boolean {
+        val cfg = _settings.value.project(entry.projectId)?.time ?: return false
+        val description = givenDescription?.takeIf { stopping || it.trim() != entry.description }
+        val opdrachtId = givenOpdracht?.takeIf { stopping || it != entry.opdrachtIds.firstOrNull().orEmpty() }
+        val extraValues = givenExtra?.filter { (k, v) -> v != entry.extraValues[k].orEmpty() }?.takeIf { it.isNotEmpty() }
+        if (!stopping && end == null) {
+            stoppedSince(entry, start, cfg)?.let { (now, from) ->
+                recentlyStarted.remove(entry.id)
+                // The changes, on the entry as it was stopped.
+                return writeEntry(now, cfg, from, now.end, description, opdrachtId, false, quiet, extraValues)
+            }
+        }
+        return writeEntry(entry, cfg, start, end, description, opdrachtId, stopping, quiet, extraValues)
+    }
+
+    /** Writes the fields given (not null) of [entry], and its range when that changed or with a stop. */
+    private suspend fun writeEntry(entry: TimeEntry, cfg: TimeConfig, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean, quiet: Boolean, extraValues: Map<String, String>?): Boolean {
+        val times = stopping || start != entry.start || end != entry.end
+        if (!times && description == null && opdrachtId == null && extraValues == null) return true
         val z = zone()
-        val updated = entry.copy(
-            start = start,
-            end = end,
-            running = end == null,
+        // What was loaded since the form opened stays shown.
+        val shown = _state.value.data.entries.firstOrNull { it.id == entry.id }
+        val base = if (stopping || shown == null || shown.running != entry.running) entry else shown
+        val updated = base.copy(
+            start = if (times) start else base.start,
+            end = if (times) end else base.end,
+            running = if (times) end == null else base.running,
             // A stopped timer gets the database's "done" status (or "Gefactureerd"), as written below.
-            status = if (stopping && end != null) cfg.stoppedStatus.ifEmpty { null } ?: entry.status else entry.status,
-            invoiced = if (stopping && end != null) cfg.invoiced.isNotEmpty() && cfg.stoppedStatus == cfg.invoiced else entry.invoiced,
-            description = description?.trim() ?: entry.description,
+            status = if (stopping && end != null) cfg.stoppedStatus.ifEmpty { null } ?: base.status else base.status,
+            invoiced = if (stopping && end != null) cfg.invoiced.isNotEmpty() && cfg.stoppedStatus == cfg.invoiced else base.invoiced,
+            description = description?.trim() ?: base.description,
             opdrachtIds = when (opdrachtId) {
-                null -> entry.opdrachtIds
+                null -> base.opdrachtIds
                 "" -> emptyList()
                 else -> listOf(opdrachtId)
             },
-            extraValues = if (extraValues != null) entry.extraValues + extraValues else entry.extraValues,
+            extraValues = base.extraValues + extraValues.orEmpty(),
         )
         replaceEntries { list -> list.map { if (it.id == entry.id) updated else it } }
         return try {
@@ -3155,7 +3412,7 @@ class PlannerRepository(
             val props = if (stopping && end != null) {
                 TimeTracking.stopProperties(cfg, statusType(cfg), start, end, description, opdrachtId, z, extra, _settings.value.dateFormat)
             } else {
-                TimeTracking.editProperties(cfg, description ?: entry.description, start, end, opdrachtId, z, extra, dateFormat = _settings.value.dateFormat)
+                TimeTracking.editProperties(cfg, description, updated.start, end, opdrachtId, z, extra, writeDate = times, dateFormat = _settings.value.dateFormat)
             }
             notionOf(cfg).updatePage(entry.id, props)
             if (stopping) {
@@ -3170,7 +3427,8 @@ class PlannerRepository(
                     null
                 } else {
                     {
-                        saveEntry(entry, entry.start, entry.end, entry.description, if (opdrachtId != null) entry.opdrachtIds.firstOrNull() ?: "" else null, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" })
+                        // Compared with what was saved, not with what is shown: a load may still have brought the old text.
+                        saveEntry(updated, if (times) entry.start else updated.start, if (times) entry.end else updated.end, description?.let { entry.description }, opdrachtId?.let { entry.opdrachtIds.firstOrNull() ?: "" }, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" })
                         Unit
                     }
                 }
@@ -3179,7 +3437,7 @@ class PlannerRepository(
             }
             true
         } catch (e: Exception) {
-            replaceEntries { list -> list.map { if (it.id == entry.id) entry else it } }
+            replaceEntries { list -> list.map { if (it.id == entry.id) base else it } }
             when {
                 (e as? ApiException)?.notFound == true -> pageGone(entry)
                 stopping -> _notices.emit(Notice.StopFailed { stopTimer(entry, opdrachtId, description, end, extraValues) })
@@ -3190,21 +3448,31 @@ class PlannerRepository(
     }
 
     /**
-     * Saves part of a running timer while it is edited (description, start and/or extra fields),
+     * Saves part of a running timer while it is edited (description, start, extra fields and/or [opdrachtId], "" clears it),
      * without a notice: the Tijd dialog keeps what is being typed.
      */
-    suspend fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null): Boolean {
+    suspend fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null, opdrachtId: String? = null): Boolean =
+        inTurn(entry.id) { autoSaveNow(entry, description, start, extraValues, opdrachtId) }
+
+    private suspend fun autoSaveNow(entry: TimeEntry, description: String?, start: Long?, extraValues: Map<String, String>?, opdrachtId: String?): Boolean {
         val cfg = _settings.value.project(entry.projectId)?.time ?: return false
+        if (start != null) {
+            stoppedSince(entry, start, cfg)?.let { (now, from) ->
+                recentlyStarted.remove(entry.id)
+                return writeEntry(now, cfg, from, now.end, description, opdrachtId, stopping = false, quiet = true, extraValues = extraValues)
+            }
+        }
         val z = zone()
         return try {
             val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)
-            notionOf(cfg).updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, null, z, extra, writeDate = start != null, dateFormat = _settings.value.dateFormat))
+            notionOf(cfg).updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, opdrachtId, z, extra, writeDate = start != null, dateFormat = _settings.value.dateFormat))
             replaceEntries { list ->
                 list.map {
                     if (it.id != entry.id) it else it.copy(
                         description = description?.trim() ?: it.description,
                         start = start ?: it.start,
                         extraValues = if (extraValues != null) it.extraValues + extraValues else it.extraValues,
+                        opdrachtIds = if (opdrachtId != null) listOf(opdrachtId).filter(String::isNotEmpty) else it.opdrachtIds,
                     )
                 }
             }
@@ -3392,7 +3660,7 @@ class PlannerRepository(
      * scope gives ([Toggl.startProjectId]). Toggl's answer goes into the shown list; nothing is
      * loaded again. Answers the new entry, or null when it failed.
      */
-    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null): TimeEntry? {
+    suspend fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, tags: List<String> = emptyList()): TimeEntry? {
         val project = _settings.value.project(projectId) ?: return null
         val cfg = project.toggl ?: return null
         val acct = cfg.acct ?: Accounts.FIRST
@@ -3401,7 +3669,7 @@ class PlannerRepository(
             val chosen = choice ?: from?.let { TogglChoice(it.togglProjectId, it.togglTaskId, it.billable) }
             val pid = if (chosen != null) chosen.projectId else Toggl.startProjectId(cfg, wsProjects)
             // With [stop]: time that already ended is saved instead of a timer started.
-            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects), stop)
+            val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects), stop, tags)
             val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
             _state.update { st ->
                 val d = st.data.copy(togglRaw = Toggl.afterStart(st.data.togglRaw, raw))
@@ -3415,8 +3683,13 @@ class PlannerRepository(
         }
     }
 
-    /** Stops a running Toggl timer now; answers the stopped entry, or null when it failed. */
-    suspend fun stopTogglTimer(entry: TimeEntry): TimeEntry? {
+    /**
+     * Stops a running Toggl timer now, then writes [edit] on it with the end it got: written before the
+     * stop it would open an entry that was stopped elsewhere again (audit 2026-12-22, round 16).
+     * Answers the stopped entry, or null when it failed.
+     */
+    suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null): TimeEntry? {
+        val entry = running
         val id = Toggl.togglId(entry.id) ?: return null
         val workspace = entry.togglWorkspaceId ?: return null
         val acct = entry.togglAcct ?: Accounts.FIRST
@@ -3428,8 +3701,15 @@ class PlannerRepository(
                 val d = st.data.copy(togglRaw = list)
                 st.copy(data = d, toggl = togglOf(d))
             }
+            val stopped = entry.copy(running = false, end = maxOf(entry.start, end))
+            if (edit != null) {
+                if (!saveTogglEntry(stopped, edit.copy(stop = maxOf(end, edit.start + 1000)), quiet = true)) return null
+                val saved = _state.value.toggl.firstOrNull { it.id == entry.id } ?: stopped
+                _notices.emit(Notice.TimerStopped { resumeToggl(saved, id, workspace, acct) })
+                return saved
+            }
             _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
-            entry.copy(running = false, end = maxOf(entry.start, end))
+            stopped
         } catch (e: Exception) {
             report(e, Service.TOGGL)
             null
@@ -3440,10 +3720,10 @@ class PlannerRepository(
      * Undoes a Notion stop: [entry] (as it ran) gets its start back, no end and the running status,
      * and is this device's timer again. Answers false when Notion refused it.
      */
-    suspend fun resumeEntry(entry: TimeEntry): Boolean {
-        val cfg = _settings.value.project(entry.projectId)?.time ?: return false
+    suspend fun resumeEntry(entry: TimeEntry): Boolean = inTurn(entry.id) {
+        val cfg = _settings.value.project(entry.projectId)?.time ?: return@inTurn false
         val running = entry.copy(running = true, end = null)
-        return try {
+        try {
             notionOf(cfg).updatePage(entry.id, TimeTracking.resumeProperties(cfg, statusType(cfg), entry.start, zone()))
             recentlyStopped.remove(entry.id)
             recentlyStarted[entry.id] = clock()
@@ -3461,7 +3741,7 @@ class PlannerRepository(
      * the old start and the stopped entry goes. Answers false when the new timer did not start.
      */
     private suspend fun resumeToggl(entry: TimeEntry, id: Long, workspace: Long, acct: String): Boolean {
-        startTogglTimer(entry.projectId, entry.description, start = entry.start, from = entry) ?: return false
+        startTogglTimer(entry.projectId, entry.description, start = entry.start, from = entry, tags = entry.tags) ?: return false
         runCatching { toggl.account(acct).deleteEntry(workspace, id) }.onFailure { report(it as? Exception ?: return@onFailure, Service.TOGGL) }
         _state.update { st ->
             val d = st.data.copy(togglRaw = Toggl.remove(st.data.togglRaw, id))
@@ -3552,7 +3832,11 @@ class PlannerRepository(
         eventEdits.clear()
         taskEdits.clear()
         _state.value = PlannerState(initial = false)
-        cache?.write("")
+        // After a save that was still running, so that one doesn't bring the old account's data back.
+        cacheLock.withLock {
+            cache?.write("")
+            savedData = _state.value.data
+        }
     }
 
     /** True when nothing loaded is kept: [forgetLoaded] would change nothing on screen. */
@@ -3741,6 +4025,9 @@ class PlannerRepository(
     }
 
     companion object {
+        /** How long after a change the offline copy is written. */
+        private const val SAVE_AFTER_MS = 1_000L
+
         /** How long Stop waits for the entry as Notion has it now. */
         private const val FRESH_MS = 4_000L
 

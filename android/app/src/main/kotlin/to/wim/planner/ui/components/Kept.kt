@@ -42,6 +42,33 @@ class Snackbars(val state: SnackbarHostState) {
     val layers = mutableStateListOf<Any>()
 }
 
+/**
+ * One kind of form of the main screen (event, task, time entry, ...) while it is open: whether it
+ * holds changes that are not saved. What a notification, widget or shortcut opens in its place asks
+ * first (audit 2026-12-22, round 16).
+ */
+class OpenForm {
+    private val changed = mutableStateListOf<Any>()
+    val dirty: Boolean get() = changed.isNotEmpty()
+
+    fun set(who: Any, dirty: Boolean) {
+        if (!dirty) changed.remove(who) else if (who !in changed) changed.add(who)
+    }
+}
+
+val LocalOpenForm = staticCompositionLocalOf<OpenForm?> { null }
+
+/** Every form and sheet says here whether it has unsaved changes. */
+@Composable
+fun ReportDirty(dirty: Boolean) {
+    val form = LocalOpenForm.current ?: return
+    val who = remember { Any() }
+    DisposableEffect(form, dirty) {
+        form.set(who, dirty)
+        onDispose { form.set(who, false) }
+    }
+}
+
 val LocalSnackbars = staticCompositionLocalOf<Snackbars?> { null }
 
 /** The main screen's messages, while no form covers it. */

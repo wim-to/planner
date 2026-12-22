@@ -434,6 +434,41 @@ test('a sync in both directions copies each event once and cleans up the doubles
   assert.deepEqual(cals.b.map((event) => event.summary).sort(), ['Event a1', 'Event b1']);
 });
 
+test('a source that becomes a whole-day event takes its copy along, and back (audit 2026-12-22, round 18)', async () => {
+  const cals = { a: [timed('a1', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')], b: [] };
+  const google = withUids(fakeGoogle(cals));
+  // Google merges start and end into what the event has, and refuses one with both a day and a time.
+  const fetchImpl = async (input, init = {}) => {
+    if (init.method !== 'PATCH') return google(input, init);
+    const body = JSON.parse(init.body);
+    for (const k of ['start', 'end']) {
+      if (!body[k]) continue;
+      body[k] = Object.fromEntries(Object.entries({ ...cals.b[0][k], ...body[k] }).filter(([, v]) => v !== null));
+      if (body[k].date && body[k].dateTime) return Response.json({}, { status: 400 });
+    }
+    return google(input, { ...init, body: JSON.stringify(body) });
+  };
+  const jobs = { jobs: [job('a', 'b', 'Sync-111:')] };
+  await runAccount(jobs, 'good-1', fetchImpl, { now: NOW });
+  Object.assign(cals.a[0], { start: { date: '2026-12-03' }, end: { date: '2026-12-04' } });
+  assert.equal((await runAccount(jobs, 'good-1', fetchImpl, { now: NOW })).failed, 0);
+  assert.equal(cals.b[0].start.date, '2026-12-03');
+  Object.assign(cals.a[0], { start: { dateTime: '2026-12-02T09:00:00Z' }, end: { dateTime: '2026-12-02T10:00:00Z' } });
+  assert.equal((await runAccount(jobs, 'good-1', fetchImpl, { now: NOW })).failed, 0);
+  assert.equal(cals.b.length, 1);
+  assert.ok(cals.b[0].start.dateTime);
+});
+
+test('an event that just ended does not come back from a copy that runs on longer (audit 2026-12-22, round 18)', async () => {
+  const cals = { a: [timed('e', '2026-12-01T07:00:00Z', '2026-12-01T09:00:00Z')], c: [], b: [] };
+  const into = job(['a', 'c'], 'b', 'Sync-111:');
+  for (const one of into.SOURCES) one.bufferAfterM = 30;
+  const jobs = { jobs: [into, job('b', 'a', 'Sync-222:')] };
+  const fetchImpl = withUids(fakeGoogle(cals));
+  for (let run = 0; run < 10; run += 1) await runAccount(jobs, 'good-1', fetchImpl, { now: NOW + run * 15 * 60000 });
+  assert.equal(cals.a.length, 1);
+});
+
 test('a circle of three calendars does not keep copying, and a copy still goes on to a calendar it does not come from', async () => {
   const circle = { jobs: [job('a', 'b', 'Sync-111:', { syncMode: 'private' }), job('b', 'c', 'Sync-222:', { syncMode: 'custom', stripDescription: true }), job('c', 'a', 'Sync-333:')] };
   const cals = { a: [timed('a1', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')], b: [], c: [] };
@@ -494,4 +529,34 @@ test('turning the sync off during a run wipes the token, also when KV still show
   await scheduledCalsync(far, during, NOW);
   assert.equal(e.SYNC.map.has(stateKey('1')), false);
   assert.equal([...e.SYNC.map.values()].some((v) => v.includes('"rt"')), false);
+});
+
+test('a moved event keeps its copy, a series and a second new time do not mix (audit 2026-12-22, round 17)', () => {
+  const job = { SYNC_TAG: TAG, DESTINATION_CALENDAR_ID: 'dest' };
+  const at = (uid, hour) => ({ ...timed(uid, `2026-12-23T${hour}:00:00Z`, `2026-12-23T${hour}:30:00Z`), iCalUID: uid });
+  const copy = (id, uid, hour) => ({ id, ...copyOf(at(uid, hour), { id: 'src' }, TAG) });
+  const plan = (dest, events, ok = true) => planJob(job, dest, [{ config: { id: 'src' }, events, ok }]);
+  const moved = plan([copy('c1', 'm', '09')], [at('m', '14')]);
+  assert.deepEqual([moved.create, moved.remove], [[], []]);
+  assert.equal(moved.patch[0].id, 'c1');
+  assert.equal(Date.parse(moved.patch[0].body.start.dateTime), Date.parse('2026-12-23T14:00:00Z'));
+  // Two occurrences moved: which copy is which isn't known, so they are made again.
+  const both = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [at('s', '14'), at('s', '15')]);
+  assert.deepEqual([both.create.length, both.remove, both.patch], [2, ['c1', 'c2'], []]);
+  // One of them moved: that one goes along, the other is untouched.
+  const one = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [at('s', '10'), at('s', '15')]);
+  assert.deepEqual([one.create.length, one.remove, one.patch.map((x) => x.id)], [0, [], ['c1']]);
+  // A cancelled occurrence and another one that just came into the window: not the same (round 19).
+  const occurrence = (hour, first) => ({ ...at('s', hour), recurringEventId: 's', originalStartTime: { dateTime: `2026-12-23T${first}:00:00Z` } });
+  const cancelled = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [occurrence('10', '10'), occurrence('15', '15')]);
+  assert.deepEqual([cancelled.create.length, cancelled.remove, cancelled.patch], [1, ['c1'], []]);
+  const shifted = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [occurrence('10', '10'), occurrence('15', '09')]);
+  assert.deepEqual([shifted.create, shifted.remove, shifted.patch.map((x) => x.id)], [[], [], ['c1']]);
+  // With a buffer the copy starts earlier than the occurrence did.
+  const wide = { id: 'src', bufferBeforeM: 15 };
+  const buffered = planJob(job, [{ id: 'c1', ...copyOf(at('s', '09'), wide, TAG) }], [{ config: wide, events: [occurrence('15', '09')], ok: true }]);
+  assert.deepEqual([buffered.create, buffered.remove, buffered.patch.map((x) => x.id)], [[], [], ['c1']]);
+  // A source that couldn't be read: nothing is taken for moved.
+  const partly = planJob(job, [copy('c1', 'm', '09')], [{ config: { id: 'src' }, events: [at('m', '14')], ok: true }, { config: { id: 'b' }, events: [], ok: false }]);
+  assert.deepEqual([partly.create.length, partly.remove, partly.patch], [1, [], []]);
 });

@@ -125,4 +125,28 @@ class ReloadEntryTest {
         assertTrue(stopped.runningEntry()!!.running)
         scope.cancel()
     }
+
+    @Test
+    fun `the kept option lists survive a load, so a stop without a connection still knows them (audit round 19)`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val http = FakeHttp { method, url, _, _ ->
+            val p = url.substringBefore('?')
+            when {
+                method == "GET" && p.endsWith("/databases/tdb") -> HttpResponse(200, """{"id":"tdb","title":[],"properties":{"Naam":{"id":"a","type":"title","title":{}},"Datum":{"id":"b","type":"date","date":{}},"Status":{"id":"c","type":"status","status":{"options":[],"groups":[]}},"Gekoppeld project":{"id":"d","type":"relation","relation":{"database_id":"odb"}}}}""")
+                method == "GET" && p.endsWith("/databases/odb") -> HttpResponse(200, """{"id":"odb","title":[],"properties":{"Naam":{"id":"a","type":"title","title":{}}}}""")
+                p.endsWith("/databases/odb/query") -> HttpResponse(200, """{"results":[{"id":"$linked","properties":{"Naam":{"type":"title","title":[{"plain_text":"Klant A"}]}}}],"has_more":false}""")
+                p.endsWith("/query") -> HttpResponse(200, """{"results":[],"has_more":false}""")
+                method == "GET" && "/pages/" in p -> HttpResponse(200, page("Bezig"))
+                else -> HttpResponse(200, """{"items":[]}""")
+            }
+        }
+        val repo = repo(scope, "Bezig", http)
+        repo.extraInfo("p1")
+        val before = repo.state.value.data.options
+        assertTrue(before.isNotEmpty())
+        val now = System.currentTimeMillis()
+        repo.refresh(now - 86400000L, now + 86400000L)
+        assertEquals(before, repo.state.value.data.options)
+        scope.cancel()
+    }
 }

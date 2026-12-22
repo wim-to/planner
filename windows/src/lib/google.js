@@ -106,6 +106,7 @@ export function fromGoogle(item, calId) {
     // Declined by you, or by the calendar's own owner when it is another account's calendar you see (its id is that address).
     selfDeclined: attendees.some((a) => (a.self || (a.email || '').toLowerCase() === calId.toLowerCase()) && a.responseStatus === 'declined'),
     status: item.status || 'confirmed',
+    updated: item.updated || null,
     transparency: item.transparency || 'opaque',
     colorId: item.colorId || null,
     // Its Planner project and the colour Planner wrote for that project (lib/eventStyle.js).
@@ -296,7 +297,7 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       return ages(calId, out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId)));
     },
     /** A few events matching a text (for the calendar sync label). */
-    search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),
+    search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '', creator: (e.creator && e.creator.email) || '' })),
     async event(calId, id) {
       try {
         const item = await forCal(calId, { path: `${eventsPath(calId)}/${enc(id)}` });

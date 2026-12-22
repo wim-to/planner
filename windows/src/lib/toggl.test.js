@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createToggl, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startBillable, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
+import { createToggl, followForm, togglForm, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startBillable, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
 
 test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () => {
   assert.deepEqual(normalizeToggl({ workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: 9, extra: 1 }), { workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: null, name: null, extra: 1 });
@@ -154,4 +154,18 @@ test('startBillable: the choice, else the Toggl project\'s billable by default, 
   assert.equal(startBillable(undefined, 3, projects), undefined);
   assert.equal(startBillable(undefined, null, projects), undefined);
   assert.equal(startBillable(undefined, 9, []), undefined);
+});
+
+test('an open form follows its entry where nothing was typed (audit 2026-12-22, round 11)', () => {
+  const at = (h) => new Date(Date.UTC(2026, 11, 22, h));
+  const entry = { description: 'Mail', togglProjectId: 7, togglTaskId: null, billable: false, start: at(9), end: null };
+  const opened = togglForm(entry, at(10));
+  const stopped = togglForm({ ...entry, end: at(12), billable: true }, at(12));
+  assert.deepEqual(followForm({ ...opened, description: 'Mails' }, opened, stopped), { ...stopped, description: 'Mails' }, 'stopped on another device');
+  assert.deepEqual(followForm({ ...opened, end: at(11) }, opened, stopped).end, at(11), 'the end typed here stays');
+});
+
+test('a timer started again after a stop keeps its tags', () => {
+  assert.deepEqual(togglStartBody({ workspaceId: 5, description: 'x', tags: ['invoice'] }).tags, ['invoice']);
+  assert.ok(!('tags' in togglStartBody({ workspaceId: 5, description: 'x' })));
 });

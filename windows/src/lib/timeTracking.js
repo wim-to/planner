@@ -293,6 +293,34 @@ export function entryAtStop(known, given, fresh) {
   return { ...given, ...fresh, id: given.id, url: fresh.url || given.url, start: typed || !fresh.start ? given.start : fresh.start };
 }
 
+/**
+ * An edit of a timer that ran here: the stopped entry to edit instead when `fresh`, the page as
+ * Notion has it now, was stopped on another device meanwhile (null: it runs on, or unknown).
+ * Writing only a start would take that end away. A `start` changed here is used when it is before
+ * the end. Returns { entry, start }. Android `TimeTracking.stoppedMeanwhile`.
+ */
+export function stoppedMeanwhile(entry, start, fresh) {
+  if (!fresh || fresh.running || !fresh.end) return null;
+  const typed = start && entry.start && start.getTime() !== entry.start.getTime() && start < fresh.end;
+  return { entry: { ...entry, ...fresh, id: entry.id, url: fresh.url || entry.url }, start: typed ? start : fresh.start };
+}
+
+/**
+ * `entry`, as a form opened it, with the text, times and extra values that were written here between
+ * `before` and `now` (the entry as it was shown at the press and is shown now): typed back to how the
+ * form opened, a field is then still a change. Android `TimeTracking.writtenMeanwhile`.
+ */
+export function writtenMeanwhile(entry, before, now) {
+  if (!before || !now || before === now) return entry;
+  const time = (d) => (d ? d.getTime() : null);
+  const out = { ...entry };
+  if ((before.description || '') !== (now.description || '')) out.description = now.description;
+  if (time(before.start) !== time(now.start)) out.start = now.start;
+  const extra = changedValues(before.extraValues, now.extraValues);
+  if (extra && Object.keys(extra).length) out.extraValues = { ...entry.extraValues, ...extra };
+  return out;
+}
+
 /** Of the extra values `values`, those that differ from `known`; undefined stays undefined. */
 export function changedValues(known, values) {
   if (!values) return undefined;
@@ -371,6 +399,26 @@ export function dropStale(recent, now = Date.now()) {
     if (!(typeof at === 'number' && now - at < RECENT_MS)) recent.delete(id);
   }
   return recent;
+}
+
+/**
+ * What was saved in a timer's form while a load was under way, laid over that load's answer: it was
+ * asked before the save, and its old text would come back in the open form.
+ */
+export function createEntryEdits() {
+  let edits = [];
+  return {
+    record(id, put, now = Date.now()) {
+      edits = [...edits.filter((e) => now - e.at < 10 * RECENT_MS), { id, put, at: now }];
+    },
+    apply(list, startedAt) {
+      const during = edits.filter((e) => e.at >= startedAt);
+      return during.length ? list.map((x) => during.reduce((e, { id, put }) => (id === x.id ? put(e) : e), x)) : list;
+    },
+    clear() {
+      edits = [];
+    },
+  };
 }
 
 /**
@@ -542,3 +590,9 @@ export function panelAfterStart(entry, current, dirty) {
   const startedHere = current && ((current.type === 'new' && current.kind === 'timer') || current.type === 'time');
   return dirty && current && !startedHere ? current : next;
 }
+
+/**
+ * What the time fields of an entry change: a running timer has no end. One that moved along with the
+ * start would be written over the real end once the timer was stopped elsewhere (audit 2026-12-22, round 12).
+ */
+export const editedTimes = ({ start, end }, running) => (running ? { start } : { start, end });

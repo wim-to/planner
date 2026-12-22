@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import to.wim.planner.health.HealthSync
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -790,11 +791,22 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (RoutineReload.due(lastRoutinesLoad, System.currentTimeMillis())) loadRoutines()
     }
 
+    /**
+     * Runs a change to its end, also when Planner is closed meanwhile: [viewModelScope] stops with the
+     * screen, and a write it cut off was lost without a word, or done by half.
+     */
+    private fun write(block: suspend CoroutineScope.() -> Unit): Job = container.appScope.launch(block = block)
+
+    /** [done] for a [write]: the screen's own callback, called only while that screen is still there. */
+    private fun <T> whenOpen(done: (T) -> Unit): (T) -> Unit = { if (viewModelScope.isActive) done(it) }
+
+    private fun whenOpen(done: () -> Unit): () -> Unit = { if (viewModelScope.isActive) done() }
+
     private var lastRoutinesLoad = 0L
 
     fun loadRoutines() {
         lastRoutinesLoad = System.currentTimeMillis()
-        viewModelScope.launch {
+        write {
             routineStore.load()
             runCatching { routineStore.ensureSeries() }
             runCatching { routineStore.migratePlanned() }
@@ -804,7 +816,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ticks linked routines off for what Health Connect logged (health/HealthSync.kt). */
     fun syncHealth() {
-        viewModelScope.launch {
+        write {
             HealthSync.run(container)
             HealthSync.backfill(container)
         }
@@ -812,7 +824,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Geschiedenis ophalen: ticks off what Health Connect logged before yesterday; [done] gets the number of ticks (null: not read). */
     fun fetchHealthHistory(done: (Int?) -> Unit) {
-        viewModelScope.launch { done(HealthSync.backfill(container, force = true)) }
+        write { whenOpen(done)(HealthSync.backfill(container, force = true)) }
     }
 
     /** Runs a routine write; a failure shows the app's "not saved" message (the change was put back). */
@@ -823,21 +835,22 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         null
     }
 
-    /** Saves a new or changed routine; [done] gets it as saved (null when it failed). */
-    fun saveRoutine(r: Routine, done: (Routine?) -> Unit = {}) {
-        viewModelScope.launch { saveRoutineNow(r, done) }
+    /** Saves a new or changed routine ([base]: as the form opened it); [done] gets it as saved (null when it failed). */
+    fun saveRoutine(r: Routine, base: Routine? = null, done: (Routine?) -> Unit = {}) {
+        write { saveRoutineNow(r, base, done) }
     }
 
     /** [saveRoutine], waited for: the routine as saved, null when it failed ([done] hears it first). */
-    private suspend fun saveRoutineNow(r: Routine, done: (Routine?) -> Unit = {}): Routine? {
+    private suspend fun saveRoutineNow(r: Routine, base: Routine? = null, done: (Routine?) -> Unit = {}): Routine? {
         val before = r.id?.let { id -> routineStore.state.value.list.firstOrNull { it.id == id } }
-        val saved = routineWrite { routineStore.save(r) }
-        done(saved)
+        val saved = routineWrite { routineStore.save(r, base) }
+        whenOpen(done)(saved)
         // Saved or made, with Ongedaan maken (spec 4.4, as the PC): the fields go back, a new one goes.
         if (saved != null) {
             _notices.emit(
                 Notice.RoutineSaved(saved.name, created = before == null) {
-                    if (before != null) routineWrite { routineStore.save(before) } else routineWrite { routineStore.delete(saved) }
+                    if (before != null) routineWrite { // Only what was changed here goes back, not what another device wrote since.
+                        routineStore.save(base ?: before, if (base != null) r else saved) } else routineWrite { routineStore.delete(saved) }
                 },
             )
         }
@@ -853,10 +866,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * after the other, stopping at the first that fails, as the PC (audit B4).
      */
     fun saveRoutineSteps(steps: List<to.wim.planner.data.model.RoutineSave.Step>) {
-        viewModelScope.launch {
+        write {
             to.wim.planner.data.model.RoutineSave.inOrder(steps) { step ->
                 when (step) {
-                    is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine) != null
+                    is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine, step.base) != null
                     is to.wim.planner.data.model.RoutineSave.Step.State -> setRoutineStateNow(step.routine, step.moment, step.state)
                     is to.wim.planner.data.model.RoutineSave.Step.Unplan -> unplanRoutineNow(step.moment)
                     is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes, step.free)
@@ -868,22 +881,22 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Pauses or resumes a routine; its history stays. */
     fun setRoutinePaused(r: Routine, paused: Boolean) {
-        viewModelScope.launch {
-            if (routineWrite { routineStore.save(r.copy(paused = paused)) } != null) _notices.emit(Notice.RoutinePaused(r.name, paused))
+        write {
+            if (routineWrite { routineStore.save(r.copy(paused = paused), r) } != null) _notices.emit(Notice.RoutinePaused(r.name, paused))
         }
     }
 
     /** Aangevuld: one pack more in [r]'s supply, with Ongedaan maken. */
     fun restockRoutine(r: Routine, amount: Double? = null) {
-        viewModelScope.launch {
-            val undo = routineWrite { routineStore.restock(r, amount) } ?: return@launch
+        write {
+            val undo = routineWrite { routineStore.restock(r, amount) } ?: return@write
             _notices.emit(Notice.RoutineRestocked(r.name, undo = { routineWrite { undo() } }))
         }
     }
 
     /** Deletes a routine and its whole history (the form asks first). */
     fun deleteRoutine(r: Routine) {
-        viewModelScope.launch {
+        write {
             if (routineWrite { routineStore.delete(r) } != null) _notices.emit(Notice.RoutineDeleted(r.name))
         }
     }
@@ -892,9 +905,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun tickRoutine(r: Routine, state: String = "done", time: String? = null, pick: Boolean = false) {
         val key = "routine:" + (r.id ?: r.name)
         if (!oneAtATime.take(key)) return
-        viewModelScope.launch {
+        write {
             try {
-                val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@launch
+                val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@write
                 _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
             } finally {
                 oneAtATime.release(key)
@@ -923,7 +936,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * nothing is planned and the person is told where to choose one.
      */
     fun planRoutine(r: Routine, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
-        viewModelScope.launch { planRoutineNow(r, day, time, minutes, free) }
+        write { planRoutineNow(r, day, time, minutes, free) }
     }
 
     /** [planRoutine], waited for: whether it was planned. */
@@ -940,7 +953,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** A routine dropped on the calendar: [m] (a moment already there) moves, else [r] is planned. */
     fun dropRoutine(r: Routine, m: CalMoment?, day: LocalDate, time: String?, minutes: Int? = null, free: Boolean? = null) {
         if (m == null) return planRoutine(r, day, time, minutes, free)
-        viewModelScope.launch { dropRoutineNow(r, m, day, time, minutes, free) }
+        write { dropRoutineNow(r, m, day, time, minutes, free) }
     }
 
     /** [dropRoutine] of a moment already there, waited for: whether it moved. */
@@ -956,7 +969,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Uit de kalender: a planned moment leaves the calendar (its event is deleted). */
     fun unplanRoutine(m: CalMoment) {
-        viewModelScope.launch { unplanRoutineNow(m) }
+        write { unplanRoutineNow(m) }
     }
 
     private suspend fun unplanRoutineNow(m: CalMoment): Boolean {
@@ -967,8 +980,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Gedaan or Overslaan ([state] "skipped") on a calendar moment. */
     fun tickMoment(m: CalMoment, state: String) {
-        viewModelScope.launch {
-            val undo = routineWrite { routineStore.tickMoment(m, state) } ?: return@launch
+        write {
+            val undo = routineWrite { routineStore.tickMoment(m, state) } ?: return@write
             _notices.emit(Notice.RoutineTicked(m.routine.name, state == "skipped", { routineWrite { undo() } }))
         }
     }
@@ -978,7 +991,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * moment [m]; without a moment, the moment now.
      */
     fun setRoutineState(r: Routine, m: CalMoment?, state: String) {
-        viewModelScope.launch { setRoutineStateNow(r, m, state) }
+        write { setRoutineStateNow(r, m, state) }
     }
 
     private suspend fun setRoutineStateNow(r: Routine, m: CalMoment?, state: String): Boolean {
@@ -991,11 +1004,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** A routine category's calendar, busy or free, colour and length ("" = Geen categorie). */
     /** Puts routine category [name] in project [projectId] (null: none), out of every other project (Wim, 2026-12-15). */
     fun setCategoryProject(name: String, projectId: String?) {
-        viewModelScope.launch { routineCalWrite { routineStore.setCategoryProject(name, projectId) } }
+        write { routineCalWrite { routineStore.setCategoryProject(name, projectId) } }
     }
 
     fun setRoutineCat(name: String, cat: to.wim.planner.data.model.RoutineCat) {
-        viewModelScope.launch { routineCalWrite { routineStore.setCat(name, cat) } }
+        write { routineCalWrite { routineStore.setCat(name, cat) } }
     }
 
     /** Notion pages of account [acct] to hold new routines databases. */
@@ -1009,31 +1022,31 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Links routines database [db] and log [log] of account [acct] to project [projectId]. */
     fun linkRoutineDbs(projectId: String, acct: String, db: to.wim.planner.data.api.DatabaseHit, log: to.wim.planner.data.api.DatabaseHit) {
-        viewModelScope.launch { routineWrite { routineStore.link(projectId, acct, db, log) } }
+        write { routineWrite { routineStore.link(projectId, acct, db, log) } }
     }
 
     /** Project [projectId]'s routine source [from] moved to place [to]. */
     fun moveRoutineSource(projectId: String, from: Int, to: Int) {
-        viewModelScope.launch { routineCalWrite { routineStore.move(projectId, from, to) } }
+        write { routineCalWrite { routineStore.move(projectId, from, to) } }
     }
 
     /** Project [projectId] without its routine source [index]. */
     fun removeRoutineSource(projectId: String, index: Int) {
-        viewModelScope.launch { routineCalWrite { routineStore.remove(projectId, index) } }
+        write { routineCalWrite { routineStore.remove(projectId, index) } }
     }
 
     /** A new task database in Notion from Planner's template under page [parent]; [done] gets its source, or null when it failed. */
     fun createTaskDb(acct: String, parent: String, title: String, names: to.wim.planner.data.model.TaskTemplate.Names, done: (to.wim.planner.data.model.NotionSource?) -> Unit) {
-        viewModelScope.launch {
+        write {
             val src = runCatching { repo.createTaskDatabase(acct.takeIf { it != to.wim.planner.data.auth.Accounts.FIRST }, parent, title, names) }.getOrNull()
             if (src == null) _notices.emit(Notice.WriteFailed(Service.NOTION, false, null))
-            done(src)
+            whenOpen(done)(src)
         }
     }
 
     /** New routines databases in Notion for project [projectId]; [done] gets whether it worked. */
     fun createRoutineDbs(projectId: String, acct: String, parent: String, title: String, logTitle: String, done: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { done(routineWrite { routineStore.createDatabases(projectId, acct, parent, title, logTitle) } != null) }
+        write { whenOpen(done)(routineWrite { routineStore.createDatabases(projectId, acct, parent, title, logTitle) } != null) }
     }
 
     /** The period Tijd's list shows (Tijd's filter; Alle unless chosen); the tab loads it. */
@@ -1277,7 +1290,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * that could not be added, so trying again doesn't add the others twice.
      */
     fun addImported(calendarId: String, events: List<ImportedEvent>, done: (List<ImportedEvent>) -> Unit) {
-        viewModelScope.launch {
+        write {
             val left = mutableListOf<ImportedEvent>()
             for (e in events) {
                 val draft = EventDraft(
@@ -1288,17 +1301,22 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             }
             val made = events.size - left.size
             if (made > 0) _notices.emit(Notice.EventsAdded(made))
-            done(left)
+            whenOpen(done)(left)
             if (made > 0 && events.any { it.recurrence.isNotEmpty() }) repo.reloadRange()
         }
     }
 
     /** Runs an "Ongedaan maken" and confirms it ("Ongedaan gemaakt", as on Windows). */
     fun undo(action: suspend () -> Unit) {
-        viewModelScope.launch {
+        write {
             action()
             _notices.emit(Notice.Undone)
         }
+    }
+
+    /** "Opnieuw" on a stop that failed. */
+    fun retry(action: suspend () -> Unit) {
+        write { action() }
     }
 
     /** "Calendars on this phone": on only while the setting is on and reading them is allowed. */
@@ -1313,7 +1331,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Turns the phone's calendars on or off and loads again (also the widgets' coming days). */
     fun setDeviceCalendars(on: Boolean) {
-        viewModelScope.launch {
+        write {
             container.deviceCalendars.setOn(on)
             _deviceCalendars.value = container.deviceCalendars.on()
             refreshJob?.cancel()
@@ -1337,7 +1355,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Changes this phone's notification switches; the reminders follow ([to.wim.planner.notify.Background.watch]). */
     fun setDeviceNotify(change: (to.wim.planner.data.model.DeviceNotify) -> to.wim.planner.data.model.DeviceNotify) {
-        viewModelScope.launch {
+        write {
             deviceNotifyLock.withLock {
                 val now = to.wim.planner.data.model.DeviceNotify.of(device.get(DeviceKeys.NOTIFY), repo.settings.value)
                 device.set(DeviceKeys.NOTIFY, change(now).encode())
@@ -1422,7 +1440,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun disconnect(service: Service, acct: String? = null) {
         val main = service == Service.GOOGLE && (acct == null || acct == Accounts.MAIN)
-        viewModelScope.launch {
+        write {
             if (main) {
                 container.signOutMain()
                 forgetAccountView()
@@ -1444,10 +1462,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes the account's data from Planner's server and signs this phone out ([then]: it ended, either way). */
     fun deleteServerData(then: () -> Unit) {
-        viewModelScope.launch {
+        write {
             val done = runSuspendCatching { container.deleteServerData() }.isSuccess
             if (done) forgetAccountView()
-            then()
+            if (viewModelScope.isActive) then()
             emit(Notice.ServerDataDeleted(done))
         }
     }
@@ -1550,7 +1568,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A calendar's colour: written to Google where Google holds it. */
     fun setCalendarColor(calendarId: String, color: String) {
-        viewModelScope.launch { repo.setCalendarColor(calendarId, color) }
+        write { repo.setCalendarColor(calendarId, color) }
     }
 
     fun updateSettings(transform: (PlannerSettings) -> PlannerSettings) {
@@ -1560,18 +1578,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (before.projects != after.projects || before.cal != after.cal ) reload(fresh = true)
     }
 
-    fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null) {
-        viewModelScope.launch { repo.planTask(task, plan, hostKey, index) }
+    fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, onDone: () -> Unit = {}) {
+        write {
+            repo.planTask(task, plan, hostKey, index)
+            onDone()
+        }
     }
 
     /** Plans a task by dropping it at [start] (snapped); a slot or meeting under the finger takes it in. */
     // The block menu (long-press and let go): a slot split or fitted.
     fun splitSlot(e: CalEvent) {
-        viewModelScope.launch { repo.splitSlot(e) }
+        write { repo.splitSlot(e) }
     }
 
     fun fitSlot(e: CalEvent) {
-        viewModelScope.launch { repo.fitSlot(e) }
+        write { repo.fitSlot(e) }
     }
 
     fun dropTask(task: Task, start: Long, hostKey: String?, index: Int?, snapKey: String? = null) {
@@ -1580,7 +1601,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val length = repo.ownMinutes(task) * Dates.MINUTE
         // Dropped on or against a planned task or slot of its own project: snapped into a time slot.
         if (host == null && snapKey != null) {
-            viewModelScope.launch { repo.snapIntoSlot(task, start, length, snapKey) }
+            write { repo.snapIntoSlot(task, start, length, snapKey) }
             return
         }
         // A task with only a start keeps having no end where it lands on its own.
@@ -1596,7 +1617,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dropProject(projectId: String, start: Long, minutes: Int) {
-        viewModelScope.launch { repo.dropProject(projectId, start, minutes) }
+        write { repo.dropProject(projectId, start, minutes) }
     }
 
     fun planAllDay(task: Task, day: LocalDate) {
@@ -1606,37 +1627,37 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun unplan(task: Task) = planTask(task, null)
 
     fun leaveMeeting(task: Task) {
-        viewModelScope.launch { repo.leaveMeeting(task) }
+        write { repo.leaveMeeting(task) }
     }
 
     /** Links a meeting note to [e], or unlinks it (null); [done] runs when the write is over. */
     fun setMeetingNote(e: CalEvent, note: Pair<String, String>?, done: () -> Unit = {}) {
-        viewModelScope.launch {
+        write {
             repo.setMeetingNote(e, note)
-            done()
+            whenOpen(done)()
         }
     }
 
     /** A new meeting note for [e] in its project's database, linked to it; [done] runs when it is over. */
     fun createMeetingNote(e: CalEvent, untitled: String, eventLabel: String, guestsLabel: String, done: () -> Unit = {}) {
-        viewModelScope.launch {
+        write {
             repo.createMeetingNote(e, e.projectId, untitled, eventLabel, guestsLabel)
-            done()
+            whenOpen(done)()
         }
     }
 
     fun reorderSlot(slotKey: String, ids: List<String>) {
-        viewModelScope.launch { repo.reorderSlot(slotKey, ids) }
+        write { repo.reorderSlot(slotKey, ids) }
     }
 
     /** [end]: by default it keeps its length; an all-day event moved over a clock change passes its own. */
     fun moveEvent(e: CalEvent, start: Long, notify: Boolean, end: Long = start + (e.end - e.start)) {
-        viewModelScope.launch { repo.moveEvent(e, start, end, notify) }
+        write { repo.moveEvent(e, start, end, notify) }
     }
 
     /** An event or slot made longer or shorter by dragging its bottom edge: it keeps its start. */
     fun resizeEvent(e: CalEvent, end: Long, notify: Boolean) {
-        viewModelScope.launch { repo.moveEvent(e, e.start, end, notify) }
+        write { repo.moveEvent(e, e.start, end, notify) }
     }
 
     fun saveEvent(
@@ -1650,31 +1671,31 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         slotDone: List<SlotDone>? = null,
         onDone: (Boolean) -> Unit,
     ) {
-        viewModelScope.launch {
+        write {
             val ok = if (existing == null) {
                 if (slotTasks != null) repo.createSlot(slotProject, draft.start, draft.end, slotTasks, free = draft.free, calendarId = calendarId.ifEmpty { null }) != null
                 else repo.createEvent(calendarId, draft, notify) != null
             } else {
                 repo.updateEvent(existing, draft, notify, slotProject, slotTasks, scope, slotDone = slotDone)
             }
-            onDone(ok)
+            whenOpen(onDone)(ok)
         }
     }
 
     fun deleteEvent(e: CalEvent, notify: Boolean, scope: SeriesScope, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.deleteEvent(e, notify, scope)) }
+        write { whenOpen(onDone)(repo.deleteEvent(e, notify, scope)) }
     }
 
     fun respond(e: CalEvent, response: String, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { onDone(repo.respond(e, response)) }
+        write { whenOpen(onDone)(repo.respond(e, response)) }
     }
 
     /** Makes a task; with [slotKey] it then goes into that time slot (at [plan], the slot's times). */
     fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, slotKey: String? = null, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        write {
             val task = repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute)
             if (task != null && slotKey != null) repo.planTask(task, plan, slotKey, null)
-            onDone(task != null)
+            whenOpen(onDone)(task != null)
         }
     }
 
@@ -1682,24 +1703,24 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun newTaskFields(projectId: String, sourceKey: String) = repo.newTaskFields(projectId, sourceKey)
 
     fun saveNotionTask(task: Task, props: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.updateNotionTask(task, props, updated, revert)) }
+        write { whenOpen(onDone)(repo.updateNotionTask(task, props, updated, revert)) }
     }
 
     fun saveClickUpTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.updateClickUpTask(task, fields, updated, revert)) }
+        write { whenOpen(onDone)(repo.updateClickUpTask(task, fields, updated, revert)) }
     }
 
     /** [writeDeadline]: [deadline] (a day or null) goes to Google too, through Google Tasks times. */
     fun saveGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject?, writeDeadline: Boolean = false, deadline: String? = null, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.updateGoogleTask(task, fields, updated, revert, writeDeadline, deadline)) }
+        write { whenOpen(onDone)(repo.updateGoogleTask(task, fields, updated, revert, writeDeadline, deadline)) }
     }
 
     /** Ticks [task] off in its service, after the confirmation the caller showed ([PlannerRepository.completeTask]). */
     fun completeTask(task: Task, status: String? = null, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch {
+        write {
             val ok = repo.completeTask(task, status)
             if (ok) countDone(task)
-            onDone(ok)
+            whenOpen(onDone)(ok)
         }
     }
 
@@ -1718,7 +1739,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * with one "N taken voltooid" whose Ongedaan maken takes them all back.
      */
     fun completeTasks(tasks: List<Task>) {
-        viewModelScope.launch {
+        write {
             val caught = java.util.Collections.synchronizedList(ArrayList<Notice>())
             batch = caught
             var count = 0
@@ -1765,7 +1786,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes a task in its service (Notion: to the trash), with its planning. */
     fun deleteTask(task: Task, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.deleteTask(task)) }
+        write { whenOpen(onDone)(repo.deleteTask(task)) }
     }
 
     fun running(): TimeEntry? = state.value.data.running
@@ -1786,7 +1807,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!oneAtATime.take(startKey)) return
-        viewModelScope.launch {
+        write {
             try {
                 startNow(projectId, description, task, start, extraValues, opdrachtId, open)
             } finally {
@@ -1800,10 +1821,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The new-timer form with an end: saves that time in Notion instead of starting a timer. */
     fun createEntry(projectId: String, description: String, start: Long, end: Long, task: Task? = null, opdrachtId: String? = null, extraValues: Map<String, String> = emptyMap(), onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch {
+        write {
             val ok = repo.createEntry(projectId, description, start, end, task, opdrachtId, extraValues)
             if (ok) device.set(KEY_LAST_PROJECT, projectId)
-            onDone(ok)
+            whenOpen(onDone)(ok)
         }
     }
 
@@ -1815,7 +1836,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             _prompt.value = TimerPrompt.Switch(run, d.projectId, d.description, null, null, d.extraValues, restart = d)
             return
         }
-        viewModelScope.launch { restartNow(d) }
+        // A second tap before the first timer shows would start two.
+        if (!oneAtATime.take(startKey)) return
+        write {
+            try {
+                restartNow(d)
+            } finally {
+                oneAtATime.release(startKey)
+            }
+        }
     }
 
     /** True when the timer started. */
@@ -1867,9 +1896,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** A project's extra fields with their options, for the timer forms. */
     suspend fun extraInfo(projectId: String) = repo.extraInfo(projectId)
 
-    /** Saves part of a running timer while it is edited (description, start, extra fields). */
-    fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch { onDone(repo.autoSave(entry, description, start, extraValues)) }
+    /** Saves part of a running timer while it is edited (description, start, extra fields, opdracht). */
+    fun autoSave(entry: TimeEntry, description: String? = null, start: Long? = null, extraValues: Map<String, String>? = null, opdrachtId: String? = null, onDone: (Boolean) -> Unit = {}) {
+        write { whenOpen(onDone)(repo.autoSave(entry, description, start, extraValues, opdrachtId)) }
     }
 
     fun confirmSwitch() {
@@ -1877,7 +1906,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _prompt.value = null
         // The stop is quiet; one "Timer gewisseld" says both (or "Timer gestopt" when the new one did not start).
         stopTimer(p.running) {
-            viewModelScope.launch {
+            write {
                 val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId, p.open)
                 _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped())
             }
@@ -1894,7 +1923,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * is a chosen "Stoppen om" (null: now); it is kept through those questions.
      */
     fun stopTimer(entry: TimeEntry, end: Long? = null, then: (() -> Unit)? = null) {
-        viewModelScope.launch { stopFlow(entry, null, then, end) }
+        write { stopFlow(entry, null, then, end) }
     }
 
     private suspend fun stopFlow(entry: TimeEntry, description: String?, then: (() -> Unit)?, end: Long? = null, chosenOpdracht: String? = null, extraValues: Map<String, String>? = null) {
@@ -1932,7 +1961,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun stopWithOpdracht(opdrachtId: String) {
         val p = _prompt.value as? TimerPrompt.PickOpdracht ?: return
         _prompt.value = null
-        viewModelScope.launch {
+        write {
             p.entry.taskIds.firstOrNull()?.let { device.set(KEY_OPDRACHT + it, opdrachtId) }
             stopFlow(p.entry, p.description, p.then, p.end, chosenOpdracht = opdrachtId)
         }
@@ -1943,7 +1972,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val p = _prompt.value as? TimerPrompt.NeedDescription ?: return
         if (description.isBlank()) return
         _prompt.value = null
-        viewModelScope.launch { stopFlow(p.entry, description.trim(), p.then, p.end) }
+        write { stopFlow(p.entry, description.trim(), p.then, p.end) }
     }
 
     /** The required extra fields filled in at Stop. */
@@ -1951,18 +1980,18 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val p = _prompt.value as? TimerPrompt.NeedExtras ?: return
         if (ExtraFields.missingRequired(p.defs, p.entry.extraValues + values).isNotEmpty()) return
         _prompt.value = null
-        viewModelScope.launch { stopFlow(p.entry, p.description, p.then, p.end, chosenOpdracht = p.opdracht, extraValues = values) }
+        write { stopFlow(p.entry, p.description, p.then, p.end, chosenOpdracht = p.opdracht, extraValues = values) }
     }
 
     /** Throws a running timer away (the Notion page goes to the trash), whatever it misses. */
     fun discardTimer(entry: TimeEntry, onDone: (Boolean) -> Unit = {}) {
         _prompt.value = null
-        viewModelScope.launch { onDone(repo.deleteEntry(entry)) }
+        write { whenOpen(onDone)(repo.deleteEntry(entry)) }
     }
 
     /** Saves an edited entry; [opdrachtId] null leaves the opdracht as it is, "" clears it. */
     fun saveEntry(entry: TimeEntry, start: Long, end: Long?, description: String, opdrachtId: String?, extraValues: Map<String, String>? = null, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.saveEntry(entry, start, end, description, opdrachtId, extraValues = extraValues)) }
+        write { whenOpen(onDone)(repo.saveEntry(entry, start, end, description, opdrachtId, extraValues = extraValues)) }
     }
 
     /**
@@ -1970,15 +1999,17 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * at [end] ("Stoppen om") or now.
      */
     fun saveAndStop(entry: TimeEntry, start: Long, description: String, opdrachtId: String?, end: Long?, extraValues: Map<String, String>? = null, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        write {
             val extrasChanged = extraValues != null && extraValues.any { (k, v) -> entry.extraValues[k] != v }
             val changed = start != entry.start || description != entry.description || opdrachtId != null || extrasChanged
             if (changed && !repo.saveEntry(entry, start, null, description, opdrachtId, quiet = true, extraValues = extraValues?.takeIf { extrasChanged })) {
-                onDone(false)
-                return@launch
+                whenOpen(onDone)(false)
+                return@write
             }
-            stopTimer(state.value.data.entries.firstOrNull { it.id == entry.id } ?: entry, end = end)
-            onDone(true)
+            val now = state.value.data.entries.firstOrNull { it.id == entry.id } ?: entry
+            // Stopped elsewhere meanwhile: that stop stays, nothing is asked for it.
+            if (entry.running && !now.running) repo.stopTimer(now, null) else stopTimer(now, end = end)
+            whenOpen(onDone)(true)
         }
     }
 
@@ -1989,23 +2020,23 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteEntry(entry: TimeEntry, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        write {
             val ok = repo.deleteEntry(entry)
             if (ok) dropFromBoard(entry)
-            onDone(ok)
+            whenOpen(onDone)(ok)
         }
     }
 
     /** Opslaan on a Toggl entry: written to Toggl, the answer replaces the shown entry. */
     fun saveTogglEntry(entry: TimeEntry, edit: TogglEdit, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(repo.saveTogglEntry(entry, edit)) }
+        write { whenOpen(onDone)(repo.saveTogglEntry(entry, edit)) }
     }
 
     fun deleteTogglEntry(entry: TimeEntry, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        write {
             val ok = repo.deleteTogglEntry(entry)
             if (ok) dropFromBoard(entry)
-            onDone(ok)
+            whenOpen(onDone)(ok)
         }
     }
 
@@ -2014,23 +2045,24 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
      */
     fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, open: Boolean = true, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch {
+        write {
             val started = repo.startTogglTimer(projectId, description, start, from, choice, stop)
             if (started != null) {
                 _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                 device.set(KEY_LAST_PROJECT, projectId)
                 TimeTracking.openAfterStart(started, open)?.let { _started.emit(it) }
             }
-            onDone(started != null)
+            whenOpen(onDone)(started != null)
         }
     }
 
     /** Stops a running Toggl timer now. */
-    fun stopTogglTimer(entry: TimeEntry, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch {
-            val stopped = repo.stopTogglTimer(entry)
+    /** [edit]: what was changed in the timer's form, saved first; when that fails the timer runs on. */
+    fun stopTogglTimer(entry: TimeEntry, edit: TogglEdit? = null, onDone: (Boolean) -> Unit = {}) {
+        write {
+            val stopped = repo.stopTogglTimer(entry, edit)
             if (stopped != null) _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = b.entries.map { if (it.id == stopped.id) stopped else it }) }
-            onDone(stopped != null)
+            whenOpen(onDone)(stopped != null)
         }
     }
 

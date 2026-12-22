@@ -264,8 +264,13 @@ async function writeLog(d, r, before0, after0) {
   const delta = stockDelta(r, before, after, ymdOf(d.now));
   if (delta) {
     const left = round2(r.supply.stock + delta);
-    await writeStock(d, r, left);
-    return { id, left };
+    // The log is written: an error here would read as "not ticked off", and trying again counts it twice.
+    try {
+      await writeStock(d, r, left);
+      return { id, left };
+    } catch {
+      return { id, left: r.supply.stock, note: 'This was saved, but the supply could not be updated: correct it in Planner.' };
+    }
   }
   return { id, left: r.supply ? r.supply.stock : null };
 }
@@ -294,15 +299,18 @@ export function routineTools({ ToolError }) {
     const state = args.state || 'done';
     const id0 = r.id.replace(/-/g, '');
     const today = ymdOf(d.now);
+    const amount = args.amount ?? 1;
+    if (!Number.isInteger(amount) || amount < 1 || amount > 100) throw new ToolError('amount must be a whole number from 1 to 100.');
+    if (amount > 1 && r.repeat !== 'count') throw new ToolError(`amount is only for a counted routine; mark the moments of "${r.name}" one after another.`);
     let before = null;
     let after = null;
     if (r.repeat === 'count') {
       if (state === 'skipped') throw new ToolError(`"${r.name}" counts how often per ${r.period}: it can only go up (done) or down (open).`);
       before = dayEntry(r, d.now, d.logs);
-      if (state === 'done') after = before ? { ...before, count: before.count + 1 } : { routine: id0, day: today, time: null, state: 'done', count: 1 };
+      if (state === 'done') after = before ? { ...before, count: before.count + amount } : { routine: id0, day: today, time: null, state: 'done', count: amount };
       else {
         if (!before || before.count < 1) throw new ToolError(`Nothing of "${r.name}" is counted today.`);
-        after = before.count > 1 ? { ...before, count: before.count - 1 } : null;
+        after = before.count > amount ? { ...before, count: before.count - amount } : null;
       }
     } else {
       const states = momentStates(r, d.now, d.logs, d.now);
@@ -319,10 +327,10 @@ export function routineTools({ ToolError }) {
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };
       }
     }
-    const { id, left } = await writeLog(d, r, before, after);
+    const { id, left, note } = await writeLog(d, r, before, after);
     const logs = [...(after ? [{ ...after, id }] : []), ...d.logs.filter((l) => !before || l.id !== before.id)];
     const out = routineOut(r.supply ? { ...r, supply: { ...r.supply, stock: left } } : r, { ...d, logs });
-    return { changed: true, state, routine: out };
+    return { changed: true, state, routine: out, ...(note ? { note } : {}) };
   }
 
   async function planRoutine(args, ctx) {
@@ -398,6 +406,7 @@ export function routineTools({ ToolError }) {
         properties: {
           routine: ROUTINE,
           state: { type: 'string', enum: ['done', 'skipped', 'open'], description: 'Default: done.' },
+          amount: { type: 'integer', minimum: 1, maximum: 100, description: 'A counted routine only: how many to add (done) or take off (open), default 1. For several, use this in one call: calls at the same moment count as one.' },
           time: { type: 'string', description: "Today's moment (HH:MM) to change; default: the next one." },
         },
         required: ['routine'],

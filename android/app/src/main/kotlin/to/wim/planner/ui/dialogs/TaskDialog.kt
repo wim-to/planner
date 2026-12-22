@@ -144,6 +144,8 @@ private class TaskForm(private var task: Task, private var cuDueMinute: Int?) {
     var failed by mutableStateOf(false)
     val before = mutableStateMapOf<String, Any?>()
     val values = mutableStateMapOf<String, Any?>()
+    /** The page's dates as Notion has them, with their end (the rows show the start). */
+    val dates = mutableMapOf<String, JsonObject>()
     var users by mutableStateOf<List<Person>>(emptyList())
     var statuses by mutableStateOf<List<CuStatus>>(emptyList())
     var cuStatus by mutableStateOf(task.status)
@@ -267,6 +269,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 sc.props.filter { it.type in TaskProps.EDITABLE && it.name != task.planProp }.forEach { p ->
                     val v = TaskProps.read(p.type, page.o("properties").o(p.name))
                     before[p.name] = v
+                    if (p.type == "date") page.o("properties").o(p.name).o("date")?.let { form.dates[p.name] = it }
                     values[p.name] = v
                 }
                 form.relations = sc.props.filter { it.type == "relation" }.map { p ->
@@ -299,17 +302,25 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     // "Opslaan" saves the whole form: a planning changed here goes along, on the task as just saved.
     // Planning it anew also takes it out of its slot and meeting (spec "Plan by dragging").
-    fun done(updated: Task) {
+    fun finish(updated: Task, then: () -> Unit) {
         when (val c = planChange) {
-            PlanChange.None -> if (planDraft.leaveMeeting) vm.leaveMeeting(updated)
-            PlanChange.Unplan -> vm.unplan(updated)
-            is PlanChange.At -> vm.planTask(updated, c.plan)
-            is PlanChange.IntoSlot -> vm.planTask(updated, c.plan, c.key)
+            PlanChange.None -> {
+                if (planDraft.leaveMeeting) vm.leaveMeeting(updated)
+                then()
+            }
+            // What follows (Voltooien) waits for the planning: refused, it would show the task open again.
+            PlanChange.Unplan -> vm.planTask(updated, null, onDone = then)
+            is PlanChange.At -> vm.planTask(updated, c.plan, onDone = then)
+            is PlanChange.IntoSlot -> vm.planTask(updated, c.plan, c.key, onDone = then)
         }
         onDismiss()
     }
 
-    fun save() {
+    /** [then]: what happens next with the task as saved. */
+    fun save(then: (Task) -> Unit = {}) {
+        fun done(updated: Task) {
+            finish(updated) { then(updated) }
+        }
         saving = true
         if (task.kind == SourceKind.GTASKS) {
             val fwd = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
@@ -329,7 +340,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             val updated = if (dueChanged) task.copy(title = title, notes = gtNotes, deadline = due, deadlineFull = due, gDeadline = due) else task.copy(title = title, notes = gtNotes)
             vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back), dueChanged, due) { ok -> saving = false; if (ok) done(updated) }
         } else if (task.kind == SourceKind.NOTION) {
-            val (props, undo) = TaskProps.diff(types, before.toMap(), values.toMap())
+            val (props, undo) = TaskProps.diff(types, before.toMap(), values.toMap(), form.dates)
             // The title is a property too: Notion keeps it (Wim, 2026-12-05).
             val title = gtTitle.trim().ifEmpty { task.title }
             val titleProp = schema?.titleProp?.takeIf { it.isNotEmpty() && title != task.title }
@@ -557,13 +568,13 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                             }
                             "date" -> {
                                 val v = values[p.name] as? String
-                                // The deadline keeps an optional time (Notion does); other dates are days.
+                                // The deadline keeps an optional time (Notion does); another date keeps the time it has.
                                 val withTime = p.name == task.deadlineProp
-                                val minute = if (withTime) NewKinds.deadlineMinute(v, zone) else null
-                                val day = if (withTime) Dates.localDay(v, zone) else Dates.parseDay(v)
+                                val minute = NewKinds.deadlineMinute(v, zone)
+                                val day = Dates.localDay(v, zone)
                                 FormRow(fieldIcon(p.type)) {
                                     Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    DateText(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = if (withTime) NewKinds.deadlineValue(it, minute, zone) else it.toString() }, end = true, onClear = { values[p.name] = null })
+                                    DateText(p.name, day, if (v == null) stringResource(R.string.none) else Format.value(v), { values[p.name] = NewKinds.deadlineValue(it, minute, zone) }, end = true, onClear = { values[p.name] = null })
                                 }
                                 if (withTime) FormRow(null) {
                                     Text(stringResource(R.string.field_deadline_time), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -633,7 +644,16 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         // Completing closes the task screen: the task leaves the lists and "Ongedaan maken" brings it back.
         CompleteTaskDialog(
             task.title,
-            onConfirm = { status -> confirmComplete = false; saving = true; vm.completeTask(task, status) { ok -> saving = false; if (ok) onDismiss() } },
+            onConfirm = { status ->
+                confirmComplete = false
+                // What was changed here is saved first.
+                if (dirty && loaded && !failed && PlanForm.valid(planDraft.fields)) {
+                    save { vm.completeTask(it, status) }
+                } else {
+                    saving = true
+                    vm.completeTask(task, status) { ok -> saving = false; if (ok) onDismiss() }
+                }
+            },
             onDismiss = { confirmComplete = false },
             choices = remember(task.id) { vm.completeChoices(task) },
         )

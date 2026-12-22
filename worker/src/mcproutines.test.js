@@ -69,6 +69,15 @@ test('mark_routine: done writes a log page and uses up the supply', async () => 
   assert.equal(out.routine.supply.left, 8.5);
 });
 
+test('mark_routine: several of a counted routine in one call', async () => {
+  const water = { id: 'aaaa-1111', properties: { Naam: title('Water'), Herhalen: { select: { name: 'X keer per periode' } }, Aantal: { number: 8 }, Periode: { select: { name: 'Dag' } } } };
+  const { ctx, writes } = fakeCtx({ routines: [water] });
+  await tools.mark_routine.run({ routine: 'Water', amount: 3 }, ctx);
+  assert.equal(writes[0].body.properties.Aantal.number, 3);
+  await assert.rejects(tools.mark_routine.run({ routine: 'Water', amount: 0 }, ctx), /whole number/);
+  await assert.rejects(tools.mark_routine.run({ routine: 'Sertraline', amount: 2 }, fakeCtx({ routines: [pills] }).ctx), /counted routine/);
+});
+
 test('restock_routine: one pack or a specific amount', async () => {
   const a = fakeCtx({ routines: [pills] });
   assert.equal((await tools.restock_routine.run({ routine: 'Sertraline' }, a.ctx)).left, 110);

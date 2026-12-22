@@ -140,7 +140,7 @@ export function timeTools(h) {
   }
 
   /** The running Toggl timers of the projects (or of one project): [{kind: 'toggl', raw, acct, project}]. */
-  async function togglRunning(ctx, settings, project = null) {
+  async function togglRunning(ctx, settings, project = null, unread = []) {
     const all = togglProjects(settings);
     const scope = project ? all.filter((p) => p.id === project.id) : all;
     const out = [];
@@ -151,6 +151,7 @@ export function timeTools(h) {
         raw = await ctx.call('toggl', `${TOGGL_API}me/time_entries/current`, { token: await ctx.serviceToken('toggl', acct) });
       } catch (error) {
         if (project || !(error instanceof ToolError)) throw error;
+        unread.push(...list.map((p) => p.name));
         continue;
       }
       if (!raw || !raw.id) continue;

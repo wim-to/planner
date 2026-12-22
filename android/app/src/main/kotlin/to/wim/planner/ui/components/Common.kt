@@ -656,6 +656,7 @@ fun FullScreenDialog(
 ) {
     var askDiscard by rememberSaveable { mutableStateOf(false) }
     val close = { if (dirty && !saving) askDiscard = true else onDismiss() }
+    ReportDirty(dirty)
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogBarsFollowTheme()
         // On a wide window the content is a centred column; a large title at the window's edge would sit apart from it.
@@ -836,6 +837,7 @@ fun InputSheet(
 ) {
     var askDiscard by rememberSaveable { mutableStateOf(false) }
     val unsaved by rememberUpdatedState(dirty)
+    ReportDirty(dirty)
     val state = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         // A sheet with changes stays up and asks first.

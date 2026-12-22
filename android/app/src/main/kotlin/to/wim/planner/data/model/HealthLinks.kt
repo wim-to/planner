@@ -175,6 +175,16 @@ object HealthLinks {
     fun openMoment(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): MomentState? =
         Routines.momentStates(r, day, logs, now).firstOrNull { it.state != "done" && it.state != "skipped" }
 
+    /**
+     * [units] that Geschiedenis ophalen may count: a day a count routine was ticked by hand has its
+     * trainings in that number already (audit 2026-12-22, round 14).
+     */
+    fun uncounted(r: Routine, units: List<HcUnit>, logs: List<RoutineLog>): List<HcUnit> {
+        val counted = counted(r, logs)
+        val byHand = if (r.isCount) logs.filter { it.routine == r.key && it.state == "done" && it.count > 0 && it.hc.isEmpty() }.map { it.day }.toSet() else emptySet()
+        return units.filter { it.key !in counted && it.day.toString() !in byHand }
+    }
+
     /** Every id a routine's log already holds (counted before, also on another phone). */
     fun counted(r: Routine, logs: List<RoutineLog>): Set<String> = logs.filter { it.routine == r.key }.flatMap { it.hc }.toSet()
 }

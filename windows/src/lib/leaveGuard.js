@@ -32,6 +32,16 @@ export function createLeaveGuard() {
 }
 
 /**
+ * Whether [now] still is the panel [was]: an answer that comes late closes only the panel that asked,
+ * never the one opened after it (audit 2026-12-22, round 18). A panel object that was only filled in
+ * further (its kind shown, its plan) is the same one.
+ */
+export function samePanel(was, now) {
+  if (!was || !now) return false;
+  return ['type', 'calId', 'id', 'key', 'entryId', 'kind', 'start', 'day', 'page', 'tab', 'seq'].every((k) => was[k] === now[k]) && (was.moment?.id ?? null) === (now.moment?.id ?? null);
+}
+
+/**
  * Leaves through `go` when nothing would be lost, or after `ask()` resolves truthy (the person chose
  * Weggooien). Resolves whether it left.
  */

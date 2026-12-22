@@ -9,7 +9,8 @@ import java.time.LocalDate
  */
 object RoutineSave {
     sealed interface Step {
-        data class Rename(val routine: Routine) : Step
+        /** [base]: the routine as the screen had it, so only its name is written. */
+        data class Rename(val routine: Routine, val base: Routine? = null) : Step
         data class State(val routine: Routine, val moment: CalMoment?, val state: String) : Step
         data class Unplan(val moment: CalMoment) : Step
         data class Move(val routine: Routine, val moment: CalMoment, val day: LocalDate, val time: String?, val minutes: Int?, val free: Boolean) : Step
@@ -22,7 +23,7 @@ object RoutineSave {
      */
     fun steps(stored: Routine, title: String, moment: CalMoment?, startState: String, state: String, changes: List<RoutinePlanChange>): List<Step> {
         val out = mutableListOf<Step>()
-        if (title.isNotBlank() && title.trim() != stored.name) out += Step.Rename(stored.copy(name = title.trim()))
+        if (title.isNotBlank() && title.trim() != stored.name) out += Step.Rename(stored.copy(name = title.trim()), stored)
         if (state != startState) out += Step.State(stored, moment, state)
         changes.forEach { c ->
             val p = c.plan

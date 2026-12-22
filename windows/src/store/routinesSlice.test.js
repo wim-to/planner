@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { routinesSlice } from './routinesSlice.js';
 import { VOCABS } from '../lib/routineNames.js';
+import { createGoogle } from '../lib/google.js';
+import { createOutbox } from '../lib/outbox.js';
+import { ymd } from '../lib/dates.js';
 
 // A routine with "Altijd inplannen" on, as Notion gives it.
 const P = VOCABS.nl.props;
 const page = {
   id: 'aaaa-bbbb',
   url: '',
+  last_edited_time: '2026-12-22T09:00:00.000Z',
   properties: {
     [P.name]: { title: [{ plain_text: 'Pil' }] },
     [P.times]: { rich_text: [{ plain_text: '08:00' }] },
@@ -28,7 +32,7 @@ function store(notion, ctx = {}) {
     state = { ...state, ...(typeof x === 'function' ? x(state) : x) };
   };
   const get = () => state;
-  const google = { insert: async (cal, body) => inserts.push(body.id), patch: async () => {}, remove: async () => {} };
+  const google = { insert: async (cal, body) => inserts.push(body.id), event: async () => null, patch: async () => {}, remove: async () => {} };
   Object.assign(state, routinesSlice(set, get, { N: () => notion, toast: () => {}, t: (k) => k, errText: String, google: () => google, ...ctx }));
   state.loadEvents = async () => {};
   state.scheduleNotifications = () => {};
@@ -106,4 +110,316 @@ test('a tick made offline stays while it waits, and is gone from the log once it
   waiting.clear();
   await s.get().loadRoutines();
   assert.deepEqual(s.get().routines.logs, []);
+});
+
+test('"Altijd inplannen": a series Google still has is left alone, a deleted one is written again (audit 2026-12-22, round 7)', async () => {
+  const run = async (event) => {
+    const written = [];
+    const google = { event, insert: async () => { written.push('insert'); throw Object.assign(new Error('exists'), { status: 409 }); }, patch: async () => written.push('patch'), remove: async () => {} };
+    const s = store(notion(false), { google: () => google });
+    await s.get().loadRoutines();
+    s.get().ensureRoutineSeries();
+    await settle();
+    await settle();
+    return written;
+  };
+  assert.deepEqual(await run(async () => ({ status: 'confirmed' })), []);
+  // Deleted before the routine was last changed: that change wants it back.
+  assert.deepEqual(await run(async () => ({ status: 'cancelled', updated: '2026-12-22T08:00:00.000Z' })), ['insert', 'patch']);
+  // Deleted after it: another device took it out, and this one still has the older routine (round 10).
+  assert.deepEqual(await run(async () => ({ status: 'cancelled', updated: '2026-12-22T09:00:30.000Z' })), []);
+  // Google can't be asked: nothing is written, not now and not from the queue.
+  assert.deepEqual(await run(async () => { throw new Error('offline'); }), []);
+});
+
+test('saving a routine writes only what the form changed (audit 2026-12-22, round 8)', async () => {
+  const updates = [];
+  const n = { ...notion(false), update: async (id, props) => updates.push(props) };
+  const s = store(n);
+  await s.get().loadRoutines();
+  const opened = s.get().routines.list[0];
+  // Another device moved it to 09:00 while the form was open.
+  s.get().routines.list = [{ ...opened, times: ['09:00'] }];
+  const saved = await s.get().saveRoutine({ ...opened, name: 'Vitamine' }, opened);
+  assert.deepEqual([saved.name, saved.times], ['Vitamine', ['09:00']]);
+  assert.deepEqual(updates.map((x) => Object.keys(x)), [[P.name]]);
+});
+
+test('a change the calendar does not show leaves the "Altijd inplannen" series alone', async () => {
+  const written = [];
+  const google = { event: async () => ({ status: 'confirmed' }), insert: async (cal, body) => written.push(body.summary), patch: async () => {}, remove: async () => {} };
+  const s = store({ ...notion(false), update: async () => {} }, { google: () => google });
+  await s.get().loadRoutines();
+  const r = s.get().routines.list[0];
+  await s.get().saveRoutine({ ...r, remind: !r.remind }, r);
+  assert.deepEqual(written, []);
+  await s.get().saveRoutine({ ...r, name: 'Vitamine' }, r);
+  assert.deepEqual(written, ['Vitamine']);
+});
+
+/** A store on a calendar with an offline queue, as the apps have it; [times] are the live series. */
+async function withCalendar() {
+  const cal = new Map();
+  const mem = new Map();
+  let offline = false;
+  const send = async (service, req) => {
+    if (offline) return { status: 0, data: null };
+    const id = /events\/([^/?]+)$/.exec(req.path)?.[1];
+    const method = req.method || 'GET';
+    if (method === 'GET') return cal.has(id) ? { status: 200, data: cal.get(id) } : { status: 404, data: {} };
+    if (method === 'POST' && cal.has(req.body.id)) return { status: 409, data: {} };
+    const key = id || req.body.id;
+    cal.set(key, method === 'DELETE' ? { ...cal.get(key), status: 'cancelled' } : { ...cal.get(key), status: 'confirmed', ...req.body });
+    return { status: method === 'DELETE' ? 204 : 200, data: method === 'DELETE' ? null : cal.get(key) };
+  };
+  const outbox = createOutbox({ storage: { get: (k) => mem.get(k), set: (k, v) => mem.set(k, v) }, send });
+  const g = createGoogle(outbox.request);
+  const two = { ...page, properties: { ...page.properties, [P.times]: { rich_text: [{ plain_text: '08:00, 20:00' }] } } };
+  const s = store({ ...notion(false), queryAll: async (db) => (db === 'db' ? [two] : []), update: async () => {} }, { google: () => g });
+  const live = () => [...cal.values()].filter((e) => e.status !== 'cancelled');
+  await s.get().loadRoutines();
+  s.get().ensureRoutineSeries();
+  await new Promise((r) => setTimeout(r, 30));
+  return { s, outbox, setOffline: (x) => { offline = x; }, times: () => live().map((e) => e.start.dateTime.slice(11, 16)).sort(), cal };
+}
+
+test('offline, each time of an "Altijd inplannen" routine is written by itself (audit 2026-12-22, round 9)', async () => {
+  for (const [change, want] of [[['08:00', '21:00'], ['08:00', '21:00']], [['08:00', '20:00', '22:00'], ['08:00', '20:00', '22:00']]]) {
+    const c = await withCalendar();
+    assert.deepEqual(c.times(), ['08:00', '20:00']);
+    const r = c.s.get().routines.list[0];
+    c.setOffline(true);
+    await c.s.get().saveRoutine({ ...r, times: change }, r);
+    c.setOffline(false);
+    await c.outbox.flush();
+    assert.deepEqual(c.times(), want);
+  }
+});
+
+test('offline, a routine paused and resumed is back in the calendar', async () => {
+  const c = await withCalendar();
+  c.setOffline(true);
+  await c.s.get().setRoutinePaused(c.s.get().routines.list[0], true);
+  await c.s.get().setRoutinePaused(c.s.get().routines.list[0], false);
+  c.setOffline(false);
+  await c.outbox.flush();
+  assert.deepEqual(c.times(), ['08:00', '20:00']);
+});
+
+test('one missing time of a routine is written, the time that is there is not', async () => {
+  const c = await withCalendar();
+  const [id] = [...c.cal.keys()].filter((k) => k.endsWith('2000'));
+  c.cal.delete(id);
+  const inserts = [];
+  const s = store({ ...notion(false), queryAll: async (db) => (db === 'db' ? [{ ...page, properties: { ...page.properties, [P.times]: { rich_text: [{ plain_text: '08:00, 20:00' }] } } }] : []) }, { google: () => ({ event: async () => null, insert: async (cal, body) => inserts.push(body.id) }) });
+  await s.get().loadRoutines();
+  s.get().events = [{ id: 'x', routineId: 'aaaabbbb', routineAt: '08:00' }];
+  s.get().ensureRoutineSeries();
+  await settle();
+  await settle();
+  assert.deepEqual(inserts, [id]);
+});
+
+test('a count routine counts on from what another device counted (audit 2026-12-22, round 9)', async () => {
+  const updates = [];
+  const day = ymd(new Date());
+  const L = VOCABS.nl.log;
+  const log = (count) => ({ id: 'l1', properties: { [L.routine]: { relation: [{ id: 'aaaa-bbbb' }] }, [L.moment]: { date: { start: day } }, [L.status]: { select: { name: 'Gedaan' } }, [L.count]: { number: count } } });
+  const counted = { ...page, properties: { ...page.properties, [P.repeat]: { select: { name: 'Aantal keer' } }, [P.always]: { checkbox: false } } };
+  const n = { ...notion(false), queryAll: async (db) => (db === 'db' ? [counted] : [log(1)]), page: async () => log(4), update: async (id, props) => updates.push(props) };
+  const s = store(n);
+  s.get().pushUndo = () => {};
+  await s.get().loadRoutines();
+  const r = { ...s.get().routines.list[0], repeat: 'count' };
+  await s.get().tickRoutine(r);
+  assert.deepEqual(updates.map((x) => x[L.count].number), [5]);
+});
+
+/** Notion in memory, shared with another device: a routine with a supply, its log, and a read to hold up. */
+function sharedNotion() {
+  const L = VOCABS.nl.log;
+  const shared = { stock: 5, logs: [], hold: null };
+  const routine = () => ({ ...page, properties: { ...page.properties, [P.always]: { checkbox: false }, [P.stock]: { number: shared.stock }, [P.per]: { number: 1 }, [P.pack]: { number: 30 } } });
+  shared.notion = {
+    columns: async (db) => Object.values(db === 'db' ? P : L),
+    queryAll: async (db) => {
+      const out = db === 'db' ? [routine()] : structuredClone(shared.logs);
+      await shared.hold;
+      return out;
+    },
+    page: async (id) => (id === page.id ? routine() : shared.logs.find((l) => l.id === id)),
+    update: async (id, props) => {
+      if (props[P.stock]) shared.stock = props[P.stock].number;
+    },
+    create: async (db, props) => {
+      const made = { id: `log${shared.logs.length}`, created_time: new Date().toISOString(), properties: props };
+      shared.logs.push(made);
+      return made;
+    },
+    archive: async (id) => (shared.logs = shared.logs.filter((l) => l.id !== id)),
+  };
+  return shared;
+}
+
+test('a supply another device used or filled up is counted on from there (audit 2026-12-22, round 10)', async () => {
+  const shared = sharedNotion();
+  const s = store(shared.notion);
+  const undo = [];
+  s.get().pushUndo = (label, fn) => undo.push(fn);
+  await s.get().loadRoutines();
+  const r = s.get().routines.list[0];
+  shared.stock = 35;
+  assert.equal(await s.get().tickRoutine(r), true);
+  assert.equal(shared.stock, 34);
+  assert.equal(s.get().routines.list[0].supply.stock, 34);
+  shared.stock = 30;
+  await s.get().restockRoutine(r);
+  assert.equal(shared.stock, 60);
+  shared.stock = 59;
+  await undo.at(-1)();
+  assert.equal(shared.stock, 29);
+});
+
+test('a tick made while the routines load stays shown, and is not made twice', async () => {
+  const shared = sharedNotion();
+  const s = store(shared.notion);
+  s.get().pushUndo = () => {};
+  await s.get().loadRoutines();
+  let go;
+  shared.hold = new Promise((done) => (go = done));
+  const loading = s.get().loadRoutines();
+  await settle();
+  assert.equal(await s.get().tickRoutine(s.get().routines.list[0]), true);
+  go();
+  await loading;
+  assert.equal(s.get().routines.logs.length, 1);
+  assert.equal(s.get().routines.list[0].supply.stock, 4);
+  assert.equal(await s.get().tickRoutine(s.get().routines.list[0]), false);
+  assert.equal(shared.logs.length, 1);
+});
+
+/** One Notion and one Google Calendar, for several devices; [delay] in ms per call. */
+function world({ supply = false, always = true } = {}) {
+  const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  const w = { cal: new Map(), delay: {}, clock: Date.parse('2026-12-22T10:00:30Z'), edited: page.last_edited_time };
+  w.props = { ...page.properties, [P.always]: { checkbox: always }, ...(supply ? { [P.stock]: { number: 5 }, [P.per]: { number: 1 } } : {}) };
+  const routine = () => ({ ...page, last_edited_time: w.edited, properties: structuredClone(w.props) });
+  const read = (v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Array.isArray(x) ? x.map((y) => ({ ...y, plain_text: y.plain_text ?? y.text?.content ?? '' })) : x]));
+  const minutes = () => {
+    w.clock += 60000;
+    return new Date(w.clock).toISOString();
+  };
+  const theirs = {
+    columns: async (db) => Object.values(db === 'db' ? P : VOCABS.nl.log),
+    queryAll: async (db) => (db === 'db' ? [routine()] : []),
+    page: async () => {
+      const now = routine();
+      await wait(w.delay.page);
+      return now;
+    },
+    update: async (id, props) => {
+      await wait(w.delay.update);
+      for (const [k, v] of Object.entries(props)) w.props[k] = read(v);
+      w.edited = minutes();
+    },
+    create: async () => ({ id: 'log1', created_time: w.edited }),
+    archive: async () => {},
+  };
+  const google = {
+    event: async (cal, id) => w.cal.get(id) || null,
+    insert: async (cal, body) => {
+      if (w.cal.has(body.id)) throw Object.assign(new Error('there'), { status: 409 });
+      w.cal.set(body.id, body);
+    },
+    patch: async (cal, id, body) => w.cal.set(id, { ...w.cal.get(id), ...body }),
+    remove: async (cal, id) => w.cal.set(id, { ...w.cal.get(id), status: 'cancelled', updated: minutes() }),
+  };
+  w.live = () => [...w.cal.values()].filter((e) => e.status !== 'cancelled').map((e) => e.start.dateTime.slice(11, 16)).sort();
+  w.device = async () => {
+    const { get } = store(theirs, { google: () => google });
+    get().pushUndo = () => {};
+    get().updateSettings = (f) => Object.assign(get().settings, f(get().settings));
+    await get().loadRoutines();
+    return { get, one: () => get().routines.list[0] };
+  };
+  return w;
+}
+
+test('a change on a device that still has the routine of before leaves its other times alone (audit 2026-12-22, round 11)', async () => {
+  for (const [there, here, left] of [
+    [{ times: ['09:00'] }, { name: 'Pil 500 mg' }, ['09:00']],
+    [{ paused: true }, { name: 'Pil 500 mg' }, []],
+    [{ times: ['09:00'] }, { times: ['10:00'] }, ['10:00']],
+    [{ paused: true }, null, []],
+  ]) {
+    const w = world();
+    const pc = await w.device();
+    pc.get().ensureRoutineSeries();
+    await settle();
+    const phone = await w.device();
+    assert.deepEqual(w.live(), ['08:00']);
+    await pc.get().saveRoutine({ ...pc.one(), ...there }, pc.one());
+    if (here) await phone.get().saveRoutine({ ...phone.one(), ...here }, phone.one());
+    else await phone.get().setRoutineCat('', { minutes: 30 });
+    for (const d of [pc, phone]) {
+      await d.get().loadRoutines();
+      d.get().ensureRoutineSeries();
+    }
+    await settle();
+    assert.deepEqual(w.live(), left);
+  }
+});
+
+test('a stock typed in the form and a tick at the same moment both count (audit 2026-12-22, round 11)', async () => {
+  for (const tickFirst of [true, false]) {
+    const w = world({ supply: true, always: false });
+    w.delay = { page: 20, update: 20 };
+    const d = await w.device();
+    const opened = d.one();
+    const save = () => d.get().saveRoutine({ ...opened, supply: { ...opened.supply, stock: 30 } }, opened);
+    const tick = () => d.get().tickRoutine(d.one());
+    const first = tickFirst ? tick() : save();
+    await new Promise((r) => setTimeout(r, 5));
+    await Promise.all([first, tickFirst ? save() : tick()]);
+    assert.ok(w.props[P.stock].number >= 29, `Notion has ${w.props[P.stock].number}`);
+    assert.equal(d.one().supply.stock, w.props[P.stock].number);
+  }
+});
+
+test('the stock is right when the routines go from the screen while it is read (audit 2026-12-22, round 11)', async () => {
+  const w = world({ supply: true, always: false });
+  w.delay = { page: 20 };
+  const d = await w.device();
+  const ticked = d.get().tickRoutine(d.one());
+  await new Promise((r) => setTimeout(r, 5));
+  d.get().routines.list.length = 0;
+  await ticked;
+  assert.equal(w.props[P.stock].number, 4);
+});
+
+test('a moment ticked in the list while its panel was open is not logged twice (audit 2026-12-22, round 17)', async () => {
+  const P = VOCABS.nl.props;
+  let stock = 5;
+  let pages = [];
+  const page = () => ({ id: 'aaaa-bbbb', url: '', last_edited_time: '2026-12-22T09:00:00.000Z', properties: { [P.name]: { title: [{ plain_text: 'Pil' }] }, [P.times]: { rich_text: [{ plain_text: '08:00' }] }, [P.repeat]: { select: { name: 'Elke dag' } }, [P.always]: { checkbox: false }, [P.stock]: { number: stock }, [P.per]: { number: 1 }, [P.pack]: { number: 30 } } });
+  const notion = {
+    columns: async (db) => Object.values(db === 'db' ? P : VOCABS.nl.log),
+    queryAll: async (db) => (db === 'db' ? [page()] : structuredClone(pages)),
+    page: async (id) => (id === 'aaaa-bbbb' ? page() : pages.find((l) => l.id === id)),
+    update: async (id, props) => { if (props[P.stock]) stock = props[P.stock].number; },
+    create: async (db, props) => { pages.push({ id: `log${pages.length}`, created_time: new Date().toISOString(), properties: props }); return pages.at(-1); },
+    archive: async (id) => { pages = pages.filter((l) => l.id !== id); },
+  };
+  let state = { settings: { lang: 'nl', routines: { db: 'db', log: 'log', acct: '0', cats: {} } }, accounts: { notion: { connected: true }, google: { connected: false } }, events: [], loadEvents: async () => {}, scheduleNotifications() {}, pushUndo() {} };
+  const get = () => state;
+  const set = (x) => { state = { ...state, ...(typeof x === 'function' ? x(state) : x) }; };
+  set(routinesSlice(set, get, { N: () => notion, toast() {}, t: (k) => k, errText: String, google: () => ({}) }));
+  await get().loadRoutines();
+  const [r] = get().routines.list;
+  const opened = { routine: r, day: ymd(new Date()), time: '08:00', state: 'open', log: null };
+  await get().tickRoutine(r);
+  assert.equal(await get().setRoutineState(r, opened, 'done'), true);
+  assert.deepEqual([pages.length, stock], [1, 4]);
+  assert.equal(await get().setRoutineState(r, opened, 'open'), true);
+  assert.deepEqual([pages.length, stock], [0, 5]);
 });

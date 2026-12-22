@@ -15,6 +15,11 @@ class TimeTrackingTest {
 
     private fun at(hm: String) = Dates.parse("2026-11-28T$hm:00", zone)!!
 
+    @Test fun `an open form follows its entry where nothing was changed`() {
+        assertEquals(660, TimeTracking.follow(shown = 570, seen = 570, now = 660))
+        assertEquals(600, TimeTracking.follow(shown = 600, seen = 570, now = 660))
+    }
+
     @Test
     fun `stop rounds start and end to the nearest step, at least one step (as Time Tracker and the web app)`() {
         assertEquals(at("09:00") to at("10:45"), TimeTracking.stopTimes(at("09:07"), at("10:38"), 15))
@@ -558,5 +563,17 @@ class TimeTrackingTest {
         assertEquals(fresh, TimeTracking.atStop(known, known, fresh))
         assertEquals(at("08:45"), TimeTracking.atStop(known, known.copy(start = at("08:45")), fresh).start)
         assertEquals(known, TimeTracking.atStop(known, known, null))
+    }
+
+    @Test
+    fun `stoppedMeanwhile - an edit of a timer another device stopped keeps its end`() {
+        val entry = TimeEntry(id = "p", projectId = "P", description = "old", start = at("09:00"), end = null, running = true)
+        val stopped = entry.copy(id = "p-x", end = at("10:00"), running = false)
+        assertEquals(stopped.copy(id = "p") to at("08:45"), TimeTracking.stoppedMeanwhile(entry, at("08:45"), stopped))
+        // Not changed here, or after the end: the start Notion has.
+        assertEquals(at("09:00"), TimeTracking.stoppedMeanwhile(entry, at("09:00"), stopped)!!.second)
+        assertEquals(at("09:00"), TimeTracking.stoppedMeanwhile(entry, at("10:30"), stopped)!!.second)
+        assertNull(TimeTracking.stoppedMeanwhile(entry, at("08:45"), entry))
+        assertNull(TimeTracking.stoppedMeanwhile(entry, at("08:45"), null))
     }
 }

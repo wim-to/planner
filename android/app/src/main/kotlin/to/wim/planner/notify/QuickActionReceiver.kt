@@ -20,7 +20,6 @@ import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.Reminders
-import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.data.repo.Notice
@@ -103,7 +102,8 @@ class QuickActionReceiver : BroadcastReceiver() {
             ACTION_STOP -> {
                 val entryId = r.target.removePrefix("time:")
                 Notifications.cancelReminder(app, id)
-                Background.stopTimer(app, entryId)
+                // Not stopped: the reminder comes back, with its button.
+                if (Background.stopTimer(app, entryId) == Background.Stop.FAILED) show(app, r, problem = words.getString(R.string.notify_action_failed))
             }
             ACTION_TOMORROW -> if (r.combined) tomorrowAll(app, r) else {
                 val task = repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == r.target }
@@ -315,17 +315,9 @@ class QuickActionReceiver : BroadcastReceiver() {
         suspend fun tickRoutine(app: PlannerApp, r: Reminder, state: String): Boolean {
             val (key, day, time) = Reminders.routineMoment(r.id) ?: return true
             val store = app.routines
-            val routine = store.state.value.list.firstOrNull { it.key == key } ?: return true
-            val now = store.now()
-            val moment = Routines.calendarMoments(listOf(routine), store.state.value.all, java.time.LocalDate.parse(day), now, store.state.value.series).firstOrNull { it.time == time }
-            return runCatching {
-                when {
-                    moment != null -> store.tickMoment(moment, state)
-                    day == now.toLocalDate().toString() -> store.tick(routine, state, time, pick = true)
-                    else -> null
-                }
-                true
-            }.getOrDefault(false)
+            // Not loaded (or deleted): nothing is saved, so it doesn't say it was.
+            val routine = store.state.value.list.firstOrNull { it.key == key } ?: return false
+            return runCatching { store.tickReminder(routine, java.time.LocalDate.parse(day), time, state) }.getOrDefault(false)
         }
 
         /** The names of [r]'s buttons ([actionsFor]) for the watch's copy ([WatchData.notice] keeps those that work there). */

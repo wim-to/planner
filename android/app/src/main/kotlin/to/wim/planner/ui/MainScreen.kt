@@ -243,8 +243,11 @@ import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.FilterSection
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.DiscardDialog
 import to.wim.planner.ui.components.LabelOrIconChoice
+import to.wim.planner.ui.components.LocalOpenForm
 import to.wim.planner.ui.components.LocalSnackbars
+import to.wim.planner.ui.components.OpenForm
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
@@ -418,6 +421,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // Which panel is open is kept through a rotation (rememberKept), so an open form stays open.
     var eventTarget by rememberKept { mutableStateOf<EventTarget?>(null) }
     var taskOpen by rememberKept { mutableStateOf<Task?>(null) }
+    // The forms that something outside the screen can replace, and what waits for "Wijzigingen weggooien?".
+    val eventForm = remember { OpenForm() }
+    val taskForm = remember { OpenForm() }
+    val entryForm = remember { OpenForm() }
+    val addForm = remember { OpenForm() }
+    val routineForm = remember { OpenForm() }
+    // Counts the new task forms opened from outside, so each one starts empty.
+    var addSeq by rememberSaveable { mutableIntStateOf(0) }
+    var replaceAsk by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val replacing = { form: OpenForm, same: Boolean, open: () -> Unit -> if (form.dirty && !same) replaceAsk = open else open() }
+    val openTarget = { to: EventTarget ->
+        val key = { x: EventTarget? -> (x as? EventTarget.Existing)?.event?.key ?: x }
+        // Its own reminder while it is open: the form stays on the event as it was opened, else it would
+        // save what changed elsewhere meanwhile back to how it was (audit 2026-12-22, round 18).
+        if (key(eventTarget) != key(to)) replacing(eventForm, false) { eventTarget = to }
+    }
     // Opened with a row's calendar button: the task's planning picker opens at once.
     var taskPlan by rememberKept { mutableStateOf(false) }
     // Opened with Voltooien on a reminder: "Taak voltooien?" shows at once over the task.
@@ -489,18 +508,22 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "event" -> {
                 val ev = state.data.events.firstOrNull { it.key == id }
                 // Outside the loaded weeks (a birthday's reminder far ahead): read by itself.
-                if (ev != null) eventTarget = EventTarget.Existing(ev) else if (state.data.updatedAt != null) vm.openEvent(id)
+                if (ev != null) openTarget(EventTarget.Existing(ev)) else if (state.data.updatedAt != null) vm.openEvent(id)
             }
-            "task" -> state.data.tasks.firstOrNull { it.id == id }?.let { taskPlan = false; taskComplete = false; taskOpen = it }
+            "task" -> state.data.tasks.firstOrNull { it.id == id }?.let {
+                replacing(taskForm, taskOpen?.id == id && !taskPlan) { taskPlan = false; taskComplete = false; taskOpen = it }
+            }
             // Voltooien on a reminder (QuickActions.completeTarget): the task with "Taak voltooien?",
             // several with one question for all; a task done or gone meanwhile is left out.
             "complete" -> {
                 val tasks = QuickActions.completeIds(id).mapNotNull { i -> state.data.tasks.firstOrNull { it.id == i && vm.canComplete(it) } }
                 if (tasks.size == 1) {
-                    taskPlan = false
-                    taskComplete = true
-                    completeAsk++
-                    taskOpen = tasks[0]
+                    replacing(taskForm, false) {
+                        taskPlan = false
+                        taskComplete = true
+                        completeAsk++
+                        taskOpen = tasks[0]
+                    }
                 } else if (tasks.size > 1) {
                     completeMany = tasks
                 }
@@ -508,12 +531,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // A routine row of a widget opens the routine, as a task row opens the task.
             "routine" -> if (routinesNow.loaded) {
                 Routines.fromTarget(id, routinesNow.list, routinesNow.all, vm.routineNow(), routinesNow.series)?.let { (r, m) ->
-                    routinePlan = false
-                    routineMoment = m
-                    routineOpen = r.id
+                    replacing(routineForm, routineOpen == r.id) {
+                        routinePlan = false
+                        routineMoment = m
+                        routineOpen = r.id
+                    }
                 }
             }
-            "time" -> state.data.entries.firstOrNull { it.id == id }?.let { entryOpen = it }
+            "time" -> state.data.entries.firstOrNull { it.id == id }?.let { e -> replacing(entryForm, entryOpen?.id == id) { entryOpen = e } }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
             // The launcher shortcuts (notify/Shortcuts.kt), the widgets and the watch: the list opened over the whole screen.
             "tab" -> MainTab.entries.firstOrNull { it.id == id }?.let { vm.setMain(it) }
@@ -525,18 +550,18 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             // A widget's "+" asks first what to make, as "+" in the app.
             "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
-                NewKind.EVENT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), false)
-                NewKind.SLOT -> eventTarget = EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), true)
+                NewKind.EVENT -> openTarget(EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), false))
+                NewKind.SLOT -> openTarget(EventTarget.New(Dates.at(Dates.dayOf(now, zone), Dates.minuteOfDay(now, zone) / 60 * 60 + 60, zone), true))
                 NewKind.TIMER -> newTimer = true
-                NewKind.TASK -> quickAdd = QuickAdd()
-                NewKind.ROUTINE -> routineOpen = ""
+                NewKind.TASK -> replacing(addForm, false) { addSeq++; quickAdd = QuickAdd() }
+                NewKind.ROUTINE -> replacing(routineForm, routineOpen == "") { routineOpen = "" }
                 null -> Unit
             }
         }
         if (kind == "routine") { if (routinesNow.loaded || !vm.routinesReady()) vm.consumeTarget() } else if (kind == "new" || kind == "day" || kind == "tab" || state.data.updatedAt != null) vm.consumeTarget()
     }
     LaunchedEffect(shared) {
-        shared?.let { quickAdd = QuickAdd(it.first, it.second) }
+        shared?.let { replacing(addForm, false) { addSeq++; quickAdd = QuickAdd(it.first, it.second) } }
         vm.consumeShared()
     }
     // A calendar file or link opened with or shared to Planner.
@@ -544,9 +569,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         when (val o = calendarOpen ?: return@LaunchedEffect) {
             is CalendarOpen.New -> {
                 val one = o.events.singleOrNull()
-                if (one != null) eventTarget = EventTarget.New(one.start, false, one.end, imported = one) else importList = o.events
+                if (one != null) openTarget(EventTarget.New(one.start, false, one.end, imported = one)) else importList = o.events
             }
-            is CalendarOpen.Event -> eventTarget = EventTarget.Existing(o.event)
+            is CalendarOpen.Event -> openTarget(EventTarget.Existing(o.event))
             is CalendarOpen.Subscribe -> context.openWeb(o.url)
         }
         vm.consumeCalendarOpen()
@@ -564,7 +589,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 val r = snackbar.showSnackbar(text, res.getString(R.string.action_retry), withDismissAction = true, duration = SnackbarDuration.Indefinite)
                 if (shown != mine) return@launch
                 failedStop = null
-                if (r == SnackbarResult.ActionPerformed) n.retry()
+                if (r == SnackbarResult.ActionPerformed) vm.retry { n.retry() }
             }
         }
         vm.notices.collect { n ->
@@ -1213,13 +1238,23 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             onDismiss = { importList = null },
         )
     }
-    eventTarget?.let { EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> eventTarget = null; newTimerEvent = s; newTimer = true }) }
+    eventTarget?.let {
+        // Keyed: a reminder tapped while a form is open starts a fresh one, never the typed text over
+        // the other event (audit 2026-12-22, round 16). The same for a time entry below.
+        key((it as? EventTarget.Existing)?.event?.key ?: it) {
+            CompositionLocalProvider(LocalOpenForm provides eventForm) {
+                EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> replacing(eventForm, false) { eventTarget = null; newTimerEvent = s; newTimer = true } })
+            }
+        }
+    }
     taskOpen?.let { t ->
         val live = state.data.tasks.firstOrNull { it.id == t.id } ?: t
         // Keyed: another task, or Voltooien on a reminder while a task is open, starts a fresh dialog
         // (its questions are remembered state, read only once).
         key(t.id, taskPlan, completeAsk) {
-            TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null; taskPlan = false; taskComplete = false }, planFirst = taskPlan, completeFirst = taskComplete)
+            CompositionLocalProvider(LocalOpenForm provides taskForm) {
+                TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> replacing(taskForm, false) { taskOpen = null; newTimerTask = t; newTimer = true } }, onDismiss = { taskOpen = null; taskPlan = false; taskComplete = false }, planFirst = taskPlan, completeFirst = taskComplete)
+            }
         }
     }
     completeMany?.let { tasks ->
@@ -1238,13 +1273,17 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         )
     }
     entryOpen?.let { e ->
-        if (e.readOnly) {
-            // Toggl Track: shown, never edited.
-            TogglEntryDialog(state.toggl.firstOrNull { it.id == e.id } ?: e, model, vm, onDismiss = { entryOpen = null })
-        } else {
-            // A running or visible entry, or one of "Recent".
-            val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
-            TimeEntryDialog(live, model, vm, onOpenTask = { t -> entryOpen = null; taskOpen = t }, onDismiss = { entryOpen = null })
+        key(e.id) {
+            CompositionLocalProvider(LocalOpenForm provides entryForm) {
+                if (e.readOnly) {
+                    // Toggl Track: shown, never edited.
+                    TogglEntryDialog(state.toggl.firstOrNull { it.id == e.id } ?: e, model, vm, onDismiss = { entryOpen = null })
+                } else {
+                    // A running or visible entry, or one of "Recent".
+                    val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
+                    TimeEntryDialog(live, model, vm, onOpenTask = { t -> replacing(entryForm, false) { entryOpen = null; taskOpen = t } }, onRestart = { replacing(entryForm, false) { entryOpen = null; vm.restartEntry(live) } }, onDismiss = { entryOpen = null })
+                }
+            }
         }
     }
     if (newTimer) NewTimerSheet(model, vm, task = newTimerTask, event = newTimerEvent, onDismiss = { newTimer = false; newTimerTask = null; newTimerEvent = null })
@@ -1262,7 +1301,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             confirmButton = { TextButton(onClick = { pageGone = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_close)) } },
         )
     }
-    quickAdd?.let { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) }
+    quickAdd?.let { key(addSeq) { CompositionLocalProvider(LocalOpenForm provides addForm) { TaskSheet(it, model, vm, onDismiss = { quickAdd = null }) } } }
     panelFilter?.let { tab ->
         // Every Notion status, not only the ones the loaded tasks have (Wim, 2026-12-05).
         val statuses = remember(settings.projects, state.data.schemas) {
@@ -1331,14 +1370,18 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     if (search) SearchScreen(model, onOpenTask = { taskOpen = it; search = false }, onOpenEvent = { eventTarget = EventTarget.Existing(it); search = false }, onDismiss = { search = false })
     if (showSettings) SettingsScreen(vm, settings, state.data.calendars, accounts, onSignIn, onDismiss = { showSettings = false; settingsStart = null }, statusCals = remember(state.data.events) { DayLabels.typeCalendars(state.data.events) }, start = settingsStart)
     routineOpen?.let { id ->
-        RoutineDialog(
-            vm, settings, id.ifEmpty { null },
-            onDismiss = { routineOpen = null; routineMoment = null; routinePlan = false; routineNewAt = null },
-            moment = routineMoment?.takeIf { it.routine.id == id },
-            planFirst = routinePlan,
-            newAt = routineNewAt.takeIf { id.isEmpty() },
-        )
+        CompositionLocalProvider(LocalOpenForm provides routineForm) {
+            RoutineDialog(
+                vm, settings, id.ifEmpty { null },
+                onDismiss = { routineOpen = null; routineMoment = null; routinePlan = false; routineNewAt = null },
+                moment = routineMoment?.takeIf { it.routine.id == id },
+                planFirst = routinePlan,
+                newAt = routineNewAt.takeIf { id.isEmpty() },
+            )
+        }
     }
+    // Last, so the question lies over the open form.
+    replaceAsk?.let { open -> DiscardDialog(onDiscard = { replaceAsk = null; open() }, onKeep = { replaceAsk = null }) }
     moveAsk?.let { (e, start, end) ->
         // A move keeps the length; a resize keeps the start.
         val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify, end) }

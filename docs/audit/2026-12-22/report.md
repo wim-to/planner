@@ -192,6 +192,229 @@ the rebuild. Every fixed item has a test that failed before, except the Android 
 | Accounts (Windows, website) | An account connected or disconnected while a sync was under way could disappear or come back until the next sync | Low | FIXED |
 | Server storage | When something was saved or deleted while an older version was being copied to KV, the backup copy could stay old | Low | FIXED |
 
+## Seventh round, the same day
+
+Four fresh reviewers (server, accounts and settings sync, offline queue, Android) read 3.16.1 and the
+fix after it. Two serious problems, both from before the rebuild. Nothing writes to the wrong account.
+Every fix has a test that failed before, except that the phone's screens use it (Android).
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Routines (all) | An "Altijd inplannen" series that wasn't among the loaded events was written again as from today: its past blocks and changes to single days disappeared, without anyone changing the routine (looking three months back was enough) | High | FIXED |
+| Phone | Leaving the app right after a change could stop that change halfway, without a message | High | FIXED |
+| Timer (all) | Changing the start of a timer that was stopped on another device meanwhile removed its end | Medium | FIXED |
+| Planning (website) | Two changes in one go could undo what another open tab had just saved | Medium | FIXED |
+| Google Tasks times (server) | An account connected while Google refused another one was forgotten | Low | FIXED |
+| Server storage | A delete that was interrupted could come back after a day | Low | FIXED |
+
+## Eighth round, the same day
+
+Four fresh reviewers (server, PC and website, Android, the fixes of the seventh round). Two serious
+problems: one from before the rebuild, one made by the seventh round's own fix and caught before it
+went live. Every fix has a test that failed before.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Time slots (all) | Two devices changing the same slot: the second wrote its own list of tasks, so a task the other had just added disappeared from the slot, and one it took out came back | High | FIXED |
+| Timer (all) | Changing the start just before Stop: the check of the start could land after the stop and take the end away | High | FIXED |
+| Time slots (all) | A note typed in a slot in Google Calendar was removed at the next change | Medium | FIXED |
+| Timer and routines (all) | Saving a form wrote every field, so it undid what another device had changed in a field nobody touched here | Medium | FIXED |
+| Routines (all) | Changing something the calendar doesn't show (a reminder, the stock) still wrote the series again | Medium | FIXED |
+| Planner connector (server) | `update_event` and a late start push worked from an old copy | Medium | FIXED |
+
+## Ninth round, the same day
+
+Four fresh reviewers again. Three serious problems: one from before the rebuild, two made by the
+eighth round's fixes and caught before they went live. Every fix has a test that failed before.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Making things (Android) | When a connection dropped after a new task, page or timer was sent, the network library sent it again by itself: it could be there twice | High | FIXED |
+| Routines (all) | Changing one time of an "Altijd inplannen" routine without a connection: the old time went and the new one was never written | High | FIXED |
+| Time entries (PC, website) | "Ongedaan maken" after saving a time entry could say it was done and write nothing | High | FIXED |
+| Time entries (all) | Text typed back while its autosave was still being sent was not saved | Medium | FIXED |
+| Routines (all) | A routine that counts added one to the number known here and so took away what another device had counted | Medium | FIXED |
+| Timer (Android) | Tapping ▶ on an old entry twice started two timers | Medium | FIXED |
+| Planner connector (server) | Moving a timed event with only days made it an all-day event; one timer in a database shared by two projects counted as two; a write that timed out read as not done | Medium | FIXED |
+
+## Tenth round, the same day
+
+Four fresh reviewers again. One serious problem, mostly made by the ninth round's fix and caught before
+it went live. Every fix has a test that failed before.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Routines (Android) | A phone that had only reloaded its calendar put back an "Altijd inplannen" series the PC had just taken out (another time, paused) | High | FIXED |
+| Routines (all) | A tick or "Aangevuld" wrote the supply from the number known here and so took away what another device had changed | Medium | FIXED |
+| Routines (all) | A tick made while the routines were loading showed as not ticked; ticking again made a second page | Medium | FIXED |
+| Routines (Android) | Two quick +1's on a counting routine could count once | Medium | FIXED |
+| Settings and planning (all) | A change undone after the answer to its save got lost came back | Medium | FIXED |
+| Planner connector (server) | A write whose connection dropped said "try again"; an answer cut off half-way was read as an empty event and written over; a tick whose supply update failed read as not ticked | Medium | FIXED |
+
+## Eleventh round, the same day
+
+Four fresh reviewers again. The server and the ninth and tenth rounds' fixes had no serious problem;
+the phone had one, from before the rebuild. The fixes have tests; the time screens themselves (Compose, React)
+and the order of the watch's switch are only covered by reading.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Time entries (Android; Toggl also PC and website) | A timer's screen that was open while the timer was stopped on another device saved the time of when it was opened as the end | High | FIXED |
+| Routines (all) | Changing a routine, or its category's calendar, on a device that hadn't loaded another device's new time or pause wrote the old "Altijd inplannen" series again | Medium | FIXED |
+| Routines (all) | A stock typed in the form and a tick at the same moment: one of the two was lost | Medium | FIXED |
+| Routines (PC, website) | The supply could be written as -1 when the routines were loaded anew during a tick | Medium | FIXED |
+| Time slots (all) | A slot with a note of your own was deleted when one task was left in it | Medium | FIXED |
+| Toggl (all) | Undoing a stop lost the entry's tags | Medium | FIXED |
+| Watch | Switching timers stopped the old one before it was sure that the new one could start | Medium | FIXED |
+| Planner connector (server) | Starting a timer stopped every running timer, and a timer that couldn't be read counted as "nothing runs" | Medium | FIXED |
+| Settings (PC, website) | A new Notion source whose fields couldn't be read was kept as having no date fields | Low | FIXED |
+
+## Twelfth round, the same day
+
+Four fresh reviewers. The server and the eleventh round's fixes on it were clean; the phone and the PC
+had one serious problem each, both from before the rebuild (the Toggl half of the second is a gap in the
+eleventh round's fix). The fixes have tests; the forms themselves and the watch's check only by reading.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Routines (Android) | "Done" or "Skip" on a routine's reminder after midnight saved nothing and showed no error | High | FIXED |
+| Time entries (PC, website) | Changing the start of a running timer also moved a hidden end; stopped on another device, that end was saved over the real one | High | FIXED |
+| Meetings (all) | A task taken out of a meeting on one device was planned back at the meeting's time by another that still had the old link | Medium | FIXED |
+| Events (all) | Adding a file dropped one attached on another device | Medium | FIXED |
+| Tasks (all) | Changing a Notion date that runs over several days erased its end, and undo didn't bring it back | Medium | FIXED |
+| Routines (all) | A change made offline brought back an "Altijd inplannen" series that another device had ended since | Medium | FIXED |
+| Planner connector (server) | Several ticks of a counted routine at the same moment counted as one | Medium | FIXED (`amount`) |
+| Time slots (all) | A task title with a line break grew the slot's text with every save | Low | FIXED |
+| Watch | Starting an entry of a project without time tracking stopped the running timer first | Low | FIXED |
+
+## Thirteenth round, the same day
+
+Four fresh reviewers: **no serious problem**. The server was clean. Fixed, all medium or small:
+
+- A file added to or removed from an event while an earlier change of it still waited for the
+  connection was lost or came back (made by the twelfth round's fix, never live). The undo of an added
+  file also removed a file another device had attached.
+- **Splitsen** worked from the copy shown: a note or task another device had added went along with the
+  slot. It now reads the slot first, and a slot with text of your own stays, without tasks.
+- The routine panel on the PC: when a later step was refused, Opslaan again repeated the steps already
+  saved (a second "done" page, planned twice). Clearing only the end time ended the save without a message.
+- Two quick taps on play in a widget or on the watch started two timers.
+- Two quick ticks of one moment on the phone made two pages. "Done" after midnight on a reminder of the
+  evening before didn't lower the supply.
+- Undo was offered for a slot change Google had refused, and for a running Toggl timer (it could take
+  away an end set elsewhere).
+
+## Fourteenth round, the same day
+
+Four fresh reviewers. The server was clean; one serious problem on the PC and the phone, from before the
+rebuild:
+
+- **Giving a routine a category could remove the categories of all routines.** A device remembers whether
+  the routines database has the Categorie column. One that had seen it without the column "added" it again
+  before saving, with an empty list of options, which tells Notion to remove every option. Only for a
+  database that got the column later; one made by Planner has it from the start. The column is now looked
+  for again first, and never sent with a list.
+
+Smaller, also fixed:
+
+- A moment ticked on two devices (two pages) marked the routine's next moment of that day done too.
+- Linking a count routine to Health Connect counted days again that were ticked by hand.
+- A task dropped on a slot that was gone or refused left its old slot or meeting (it goes back now).
+- The undo of an added file could remove a file loaded from another device after it.
+- The routine panel said a moment was moved back when it wasn't, after a save that failed halfway.
+
+## Fifteenth round, the same day
+
+Four fresh reviewers. The server was clean and nobody found anything serious. Smaller, all fixed:
+
+- PC: a calendar file, an event link or a notification opened over a half-filled form closed it without
+  "Wijzigingen weggooien?", and so did moving a whole series or deleting a time entry elsewhere on the screen.
+- PC: a task dropped on a slot deleted on another device left its own slot (Google answers such a write as
+  if it went well), and a refused drop put an older copy of that slot back, over a note or time changed
+  elsewhere. A task now leaves its old slot only once the new one has it, on the PC and the phone.
+- Phone: another opdracht on a running timer was lost when its screen was closed; it is saved at once now.
+- Phone: Stop in a Toggl timer's screen, and "Voltooien" in a task's, threw away what was typed there.
+- Phone: "Geschiedenis ophalen" could count an activity twice while a routine's history was still loading.
+
+## Sixteenth round, the same day
+
+The server was clean again. One serious problem, older than the rebuild, in two places:
+
+- **Phone: a reminder tapped over an open form.** With an event being made or changed on the screen, tapping
+  another event's reminder (or a widget or shortcut) changed the form's target but kept its text: Save then
+  wrote that text over the other event. The same with a stopped time entry and the running timer's
+  notification. Such a target now asks "Wijzigingen weggooien?" and opens as a new form.
+
+Smaller, all fixed:
+
+- Two tasks dropped on each other whose new slot Google refused, and (PC) a task linked to a meeting whose
+  new time was refused, had already left their old slot. The new place is written first now.
+- A guest added or taken out on another device was put back by a change to the guest list here, and guests
+  who are in the series but not in one occurrence were removed from all of them. Only the change is written.
+- PC: a Stop that needs input closed a half-filled form without asking; what was typed while a save was
+  being sent stayed on the screen but was not saved; the undo of a task added to a slot left it in the slot;
+  a linked meeting didn't show in the task's panel.
+- Phone: "Voltooien" didn't wait for the planning changed in the same form; stopping a Toggl timer from its
+  form saved the edit first and could then fail to stop; the opdracht put back to its first choice wasn't
+  saved; a routine's history asked for during a load wasn't loaded.
+
+## Seventeenth round, the same day
+
+The server, the PC app and the phone app had nothing serious. The review of round 16's fixes had one, made by
+that round and never released:
+
+- **A guest whose invitation still waited to be sent was dropped by the next guest change** (and one just
+  removed came back): the new "write only the change" compared with Google's list, which didn't have the
+  waiting change yet. While a change of the event waits, the list as shown is used, as for attachments.
+
+Smaller, all fixed:
+
+- PC: a guest added elsewhere while the form was open was removed when the event was refreshed before saving.
+- PC: a routine moment ticked in the list while its panel was open was logged, and its stock used, twice.
+- PC: ▶ on a task could replace a half-filled new timer form when the running timer's stop needed input.
+- Phone: undoing a routine's change also took back what another device had changed in it.
+- Calendar sync: a moved event got a new copy, so a task linked to the copy stayed at the old time. The copy
+  moves along now. In a shared calendar the label of another person's copies is no longer taken over.
+- Connector: `update_event` can't replace the description of a sync copy (the sync would make a second one),
+  and `start_timer` reads the time zone before it stops the running timer.
+
+## Eighteenth round, the same day
+
+Nothing serious. Smaller, all fixed:
+
+- Calendar sync: an event switched between timed and whole-day no longer got its copy updated (Google refused
+  it on every run). An event that had just ended could be copied back into its own calendar when a sync in
+  both directions has a buffer after the event.
+- Connector: `update_event` answered "updated" for a sync copy that the next run changed back. Only a copy's
+  reminders can be changed now. Moving a time slot says that its tasks keep their times.
+- PC: saving an event twice shortly after each other could remove a guest added elsewhere; a form was emptied
+  when the window switched to the small timer view; an answer that came late closed the panel opened after it;
+  a stopped time entry, a Toggl entry and the "Stoppen" form closed without asking about unsaved changes;
+  "Opnieuw proberen" on a failed stop used the time of the retry; a routine set back to open and then to done
+  in one form could be refused.
+- Phone: what was changed since the last refresh was missing from the offline copy when Android stopped the
+  app, so "Stoppen" on the notification did nothing for a timer just started, and the next offline change of
+  a time slot was built on the old slot. The copy is saved a second after every change, as on the PC.
+- Phone: ▶ in an open task, event or time entry threw away unsaved changes, and an event's own reminder
+  tapped while its form was open could let the form write back older values. "Passend maken" reported success
+  when Google had refused it.
+
+## Nineteenth round (the extra round after a clean one)
+
+Four fresh reviewers. Nothing serious. Fixed:
+
+- Server: with calendar sync, a cancelled day of a series and a day that just came into the window
+  were taken for one moved meeting (from round 17, never live). The cancelled day's copy moved to
+  the far end of the window, and an open task linked to it went along. An occurrence's copy now
+  only moves when it stood at that occurrence's original time.
+- Windows and website: a load of the times that began before a running timer's text was saved
+  brought the old text back in the open form.
+- Windows and website: a late answer of Toggl closed another form.
+- Android: the kept option lists of a timer's fields were gone after every load, so a stop without a
+  connection didn't know them.
+
+What stays open is in issue 441.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

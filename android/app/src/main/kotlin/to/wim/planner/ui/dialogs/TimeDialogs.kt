@@ -138,12 +138,13 @@ import java.time.LocalDate
  * entry has "Stoppen", which saves the edits first; Opslaan saves without stopping.
  */
 @Composable
-fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onDismiss: () -> Unit) {
+fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel, onOpenTask: (Task) -> Unit, onRestart: () -> Unit, onDismiss: () -> Unit) {
     val zone = model.zone
     val context = LocalContext.current
     val project = model.settings.project(entry.projectId)
     val cfg = project?.time
-    val opdracht0 = entry.opdrachtIds.firstOrNull().orEmpty()
+    // What the fields were filled in with, to know which ones were changed here.
+    var opdracht0 by rememberSaveable { mutableStateOf(entry.opdrachtIds.firstOrNull().orEmpty()) }
     var description by rememberSaveable { mutableStateOf(entry.description) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(entry.start, zone).toString()) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
@@ -151,7 +152,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     var opdracht by rememberSaveable { mutableStateOf(opdracht0) }
     // "Stoppen om" of a running timer; null stops now.
     var stopMin by rememberSaveable { mutableStateOf<Int?>(null) }
-    val endMin0 = rememberSaveable { endMin }
+    var endMin0 by rememberSaveable { mutableIntStateOf(endMin) }
     var options by rememberKept { mutableStateOf<List<Pair<String, String>>?>(null) }
     var info by rememberKept { mutableStateOf<PlannerRepository.ExtraInfo?>(null) }
     var extras by rememberKept { mutableStateOf(entry.extraValues) }
@@ -175,6 +176,14 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
             day = Dates.dayOf(entry.start, zone).toString()
             startMin = Dates.minuteOfDay(entry.start, zone)
         }
+        entry.end?.let {
+            val now = Dates.minuteOfDay(it, zone)
+            endMin = TimeTracking.follow(endMin, endMin0, now)
+            endMin0 = now
+        }
+        val linked = entry.opdrachtIds.firstOrNull().orEmpty()
+        opdracht = TimeTracking.follow(opdracht, opdracht0, linked)
+        opdracht0 = linked
         extras = extras + entry.extraValues.filterKeys { "x:$it" !in dirty }
     }
     val d = LocalDate.parse(day)
@@ -255,7 +264,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         },
         actions = {
             // ▶ starts a stopped entry again (as Time Tracker's Recent).
-            if (!running) IconTooltip(stringResource(R.string.timer_restart)) { IconButton(onClick = { vm.restartEntry(entry); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_restart)) } }
+            if (!running) IconTooltip(stringResource(R.string.timer_restart)) { IconButton(onClick = onRestart, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.timer_restart)) } }
             val url = entry.url
             if (url != null) {
                 IconTooltip(stringResource(R.string.open_in_notion)) { IconButton(onClick = { context.openWeb(url) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.open_in_notion)) } }
@@ -288,7 +297,12 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 label = stringResource(R.string.opdracht),
                 options = listOf("") + list.orEmpty().map { it.first },
                 optionLabel = { id -> if (id.isEmpty()) stringResource(R.string.none) else list?.firstOrNull { it.first == id }?.second.orEmpty() },
-                onChoose = { opdracht = it },
+                onChoose = {
+                    val other = it != opdracht
+                    opdracht = it
+                    // A running timer saves itself; closing its screen asks nothing.
+                    if (running && other) vm.autoSave(latest, opdrachtId = it)
+                },
                 enabled = list != null,
             ) {
                 Text(

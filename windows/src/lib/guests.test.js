@@ -69,3 +69,13 @@ test('guests: attendees keep existing entries untouched, add new ones as email a
   assert.deepEqual(mergeAttendees(undefined, [{ email: 'c@x.be' }]), [{ email: 'c@x.be' }]);
   assert.deepEqual(mergeAttendees(raw, []), [raw[0], raw[3]]);
 });
+
+test('guests: only what the form changed is written, on the list as Google has it now', () => {
+  const g = (email, more) => ({ email, responseStatus: 'accepted', ...more });
+  const emails = (list) => list.map((x) => x.email);
+  const before = [g('a@x.be'), g('b@x.be')];
+  // c added elsewhere, b taken out elsewhere; here a goes and d comes.
+  assert.deepEqual(emails(mergeAttendees([g('a@x.be'), g('c@x.be')], [{ email: 'b@x.be' }, { email: 'd@x.be' }], before)), ['c@x.be', 'd@x.be']);
+  // Made optional elsewhere stays optional; made optional here is written.
+  assert.deepEqual(mergeAttendees([g('a@x.be', { optional: true }), g('b@x.be')], [{ email: 'a@x.be' }, { email: 'b@x.be', optional: true }], before).map((x) => !!x.optional), [true, true]);
+});

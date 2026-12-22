@@ -28,7 +28,15 @@ data class RoutineEvent(val calId: String, val id: String, val minutes: Int?, va
 data class SeriesEvent(val id: String, val time: String, val cal: String, val body: JsonObject)
 
 /** The series to write and the ones to delete ([RoutineEvents.seriesChanges]). */
-data class SeriesChanges(val write: List<SeriesEvent>, val remove: List<Pair<String, String>>)
+data class SeriesChanges(
+    val write: List<SeriesEvent>,
+    val remove: List<Pair<String, String>>,
+    /**
+     * The ones to write that were like that before: only the routine's supply changed, say. None
+     * after a pause or "Altijd inplannen" off: Google doesn't have them any more.
+     */
+    val same: Set<SeriesEvent> = emptySet(),
+)
 
 /**
  * Routines in Google Calendar (docs/planner-spec.md, "Routines", Wim 2026-12-14): a planned routine
@@ -37,6 +45,16 @@ data class SeriesChanges(val write: List<SeriesEvent>, val remove: List<Pair<Str
  * lib/routineEvents.js (twin tests in RoutineEventsTest).
  */
 object RoutineEvents {
+    /**
+     * Whether a deleted series ([deletedAt], ISO) stays deleted for a routine last changed in Notion at
+     * [edited] as this phone knows it. Deleted after that, another device took it out (another time,
+     * paused, off) and this one hasn't loaded that yet, or it was deleted in Google itself.
+     */
+    fun staysDeleted(deletedAt: String?, edited: String): Boolean {
+        fun at(iso: String?) = runCatching { java.time.OffsetDateTime.parse(iso).toInstant() }.getOrNull()
+        return !(at(edited) ?: return true).isAfter(at(deletedAt) ?: return true)
+    }
+
     /** How long a planned routine lasts when neither it nor its category says (minutes). */
     const val DEFAULT_MIN = 15
 
@@ -250,7 +268,7 @@ object RoutineEvents {
         val want = after?.let { seriesEvents(it, cats, today, zone, projects) }.orEmpty()
         val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone, projectsBefore) }.orEmpty()
         val keep = want.map { "${it.cal}|${it.id}" }.toSet()
-        return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id })
+        return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id }, if (before?.always == true && !before.paused) want.toSet() intersect had.toSet() else emptySet())
     }
 
     /** The body of a single planned moment of [r] on [day] at [time] (null: the whole day) for [minutes]. */

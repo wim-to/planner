@@ -485,6 +485,20 @@ test('one expired account is dropped and named; the other keeps working', async 
   assert.deepEqual(storedAccounts(await unseal(e.SYNC.map.get(storeKey('u1')), SECRET)).map((a) => a.email), ['x@gmail.com']);
 });
 
+test('an account connected while Google refuses an expired one is kept (round 7)', async () => {
+  const e = env();
+  const g = twoAccounts();
+  const opts = { socketImpl: g.socketImpl };
+  await handleGtaskTimes(req('POST', 'connect', { email: 'a@b.c', token: 't', lists: ['private-list'] }), e, g.fetchImpl, opts);
+  const socketImpl = async (form) => {
+    if (form.Email !== 'a@b.c') return g.socketImpl(form);
+    await handleGtaskTimes(req('POST', 'connect', { email: 'x@gmail.com', token: 't', lists: ['second-list'] }), e, g.fetchImpl, opts);
+    return { status: 403, text: 'Error=BadAuthentication\n' };
+  };
+  await handleGtaskTimes(req('GET', 'tasks', null, 'good-u1'), e, g.fetchImpl, { socketImpl, now: Date.now() + 3600 * 1000 });
+  assert.deepEqual(storedAccounts(await unseal(e.SYNC.map.get(storeKey('u1')), SECRET)).map((a) => a.email), ['x@gmail.com']);
+});
+
 test('PUT time finds the task in the account that has it', async () => {
   const e = env();
   const g = twoAccounts();

@@ -22,7 +22,7 @@ class RoutineSaveTest {
         val steps = RoutineSave.steps(r, " Vitamine D ", m, "open", "done", changes)
         assertEquals(
             listOf(
-                RoutineSave.Step.Rename(r.copy(name = "Vitamine D")),
+                RoutineSave.Step.Rename(r.copy(name = "Vitamine D"), r),
                 RoutineSave.Step.State(r, m, "done"),
                 RoutineSave.Step.Move(r, m, day, "09:00", 30, true),
                 RoutineSave.Step.Plan(r, day, null, null, false),

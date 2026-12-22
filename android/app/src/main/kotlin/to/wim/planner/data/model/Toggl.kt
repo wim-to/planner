@@ -99,7 +99,7 @@ object Toggl {
      * The body of `POST workspaces/{wid}/time_entries` that starts a timer at [start]: a running
      * entry (duration -1, no stop), as Windows' togglStartBody.
      */
-    fun startBody(workspaceId: Long, description: String, projectId: Long?, start: Long, taskId: Long? = null, billable: Boolean? = null, stop: Long? = null): JsonObject {
+    fun startBody(workspaceId: Long, description: String, projectId: Long?, start: Long, taskId: Long? = null, billable: Boolean? = null, stop: Long? = null, tags: List<String> = emptyList()): JsonObject {
         val from = start / 1000 * 1000
         // With a [stop]: time that already ended (the new-timer form with an end), not a running timer.
         val to = stop?.let { (it / 1000 * 1000).coerceAtLeast(from) }
@@ -110,6 +110,7 @@ object Toggl {
             "project_id" to projectId?.takeIf { it > 0 },
             "task_id" to taskIdFor(projectId, taskId),
             *billablePair(billable),
+            *(if (tags.isEmpty()) emptyArray<Pair<String, Any?>>() else arrayOf<Pair<String, Any?>>("tags" to tags)),
             "start" to iso(from),
             *(if (to == null) emptyArray<Pair<String, Any?>>() else arrayOf<Pair<String, Any?>>("stop" to iso(to))),
             "duration" to if (to == null) -1L else (to - from) / 1000,

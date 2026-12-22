@@ -141,6 +141,10 @@ class RoutinesTest {
         assertEquals("planned", Routines.momentStates(pills, day(14), listOf(done("r1", 14, "08:00", state = "planned")), at(14, 7)).first().state)
     }
 
+    @Test fun `a moment ticked on two devices leaves the next one open`() {
+        assertEquals(listOf("done", "open"), states(pills, 14, listOf(done("r1", 14, "08:00"), done("r1", 14, "08:00")), at(14, 10)))
+    }
+
     @Test fun `a moment planned later in the day is missed an hour after its planned time, not the original one`() {
         val later = listOf(done("r1", 14, "11:00", state = "planned"))
         assertEquals(listOf("planned", "open"), states(pills, 14, later, at(14, 10)))

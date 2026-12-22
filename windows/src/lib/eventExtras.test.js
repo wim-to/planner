@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_RIGHTS, MAX_ATTACHMENTS, addPicked, callName, canMeet, changeZone, driveLink, fromZone, newMeet, onZone, ownZone, rightsBody, rightsOf, seriesInZone, setRight, visibilityOf, zoneOf, zoneOptions } from './eventExtras.js';
+import { DEFAULT_RIGHTS, MAX_ATTACHMENTS, addPicked, callName, canMeet, changeZone, driveLink, fromZone, newMeet, onZone, ownZone, rebaseAttachments, rightsBody, rightsOf, seriesInZone, setRight, visibilityOf, zoneOf, zoneOptions } from './eventExtras.js';
 import { fromGoogle, calendarFromGoogle, toGoogleRaw } from './google.js';
 import { guestsChanged, guestsOf, mergeAttendees, setOptional } from './guests.js';
 import { eventRevert } from './undoEdits.js';
@@ -91,4 +91,12 @@ test('the extra options survive a round trip, and undo puts them back', () => {
   assert.deepEqual(eventRevert(ev, { zone: 'Europe/Paris', visibility: 'private', conferenceData: null, guestRights: DEFAULT_RIGHTS, attachments: [] }), {
     zone: 'Asia/Tokyo', visibility: 'default', conferenceData: item.conferenceData, guestRights: { modify: true, invite: true, see: true }, attachments: item.attachments,
   });
+});
+
+test('files added or taken out here go on the files the event has now', () => {
+  const f = (...n) => n.map((x) => ({ fileUrl: x, title: x }));
+  assert.deepEqual(rebaseAttachments(f('a'), f('a', 'c'), f('a', 'b')), f('a', 'b', 'c'));
+  assert.deepEqual(rebaseAttachments(f('a', 'b'), f('b'), f('a', 'b', 'c')), f('b', 'c'));
+  assert.deepEqual(rebaseAttachments(f('a', 'b'), f('a', 'b', 'c'), f('b', 'c')), f('b', 'c'));
+  assert.deepEqual(rebaseAttachments(undefined, f('a'), undefined), f('a'));
 });

@@ -107,7 +107,7 @@ import { NO_REPEAT, repeatProblem, repeatRule, sameRepeat, seriesRepeat } from "
 import { RepeatFields } from "./RepeatFields.jsx";
 import { TimeFields } from "./TimeFields.jsx";
 import { Attachments, GuestRights, VisibilityField, ZonedTimeFields } from "./EventExtras.jsx";
-import { DEFAULT_RIGHTS, callName, canMeet, newMeet, onZone, ownZone, rezone, sameAttachments, sameRights, visibilityOf, zoneOf } from "../lib/eventExtras.js";
+import { DEFAULT_RIGHTS, callName, canMeet, newMeet, onZone, ownZone, rezone, rebaseAttachments, sameAttachments, sameRights, visibilityOf, zoneOf } from "../lib/eventExtras.js";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
 import {
     StopPanel,
@@ -145,6 +145,7 @@ import {
     linkedTasks,
     stopAt,
     stopAtNextDay,
+    editedTimes,
 } from "../lib/timeTracking.js";
 import {
     EXTRA_AUTOSAVE_DELAY_MS,
@@ -163,6 +164,7 @@ import { peopleText } from "../lib/people.js";
 import {
     addGuests,
     canEditGuests,
+    guestsChanged,
     guestsOf,
     knownGuests,
     removeGuest,
@@ -174,8 +176,9 @@ import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
 import { slotCalOf } from "../lib/slotCal.js";
 import { slotBar } from "../lib/weekGoal.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
-import { togglEditProblem } from "../lib/toggl.js";
-import { mergeClean, rangeProblem } from "../lib/formState.js";
+import { samePanel } from "../lib/leaveGuard.js";
+import { followForm, togglEditProblem, togglForm } from "../lib/toggl.js";
+import { mergeClean, rangeProblem, savedFields } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
 import {
     fieldsOf as whenFields,
@@ -703,6 +706,8 @@ function EventPanel({ calId, id, onClose }) {
         loadSeries,
     } = useStore.getState();
     const [form, setForm] = useState(null);
+    const formRef = useRef(form);
+    formRef.current = form;
     // The block menu's actions, also here (the calendar opens them with a right-click).
     const [more, setMore] = useState(null);
     const moreBtn = useRef(null);
@@ -746,7 +751,12 @@ function EventPanel({ calId, id, onClose }) {
                 ),
             );
     }, [ev, settings.projects]);
+    const filesBefore = useRef([]);
+    const guestsBefore = useRef([]);
     const edit = (patch) => {
+        // The files as they were before the first change here: what is added elsewhere meanwhile stays.
+        if (patch.attachments && !dirty.current.has("attachments")) filesBefore.current = form.attachments;
+        if (patch.guests && !dirty.current.has("guests")) guestsBefore.current = form.guests;
         for (const k of Object.keys(patch)) dirty.current.add(k);
         setForm((f) => ({ ...f, ...patch }));
     };
@@ -838,7 +848,12 @@ function EventPanel({ calId, id, onClose }) {
         if (form.title !== ev.title) changes.title = form.title;
         if (form.transparency !== ev.transparency)
             changes.transparency = form.transparency;
-        if (editGuests) changes.guests = form.guests;
+        // Only when they were changed here: right after a save the event can still be the old one.
+        if (editGuests && dirty.current.has("guests")) {
+            const before = guestsBefore.current;
+            // Guests changed elsewhere since the first change here are kept, and don't count as a change.
+            if (guestsChanged(before, form.guests)) Object.assign(changes, { guests: form.guests, guestsBefore: before.map(({ name, ...g }) => ({ ...g, displayName: name })) });
+        }
         if (
             status &&
             (form.autoDecline !== !!ev.autoDecline ||
@@ -876,7 +891,9 @@ function EventPanel({ calId, id, onClose }) {
         if (extras) {
             if (form.visibility !== visibilityOf(ev)) changes.visibility = form.visibility;
             if (form.meet !== !!ev.conferenceData) changes.conferenceData = form.meet ? newMeet() : null;
-            if (!sameAttachments(form.attachments, ev.attachments || [])) changes.attachments = form.attachments;
+            const now = ev.attachments || [];
+            const files = dirty.current.has("attachments") ? rebaseAttachments(filesBefore.current, form.attachments, now) : now;
+            if (!sameAttachments(files, now)) changes.attachments = files;
         }
         if (editGuests && !sameRights(form.guestRights, ev.guestRights || DEFAULT_RIGHTS)) changes.guestRights = form.guestRights;
         if (!isSlot && form.description !== ev.description)
@@ -909,13 +926,16 @@ function EventPanel({ calId, id, onClose }) {
             slotRenamed &&
             !(await writeSlot(
                 saved === true ? ev : saved,
-                items,
+                saved === true ? items : slotItems(saved),
                 form.project,
             ))
         )
             return;
-        dirty.current.clear();
-        setRepeat(null);
+        // What was typed while it was being sent is still to save.
+        savedFields(dirty.current, form, formRef.current);
+        guestsBefore.current = form.guests;
+        filesBefore.current = form.attachments;
+        setRepeat((r) => (r === repeat ? null : r));
     };
     const save = () => run(saveNow);
     // Ja / Nee / Misschien: asked once, then the answer is sent and the other changes here saved
@@ -1495,6 +1515,8 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
         };
     };
     const [draft, setDraft] = useState(() => (task ? savedOf(task) : null));
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
     // The fields changed here: a reload (the 60 s poll) never overwrites them.
     const touched = useRef(new Set());
     const edit = (patch) => {
@@ -1681,7 +1703,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
     const meeting = meetingLink
         ? events.find(
               (ev) =>
-                  ev.calId === meetingLink.calId && ev.id === meetingLink.id,
+                  ev.calId === meetingLink.cal && ev.id === meetingLink.ev,
           ) || null
         : null;
     const slots = project
@@ -1762,8 +1784,9 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                 await st.planAt(task, planned.start, 0, true);
             else if (planned.kind === "timed")
                 await st.planAt(task, planned.start, planned.minutes);
-            touched.current.clear();
-            setDraft(savedOf(st.findTask(task.key) || task));
+            // What was typed while it was being sent is still to save.
+            savedFields(touched.current, draft, draftRef.current);
+            setDraft((d) => mergeClean(d, savedOf(st.findTask(task.key) || task), touched.current));
         });
     };
     const pickDay = (day) => {
@@ -2274,26 +2297,18 @@ function TogglPanel({ id, onClose }) {
     const [form, setForm] = useState(null);
     const [busy, setBusy] = useState(false);
     const acct = entry ? entry.acct || "0" : "0";
+    // What the entry was when the form was last filled from it.
+    const seen = useRef(null);
     useEffect(() => {
-        if (entry)
-            setForm(
-                (f) =>
-                    f || {
-                        description: entry.description,
-                        togglProjectId:
-                            entry.togglProjectId == null
-                                ? ""
-                                : String(entry.togglProjectId),
-                        taskId:
-                            entry.togglTaskId == null
-                                ? ""
-                                : String(entry.togglTaskId),
-                        billable: !!entry.billable,
-                        start: entry.start,
-                        end: entry.end || new Date(),
-                    },
-            );
+        if (!entry) return;
+        const fresh = togglForm(entry);
+        const was = seen.current;
+        seen.current = fresh;
+        setForm((f) => (f ? followForm(f, was, fresh) : fresh));
     }, [entry]);
+    // What was saved last counts as saved, also when Toggl wrote it a bit differently.
+    const saved = useRef("");
+    useLeaveGuard(() => !!entry && !!form && ![JSON.stringify(seen.current), saved.current].includes(JSON.stringify(form)));
     if (!entry || !form)
         return (
             <SidePanel title={t("toggl.entry")} onClose={onClose}>
@@ -2321,7 +2336,7 @@ function TogglPanel({ id, onClose }) {
     const save = async () => {
         if (problem || busy) return;
         setBusy(true);
-        await saveTogglEntry(entry, {
+        const done = await saveTogglEntry(entry, {
             description: form.description,
             togglProjectId: form.togglProjectId
                 ? Number(form.togglProjectId)
@@ -2331,6 +2346,7 @@ function TogglPanel({ id, onClose }) {
             start: form.start,
             end: running ? null : form.end,
         });
+        if (done) saved.current = JSON.stringify(form);
         setBusy(false);
     };
     const end = running ? new Date(now) : form.end;
@@ -2398,7 +2414,7 @@ function TogglPanel({ id, onClose }) {
             <TimeFields
                 value={{ ...form, allDay: false }}
                 onChange={(v) =>
-                    setForm({ ...form, start: v.start, end: v.end })
+                    setForm({ ...form, ...editedTimes(v, running) })
                 }
                 allowAllDay={false}
                 open={running}
@@ -2496,6 +2512,8 @@ function TimePanel({ id, onClose }) {
             for (const p of timers.values()) clearTimeout(p.timer);
         };
     }, []);
+    // A running timer saves itself; a stopped entry only with Opslaan.
+    useLeaveGuard(() => !!entry && !entry.running && dirty.current.size > 0);
     if (!entry || !form)
         return (
             <SidePanel title={t("time.entry")} onClose={onClose}>
@@ -2601,8 +2619,10 @@ function TimePanel({ id, onClose }) {
                     extraValues: form.extra,
                 })
             ) {
-                dirty.current.clear();
-                setEdited(false);
+                // What was typed while it was being sent is still to save.
+                const flat = (f) => ({ ...f, ...Object.fromEntries(Object.entries(f.extra).map(([k, v]) => [`x:${k}`, v])) });
+                savedFields(dirty.current, flat(form), flat(formRef.current));
+                setEdited(dirty.current.size > 0);
             }
         });
     // "Stop" saves what is still pending first. An end before the start time asks whether the next day is meant.
@@ -2743,7 +2763,7 @@ function TimePanel({ id, onClose }) {
             <FormCard>
             <TimeFields
                 value={form}
-                onChange={(v) => change({ start: v.start, end: v.end })}
+                onChange={(v) => change(editedTimes(v, running))}
                 allowAllDay={false}
                 open={running}
                 fromLabel={t("timer.startedAt")}
@@ -3604,7 +3624,11 @@ function SearchPanel({ onClose }) {
 
 export function Panel() {
     const panel = useStore((s) => s.panel);
-    const close = useStore((s) => s.closePanel);
+    // An answer that comes late closes its own panel only (lib/leaveGuard.js).
+    const close = () => {
+        const s = useStore.getState();
+        if (samePanel(panel, s.panel)) s.closePanel();
+    };
     const entry = useStore((s) =>
         panel && panel.type === "stop"
             ? s.entries.find((e) => e.id === panel.entryId)

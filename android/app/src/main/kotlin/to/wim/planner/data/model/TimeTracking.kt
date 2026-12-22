@@ -262,6 +262,13 @@ object TimeTracking {
     }
 
     /**
+     * What an open form shows after its entry changed elsewhere: [now], unless [shown] was changed
+     * here since it was filled in with [seen]. A timer stopped on another device would else be saved
+     * with the end of when its form opened (audit 2026-12-22, round 11). Windows: followForm.
+     */
+    fun <T> follow(shown: T, seen: T, now: T): T = if (shown == seen) now else shown
+
+    /**
      * The end of a logged entry ([start0] to [end0]) as edited to [day], [startMin] and [endMin]. The
      * form has one day, the start's: an entry over midnight keeps the day it ended on, and an end
      * before the start is the next day. Null when the end is the start.
@@ -333,6 +340,33 @@ object TimeTracking {
      */
     fun atStop(known: TimeEntry, given: TimeEntry, fresh: TimeEntry?): TimeEntry =
         fresh?.copy(id = given.id, url = fresh.url ?: given.url, start = if (given.start != known.start) given.start else fresh.start) ?: given
+
+    /**
+     * An edit of a timer that ran here: the stopped entry to edit instead when [fresh], the page as
+     * Notion has it now, was stopped on another device meanwhile (null: it runs on, or unknown).
+     * Writing only a start would take that end away. A [start] changed here is used when it is
+     * before the end; the second value is the start to write (web `stoppedMeanwhile`).
+     */
+    fun stoppedMeanwhile(entry: TimeEntry, start: Long?, fresh: TimeEntry?): Pair<TimeEntry, Long>? {
+        val end = fresh?.end ?: return null
+        if (fresh.running) return null
+        val now = fresh.copy(id = entry.id, url = fresh.url ?: entry.url)
+        return now to (start?.takeIf { it != entry.start && it < end } ?: fresh.start)
+    }
+
+    /**
+     * [entry], as a form opened it, with the text, times and extra values that were written here
+     * between [before] and [now] (the entry as it was shown at the press and is shown now): typed
+     * back to how the form opened, a field is then still a change (web `writtenMeanwhile`).
+     */
+    fun writtenMeanwhile(entry: TimeEntry, before: TimeEntry?, now: TimeEntry?): TimeEntry {
+        if (before == null || now == null || before == now) return entry
+        return entry.copy(
+            description = if (before.description != now.description) now.description else entry.description,
+            start = if (before.start != now.start) now.start else entry.start,
+            extraValues = entry.extraValues + now.extraValues.filter { (k, v) -> before.extraValues[k] != v },
+        )
+    }
 
     /** Properties written at Stop (or when a logged entry is edited). */
     fun stopProperties(

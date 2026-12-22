@@ -7,17 +7,17 @@ import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, ro
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, ymd } from '../lib/dates.js';
-import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
+import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesEvents, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers (`waits`: whether the page with this id is still in the offline queue). */
-export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId }) {
+export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId }) {
   // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first.
   const pairs = () => routinePairs(get().settings).filter((p) => accountConnected(get().accounts, 'notion', p.acct));
   const ready = () => pairs().length > 0;
@@ -38,6 +38,25 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     get().scheduleNotifications?.();
   };
   const setList = (fn) => set((s) => ({ routines: { ...s.routines, list: fn(s.routines.list) } }));
+  // The routine and log pages written while a load runs (an id: the number of writes going on, or
+  // when the last one ended): that load may have read them from before (audit 2026-12-22, round 10).
+  const writes = new Map();
+  let clock = 0;
+  /** Notes that page [id] is being written; the answer ends it, with the page's real id for a new one. */
+  const writing = (id) => {
+    const w = writes.get(id) || { going: 0, ended: 0 };
+    w.going += 1;
+    writes.set(id, w);
+    return (real) => {
+      clock += 1;
+      w.going -= 1;
+      w.ended = clock;
+      if (real && real !== id) writes.set(real, { going: 0, ended: clock });
+    };
+  };
+  const writtenSince = (from) => new Set([...writes].filter(([, w]) => w.going || w.ended > from).map(([id]) => id));
+  /** One change of a routine's stock at a time: each reads what the one before it wrote. */
+  const stockTurns = new Map();
   // Per pair of databases ("<db>|<log>"): the names they use (lib/routineNames.js), read from their
   // columns once, and which optional columns they have (Health Connect, Categorie, Voorraad, Duur).
   const meta = new Map();
@@ -59,6 +78,21 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     }
     return m.vocab;
   };
+  /**
+   * Looks again whether the routines database has the optional columns this device has not seen: a
+   * "no" from its first read may be long ago (audit 2026-12-22, round 14). No answer: as known.
+   */
+  const recheckColumns = async (n, c) => {
+    const { db: v } = await names(n, c);
+    const m = metaOf(c);
+    if (m.category && m.supply && m.minutes && m.hc.db) return;
+    const cols = await soon(() => n.columns(c.db));
+    if (!cols) return;
+    m.category = m.category || cols.includes(v.props.category);
+    m.supply = m.supply || SUPPLY_KEYS.every((k) => cols.includes(v.props[k]));
+    m.minutes = m.minutes || cols.includes(v.props.minutes);
+    if (cols.includes(v.props.hc)) m.hc = { ...m.hc, db: true };
+  };
   // Adds an optional column to the routines database the first time it is needed.
   const ensureColumn = async (n, c, flag, props) => {
     const v = await names(n, c);
@@ -67,38 +101,76 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     await n.addProps(c.db, props(v.db));
     m[flag] = true;
   };
-  const ensureCatColumn = (n, c) => ensureColumn(n, c, 'category', (v) => ({ [v.props.category]: { select: { options: [] } } }));
+  // Without `options`: an empty list would tell Notion to remove every category a column that is
+  // there already has, from all routines (audit 2026-12-22, round 14).
+  const ensureCatColumn = (n, c) => ensureColumn(n, c, 'category', (v) => ({ [v.props.category]: { select: {} } }));
   const ensureSupplyColumns = (n, c) => ensureColumn(n, c, 'supply', (v) => supplyDbProps(v));
   const ensureMinutesColumn = (n, c) => ensureColumn(n, c, 'minutes', (v) => ({ [v.props.minutes]: { number: {} } }));
   const columnsOf = (c) => {
     const m = metaOf(c);
     return { hc: m.hc.db, category: m.category, supply: m.supply, minutes: m.minutes };
   };
-  /** Sets [routine]'s stock to [stock] (shown at once, back on failure); true when it was written. */
-  const writeStock = async (routine, stock) => {
+  /** What [read] gives within 4 s, else null: a check that doesn't hold up the write for long. */
+  const soon = (read) => Promise.race([read().catch(() => null), new Promise((done) => { setTimeout(done, 4000, null); })]);
+  const cents = (x) => Math.round(x * 100) / 100;
+  /** Runs [run] after what else writes routine [id]'s page: its stock and its form, one at a time. */
+  const pageTurn = (id, run) => {
+    const turn = (stockTurns.get(id) || Promise.resolve()).then(run);
+    stockTurns.set(id, turn.catch(() => {}));
+    return turn;
+  };
+  /**
+   * [routine] as Notion has it now, null when that can't be told within 4 s or a change of it waits
+   * here, false when it is deleted. A copy of before a change on another device would undo that
+   * change in the calendar (audit 2026-12-22, round 11).
+   */
+  const freshRoutine = async (routine) => {
+    if (unsent(routine.id)) return null;
     const c = confOf(routine);
     const n = N(c.acct);
-    const now = get().routines.list.find((x) => x.id === routine.id);
-    if (!now || !now.supply) return false;
-    const old = now.supply.stock;
-    const put = (value) => setList((list) => list.map((x) => (x.id === routine.id && x.supply ? { ...x, supply: { ...x.supply, stock: value } } : x)));
-    put(stock);
-    get().scheduleNotifications?.();
-    try {
-      const v = (await names(n, c)).db;
-      await n.update(routine.id, { [v.props.stock]: { number: stock } });
-      return true;
-    } catch (e) {
-      put(old);
-      toast(t('toast.saveFailed', { error: errText(e) }), 'error');
-      return false;
-    }
+    return soon(async () => {
+      const page = await n.page(routine.id);
+      if (page.archived || page.in_trash) return false;
+      return { ...routineFromPage(page, (await names(n, c)).db), source: routine.source, projectId: routine.projectId };
+    });
   };
+  /**
+   * Changes [routine]'s stock by [delta] (shown at once, back on failure); true when it was written.
+   * On the stock Notion has now: another device may have used or filled it up since the last load
+   * (audit 2026-12-22, round 10). On the one known here when that can't be told or a change waits here.
+   */
+  const changeStock = (routine, delta) =>
+    pageTurn(routine.id, async () => {
+      const { id } = routine;
+      const c = confOf(routine);
+      const n = N(c.acct);
+      const known = get().routines.list.find((x) => x.id === id)?.supply?.stock;
+      if (known == null) return false;
+      const put = (fn) => setList((list) => list.map((x) => (x.id === id && x.supply ? { ...x, supply: { ...x.supply, stock: cents(fn(x.supply.stock)) } } : x)));
+      const done = writing(id);
+      put((x) => x + delta);
+      try {
+        const v = (await names(n, c)).db;
+        const there = unsent(id) ? null : await soon(async () => (await n.page(id)).properties[v.props.stock]?.number);
+        // Counted here, not read back from the list: a load may have emptied that meanwhile.
+        const stock = cents((Number.isFinite(there) ? there : known) + delta);
+        put(() => stock);
+        await n.update(id, { [v.props.stock]: { number: stock } });
+        get().scheduleNotifications?.();
+        return true;
+      } catch (e) {
+        put((x) => x - delta);
+        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        return false;
+      } finally {
+        done();
+      }
+    });
   /** A tick-off uses some of the supply, undoing or skipping it gives that back (lib/routines.js stockDelta). */
   const spendStock = async (routine, before, after) => {
     const now = get().routines.list.find((x) => x.id === routine.id) || routine;
     const delta = stockDelta(now, before, after, ymd(new Date()));
-    if (delta) await writeStock(now, Math.round((now.supply.stock + delta) * 100) / 100);
+    if (delta) await changeStock(now, delta);
   };
   const ensureHcColumn = async (n, c) => {
     const m = metaOf(c);
@@ -124,29 +196,47 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     const c = confOf(routine);
     const n = N(c.acct);
     const id = before ? before.id : tempId();
+    const done = writing(id);
+    let saved = id;
     if (before && after) swapLog(id, { ...after, id });
     else if (after) setLogs((logs) => [{ ...after, id }, ...logs]);
     else swapLog(id, null);
     try {
       const offset = zoneOffset(new Date(`${(after || before).day}T12:00:00`));
       const v = (await names(n, c)).log;
-      let saved = id;
       if (before && after) await n.update(id, logProps(routine, after, offset, v));
       else if (after) {
         const page = await n.create(c.log, logProps(routine, after, offset, v));
         // The page's created_time is when it was ticked off (lib/routines.js doneTime).
-        swapLog(id, { ...after, id: page.id, created: page.created_time || new Date().toISOString() });
         saved = page.id;
+        // A load that ran meanwhile may have brought the new page already.
+        setLogs((logs) => logs.filter((l) => l.id !== page.id));
+        swapLog(id, { ...after, id: page.id, created: page.created_time || new Date().toISOString() });
       } else await n.archive(id);
+      done(saved);
       await spendStock(routine, before, after);
       return saved;
     } catch (e) {
+      done();
       if (before && after) swapLog(id, before);
       else if (after) swapLog(id, null);
       else setLogs((logs) => [before, ...logs]);
       toast(t('toast.saveFailed', { error: errText(e) }), 'error');
       return null;
     }
+  }
+
+  /**
+   * Today's page of a count routine as Notion has it now: another device may have counted since the
+   * last load, and one more on the old number would take that away (audit 2026-12-22, round 9). As it
+   * is known here when that can't be told within 4 s or a change of it waits here.
+   */
+  async function freshLog(routine, log) {
+    if (!log || isEventLog(log) || unsent(log.id)) return log;
+    const c = confOf(routine);
+    const n = N(c.acct);
+    const now = await soon(async () => logFromPage(await n.page(log.id), (await names(n, c)).log));
+    return now && now.day === log.day && now.state === log.state ? { ...log, ...now } : log;
   }
 
   /** Puts [routine]'s log back to [before] after [after] was written under [id]. */
@@ -164,25 +254,62 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     const e = m && m.log && m.log.event;
     return e ? get().events.find((x) => x.calId === e.calId && x.id === e.id) || null : null;
   };
-  /** Writes [r]'s "Altijd inplannen" series after it changed from [before] (null: new); a failure only says so. */
+  /**
+   * Writes [r]'s "Altijd inplannen" series after it changed from [before] (null: new); a failure only says so.
+   * [keep]: nothing changed here, so a series Google still has is left alone, like one whose event
+   * stays as it was (only the supply changed, say). Written again it would
+   * start today: its past moments and the changes to single days would go.
+   * Each time of the routine is a series of its own: one that can't be read or written (offline,
+   * say) doesn't stop the others (audit 2026-12-22, round 9).
+   */
   const syncSeries = async (before, after, confBefore = confP()) => {
     const g = google();
     if (!get().accounts.google.connected) return;
-    const { write, remove } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
+    const { write, remove, same } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
     if (!write.length && !remove.length) return;
-    try {
-      for (const x of remove) await g.remove(x.cal, x.id, 'none').catch((e) => (e && (e.status === 404 || e.status === 410) ? null : Promise.reject(e)));
-      for (const x of write) {
-        const color = after && placeOf(after).color;
-        const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
-        await g.insert(x.cal, { id: x.id, ...body }, 'none').catch((e) => (e && e.status === 409 ? g.patch(x.cal, x.id, body, 'none') : Promise.reject(e)));
-      }
-      await get().loadEvents({ quiet: true });
-    } catch (e) {
-      toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+    let failed = null;
+    for (const x of remove) {
+      await g.remove(x.cal, x.id, 'none').catch((e) => {
+        if (!e || (e.status !== 404 && e.status !== 410)) failed = failed || e || new Error();
+      });
     }
+    for (const x of write) {
+      const kept = same.has(`${x.cal}|${x.id}`);
+      try {
+        if ((await writeSeries(after, x, kept)) === null) ensured.delete(x.id);
+      } catch (e) {
+        // Nothing changed about this one: whether Google still has it is asked again at the next load.
+        if (kept) ensured.delete(x.id);
+        else failed = failed || e;
+      }
+    }
+    if (failed) toast(t('toast.saveFailed', { error: errText(failed) }), 'error');
+    await get().loadEvents({ quiet: true });
   };
-  // "Altijd inplannen" set before routines were in Google: written once per session when its series is not seen.
+  /**
+   * Writes one series of [r]; with [keep] only when Google doesn't have it. True when it was written,
+   * null when it was deleted and stays so. Deleted after the routine as it is known here was last
+   * changed, another device took it out (another time, paused, off) and this one hasn't loaded that
+   * yet, or it was deleted in Google itself (audit 2026-12-22, round 10).
+   */
+  const writeSeries = async (r, x, keep) => {
+    const g = google();
+    // Asked before writing: a write that has to wait would come back as a change of the whole series.
+    if (keep) {
+      const there = await g.event(x.cal, x.id);
+      if (there && there.status !== 'cancelled') return false;
+      if (there && !(Date.parse(r.edited) > Date.parse(there.updated))) return null;
+    }
+    const { color } = placeOf(r);
+    const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
+    await g.insert(x.cal, { id: x.id, ...body }, 'none').catch(async (e) => {
+      if (!e || e.status !== 409) throw e;
+      await g.patch(x.cal, x.id, body, 'none');
+    });
+    return true;
+  };
+  // "Altijd inplannen" set before routines were in Google, or a time that never got there: written
+  // once per session when its series is not seen.
   const ensured = new Set();
   // Old pages Ingepland turned into events this session (migratePlannedRoutines).
   const migrated = new Set();
@@ -191,12 +318,21 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   let fresh = false;
   const ensureSeries = () => {
     if (!fresh || !ready() || !get().accounts.google.connected) return;
-    const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => e.routineId));
+    const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => `${e.routineId}|${e.routineAt}`));
     for (const r of get().routines.list) {
-      const id = r.id.replace(/-/g, '');
-      if (!r.always || r.paused || ensured.has(id) || seen.has(id) || !placeOf(r).cal) continue;
-      ensured.add(id);
-      syncSeries(null, r);
+      const todo = seriesEvents(r, confP(), new Date(), tz()).filter((x) => !ensured.has(x.id) && !seen.has(`${r.id.replace(/-/g, '')}|${x.time}`));
+      if (!todo.length) continue;
+      for (const x of todo) ensured.add(x.id);
+      (async () => {
+        let wrote = false;
+        for (const x of todo) {
+          // Nobody asked for this one: it is tried again at the next load.
+          const did = await writeSeries(r, x, true).catch(() => null);
+          if (did === null) ensured.delete(x.id);
+          wrote = did || wrote;
+        }
+        if (wrote) await get().loadEvents({ quiet: true });
+      })();
     }
   };
   /** A single planned moment of [r] as an event: {body for createEvent} or null (no calendar: says so). */
@@ -211,6 +347,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   };
   // The log with the planned moments of the loaded events in it, kept while neither changes.
   let merged = { logs: null, events: null, out: [] };
+  /**
+   * The page moment [m] is ticked on by now: a panel keeps the moment it opened with, while it may have
+   * been ticked in the list or on another device since (audit 2026-12-22, round 17). Null: none known.
+   */
+  const tickedNow = (m, r) => (r.repeat === 'count' ? null : (get().routines.logs || []).find((l) => l.state !== 'planned' && l.routine === r.id.replace(/-/g, '') && l.day === m.day && (l.time || null) === (m.time || null)) || null);
   const allLogs = () => {
     const { routines, events } = get();
     if (merged.logs !== routines.logs || merged.events !== events) merged = { logs: routines.logs, events, out: withEventLogs(routines.logs, events) };
@@ -267,10 +408,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         return;
       }
       const key = dbKey();
+      const others = key !== shownKey;
       // Other databases than the ones shown: what is shown goes.
-      if (key !== shownKey) set({ routines: { ...EMPTY, loading: true } });
+      if (others) set({ routines: { ...EMPTY, loading: true } });
       else set((s) => ({ routines: { ...s.routines, loading: true, error: null } }));
       shownKey = key;
+      const from = clock;
       try {
         const sources = routineSourcesOf(get().settings);
         const since = ymd(addDays(new Date(), -LOG_DAYS));
@@ -293,8 +436,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
           }),
         );
         if (dbKey() !== key) return;
-        const list = parts.flatMap((x) => x.list);
-        const loaded = parts.flatMap((x) => x.logs);
+        const written = others ? new Set() : writtenSince(from);
+        const list = keepWritten(parts.flatMap((x) => x.list), get().routines.list, written);
+        const loaded = keepWritten(parts.flatMap((x) => x.logs), get().routines.logs, written);
         // A tick-off that waits in the offline queue stays until it is sent.
         const logs = keepWaitingLogs(loaded, get().routines.logs, waits);
         fresh = true;
@@ -318,34 +462,53 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         .map((x) => ({ project: x.project, source: x.source, key: sourceKey(x.source) }));
     },
 
-    /** Saves a new or changed routine; returns it as saved, or null. */
-    async saveRoutine(input) {
+    /**
+     * Saves a new or changed routine; returns it as saved, or null. [base] is the routine the form
+     * started from: only what differs from it changes (lib/routines.js mergeRoutine), on the routine
+     * as Notion has it now.
+     */
+    async saveRoutine(input, base = null) {
       const old = input && input.id ? get().routines.list.find((x) => x.id === input.id) : null;
       const c = confOf(old || input);
       if (!c) return null;
-      const r = { ...normalizeRoutine(input), source: c.key, projectId: (input && input.projectId) ?? (old && old.projectId) ?? projectOf(routineSourcesOf(get().settings), c.key, input && input.category)?.id ?? '' };
+      const r = { ...(old && base ? mergeRoutine(base, input, old) : normalizeRoutine(input)), source: c.key, projectId: (input && input.projectId) ?? (old && old.projectId) ?? projectOf(routineSourcesOf(get().settings), c.key, input && input.category)?.id ?? '' };
       const n = N(c.acct);
       try {
         const v = (await names(n, c)).db;
+        await recheckColumns(n, c);
         if (r.hc) await ensureHcColumn(n, c);
         if (r.category) await ensureCatColumn(n, c);
         if (r.supply) await ensureSupplyColumns(n, c);
         if (r.minutes) await ensureMinutesColumn(n, c);
         if (r.id) {
-          const before = get().routines.list.find((x) => x.id === r.id);
-          setList((list) => list.map((x) => (x.id === r.id ? r : x)));
-          try {
-            await n.update(r.id, routineProps(r, columnsOf(c), v));
-          } catch (e) {
-            if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
-            throw e;
-          }
-          await syncSeries(before || null, r);
-          return r;
+          const known = old || get().routines.list.find((x) => x.id === r.id) || null;
+          const show = (next) => setList((list) => list.map((x) => (x.id === r.id ? next(x) : x)));
+          show(() => r);
+          const done = writing(r.id);
+          const { before, saved } = await pageTurn(r.id, async () => {
+            const now = known ? await freshRoutine(known) : null;
+            const from = now || known;
+            // A tick-off may have changed the stock shown while this one waited for its turn.
+            const cur = get().routines.list.find((x) => x.id === r.id);
+            const next = known ? { ...mergeRoutine(known, r, now || cur || known), source: r.source, projectId: r.projectId } : r;
+            const was = from ? routineProps(from, columnsOf(c), v) : {};
+            const props = Object.fromEntries(Object.entries(routineProps(next, columnsOf(c), v)).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k])));
+            show(() => next);
+            try {
+              if (Object.keys(props).length) await n.update(r.id, props);
+            } catch (e) {
+              if (from) show(() => from);
+              throw e;
+            }
+            return { before: from, saved: next };
+          }).finally(done);
+          await syncSeries(before, saved);
+          return saved;
         }
         const page = await n.create(c.db, routineProps(r, columnsOf(c), v));
         const saved = { ...r, id: page.id, url: page.url || '' };
-        setList((list) => [...list, saved]);
+        writing(saved.id)();
+        setList((list) => [...list.filter((x) => x.id !== saved.id), saved]);
         await syncSeries(null, saved);
         return saved;
       } catch (e) {
@@ -360,15 +523,15 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const routine = get().routines.list.find((x) => x.id === routine0.id) || routine0;
       const next = amount == null ? restocked(routine) : restocked(routine, amount);
       if (next == null) return false;
-      const old = routine.supply.stock;
-      if (!(await writeStock(routine, next))) return false;
-      get().pushUndo(t('routines.restockedToast', { name: routine.name }), () => writeStock(routine, old));
+      const delta = cents(next - routine.supply.stock);
+      if (!(await changeStock(routine, delta))) return false;
+      get().pushUndo(t('routines.restockedToast', { name: routine.name }), () => changeStock(routine, -delta));
       return true;
     },
 
     /** Pauses or resumes a routine (its history stays). */
     async setRoutinePaused(routine, paused) {
-      const saved = await get().saveRoutine({ ...routine, paused });
+      const saved = await get().saveRoutine({ ...routine, paused }, routine);
       if (saved) toast(t(paused ? 'routines.pausedToast' : 'routines.resumedToast', { name: routine.name }));
       return saved;
     },
@@ -379,6 +542,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const n = N(c.acct);
       const list = get().routines.list;
       const logs = get().routines.logs;
+      const done = writing(routine.id);
       set((s) => ({ routines: { ...s.routines, list: s.routines.list.filter((x) => x.id !== routine.id), logs: s.routines.logs.filter((l) => l.routine !== routine.id.replace(/-/g, '')) } }));
       try {
         const pages = await n.queryAll(c.log, routineLogQuery(routine.id, (await names(n, c)).log));
@@ -391,6 +555,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         set((s) => ({ routines: { ...s.routines, list, logs } }));
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
+      } finally {
+        done();
       }
     },
 
@@ -407,7 +573,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       let after = null;
       if (routine.repeat === 'count') {
         if (state !== 'done') return false;
-        before = dayEntry(routine, now, logs);
+        before = await freshLog(routine, dayEntry(routine, now, logs));
         after = before ? { ...before, count: before.count + 1 } : { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: null, state: 'done', count: 1 };
       } else {
         const states = momentStates(routine, now, logs, now);
@@ -479,8 +645,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       if (ev) {
         const len = minutes || (m.log.event.minutes) || placeOf(r).minutes;
         const b = momentEvent(r, placeOf(r), dayKey, time || null, len);
-        const sameTime = m.day === dayKey && (m.time || null) === (time || null) && (!minutes || minutes === m.log.event.minutes);
-        if (sameTime && (free === undefined || (free ? 'transparent' : 'opaque') === ev.transparency)) return false;
+        // As the event is now, not as [m] was: a move just before this one may have changed it.
+        const sameTime = +b.start === +ev.start && +b.end === +ev.end && !!b.allDay === !!ev.allDay;
+        if (sameTime && (free === undefined || (free ? 'transparent' : 'opaque') === ev.transparency)) return true;
         const changes = { start: b.start, end: b.end, allDay: b.allDay };
         if (free !== undefined) changes.transparency = free ? 'transparent' : 'opaque';
         const old = { start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency };
@@ -519,7 +686,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const cats = { ...(before.cats || {}), [name]: { ...(before.cats && before.cats[name]), ...patch } };
       get().updateSettings((s) => ({ ...s, routines: { ...s.routines, cats } }));
       const touched = get().routines.list.filter((r) => r.always && (name === '' || (r.category || '') === name));
-      for (const r of touched) await syncSeries(r, r, before);
+      const now = await Promise.all(touched.map(freshRoutine));
+      for (const [i, r] of touched.entries()) if (now[i] !== false) await syncSeries(now[i] || r, now[i] || r, before);
     },
 
     /**
@@ -536,6 +704,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         m = next ? { routine, day: ymd(now), time: next.time, state: next.state, log: next.log || null } : null;
       }
       if (state === 'open') {
+        if (m) m = { ...m, log: tickedNow(m, routine) || m.log };
         const log = m && m.log && !isEventLog(m.log) && m.log.state !== 'planned' ? m.log : null;
         if (!log) return false;
         const id = await writeLog(routine, log, null);
@@ -564,7 +733,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (ok && m.log && m.log.state === 'planned') await writeLog(r, m.log, null);
         return ok;
       }
-      const before = m.log || null;
+      const ticked = tickedNow(m, r);
+      if (ticked && ticked.state === state && ticked.id !== m.log?.id) return true;
+      const before = ticked || m.log || null;
       const after = { ...(before || { routine: r.id.replace(/-/g, ''), count: 1, time: m.time }), day: before ? before.day : m.day, state };
       if (before && before.state === state) return false;
       const id = await writeLog(r, before, after);

@@ -34,6 +34,13 @@ class EventExtrasTest {
         }
     }
 
+    @Test fun filesAddedOrTakenOutHereGoOnTheFilesTheEventHasNow() {
+        fun f(vararg n: String) = n.map { Attachment(it, it) }
+        assertEquals(f("a", "b", "c"), EventExtras.rebase(f("a"), f("a", "c"), f("a", "b")))
+        assertEquals(f("b", "c"), EventExtras.rebase(f("a", "b"), f("b"), f("a", "b", "c")))
+        assertEquals(f("b", "c"), EventExtras.rebase(f("a", "b"), f("a", "b", "c"), f("b", "c")))
+    }
+
     @Test fun pickedFilesAreAddedOnceUpToTheLimit() {
         val own = listOf(Attachment("u1", "Own"))
         val picked = listOf(Attachment("u1", "Again", "m"), Attachment("u2", "Plan", "m"), Attachment("u3"))

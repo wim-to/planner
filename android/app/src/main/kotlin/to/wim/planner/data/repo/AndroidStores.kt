@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
@@ -68,6 +69,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
     private val atKey = longPreferencesKey("${prefix}_base_updated_at")
     private val ownerKey = stringPreferencesKey("${prefix}_owner")
     private val goneKey = longPreferencesKey("${prefix}_gone")
+    private val lostKey = stringPreferencesKey("${prefix}_lost")
 
     override suspend fun load(): SyncState {
         val p = store.data.first()
@@ -77,6 +79,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
             baseUpdatedAt = p[atKey] ?: 0,
             owner = p[ownerKey],
             gone = p[goneKey],
+            lost = p[lostKey]?.let { text -> runCatching { (PlannerJson.parseToJsonElement(text) as JsonArray).map { it as JsonObject } }.getOrNull() }.orEmpty(),
         )
     }
 
@@ -87,6 +90,7 @@ class DataStoreSyncState(private val store: DataStore<Preferences>, prefix: Stri
             p[atKey] = state.baseUpdatedAt
             if (state.owner != null) p[ownerKey] = state.owner else p.remove(ownerKey)
             if (state.gone != null) p[goneKey] = state.gone else p.remove(goneKey)
+            if (state.lost.isNotEmpty()) p[lostKey] = JsonArray(state.lost).toString() else p.remove(lostKey)
         }
     }
 
@@ -118,8 +122,8 @@ class DevicePrefs(private val context: Context) {
 }
 
 /** The offline cache: one JSON file in the no-backup folder ([DataFiles.CACHE], or [name]). */
-class CacheFile(context: Context, name: String = DataFiles.CACHE) {
-    private val file = File(context.noBackupFilesDir, name)
+class CacheFile(private val file: File) {
+    constructor(context: Context, name: String = DataFiles.CACHE) : this(File(context.noBackupFilesDir, name))
 
     suspend fun read(): String? = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
 

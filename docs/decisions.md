@@ -1,5 +1,82 @@
 # Technical decisions
 
+## 2026-12-22: A change of a slot, a timer or a routine goes on the copy the service has now
+
+Every device keeps a copy that can be minutes old, and wrote whole things from it. Now:
+
+- **A slot's task list** is read from Google first and the change is made on that list: what another
+  device added stays, what it took out stays out (`rebaseSlotItems`, Android `Slots.rebase`). Text
+  somebody else wrote in the event stays around Planner's own lines. Google can't be asked within 4
+  seconds: the copy shown is used, as before.
+- **A time entry and a routine** are saved with only the fields that differ from what the form opened
+  with (`mergeRoutine`, Android `Routines.merge`).
+- **One at a time**: changes of the same slot or time entry wait for each other (`inTurn`), so an edit
+  that is still being checked can't land after a Stop pressed later.
+- **An "Altijd inplannen" series** is only written when its event changes; other changes of the routine
+  leave it alone. Each time of a routine is a series of its own: one that can't be read or written
+  doesn't stop the others, and a missing one is looked for by itself.
+- **A routine that counts** reads today's page first (4 seconds at most) and adds one to that number.
+- **A deleted series stays deleted** when it was deleted after the routine, as this device knows it,
+  was last changed in Notion: another device took it out and this one hasn't loaded that yet, or it was
+  deleted in Google. A later change of the routine brings a missing one back at the next load.
+- **A routine is read from Notion before it is saved** or its category's calendar changes (4 seconds
+  at most): the form's change goes on that, and the series follow from it.
+- **An open form follows its entry** where nothing was typed (`followForm`, Android
+  `TimeTracking.follow`), so a timer stopped elsewhere keeps its end.
+- **A slot with text of your own** stays when one task is left, as the event would take that text along.
+- **The connector switches from one running timer only.** When several run it stops none and asks.
+- **A supply** changes by an amount (one tick, one pack) on the number Notion has now.
+- **A running timer's form never carries an end** (`editedTimes`).
+- **Splitting a slot** starts from the slot Google has; one with a text of your own stays, without tasks.
+- **An event with a change waiting for the connection** is newest as shown here, not as Google has it.
+- **One start at a time** from the widgets and the watch (`startOnce`): a second tap starts no second timer.
+- **An optional Notion column is looked for again before it is added**, and a select column is added
+  without `options`: an empty list removes every option of a column that is already there.
+- **A task leaves its old slot only once the new one has it** (PC and phone). Refused or deleted
+  elsewhere, nothing was written yet, so nothing has to be put back from an older copy.
+- **Nothing outside the app replaces a form with changes on the phone without asking.** A reminder, widget,
+  shortcut, shared text or calendar file asks "Wijzigingen weggooien?" first, and the form it opens is a new
+  one: a form never keeps its text while its event or entry changes.
+- **A change of guests is written as a change:** who was added, taken out or made optional since the form
+  opened, on the list Google has at that moment, or on the list as shown while a change of it waits to be sent.
+- **Calendar sync moves the copy of a moved event** instead of making a new one (one for one; several moved
+  occurrences of a series are made again), so links and reminders on the copy stay.
+- **The phone's offline copy is saved a second after every change,** as the PC's, not only after a load: Android
+  can stop the app at any moment. Stop for a timer the phone doesn't know asks Notion before it calls it gone.
+- **An answer closes only the panel that asked** (`samePanel`, `lib/leaveGuard.js`), and every form that saves
+  with a button asks before unsaved changes are lost.
+- **A calendar sync copy belongs to the sync:** the connector changes only its reminders.
+- **A copy moves along with one day of a series only from that day's original time** (calendar sync):
+  a cancelled day and a new one in the window share their id, but aren't the same meeting.
+- **A task follows its meeting only after the links are read from the server.** No answer: it stays.
+- **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
+- **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android
+  `TaskProps.keepEnd`): the forms show the start only. Undo writes the old date whole.
+- **A reminder's button counts for the reminder's own day**, also after midnight.
+- **A series ended elsewhere after an offline change was made** isn't brought back by it (2 minutes'
+  margin for clocks that differ).
+- **A page written while the routines load** keeps what was written (`keepWritten`): the load may have
+  read it from before.
+- **Settings and planning**: a save without an answer is remembered (`lost`). When the server turns
+  out to have it, what changed since is compared with that, so an undo stays an undo.
+- **Undo of a time entry** compares with what was saved, not with what is on screen: a load right
+  after a save can still bring the old text.
+- **The phone never lets OkHttp send a create again by itself** (`OneShot` in `data/api/Http.kt`). A
+  connection that drops after the call was sent counts as no answer; the offline queue then looks for
+  the item before it makes it. Reads and changes, which can safely be sent twice, are still retried.
+
+## 2026-12-22: Planner leaves a routine's series alone unless the routine changes
+
+Once per session Planner writes the "Altijd inplannen" series it doesn't see in the calendar. "Not seen"
+often only meant "not in the loaded weeks", and writing it again made it start today. Now an existing
+series is only read; it is written when Google doesn't have it, or has it as deleted from before the
+routine's last change (see above). A change of the
+routine itself is still written as before.
+
+On the phone every change now runs outside the screen (`PlannerViewModel.write`, the app's own scope),
+and the offline queue finishes a write that is under way (`Outbox.request`). A screen that closes no
+longer takes its change with it.
+
 ## 2026-12-22: The server keeps the id of a disconnected account
 
 Extra accounts connected before 3.15.1 have a random id that can't be made again from the account, so

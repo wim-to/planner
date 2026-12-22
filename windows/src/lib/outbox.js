@@ -86,6 +86,16 @@ export function existingEventPatch(req, id) {
   return { ...req, method: 'PATCH', path: `${req.path.replace(/\/+$/, '')}/${encodeURIComponent(eventId)}`, body };
 }
 
+/** The clocks of a device and of Google may differ this much. */
+const CLOCK_MS = 2 * 60000;
+
+/**
+ * An "Altijd inplannen" series (its id is fixed per time, lib/routineEvents.js) that was ended after
+ * the change `op` was made here: another device gave the routine other times, and this change would
+ * bring the old series back beside the new one (audit 2026-12-22, round 12). Android: Outbox.endedSince.
+ */
+const endedSince = (op, id, event) => /^rt[0-9a-f]+\d{4}$/.test(id || '') && Date.parse(event.updated) > op.at + CLOCK_MS;
+
 /** A new Google event id (base32hex, as Google allows ids chosen by the app): an offline insert sent twice stays one event. */
 export function newEventId(random = Math.random) {
   const chars = '0123456789abcdefghijklmnopqrstuv';
@@ -843,7 +853,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       load();
       if (!state.ops.some((o) => o.k === op.k)) return;
       const cancelled = isGone(op.service, there.data);
-      if (there.status >= 300 || (cancelled && op.req.body.status !== 'confirmed')) {
+      if (there.status >= 300 || (cancelled && (op.req.body.status !== 'confirmed' || endedSince(op, d.target, there.data)))) {
         // Deleted in Google meanwhile.
         drop(op, true);
         save();

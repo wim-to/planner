@@ -1,12 +1,14 @@
 package to.wim.planner.data.model
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -354,13 +356,15 @@ class Outbox(
      * Sends [req] or, when it is a write that cannot be sent now, queues it and answers at once.
      * Writes to one item go one after another: an older one that gets no answer is queued first, and
      * the newer one then comes behind it instead of being undone by it when the queue is sent.
+     * One that is on its way is finished (sent or queued) also when whoever asked it stops: cut off
+     * halfway, nobody would know whether the service has it.
      */
     suspend fun request(service: String, req: OutboxRequest): OutboxResponse {
         val asked = Asked(session, now())
         val key = "$service:${describe(service, req)?.target ?: return requestNow(service, req, asked)}"
         val turn = synchronized(turns) { turns.getOrPut(key) { Turn() }.also { it.users++ } }
         try {
-            return turn.lock.withLock { requestNow(service, req, asked) }
+            return turn.lock.withLock { withContext(NonCancellable) { requestNow(service, req, asked) } }
         } finally {
             synchronized(turns) { if (--turn.users == 0) turns.remove(key) }
         }
@@ -749,7 +753,7 @@ class Outbox(
             if (!queued(op)) return
             val item = there.data as? JsonObject
             val cancelled = isGone(op.service, item)
-            if (there.status !in 200..299 || (cancelled && (op.req.body as? JsonObject).s("status") != "confirmed")) {
+            if (there.status !in 200..299 || (cancelled && ((op.req.body as? JsonObject).s("status") != "confirmed" || endedSince(op, id, item)))) {
                 // Deleted in Google meanwhile.
                 drop(op, true)
                 synchronized(lock) { save() }
@@ -910,6 +914,21 @@ class Outbox(
         /** The calendar of a Google event write ("calendars/<id>/events/..."), decoded. */
         fun calendarOf(d: OutboxWrite): String? =
             d.check?.let { Regex("^calendars/([^/]+)/").find(it) }?.groupValues?.get(1)?.let(::dec)
+
+        /** The clocks of a phone and of Google may differ this much. */
+        private const val CLOCK_MS = 2 * 60_000L
+        private val SERIES_ID = Regex("rt[0-9a-f]+\\d{4}")
+
+        /**
+         * An "Altijd inplannen" series (its id is fixed per time, [RoutineEvents]) that was ended after
+         * the change [op] was made here: another device gave the routine other times, and this change would
+         * bring the old series back beside the new one (audit 2026-12-22, round 12). Windows/web: endedSince.
+         */
+        private fun endedSince(op: OutboxOp, id: String, event: JsonObject?): Boolean {
+            if (!SERIES_ID.matches(id)) return false
+            val ended = event.s("updated")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return false
+            return ended > op.at + CLOCK_MS
+        }
 
         /**
          * The queued create [req] of the Google event [id] as a patch of that event: every field the

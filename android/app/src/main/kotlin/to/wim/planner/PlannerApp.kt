@@ -266,7 +266,7 @@ class PlannerApp : Application() {
             connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
             // Planned moments are events in the category's Google Calendar ([RoutineEvents]).
             calendar = object : to.wim.planner.data.repo.RoutineCalendar {
-                override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean) = repository.putRoutineEvent(cal, body, series)
+                override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean, keep: Boolean, edited: String) = repository.putRoutineEvent(cal, body, series, keep, edited)
 
                 override suspend fun patch(cal: String, id: String, body: kotlinx.serialization.json.JsonObject) = repository.patchRoutineEvent(cal, id, body)
 
@@ -275,6 +275,7 @@ class PlannerApp : Application() {
                 override suspend fun reload() = repository.routineReload()
             },
             waits = { id -> Outbox.isTempId(id) && outbox.targets("notion").containsKey(id) },
+            unsent = { id -> Outbox.isTempId(id) || outbox.targets("notion").containsKey(id) },
         )
         repository.onRemap = routines::remap
         // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).

@@ -17,7 +17,10 @@ import java.time.ZoneId
 
 /** What a [WatchAction] does on the phone, with the same checks as the app's own buttons. */
 object WatchActions {
-    suspend fun run(app: PlannerApp, action: WatchAction): WatchResult {
+    suspend fun run(app: PlannerApp, action: WatchAction): WatchResult =
+        if (action.type == WatchAction.START) app.repository.startOnce { runNow(app, action) } ?: WatchResult(action.id, false, WatchResult.FAILED) else runNow(app, action)
+
+    private suspend fun runNow(app: PlannerApp, action: WatchAction): WatchResult {
         fun answer(ok: Boolean, problem: String? = null) = WatchResult(action.id, ok, if (ok) null else problem)
         val repo = app.repository
         val data = repo.state.value.data
@@ -26,18 +29,19 @@ object WatchActions {
 
             WatchAction.START -> {
                 val running = repo.runningEntry()
-                if (running != null) {
-                    // The watch asked "switch?" first; without that the running timer stays.
-                    if (!action.switch) return answer(false, WatchResult.FAILED)
-                    val problem = problemOf(Background.stopTimer(app, running.id))
-                    if (problem != null) return answer(false, problem)
-                }
+                // The watch asked "switch?" first; without that the running timer stays.
+                if (running != null && !action.switch) return answer(false, WatchResult.FAILED)
+                // Stops the running timer; only called once it is clear that the new one can start
+                // (audit 2026-12-22, round 11). Answers the problem, or null.
+                suspend fun stopRunning(): String? = running?.let { problemOf(Background.stopTimer(app, it.id)) }
                 val target = action.target ?: return answer(false, WatchResult.GONE)
                 if (action.kind == WatchStart.ENTRY) {
                     val entry = (data.recent + data.entries).firstOrNull { it.id == target } ?: return answer(false, WatchResult.GONE)
                     val d = TimeTracking.restartDetails(entry)
                     val cfg = repo.settings.value.project(d.projectId)?.time
-                    if ((cfg?.descriptionRequired == true && d.description.isBlank()) || TimeTracking.taskMissing(cfg, d.taskId)) return answer(false, WatchResult.ON_PHONE)
+                    if (cfg?.ready != true) return answer(false, WatchResult.ON_PHONE)
+                    if ((cfg.descriptionRequired && d.description.isBlank()) || TimeTracking.taskMissing(cfg, d.taskId)) return answer(false, WatchResult.ON_PHONE)
+                    stopRunning()?.let { return answer(false, it) }
                     answer(repo.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) != null, WatchResult.FAILED)
                 } else if (action.kind == WatchStart.EVENT) {
                     // An event's or slot's "Timer starten" (EventTimer): its project, title and first task.
@@ -48,11 +52,11 @@ object WatchActions {
                     val slot = Slots.isSlot(e, settings)
                     val project = WatchData.eventTimeProject(e, slot, tasks, settings) ?: return answer(false, WatchResult.ON_PHONE)
                     val start = EventTimer.of(e, slot, if (slot) Slots.parse(e, settings).projectId else null, tasks, settings.projects) ?: return answer(false, WatchResult.ON_PHONE)
-                    startChecked(app, project.id, start.description, start.task)?.let { return answer(false, it) }
+                    startChecked(app, project.id, start.description, start.task, ::stopRunning)?.let { return answer(false, it) }
                     answer(true)
                 } else {
                     val task = data.tasks.firstOrNull { it.id == target } ?: return answer(false, WatchResult.GONE)
-                    startChecked(app, task.projectId, task.title, task)?.let { return answer(false, it) }
+                    startChecked(app, task.projectId, task.title, task, ::stopRunning)?.let { return answer(false, it) }
                     answer(true)
                 }
             }
@@ -148,14 +152,15 @@ object WatchActions {
      * fields' default values. Null when it started, else the problem ([WatchResult.ON_PHONE] when a
      * description, task or Toggl's choices need the app).
      */
-    private suspend fun startChecked(app: PlannerApp, projectId: String, description: String, task: Task?): String? {
+    private suspend fun startChecked(app: PlannerApp, projectId: String, description: String, task: Task?, stopRunning: suspend () -> String?): String? {
         val repo = app.repository
-        val cfg = repo.settings.value.project(projectId)?.time ?: return WatchResult.ON_PHONE
+        val cfg = repo.settings.value.project(projectId)?.time?.takeIf { it.ready } ?: return WatchResult.ON_PHONE
         if ((cfg.descriptionRequired && description.isBlank()) || TimeTracking.taskMissing(cfg, task?.takeIf { it.kind == SourceKind.NOTION }?.id)) return WatchResult.ON_PHONE
         val opdracht = if (cfg.opdracht != null) {
             TimeTracking.pickOpdracht(repo.opdrachtOptions(projectId, task).map { it.first }, task?.let { app.device.get(DeviceKeys.OPDRACHT + it.id) })
         } else null
         val values = if (cfg.extraProps.any { it.defaultValue != null }) ExtraFields.initialValues(repo.extraDefs(projectId)) else emptyMap()
+        stopRunning()?.let { return it }
         return if (repo.startTimer(projectId, description, task, opdracht, null, values) != null) null else WatchResult.FAILED
     }
 }

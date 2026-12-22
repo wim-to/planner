@@ -62,6 +62,15 @@ export function addPicked(list, files, fallback) {
 
 export const sameAttachments = (a, b) => a.length === b.length && a.every((x, i) => x.fileUrl === b[i].fileUrl && (x.title || '') === (b[i].title || ''));
 
+/**
+ * The files `wanted` (made from `known`) on the event's files as they are `now`: what was added or
+ * taken out elsewhere since stays so. Android: EventExtras.rebase.
+ */
+export function rebaseAttachments(known, wanted, now) {
+  const has = (list, x) => (list || []).some((a) => a.fileUrl === x.fileUrl);
+  return [...(now || []).filter((a) => has(wanted, a) || !has(known, a)), ...wanted.filter((a) => !has(known, a) && !has(now, a))].slice(0, MAX_ATTACHMENTS);
+}
+
 /** The time zone of this device. */
 export const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** The time zone an event is planned in, by a name this device knows. */

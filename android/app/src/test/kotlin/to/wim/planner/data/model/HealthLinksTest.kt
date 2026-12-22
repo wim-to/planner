@@ -94,6 +94,17 @@ class HealthLinksTest {
         assertEquals(setOf("run1"), HealthLinks.counted(r, logs))
     }
 
+    @Test fun `the history leaves a day of a count routine that was ticked by hand alone`() {
+        val sport = Routine(id = "s", name = "Sport", repeat = "count", count = 3, period = "week")
+        val day = LocalDate.of(2026, 12, 16)
+        val units = listOf(HcUnit("a", day, "exercise"), HcUnit("b", day.plusDays(1), "exercise"), HcUnit("c", day.plusDays(2), "exercise"))
+        val logs = listOf(
+            RoutineLog("1", sport.key, day.toString(), null, "done", 1),
+            RoutineLog("2", sport.key, day.plusDays(1).toString(), null, "done", 1, hc = listOf("x")),
+        )
+        assertEquals(units.drop(1), HealthLinks.uncounted(sport, units, logs))
+    }
+
     @Test fun `the open moment is the first one not done`() {
         val r = Routine(id = "r1", name = "Wandelen", times = listOf("08:00", "18:00"))
         val logs = listOf(RoutineLog("1", r.key, today.toString(), "08:00", "done"))

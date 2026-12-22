@@ -65,7 +65,9 @@ export function taskRevert(changes, before) {
  */
 export function entryRevert(entry, saved) {
   if (!entry || !saved) return null;
-  const back = { description: entry.description || '', start: entry.start, end: entry.end || null };
+  const back = {};
+  if (saved.description !== undefined) back.description = entry.description || '';
+  if (saved.start) Object.assign(back, { start: entry.start, end: entry.end || null });
   if (saved.opdrachtId !== undefined) back.opdrachtId = (entry.opdrachtIds && entry.opdrachtIds[0]) || null;
   if (saved.extraValues) {
     const was = entry.extraValues || {};

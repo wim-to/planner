@@ -1,7 +1,9 @@
 package to.wim.planner.data.repo
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.data.api.ApiException
 import to.wim.planner.data.api.PutResult
@@ -17,6 +19,8 @@ data class SyncState(
     val owner: String? = null,
     /** Since when the server says it no longer has this document ([DocSyncer.GONE_MS]); null: it has it. */
     val gone: Long? = null,
+    /** Documents sent without an answer (the first and the last one): the server may have them. */
+    val lost: List<JsonObject> = emptyList(),
 ) {
     val dirty: Boolean get() = local != (base ?: JsonObject(emptyMap()))
 }
@@ -119,10 +123,18 @@ class DocSyncer(
         var tries = 0
         while (normalized(s).dirty && tries++ < 4) {
             val sent = s
-            when (val r = api.put(sent.local, sent.baseUpdatedAt)) {
+            val answer = try {
+                api.put(sent.local, sent.baseUpdatedAt)
+            } catch (e: Exception) {
+                withContext(NonCancellable) {
+                    stateLock.withLock { store.load().let { store.save(it.copy(lost = (it.lost.take(1) + sent.local).distinct())) } }
+                }
+                throw e
+            }
+            when (val r = answer) {
                 is PutResult.Saved -> s = stateLock.withLock {
                     // Keep edits made while the PUT was under way: they stay local changes.
-                    store.load().copy(base = sent.local, baseUpdatedAt = r.updatedAt, gone = null).also { store.save(it) }
+                    store.load().copy(base = sent.local, baseUpdatedAt = r.updatedAt, gone = null, lost = emptyList()).also { store.save(it) }
                 }
                 is PutResult.Conflict -> s = stateLock.withLock {
                     adopt(store.load(), r.remote).also { store.save(it) }
@@ -149,7 +161,9 @@ class DocSyncer(
 
     private fun adopt(s: SyncState, remote: SyncedDoc): SyncState {
         val local = normalize(s.local)
-        val base = normalize(s.base ?: defaults)
+        // The server has what this phone sent itself, only the answer got lost: what changed here since
+        // (undone, say) is the difference with that (audit 2026-12-22, round 10).
+        val base = normalize(s.lost.firstOrNull { it == remote.data } ?: s.base ?: defaults)
         val merged = if (s.local.isEmpty() || local == base) remote.data else SyncMerge.withUnknown(remote.data, merge(normalize(remote.data), local, base), normalize)
         return SyncState(local = merged, base = remote.data, baseUpdatedAt = remote.updatedAt, owner = s.owner)
     }

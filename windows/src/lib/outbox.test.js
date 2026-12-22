@@ -900,3 +900,17 @@ test('two windows: the one that made an item learns the real id from the one tha
   a.clear();
   assert.deepEqual(Object.keys(storage.m), []);
 });
+
+test("flush: an 'Altijd inplannen' series ended elsewhere since isn't brought back", async () => {
+  for (const [id, minutes, back] of [['rtaaaabbbb0800', 10, false], ['rtaaaabbbb0800', -10, true], ['abcdef0800', 10, true]]) {
+    let online = false;
+    const updated = new Date(Date.now() + minutes * 60000).toISOString();
+    const f = fakeSend((s, req) => (!online ? offline() : req.method === 'POST' ? { status: 409, data: {} } : { status: 200, data: { id, status: req.method === 'PATCH' ? 'confirmed' : 'cancelled', updated } }));
+    const ob = createOutbox({ storage: memStorage(), send: f.send, label: () => 'Pillen' });
+    await ob.request('google', { method: 'POST', path: 'calendars/c/events', body: { id, status: 'confirmed', summary: 'Pillen' } });
+    online = true;
+    const r = await ob.flush();
+    assert.equal(f.calls.some((c) => c.method === 'PATCH'), back, `${id} ${minutes}`);
+    assert.equal(r.remaining, 0);
+  }
+});

@@ -85,7 +85,22 @@ export function normalizeRoutine(r = {}) {
     // The databases it lives in ("<db>|<log>") and its project (lib/routineSources.js), once known.
     ...(typeof r.source === 'string' && r.source ? { source: r.source } : {}),
     ...(typeof r.projectId === 'string' ? { projectId: r.projectId } : {}),
+    // When its page was last changed in Notion, as loaded.
+    ...(r.edited ? { edited: r.edited } : {}),
   };
+}
+
+/**
+ * The routine [now] with what [input] changed since [base], the routine the form started from: what
+ * another device or a tick-off changed meanwhile (the stock, say) stays. Android: Routines.merge.
+ */
+export function mergeRoutine(base, input, now) {
+  const [b, i, n] = [base, input, now].map((x) => normalizeRoutine(x));
+  const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+  const out = Object.fromEntries(Object.keys({ ...n, ...i }).map((k) => [k, same(i[k], b[k]) ? n[k] : i[k]]));
+  // The supply is several columns: each on its own.
+  if (b.supply && i.supply && n.supply) out.supply = Object.fromEntries(Object.keys(i.supply).map((k) => [k, same(i.supply[k], b.supply[k]) ? n.supply[k] : i.supply[k]]));
+  return out;
 }
 
 const num = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 100) / 100);
@@ -176,6 +191,7 @@ export function routineFromPage(page, v = vocabOfPage('routines', page)) {
   return normalizeRoutine({
     id: page.id,
     url: page.url,
+    edited: page.last_edited_time || null,
     name: plain(p[P.name]?.title),
     icon: text(P.icon),
     times: text(P.times),
@@ -434,8 +450,11 @@ export function momentStates(routine, day, logs, now = new Date()) {
     return i >= 0 ? left.splice(i, 1)[0] : null;
   };
   const picked = moments.map((time) => take(time));
+  // A second page of a moment ticked on two devices is not another moment's (audit 2026-12-22, round 14).
+  const ticked = (l) => l.state === 'done' || l.state === 'skipped';
+  const spare = left.filter((l) => !(ticked(l) && picked.some((p) => p && ticked(p) && p.time === l.time)));
   moments.forEach((_, i) => {
-    if (!picked[i] && left.length) picked[i] = left.shift();
+    if (!picked[i] && spare.length) picked[i] = spare.shift();
   });
   const today = ymd(now);
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -993,6 +1012,17 @@ export function remapRoutines({ list, logs }, temp, real) {
   const bare = (id) => id.replace(/-/g, '');
   const own = (x) => (x.id === temp ? { ...x, id: real } : x);
   return { list: list.map(own), logs: logs.map((l) => (l.routine === bare(temp) ? { ...own(l), routine: bare(real) } : own(l))) };
+}
+
+/**
+ * Pages [loaded] from Notion with the ones this device wrote while they were read ([written], ids)
+ * as they are [shown]: changed, new or gone. The answer may be from before that write.
+ */
+export function keepWritten(loaded, shown, written) {
+  if (!written.size) return loaded;
+  const mine = new Map(shown.filter((x) => written.has(x.id)).map((x) => [x.id, x]));
+  const have = new Set(loaded.map((x) => x.id));
+  return [...[...mine.values()].filter((x) => !have.has(x.id)), ...loaded.flatMap((x) => (written.has(x.id) ? mine.get(x.id) || [] : x))];
 }
 
 /**
