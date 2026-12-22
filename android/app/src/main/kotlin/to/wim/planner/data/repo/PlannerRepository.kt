@@ -2045,12 +2045,21 @@ class PlannerRepository(
         val mine = (length / Dates.MINUTE).toInt()
         val theirs = ((otherPlan.end - otherPlan.start) / Dates.MINUTE).toInt()
         val (s0, e0) = SlotSnap.merged(start to length, otherPlan.start to (otherPlan.end - otherPlan.start))
-        // It leaves the slot or meeting it was in first, so it stands on its own.
-        if (_state.value.membership.hostOf[task.id] != null && !planTask(task, Plan(s0, e0, false), null, null, quiet = true)) return
+        // Out of its meeting first, so nothing plans it back at the meeting's time; out of its slot only
+        // once the new one is there: refused, all is as it was (audit 2026-12-22, round 16).
+        val oldSlot = event(_state.value.membership.hostOf[task.id])?.takeIf { isSlot(it) }
+        val oldMembers = oldSlot?.let { _state.value.membership.members[it.key] }.orEmpty()
+        val link = _planning.value.meetings[task.meetingKey]
+        if (link != null) dropLink(task.meetingKey)
         val first = start <= otherPlan.start
         val ordered = if (first) listOf(currentTask(task), other) else listOf(other, currentTask(task))
         val lengths = if (first) listOf(mine, theirs) else listOf(theirs, mine)
-        val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true, minutes = lengths) ?: return
+        val ev = createSlot(task.projectId, s0, e0, ordered, quiet = true, minutes = lengths)
+        if (ev == null) {
+            if (link != null) updatePlanning { it.copy(meetings = mapOf(task.meetingKey to link) + it.meetings) }
+            return
+        }
+        if (oldSlot != null) leaveSlot(oldSlot, currentTask(task), oldMembers)
         _notices.emit(Notice.Merged { restore(snap, listOf(ev)) })
     }
 
@@ -2204,7 +2213,7 @@ class PlannerRepository(
             // A changed guest list: kept attendees exactly as Google has them, new ones added.
             draft.guests?.let { g ->
                 val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
-                fields["attendees"] = Guests.merge(cal(e.calendarId).raw(e.calendarId, source).a("attendees"), g)
+                fields["attendees"] = Guests.merge(cal(e.calendarId).raw(e.calendarId, source).a("attendees"), g, Guests.of(e.attendees))
             }
             // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
             if (draft.attachments != null && fields.containsKey("attachments")) {
@@ -3644,10 +3653,13 @@ class PlannerRepository(
         }
     }
 
-    /** Stops a running Toggl timer now; answers the stopped entry, or null when it failed. */
+    /**
+     * Stops a running Toggl timer now, then writes [edit] on it with the end it got: written before the
+     * stop it would open an entry that was stopped elsewhere again (audit 2026-12-22, round 16).
+     * Answers the stopped entry, or null when it failed.
+     */
     suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null): TimeEntry? {
-        if (edit != null && !saveTogglEntry(running, edit, quiet = true)) return null
-        val entry = if (edit == null) running else _state.value.toggl.firstOrNull { it.id == running.id } ?: running
+        val entry = running
         val id = Toggl.togglId(entry.id) ?: return null
         val workspace = entry.togglWorkspaceId ?: return null
         val acct = entry.togglAcct ?: Accounts.FIRST
@@ -3659,8 +3671,15 @@ class PlannerRepository(
                 val d = st.data.copy(togglRaw = list)
                 st.copy(data = d, toggl = togglOf(d))
             }
+            val stopped = entry.copy(running = false, end = maxOf(entry.start, end))
+            if (edit != null) {
+                if (!saveTogglEntry(stopped, edit.copy(stop = maxOf(end, edit.start + 1000)), quiet = true)) return null
+                val saved = _state.value.toggl.firstOrNull { it.id == entry.id } ?: stopped
+                _notices.emit(Notice.TimerStopped { resumeToggl(saved, id, workspace, acct) })
+                return saved
+            }
             _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
-            entry.copy(running = false, end = maxOf(entry.start, end))
+            stopped
         } catch (e: Exception) {
             report(e, Service.TOGGL)
             null

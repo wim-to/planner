@@ -108,11 +108,23 @@ object Guests {
 
     /**
      * The attendees to write: kept entries exactly as Google has them (response and all), you and
-     * rooms always kept, new guests as {email, displayName?, optional?}.
+     * rooms always kept, new guests as {email, displayName?, optional?}. [before]: the guests the form
+     * opened with. Only what changed since is written: a guest added on another device, or on the
+     * series and not on this occurrence, stays (audit 2026-12-22, round 16).
      */
-    fun merge(raw: List<JsonElement>, guests: List<Guest>): JsonArray {
+    fun merge(raw: List<JsonElement>, guests: List<Guest>, before: List<Guest>? = null): JsonArray {
         val want = LinkedHashMap<String, Guest>()
         guests.forEach { want.putIfAbsent(key(it.email), it) }
+        if (before != null) {
+            val had = before.associateBy { key(it.email) }
+            val there = raw.mapNotNull { it as? JsonObject }.filter { it.b("self") != true && it.b("resource") != true }.associateBy { key(it.s("email").orEmpty()) }
+            for ((k, x) in there) {
+                val optional = x.b("optional") == true
+                if (k !in had && k !in want) want[k] = Guest(x.s("email").orEmpty(), optional = optional)
+                want[k]?.let { g -> if (had[k]?.optional == g.optional) want[k] = g.copy(optional = optional) }
+            }
+            for (k in had.keys) if (k !in there) want.remove(k)
+        }
         val out = mutableListOf<JsonElement>()
         val kept = mutableSetOf<String>()
         for (a in raw) {

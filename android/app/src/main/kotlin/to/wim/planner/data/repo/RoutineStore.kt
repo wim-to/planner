@@ -507,8 +507,9 @@ class RoutineStore(
 
     /** The routine stats or days far back are shown: loads the log of all [Routines.LOG_DAYS] days once. */
     suspend fun needHistory() = historyTurn.withLock {
-        if (historyLoaded()) return@withLock
+        // Also with a kept copy that goes back far enough: the next load doesn't shorten it.
         history = true
+        if (historyLoaded()) return@withLock
         if (_state.value.loaded && ready()) load()
     }
 

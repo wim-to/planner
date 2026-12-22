@@ -298,9 +298,10 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 options = listOf("") + list.orEmpty().map { it.first },
                 optionLabel = { id -> if (id.isEmpty()) stringResource(R.string.none) else list?.firstOrNull { it.first == id }?.second.orEmpty() },
                 onChoose = {
+                    val other = it != opdracht
                     opdracht = it
                     // A running timer saves itself; closing its screen asks nothing.
-                    if (running && it != opdracht0) vm.autoSave(latest, opdrachtId = it)
+                    if (running && other) vm.autoSave(latest, opdrachtId = it)
                 },
                 enabled = list != null,
             ) {

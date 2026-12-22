@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daySpan, isMultiDay, lastDay, mergeClean, onDay, rangeProblem } from './formState.js';
+import { daySpan, isMultiDay, lastDay, mergeClean, onDay, rangeProblem, savedFields } from './formState.js';
 
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m);
 
@@ -48,4 +48,10 @@ test('onDay keeps the time of day, lastDay is the day before a whole-day end', (
   assert.equal(moved.getHours(), 14);
   assert.equal(moved.getMinutes(), 30);
   assert.equal(lastDay(at(6)).getDate(), 5);
+});
+
+test('what is typed while a save is being sent stays a change', () => {
+  const dirty = new Set(['title', 'notes']);
+  savedFields(dirty, { title: 'A', notes: 'x' }, { title: 'A', notes: 'x and more' });
+  assert.deepEqual([...dirty], ['notes']);
 });

@@ -302,12 +302,16 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     // "Opslaan" saves the whole form: a planning changed here goes along, on the task as just saved.
     // Planning it anew also takes it out of its slot and meeting (spec "Plan by dragging").
-    fun finish(updated: Task) {
+    fun finish(updated: Task, then: () -> Unit) {
         when (val c = planChange) {
-            PlanChange.None -> if (planDraft.leaveMeeting) vm.leaveMeeting(updated)
-            PlanChange.Unplan -> vm.unplan(updated)
-            is PlanChange.At -> vm.planTask(updated, c.plan)
-            is PlanChange.IntoSlot -> vm.planTask(updated, c.plan, c.key)
+            PlanChange.None -> {
+                if (planDraft.leaveMeeting) vm.leaveMeeting(updated)
+                then()
+            }
+            // What follows (Voltooien) waits for the planning: refused, it would show the task open again.
+            PlanChange.Unplan -> vm.planTask(updated, null, onDone = then)
+            is PlanChange.At -> vm.planTask(updated, c.plan, onDone = then)
+            is PlanChange.IntoSlot -> vm.planTask(updated, c.plan, c.key, onDone = then)
         }
         onDismiss()
     }
@@ -315,8 +319,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     /** [then]: what happens next with the task as saved. */
     fun save(then: (Task) -> Unit = {}) {
         fun done(updated: Task) {
-            finish(updated)
-            then(updated)
+            finish(updated) { then(updated) }
         }
         saving = true
         if (task.kind == SourceKind.GTASKS) {

@@ -97,10 +97,22 @@ export function suggestGuests(known, query, { exclude = [], own = [], limit = 5 
 
 /**
  * The attendees to write: kept entries exactly as Google has them (response and all), you and
- * rooms always kept, new guests as {email, displayName?}.
+ * rooms always kept, new guests as {email, displayName?}. `before`: the attendees the form opened with.
+ * Only what changed since is written: a guest added on another device, or on the series and not on
+ * this occurrence, stays (audit 2026-12-22, round 16).
  */
-export function mergeAttendees(raw, guests) {
+export function mergeAttendees(raw, guests, before = null) {
   const want = new Map((guests || []).map((g) => [lower(g.email), g]));
+  if (before) {
+    const had = new Map(guestsOf(before).map((g) => [lower(g.email), g]));
+    const there = new Map(guestsOf(raw).map((g) => [lower(g.email), g]));
+    for (const [k, g] of there) {
+      if (!had.has(k) && !want.has(k)) want.set(k, g);
+      const w = want.get(k);
+      if (w && had.has(k) && !!had.get(k).optional === !!w.optional) want.set(k, { ...w, optional: !!g.optional });
+    }
+    for (const k of had.keys()) if (!there.has(k)) want.delete(k);
+  }
   const out = [];
   const kept = new Set();
   for (const a of raw || []) {

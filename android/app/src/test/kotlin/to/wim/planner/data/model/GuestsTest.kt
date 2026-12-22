@@ -82,4 +82,16 @@ class GuestsTest {
         assertEquals(listOf(raw[0], raw[3]), Guests.merge(raw, emptyList()).toList())
         assertEquals("c@x.be", (Guests.merge(emptyList(), listOf(Guest("c@x.be")))[0] as JsonObject).jsonObject.s("email"))
     }
+
+    @Test
+    fun `only what the form changed is written, on the list as Google has it now`() {
+        fun raw(json: String) = PlannerJson.parseToJsonElement(json).jsonArray
+        fun emails(list: List<kotlinx.serialization.json.JsonElement>) = list.map { it.jsonObject.s("email") }
+        val before = listOf(Guest("a@x.be"), Guest("b@x.be"))
+        // c added elsewhere, b taken out elsewhere; here a goes and d comes.
+        assertEquals(listOf("c@x.be", "d@x.be"), emails(Guests.merge(raw("""[{"email":"a@x.be"},{"email":"c@x.be"}]"""), listOf(Guest("b@x.be"), Guest("d@x.be")), before)))
+        // Made optional elsewhere stays optional.
+        val now = raw("""[{"email":"a@x.be","optional":true},{"email":"b@x.be"}]""")
+        assertEquals(now.toList(), Guests.merge(now, before, before).toList())
+    }
 }

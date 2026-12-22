@@ -176,7 +176,7 @@ import { slotCalOf } from "../lib/slotCal.js";
 import { slotBar } from "../lib/weekGoal.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { followForm, togglEditProblem, togglForm } from "../lib/toggl.js";
-import { mergeClean, rangeProblem } from "../lib/formState.js";
+import { mergeClean, rangeProblem, savedFields } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
 import {
     fieldsOf as whenFields,
@@ -704,6 +704,8 @@ function EventPanel({ calId, id, onClose }) {
         loadSeries,
     } = useStore.getState();
     const [form, setForm] = useState(null);
+    const formRef = useRef(form);
+    formRef.current = form;
     // The block menu's actions, also here (the calendar opens them with a right-click).
     const [more, setMore] = useState(null);
     const moreBtn = useRef(null);
@@ -920,8 +922,9 @@ function EventPanel({ calId, id, onClose }) {
             ))
         )
             return;
-        dirty.current.clear();
-        setRepeat(null);
+        // What was typed while it was being sent is still to save.
+        savedFields(dirty.current, form, formRef.current);
+        setRepeat((r) => (r === repeat ? null : r));
     };
     const save = () => run(saveNow);
     // Ja / Nee / Misschien: asked once, then the answer is sent and the other changes here saved
@@ -1501,6 +1504,8 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
         };
     };
     const [draft, setDraft] = useState(() => (task ? savedOf(task) : null));
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
     // The fields changed here: a reload (the 60 s poll) never overwrites them.
     const touched = useRef(new Set());
     const edit = (patch) => {
@@ -1687,7 +1692,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
     const meeting = meetingLink
         ? events.find(
               (ev) =>
-                  ev.calId === meetingLink.calId && ev.id === meetingLink.id,
+                  ev.calId === meetingLink.cal && ev.id === meetingLink.ev,
           ) || null
         : null;
     const slots = project
@@ -1768,8 +1773,9 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                 await st.planAt(task, planned.start, 0, true);
             else if (planned.kind === "timed")
                 await st.planAt(task, planned.start, planned.minutes);
-            touched.current.clear();
-            setDraft(savedOf(st.findTask(task.key) || task));
+            // What was typed while it was being sent is still to save.
+            savedFields(touched.current, draft, draftRef.current);
+            setDraft((d) => mergeClean(d, savedOf(st.findTask(task.key) || task), touched.current));
         });
     };
     const pickDay = (day) => {
@@ -2596,8 +2602,10 @@ function TimePanel({ id, onClose }) {
                     extraValues: form.extra,
                 })
             ) {
-                dirty.current.clear();
-                setEdited(false);
+                // What was typed while it was being sent is still to save.
+                const flat = (f) => ({ ...f, ...Object.fromEntries(Object.entries(f.extra).map(([k, v]) => [`x:${k}`, v])) });
+                savedFields(dirty.current, flat(form), flat(formRef.current));
+                setEdited(dirty.current.size > 0);
             }
         });
     // "Stop" saves what is still pending first. An end before the start time asks whether the next day is meant.

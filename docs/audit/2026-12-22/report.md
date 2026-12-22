@@ -336,6 +336,28 @@ Four fresh reviewers. The server was clean and nobody found anything serious. Sm
 - Phone: Stop in a Toggl timer's screen, and "Voltooien" in a task's, threw away what was typed there.
 - Phone: "Geschiedenis ophalen" could count an activity twice while a routine's history was still loading.
 
+## Sixteenth round, the same day
+
+The server was clean again. One serious problem, older than the rebuild, in two places:
+
+- **Phone: a reminder tapped over an open form.** With an event being made or changed on the screen, tapping
+  another event's reminder (or a widget or shortcut) changed the form's target but kept its text: Save then
+  wrote that text over the other event. The same with a stopped time entry and the running timer's
+  notification. Such a target now asks "Wijzigingen weggooien?" and opens as a new form.
+
+Smaller, all fixed:
+
+- Two tasks dropped on each other whose new slot Google refused, and (PC) a task linked to a meeting whose
+  new time was refused, had already left their old slot. The new place is written first now.
+- A guest added or taken out on another device was put back by a change to the guest list here, and guests
+  who are in the series but not in one occurrence were removed from all of them. Only the change is written.
+- PC: a Stop that needs input closed a half-filled form without asking; what was typed while a save was
+  being sent stayed on the screen but was not saved; the undo of a task added to a slot left it in the slot;
+  a linked meeting didn't show in the task's panel.
+- Phone: "Voltooien" didn't wait for the planning changed in the same form; stopping a Toggl timer from its
+  form saved the edit first and could then fail to stop; the opdracht put back to its first choice wasn't
+  saved; a routine's history asked for during a load wasn't loaded.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

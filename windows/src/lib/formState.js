@@ -8,6 +8,11 @@ export function mergeClean(form, fresh, dirty) {
   return next;
 }
 
+/** After a save of `sent`: the fields typed in since (`now` differs) stay changed, the rest is saved. */
+export function savedFields(dirty, sent, now) {
+  for (const k of [...dirty]) if (sent[k] === now[k]) dirty.delete(k);
+}
+
 const dayNumber = (d) => Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000);
 
 /** Days between the start's and the end's calendar day (0 on the same day). */

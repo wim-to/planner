@@ -34,6 +34,11 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
   without `options`: an empty list removes every option of a column that is already there.
 - **A task leaves its old slot only once the new one has it** (PC and phone). Refused or deleted
   elsewhere, nothing was written yet, so nothing has to be put back from an older copy.
+- **Nothing outside the app replaces a form with changes on the phone without asking.** A reminder, widget,
+  shortcut, shared text or calendar file asks "Wijzigingen weggooien?" first, and the form it opens is a new
+  one: a form never keeps its text while its event or entry changes.
+- **A change of guests is written as a change:** who was added, taken out or made optional since the form
+  opened, on the list Google has at that moment.
 - **A task follows its meeting only after the links are read from the server.** No answer: it stays.
 - **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
 - **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android

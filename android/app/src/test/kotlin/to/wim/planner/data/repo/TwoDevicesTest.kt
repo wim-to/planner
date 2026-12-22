@@ -46,6 +46,7 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
@@ -103,12 +104,14 @@ class TwoDevicesTest {
 
     /** What Google answers about the event "slot2". */
     private var other = HttpResponse(404, "{}")
+    private var refuseNew = false
 
     private val http = FakeHttp { method, url, _, body ->
         val path = url.substringBefore('?')
         when {
             offline -> HttpResponse(0, "")
             path.endsWith("/events/slot2") -> other
+            refuseNew && method == "POST" && path.endsWith("/events") -> HttpResponse(403, "{}")
             method == "GET" && path.endsWith("/events/slot") -> HttpResponse(200, slotJson())
             method == "GET" && path.endsWith("/events/rtx0800") -> series?.let { HttpResponse(200, it) } ?: HttpResponse(404, "{}")
             method == "GET" && "/pages/" in path -> {
@@ -121,6 +124,7 @@ class TwoDevicesTest {
                 sent += "$method ${path.substringAfterLast("/v3/").substringAfterLast("/v1/")}" to o
                 o.o("properties").o("Datum").o("date")?.let { page = timer(it.s("start")!!, it.s("end")) }
                 o.s("description")?.takeIf { path.endsWith("/events/slot") }?.let { description = it }
+                if ("/time_entries/7" in path) return@FakeHttp HttpResponse(200, """{"id":7,"workspace_id":1,"description":"${o.s("description") ?: "Old"}","start":"2026-12-22T08:00:00Z","stop":"2026-12-22T09:00:00Z","duration":3600}""")
                 HttpResponse(if (method == "DELETE") 204 else 200, if (method == "DELETE") "" else if (path.endsWith("/events/slot")) slotJson() else "{}")
             }
         }
@@ -130,6 +134,7 @@ class TwoDevicesTest {
         val store = MemoryTokenStore().apply {
             save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null))
             save(Service.NOTION, StoredAccount("n", "r", null))
+            save(Service.TOGGL, StoredAccount("t", null, null))
         }
         val accounts = Accounts(store, FakeAuthApi())
         val direct = ServiceCaller(http, accounts, Service.GOOGLE)
@@ -228,6 +233,32 @@ class TwoDevicesTest {
         assertTrue(description, "Door code 4412" in description)
         assertEquals(listOf(id('a'), id('b')), tasksNow())
         assertEquals(ms(10), Planning.planOf(repo.state.value.data.tasks.first { it.id == a.id }, zone)?.start)
+        scope.cancel()
+    }
+
+    @Test
+    fun `two tasks to a new slot that Google refuses leaves the old slot as it was`() = runBlocking {
+        val (repo, _) = withOther(HttpResponse(404, "{}"))
+        refuseNew = true
+        // Task c stands on its own.
+        @Suppress("UNCHECKED_CAST")
+        val state = PlannerRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(repo) as MutableStateFlow<PlannerState>
+        state.value = state.value.copy(data = state.value.data.copy(events = state.value.data.events.filter { it.id == "slot" }, tasks = listOf(task('a'), task('b'), task('c').copy(ps = "2026-12-22T14:00:00+01:00", pe = "2026-12-22T14:30:00+01:00"))))
+        repo.snapIntoSlot(repo.state.value.data.tasks.first(), ms(13, 30), 30 * 60_000L, "task:" + id('c'))
+        assertTrue(sent.toString(), sent.none { it.first.startsWith("DELETE") || it.first.endsWith("/events/slot") })
+        assertEquals(listOf(id('a'), id('b')), tasksNow())
+        assertEquals(ms(10), Planning.planOf(repo.state.value.data.tasks.first { it.id == id('a') }, zone)?.start)
+        scope.cancel()
+    }
+
+    @Test
+    fun `a Toggl timer is stopped first, then its edit is saved with the end it got`() = runBlocking {
+        val (repo, _) = shown()
+        val open = TimeEntry("toggl:7", "p", "Old", ms(9), null, running = true, togglWorkspaceId = 1L, readOnly = true)
+        assertTrue(repo.stopTogglTimer(open, TogglEdit("New", null, ms(9), null)) != null)
+        assertEquals(listOf("PATCH", "PUT"), sent.map { it.first.substringBefore(' ') })
+        assertEquals("2026-12-22T09:00:00Z", sent.last().second?.s("stop"))
+        assertEquals("New", sent.last().second?.s("description"))
         scope.cancel()
     }
 

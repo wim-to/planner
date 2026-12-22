@@ -1475,7 +1475,7 @@ export const useStore = create((set, get) => {
         // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
         // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 13).
         if (body.attachments && scope === 'this') body.attachments = rebaseAttachments(ev.attachments, changes.attachments, (await freshSlot(ev)).attachments);
-        if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
+        if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests, ev.rawAttendees);
         if (scope !== 'this') {
           let series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
@@ -1483,7 +1483,7 @@ export const useStore = create((set, get) => {
           if (body.attachments) body.attachments = rebaseAttachments(ev.attachments, changes.attachments, (outbox && outbox.targets('google').has(series.id) ? ev : series).attachments);
           // One that stops repeating is the occurrence that was open, with its own text, guests and time.
           const stops = changes.repeat?.kind === 'none';
-          const attendees = newGuests ? mergeAttendees(stops ? ev.rawAttendees : series.rawAttendees, newGuests) : null;
+          const attendees = newGuests ? mergeAttendees(stops ? ev.rawAttendees : series.rawAttendees, newGuests, ev.rawAttendees) : null;
           // Google names occurrences after their moment: what links to one is renamed with it.
           const rename = async (calId, plan, open) => {
             const next = (id) => (id === ev.id ? open : id === series.id && calId !== ev.calId ? plan.to.id : renamedInstance(id, series, plan));
@@ -2474,6 +2474,7 @@ export const useStore = create((set, get) => {
     /** A task added to a slot from the slot's own panel, with Ongedaan maken (spec 4.4). */
     async addToSlotUndoable(task, ev, index) {
       const before = get().captureUndo([task.key]);
+      if (!before.slots.some((x) => x.id === ev.id)) before.slots.push(ev);
       if (await get().addToSlot(task, ev, index)) get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
     },
     async reorderSlot(ev, items) {
@@ -2671,12 +2672,16 @@ export const useStore = create((set, get) => {
       ].sort((a, b) => a.start - b.start);
       const slotStart = parts[0].start;
       const slotEnd = addMinutes(slotStart, parts[0].minutes + parts[1].minutes);
-      // The dragged task leaves the slot or meeting it was in first, so it stands on its own.
-      const hosts = get().hostsOf(task);
-      for (const { ev } of hosts.slots) await get().leaveSlot(task, ev);
-      if (hosts.link) get().unlinkMeeting(task.key);
+      // Out of its meeting first, so nothing plans it back at the meeting's time; out of its slot only
+      // once the new one is there: refused, all is as it was (audit 2026-12-22, round 16).
+      const { slots, link } = get().hostsOf(task);
+      if (link) get().unlinkMeeting(task.key);
       const ev = await get().createSlot({ start: slotStart, end: slotEnd, projectName: name, tasks: parts.map((x) => ({ key: x.task.key, title: x.task.title, url: x.task.url, minutes: x.minutes })) });
-      if (!ev) return null;
+      if (!ev) {
+        if (link && !get().planning.meetings[task.key]) savePlanning({ ...get().planning, meetings: { ...get().planning.meetings, [task.key]: link } });
+        return null;
+      }
+      await get().leaveHosts(task, { slots });
       get().pushUndo(t('undo.merged'), () => get().restoreUndo(before, [ev]));
       return ev;
     },
@@ -2753,15 +2758,19 @@ export const useStore = create((set, get) => {
      */
     async linkMeeting(task, ev, index) {
       const before = get().captureUndo([task.key]);
-      const cur = get().planning.meetings;
-      const { meetings, plan: theirs } = index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
-      const planning = { ...get().planning, meetings };
-      savePlanning(planning);
-      await get().removeFromAllSlots(task);
+      const place = () => {
+        const cur = get().planning.meetings;
+        return index == null ? linkToMeeting(cur, task, ev) : placeInMeeting(cur, task, ev, index, Object.fromEntries(allTasks().map((x) => [x.key, x])));
+      };
+      const theirs = place().plan;
       // A task whose own time lies inside the event keeps it (Wim, 2026-12-20, as in a time slot).
       const mine = findTask(task.key) || task;
       const plan = !ev.allDay && inSlotWindow(mine, ev) ? { ps: mine.ps, pe: mine.pe || null } : theirs;
-      if (plan.ps !== mine.ps || plan.pe !== (mine.pe || null)) await get().setPlanning(mine, plan.ps, plan.pe);
+      // The service first: refused, the task stays in its slot or meeting (audit 2026-12-22, round 16).
+      if ((plan.ps !== mine.ps || plan.pe !== (mine.pe || null)) && !(await get().setPlanning(mine, plan.ps, plan.pe))) return;
+      const { meetings } = place();
+      savePlanning({ ...get().planning, meetings });
+      await get().removeFromAllSlots(task);
       get().pushUndo(t('undo.planned'), () => get().restoreUndo(before));
     },
     /** A task taken out of a meeting in its panel (✕ on its row), with Ongedaan maken (spec 4.4). */
@@ -3090,7 +3099,8 @@ export const useStore = create((set, get) => {
     /** "Hier verdergaan": with several running timers, this device shows and stops this one. */
     continueHere(entry) {
       get().platform.storage.set(ACTIVE_TIMER_KEY, entry.id);
-      set({ activeTimerId: entry.id, panel: { type: 'time', id: entry.id } });
+      set({ activeTimerId: entry.id });
+      get().openPanel({ type: 'time', id: entry.id });
     },
     /** The last 15 stopped entries over all time projects (Time Tracker's "Recent"); a failed load keeps the old list. */
     async loadRecent() {
@@ -3410,13 +3420,9 @@ export const useStore = create((set, get) => {
         const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('event.untitled') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
         if (!ok) return false;
         // The stop is quiet; one "Timer gewisseld" below says both.
-        const stopped = await get().stopTimer(current, { quiet: true });
-        if (!stopped) {
-          // The stop needs input: the stop panel starts this timer once it is saved.
-          const panel = stopPanelThen(get().panel, current.id, { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues });
-          if (panel) set({ panel });
-          return false;
-        }
+        // Needs it input, the stop panel starts this timer once it is saved.
+        const stopped = await get().stopTimer(current, { quiet: true, then: { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues } });
+        if (!stopped) return false;
       }
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';
@@ -3459,7 +3465,7 @@ export const useStore = create((set, get) => {
       });
     },
     /** stopTimer in its turn; `at` is when Stop was pressed. */
-    async stopTimerNow(given, { description, opdrachtId, end = null, extraValues, quiet = false } = {}, at = new Date()) {
+    async stopTimerNow(given, { description, opdrachtId, end = null, extraValues, quiet = false, then = null } = {}, at = new Date()) {
       const project = get().settings.projects.find((p) => p.id === given.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
@@ -3514,7 +3520,12 @@ export const useStore = create((set, get) => {
         extraValues = { ...extraValues, ...added };
       }
       if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht, missingExtra: missingRequired(defs, values) })) {
-        set({ panel: { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null } });
+        // A half-filled form of something else asks first (audit 2026-12-22, round 16).
+        const form = { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null };
+        const panel = then ? stopPanelThen(form, entry.id, then) : form;
+        // The form that starts another timer goes on after the stop, with what was filled in.
+        if (then && get().panel?.type === 'new' && get().panel.kind === 'timer') set({ panel });
+        else get().openPanel(panel);
         return false;
       }
       try {

@@ -1577,8 +1577,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (before.projects != after.projects || before.cal != after.cal ) reload(fresh = true)
     }
 
-    fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null) {
-        write { repo.planTask(task, plan, hostKey, index) }
+    fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, onDone: () -> Unit = {}) {
+        write {
+            repo.planTask(task, plan, hostKey, index)
+            onDone()
+        }
     }
 
     /** Plans a task by dropping it at [start] (snapped); a slot or meeting under the finger takes it in. */
