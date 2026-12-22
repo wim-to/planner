@@ -669,14 +669,35 @@ object Routines {
 
     /**
      * [logFilter] narrowed to the log pages changed since [sinceIso] (an ISO time): the next loads
-     * read only what changed instead of the whole log ([RoutineStore.load]).
+     * read only what changed instead of the whole log ([RoutineStore.load]). The last days before
+     * [today] come whole: Notion never gives a removed page, so only what is missing there tells
+     * that a tick was taken back on another device ([takenBack]).
      */
-    fun logChangedFilter(fromDay: String, sinceIso: String, v: RoutineVocab = NL): JsonElement = jsonOf(
+    fun logChangedFilter(fromDay: String, sinceIso: String, v: RoutineVocab = NL, today: LocalDate): JsonElement = jsonOf(
         "and" to listOf(
             logFilter(fromDay, v),
-            jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to sinceIso)),
+            jsonOf(
+                "or" to listOf(
+                    jsonOf("timestamp" to "last_edited_time", "last_edited_time" to mapOf("on_or_after" to sinceIso)),
+                    logFilter(today.minusDays(WHOLE_DAYS + 1).toString(), v),
+                ),
+            ),
         ),
     )
+
+    /** How many days back every partial load reads the log whole. */
+    private const val WHOLE_DAYS = 7L
+
+    /**
+     * The ids in [shown] that a load with [logChangedFilter] didn't bring ([read]) though it asked for
+     * their day: those pages are gone. The first day asked for is left out, its edge depends on the zone,
+     * and a page made after [sinceIso] too: Notion may need a moment to give it.
+     */
+    fun takenBack(shown: List<RoutineLog>, read: List<RoutineLog>, today: LocalDate, sinceIso: String): Set<String> {
+        val from = today.minusDays(WHOLE_DAYS).toString()
+        val there = read.mapTo(HashSet()) { it.id }
+        return shown.filter { it.day >= from && it.id !in there && (it.created ?: "") < sinceIso }.mapTo(HashSet()) { it.id }
+    }
 
     /**
      * The log after loading only its changed pages: [changed] replaces the rows with the same id in

@@ -428,6 +428,24 @@ The server, the sync and the accounts were clean. Two things that lost data, bot
 Smaller, fixed: on the PC ▶ on a task replaced a time entry or a new timer with unsaved changes; on the phone
 the pencil of a routine dropped a name or plan that was not saved.
 
+## Twenty-first round, focused on sync, accounts and lost data
+
+Four new reviewers who saw only the code. Nothing that loses data in ordinary use. Fixed:
+
+- Windows and website: with more than one ClickUp workspace, tasks of a space or folder vanished (also from
+  the offline copy) when ClickUp couldn't be reached, and old plannings of them could be cleaned up.
+- A daily count ticked on a planned block of another day counted for today, on every device.
+- Android: a routine tick taken back on another device stayed for up to six hours, and one more on it was refused.
+- Android: a project's name, its weekly goal and a routine's name were put back to the old value when they
+  were changed elsewhere while their page was open. A project's name typed right before Back was lost. The
+  PC's project name had the first of these too.
+- Android: a running timer's start or extra field changed right before closing was not saved.
+- Android: turning the phone set a new time slot's calendar and Busy/Free back; after zooming the calendar a
+  tap could start a new item at the wrong hour.
+- Windows and website: the only Toggl workspace looked chosen but was not saved.
+- Claude's connector: a period with more than 300 entries gave a total that was too low without saying so,
+  and a streak stopped at 500 log pages.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

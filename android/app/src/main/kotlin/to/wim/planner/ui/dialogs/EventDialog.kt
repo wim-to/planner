@@ -282,8 +282,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     }
     var project by rememberSaveable { mutableStateOf(slotInfo?.projectId ?: (target as? EventTarget.New)?.project?.takeIf { model.settings.project(it) != null } ?: model.settings.projects.firstOrNull()?.id) }
     // A new slot is saved in its project's time slot calendar and starts busy or free as the project says.
+    // Once per project: the form drawn again (a turned phone) keeps the calendar and Busy/Free chosen here.
+    var defaultsOf by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(project) {
-        if (existing == null && isSlot) {
+        if (existing == null && isSlot && defaultsOf != project.orEmpty()) {
+            defaultsOf = project.orEmpty()
             val p = model.settings.project(project)
             cal = SlotCalendar.of(p, model.data.calendars).orEmpty()
             free = p?.slotFree ?: false

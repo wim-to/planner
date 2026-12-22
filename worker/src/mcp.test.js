@@ -627,6 +627,18 @@ test('list_time_entries gives Notion and Toggl entries with totals and the weekl
   assert.deepEqual(query.map((f) => Object.values(f.date)[0]), ['2026-12-07T00:00:00+01:00', '2026-12-14T00:00:00+01:00']);
 });
 
+test('list_time_entries says so when a project has more entries than it reads', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    ...GOOGLE,
+    'GET https://api.notion.com/v1/databases/db-time': () => [200, { properties: { Naam: { type: 'title' }, Datum: { type: 'date' }, Status: { type: 'select' } } }],
+    'POST https://api.notion.com/v1/databases/db-time/query': () => [200, { has_more: true, next_cursor: 'more', results: [] }],
+  });
+  const result = await callTool(env, token, fake.fetchImpl, 'list_time_entries', { start: '2026-12-07' });
+  assert.equal(result.isError, false, result.text);
+  assert.match(result.data.problems[0], /^Klant A: only the first 300 entries/);
+});
+
 test('start_timer and stop_timer work with Toggl Track', async () => {
   const { env, token } = await setup();
   await withToggl(env);

@@ -37,6 +37,8 @@ const p2 = (n) => String(n).padStart(2, '0');
 const ymdOf = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const round2 = (n) => Math.round(n * 100) / 100;
 const MAX_PAGES = 5;
+/** The log is longer: a tick per moment, 120 days (as the apps, lib/notion.js queryAll). */
+const LOG_PAGES = 10;
 
 /** A Date whose local fields are the person's wall time now (the shared rules use local dates). */
 export function wallNow(ms, tz) {
@@ -112,10 +114,10 @@ async function loadPair(ctx, pair, from, logs) {
   const [db, log] = await Promise.all([notion(`databases/${enc(pair.db)}`), notion(`databases/${enc(pair.log)}`)]);
   const dbV = detectVocab('routines', Object.keys(db.properties || {}));
   const logV = detectVocab('log', Object.keys(log.properties || {}), dbV);
-  const queryAll = async (id, body) => {
+  const queryAll = async (id, body, max = MAX_PAGES) => {
     const out = [];
     let cursor;
-    for (let i = 0; i < MAX_PAGES; i += 1) {
+    for (let i = 0; i < max; i += 1) {
       const data = await notion(`databases/${enc(id)}/query`, { method: 'POST', body: { page_size: 100, ...body, ...(cursor ? { start_cursor: cursor } : {}) } });
       out.push(...(data.results || []));
       if (!data.has_more) break;
@@ -123,7 +125,7 @@ async function loadPair(ctx, pair, from, logs) {
     }
     return out.filter((p) => !p.archived && !p.in_trash);
   };
-  const [pages, logPages] = await Promise.all([queryAll(pair.db, {}), logs ? queryAll(pair.log, logQuery(ymdOf(from), logV)) : []]);
+  const [pages, logPages] = await Promise.all([queryAll(pair.db, {}), logs ? queryAll(pair.log, logQuery(ymdOf(from), logV), LOG_PAGES) : []]);
   return { pair, notion, dbV, logV, v: { db: dbV, log: logV }, pages, logPages };
 }
 

@@ -5,6 +5,29 @@ import { call } from './google.js';
 import { taskKey } from './planning.js';
 import { p2 } from './dates.js';
 
+/**
+ * What [read] gives for every team, together: a space or folder is in one of them, so a team that
+ * refuses it is skipped. No connection, too many requests or a failure for every team is thrown: an
+ * empty list would look like there are no tasks (audit 2026-12-22, round 21).
+ */
+export async function acrossTeams(teams, read) {
+  const out = [];
+  let refused = null;
+  let answered = 0;
+  for (const team of teams) {
+    try {
+      out.push(...(await read(team)));
+      answered += 1;
+    } catch (e) {
+      const status = e.status || 0;
+      if (status === 0 || status === 408 || status === 429) throw e;
+      refused = e;
+    }
+  }
+  if (refused && !answered) throw refused;
+  return out;
+}
+
 const DONE_TYPES = ['done', 'closed'];
 
 /** {y, m, d, h, mi} of a moment in a time zone. */
@@ -105,15 +128,7 @@ export function createClickUp(request) {
       if (source.level === 'list') return pagedTasks(`list/${source.id}/task`, base);
       if (source.level === 'workspace') return pagedTasks(`team/${source.id}/task`, base);
       const key = source.level === 'space' ? 'space_ids[]' : 'project_ids[]';
-      const out = [];
-      for (const team of teams) {
-        try {
-          out.push(...(await pagedTasks(`team/${team.id}/task`, { ...base, [key]: [source.id] })));
-        } catch (e) {
-          if (teams.length === 1) throw e;
-        }
-      }
-      return out;
+      return acrossTeams(teams, (team) => pagedTasks(`team/${team.id}/task`, { ...base, [key]: [source.id] }));
     },
     /**
      * The source's tasks changed since [since] (Date), closed ones too, for the summary strip: a task
@@ -124,15 +139,7 @@ export function createClickUp(request) {
       if (source.level === 'list') return pagedTasks(`list/${source.id}/task`, base);
       if (source.level === 'workspace') return pagedTasks(`team/${source.id}/task`, base);
       const key = source.level === 'space' ? 'space_ids[]' : 'project_ids[]';
-      const out = [];
-      for (const team of teams) {
-        try {
-          out.push(...(await pagedTasks(`team/${team.id}/task`, { ...base, [key]: [source.id] })));
-        } catch (e) {
-          if (teams.length === 1) throw e;
-        }
-      }
-      return out;
+      return acrossTeams(teams, (team) => pagedTasks(`team/${team.id}/task`, { ...base, [key]: [source.id] }));
     },
     /** One task with its description (markdown), checklists, subtasks and attachments, for the task form. */
     details: (id) => c({ path: `task/${id}`, query: { include_markdown_description: true, include_subtasks: true } }),

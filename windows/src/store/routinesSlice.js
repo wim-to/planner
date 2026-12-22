@@ -6,7 +6,7 @@ import { accountConnected } from '../lib/settings.js';
 import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, routinePairs, routineSourcesOf, sourceKey, sourceReady } from '../lib/routineSources.js';
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
-import { addDays, ymd } from '../lib/dates.js';
+import { addDays, parseYMD, ymd } from '../lib/dates.js';
 import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, seriesChanges, seriesEvents, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
@@ -236,7 +236,13 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     if (!log || isEventLog(log) || unsent(log.id)) return log;
     const c = confOf(routine);
     const n = N(c.acct);
-    const now = await soon(async () => logFromPage(await n.page(log.id), (await names(n, c)).log));
+    const page = await soon(() => n.page(log.id));
+    // Taken back on another device: this page is gone, a tick makes a new one.
+    if (page && (page.archived || page.in_trash)) {
+      swapLog(log.id, null);
+      return null;
+    }
+    const now = page && (await soon(async () => logFromPage(page, (await names(n, c)).log)));
     return now && now.day === log.day && now.state === log.state ? { ...log, ...now } : log;
   }
 
@@ -592,16 +598,18 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
      * moment ("08:00"); null takes the next one. Shows a toast with Ongedaan maken.
      */
     // One write per routine at a time: its circle and its right-click menu can't log it twice.
-    tickRoutine: oneAtATimePer((routine, opts) => `${routine.id}|${opts?.time || ''}`, (routine, opts) => get().tickRoutineNow(routine, opts), false),
-    async tickRoutineNow(routine, { time, state = 'done' } = {}) {
+    tickRoutine: oneAtATimePer((routine, opts) => `${routine.id}|${opts?.time || ''}|${opts?.day || ''}`, (routine, opts) => get().tickRoutineNow(routine, opts), false),
+    async tickRoutineNow(routine, { time, state = 'done', day = null } = {}) {
       const now = new Date();
+      // A count of a planned moment is for that moment's day.
+      const on = day ? parseYMD(day) : now;
       const logs = allLogs();
       let before = null;
       let after = null;
       if (routine.repeat === 'count') {
         if (state !== 'done') return false;
-        before = await freshLog(routine, dayEntry(routine, now, logs));
-        after = before ? { ...before, count: before.count + 1 } : { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: null, state: 'done', count: 1 };
+        before = await freshLog(routine, dayEntry(routine, on, logs));
+        after = before ? { ...before, count: before.count + 1 } : { routine: routine.id.replace(/-/g, ''), day: ymd(on), time: null, state: 'done', count: 1 };
       } else {
         const states = momentStates(routine, now, logs, now);
         const m = time !== undefined ? states.find((s) => s.time === time) : nextMoment(states);
@@ -756,7 +764,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const r = m.routine;
       if (r.repeat === 'count' && r.period === 'day') {
         if (state !== 'done') return m.log ? get().unplanRoutine(m) : false;
-        const ok = await get().tickRoutine(r);
+        const ok = await get().tickRoutine(r, { day: m.day });
         if (ok && m.log && m.log.state === 'planned') await writeLog(r, m.log, null);
         return ok;
       }

@@ -23,7 +23,7 @@ class RoutineLogLoadTest {
     private var clock = nowAt.atZone(zone).toInstant().toEpochMilli()
 
     /** [MemoryRoutines] that notes how the log was asked: whole ("all") or changed since ("since"), and from which day. */
-    private class Recording(val inner: MemoryRoutines = MemoryRoutines()) : RoutineBackend by inner {
+    private class Recording(val inner: RoutineBackend = MemoryRoutines()) : RoutineBackend by inner {
         val logReads = mutableListOf<String>()
         override suspend fun query(acct: String, db: String, filter: JsonElement?, sorts: JsonElement?): List<JsonObject> {
             if (db == "log" && filter is JsonObject) {
@@ -62,6 +62,27 @@ class RoutineLogLoadTest {
         clock += 60_000
         s.load()
         assertEquals(listOf("08:00" to "done"), s.state.value.logs.map { it.time to it.state })
+    }
+
+    @Test fun `a tick taken back elsewhere goes with a load of what changed`() = runBlocking {
+        // Notion stamps its pages with its own time: here the test's.
+        val inner = MemoryRoutines()
+        val notion = Recording(object : RoutineBackend by inner {
+            override suspend fun create(acct: String, db: String, props: JsonObject) = inner.add(db, props, java.time.Instant.ofEpochMilli(clock).toString())
+        })
+        val pc = store(notion)
+        pc.load()
+        val r = pc.save(Routine(name = "Pillen", times = listOf("08:00")))
+        val undo = pc.tick(r, time = "08:00", pick = true)!!
+        clock += 10 * 60_000
+        val phone = store(notion)
+        phone.load()
+        assertEquals(1, phone.state.value.logs.size)
+        undo()
+        clock += 60_000
+        phone.load()
+        assertEquals("since", notion.logReads.last().substringBefore(' '))
+        assertEquals(emptyList<String>(), phone.state.value.logs.map { it.id })
     }
 
     @Test fun `pull to refresh and every few hours the log is read whole`() = runBlocking {

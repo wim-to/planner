@@ -78,7 +78,7 @@ interface RoutineBackend {
     suspend fun addProps(acct: String, db: String, props: JsonObject)
 }
 
-/** How long the log is merged from changed pages before it is read whole again (a page removed in Notion itself then leaves). */
+/** How long the log is merged from changed pages before it is read whole again (an older page that was removed then leaves). */
 const val LOG_FULL_MS = 6 * 60 * 60_000L
 
 /** Read again from a little before the last load: Notion's edit times are per minute. */
@@ -562,7 +562,6 @@ class RoutineStore(
         try {
             // Notion keeps the edit time per minute: a margin so a change made while the last load ran is read again.
             val since = java.time.Instant.ofEpochMilli(logReadAt - LOG_MARGIN_MS).toString()
-            val gone = HashSet<String>()
             val sources = RoutineSources.of(settings())
             val list = ArrayList<Routine>()
             val loaded = ArrayList<RoutineLog>()
@@ -571,8 +570,7 @@ class RoutineStore(
                 val d = names(c)
                 val pair = "${c.db}|${c.log}"
                 val pages = backend.query(c.acct, c.db!!, null, null)
-                val logPages = backend.query(c.acct, c.log!!, if (partial) Routines.logChangedFilter(from, since, d.log) else Routines.logFilter(from, d.log), Routines.logSorts(d.log))
-                logPages.filter { it.b("archived") == true }.mapNotNullTo(gone) { it.s("id") }
+                val logPages = backend.query(c.acct, c.log!!, if (partial) Routines.logChangedFilter(from, since, d.log, today) else Routines.logFilter(from, d.log), Routines.logSorts(d.log))
                 d.hc = pages.any(Routines::hasHcColumn)
                 // Only the changed pages: none says nothing about the column.
                 if (!partial || logPages.isNotEmpty()) d.hcLog = logPages.any(Routines::hasHcColumn)
@@ -595,7 +593,7 @@ class RoutineStore(
             // A tick-off that waits in the offline queue stays until it is sent.
             // The merge and the comparison off the drawing thread too; done again here only when a tick came in meanwhile.
             fun next(st: RoutinesState): List<RoutineLog> {
-                val read = if (partial) Routines.mergeLog(st.logs.filter { l -> !Outbox.isTempId(l.id) }, loaded, gone, from) else loaded
+                val read = if (partial) Routines.mergeLog(st.logs.filter { l -> !Outbox.isTempId(l.id) }, loaded, Routines.takenBack(st.logs, loaded, today, since), from) else loaded
                 val log = if (others) read else Routines.keepWritten(read, st.logs, writtenSince(from0)) { l -> l.id }
                 val logs = Routines.keepWaitingLogs(log, st.logs, waits)
                 return if (logs == st.logs) st.logs else logs
@@ -793,7 +791,7 @@ class RoutineStore(
         return true
     }
 
-    private suspend fun tickNow(routine: Routine, state: String, time: String?, pick: Boolean, day: LocalDate): (suspend () -> Unit)? {
+    private suspend fun tickNow(routine: Routine, state: String, time: String?, pick: Boolean, day: LocalDate, spendDay: LocalDate = day): (suspend () -> Unit)? {
         val now = now()
         val logs = _state.value.all
         val before: RoutineLog?
@@ -810,7 +808,7 @@ class RoutineStore(
             after = (before ?: RoutineLog("", routine.key, day.toString(), m.time, state, 1)).copy(state = state)
         }
         // A dose of yesterday evening ticked off after midnight was still taken from the supply.
-        val id = writeLog(routine, before, after, day)
+        val id = writeLog(routine, before, after, spendDay)
         return undoOf(routine, before, after, id)
     }
 
@@ -822,7 +820,13 @@ class RoutineStore(
     private suspend fun freshLog(routine: Routine, log: RoutineLog?): RoutineLog? {
         if (log == null || RoutineEvents.isEventLog(log) || unsent(log.id)) return log
         val c = conf(routine) ?: return log
-        val now = soon { backend.page(c.acct, log.id)?.let { Routines.logFromPage(it, names(c).log) } }
+        val page = soon { backend.page(c.acct, log.id) }
+        // Taken back on another device: this page is gone, a tick makes a new one.
+        if (page != null && (page.b("archived") == true || page.b("in_trash") == true)) {
+            setLogs { l -> l.filter { it.id != log.id } }
+            return null
+        }
+        val now = page?.let { soon { Routines.logFromPage(it, names(c).log) } }
         return now?.takeIf { it.day == log.day && it.state == log.state }?.copy(event = log.event) ?: log
     }
 
@@ -1095,7 +1099,7 @@ class RoutineStore(
         val r = m.routine
         if (r.isCount && r.period == "day") {
             if (state != "done") return unplan(m)
-            val undo = tick(r) ?: return null
+            val undo = tickTurns.of(r).withLock { tickNow(r, "done", null, false, LocalDate.parse(m.day), spendDay) } ?: return null
             val planned = m.log?.takeIf { it.state == "planned" }
             if (planned != null) writeLog(r, planned, null)
             return {

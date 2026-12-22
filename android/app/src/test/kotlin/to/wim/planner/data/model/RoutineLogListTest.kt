@@ -63,10 +63,16 @@ class RoutineLogListTest {
         assertEquals(LocalDate.of(2025, 11, 24), Routines.recentFrom(LocalDate.of(2026, 1, 31)))
     }
 
+    @Test fun `a page of the last days that a partial load didn't bring was taken back elsewhere`() {
+        fun row(id: String, day: String, created: String? = null) = RoutineLog(id, "aabb", day, "08:00", "done", created = created)
+        val shown = listOf(row("new", "2026-12-14", "2026-12-14T08:01:00.000Z"), row("gone", "2026-12-14", "2026-12-14T07:00:00.000Z"), row("there", "2026-12-13"), row("edge", "2026-12-06"), row("old", "2026-11-20"))
+        assertEquals(setOf("gone"), Routines.takenBack(shown, listOf(row("there", "2026-12-13")), LocalDate.of(2026, 12, 14), "2026-12-14T08:00:00Z"))
+    }
+
     @Test fun `the changed-since filter keeps the day filter`() {
-        val f = Routines.logChangedFilter("2026-10-25", "2026-12-14T08:00:00Z") as kotlinx.serialization.json.JsonObject
+        val f = Routines.logChangedFilter("2026-10-25", "2026-12-14T08:00:00Z", today = LocalDate.of(2026, 12, 14)) as kotlinx.serialization.json.JsonObject
         assertEquals(
-            """{"and":[{"property":"Moment","date":{"on_or_after":"2026-10-25"}},{"timestamp":"last_edited_time","last_edited_time":{"on_or_after":"2026-12-14T08:00:00Z"}}]}""",
+            """{"and":[{"property":"Moment","date":{"on_or_after":"2026-10-25"}},{"or":[{"timestamp":"last_edited_time","last_edited_time":{"on_or_after":"2026-12-14T08:00:00Z"}},{"property":"Moment","date":{"on_or_after":"2026-12-06"}}]}]}""",
             f.toString(),
         )
     }

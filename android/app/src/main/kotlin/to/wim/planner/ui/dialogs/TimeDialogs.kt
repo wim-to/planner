@@ -56,6 +56,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -222,15 +223,23 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         val sent = changed.associateWith { extras[it].orEmpty() }
         vm.autoSave(latest, extraValues = sent) { ok -> if (ok) sent.forEach { (k, v) -> if (extras[k].orEmpty() == v) dirty.remove("x:$k") } }
     }
-    val close = {
-        // Closing counts as leaving the field: an emptied description is saved now.
-        saveDescription()
-        onDismiss()
+    // Closing counts as leaving the fields: what is still in its pause (or an emptied description) is
+    // saved now, also when another form or a notification takes this one's place.
+    var over by remember { mutableStateOf(false) }
+    val saveRest by rememberUpdatedState {
+        val fields = dirty.filter { it.startsWith("x:") }.map { it.removePrefix("x:") }
+        val text = description.takeIf { "description" in dirty && it.trim() != latest.description.trim() }
+        val from = start.takeIf { "start" in dirty && valid }
+        if (running && !over && (text != null || from != null || fields.isNotEmpty())) {
+            vm.autoSave(latest, description = text, start = from, extraValues = fields.associateWith { extras[it].orEmpty() }.ifEmpty { null })
+        }
     }
+    DisposableEffect(Unit) { onDispose { saveRest() } }
+    val close = { onDismiss() }
     val stop = {
         saving = true
         val end = stopMin?.let { TimeTracking.stopAt(start, it, System.currentTimeMillis(), zone) }
-        vm.saveAndStop(latest, start, description, opdrachtArg, end, extras) { ok -> saving = false; if (ok) onDismiss() }
+        vm.saveAndStop(latest, start, description, opdrachtArg, end, extras) { ok -> saving = false; if (ok) { over = true; onDismiss() } }
     }
     val save = {
         saving = true
@@ -387,7 +396,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     if (confirmDelete) {
         DeleteEntryConfirm(entry, onConfirm = {
             confirmDelete = false
-            vm.deleteEntry(entry) { ok -> if (ok) onDismiss() }
+            vm.deleteEntry(entry) { ok -> if (ok) { over = true; onDismiss() } }
         }, onDismiss = { confirmDelete = false })
     }
     if (confirmNextDay) {
