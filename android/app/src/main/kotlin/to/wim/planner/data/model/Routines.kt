@@ -476,6 +476,44 @@ object Routines {
     private fun select(name: String?): JsonObject = jsonOf("select" to name?.let { mapOf("name" to it) })
 
     /**
+     * The routine [now] with what [input] changed since [base], the routine the form started from:
+     * what another device or a tick-off changed meanwhile (the stock, say) stays. Windows: mergeRoutine.
+     */
+    fun merge(base: Routine, input: Routine, now: Routine): Routine {
+        val b = normalize(base)
+        val i = normalize(input)
+        val n = normalize(now)
+        fun <T> pick(of: (Routine) -> T): T = if (of(i) == of(b)) of(n) else of(i)
+        val (bs, si, ns) = Triple(b.supply, i.supply, n.supply)
+        // The supply is several columns: each on its own.
+        val supply = if (bs != null && si != null && ns != null) {
+            fun <T> each(of: (Supply) -> T): T = if (of(si) == of(bs)) of(ns) else of(si)
+            Supply(each { it.stock }, each { it.unit }, each { it.per }, each { it.pack }, each { it.warnLeft }, each { it.warnDays })
+        } else {
+            pick { it.supply }
+        }
+        return n.copy(
+            name = pick { it.name },
+            icon = pick { it.icon },
+            times = pick { it.times },
+            repeat = pick { it.repeat },
+            days = pick { it.days },
+            every = pick { it.every },
+            from = pick { it.from },
+            count = pick { it.count },
+            period = pick { it.period },
+            always = pick { it.always },
+            remind = pick { it.remind },
+            keep = pick { it.keep },
+            paused = pick { it.paused },
+            hc = pick { it.hc },
+            category = pick { it.category },
+            supply = supply,
+            minutes = pick { it.minutes },
+        )
+    }
+
+    /**
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
      * column "Health Connect" (without it the link is left out, so a database without one still works).
      */

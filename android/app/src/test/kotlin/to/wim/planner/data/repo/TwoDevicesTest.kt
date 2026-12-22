@@ -1,0 +1,305 @@
+package to.wim.planner.data.repo
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.api.EventDraft
+import to.wim.planner.data.api.FakeHttp
+import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.api.GoogleTasksClient
+import to.wim.planner.data.api.HttpResponse
+import to.wim.planner.data.api.NotionClient
+import to.wim.planner.data.api.PutResult
+import to.wim.planner.data.api.ServiceCaller
+import to.wim.planner.data.api.SyncedDoc
+import to.wim.planner.data.api.TogglClient
+import to.wim.planner.data.auth.Accounts
+import to.wim.planner.data.auth.FakeAuthApi
+import to.wim.planner.data.auth.MemoryTokenStore
+import to.wim.planner.data.auth.Service
+import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.Outbox
+import to.wim.planner.data.model.OutboxResponse
+import to.wim.planner.data.model.OutboxStorage
+import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Project
+import to.wim.planner.data.model.RemoteTimer
+import to.wim.planner.data.model.Slots
+import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TaskDates
+import to.wim.planner.data.model.TimeConfig
+import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.jsonOf
+import to.wim.planner.data.model.o
+import to.wim.planner.data.model.s
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Two devices change the same slot, timer or series: neither undoes what the other did (audit 2026-12-22, round 8). */
+class TwoDevicesTest {
+    private val zone = ZoneId.of("Europe/Brussels")
+
+    private class Server : DocApi {
+        var doc: SyncedDoc? = null
+
+        override suspend fun get() = doc
+
+        override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult {
+            val at = (doc?.updatedAt ?: 0) + 1
+            doc = SyncedDoc(at, data)
+            return PutResult.Saved(at)
+        }
+    }
+
+    private class Memory(var state: SyncState = SyncState()) : SyncStateStore {
+        override suspend fun load() = state
+
+        override suspend fun save(state: SyncState) {
+            this.state = state
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val sent = mutableListOf<Pair<String, JsonObject?>>()
+    private var offline = false
+
+    private fun id(c: Char) = "$c".repeat(32)
+    private fun url(c: Char) = "https://www.notion.so/" + id(c)
+    private fun ms(hour: Int, min: Int = 0) = LocalDateTime.of(2026, 12, 22, hour, min).atZone(zone).toInstant().toEpochMilli()
+
+    private fun list(vararg tasks: Char) = Slots.format("Werk", tasks.map { "Taak $it" to url(it) }, tasks.map { 30 })
+
+    /** The slot as Google has it, and the routine series. */
+    private var description = list('a', 'b')
+    private var series: String? = null
+    private var page = ""
+    /** Runs once, while a page is being read. */
+    private var meanwhile: (() -> Unit)? = null
+
+    private fun slotJson() = PlannerJson.encodeToString(
+        JsonObject.serializer(),
+        jsonOf(
+            "id" to "slot", "summary" to "Werk", "status" to "confirmed", "description" to description,
+            "start" to jsonOf("dateTime" to "2026-12-22T10:00:00+01:00"), "end" to jsonOf("dateTime" to "2026-12-22T12:00:00+01:00"),
+        ),
+    )
+
+    private val http = FakeHttp { method, url, _, body ->
+        val path = url.substringBefore('?')
+        when {
+            offline -> HttpResponse(0, "")
+            method == "GET" && path.endsWith("/events/slot") -> HttpResponse(200, slotJson())
+            method == "GET" && path.endsWith("/events/rtx0800") -> series?.let { HttpResponse(200, it) } ?: HttpResponse(404, "{}")
+            method == "GET" && "/pages/" in path -> {
+                meanwhile.also { meanwhile = null }?.invoke()
+                HttpResponse(200, page)
+            }
+            method == "GET" -> HttpResponse(200, """{"items":[]}""")
+            else -> {
+                val o = body?.takeIf { it.isNotEmpty() }?.let { PlannerJson.parseToJsonElement(it).jsonObject }
+                sent += "$method ${path.substringAfterLast("/v3/").substringAfterLast("/v1/")}" to o
+                o.o("properties").o("Datum").o("date")?.let { page = timer(it.s("start")!!, it.s("end")) }
+                o.s("description")?.takeIf { path.endsWith("/events/slot") }?.let { description = it }
+                HttpResponse(if (method == "DELETE") 204 else 200, if (method == "DELETE") "" else if (path.endsWith("/events/slot")) slotJson() else "{}")
+            }
+        }
+    }
+
+    private fun repo(): PlannerRepository {
+        val store = MemoryTokenStore().apply {
+            save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null))
+            save(Service.NOTION, StoredAccount("n", "r", null))
+        }
+        val accounts = Accounts(store, FakeAuthApi())
+        val direct = ServiceCaller(http, accounts, Service.GOOGLE)
+        val memory = object : OutboxStorage {
+            var text: String? = null
+
+            override fun load() = text
+
+            override fun save(text: String?) {
+                this.text = text
+            }
+        }
+        val outbox = Outbox(memory, { _, req -> direct.raw(req.method, Outbox.urlOf(GoogleCalendarClient.BASE, req), req.body) }, bases = mapOf("google" to GoogleCalendarClient.BASE))
+        val google = ServiceCaller(http, accounts, Service.GOOGLE, outbox = outbox)
+        return PlannerRepository(
+            accounts = accounts,
+            google = GoogleCalendarClient(google),
+            notion = NotionClient(ServiceCaller(http, accounts, Service.NOTION)),
+            clickup = ClickUpClient(ServiceCaller(http, accounts, Service.CLICKUP)),
+            gtasks = GoogleTasksClient(direct),
+            toggl = TogglClient(http, ServiceCaller(http, accounts, Service.TOGGL)),
+            settingsSync = DocSyncer(Server(), Memory(), PlannerRepository::settingsMerge, PlannerRepository::settingsNormalize, PlannerRepository.settingsDefaults),
+            planningSync = DocSyncer(Server(), Memory(), PlannerRepository::planningMerge, PlannerRepository::planningNormalize, PlannerRepository.planningNormalize(JsonObject(emptyMap()))),
+            cache = null,
+            scope = scope,
+            zone = { zone },
+            outbox = outbox,
+        )
+    }
+
+    private fun task(c: Char) = Task(id(c), SourceKind.NOTION, url(c), "p", "notion:db", "Taak $c", planWhere = TaskDates.PLANNER, ps = "2026-12-22T10:00:00+01:00", pe = "2026-12-22T10:30:00+01:00")
+
+    /** A phone that loaded the slot with tasks a and b; nobody asks Google again unless the change does. */
+    @Suppress("UNCHECKED_CAST")
+    private fun shown(): Pair<PlannerRepository, CalEvent> {
+        val repo = repo()
+        val slot = CalEvent("slots", "slot", "Werk", description = list('a', 'b'), start = ms(10), end = ms(12), projectId = "p")
+        val state = PlannerRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(repo) as MutableStateFlow<PlannerState>
+        state.value = state.value.copy(data = state.value.data.copy(events = listOf(slot), tasks = listOf(task('a'), task('b')), rangeFrom = ms(0), rangeTo = ms(23)))
+        repo.updateSettings { it.copy(projects = listOf(Project("p", "Werk", "#3366ff", slotCal = "slots", time = cfg))) }
+        assertEquals(listOf(id('a'), id('b')), repo.state.value.membership.members[slot.key]?.map { it.id })
+        return repo to slot
+    }
+
+    private fun tasksNow() = Slots.parse(description, "Werk", PlannerSettings()).taskIds
+
+    @Test
+    fun `another order keeps a task the PC just added, its length and a note`() = runBlocking {
+        val (repo, slot) = shown()
+        description = "Bring the laptop\n\n" + list('a', 'b', 'c')
+        repo.reorderSlot(slot.key, listOf(id('b'), id('a')))
+        assertEquals(listOf(id('b'), id('a'), id('c')), tasksNow())
+        assertTrue(description.startsWith("Bring the laptop\n\n"))
+        assertTrue("Taak c (30 min)" in description)
+        scope.cancel()
+    }
+
+    @Test
+    fun `a task the PC took out does not come back`() = runBlocking {
+        val (repo, slot) = shown()
+        description = list('b', 'c')
+        repo.reorderSlot(slot.key, listOf(id('b'), id('a')))
+        assertEquals(listOf(id('b'), id('c')), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a task leaves a slot that got a third one on the PC, the slot stays`() = runBlocking {
+        val (repo, _) = shown()
+        description = list('a', 'b', 'c')
+        assertTrue(repo.planTask(repo.state.value.data.tasks.first(), Plan(ms(15), ms(16), false)))
+        assertTrue(sent.none { it.first.startsWith("DELETE") })
+        assertEquals(listOf(id('b'), id('c')), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
+    fun `the slot's dialog writes its own change on the list Google has`() = runBlocking {
+        val (repo, slot) = shown()
+        description = list('a', 'b', 'c')
+        val draft = EventDraft("Werk", slot.start, slot.end, false, null)
+        assertTrue(repo.updateEvent(slot, draft, false, slotProjectId = "p", slotTasks = listOf(task('b')), slotDone = emptyList()))
+        assertEquals(listOf(id('b'), id('c')), tasksNow())
+        // Only another title: the list is left out of the write.
+        sent.clear()
+        assertTrue(repo.updateEvent(slot, draft.copy(title = "Werk!"), false, slotProjectId = "p", slotTasks = listOf(task('a'), task('b')), slotDone = emptyList()))
+        assertEquals(null, sent.last().second?.get("description"))
+        scope.cancel()
+    }
+
+    @Test
+    fun `without a connection the list as shown is used`() = runBlocking {
+        val (repo, slot) = shown()
+        offline = true
+        repo.reorderSlot(slot.key, listOf(id('b'), id('a')))
+        offline = false
+        repo.flushOutbox()
+        assertEquals(listOf(id('b'), id('a')), tasksNow())
+        scope.cancel()
+    }
+
+    private val cfg = TimeConfig("tdb", "Naam", "Datum", "Status", "Bezig", "Klaar")
+    private val entryId = "11111111-1111-1111-1111-111111111111"
+
+    private fun timer(start: String, end: String?) = """{"id":"$entryId","url":"https://www.notion.so/x","properties":{
+        "Naam":{"type":"title","title":[{"plain_text":"Mail"}]},
+        "Datum":{"type":"date","date":{"start":"$start","end":${end?.let { "\"$it\"" }}}},
+        "Status":{"type":"status","status":{"name":"${if (end == null) "Bezig" else "Klaar"}"}}}}"""
+
+    private fun running(repo: PlannerRepository): TimeEntry {
+        val push = mapOf("type" to "timer", "event" to "active", "entryId" to entryId, "projectId" to "p", "start" to "2026-12-22T08:00:00.000Z", "description" to "Mail")
+        assertTrue(repo.applyRemoteTimer(RemoteTimer.parse(push)!!))
+        return repo.runningEntry()!!
+    }
+
+    private fun dates() = sent.mapNotNull { it.second.o("properties").o("Datum").o("date") }
+
+    @Test
+    fun `a new start saved after the stop does not take the end away`() = runBlocking {
+        val (repo, _) = shown()
+        page = timer("2026-12-22T09:00:00.000+01:00", null)
+        val open = running(repo)
+        assertTrue(repo.stopTimer(open, null, end = ms(11)))
+        // The dialog still has the running timer.
+        assertTrue(repo.saveEntry(open, ms(8), null, "Mail", null))
+        assertTrue(repo.autoSave(open, start = ms(8, 30)))
+        assertTrue(dates().size >= 2)
+        dates().forEach { assertTrue("no end: $it", it.s("end") != null) }
+        assertFalse(repo.state.value.data.entries.single().running)
+        scope.cancel()
+    }
+
+    @Test
+    fun `a new start still being checked when Stop is pressed goes first`() = runBlocking {
+        val (repo, _) = shown()
+        page = timer("2026-12-22T09:00:00.000+01:00", null)
+        val open = running(repo)
+        var stop: Job? = null
+        meanwhile = { stop = scope.launch { repo.stopTimer(open, null, end = ms(11)) } }
+        assertTrue(repo.saveEntry(open, ms(8), null, "Mail", null))
+        stop!!.join()
+        assertTrue(dates().last().s("end") != null)
+        assertEquals(ms(8), repo.state.value.data.entries.single().start)
+        scope.cancel()
+    }
+
+    @Test
+    fun `an edit writes only what was changed`() = runBlocking {
+        val (repo, _) = shown()
+        page = timer("2026-12-22T09:00:00.000+01:00", null)
+        val open = running(repo)
+        assertTrue(repo.saveEntry(open, open.start, null, "Mail beantwoorden", null))
+        assertEquals(setOf("Naam"), sent.last().second.o("properties")?.keys)
+        sent.clear()
+        assertTrue(repo.saveEntry(repo.runningEntry()!!, open.start, null, "Mail beantwoorden", ""))
+        assertTrue(sent.isEmpty())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a routine series that is there is only looked at`() = runBlocking {
+        val (repo, _) = shown()
+        val body = jsonOf("id" to "rtx0800", "summary" to "Pillen")
+        series = """{"id":"rtx0800","status":"confirmed","summary":"Pillen","start":{"date":"2026-12-22"},"end":{"date":"2026-12-23"}}"""
+        repo.putRoutineEvent("slots", body, keep = true)
+        assertTrue(sent.isEmpty())
+        // Not to be told: nothing is written now or later.
+        offline = true
+        assertTrue(runCatching { repo.putRoutineEvent("slots", body, keep = true) }.isFailure)
+        offline = false
+        repo.flushOutbox()
+        assertTrue(sent.isEmpty())
+        series = null
+        repo.putRoutineEvent("slots", body, keep = true)
+        assertEquals("POST", sent.single().first.substringBefore(' '))
+        scope.cancel()
+    }
+}

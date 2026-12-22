@@ -835,21 +835,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         null
     }
 
-    /** Saves a new or changed routine; [done] gets it as saved (null when it failed). */
-    fun saveRoutine(r: Routine, done: (Routine?) -> Unit = {}) {
-        write { saveRoutineNow(r, done) }
+    /** Saves a new or changed routine ([base]: as the form opened it); [done] gets it as saved (null when it failed). */
+    fun saveRoutine(r: Routine, base: Routine? = null, done: (Routine?) -> Unit = {}) {
+        write { saveRoutineNow(r, base, done) }
     }
 
     /** [saveRoutine], waited for: the routine as saved, null when it failed ([done] hears it first). */
-    private suspend fun saveRoutineNow(r: Routine, done: (Routine?) -> Unit = {}): Routine? {
+    private suspend fun saveRoutineNow(r: Routine, base: Routine? = null, done: (Routine?) -> Unit = {}): Routine? {
         val before = r.id?.let { id -> routineStore.state.value.list.firstOrNull { it.id == id } }
-        val saved = routineWrite { routineStore.save(r) }
+        val saved = routineWrite { routineStore.save(r, base) }
         whenOpen(done)(saved)
         // Saved or made, with Ongedaan maken (spec 4.4, as the PC): the fields go back, a new one goes.
         if (saved != null) {
             _notices.emit(
                 Notice.RoutineSaved(saved.name, created = before == null) {
-                    if (before != null) routineWrite { routineStore.save(before) } else routineWrite { routineStore.delete(saved) }
+                    if (before != null) routineWrite { routineStore.save(before, saved) } else routineWrite { routineStore.delete(saved) }
                 },
             )
         }
@@ -868,7 +868,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write {
             to.wim.planner.data.model.RoutineSave.inOrder(steps) { step ->
                 when (step) {
-                    is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine) != null
+                    is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine, step.base) != null
                     is to.wim.planner.data.model.RoutineSave.Step.State -> setRoutineStateNow(step.routine, step.moment, step.state)
                     is to.wim.planner.data.model.RoutineSave.Step.Unplan -> unplanRoutineNow(step.moment)
                     is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes, step.free)
@@ -881,7 +881,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Pauses or resumes a routine; its history stays. */
     fun setRoutinePaused(r: Routine, paused: Boolean) {
         write {
-            if (routineWrite { routineStore.save(r.copy(paused = paused)) } != null) _notices.emit(Notice.RoutinePaused(r.name, paused))
+            if (routineWrite { routineStore.save(r.copy(paused = paused), r) } != null) _notices.emit(Notice.RoutinePaused(r.name, paused))
         }
     }
 
@@ -1994,7 +1994,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 whenOpen(onDone)(false)
                 return@write
             }
-            stopTimer(state.value.data.entries.firstOrNull { it.id == entry.id } ?: entry, end = end)
+            val now = state.value.data.entries.firstOrNull { it.id == entry.id } ?: entry
+            // Stopped elsewhere meanwhile: that stop stays, nothing is asked for it.
+            if (entry.running && !now.running) repo.stopTimer(now, null) else stopTimer(now, end = end)
             whenOpen(onDone)(true)
         }
     }

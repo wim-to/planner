@@ -207,6 +207,21 @@ Every fix has a test that failed before, except that the phone's screens use it 
 | Google Tasks times (server) | An account connected while Google refused another one was forgotten | Low | FIXED |
 | Server storage | A delete that was interrupted could come back after a day | Low | FIXED |
 
+## Eighth round, the same day
+
+Four fresh reviewers (server, PC and website, Android, the fixes of the seventh round). Two serious
+problems: one from before the rebuild, one made by the seventh round's own fix and caught before it
+went live. Every fix has a test that failed before.
+
+| Area | Finding | Severity | Status |
+| --- | --- | --- | --- |
+| Time slots (all) | Two devices changing the same slot: the second wrote its own list of tasks, so a task the other had just added disappeared from the slot, and one it took out came back | High | FIXED |
+| Timer (all) | Changing the start just before Stop: the check of the start could land after the stop and take the end away | High | FIXED |
+| Time slots (all) | A note typed in a slot in Google Calendar was removed at the next change | Medium | FIXED |
+| Timer and routines (all) | Saving a form wrote every field, so it undid what another device had changed in a field nobody touched here | Medium | FIXED |
+| Routines (all) | Changing something the calendar doesn't show (a reminder, the stock) still wrote the series again | Medium | FIXED |
+| Planner connector (server) | `update_event` and a late start push worked from an old copy | Medium | FIXED |
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

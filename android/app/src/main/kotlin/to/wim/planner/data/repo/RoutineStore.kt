@@ -555,11 +555,15 @@ class RoutineStore(
         return saved
     }
 
-    /** Saves a new or changed routine; returns it as saved. Throws [RoutineWriteException]. */
-    suspend fun save(input: Routine): Routine {
+    /**
+     * Saves a new or changed routine; returns it as saved. [base]: the routine the form started from,
+     * so only what differs from it changes ([Routines.merge]). Throws [RoutineWriteException].
+     */
+    suspend fun save(input: Routine, base: Routine? = null): Routine {
         val c = conf(input) ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
         val pair = "${c.db}|${c.log}"
-        val r = Routines.normalize(input).copy(source = pair, projectId = input.projectId ?: RoutineSources.projectOf(RoutineSources.of(settings()), pair, input.category)?.id)
+        val stored = input.id?.let { k -> _state.value.list.firstOrNull { it.id == k } }
+        val r = (if (base != null && stored != null) Routines.merge(base, input, stored) else Routines.normalize(input)).copy(source = pair, projectId = input.projectId ?: RoutineSources.projectOf(RoutineSources.of(settings()), pair, input.category)?.id)
         val id = r.id
         val d = try {
             names(c).also { d ->
@@ -575,7 +579,10 @@ class RoutineStore(
             val before = _state.value.list.firstOrNull { it.id == id }
             setList { list -> list.map { if (it.id == id) r else it } }
             try {
-                backend.update(c.acct, id, Routines.props(r, d.hc, d.db, d.category, d.supply, d.minutes))
+                fun props(x: Routine) = Routines.props(x, d.hc, d.db, d.category, d.supply, d.minutes)
+                val was = before?.let(::props)
+                val changed = JsonObject(props(r).filter { (k, v) -> was?.get(k) != v })
+                if (changed.isNotEmpty()) backend.update(c.acct, id, changed)
             } catch (e: Exception) {
                 if (before != null) setList { list -> list.map { if (it.id == id) before else it } }
                 throw RoutineWriteException(e)
@@ -769,7 +776,8 @@ class RoutineStore(
 
     /**
      * Writes the "Altijd inplannen" series when [before] becomes [after] ([RoutineEvents.seriesChanges]).
-     * [keep]: nothing changed here, so a series Google still has is left alone. Written again it would
+     * [keep]: nothing changed here, so a series Google still has is left alone, like one whose event
+     * stays as it was ([SeriesChanges.same]). Written again it would
      * start today: its past moments and the changes to single days would go.
      */
     private suspend fun syncSeries(before: Routine?, after: Routine?, catsBefore: Map<String, RoutineCat> = cats(), projectsBefore: List<Project> = settings().projects, keep: Boolean = false) {
@@ -778,7 +786,7 @@ class RoutineStore(
         val c = calendar ?: return
         google {
             for ((calId, id) in ch.remove) c.delete(calId, id)
-            for (w in ch.write) c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep)
+            for (w in ch.write) c.insert(w.cal, JsonObject(w.body + ("id" to JsonPrimitive(w.id))), series = true, keep = keep || w in ch.same)
             c.reload()
         }
     }
@@ -797,7 +805,8 @@ class RoutineStore(
         val have = st.events.mapNotNull { it.event?.series?.let { _ -> it.routine } }.toSet()
         for (r in st.list) {
             if (r.key !in st.series || r.key in have || !seriesChecked.add(r.key)) continue
-            runCatching { syncSeries(null, r, keep = true) }
+            // Google can't be asked: tried again at the next load.
+            runCatching { syncSeries(null, r, keep = true) }.onFailure { seriesChecked.remove(r.key) }
         }
     }
 

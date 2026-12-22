@@ -28,7 +28,12 @@ data class RoutineEvent(val calId: String, val id: String, val minutes: Int?, va
 data class SeriesEvent(val id: String, val time: String, val cal: String, val body: JsonObject)
 
 /** The series to write and the ones to delete ([RoutineEvents.seriesChanges]). */
-data class SeriesChanges(val write: List<SeriesEvent>, val remove: List<Pair<String, String>>)
+data class SeriesChanges(
+    val write: List<SeriesEvent>,
+    val remove: List<Pair<String, String>>,
+    /** The ones to write that were like that before: only the routine's supply changed, say. */
+    val same: Set<SeriesEvent> = emptySet(),
+)
 
 /**
  * Routines in Google Calendar (docs/planner-spec.md, "Routines", Wim 2026-12-14): a planned routine
@@ -250,7 +255,7 @@ object RoutineEvents {
         val want = after?.let { seriesEvents(it, cats, today, zone, projects) }.orEmpty()
         val had = before?.let { seriesEvents(it.copy(paused = false, always = true), catsBefore, today, zone, projectsBefore) }.orEmpty()
         val keep = want.map { "${it.cal}|${it.id}" }.toSet()
-        return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id })
+        return SeriesChanges(want, had.filter { "${it.cal}|${it.id}" !in keep }.map { it.cal to it.id }, want.toSet() intersect had.toSet())
     }
 
     /** The body of a single planned moment of [r] on [day] at [time] (null: the whole day) for [minutes]. */

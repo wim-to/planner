@@ -1,5 +1,20 @@
 # Technical decisions
 
+## 2026-12-22: A change of a slot, a timer or a routine goes on the copy the service has now
+
+Every device keeps a copy that can be minutes old, and wrote whole things from it. Now:
+
+- **A slot's task list** is read from Google first and the change is made on that list: what another
+  device added stays, what it took out stays out (`rebaseSlotItems`, Android `Slots.rebase`). Text
+  somebody else wrote in the event stays around Planner's own lines. Google can't be asked within 4
+  seconds: the copy shown is used, as before.
+- **A time entry and a routine** are saved with only the fields that differ from what the form opened
+  with (`mergeRoutine`, Android `Routines.merge`).
+- **One at a time**: changes of the same slot or time entry wait for each other (`inTurn`), so an edit
+  that is still being checked can't land after a Stop pressed later.
+- **An "Altijd inplannen" series** is only written when its event changes; other changes of the routine
+  leave it alone.
+
 ## 2026-12-22: Planner leaves a routine's series alone unless the routine changes
 
 Once per session Planner writes the "Altijd inplannen" series it doesn't see in the calendar. "Not seen"

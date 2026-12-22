@@ -18,6 +18,9 @@ data class SlotInfo(
     val urls: Map<String, String> = emptyMap(),
 )
 
+/** One task in a slot's list: its title, link and own length as its line has them; [open]: Planner has it and it isn't done. */
+data class SlotLine(val id: String, val title: String, val url: String, val minutes: Int? = null, val open: Boolean = true)
+
 object Slots {
     const val HEADER = "Tijdslot van de Planner"
 
@@ -246,6 +249,57 @@ object Slots {
         out.removeAt(from)
         out.add(if (at > from) at - 1 else at, moved)
         return out
+    }
+
+    /**
+     * A slot's tasks as they have to become, on the slot as Google has it [now]: [wanted] was made
+     * from a copy that held the tasks [known]. What another device added since joins at the end, what
+     * it took out stays out. Windows/web: rebaseSlotItems.
+     */
+    fun rebase(known: Collection<String>, wanted: List<SlotLine>, now: List<SlotLine>): List<SlotLine> {
+        val has = now.map { it.id }.toSet()
+        val want = wanted.map { it.id }.toSet()
+        return wanted.filter { it.id in has || it.id !in known } + now.filter { it.id !in known && it.id !in want }
+    }
+
+    /** [format] for [lines], the open ones first. */
+    fun formatLines(projectName: String?, lines: List<SlotLine>): String {
+        val all = lines.filter { it.open } + lines.filterNot { it.open }
+        return format(projectName, all.map { it.title to it.url }, all.map { it.minutes })
+    }
+
+    private val MARKUP = Regex("(?i)</?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\\b[^>]*>")
+
+    /**
+     * Planner's own lines of a slot ([block], from [format]) in the [description] the event has now:
+     * what somebody else wrote there stays, above or under them. Windows/web: withSlotNotes.
+     */
+    fun withNotes(description: String, block: String): String {
+        // Edited in Google Calendar, the description is HTML.
+        val text = if (!MARKUP.containsMatchIn(description)) description else description
+            .replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("(?i)</?(p|div|li|ol|ul)\\b[^>]*>"), "\n")
+            .replace(Regex("(?i)<a [^>]*href=\"([^\"]*)\"[^>]*>[^<]*</a>"), "$1")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("&nbsp;", " ")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+        val lines = text.lines()
+        val header = lines.indexOfFirst { HEADER in it }
+        fun hasTask(i: Int) = lines.getOrNull(i)?.let { x ->
+            TASK_URL.findAll(x).any { m -> m.groupValues[1].isEmpty() || notionUrlId(m.groupValues[1]) != null }
+        } == true
+        fun own(i: Int): Boolean {
+            val x = lines[i]
+            val under = header != -1 && i > header
+            return i == header || hasTask(i) || (NUMBERED.containsMatchIn(x) && (hasTask(i + 1) || under)) ||
+                (under && (x.trimStart().startsWith("Project:", ignoreCase = true) || x.trim() == "Taken:"))
+        }
+        fun part(from: Int, to: Int) = (from until to).filterNot(::own).joinToString("\n") { lines[it] }.replace(Regex("\n{3,}"), "\n\n").trim()
+        val before = part(0, if (header == -1) lines.size else header)
+        val after = if (header == -1) "" else part(header, lines.size)
+        return listOf(before, block, after).filter { it.isNotEmpty() }.joinToString("\n\n")
     }
 
     /**

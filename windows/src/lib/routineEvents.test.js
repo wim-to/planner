@@ -77,7 +77,7 @@ test('series changes: a new time replaces the old one, pausing or deleting remov
   const ch = seriesChanges(a, b, conf, today, 'UTC');
   assert.deepEqual(ch.write.map((x) => x.id), ['rtaaaabbbb0900']);
   assert.deepEqual(ch.remove, [{ id: 'rtaaaabbbb0800', cal: 'med@x' }]);
-  assert.deepEqual(seriesChanges(a, { ...a, paused: true }, conf, today, 'UTC'), { write: [], remove: [{ id: 'rtaaaabbbb0800', cal: 'med@x' }] });
+  assert.deepEqual(seriesChanges(a, { ...a, paused: true }, conf, today, 'UTC'), { write: [], remove: [{ id: 'rtaaaabbbb0800', cal: 'med@x' }], same: new Set() });
   assert.deepEqual(seriesChanges(a, null, conf, today, 'UTC').remove, [{ id: 'rtaaaabbbb0800', cal: 'med@x' }]);
   const moved = { cats: { ...conf.cats, Medicatie: { ...conf.cats.Medicatie, cal: 'new@x' } } };
   const mv = seriesChanges(a, a, moved, today, 'UTC', conf);

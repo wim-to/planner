@@ -3392,7 +3392,13 @@ export const useStore = create((set, get) => {
      */
     stopTimer(given, opts) {
       const at = new Date();
-      return inTurn(given.id, () => get().stopTimerNow(given, opts, at));
+      const shown = get().entries.find((e) => e.id === given.id);
+      return inTurn(given.id, () => {
+        // A start saved while this waited for its turn is the one it ends with, unless another was typed for the stop.
+        const now = get().entries.find((e) => e.id === given.id);
+        const typed = !shown?.start || !given.start || given.start.getTime() !== shown.start.getTime();
+        return get().stopTimerNow(now?.running && !typed ? { ...given, start: now.start } : given, opts, at);
+      });
     },
     /** stopTimer in its turn; `at` is when Stop was pressed. */
     async stopTimerNow(given, { description, opdrachtId, end = null, extraValues, quiet = false } = {}, at = new Date()) {
@@ -3406,9 +3412,9 @@ export const useStore = create((set, get) => {
       if (description === known.description) description = undefined;
       extraValues = changedValues(known.extraValues, extraValues);
       const typed = description !== undefined || (opdrachtId && !known.opdrachtIds.includes(opdrachtId)) || Object.keys(extraValues || {}).length > 0;
-      const fresh = await freshEntry(project, given.id);
+      const fresh = !known.running && known.end ? known : await freshEntry(project, given.id);
       if (fresh && !fresh.running && fresh.end) {
-        // Stopped on another device already: that stop stays.
+        // Stopped here or on another device already: that stop stays.
         recentlyStarted.delete(given.id);
         set((s) => ({ entries: s.entries.map((e) => (e.id === given.id ? { ...e, ...fresh } : e)) }));
         timerPush?.stopped(given.id);

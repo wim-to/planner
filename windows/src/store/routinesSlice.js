@@ -166,20 +166,21 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   };
   /**
    * Writes [r]'s "Altijd inplannen" series after it changed from [before] (null: new); a failure only says so.
-   * [keep]: nothing changed here, so a series Google still has is left alone. Written again it would
+   * [keep]: nothing changed here, so a series Google still has is left alone, like one whose event
+   * stays as it was (only the supply changed, say). Written again it would
    * start today: its past moments and the changes to single days would go.
    */
   const syncSeries = async (before, after, confBefore = confP(), keep = false) => {
     const g = google();
     if (!get().accounts.google.connected) return;
-    const { write, remove } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
+    const { write, remove, same } = seriesChanges(before, after, confP(), new Date(), tz(), confBefore);
     if (!write.length && !remove.length) return;
     try {
       for (const x of remove) await g.remove(x.cal, x.id, 'none').catch((e) => (e && (e.status === 404 || e.status === 410) ? null : Promise.reject(e)));
       for (const x of write) {
         const color = after && placeOf(after).color;
         // Asked before writing: a write that has to wait would come back as a change of the whole series.
-        if (keep) {
+        if (keep || same.has(`${x.cal}|${x.id}`)) {
           const there = await g.event(x.cal, x.id);
           if (there && there.status !== 'cancelled') continue;
         }

@@ -188,6 +188,16 @@ test('Stop pressed while an edit of the start is still being checked keeps its e
   assert.equal(page.properties.Status.status.name, 'Klaar');
 });
 
+test('Stop from the list while the new start is still being checked keeps that start', async () => {
+  const entry = entryOf();
+  slow = [150];
+  const edit = s().autoSaveEntry(entry, { start: ago(50) });
+  await wait(20);
+  await Promise.all([edit, s().stopTimer(entry)]);
+  assert.ok(dates().end);
+  assert.equal(Date.parse(dates().start), ago(50).getTime());
+});
+
 test('of two edits of the start the last one counts, also when the first is checked slowly', async () => {
   const entry = entryOf();
   slow = [150];

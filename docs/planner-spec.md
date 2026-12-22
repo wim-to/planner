@@ -633,6 +633,10 @@ project that exists in `plannerProject` (in any calendar, since 2026-12-17, so a
 calendar or moved to one stays a slot), or is in some project's slot calendar with the slot
 description or a project's name as its title (Windows/web `isSlot`, Android `Slots.isSlot`).
 
+**Two devices, one slot** (every app, 2026-12-22): the task list is changed on the slot as Google has it
+at that moment, so a task another device added stays and one it took out doesn't come back. Text
+other than Planner's own lines stays in the description.
+
 **Tasks in a slot** (every app, the same rule; Wim, 2026-12-19): a task keeps a planning of its
 own inside its slot, e.g. 15:00-16:00 in a slot of 10:00-17:00. A task listed in a slot is inside it
 only while it is open and its planning lies inside the slot's window (timed, starting at or after

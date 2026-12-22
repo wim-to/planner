@@ -14,6 +14,7 @@ import to.wim.planner.data.model.HcUnit
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.Supply
 import to.wim.planner.data.model.RoutineCat
 import to.wim.planner.data.model.RoutinesConf
 import java.time.LocalDate
@@ -172,6 +173,23 @@ class RoutineStoreTest {
         assertEquals(before, cal.events.toMap())
         // A change made here is still written.
         next.save(r.copy(times = listOf("09:00")))
+        assertTrue(before != cal.events.toMap())
+    }
+
+    @Test fun `a routine's change is written on what another device made of it`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val opened = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), always = true, supply = Supply(stock = 30.0, unit = "st")))
+        // Ticked off meanwhile, and the series was changed in Google Calendar.
+        s.save(opened.copy(supply = opened.supply!!.copy(stock = 28.0)), opened)
+        val key = cal.events.keys.single()
+        cal.events[key] = JsonObject(cal.events.getValue(key) + ("summary" to JsonPrimitive("Eigen tekst")))
+        val before = cal.events.toMap()
+        val saved = s.save(opened.copy(remind = !opened.remind), opened)
+        assertEquals(28.0, saved.supply!!.stock, 0.0)
+        assertEquals(!opened.remind, saved.remind)
+        assertEquals(before, cal.events.toMap())
+        s.save(opened.copy(times = listOf("09:00")), opened)
         assertTrue(before != cal.events.toMap())
     }
 

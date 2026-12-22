@@ -137,3 +137,15 @@ test('saving a routine writes only what the form changed (audit 2026-12-22, roun
   assert.deepEqual([saved.name, saved.times], ['Vitamine', ['09:00']]);
   assert.deepEqual(updates.map((x) => Object.keys(x)), [[P.name]]);
 });
+
+test('a change the calendar does not show leaves the "Altijd inplannen" series alone', async () => {
+  const written = [];
+  const google = { event: async () => ({ status: 'confirmed' }), insert: async (cal, body) => written.push(body.summary), patch: async () => {}, remove: async () => {} };
+  const s = store({ ...notion(false), update: async () => {} }, { google: () => google });
+  await s.get().loadRoutines();
+  const r = s.get().routines.list[0];
+  await s.get().saveRoutine({ ...r, remind: !r.remind }, r);
+  assert.deepEqual(written, []);
+  await s.get().saveRoutine({ ...r, name: 'Vitamine' }, r);
+  assert.deepEqual(written, ['Vitamine']);
+});
