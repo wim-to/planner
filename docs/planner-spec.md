@@ -432,7 +432,8 @@ accounts: only a source of calendars and Google Tasks lists, never the main acco
 service ever had (key `tk:<sub>:<service>`, where the single sign-in always lived, so older apps
 keep working with it). **An id is an account's for good** (2026-12-22): it never comes to mean another
 account, also not after disconnecting, and the same account gets its own id back when it is connected
-again (not yet an extra account connected before 3.15.1, which had a random id). The server remembers whose `"0"` is in `tko:<sub>:<service>` (the id made from that account, not
+again. An extra account connected before 3.15.1 has a random id; when it is
+disconnected the server keeps that id in `tko:<sub>:<service>:ids` (the id made from the account → the id it had). The server remembers whose `"0"` is in `tko:<sub>:<service>` (the id made from that account, not
 its name or address).
 - `POST /tokens/<service>` adds an account: the token answer the app got from
   `/auth/<service>/token` (`access_token, refresh_token, expires_in`, and `workspace_id,

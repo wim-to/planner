@@ -26,7 +26,8 @@
 // as /sync. Stored in the account's Durable Object (writer.js; without that binding in KV, SYNC) under
 // `tk:<googleSub>:<service>[:<acct>]`, sealed with AES-GCM; the index `tki:<googleSub>:<service>` lists
 // the ids other than 0. `tko:<googleSub>:<service>` says whose id 0 is: the id `acctFor` makes for that
-// account, so nothing about who it is. Refresh tokens never leave the server: Notion rotates them on
+// account, so nothing about who it is. `tko:<googleSub>:<service>:ids` is the same for accounts from
+// before ids were made that way: the id `acctFor` makes -> the id the account had and gets back. Refresh tokens never leave the server: Notion rotates them on
 // every renewal, so only the server renews. `tkr:<googleSub>:<service>[:<acct>]` holds only the time of
 // a first refused renewal (for a day at most), see `renew`.
 
@@ -61,6 +62,8 @@ export const tokenKey = (sub, service, acct = '0') => (acct === '0' ? `tk:${sub}
 export const indexKey = (sub, service) => `tki:${sub}:${service}`;
 /** Whose id 0 is. */
 export const ownerKey = (sub, service) => `tko:${sub}:${service}`;
+/** Which ids disconnected accounts had (keepId). */
+export const keptIdsKey = (sub, service) => `tko:${sub}:${service}:ids`;
 /** The Google accounts whose Notion sign-in reaches a Notion workspace (push.js, /push/notion). */
 export const notionIndexKey = (workspaceId) => `nw:${workspaceId}`;
 const MAX_NOTION_SUBS = 20;
@@ -267,10 +270,30 @@ async function settleFirst(env, sub, service, entry, fetchImpl, now) {
   return known;
 }
 
+/** The ids kept for disconnected accounts of a service: {<id acctFor makes>: <id it had>}. */
+async function keptIds(env, sub, service) {
+  const kept = await env.SYNC.get(keptIdsKey(sub, service), 'json');
+  return kept && typeof kept === 'object' ? kept : {};
+}
+
+/**
+ * Until 2026-12-22 an account got a random id, and projects name it by that. When such an account
+ * goes, which id was its own is kept, so that connected again it gets that one back. An id made by
+ * acctFor is only kept while nobody is known to own 0: the account would get 0 then.
+ */
+async function keepId(env, sub, service, acct, entry) {
+  if (!entry || !entry.account_key) return;
+  const own = await acctFor(sub, service, entry.account_key);
+  if (own === acct && (await env.SYNC.get(ownerKey(sub, service)))) return;
+  const kept = await keptIds(env, sub, service);
+  if (kept[own] !== acct) await env.SYNC.put(keptIdsKey(sub, service), JSON.stringify({ ...kept, [own]: acct }));
+}
+
 async function remove(env, sub, service, acct) {
-  const gone = service === 'notion' || acct === '0' ? await load(env, sub, service, acct) : null;
+  const gone = await load(env, sub, service, acct);
   // The id stays this account's after it is disconnected.
   if (acct === '0') await claimFirst(env, sub, service, gone);
+  else await keepId(env, sub, service, acct, gone);
   await env.SYNC.delete(tokenKey(sub, service, acct));
   await env.SYNC.delete(refusalKey(sub, service, acct));
   if (acct !== '0') {
@@ -301,6 +324,7 @@ export async function removeAllTokens(env, sub) {
       }
       await env.SYNC.delete(indexKey(sub, service));
       await env.SYNC.delete(ownerKey(sub, service));
+      await env.SYNC.delete(keptIdsKey(sub, service));
     });
   }
   return true;
@@ -449,6 +473,9 @@ async function placeFor(env, sub, service, entry, wanted, fetchImpl, now) {
   if (same) return { target: same.acct, same: same.entry };
   const owner = await env.SYNC.get(ownerKey(sub, service));
   const own = await acctFor(sub, service, entry.account_key);
+  // Connected before under another id than 0: that one again, also when 0 is free.
+  const old = entry.account_key ? (await keptIds(env, sub, service))[own] : null;
+  if (old && isAcct(old) && all.length < MAX_ACCOUNTS && !all.some((item) => item.acct === old)) return { target: old };
   // Id 0: nobody had it yet, it is this account's, or the one there can't be told apart.
   if (!first && (!owner || owner === own)) return { target: '0' };
   if (first && !owner && wanted === '0') return { target: '0' };

@@ -188,7 +188,7 @@ the rebuild. Every fixed item has a test that failed before, except the Android 
 | Area | Finding | Severity | Status |
 | --- | --- | --- | --- |
 | Accounts (Windows, website) | An account disconnected while the server couldn't be reached and then connected again was disconnected on every device at the next sync | High | FIXED |
-| Accounts (server) | An extra account connected before 3.15.1 gets another id when it is disconnected and connected again, so its projects lose it. The server doesn't know the old id any more | Medium | OPEN, needs a new kind of stored data |
+| Accounts (server) | An extra account connected before 3.15.1 gets another id when it is disconnected and connected again, so its projects lose it. The server didn't know the old id any more; it now keeps it (Wim's choice) | Medium | FIXED |
 | Accounts (Windows, website) | An account connected or disconnected while a sync was under way could disappear or come back until the next sync | Low | FIXED |
 | Server storage | When something was saved or deleted while an older version was being copied to KV, the backup copy could stay old | Low | FIXED |
 

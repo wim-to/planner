@@ -1,5 +1,12 @@
 # Technical decisions
 
+## 2026-12-22: The server keeps the id of a disconnected account
+
+Extra accounts connected before 3.15.1 have a random id that can't be made again from the account, so
+connecting one again gave it another id and its projects lost it. Wim agreed that the server keeps, per
+service, two codes for a disconnected account: the id made from the account and the id it had. No name,
+address or sign-in. "Delete my data" removes them. An account disconnected before this change isn't known.
+
 ## 2026-12-22: Connecting an account wins from a disconnect that still waits
 
 Ids are permanent, so connecting an account again gives it the id it had. A disconnect of that id made

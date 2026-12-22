@@ -83,7 +83,7 @@ time.
   `docs/planner-spec.md`, section 3).
 - Make the worker (`worker/`) store anything beyond the synced settings and planning documents,
   the encrypted calendar sync token, the encrypted extra Google sign-ins, Notion and ClickUp sign-ins and Toggl API
-  tokens (several accounts per service), the Google Tasks times sign-in (optional), the phones' push tokens for timer notifications, the list of Google accounts per Notion workspace for Notion change messages and Notion's webhook verification code for 30 minutes (`PRIVACY.md`), or change its addresses: the apps and the
+  tokens (several accounts per service), the Google Tasks times sign-in (optional), the ids of disconnected accounts (`tko:`, see `docs/decisions.md`), the phones' push tokens for timer notifications, the list of Google accounts per Notion workspace for Notion change messages and Notion's webhook verification code for 30 minutes (`PRIVACY.md`), or change its addresses: the apps and the
   redirect URLs in the Google, Notion and ClickUp connection settings use them.
 - Run anything with administrator rights, or make the installer per-machine.
 
