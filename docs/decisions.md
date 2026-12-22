@@ -9,6 +9,28 @@ every day after the planning up to today has its own item with its own key (`day
 `AgendaItem.barKey`), active, with the old date in the error colour. Unchanged: the item on the
 task's own day fades after that day (2026-12-12), a task with a deadline stays on its own day only.
 
+## 2026-12-22: The root causes behind the last sync bugs: permanent account ids, storage that is always current
+
+Five audit rounds kept finding new cases of the same three causes. Wim asked to fix the causes.
+
+- **An account id is one account's for good.** The first account of a service always got the id "0",
+  whoever it was, so a project could end up reading someone else's account after a swap. "0" now stays
+  with the account that had it first; any other account gets an id made from who it is. Rejected:
+  renaming every "0" (each project, on every device and in every older app version, refers to it).
+- **Settings, planning and sign-ins live in one Durable Object per Google account**, not in Workers KV,
+  which can answer with an older version for up to a minute. It also does one thing at a time per
+  account, so two devices can't use up each other's renewal token. Same addresses and formats, so older
+  apps notice nothing.
+- **Taken over when first read, with a copy kept in KV.** Rejected: moving everything at once (a
+  half-finished move is hard to repair), and stopping with KV (there would be no way back).
+- **When the storage can't be reached the server says so** (503). It never goes around it to KV: that
+  would bring the old problem back at the worst moment.
+- **The offline queue knows what the service last said** for tasks and time entries too, so changes to
+  different fields on two devices both stay. It only ever allows writing a field nobody else touched;
+  where it doesn't know, the times decide as before.
+- **Changing a series stops when Google doesn't say which days were deleted.** It went on as if there
+  were none, and those days came back.
+
 ## 2026-12-22: Fifth audit round: monthly series move by their rule
 
 - **A monthly or yearly series moves by its rule, not by days.** Every occurrence goes to the new

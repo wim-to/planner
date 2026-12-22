@@ -276,6 +276,8 @@ export function entryFromPage(page, cfg, projectId) {
     people: pagePeople(p),
     // Filter values of the page's other properties (Tijd's filter); its own status is `status` above.
     facets: notionFacets(p, [cfg.status, cfg.running, cfg.done].filter(Boolean)),
+    // As Notion said the fields Planner writes, for a change that has to wait (lib/outboxFields.js).
+    seen: { properties: Object.fromEntries([cfg.title, cfg.date, cfg.status, cfg.taskRelation, cfg.opdracht, ...(cfg.extraProps || []).map((x) => x.propName)].filter((k) => k && p[k]).map((k) => [k, p[k]])) },
   };
 }
 

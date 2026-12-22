@@ -21,6 +21,7 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.b
 import to.wim.planner.data.model.l
+import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
 import java.net.URLEncoder
@@ -253,6 +254,8 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                 priority = o.o("priority").s("priority"),
                 tags = o.a("tags").mapNotNull { (it as? JsonObject).s("name")?.takeIf { n -> n.isNotEmpty() } },
                 doneAt = o.l("date_done") ?: o.l("date_closed"),
+                // The date to the minute.
+                seen = jsonOf("name" to o.s("name").orEmpty(), "status" to st.s("status").orEmpty(), "due_date" to due, "due_date_time" to true),
             )
         }
     }

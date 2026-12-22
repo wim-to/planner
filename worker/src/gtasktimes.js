@@ -31,7 +31,7 @@
 //   PUT    /gtasktimes/deadline {id, date, tz, email?}  the same for the deadline (a day).
 //   DELETE /gtasktimes/connect?email=…  -> 200 {}: forget that account (without `email`: all of them)
 //
-// Auth is the caller's main Google access token, as /sync. Stored in KV (binding SYNC) under
+// Auth is the caller's main Google access token, as /sync. Stored in the account's writer (writerclient.js) under
 // `gtt:<googleSub>` as `{accounts: [{email, master, device}]}` (the first version: one account
 // itself), sealed like the other sign-ins (tokens.js). The master tokens never leave the
 // server. The protocol follows github.com/CU-Jon/HA-GTasks (Apache-2.0): the master token gives an
@@ -39,6 +39,7 @@
 
 import { googleUser } from './sync.js';
 import { seal, unseal } from './tokens.js';
+import { accountKv } from './writerclient.js';
 
 export const AUTH_HOST = 'android.clients.google.com';
 export const SYNC_URL = 'https://tasks-pa.clients6.google.com/$rpc/google.internal.tasks.v1.TasksApiService/Sync';
@@ -498,14 +499,14 @@ export function storedAccounts(plain) {
 }
 
 async function loadAccounts(env, key) {
-  const sealed = await env.SYNC.get(key);
+  const sealed = await accountKv(env, key).get(key);
   const plain = sealed ? await unseal(sealed, env.STATE_SECRET) : null;
   return plain ? storedAccounts(plain) : [];
 }
 
 async function saveAccounts(env, key, list) {
-  if (!list.length) await env.SYNC.delete(key);
-  else await env.SYNC.put(key, await seal(JSON.stringify({ accounts: list.map(({ email, master, device }) => ({ email, master, device })) }), env.STATE_SECRET));
+  if (!list.length) await accountKv(env, key).delete(key);
+  else await accountKv(env, key).put(key, await seal(JSON.stringify({ accounts: list.map(({ email, master, device }) => ({ email, master, device })) }), env.STATE_SECRET));
 }
 
 /**
@@ -587,7 +588,7 @@ async function syncWrite(token, fetchImpl, mutation) {
 export async function forgetGtaskTimes(env, sub) {
   const key = storeKey(sub);
   for (const a of await loadAccounts(env, key)) accessCache.delete(cacheKey(sub, a.email));
-  await env.SYNC.delete(key);
+  await accountKv(env, key).delete(key);
 }
 
 export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socketImpl, now = Date.now() } = {}) {

@@ -59,7 +59,8 @@ use the app; Notion and ClickUp are optional and each can be connected/disconnec
 
 ## 3. Settings (synced across devices: Wim, 2026-11-28, a basic function)
 
-Synced through the worker (Cloudflare KV, `worker/src/sync.js`), per Google account:
+Synced through the worker (`worker/src/sync.js`; kept in the storage of the account's Durable Object,
+which always answers with the last version saved, 2026-12-22), per Google account:
 `GET https://planner.wim.to/sync/settings` → `200 {updatedAt, data}` or `404` (nothing yet);
 `PUT /sync/settings` with JSON `{data, baseUpdatedAt}` → `200 {updatedAt}` or `409 {updatedAt, data}`
 when another device saved since `baseUpdatedAt` (then merge and PUT again with the new base).
@@ -67,8 +68,7 @@ Header `Authorization: Bearer <Google access token>` (renew first if expired; 40
 retry once). Same for `/sync/planning`. Max 256 KB per document. `data` must be a JSON object: an
 array, or anything else, is refused with `400 invalid_request`. An app sends one sync of a document
 at a time (Android: a lock in `DocSyncer`), so two saves never push from the same base. On the
-server the saves of one Google account go through one writer (a Durable Object that stores nothing
-itself), one after the other, so two devices saving at the same moment can't both pass the
+server the saves of one Google account go through that account's Durable Object, one after the other, so two devices saving at the same moment can't both pass the
 `baseUpdatedAt` check: the second gets the 409. `DELETE /sync/all` deletes everything the server
 keeps for the account (**Delete your data from Planner’s server** on the main Google account's page,
 after a question) and signs this device out; a later save that builds on a deleted document gets `503 no_document`. A device whose sign-in still
@@ -426,22 +426,28 @@ are connected again.
 
 **Several accounts per connection** (Wim, 2026-11-30). `<service>` is `google` (extra Google
 accounts: only a source of calendars and Google Tasks lists, never the main account), `notion`,
-`clickup` or `toggl`. Each service holds up to 10 accounts. An account id (`acct`) is `"0"` for the
-first one (KV key `tk:<sub>:<service>`, where the single sign-in always lived, so older apps keep
-working with it) or `a` + 10 lowercase letters/digits given by the server (KV key
-`tk:<sub>:<service>:<acct>`, listed in `tki:<sub>:<service>`).
+`clickup` or `toggl`. Each service holds up to 10 accounts. An account id (`acct`) is
+`a` + 10 lowercase letters/digits, made by the server from who the account is (key
+`tk:<sub>:<service>:<acct>`, listed in `tki:<sub>:<service>`), or `"0"` for the first account a
+service ever had (key `tk:<sub>:<service>`, where the single sign-in always lived, so older apps
+keep working with it). **An id is an account's for good** (2026-12-22): it never comes to mean another
+account, also not after disconnecting, and the same account gets its own id back when it is connected
+again. The server remembers whose `"0"` is in `tko:<sub>:<service>` (the id made from that account, not
+its name or address).
 - `POST /tokens/<service>` adds an account: the token answer the app got from
   `/auth/<service>/token` (`access_token, refresh_token, expires_in`, and `workspace_id,
   workspace_name, bot_id` for Notion), plus `account_key` (who it is: ClickUp's `user.id`, Toggl's
   `me.id`; Notion uses `workspace_id`) and `workspace_name` (the label: ClickUp `user.email`, Toggl
   `me.email`) → `200 {acct, access_token, expires_at, workspace_name, workspace_id}`. An account
-  with the same `account_key` is replaced (same `acct`) instead of added twice; the first account
-  (or the first after account 0 was removed) becomes `"0"`; an 11th → `409 too_many_accounts`.
+  with the same `account_key` is replaced (same `acct`) instead of added twice; the first account the
+  service ever had becomes `"0"`; an 11th → `409 too_many_accounts`. For a ClickUp or Toggl sign-in
+  without `account_key` (older apps) the server asks the service who it is.
   For `google` the server asks Google's tokeninfo whose token it is (it must be a Planner token and
   carry a refresh token): its Google id is the `account_key` and its e-mail the `workspace_name`;
   the main account itself → `409 main_account`.
 - `PUT /tokens/<service>[/<acct>]` replaces account `acct` (default `0`); apps from before accounts
-  use `PUT /tokens/<service>` for account 0. An `acct` other than `0` that the server never gave
+  use `PUT /tokens/<service>` for account 0. When `"0"` is another account's, the sign-in is kept under
+  its own id and the answer says so in `acct`; the app takes that id over. An `acct` other than `0` that the server never gave
   out → `404 not_found` (new ids only come from `POST`).
 - `GET /tokens` → `{accounts: {google: [...], notion: [...], clickup: [...], toggl: [...]},
   expiredAccounts: [{service, acct}…]}`, each account `{acct, access_token, expires_at,
@@ -451,10 +457,11 @@ working with it) or `a` + 10 lowercase letters/digits given by the server (KV ke
   renewed by the server first (at most 8 renewals per call); a renewal refused twice deletes the
   account and lists it in `expiredAccounts`. Refused means the service answered `invalid_grant` and
   no other device renewed meanwhile: two devices can renew at once, and the one that comes second is
-  refused because the refresh token was already used. So after a refusal the server reads the
+  refused because the refresh token was already used. The server renews one sign-in at a time, so this
+  can only still happen around an update of the server itself. So after a refusal the server reads the
   stored sign-in again, at once and once more after about 1.5 s, and hands out the other device's
-  token when it finds one. When it finds none, one refusal is still not proof (the other renewal's
-  token can take up to a minute to show up everywhere): the server notes the time (KV key
+  token when it finds one. When it finds none, one refusal is still not proof (the service can
+  have a bad moment): the server notes the time (key
   `tkr:<sub>:<service>[:<acct>]`, kept a day at most) and keeps the account; it deletes the account
   when the service refuses the same sign-in again at least 5 minutes after that note. A 429 or
   other trouble at the service keeps the account.
@@ -2398,10 +2405,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     says what it said before the change, or what an earlier try of this change wrote, is written. A
     field that somebody else changed meanwhile keeps the latest of the two changes, and the user is
     told when the change from here lost (“… is intussen elders gewijzigd. Je offline wijziging is niet
-    bewaard.”). So for an event, and on the PC and website for a Notion task, two devices that change
-    different fields both keep their change. For the rest (ClickUp, Google Tasks, time entries, and
-    Notion tasks on the phone) the app doesn't know what the item said before; there the times of
-    the changes decide. Date fields of one item count as one field. A gone item drops the change (and is told); a refused write is
+    bewaard.”). So two devices that change different fields both keep their change, for events, tasks (Notion,
+    ClickUp and Google Tasks) and time entries: each keeps what the service last said next to it
+    (`seen`). For a field the app doesn't have there (a routine's log, a Notion column the phone
+    doesn't show) the times of the changes decide. Date fields of one item count as one field. A gone item drops the change (and is told); a refused write is
     dropped and told with the service's reason; no answer, 401, 429, Google's "rate limit
     exceeded" (a 403 with reason `rateLimitExceeded` or `userRateLimitExceeded`) or a server error
     keeps it, and with it the later writes of that service and account. A write whose account is

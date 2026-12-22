@@ -429,6 +429,7 @@ class NotionClient(
                 people = people,
                 propFacets = Facets.notionFacets(props),
                 edited = page.s("last_edited_time"),
+                seen = NotionProps.seen(props, listOf(schema.titleProp, schema.statusProp, plan, dl)),
             )
         }
 

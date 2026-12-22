@@ -141,6 +141,8 @@ class Outbox(
     private val storage: OutboxStorage,
     private val send: suspend (service: String, req: OutboxRequest) -> OutboxResponse,
     var current: (service: String, d: OutboxWrite) -> JsonObject? = { _, _ -> null },
+    /** The fields the service said when the item was last read: what it was before a change. */
+    var seen: (service: String, d: OutboxWrite) -> JsonObject? = { _, _ -> null },
     var label: (service: String, req: OutboxRequest, d: OutboxWrite) -> String = { _, _, _ -> "" },
     var onChange: (count: Int) -> Unit = {},
     var onRemap: (tempId: String, realId: String, service: String, data: JsonElement?) -> Unit = { _, _, _, _ -> },
@@ -235,7 +237,7 @@ class Outbox(
         val answer = optimisticAnswer(service, req, d, temp, cur, now())
         val times = OutboxFields.times(req.body, at)
         // What the item said before this change.
-        val base = if (d.action == "update") OutboxFields.base(req.body, cur) else null
+        val base = if (d.action == "update") OutboxFields.seenBase(req.body, seen(service, d)) ?: OutboxFields.base(req.body, cur) else null
         // The last queued write for the same item: merge into it where possible.
         val idx = if (d.target == null) -1 else state.ops.indexOfLast { sameTarget(it, service, d.target) }
         val last = if (idx == -1 || state.ops[idx].n == inflight) null else state.ops[idx]

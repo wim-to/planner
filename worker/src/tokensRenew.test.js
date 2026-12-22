@@ -31,9 +31,9 @@ test('delete my data during a renewal leaves nothing', async () => {
   await go(e, f, req('/tokens'));
   assert.deepEqual([...e.SYNC.map.keys()].filter((k) => k.startsWith('tk')), []);
 });
-test('account 0 replaced during a renewal keeps the new sign-in', async () => {
+test('account 0 signed in again during a renewal keeps the new sign-in', async () => {
   const e = mk(); let f;
-  f = net(async () => { await go(e, f, req('/tokens/notion', 'PUT', { access_token: 'new', refresh_token: 'rn', expires_in: 3600, workspace_id: 'ws2', workspace_name: 'New' })); });
+  f = net(async () => { await go(e, f, req('/tokens/notion', 'PUT', { access_token: 'new', refresh_token: 'rn', expires_in: 3600, workspace_id: 'ws1', workspace_name: 'New' })); });
   await go(e, f, req('/tokens/notion', 'PUT', ans));
   await go(e, f, req('/tokens'));
   assert.equal(JSON.parse(await unseal(e.SYNC.map.get(tokenKey('a1', 'notion')), S)).workspace_name, 'New');

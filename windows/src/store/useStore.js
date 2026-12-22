@@ -396,6 +396,13 @@ export const useStore = create((set, get) => {
     }
     return null;
   };
+  // What the service said about the item when it was last read, before any change made here.
+  const seenRaw = (service, id) => {
+    const src = service === 'google' ? null : service;
+    const task = src && allTasks().find((x) => x.src === src && x.id === id);
+    if (task) return task.seen || (task.properties ? { properties: task.properties } : null);
+    return (src === 'notion' && [...get().entries, ...get().recent.list].find((x) => x.id === id)?.seen) || null;
+  };
   const labelOf = (service, req, id) => {
     const body = req.body || {};
     if (service === 'google') return (id && get().events.find((x) => x.id === id)?.title) || body.summary || '';
@@ -617,6 +624,7 @@ export const useStore = create((set, get) => {
         storage: platform.storage,
         send,
         current: (service, d) => currentRaw(service, d.target),
+        seen: (service, d) => seenRaw(service, d.target),
         label: (service, req, d) => labelOf(service, req, d.target),
         onChange: (pending) => set({ pending }),
         onRemap: (temp, real) => get().remapId(temp, real),

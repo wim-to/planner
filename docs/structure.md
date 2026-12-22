@@ -28,7 +28,8 @@ planner/
 ├── worker/                           Planner's server at planner.wim.to (Cloudflare Worker, no dependencies)
 │   ├── wrangler.toml                 Worker name, planner.wim.to, public client IDs, KV, cron, [assets] = ../web/dist, [build]
 │   └── src/                          index.js (routes), oauth.js (sign-in with Google, Notion, ClickUp), sync.js (settings
-│                                     and planning documents, one writer per account), timeout.js (30 second limit on its own calls), proxy.js (Notion/ClickUp/Toggl pass-through for the web),
+│                                     and planning documents), writer.js + writerclient.js + accountstore.js (the storage of one
+│                                     account: a Durable Object, how to ask it, and how it took over from Workers KV), timeout.js (30 second limit on its own calls), proxy.js (Notion/ClickUp/Toggl pass-through for the web),
 │                                     calsync.js (calendar sync on a schedule), tokens.js (Notion, ClickUp and Toggl
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
 │                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks (advanced)

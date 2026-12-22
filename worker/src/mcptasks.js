@@ -4,7 +4,7 @@
 // `PlannerRepository.planTask`). A plan Planner keeps itself goes into the synced planning document,
 // saved through the account's writer as the apps save it (sync.js).
 
-import { MAX_BYTES, saveDoc, saveThroughWriter, storageKey } from './sync.js';
+import { MAX_BYTES, readDoc, saveDoc, saveThroughWriter, storageKey } from './sync.js';
 
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -91,11 +91,10 @@ export async function changeDoc(ctx, doc, mutate, ToolError) {
   const { env, sub } = ctx;
   if (!env.SYNC) throw new ToolError("Planner's server can't save this now.");
   const key = storageKey(sub, doc);
-  // A refused save brings the newest document along. That one is the next start: KV can keep
-  // answering with the version before it for up to a minute.
+  // A refused save brings the newest document along: that one is the next start.
   let newest = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const read = newest ? null : await env.SYNC.get(key, 'json');
+    const read = newest ? null : await readDoc(env, sub, doc);
     const stored = newest || read || { updatedAt: 0, data: {} };
     const data = structuredClone(stored.data || {});
     if (mutate(data) === false) return data;
