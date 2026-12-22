@@ -202,7 +202,7 @@ export function useVisibleData() {
             // their calendar has them compact, go on the day line (lib/dayLabels.js).
             compact: (id, type) =>
                 type ? typeOn(settings, id, type) : compactOn(settings, id),
-            // Open tasks also show on every day after their planning, up to today (lib/planning.js dayBlocks).
+            // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
             // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
             // Planned ones are Google events (lib/routineEvents.js), drawn as the routine.
@@ -984,7 +984,7 @@ function AllDayCell({ day, column }) {
 }
 
 /**
- * The old planned day of a task brought to a later day because it is not done (Wim, 2026-12-08), in the
+ * The old planned day of a task brought to today because it is not done (Wim, 2026-12-08), in the
  * error colour where an item's time would be: "ma 7 dec", with `time` its start time too.
  */
 function OverdueMark({ task, locale, time = false }) {
@@ -1649,7 +1649,7 @@ function Block({ block, day, hourH, now, snap }) {
         window.addEventListener("pointercancel", done);
     };
     // An open task, and a time slot or meeting holding open tasks, stay active until the end of
-    // their day and fade after it (Wim, 2026-12-12); a task brought to a later day doesn't fade.
+    // their day and fade after it (Wim, 2026-12-12); a task brought to today doesn't fade.
     const past =
         !block.overdue &&
         eventFadeAt(

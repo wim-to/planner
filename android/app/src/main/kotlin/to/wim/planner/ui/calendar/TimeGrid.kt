@@ -218,11 +218,11 @@ data class CalendarModel(
 
     /**
      * Whether open task [t], drawn on [day], fades: only after the day its planning ends on (Wim,
-     * 2026-12-12), and never on a later day it is brought to ([Planning.carriesOver]; Wim, 2026-12-22).
+     * 2026-12-12), and never when it is brought to today ([Planning.carriesOver]).
      */
     fun taskPast(t: Task, day: LocalDate): Boolean {
         val today = Dates.dayOf(now, zone)
-        if (t.done || day >= today || Planning.carriesOver(t, day, zone)) return false
+        if (t.done || day >= today) return false
         val p = Planning.planOf(t, zone) ?: return false
         return Planning.fadeAt(Planning.shownEnd(t, p), true, zone) <= now
     }
@@ -621,8 +621,7 @@ fun TimeGrid(
             // Windows) and is outlined while a task is dragged; without a row the dates take that drop
             // (HeaderLines.AllDay.DROP), so the hours never move under the finger.
             // An item on several of the days is one bar across them, as in the month view and
-            // Google Calendar (Wim, 2026-12-05), an open task from an earlier day one chip a day (Wim,
-            // 2026-12-22); each takes the lowest free line.
+            // Google Calendar (Wim, 2026-12-05); each takes the lowest free line.
             val allDay = remember(model.content, shown) { shown.map { day -> allDayItems(day, model) } }
             // Each page (the one shown and the ones a swipe slides in) on its own, and the row only as
             // high as the shown page needs: no empty line for an item on a page that isn't shown.
@@ -1108,7 +1107,7 @@ private fun AllDayChip(
     // An all-day event you may move drags to another day, keeping its days (Wim, 2026-12-14).
     val movable = e != null && EventMove.canDrag(e, model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
     val dayPx = with(LocalDensity.current) { colW.toPx() }
-    // An open task fades only after its day, never when brought to a later day (Wim, 2026-12-12).
+    // An open task fades only after its day, never when brought to today (Wim, 2026-12-12).
     val past = if (e != null) model.eventPast(e) else t != null && model.taskPast(t, day)
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
     val fill = if (e != null) blockFill(color) else MaterialTheme.colorScheme.surfaceContainerLowest
@@ -1126,7 +1125,7 @@ private fun AllDayChip(
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (t != null && day <= Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)) {
+        if (t != null && day == Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)) {
             // Its old day in the error colour where the time would be (Wim, 2026-12-08).
             Text(
                 Format.overdueSince(t),
@@ -1160,7 +1159,7 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val events = model.data.events.filter { !it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }
         .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
     val loaded = model.eventsLoaded(day)
-    // An open task stays on its own day (Wim, 2026-12-12); without a deadline it also shows in the all-day row of the days after it, up to today (allDayItems).
+    // An open task stays on its own day (Wim, 2026-12-12); without a deadline it also shows on today's all-day row (allDayItems).
     val tasks = model.data.tasks.filter { loaded && model.taskDrawn(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         val end = Planning.shownEnd(t, p)
@@ -1191,13 +1190,14 @@ private fun allDayItems(day: LocalDate, model: CalendarModel): List<AllDayEntry>
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         if (p.allDay && p.start < to && p.end > from) AllDayEntry(null, t, "task:${t.id}") else null
     }
-    // Open tasks without a deadline come first on every day after their planning, up to today (Wim,
-    // 2026-12-08, 12-12 and 12-22), also from a slot or meeting, unless that is on this day itself.
+    // Open tasks without a deadline planned before today come first on today (Wim, 2026-12-08 and
+    // 2026-12-12), also from a slot or meeting, unless that slot or meeting is on today itself.
+    // Their own key keeps them apart from the item on their own day (Wim, 2026-12-22).
     val here = model.data.events.filter { it.start < to && it.end > from }.mapTo(HashSet()) { it.key }
-    val overdue = if (day > today || !loaded) emptyList() else {
+    val overdue = if (day != today || !loaded) emptyList() else {
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
-        Agenda.overdue(day, input, zone)
-            .filter { t -> model.taskDrawn(t) && model.state.membership.hostOf[t.id] !in here }.map { t -> AllDayEntry(null, t, "task:${t.id}@$day") }
+        Agenda.overdue(today, input, zone)
+            .filter { t -> model.taskDrawn(t) && model.state.membership.hostOf[t.id] !in here }.map { t -> AllDayEntry(null, t, "task:${t.id}@today") }
     }
     return overdue + events + tasks
 }

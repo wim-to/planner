@@ -759,18 +759,17 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
 
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
-  Niet ingepland) shows on every day after it up to today, first in the all-day row (Dag, 3 dagen,
-  Week, Maand, Planning and the widgets), until it is ticked off or planned again. **Each day has its
-  own item, never one bar over the days** (Wim, 2026-12-22: "stay active and keep appearing on the
-  next days, not stretch over the days"). It also stays on its own day, loose or in
-  its time slot or meeting (Wim, 2026-12-12). It comes to the later days loose (option B). A task planned
+  Niet ingepland) shows on today, first in the all-day row (Dag, 3 dagen, Week, Maand, Planning and
+  the widgets), until it is ticked off or planned again. **These are two separate items, never one
+  bar, and nothing shows on the days between** (Wim, 2026-12-22). It also stays on its own day, loose or in
+  its time slot or meeting (Wim, 2026-12-12). It comes to today loose (option B). A task planned
   earlier today stays at its time.
   **Only tasks without a deadline carry over** (Wim, 2026-12-12): a task with a planning and a
   deadline (even a deadline that has passed) stays on its own day only and is found in Taken; it
   also gets no daily "Gepland op" notification, its deadline notice is enough. **Active until the
   end of their day, then faded**: an open task does not fade when its time is over, and a time
   slot or meeting that holds open tasks stays active until the end of the day it ends on; after
-  that day they fade there like past events (its items on later days never fade).
+  that day they fade there like past events (a task brought to today never fades).
   Windows/web: `carriesOver`, `eventFadeAt` and `blockPast`; Android: `Planning.carriesOver`,
   `Planning.fadeAt`, `CalendarModel.taskPast` and `Agenda.past`. The cue is its old
   day in the error colour where the time would be ("ma 7 dec", lowercase like every date in a row or chip; in Planning with its start time; no

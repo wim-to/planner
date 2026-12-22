@@ -115,10 +115,9 @@ object Planning {
     }
 
     /**
-     * Whether a [plannedPast] task also comes to [today] (Wim, 2026-12-12), and as well to each day
-     * between its planning and today (Wim, 2026-12-22): only a task with a planning and no deadline.
-     * One with a deadline stays on its own day only (it is in Taken). Windows: lib/planning.js
-     * carriesOver.
+     * Whether a [plannedPast] task also comes to [today] (Wim, 2026-12-12): only a task with a planning
+     * and no deadline. One with a deadline stays on its own day only (it is in Taken). Windows:
+     * lib/planning.js carriesOver.
      */
     fun carriesOver(task: Task, today: LocalDate, zone: ZoneId): Boolean =
         plannedPast(task, today, zone) && task.deadline.isNullOrBlank()

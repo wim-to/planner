@@ -1,13 +1,12 @@
 # Technical decisions
 
-## 2026-12-22: an unfinished planned task shows on each following day, not as one bar
+## 2026-12-22: an unfinished planned task on today is separate from its old day, not one bar
 
-Wim, about a task drawn as one bar over 21 and 22 December: "They need to just stay active and keep
-appearing on the next days, not stretch over the days." The item on the task's own day and the one on
-today had the same key, and the layout joins equal keys into one bar, also over the days between. Now
-every day after the planning up to today has its own item with its own key (`dayBlocks`,
-`AgendaItem.barKey`), active, with the old date in the error colour. Unchanged: the item on the
-task's own day fades after that day (2026-12-12), a task with a deadline stays on its own day only.
+Wim, about a task drawn as one bar over 21 and 22 December: it must not stretch over the days. The item
+on the task's own day and the one on today had the same key, and the layout joins equal keys into one
+bar, also over the days between. The one on today now has its own key (`dayBlocks`,
+`AgendaItem.barKey`). Rejected by Wim the same day: repeating it on every day between ("just on today
+with date in red, no need to repeat it"). Unchanged: on its own day it fades after that day (2026-12-12).
 
 ## 2026-12-22: The root causes behind the last sync bugs: permanent account ids, storage that is always current
 

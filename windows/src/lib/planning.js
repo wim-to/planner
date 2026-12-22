@@ -601,22 +601,21 @@ export function plannedPast(task, today) {
 }
 
 /**
- * Whether a `plannedPast` task also comes to today (Wim, 2026-12-12), and as well to each day between
- * its planning and today (Wim, 2026-12-22): only a task with a planning and no deadline. One with a
- * deadline stays on its own day only (it is in Taken). Android: Planning.carriesOver.
+ * Whether a `plannedPast` task also comes to today (Wim, 2026-12-12): only a task with a planning and
+ * no deadline. One with a deadline stays on its own day only (it is in Taken). Android:
+ * Planning.carriesOver.
  */
 export function carriesOver(task, today) {
   return plannedPast(task, today) && !task.deadline;
 }
 
 /**
- * The tasks `carriesOver` brings to `day` (today, or a day before it the task was already open on),
- * oldest planning first, loose: without the time slot they were in (Wim, 2026-12-12: its name isn't
- * needed).
+ * The tasks `carriesOver` brings to today, oldest planning first, loose: without the time slot they
+ * were in (Wim, 2026-12-12: its name isn't needed).
  */
-export function overdueTasks(tasks, day) {
+export function overdueTasks(tasks, today) {
   return tasks
-    .filter((t) => carriesOver(t, day))
+    .filter((t) => carriesOver(t, today))
     .sort((a, b) => taskTimes(a).start - taskTimes(b).start || String(a.title).localeCompare(String(b.title)));
 }
 
@@ -626,9 +625,9 @@ export function overdueTasks(tasks, day) {
  * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
  * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
  * An open task stays on its own day, in its time slot or meeting too (Wim, 2026-12-12). With `today`,
- * one without a deadline whose planning is over (`carriesOver`) also shows on every following day up
- * to today, first in the all-day row, loose, as a block with `overdue: true`. Each day's block has its
- * own id, so weekLayout never joins them into one bar over the days (Wim, 2026-12-22).
+ * one without a deadline whose planning ended before today (`carriesOver`) also shows on today first
+ * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08). That block has its own
+ * id, so weekLayout never joins it with the one on its own day into one bar (Wim, 2026-12-22).
  * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
  * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
  * `routineMoments(day)`: the routines planned on the day (lib/routines.js calendarMoments), each a
@@ -682,10 +681,10 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
   }
   const loaded = eventsLoadedOn(day, loadedRange);
   const overdue = [];
-  if (today && loaded && d0 <= today) {
-    for (const task of overdueTasks(tasks, d0)) {
+  if (today && loaded && sameDay(d0, today)) {
+    for (const task of overdueTasks(tasks, today)) {
       if (inSlot.has(task.key) || timed.some((b) => b.tasks.includes(task))) continue;
-      overdue.push({ type: 'task', id: `task:${task.key}@${ymd(d0)}`, task, overdue: true });
+      overdue.push({ type: 'task', id: `task:${task.key}@today`, task, overdue: true });
     }
   }
   allDay.unshift(...overdue);
@@ -962,7 +961,7 @@ export function isLate(task, now = new Date()) {
 /**
  * Whether a block of a day (dayBlocks) is over, so it fades: an event whose end has passed. An open
  * task, and a time slot or meeting that holds open tasks, stay active until the end of the day they
- * end on and fade after it (Wim, 2026-12-12). A task brought to a later day (`overdue`) doesn't fade. The
+ * end on and fade after it (Wim, 2026-12-12). A task brought to today (`overdue`) doesn't fade. The
  * same in every view, the month too (issue #229). Android: Agenda.past.
  */
 export function blockPast(block, now) {
