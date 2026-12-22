@@ -129,6 +129,58 @@ export function slotDescription(projectName, tasks) {
   return lines.join('\n');
 }
 
+/** The lines of a slot's description that Planner doesn't write itself, around its own block: { before, after }. */
+function slotNotes(description) {
+  let text = String(description || '');
+  // Edited in Google Calendar, the description is HTML.
+  if (/<\/?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\b[^>]*>/i.test(text)) {
+    text = text
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/?(p|div|li|ol|ul)\b[^>]*>/gi, '\n')
+      .replace(/<a [^>]*href="([^"]*)"[^>]*>[^<]*<\/a>/gi, '$1')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+  }
+  const lines = text.split(/\r?\n/);
+  const header = lines.findIndex((x) => x.includes(SLOT_HEADER));
+  const hasTask = (x) => x !== undefined && x.trim().split(/\s+/).some((part) => keyFromUrl(part));
+  const numbered = (x) => /^\s*\d+\.\s/.test(x);
+  const own = (x, i) =>
+    i === header || hasTask(x) || (numbered(x) && (hasTask(lines[i + 1]) || (header !== -1 && i > header))) || (header !== -1 && i > header && (/^\s*Project:/i.test(x) || x.trim() === 'Taken:'));
+  const part = (from, to) =>
+    lines
+      .slice(from, to)
+      .filter((x, i) => !own(x, from + i))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  return header === -1 ? { before: part(0, lines.length), after: '' } : { before: part(0, header), after: part(header, lines.length) };
+}
+
+/**
+ * Planner's own lines of a slot (`block`, from slotDescription) in the description the event has now:
+ * what somebody else wrote there stays, above or under them. Android: Slots.withNotes.
+ */
+export function withSlotNotes(description, block) {
+  const { before, after } = slotNotes(description);
+  return [before, block, after].filter(Boolean).join('\n\n');
+}
+
+/**
+ * A slot's items as they have to become, on the slot as Google has it now: `wanted` was made from a
+ * copy that held the tasks `known` (keys). What another device added since joins at the end, what it
+ * took out stays out. Android: Slots.rebase.
+ */
+export function rebaseSlotItems(known, wanted, now) {
+  const had = new Set(known);
+  const has = new Set(now.map((x) => x.key));
+  const want = new Set(wanted.map((x) => x.key));
+  return [...wanted.filter((x) => has.has(x.key) || !had.has(x.key)), ...now.filter((x) => !had.has(x.key) && !want.has(x.key))];
+}
+
 /** The calendars the projects keep their time slots in (each project picks one; several may share it). */
 export const slotCalendars = (projects) => new Set((projects || []).map((p) => p && p.slotCal).filter(Boolean));
 

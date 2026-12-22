@@ -508,6 +508,8 @@ async function updateEvent(args, ctx) {
     const allDay = typeof args.all_day === 'boolean' ? args.all_day : args.start ? undefined : wasDay;
     let { start, end } = args;
     if (!start) start = wasDay ? current.start.date : current.start.dateTime;
+    // Only another day for a timed event: it keeps its time ("move it to Friday"), unless it has to become all-day.
+    else if (!wasDay && allDay !== true && !end && isDay(start)) start = `${start}T${offsetIso(Date.parse(current.start.dateTime), tz).slice(11, 16)}`;
     if (!end && args.start && allDay !== true && !isDay(start) && !wasDay) {
       // A moved event keeps its length.
       const length = Date.parse(current.end.dateTime) - Date.parse(current.start.dateTime);
@@ -1018,6 +1020,16 @@ export function notionPageId(value) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+/** Runs `make`; when it fails after running timers were stopped, the error says so (audit 2026-12-22, round 8). */
+async function afterStop(stopped, make) {
+  try {
+    return await make();
+  } catch (error) {
+    if (!stopped.length || !(error instanceof ToolError)) throw error;
+    throw new ToolError(`${error.message} The new timer did not start, and the timer that ran before is stopped already.`);
+  }
+}
+
 async function startTimer(args, ctx) {
   const settings = await ctx.settings();
   const project = findProject(settings, args.project);
@@ -1047,7 +1059,7 @@ async function startTimer(args, ctx) {
     }
   }
   if (toggl) {
-    const started = await time().togglStart(project, String(args.description || '').trim(), ctx);
+    const started = await afterStop(stopped, () => time().togglStart(project, String(args.description || '').trim(), ctx));
     return { started, ...(stopped.length ? { stopped } : {}) };
   }
 
@@ -1070,7 +1082,7 @@ async function startTimer(args, ctx) {
     [cfg.status]: statusValue(statusType, cfg.running),
   });
   if (taskId) properties[cfg.taskRelation] = { relation: [{ id: taskId }] };
-  const page = await ctx.call('notion', `${NOTION_API}pages`, { method: 'POST', token, body: { parent: { database_id: cfg.db }, properties } });
+  const page = await afterStop(stopped, () => ctx.call('notion', `${NOTION_API}pages`, { method: 'POST', token, body: { parent: { database_id: cfg.db }, properties } }));
   const entry = entryOut(page, cfg, project);
   await notifyTimer(
     ctx.env,
@@ -1183,7 +1195,7 @@ export const TOOLS = [
   {
     name: 'update_event',
     title: 'Update event',
-    description: 'Changes an event. Only the fields given change; a moved event keeps its length unless end is given. For a recurring event this changes one occurrence. Guests are not notified.',
+    description: 'Changes an event. Only the fields given change; a moved event keeps its length unless end is given, and a timed event moved to a day (YYYY-MM-DD) keeps its time unless all_day is true. For a recurring event this changes one occurrence. Guests are not notified.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -960,6 +960,8 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const logs = useStore((s) => s.routineLogs());
   const nowMs = useStore((s) => s.now);
   const [r, setR] = useState(routine || null);
+  // The routine as the edit form opened with it: only what differs from it is saved.
+  const [opened, setOpened] = useState(routine || null);
   const [name, setName] = useState(routine ? routine.name : '');
   // The fields are on a page of their own, behind Bewerken (Wim, 2026-12-14).
   const [editing, setEditing] = useState(false);
@@ -994,6 +996,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   };
   const openEdit = () => {
     setR(routine);
+    setOpened(routine);
     setName(routine.name);
     setEditing(true);
   };
@@ -1004,9 +1007,9 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     run(async () => {
       const st = useStore.getState();
       const renamed = draft.title.trim() && draft.title !== start.title;
-      if (renamed && !(await st.saveRoutine({ ...routine, name: draft.title.trim() }))) return;
+      if (renamed && !(await st.saveRoutine({ ...routine, name: draft.title.trim() }, routine))) return;
       // A new name alone still confirms itself, with Ongedaan maken (spec 4.4); a later step's toast replaces it.
-      if (renamed) st.pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(routine));
+      if (renamed) st.pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(routine, { ...routine, name: draft.title.trim() }));
       if (draft.state !== start.state && !(await st.setRoutineState(routine, start.m, draft.state))) return;
       for (const c of changes) {
         if (c.op === 'unplan') {
@@ -1026,10 +1029,10 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     e.preventDefault();
     if (!valid(r, name)) return;
     run(async () => {
-      const saved = await useStore.getState().saveRoutine({ ...r, name });
+      const saved = await useStore.getState().saveRoutine({ ...r, name }, opened);
       if (!saved) return;
       // Ongedaan maken writes the fields back as they were (spec 4.4; Android: saveRoutine).
-      useStore.getState().pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(routine));
+      useStore.getState().pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(opened, { ...r, name }));
       setEditing(false);
     });
   };

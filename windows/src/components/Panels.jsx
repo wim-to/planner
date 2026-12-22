@@ -909,7 +909,7 @@ function EventPanel({ calId, id, onClose }) {
             slotRenamed &&
             !(await writeSlot(
                 saved === true ? ev : saved,
-                items,
+                saved === true ? items : slotItems(saved),
                 form.project,
             ))
         )

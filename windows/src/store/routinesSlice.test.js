@@ -28,7 +28,7 @@ function store(notion, ctx = {}) {
     state = { ...state, ...(typeof x === 'function' ? x(state) : x) };
   };
   const get = () => state;
-  const google = { insert: async (cal, body) => inserts.push(body.id), patch: async () => {}, remove: async () => {} };
+  const google = { insert: async (cal, body) => inserts.push(body.id), event: async () => null, patch: async () => {}, remove: async () => {} };
   Object.assign(state, routinesSlice(set, get, { N: () => notion, toast: () => {}, t: (k) => k, errText: String, google: () => google, ...ctx }));
   state.loadEvents = async () => {};
   state.scheduleNotifications = () => {};
@@ -106,4 +106,34 @@ test('a tick made offline stays while it waits, and is gone from the log once it
   waiting.clear();
   await s.get().loadRoutines();
   assert.deepEqual(s.get().routines.logs, []);
+});
+
+test('"Altijd inplannen": a series Google still has is left alone, a deleted one is written again (audit 2026-12-22, round 7)', async () => {
+  const run = async (event) => {
+    const written = [];
+    const google = { event, insert: async () => { written.push('insert'); throw Object.assign(new Error('exists'), { status: 409 }); }, patch: async () => written.push('patch'), remove: async () => {} };
+    const s = store(notion(false), { google: () => google });
+    await s.get().loadRoutines();
+    s.get().ensureRoutineSeries();
+    await settle();
+    await settle();
+    return written;
+  };
+  assert.deepEqual(await run(async () => ({ status: 'confirmed' })), []);
+  assert.deepEqual(await run(async () => ({ status: 'cancelled' })), ['insert', 'patch']);
+  // Google can't be asked: nothing is written, not now and not from the queue.
+  assert.deepEqual(await run(async () => { throw new Error('offline'); }), []);
+});
+
+test('saving a routine writes only what the form changed (audit 2026-12-22, round 8)', async () => {
+  const updates = [];
+  const n = { ...notion(false), update: async (id, props) => updates.push(props) };
+  const s = store(n);
+  await s.get().loadRoutines();
+  const opened = s.get().routines.list[0];
+  // Another device moved it to 09:00 while the form was open.
+  s.get().routines.list = [{ ...opened, times: ['09:00'] }];
+  const saved = await s.get().saveRoutine({ ...opened, name: 'Vitamine' }, opened);
+  assert.deepEqual([saved.name, saved.times], ['Vitamine', ['09:00']]);
+  assert.deepEqual(updates.map((x) => Object.keys(x)), [[P.name]]);
 });

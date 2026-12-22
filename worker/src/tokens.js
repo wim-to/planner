@@ -515,6 +515,8 @@ async function changeTokens(env, sub, { route, method, service, id, raw }, fetch
       const place = await placeFor(env, sub, service, entry, method === 'PUT' ? id : null, fetchImpl, now);
       if (place.error) return json(409, { error: place.error });
       target = place.target;
+      // An old app handing over its copy of a sign-in the server has under its own id: the server's is newer.
+      if (place.same && method === 'PUT' && target !== '0') return json(200, publicEntry(place.same, target));
       // Keeps what a new answer leaves out, such as Notion's refresh token.
       if (place.same && method === 'POST') entry = { ...entryFrom(service, { ...body, account_key: entry.account_key }, now, place.same), ...(service === 'google' ? { sub: entry.sub, workspace_name: entry.workspace_name } : {}) };
     }

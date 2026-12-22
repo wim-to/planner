@@ -147,6 +147,25 @@ test('a deletion while an older copy is on its way to KV still reaches KV', asyn
   assert.equal(await store.get(K), null);
 });
 
+test('the mark of a deleted key goes only once the copy in KV is gone too (round 7)', async () => {
+  const { clock, store, kv, storage, fire } = setup({ [K]: 'x' });
+  await store.get(K);
+  await store.delete(K);
+  // The object stopped before KV heard of the deletion: KV still holds the old sign-in.
+  kv.map.set(K, 'x');
+  kv.down = true;
+  clock.now = storage.alarmAt;
+  await fire();
+  assert.equal(storage.map.get(K).value, null, 'the mark stays while KV refuses');
+  assert.ok(storage.alarmAt > clock.now && storage.alarmAt <= clock.now + 60_000, 'tried again after a minute');
+  kv.down = false;
+  assert.equal(await store.get(K), null);
+  clock.now = storage.alarmAt;
+  await fire();
+  assert.equal(kv.map.has(K), false);
+  assert.equal(await store.get(K), null);
+});
+
 test('a key with a time to live goes by itself', async () => {
   const { clock, store, kv, storage, fire } = setup();
   await store.put('tkr:a1:notion', '5', { expirationTtl: 3600 });

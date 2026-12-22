@@ -10,7 +10,7 @@ import { addDays, ymd } from '../lib/dates.js';
 import { isEventLog, legacyPlanned, momentEvent, routinePlace, seriesChanges, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
@@ -178,18 +178,21 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       for (const x of remove) await g.remove(x.cal, x.id, 'none').catch((e) => (e && (e.status === 404 || e.status === 410) ? null : Promise.reject(e)));
       for (const x of write) {
         const color = after && placeOf(after).color;
+        // Asked before writing: a write that has to wait would come back as a change of the whole series.
+        if (keep) {
+          const there = await g.event(x.cal, x.id);
+          if (there && there.status !== 'cancelled') continue;
+        }
         const body = { ...x.body, ...(color ? { colorId: nearestEventColor(color) } : {}), status: 'confirmed' };
         await g.insert(x.cal, { id: x.id, ...body }, 'none').catch(async (e) => {
           if (!e || e.status !== 409) throw e;
-          if (keep) {
-            const there = await g.event(x.cal, x.id);
-            if (there && there.status !== 'cancelled') return;
-          }
           await g.patch(x.cal, x.id, body, 'none');
         });
       }
       await get().loadEvents({ quiet: true });
     } catch (e) {
+      // Nobody asked for this one: it is tried again at the next load.
+      if (keep) return void ensured.delete(after.id.replace(/-/g, ''));
       toast(t('toast.saveFailed', { error: errText(e) }), 'error');
     }
   };
@@ -329,12 +332,15 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         .map((x) => ({ project: x.project, source: x.source, key: sourceKey(x.source) }));
     },
 
-    /** Saves a new or changed routine; returns it as saved, or null. */
-    async saveRoutine(input) {
+    /**
+     * Saves a new or changed routine; returns it as saved, or null. [base] is the routine the form
+     * started from: only what differs from it changes (lib/routines.js mergeRoutine).
+     */
+    async saveRoutine(input, base = null) {
       const old = input && input.id ? get().routines.list.find((x) => x.id === input.id) : null;
       const c = confOf(old || input);
       if (!c) return null;
-      const r = { ...normalizeRoutine(input), source: c.key, projectId: (input && input.projectId) ?? (old && old.projectId) ?? projectOf(routineSourcesOf(get().settings), c.key, input && input.category)?.id ?? '' };
+      const r = { ...(old && base ? mergeRoutine(base, input, old) : normalizeRoutine(input)), source: c.key, projectId: (input && input.projectId) ?? (old && old.projectId) ?? projectOf(routineSourcesOf(get().settings), c.key, input && input.category)?.id ?? '' };
       const n = N(c.acct);
       try {
         const v = (await names(n, c)).db;
@@ -346,7 +352,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
           const before = get().routines.list.find((x) => x.id === r.id);
           setList((list) => list.map((x) => (x.id === r.id ? r : x)));
           try {
-            await n.update(r.id, routineProps(r, columnsOf(c), v));
+            const was = before ? routineProps(before, columnsOf(c), v) : {};
+            const props = Object.fromEntries(Object.entries(routineProps(r, columnsOf(c), v)).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k])));
+            if (Object.keys(props).length) await n.update(r.id, props);
           } catch (e) {
             if (before) setList((list) => list.map((x) => (x.id === r.id ? before : x)));
             throw e;
@@ -379,7 +387,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
 
     /** Pauses or resumes a routine (its history stays). */
     async setRoutinePaused(routine, paused) {
-      const saved = await get().saveRoutine({ ...routine, paused });
+      const saved = await get().saveRoutine({ ...routine, paused }, routine);
       if (saved) toast(t(paused ? 'routines.pausedToast' : 'routines.resumedToast', { name: routine.name }));
       return saved;
     },

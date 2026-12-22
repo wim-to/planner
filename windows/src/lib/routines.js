@@ -88,6 +88,19 @@ export function normalizeRoutine(r = {}) {
   };
 }
 
+/**
+ * The routine [now] with what [input] changed since [base], the routine the form started from: what
+ * another device or a tick-off changed meanwhile (the stock, say) stays. Android: Routines.merge.
+ */
+export function mergeRoutine(base, input, now) {
+  const [b, i, n] = [base, input, now].map((x) => normalizeRoutine(x));
+  const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+  const out = Object.fromEntries(Object.keys({ ...n, ...i }).map((k) => [k, same(i[k], b[k]) ? n[k] : i[k]]));
+  // The supply is several columns: each on its own.
+  if (b.supply && i.supply && n.supply) out.supply = Object.fromEntries(Object.keys(i.supply).map((k) => [k, same(i.supply[k], b.supply[k]) ? n.supply[k] : i.supply[k]]));
+  return out;
+}
+
 const num = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 100) / 100);
 
 /**

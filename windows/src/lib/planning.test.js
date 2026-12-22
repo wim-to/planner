@@ -948,3 +948,18 @@ test('a short event is drawn 15 minutes high but keeps its real end for the Agen
   assert.equal(timed[0].end, 915);
   assert.equal(timed[0].shownEnd, 910);
 });
+
+test("a slot's notes: what somebody else wrote stays around Planner's own lines, also as HTML (audit 2026-12-22, round 8)", async () => {
+  const { withSlotNotes } = await import('./planning.js');
+  const block = (...n) => slotDescription('Acme', n.map((x) => ({ title: x, url: `https://app.clickup.com/t/${x}`, minutes: 30 })));
+  const next = block('c');
+  assert.equal(withSlotNotes('', next), next);
+  assert.equal(withSlotNotes(block('a', 'b'), next), next);
+  assert.equal(withSlotNotes(block(), next), next);
+  assert.equal(withSlotNotes(`Code 4412\n\n${block('a', 'b')}\n\nBring < 3 pens`, next), `Code 4412\n\n${next}\n\nBring < 3 pens`);
+  const html = `Code 4412<br><br>${block('a').replace(/(https:\S+)/g, '<a href="$1">$1</a>').replace(/\n/g, '<br>')}<br>1. My own list`;
+  assert.ok(withSlotNotes(html, next).startsWith(`Code 4412\n\n${next}`));
+  // Written twice, the same.
+  const once = withSlotNotes(`Note\n${block('a')}\nEnd`, next);
+  assert.equal(withSlotNotes(once, next), once);
+});

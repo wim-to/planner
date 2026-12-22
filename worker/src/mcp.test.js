@@ -321,6 +321,18 @@ test('start_timer stops the running timer and starts one linked to a task', asyn
   assert.equal(clickupTask.isError, true);
 });
 
+test('start_timer says that the old timer was stopped when the new one fails', async () => {
+  const { env, token } = await setup();
+  const fake = timeServices([runningPage]);
+  const failing = async (url, init) => (init?.method === 'POST' && String(url).endsWith('/v1/pages') ? Response.json({ message: 'no' }, { status: 400 }) : fake.fetchImpl(url, init));
+  const result = await callTool(env, token, failing, 'start_timer', { project: 'Klant A', description: 'Call' });
+  assert.equal(result.isError, true);
+  assert.match(result.text, /did not start, and the timer that ran before is stopped already/);
+  const none = timeServices([]);
+  const alone = async (url, init) => (init?.method === 'POST' && String(url).endsWith('/v1/pages') ? Response.json({ message: 'no' }, { status: 400 }) : none.fetchImpl(url, init));
+  assert.doesNotMatch((await callTool(env, token, alone, 'start_timer', { project: 'Klant A', description: 'Call' })).text, /stopped already/);
+});
+
 test('stop_timer stops the one running timer, and asks which when several run', async () => {
   const { env, token } = await setup();
   const none = await callTool(env, token, timeServices([]).fetchImpl, 'stop_timer');
@@ -658,6 +670,15 @@ test('update_event keeps the length of a moved all-day event and can switch betw
   const toTimed = await updateWith(holiday, { all_day: false, start: '2026-07-02T09:00' });
   assert.equal(toTimed.sent.start.date, null);
   assert.equal(toTimed.sent.end.dateTime, '2026-07-02T10:00:00+02:00');
+});
+
+test('update_event keeps the time of a timed event that only gets another day', async () => {
+  const moved = await updateWith(TIMED, { start: '2026-07-03' });
+  assert.equal(moved.sent.start.dateTime, '2026-07-03T10:00:00+02:00');
+  assert.equal(moved.sent.end.dateTime, '2026-07-03T11:00:00+02:00');
+  const winter = await updateWith(TIMED, { start: '2026-12-03' });
+  assert.equal(winter.sent.start.dateTime, '2026-12-03T10:00:00+01:00');
+  assert.equal(winter.sent.end.dateTime, '2026-12-03T11:00:00+01:00');
 });
 
 test('update_event never loses a description it only showed in part, nor a time slot\'s tasks', async () => {

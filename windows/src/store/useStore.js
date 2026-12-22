@@ -32,7 +32,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { changedValues, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -330,12 +330,35 @@ export const useStore = create((set, get) => {
     const read = timeN(project).page(id).then((page) => (page && page.properties ? entryFromPage(page, project.time, project.id) : null), () => null);
     return Promise.race([read, new Promise((done) => { setTimeout(done, 4000, null); })]);
   };
+  // One read, check and write of a time entry or a slot at a time: an edit that still checks the page would
+  // otherwise land after a Stop pressed later and take its end away (audit 2026-12-22, round 8).
+  const entryTurns = new Map();
+  const inTurn = (id, run) => {
+    const mine = (entryTurns.get(id) || Promise.resolve()).then(run);
+    const tail = mine.then(() => {}, () => {});
+    entryTurns.set(id, tail);
+    tail.then(() => entryTurns.get(id) === tail && entryTurns.delete(id));
+    return mine;
+  };
+  /** lib/timeTracking.js stoppedMeanwhile for `entry`: stopped here since it was opened, or on another device. */
+  const stoppedSince = async (project, entry, start) => {
+    if (!entry.running || !start) return null;
+    const here = get().entries.find((e) => e.id === entry.id);
+    return stoppedMeanwhile(entry, start, here && !here.running && here.end ? here : await freshEntry(project, entry.id));
+  };
+  /** A slot as Google has it now; as it is known here when that can't be told within 4 s or a change of it waits here. */
+  const freshSlot = async (ev) => {
+    if (isTempId(ev.id) || (outbox && outbox.targets('google').has(ev.id))) return ev;
+    const read = api.google.event(ev.calId, ev.id).catch(() => null);
+    const now = await Promise.race([read, new Promise((done) => { setTimeout(done, 4000, null); })]);
+    return now && now.status !== 'cancelled' && now.start ? now : ev;
+  };
   /** Saves an edit of a timer another device stopped meanwhile (lib/timeTracking.js stoppedMeanwhile): its end stays. */
   const saveStopped = ({ entry, start }, fields) => {
     recentlyStarted.delete(entry.id);
     set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? entry : e)) }));
     timerPush?.stopped(entry.id);
-    return get().saveEntry(entry, { ...fields, start, end: entry.end });
+    return get().saveEntryNow(entry, { ...fields, start, end: entry.end });
   };
   const patchTask = (key, changes) => {
     tasksGuard.wrote();
@@ -2007,6 +2030,8 @@ export const useStore = create((set, get) => {
       const before = get().captureUndo([task.key]);
       await get().leaveHosts(task, get().hostsOf(task));
       if (await get().setPlanning(findTask(task.key) || task, null, null)) get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
+      // The service refused it: back in its slot too.
+      else await get().restoreUndo(before);
     },
     /** The slots (with the task's place in each) and the meeting link a task is in now. */
     hostsOf(task) {
@@ -2185,14 +2210,15 @@ export const useStore = create((set, get) => {
     async deleteTask(task) {
       if (task.gOnly) return false;
       try {
+        // The service first: a refused delete leaves the task in its slot (audit 2026-12-22, round 8).
         const hosts = get().hostsOf(task);
-        await get().leaveHosts(task, hosts);
         if (task.src === 'notion') await N(task.acct || dbAcct(task.db)).archive(task.id);
         else if (task.src === 'clickup') await CU(task.acct).remove(task.id);
         else {
           await GT(task.acct).remove(task.listId, task.id);
           gttDone(task.id);
         }
+        await get().leaveHosts(task, hosts);
         dropTask(task);
         if (get().planning.plans[task.id]) {
           const planning = structuredClone(get().planning);
@@ -2323,12 +2349,20 @@ export const useStore = create((set, get) => {
       });
       return openFirst(items, (x) => !x.done);
     },
+    /** `items` were made from `ev`; what another device changed in the slot meanwhile stays (rebaseSlotItems). */
     async writeSlot(ev, items, projectName, times) {
+      return inTurn(ev.id, async () => {
+        const now = await freshSlot(ev);
+        return get().putSlot(now, now === ev ? items : rebaseSlotItems(parseSlot(ev.description).keys, items, get().slotItems(now)), projectName, times);
+      });
+    },
+    /** Writes `items` on the slot `ev`, read just now (freshSlot). */
+    async putSlot(ev, items, projectName, times) {
       // The slot's project: the one chosen now, else the one it has (by id first, lib/planning.js slotProject).
       const project = projectName !== undefined ? get().projectByName(projectName) : slotProject(ev, get().settings.projects);
       const name = project ? project.name : projectName ?? parseSlot(ev.description, ev.title).project;
       // The completed tasks stay in the description, after the open ones.
-      const description = slotDescription(name, openFirst(items, (x) => slotTaskOpen(findTask(x.key))));
+      const description = withSlotNotes(ev.description, slotDescription(name, openFirst(items, (x) => slotTaskOpen(findTask(x.key)))));
       const colorId = project ? nearestEventColor(project.color) : null;
       // The project's id on the event itself, so a renamed project keeps its slots (spec section 4).
       const prop = project && project.id !== ev.projectId ? slotProjectProp(project) : {};
@@ -2376,13 +2410,15 @@ export const useStore = create((set, get) => {
         }
         if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
       }
-      const cur = get().currentEvent(ev) || ev;
-      const now = get().slotItems(cur);
-      // `index` counts the rows drawn: the open tasks, which come first; never among the completed ones.
-      const open = now.filter((x) => !x.done || x.key === task.key).length;
-      const at = index == null ? open : Math.min(index, open);
-      const items = dropIntoList(now, { key: task.key, title: task.title, url: task.url, minutes, done: false }, at);
-      const saved = await get().writeSlot(cur, items);
+      const saved = await inTurn(ev.id, async () => {
+        const cur = await freshSlot(get().currentEvent(ev) || ev);
+        const now = get().slotItems(cur);
+        // `index` counts the rows drawn: the open tasks, which come first; never among the completed ones.
+        const open = now.filter((x) => !x.done || x.key === task.key).length;
+        const at = index == null ? open : Math.min(index, open);
+        const items = dropIntoList(now, { key: task.key, title: task.title, url: task.url, minutes, done: false }, at);
+        return get().putSlot(cur, items);
+      });
       // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
       // + row or the new-slot form kept no planning and stayed under Niet ingepland), unless the task's
       // own time already lies inside the slot: then it keeps it (Wim, 2026-12-19). Android: planTask.
@@ -2407,17 +2443,25 @@ export const useStore = create((set, get) => {
      * is deleted and the task planned at its start for its own length.
      */
     async leaveSlot(task, ev) {
-      const cur = get().currentEvent(ev);
-      if (!cur) return;
-      const r = slotAfterLeave(cur, get().slotItems(cur), task.key);
-      if (r.dissolve) {
-        const rest = findTask(r.dissolve.key);
-        await get().removeEventQuietly(cur);
+      const last = await inTurn(ev.id, async () => {
+        const known = get().currentEvent(ev);
+        if (!known) return null;
+        // As it is now: with a task added on another device it isn't down to one.
+        const cur = await freshSlot(known);
+        const r = slotAfterLeave(cur, get().slotItems(cur), task.key);
+        if (r.dissolve) {
+          await get().removeEventQuietly(cur);
+          return { cur, dissolve: r.dissolve };
+        }
+        await get().putSlot(cur, r.items, undefined, r.end.getTime() !== cur.end.getTime() ? { start: cur.start, end: r.end } : null);
+        return null;
+      });
+      if (last) {
+        const { cur, dissolve } = last;
+        const rest = findTask(dissolve.key);
         // A task with a time of its own in the slot keeps it; else it starts at the slot's start for its own length.
-        if (slotTaskOpen(rest) && !(inSlotWindow(rest, cur) && slotOwnTime(rest, cur))) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, r.dissolve.minutes)));
-        return;
+        if (slotTaskOpen(rest) && !(inSlotWindow(rest, cur) && slotOwnTime(rest, cur))) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, dissolve.minutes)));
       }
-      await get().writeSlot(cur, r.items, undefined, r.end.getTime() !== cur.end.getTime() ? { start: cur.start, end: r.end } : null);
     },
     async removeFromSlot(task, ev) {
       const before = get().captureUndo([task.key]);
@@ -2524,7 +2568,7 @@ export const useStore = create((set, get) => {
       for (const ev of slots) parseSlot(ev.description).keys.forEach((k) => all.add(k));
       const tasks = [...all].map((k) => findTask(k)).filter(Boolean).map((x) => ({ key: x.key, ps: x.ps, pe: x.pe }));
       const meetings = Object.fromEntries([...all].map((k) => [k, get().planning.meetings[k] || null]));
-      return { slots, tasks, meetings };
+      return { keys, slots, tasks, meetings };
     },
     /** Puts back what captureUndo saw; `made`: slots made since, which are deleted. */
     async restoreUndo(snap, made = []) {
@@ -2532,10 +2576,16 @@ export const useStore = create((set, get) => {
       for (const ev of snap.slots) {
         const cur = get().currentEvent(ev);
         if (cur) {
-          await get().eventWrite(async () => {
-            const saved = await api.google.patch(ev.calId, ev.id, { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
+          await inTurn(ev.id, () => get().eventWrite(async () => {
+            // A task another device added since stays.
+            const now = await freshSlot(cur);
+            const mine = new Set([...parseSlot(ev.description).keys, ...(snap.keys || [])]);
+            const added = now === cur ? [] : get().slotItems(now).filter((x) => !mine.has(x.key));
+            const name = (slotProject(ev, get().settings.projects) || {}).name ?? parseSlot(ev.description, ev.title).project;
+            const description = added.length ? withSlotNotes(ev.description, slotDescription(name, [...get().slotItems(ev), ...added])) : ev.description;
+            const saved = await api.google.patch(ev.calId, ev.id, { description, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
             set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
-          });
+          }));
         } else await get().reviveEvent(ev, [], { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) });
       }
       for (const x of snap.tasks) {
@@ -2935,7 +2985,7 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       const cfg = project.time;
       try {
-        await timeN(project).update(entry.id, resumeProperties(cfg, get().timeStatusType[project.id] || 'status', entry.start));
+        await inTurn(entry.id, () => timeN(project).update(entry.id, resumeProperties(cfg, get().timeStatusType[project.id] || 'status', entry.start)));
         recentlyStopped.delete(entry.id);
         recentlyStarted.set(entry.id, Date.now());
         const running = { ...entry, running: true, end: null };
@@ -3340,11 +3390,16 @@ export const useStore = create((set, get) => {
      * Stops a timer. Returns false when the stop needs input (the stop dialog opens: a required
      * description, an opdracht or a required extra field). `extraValues` are written with the stop.
      */
-    async stopTimer(given, { description, opdrachtId, end = null, extraValues, quiet = false } = {}) {
+    stopTimer(given, opts) {
+      const at = new Date();
+      return inTurn(given.id, () => get().stopTimerNow(given, opts, at));
+    },
+    /** stopTimer in its turn; `at` is when Stop was pressed. */
+    async stopTimerNow(given, { description, opdrachtId, end = null, extraValues, quiet = false } = {}, at = new Date()) {
       const project = get().settings.projects.find((p) => p.id === given.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
-      const stopEnd = end || new Date();
+      const stopEnd = end || at;
       const known = get().entries.find((e) => e.id === given.id) || given;
       const again = { description, opdrachtId, end, extraValues };
       // Only what was changed here is written: the page may have changed on another device since the last refresh.
@@ -3358,7 +3413,7 @@ export const useStore = create((set, get) => {
         set((s) => ({ entries: s.entries.map((e) => (e.id === given.id ? { ...e, ...fresh } : e)) }));
         timerPush?.stopped(given.id);
         // What was filled in here is still written, beside that stop.
-        if (typed) return !!(await get().saveEntry(get().entries.find((e) => e.id === given.id) || { ...known, ...fresh }, { description, opdrachtId: opdrachtId || undefined, extraValues, noUndo: true }));
+        if (typed) return !!(await get().saveEntryNow(get().entries.find((e) => e.id === given.id) || { ...known, ...fresh }, { description, opdrachtId: opdrachtId || undefined, extraValues, noUndo: true }));
         if (!quiet) toast(t('timer.stopped'));
         return true;
       }
@@ -3429,22 +3484,34 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    async saveEntry(entry, { description, start, end, opdrachtId, extraValues, noUndo = false }) {
+    saveEntry(entry, fields) {
+      return inTurn(entry.id, () => get().saveEntryNow(entry, fields));
+    },
+    async saveEntryNow(entry, { description, start, end, opdrachtId, extraValues, noUndo = false }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
-      const stopped = entry.running && start ? stoppedMeanwhile(entry, start, await freshEntry(project, entry.id)) : null;
+      // Only what was changed here is written: the page may have changed on another device since.
+      const same = (a, b) => (a ? a.getTime() : null) === (b ? b.getTime() : null);
+      if (description !== undefined && description === (entry.description || '')) description = undefined;
+      if (opdrachtId !== undefined && (opdrachtId || null) === (entry.opdrachtIds[0] || null)) opdrachtId = undefined;
+      extraValues = changedValues(entry.extraValues, extraValues);
+      if (extraValues && !Object.keys(extraValues).length) extraValues = undefined;
+      const stopped = await stoppedSince(project, entry, start);
       if (stopped) return saveStopped(stopped, { description, opdrachtId, extraValues, noUndo });
+      if (start && same(start, entry.start) && (entry.running || !end || same(end, entry.end))) start = end = undefined;
+      if (description === undefined && !start && opdrachtId === undefined && !extraValues) return true;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
         const edit = (e) => (e.id === entry.id ? { ...e, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
         set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) } }));
-        if (entry.running) timerPush?.changed({ ...entry, description: description || '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
+        if (entry.running) timerPush?.changed({ ...entry, description: description ?? entry.description ?? '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
         await Promise.all([get().loadTime(), get().loadRecent()]);
         // "Ongedaan maken": the entry's old fields go back (lib/undoEdits.js).
         if (!noUndo) {
           const back = entryRevert(entry, { description, start, end, opdrachtId, extraValues });
-          get().pushUndo(t('undo.entrySaved'), () => get().saveEntry(get().entries.find((e) => e.id === entry.id) || entry, { ...back, noUndo: true }));
+          const saved = { ...edit(entry), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }) };
+          get().pushUndo(t('undo.entrySaved'), () => get().saveEntry([...get().entries, ...get().recent.list].find((e) => e.id === entry.id) || saved, { ...back, noUndo: true }));
         }
         return true;
       } catch (e) {
@@ -3457,10 +3524,13 @@ export const useStore = create((set, get) => {
      * Saves part of a running timer while it is being edited (description, start and/or extra
      * fields), without reloading, so the form keeps what is being typed.
      */
-    async autoSaveEntry(entry, { description, start, extraValues }) {
+    autoSaveEntry(entry, fields) {
+      return inTurn(entry.id, () => get().autoSaveEntryNow(entry, fields));
+    },
+    async autoSaveEntryNow(entry, { description, start, extraValues }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
-      const stopped = start ? stoppedMeanwhile(entry, start, await freshEntry(project, entry.id)) : null;
+      const stopped = await stoppedSince(project, entry, start);
       if (stopped) return saveStopped(stopped, { description, extraValues, noUndo: true });
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
