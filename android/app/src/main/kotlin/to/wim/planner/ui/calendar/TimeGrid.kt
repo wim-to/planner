@@ -1238,7 +1238,12 @@ private fun DayColumn(
     val haptic = LocalHapticFeedback.current
     // A stretch of time being marked with a long press and a drag (minutes of the day), as in Google Calendar.
     var marked by remember { mutableStateOf<IntRange?>(null) }
-    val minuteAt = { y: Float -> (from * 60 + (y / hourPx * 60).toInt()).coerceIn(0, 24 * 60) }
+    // The gestures below start once: after a zoom, a selection or a new form they read what holds now.
+    val hourNow by rememberUpdatedState(hourPx)
+    val selectedNow by rememberUpdatedState(selectedKey)
+    val selectNow by rememberUpdatedState(onSelect)
+    val createNow by rememberUpdatedState(onCreate)
+    val minuteAt = { y: Float -> (from * 60 + (y / hourNow * 60).toInt()).coerceIn(0, 24 * 60) }
     // Whether a long press at (x, y) lands on a block: that block drags itself instead.
     val onBlock = { x: Float, y: Float, w: Float ->
         blocks.any { b ->
@@ -1246,19 +1251,19 @@ private fun DayColumn(
             val cols = p?.columns ?: 1
             val left = (w - with(density) { lane.toPx() }) * (p?.column ?: 0) / cols
             x >= left && x <= left + (w - with(density) { lane.toPx() }) / cols &&
-                y >= yOf(b.start, day, from, to, zone, hourPx) && y <= yOf(b.end, day, from, to, zone, hourPx)
+                y >= yOf(b.start, day, from, to, zone, hourNow) && y <= yOf(b.end, day, from, to, zone, hourNow)
         }
     }
     BoxWithConstraints(
         modifier.pointerInput(day, from) {
             detectTapGestures { o ->
                 // A tap beside a selected block only lets it go.
-                if (selectedKey != null) {
-                    onSelect(null)
+                if (selectedNow != null) {
+                    selectNow(null)
                     return@detectTapGestures
                 }
-                val minute = from * 60 + (o.y / hourPx * 60).toInt()
-                onCreate(Dates.at(day, Planning.snapMinute(minute - 15).coerceIn(0, 24 * 60 - 60), zone), null)
+                val minute = from * 60 + (o.y / hourNow * 60).toInt()
+                createNow(Dates.at(day, Planning.snapMinute(minute - 15).coerceIn(0, 24 * 60 - 60), zone), null)
             }
         }.pointerInput(day, blocks) {
             var anchor = 0
@@ -1275,7 +1280,7 @@ private fun DayColumn(
                     marked = TimeMark.range(anchor, minuteAt(change.position.y))
                 },
                 onDragEnd = {
-                    marked?.let { r -> onCreate(Dates.at(day, r.first, zone), Dates.at(day, r.last, zone)) }
+                    marked?.let { r -> createNow(Dates.at(day, r.first, zone), Dates.at(day, r.last, zone)) }
                     marked = null
                 },
                 onDragCancel = { marked = null },

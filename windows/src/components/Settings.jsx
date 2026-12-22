@@ -935,6 +935,15 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
   const settings = useStore((s) => s.settings);
   const routines = routineSourcesOf(settings);
   const nameRef = useRef(null);
+  // The name as the field held it when it was entered: only a name typed here is saved, never an old
+  // one over a name changed on another device meanwhile.
+  const nameSeen = useRef(p.name);
+  const saveName = (e) => {
+    const name = e.target.value.trim();
+    if (!name || e.target.value === nameSeen.current) return;
+    nameSeen.current = e.target.value;
+    updateProject(p.id, (x) => ({ ...x, name }));
+  };
   // A new project opens with its name selected, to type over (Wim, 2026-12-16, as on the phone).
   useEffect(() => {
     if (!focusName) return undefined;
@@ -958,7 +967,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
     <div className="sub">
       <div className="grid2">
         <Field label={t('settings.projectName')}>
-          <input ref={nameRef} className="input" defaultValue={p.name} onBlur={(e) => e.target.value.trim() && updateProject(p.id, (x) => ({ ...x, name: e.target.value.trim() }))} />
+          <input ref={nameRef} className="input" defaultValue={p.name} onFocus={() => (nameSeen.current = nameRef.current.value)} onBlur={saveName} />
         </Field>
         <div className="field">
           <span>{t('settings.projectColor')}</span>
@@ -1706,6 +1715,13 @@ function TogglTime({ project: p, onChanged, onOff }) {
     }));
     onChanged();
   };
+  // The one workspace there is, taken above, is saved too: its menu has nothing else to choose.
+  const only = !cfg && workspaces?.length === 1 && scope === 'workspace' && wid === workspaces[0].id;
+  const saveNow = useRef(save);
+  saveNow.current = save;
+  useEffect(() => {
+    if (only) saveNow.current({ acct: workspaces[0].acct, workspaceId: workspaces[0].id, scope: 'workspace' });
+  }, [only, workspaces]);
   const card = (children) => (
     <SourceCard
       place="toggl"

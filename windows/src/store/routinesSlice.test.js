@@ -277,6 +277,23 @@ test('a count routine counts on from what another device counted (audit 2026-12-
   assert.deepEqual(updates.map((x) => x[L.count].number), [5]);
 });
 
+test('a count taken back on another device starts a new page, and a planned moment counts for its own day', async () => {
+  const day = ymd(new Date());
+  const before = ymd(new Date(Date.now() - 86400000));
+  const L = VOCABS.nl.log;
+  const log = { id: 'l1', properties: { [L.routine]: { relation: [{ id: 'aaaa-bbbb' }] }, [L.moment]: { date: { start: day } }, [L.status]: { select: { name: 'Gedaan' } }, [L.count]: { number: 3 } } };
+  const counted = { ...page, properties: { ...page.properties, [P.repeat]: { select: { name: 'Aantal keer' } }, [P.always]: { checkbox: false } } };
+  const created = [];
+  const s = store({ ...notion(false), queryAll: async (db) => (db === 'db' ? [counted] : [log]), page: async () => ({ ...log, archived: true }), create: async (db, props) => ({ id: `new${created.push(props)}` }) });
+  s.get().pushUndo = () => {};
+  await s.get().loadRoutines();
+  const r = { ...s.get().routines.list[0], repeat: 'count', period: 'day' };
+  await s.get().tickRoutine(r);
+  await s.get().tickMoment({ routine: r, day: before, time: null, log: null });
+  assert.deepEqual(created.map((x) => [x[L.moment].date.start.slice(0, 10), x[L.count].number]), [[day, 1], [before, 1]]);
+  assert.equal(s.get().routines.logs.some((l) => l.id === 'l1'), false);
+});
+
 /** Notion in memory, shared with another device: a routine with a supply, its log, and a read to hold up. */
 function sharedNotion() {
   const L = VOCABS.nl.log;

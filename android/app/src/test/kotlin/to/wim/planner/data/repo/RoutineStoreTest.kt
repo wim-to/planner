@@ -12,6 +12,7 @@ import org.junit.Test
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.HcLink
 import to.wim.planner.data.model.HcUnit
@@ -381,6 +382,30 @@ class RoutineStoreTest {
         assertEquals(listOf(1), waterLogs.map { it.count })
         assertEquals(listOf("done"), waterLogs.map { it.state })
         assertEquals(pills.id, s.state.value.list.first().id)
+    }
+
+    @Test fun `a planned moment of a per-day count counts for its own day`() = runBlocking {
+        val s = store(calendar = null, cats = emptyMap())
+        val water = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        val yesterday = nowAt.toLocalDate().minusDays(1)
+        val undo = s.tickMoment(CalMoment("m", yesterday.toString(), water, "20:00", "planned", null), "done")
+        assertEquals(listOf(yesterday.toString() to 1), s.state.value.logs.map { it.day to it.count })
+        undo!!()
+        assertEquals(emptyList<String>(), s.state.value.logs.map { it.day })
+    }
+
+    @Test fun `a count whose page was taken back on another device starts a new page`() = runBlocking {
+        val notion = MemoryRoutines()
+        val archived = object : RoutineBackend by notion {
+            override suspend fun page(acct: String, id: String): JsonObject? = notion.pages[id]?.second?.let { JsonObject(it + ("archived" to JsonPrimitive(true))) }
+        }
+        val s = store(archived, calendar = null, cats = emptyMap())
+        val water = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.tick(water)
+        val first = s.state.value.logs.single().id
+        s.tick(water)
+        assertEquals(listOf(1), s.state.value.logs.map { it.count })
+        assertTrue(s.state.value.logs.none { it.id == first })
     }
 
     private fun run(day: LocalDate, key: String, min: Int) = HcUnit(key, day, "exercise", "running", min)

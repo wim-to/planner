@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -260,10 +261,17 @@ private fun RoutinePanel(
     val startRows = rememberKept(stored.id, moment?.id) { planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null) }
     var rows by rememberKept(stored.id, moment?.id) { mutableStateOf(startRows) }
     var title by rememberSaveable(stored.id) { mutableStateOf(stored.name) }
+    // The name the field was filled with: a name not changed here follows one changed elsewhere, and is not saved.
+    var title0 by rememberSaveable(stored.id) { mutableStateOf(stored.name) }
+    LaunchedEffect(stored.name) {
+        title = to.wim.planner.data.model.TimeTracking.follow(title, title0, stored.name)
+        title0 = stored.name
+    }
+    val renamed = title.isNotBlank() && title.trim() != title0
     var st by rememberKept(stored.id, moment?.id) { mutableStateOf(startState) }
     val changes = Routines.planChanges(startRows, rows)
     val planDirty = changes.isNotEmpty()
-    val dirty = planDirty || st != startState || (title.isNotBlank() && title.trim() != stored.name)
+    val dirty = planDirty || st != startState || renamed
     // The pencil's page replaces this one, so changes that are not saved are asked about first.
     var askEdit by rememberSaveable { mutableStateOf(false) }
     if (askEdit) DiscardDialog(onDiscard = { askEdit = false; onEdit() }, onKeep = { askEdit = false })
@@ -278,7 +286,7 @@ private fun RoutinePanel(
         onDismiss = onDismiss,
         onConfirm = {
             // One after the other, stopping at the first that fails, as the PC (audit B4).
-            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, title, startM, startState, st, changes))
+            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, startM, startState, st, changes))
             onDismiss()
         },
         onDelete = onDelete,

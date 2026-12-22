@@ -639,6 +639,31 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
     }
 }
 
+/**
+ * The text of a field that saves itself: once typing pauses, not at every letter (each save reloads
+ * the projects), and when the page is left within that pause. [stored]: the value as it is kept now;
+ * a text nobody changed here follows it and is never saved, so a change on another device stays.
+ * [changed]: whether what was typed is something else than the stored text, and can be saved.
+ */
+@Composable
+private fun rememberAutoSaved(id: String, stored: String, changed: (typed: String, was: String) -> Boolean, save: (String) -> Unit): androidx.compose.runtime.MutableState<String> {
+    val text = rememberSaveable(id) { mutableStateOf(stored) }
+    var seen by rememberSaveable(id) { mutableStateOf(stored) }
+    LaunchedEffect(id, stored) {
+        text.value = to.wim.planner.data.model.TimeTracking.follow(text.value, seen, stored)
+        seen = stored
+    }
+    val pending = changed(text.value, seen)
+    LaunchedEffect(id, text.value) {
+        if (!pending) return@LaunchedEffect
+        kotlinx.coroutines.delay(600)
+        save(text.value)
+    }
+    val leave by androidx.compose.runtime.rememberUpdatedState { if (pending) save(text.value) }
+    androidx.compose.runtime.DisposableEffect(id) { onDispose { leave() } }
+    return text
+}
+
 
 /**
  * A project's weekly goal in hours ([to.wim.planner.data.model.WeekGoal]): Tijd shows what is left
@@ -647,20 +672,13 @@ private fun partSummary(p: Project, part: SettingsPage, calendars: List<Calendar
 @Composable
 private fun WeekGoalField(vm: PlannerViewModel, p: Project) {
     val shown = { v: Double? -> to.wim.planner.data.model.WeekGoal.text(v).replace('.', ',') }
-    var text by rememberSaveable(p.id) { mutableStateOf(shown(p.weekGoal)) }
-    val parsed = to.wim.planner.data.model.WeekGoal.parse(text)
-    LaunchedEffect(text) {
-        if (parsed == p.weekGoal) return@LaunchedEffect
+    val parse = to.wim.planner.data.model.WeekGoal::parse
+    var text by rememberAutoSaved(
+        p.id,
+        shown(p.weekGoal),
         // Something typed that is no number is not saved (and does not wipe the goal).
-        if (parsed == null && text.isNotBlank()) return@LaunchedEffect
-        kotlinx.coroutines.delay(600)
-        vm.updateProject(p.id) { it.copy(weekGoal = parsed) }
-    }
-    // Leaving the page within that pause still saves what was typed.
-    val pending = androidx.compose.runtime.rememberUpdatedState(if (parsed != p.weekGoal && (parsed != null || text.isBlank())) parsed to true else null to false)
-    androidx.compose.runtime.DisposableEffect(p.id) {
-        onDispose { pending.value.let { (goal, changed) -> if (changed) vm.updateProject(p.id) { it.copy(weekGoal = goal) } } }
-    }
+        changed = { typed, was -> parse(typed) != parse(was) && (parse(typed) != null || typed.isBlank()) },
+    ) { typed -> vm.updateProject(p.id) { it.copy(weekGoal = parse(typed)) } }
     Spacer(Modifier.size(16.dp))
     TileGroup {
         Tile {
@@ -669,7 +687,7 @@ private fun WeekGoalField(vm: PlannerViewModel, p: Project) {
                 label = { Text(stringResource(R.string.goal_label)) },
                 suffix = { Text(stringResource(R.string.goal_hours)) },
                 singleLine = true,
-                isError = text.isNotBlank() && parsed == null,
+                isError = text.isNotBlank() && parse(text) == null,
                 keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -713,14 +731,10 @@ private fun TimePage(settings: PlannerSettings, calendars: List<CalendarInfo>, o
 @Composable
 internal fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<CalendarInfo>, onPart: (SettingsPage) -> Unit) {
     val settings by vm.settings.collectAsState()
-    var name by rememberSaveable(p.id) { mutableStateOf(p.name) }
-    var pickColor by rememberSaveable { mutableStateOf(false) }
-    // The name is saved once typing pauses, not at every letter (each save reloads the projects).
-    LaunchedEffect(name) {
-        if (name.isBlank() || name.trim() == p.name) return@LaunchedEffect
-        kotlinx.coroutines.delay(600)
-        vm.updateProject(p.id) { it.copy(name = name.trim()) }
+    var name by rememberAutoSaved(p.id, p.name, changed = { typed, was -> typed.isNotBlank() && typed.trim() != was }) { typed ->
+        vm.updateProject(p.id) { it.copy(name = typed.trim()) }
     }
+    var pickColor by rememberSaveable { mutableStateOf(false) }
     TileGroup {
         Tile { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true, isError = name.isBlank(), modifier = Modifier.fillMaxWidth()) }
         SettingRow(title = stringResource(R.string.color), onClick = { pickColor = true }) { ColorDot(hexColor(p.color), size = 24) }

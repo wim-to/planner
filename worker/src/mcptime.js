@@ -204,7 +204,7 @@ export function timeTools(h) {
   }
 
   /** A project's Notion entries that start in [from, to). */
-  async function notionEntries(project, from, to, ctx, tz) {
+  async function notionEntries(project, from, to, ctx, tz, problems) {
     const setup = await timeSetup(project, ctx);
     const { cfg, token } = setup;
     const out = [];
@@ -229,6 +229,8 @@ export function timeTools(h) {
       cursor = data.has_more ? data.next_cursor : null;
       if (!cursor) break;
     }
+    // Never a total that is too low without saying so.
+    if (cursor) problems.push(`${project.name}: only the first ${MAX_PAGES * 100} entries of this period could be read, so its total is too low. Ask for a shorter period.`);
     return out;
   }
 
@@ -245,7 +247,7 @@ export function timeTools(h) {
     const problems = [];
     for (const project of chosen.filter((p) => p.time && p.time.db)) {
       try {
-        entries.push(...(await notionEntries(project, from, to, ctx, tz)));
+        entries.push(...(await notionEntries(project, from, to, ctx, tz, problems)));
       } catch (error) {
         if (args.project || !(error instanceof ToolError)) throw error;
         problems.push(`${project.name}: ${error.message}`);
