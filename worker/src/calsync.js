@@ -210,8 +210,9 @@ export function planJob(job, destEvents, sources, jobs = [job]) {
     if (managed.has(key)) remove.push(event.id); // a second copy of the same source event
     else managed.set(key, event);
   }
-  const create = [];
+  let create = [];
   const patch = [];
+  const uids = new Map(); // each new copy's iCalUID
   // The same meeting can be in two source calendars (both invited): one copy is enough.
   const handled = new Set();
   const destUids = new Set(destEvents.map((event) => event.iCalUID).filter(Boolean));
@@ -237,11 +238,32 @@ export function planJob(job, destEvents, sources, jobs = [job]) {
         if (changes) patch.push({ id: existing.id, body: changes });
       } else if (fits(source)) {
         create.push(wanted);
+        uids.set(wanted, source.iCalUID);
       }
     }
   }
   // Leftovers are only removed when every source was read completely; otherwise a source that was
   // briefly unreachable would make its copies look orphaned.
+  if (allOk) {
+    // A moved event: its copy moves along and keeps its id, so a task linked to it and its own
+    // reminders stay. Only one for one: the occurrences of a series share their iCalUID.
+    const uidOf = (event) => event.description.match(regex)[1];
+    const only = (list, of) => {
+      const seen = new Map();
+      for (const one of list) seen.set(of(one), seen.has(of(one)) ? null : one);
+      return seen;
+    };
+    const fresh = only(create, (body) => uids.get(body));
+    const moved = new Set();
+    for (const [uid, event] of only([...managed.values()], uidOf)) {
+      const wanted = event && fresh.get(uid);
+      if (!wanted) continue;
+      moved.add(wanted);
+      managed.delete(`${startMs(event)}-${uid}`);
+      patch.push({ id: event.id, body: patchFor(event, wanted) });
+    }
+    create = create.filter((body) => !moved.has(body));
+  }
   if (allOk) for (const event of managed.values()) remove.push(event.id);
   return { create, patch, remove };
 }

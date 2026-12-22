@@ -648,4 +648,21 @@ class RoutineStoreTest {
         assertTrue(s.historyLoaded())
         assertFalse(s.state.value.loading)
     }
+
+    @Test
+    fun `undoing a rename keeps what the PC changed meanwhile`() = runBlocking {
+        val notion = SharedNotion()
+        val phone = store(notion); phone.load()
+        val r = phone.save(Routine(name = "Pillen", times = listOf("08:00")))
+        val pc = store(notion); pc.load()
+        val p = pc.state.value.list.single { it.id == r.id }
+        pc.save(p.copy(times = listOf("08:00", "20:00")), p)
+        // The phone has not reloaded: a rename and Ongedaan maken, as PlannerViewModel.saveRoutineNow does.
+        val before = phone.state.value.list.single { it.id == r.id }
+        val saved = phone.save(before.copy(name = "Vitamines"), before)
+        assertEquals(listOf("08:00", "20:00"), saved.times)
+        phone.save(before, before.copy(name = "Vitamines"))
+        val end = store(notion); end.load()
+        assertEquals(listOf("Pillen" to listOf("08:00", "20:00")), end.state.value.list.map { it.name to it.times })
+    }
 }

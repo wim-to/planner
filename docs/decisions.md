@@ -38,7 +38,9 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
   shortcut, shared text or calendar file asks "Wijzigingen weggooien?" first, and the form it opens is a new
   one: a form never keeps its text while its event or entry changes.
 - **A change of guests is written as a change:** who was added, taken out or made optional since the form
-  opened, on the list Google has at that moment.
+  opened, on the list Google has at that moment, or on the list as shown while a change of it waits to be sent.
+- **Calendar sync moves the copy of a moved event** instead of making a new one (one for one; several moved
+  occurrences of a series are made again), so links and reminders on the copy stay.
 - **A task follows its meeting only after the links are read from the server.** No answer: it stays.
 - **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
 - **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android

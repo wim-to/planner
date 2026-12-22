@@ -2213,7 +2213,10 @@ class PlannerRepository(
             // A changed guest list: kept attendees exactly as Google has them, new ones added.
             draft.guests?.let { g ->
                 val source = if (series == null || scope == SeriesScope.THIS || repeat?.kind == EventRepeat.NONE) e.id else series
-                fields["attendees"] = Guests.merge(cal(e.calendarId).raw(e.calendarId, source).a("attendees"), g, Guests.of(e.attendees))
+                // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 17).
+                val shown = _state.value.data.events.firstOrNull { it.key == e.key } ?: e
+                val now = if (source in outbox?.targets("google").orEmpty()) GoogleCalendarClient.rawEvent(shown, z).a("attendees") else cal(e.calendarId).raw(e.calendarId, source).a("attendees")
+                fields["attendees"] = Guests.merge(now, g, Guests.of(e.attendees))
             }
             // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
             if (draft.attachments != null && fields.containsKey("attachments")) {

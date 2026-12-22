@@ -782,7 +782,7 @@ export function TimerForm({ onDone, task = null, projectId: askedProject = null,
         return;
       }
       if (!info) return;
-      await startTimer({ projectId, description, task: linked, start: startOf(), opdrachtId: opdrachtId(), extraValues: extra });
+      await startTimer({ projectId, description, task: linked, start: startOf(), opdrachtId: opdrachtId(), extraValues: extra, fromForm: true });
     });
   };
   return (

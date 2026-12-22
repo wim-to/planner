@@ -2434,7 +2434,7 @@ function CalendarSync() {
 
   const chooseDestination = async (j, calId) => {
     const job = c.jobs[j];
-    const tag = await tagForDestination(job, calId, (id) => googleSearch(id, 'Sync-'));
+    const tag = await tagForDestination(job, calId, (id) => googleSearch(id, 'Sync-'), (useStore.getState().accounts.list?.google || []).map((a) => a.name).filter(Boolean));
     await setJob(j, { DESTINATION_CALENDAR_ID: calId, SYNC_TAG: tag, SOURCES: job.SOURCES.filter((s) => s.id !== calId) });
   };
   const removeJob = async (j) => {

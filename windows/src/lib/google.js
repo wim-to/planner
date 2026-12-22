@@ -297,7 +297,7 @@ export function createGoogle(request, { acctOf = () => undefined } = {}) {
       return ages(calId, out.filter((e) => e.status !== 'cancelled' && e.start).map((e) => fromGoogle(e, calId)));
     },
     /** A few events matching a text (for the calendar sync label). */
-    search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '' })),
+    search: async (calId, q, maxResults = 10) => ((await forCal(calId, { path: `calendars/${enc(calId)}/events`, query: { q, maxResults, singleEvents: true } })).items || []).map((e) => ({ id: e.id, title: e.summary || '', description: e.description || '', creator: (e.creator && e.creator.email) || '' })),
     async event(calId, id) {
       try {
         const item = await forCal(calId, { path: `${eventsPath(calId)}/${enc(id)}` });

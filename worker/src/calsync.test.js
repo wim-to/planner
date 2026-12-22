@@ -495,3 +495,23 @@ test('turning the sync off during a run wipes the token, also when KV still show
   assert.equal(e.SYNC.map.has(stateKey('1')), false);
   assert.equal([...e.SYNC.map.values()].some((v) => v.includes('"rt"')), false);
 });
+
+test('a moved event keeps its copy, a series and a second new time do not mix (audit 2026-12-22, round 17)', () => {
+  const job = { SYNC_TAG: TAG, DESTINATION_CALENDAR_ID: 'dest' };
+  const at = (uid, hour) => ({ ...timed(uid, `2026-12-23T${hour}:00:00Z`, `2026-12-23T${hour}:30:00Z`), iCalUID: uid });
+  const copy = (id, uid, hour) => ({ id, ...copyOf(at(uid, hour), { id: 'src' }, TAG) });
+  const plan = (dest, events, ok = true) => planJob(job, dest, [{ config: { id: 'src' }, events, ok }]);
+  const moved = plan([copy('c1', 'm', '09')], [at('m', '14')]);
+  assert.deepEqual([moved.create, moved.remove], [[], []]);
+  assert.equal(moved.patch[0].id, 'c1');
+  assert.equal(Date.parse(moved.patch[0].body.start.dateTime), Date.parse('2026-12-23T14:00:00Z'));
+  // Two occurrences moved: which copy is which isn't known, so they are made again.
+  const both = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [at('s', '14'), at('s', '15')]);
+  assert.deepEqual([both.create.length, both.remove, both.patch], [2, ['c1', 'c2'], []]);
+  // One of them moved: that one goes along, the other is untouched.
+  const one = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [at('s', '10'), at('s', '15')]);
+  assert.deepEqual([one.create.length, one.remove, one.patch.map((x) => x.id)], [0, [], ['c1']]);
+  // A source that couldn't be read: nothing is taken for moved.
+  const partly = planJob(job, [copy('c1', 'm', '09')], [{ config: { id: 'src' }, events: [at('m', '14')], ok: true }, { config: { id: 'b' }, events: [], ok: false }]);
+  assert.deepEqual([partly.create.length, partly.remove, partly.patch], [1, [], []]);
+});

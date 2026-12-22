@@ -144,6 +144,8 @@ export const sourceId = (project, i) => `${project.id}#${i}`;
  * from the loaded copy would put back answers and guests changed since (docs/decisions.md, 2026-12-06).
  */
 const freshAttendees = async (calId, id) => {
+  // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 17).
+  if (isTempId(id) || (outbox && outbox.targets('google').has(id))) return null;
   const ev = await api.google.event(calId, id).catch(() => null);
   return ev ? ev.rawAttendees : null;
 };
@@ -1421,6 +1423,8 @@ export const useStore = create((set, get) => {
       if (!scope) return null;
       let sendUpdates = 'none';
       const newGuests = changes.guests && guestsChanged(guestsOf(ev.rawAttendees), changes.guests) ? changes.guests : null;
+      // The guests as they were before the first change in the form: one added elsewhere meanwhile stays.
+      const guestsBefore = changes.guestsBefore || ev.rawAttendees;
       if (newGuests) {
         const choice = await get().askInvite(false);
         if (!choice) return null;
@@ -1475,7 +1479,7 @@ export const useStore = create((set, get) => {
         // The files too: one attached elsewhere since loading is kept (audit 2026-12-22, round 12).
         // While a change of it waits here, the copy shown is the newest (audit 2026-12-22, round 13).
         if (body.attachments && scope === 'this') body.attachments = rebaseAttachments(ev.attachments, changes.attachments, (await freshSlot(ev)).attachments);
-        if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests, ev.rawAttendees);
+        if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests, guestsBefore);
         if (scope !== 'this') {
           let series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
@@ -1483,7 +1487,7 @@ export const useStore = create((set, get) => {
           if (body.attachments) body.attachments = rebaseAttachments(ev.attachments, changes.attachments, (outbox && outbox.targets('google').has(series.id) ? ev : series).attachments);
           // One that stops repeating is the occurrence that was open, with its own text, guests and time.
           const stops = changes.repeat?.kind === 'none';
-          const attendees = newGuests ? mergeAttendees(stops ? ev.rawAttendees : series.rawAttendees, newGuests, ev.rawAttendees) : null;
+          const attendees = newGuests ? mergeAttendees(stops || (outbox && outbox.targets('google').has(series.id)) ? ev.rawAttendees : series.rawAttendees, newGuests, guestsBefore) : null;
           // Google names occurrences after their moment: what links to one is renamed with it.
           const rename = async (calId, plan, open) => {
             const next = (id) => (id === ev.id ? open : id === series.id && calId !== ev.calId ? plan.to.id : renamedInstance(id, series, plan));
@@ -3400,7 +3404,7 @@ export const useStore = create((set, get) => {
 
     /** Starts a timer; another running timer is stopped first after "Timer wisselen?". */
     // One start at a time: a double click on ▶ makes one time entry, not two (audit 2026-12-16).
-    startTimer: oneAtATime(async ({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null, switched = false }) => {
+    startTimer: oneAtATime(async ({ projectId, description, task = null, taskPageId: taskPage = null, opdrachtId = null, start = null, extraValues = null, switched = false, fromForm = false }) => {
       const project = get().settings.projects.find((p) => p.id === projectId);
       if (!project || !project.time) {
         toast(t('timer.noConfig'), 'error');
@@ -3421,7 +3425,7 @@ export const useStore = create((set, get) => {
         if (!ok) return false;
         // The stop is quiet; one "Timer gewisseld" below says both.
         // Needs it input, the stop panel starts this timer once it is saved.
-        const stopped = await get().stopTimer(current, { quiet: true, then: { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues } });
+        const stopped = await get().stopTimer(current, { quiet: true, fromForm, then: { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues } });
         if (!stopped) return false;
       }
       const cfg = project.time;
@@ -3465,7 +3469,7 @@ export const useStore = create((set, get) => {
       });
     },
     /** stopTimer in its turn; `at` is when Stop was pressed. */
-    async stopTimerNow(given, { description, opdrachtId, end = null, extraValues, quiet = false, then = null } = {}, at = new Date()) {
+    async stopTimerNow(given, { description, opdrachtId, end = null, extraValues, quiet = false, then = null, fromForm = false } = {}, at = new Date()) {
       const project = get().settings.projects.find((p) => p.id === given.projectId);
       if (!project || !project.time) return false;
       const cfg = project.time;
@@ -3524,7 +3528,7 @@ export const useStore = create((set, get) => {
         const form = { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null };
         const panel = then ? stopPanelThen(form, entry.id, then) : form;
         // The form that starts another timer goes on after the stop, with what was filled in.
-        if (then && get().panel?.type === 'new' && get().panel.kind === 'timer') set({ panel });
+        if (then && fromForm && get().panel?.type === 'new' && get().panel.kind === 'timer') set({ panel });
         else get().openPanel(panel);
         return false;
       }

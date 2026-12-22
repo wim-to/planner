@@ -502,6 +502,8 @@ async function updateEvent(args, ctx) {
     const had = String(current.description || '');
     // A time slot keeps its project and tasks in the description.
     if (eventKind(current, entry.id, eventProjects(await ctx.settings())) === 'time_slot') throw new ToolError("This is a time slot: Planner keeps its tasks in the description, so it can't be changed here.");
+    // A copy made by the calendar sync is recognised by the label at its start; without it the sync makes another.
+    if (!append && /^\s*(?:<[^>]*>\s*)*Sync-\d+:/.test(had)) throw new ToolError('This event is a copy made by calendar sync, which writes its description again on every run. Change the original event.');
     if (append) body.description = had ? `${had}\n${append}` : append;
     else if (had.length > DESCRIPTION_CUT && args.replace_description !== true) {
       throw new ToolError('This event has a longer description than list_events shows, and it would be lost. Use append_description to add to it, or replace_description to replace all of it.');
@@ -1063,6 +1065,8 @@ async function startTimer(args, ctx) {
     if (cfg.taskRequired && cfg.taskRelation && !taskId) throw new ToolError(`A timer of "${project.name}" needs a task: give task_id (list_tasks shows them).`);
   }
 
+  // Read before a timer is stopped: a failure here changes nothing.
+  const tz = toggl ? null : await ctx.timeZone();
   // As "Timer wisselen?" in Planner: the running timers stop first, unless they should keep running.
   const stopped = [];
   const unread = [];
@@ -1090,7 +1094,6 @@ async function startTimer(args, ctx) {
     const task = await ctx.call('notion', `${NOTION_API}pages/${enc(taskId)}`, { token: await ctx.serviceToken('notion', cfg.acct || '0') }).catch(() => null);
     description = task ? titleOf(task.properties) : '';
   }
-  const tz = await ctx.timeZone();
   const properties = {};
   for (const ep of Array.isArray(cfg.extraProps) ? cfg.extraProps : []) {
     const name = extraName(ep);

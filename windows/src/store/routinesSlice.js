@@ -347,6 +347,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   };
   // The log with the planned moments of the loaded events in it, kept while neither changes.
   let merged = { logs: null, events: null, out: [] };
+  /**
+   * The page moment [m] is ticked on by now: a panel keeps the moment it opened with, while it may have
+   * been ticked in the list or on another device since (audit 2026-12-22, round 17). Null: none known.
+   */
+  const tickedNow = (m, r) => (r.repeat === 'count' ? null : (get().routines.logs || []).find((l) => l.state !== 'planned' && l.routine === r.id.replace(/-/g, '') && l.day === m.day && (l.time || null) === (m.time || null)) || null);
   const allLogs = () => {
     const { routines, events } = get();
     if (merged.logs !== routines.logs || merged.events !== events) merged = { logs: routines.logs, events, out: withEventLogs(routines.logs, events) };
@@ -699,6 +704,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         m = next ? { routine, day: ymd(now), time: next.time, state: next.state, log: next.log || null } : null;
       }
       if (state === 'open') {
+        if (m) m = { ...m, log: tickedNow(m, routine) || m.log };
         const log = m && m.log && !isEventLog(m.log) && m.log.state !== 'planned' ? m.log : null;
         if (!log) return false;
         const id = await writeLog(routine, log, null);
@@ -727,7 +733,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (ok && m.log && m.log.state === 'planned') await writeLog(r, m.log, null);
         return ok;
       }
-      const before = m.log || null;
+      const ticked = tickedNow(m, r);
+      if (ticked && ticked.state === state && ticked.id !== m.log?.id) return true;
+      const before = ticked || m.log || null;
       const after = { ...(before || { routine: r.id.replace(/-/g, ''), count: 1, time: m.time }), day: before ? before.day : m.day, state };
       if (before && before.state === state) return false;
       const id = await writeLog(r, before, after);

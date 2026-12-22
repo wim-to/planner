@@ -849,7 +849,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (saved != null) {
             _notices.emit(
                 Notice.RoutineSaved(saved.name, created = before == null) {
-                    if (before != null) routineWrite { routineStore.save(before, saved) } else routineWrite { routineStore.delete(saved) }
+                    if (before != null) routineWrite { // Only what was changed here goes back, not what another device wrote since.
+                        routineStore.save(base ?: before, if (base != null) r else saved) } else routineWrite { routineStore.delete(saved) }
                 },
             )
         }

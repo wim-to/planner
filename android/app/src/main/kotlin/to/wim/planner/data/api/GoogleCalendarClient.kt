@@ -611,6 +611,7 @@ class GoogleCalendarClient(
                         if (a.self) x["self"] = JsonPrimitive(true)
                         if (a.resource) x["resource"] = JsonPrimitive(true)
                         if (a.organizer) x["organizer"] = JsonPrimitive(true)
+                        if (a.optional) x["optional"] = JsonPrimitive(true)
                         a.response?.let { x["responseStatus"] = JsonPrimitive(it) }
                         JsonObject(x)
                     },

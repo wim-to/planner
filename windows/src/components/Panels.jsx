@@ -164,6 +164,7 @@ import { peopleText } from "../lib/people.js";
 import {
     addGuests,
     canEditGuests,
+    guestsChanged,
     guestsOf,
     knownGuests,
     removeGuest,
@@ -750,9 +751,11 @@ function EventPanel({ calId, id, onClose }) {
             );
     }, [ev, settings.projects]);
     const filesBefore = useRef([]);
+    const guestsBefore = useRef([]);
     const edit = (patch) => {
         // The files as they were before the first change here: what is added elsewhere meanwhile stays.
         if (patch.attachments && !dirty.current.has("attachments")) filesBefore.current = form.attachments;
+        if (patch.guests && !dirty.current.has("guests")) guestsBefore.current = form.guests;
         for (const k of Object.keys(patch)) dirty.current.add(k);
         setForm((f) => ({ ...f, ...patch }));
     };
@@ -844,7 +847,12 @@ function EventPanel({ calId, id, onClose }) {
         if (form.title !== ev.title) changes.title = form.title;
         if (form.transparency !== ev.transparency)
             changes.transparency = form.transparency;
-        if (editGuests) changes.guests = form.guests;
+        if (editGuests) {
+            const now = guestsOf(ev.rawAttendees);
+            const before = dirty.current.has("guests") ? guestsBefore.current : now;
+            // Guests changed elsewhere since the first change here are kept, and don't count as a change.
+            if (guestsChanged(before, form.guests)) Object.assign(changes, { guests: form.guests, guestsBefore: before.map(({ name, ...g }) => ({ ...g, displayName: name })) });
+        }
         if (
             status &&
             (form.autoDecline !== !!ev.autoDecline ||
@@ -924,6 +932,8 @@ function EventPanel({ calId, id, onClose }) {
             return;
         // What was typed while it was being sent is still to save.
         savedFields(dirty.current, form, formRef.current);
+        guestsBefore.current = form.guests;
+        filesBefore.current = form.attachments;
         setRepeat((r) => (r === repeat ? null : r));
     };
     const save = () => run(saveNow);

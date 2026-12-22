@@ -30,6 +30,9 @@ import to.wim.planner.data.auth.FakeAuthApi
 import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.model.Attendee
+import to.wim.planner.data.model.Guest
+import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.OutboxResponse
@@ -47,6 +50,7 @@ import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TogglEdit
+import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
 import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
@@ -105,12 +109,15 @@ class TwoDevicesTest {
     /** What Google answers about the event "slot2". */
     private var other = HttpResponse(404, "{}")
     private var refuseNew = false
+    private var noAnswer = false
 
     private val http = FakeHttp { method, url, _, body ->
         val path = url.substringBefore('?')
         when {
             offline -> HttpResponse(0, "")
             path.endsWith("/events/slot2") -> other
+            method == "GET" && path.endsWith("/events/lunch") -> HttpResponse(200, """{"id":"lunch","attendees":[{"email":"me@x.be","self":true},{"email":"ann@x.be"},{"email":"bob@x.be","optional":true}]}""")
+            noAnswer -> HttpResponse(0, "")
             refuseNew && method == "POST" && path.endsWith("/events") -> HttpResponse(403, "{}")
             method == "GET" && path.endsWith("/events/slot") -> HttpResponse(200, slotJson())
             method == "GET" && path.endsWith("/events/rtx0800") -> series?.let { HttpResponse(200, it) } ?: HttpResponse(404, "{}")
@@ -334,6 +341,27 @@ class TwoDevicesTest {
         sent.clear()
         assertTrue(repo.updateEvent(slot, draft.copy(title = "Werk!"), false, slotProjectId = "p", slotTasks = listOf(task('a'), task('b')), slotDone = emptyList()))
         assertEquals(null, sent.last().second?.get("description"))
+        scope.cancel()
+    }
+
+    @Test
+    fun `a guest list still waiting to be sent is the one the next change builds on`() = runBlocking {
+        val (repo, slot) = shown()
+        val lunch = CalEvent("slots", "lunch", "Lunch", start = ms(12), end = ms(13), organizerSelf = true, attendees = listOf(Attendee("me@x.be", self = true), Attendee("ann@x.be"), Attendee("bob@x.be", optional = true)))
+        @Suppress("UNCHECKED_CAST")
+        val state = PlannerRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(repo) as MutableStateFlow<PlannerState>
+        state.value = state.value.copy(data = state.value.data.copy(events = listOf(slot, lunch)))
+        val now = { repo.state.value.data.events.single { it.id == "lunch" } }
+        suspend fun save(vararg guests: Guest) = repo.updateEvent(now(), EventDraft("Lunch", ms(12), ms(13), false, null, guests = guests.toList()), false)
+        noAnswer = true
+        save(Guest("ann@x.be"), Guest("bob@x.be", optional = true), Guest("carol@x.be"))
+        assertEquals(listOf("ann@x.be", "bob@x.be", "carol@x.be"), Guests.of(now().attendees).map { it.email })
+        noAnswer = false
+        save(*(Guests.of(now().attendees) + Guest("dave@x.be")).toTypedArray())
+        repo.flushOutbox()
+        val last = sent.last { it.first.endsWith("/events/lunch") }.second.a("attendees").map { it.jsonObject }
+        assertEquals(listOf("me@x.be", "ann@x.be", "bob@x.be", "carol@x.be", "dave@x.be"), last.map { it.s("email") })
+        assertEquals("true", last[2]["optional"].toString())
         scope.cancel()
     }
 

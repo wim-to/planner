@@ -1,4 +1,4 @@
-// What the audit of 2026-12-22 (round 16) found in the store: a task out of its slot although the
+// What the audit of 2026-12-22 (rounds 16 and 17) found in the store: a task out of its slot although the
 // service refused where it went, a guest dropped by a change of the list, a form a Stop replaced.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ const platform = {
     if (!id || !events[id]) return { status: 404, data: {} };
     if (method === 'GET') return ok(events[id]);
     sent.push([method, id]);
-    if (refused[id]) return { status: refused[id], data: { error: { message: 'no' } } };
+    if (id in refused) return { status: refused[id], data: { error: { message: 'no' } } };
     // As Google: a write of a deleted event answers 200, and it stays deleted.
     events[id] = method === 'DELETE' ? { ...events[id], status: 'cancelled' } : { ...events[id], ...req.body };
     return method === 'DELETE' ? { status: 204, data: null } : ok(events[id]);
@@ -166,9 +166,42 @@ test('Stop that needs input asks before it replaces a half-filled form', async (
   assert.equal(asked, 1);
   // The form that starts another timer goes on after the stop, without a question.
   useStore.setState({ panel: { type: 'new', kind: 'timer' } });
-  await s().stopTimer(entry, { then: { projectId: 'T', description: 'Next' } });
+  await s().stopTimer(entry, { fromForm: true, then: { projectId: 'T', description: 'Next' } });
   assert.equal(s().panel.type, 'stop');
   assert.equal(s().panel.then.description, 'Next');
   assert.equal(asked, 1);
   off?.();
+});
+
+const lunch = async (...names) => {
+  await slots(['a', 'b']);
+  events.lunch = eventOf('lunch', 12, { attendees: [me, ...names.map(guest)] });
+  await s().loadEvents({ quiet: true });
+  useStore.setState({ ask: async () => 'none' });
+};
+const shownLunch = () => s().events.find((e) => e.id === 'lunch');
+const invited = () => events.lunch.attendees.map((x) => x.email).slice(1);
+
+test('a guest list still waiting to be sent is the one the next change builds on', async () => {
+  await lunch('ann@y.com', 'bob@y.com');
+  // No answer from Google: bob out and carol in wait here.
+  refused = { lunch: 0 };
+  await s().saveEvent(shownLunch(), { guests: [{ email: 'ann@y.com' }, { email: 'carol@y.com' }] });
+  refused = {};
+  assert.deepEqual(invited(), ['ann@y.com', 'bob@y.com']);
+  await s().saveEvent(shownLunch(), { guests: [...guestsOf(shownLunch().rawAttendees), { email: 'dave@y.com' }] });
+  for (let i = 0; i < 20 && invited().length !== 3; i += 1) {
+    await s().poll().catch(() => {});
+    await new Promise((done) => { setTimeout(done, 100); });
+  }
+  assert.deepEqual(invited(), ['ann@y.com', 'carol@y.com', 'dave@y.com']);
+});
+
+test('a guest added on the phone while the form is open stays, also after a refresh here', async () => {
+  await lunch('ann@y.com');
+  const before = shownLunch().rawAttendees;
+  events.lunch = { ...events.lunch, attendees: [me, guest('ann@y.com'), guest('bob@y.com')] };
+  await s().loadEvents({ quiet: true });
+  await s().saveEvent(shownLunch(), { guests: [...guestsOf(before), { email: 'carol@y.com' }], guestsBefore: before });
+  assert.deepEqual(invited(), ['ann@y.com', 'bob@y.com', 'carol@y.com']);
 });

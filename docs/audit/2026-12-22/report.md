@@ -358,6 +358,26 @@ Smaller, all fixed:
   form saved the edit first and could then fail to stop; the opdracht put back to its first choice wasn't
   saved; a routine's history asked for during a load wasn't loaded.
 
+## Seventeenth round, the same day
+
+The server, the PC app and the phone app had nothing serious. The review of round 16's fixes had one, made by
+that round and never released:
+
+- **A guest whose invitation still waited to be sent was dropped by the next guest change** (and one just
+  removed came back): the new "write only the change" compared with Google's list, which didn't have the
+  waiting change yet. While a change of the event waits, the list as shown is used, as for attachments.
+
+Smaller, all fixed:
+
+- PC: a guest added elsewhere while the form was open was removed when the event was refreshed before saving.
+- PC: a routine moment ticked in the list while its panel was open was logged, and its stock used, twice.
+- PC: ▶ on a task could replace a half-filled new timer form when the running timer's stop needed input.
+- Phone: undoing a routine's change also took back what another device had changed in it.
+- Calendar sync: a moved event got a new copy, so a task linked to the copy stayed at the old time. The copy
+  moves along now. In a shared calendar the label of another person's copies is no longer taken over.
+- Connector: `update_event` can't replace the description of a sync copy (the sync would make a second one),
+  and `start_timer` reads the time zone before it stops the running timer.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

@@ -18,6 +18,10 @@ test('the label already in the destination is adopted', async () => {
   assert.equal(await tagForDestination(job, 'broken', async () => {
     throw new Error('offline');
   }), 'Sync-99999:');
+  // In a shared calendar another person's copies keep their label to themselves.
+  const theirs = async () => [{ description: 'Sync-4711: uid', creator: 'b@x.com' }];
+  assert.equal(await tagForDestination(job, 'shared', theirs, ['A@x.com']), 'Sync-99999:');
+  assert.equal(await tagForDestination(job, 'shared', theirs, ['A@x.com', 'B@x.com']), 'Sync-4711:');
 });
 
 test('settings are cleaned with the Apps Script field names', () => {

@@ -396,3 +396,30 @@ test('the stock is right when the routines go from the screen while it is read (
   await ticked;
   assert.equal(w.props[P.stock].number, 4);
 });
+
+test('a moment ticked in the list while its panel was open is not logged twice (audit 2026-12-22, round 17)', async () => {
+  const P = VOCABS.nl.props;
+  let stock = 5;
+  let pages = [];
+  const page = () => ({ id: 'aaaa-bbbb', url: '', last_edited_time: '2026-12-22T09:00:00.000Z', properties: { [P.name]: { title: [{ plain_text: 'Pil' }] }, [P.times]: { rich_text: [{ plain_text: '08:00' }] }, [P.repeat]: { select: { name: 'Elke dag' } }, [P.always]: { checkbox: false }, [P.stock]: { number: stock }, [P.per]: { number: 1 }, [P.pack]: { number: 30 } } });
+  const notion = {
+    columns: async (db) => Object.values(db === 'db' ? P : VOCABS.nl.log),
+    queryAll: async (db) => (db === 'db' ? [page()] : structuredClone(pages)),
+    page: async (id) => (id === 'aaaa-bbbb' ? page() : pages.find((l) => l.id === id)),
+    update: async (id, props) => { if (props[P.stock]) stock = props[P.stock].number; },
+    create: async (db, props) => { pages.push({ id: `log${pages.length}`, created_time: new Date().toISOString(), properties: props }); return pages.at(-1); },
+    archive: async (id) => { pages = pages.filter((l) => l.id !== id); },
+  };
+  let state = { settings: { lang: 'nl', routines: { db: 'db', log: 'log', acct: '0', cats: {} } }, accounts: { notion: { connected: true }, google: { connected: false } }, events: [], loadEvents: async () => {}, scheduleNotifications() {}, pushUndo() {} };
+  const get = () => state;
+  const set = (x) => { state = { ...state, ...(typeof x === 'function' ? x(state) : x) }; };
+  set(routinesSlice(set, get, { N: () => notion, toast() {}, t: (k) => k, errText: String, google: () => ({}) }));
+  await get().loadRoutines();
+  const [r] = get().routines.list;
+  const opened = { routine: r, day: ymd(new Date()), time: '08:00', state: 'open', log: null };
+  await get().tickRoutine(r);
+  assert.equal(await get().setRoutineState(r, opened, 'done'), true);
+  assert.deepEqual([pages.length, stock], [1, 4]);
+  assert.equal(await get().setRoutineState(r, opened, 'open'), true);
+  assert.deepEqual([pages.length, stock], [0, 5]);
+});

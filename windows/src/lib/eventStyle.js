@@ -92,7 +92,7 @@ export function onlyStyle(ev, changes) {
  */
 export function hasChanges(ev, changes) {
   return Object.keys(changes).some((k) => {
-    if (k === 'noUndo') return false;
+    if (k === 'noUndo' || k === 'guestsBefore') return false;
     if (k === 'calId') return changes.calId !== ev.calId;
     if (k === 'guests') return guestsChanged(guestsOf(ev.rawAttendees), changes.guests);
     return true;

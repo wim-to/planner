@@ -87,12 +87,15 @@ export const newJob = (rand) => ({ DESTINATION_CALENDAR_ID: '', SYNC_DAYS: 90, S
 /**
  * The label for a job whose destination was just chosen: the one already in that calendar
  * (copies by the Apps Script are taken over), else the job's own. `search(calId)` lists a few
- * events matching "Sync-".
+ * events matching "Sync-". In a shared calendar another person's copies keep their own label (each
+ * sync removes what has its label and isn't its own): `own` are the addresses of this person's accounts.
  */
-export async function tagForDestination(job, calId, search) {
+export async function tagForDestination(job, calId, search, own = []) {
   if (!calId) return job.SYNC_TAG;
   try {
-    return findTag(await search(calId)) || job.SYNC_TAG;
+    const mine = new Set(own.map((x) => String(x).toLowerCase()));
+    const events = await search(calId);
+    return findTag((events || []).filter((e) => !e.creator || !mine.size || mine.has(e.creator.toLowerCase()))) || job.SYNC_TAG;
   } catch {
     return job.SYNC_TAG;
   }
