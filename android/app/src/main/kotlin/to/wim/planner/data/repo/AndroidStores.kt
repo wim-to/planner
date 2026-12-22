@@ -122,8 +122,8 @@ class DevicePrefs(private val context: Context) {
 }
 
 /** The offline cache: one JSON file in the no-backup folder ([DataFiles.CACHE], or [name]). */
-class CacheFile(context: Context, name: String = DataFiles.CACHE) {
-    private val file = File(context.noBackupFilesDir, name)
+class CacheFile(private val file: File) {
+    constructor(context: Context, name: String = DataFiles.CACHE) : this(File(context.noBackupFilesDir, name))
 
     suspend fun read(): String? = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
 

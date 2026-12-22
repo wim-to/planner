@@ -176,6 +176,7 @@ import { calendarAcct, calendarsByAccount } from "../lib/calendars.js";
 import { slotCalOf } from "../lib/slotCal.js";
 import { slotBar } from "../lib/weekGoal.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
+import { samePanel } from "../lib/leaveGuard.js";
 import { followForm, togglEditProblem, togglForm } from "../lib/toggl.js";
 import { mergeClean, rangeProblem, savedFields } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
@@ -847,9 +848,9 @@ function EventPanel({ calId, id, onClose }) {
         if (form.title !== ev.title) changes.title = form.title;
         if (form.transparency !== ev.transparency)
             changes.transparency = form.transparency;
-        if (editGuests) {
-            const now = guestsOf(ev.rawAttendees);
-            const before = dirty.current.has("guests") ? guestsBefore.current : now;
+        // Only when they were changed here: right after a save the event can still be the old one.
+        if (editGuests && dirty.current.has("guests")) {
+            const before = guestsBefore.current;
             // Guests changed elsewhere since the first change here are kept, and don't count as a change.
             if (guestsChanged(before, form.guests)) Object.assign(changes, { guests: form.guests, guestsBefore: before.map(({ name, ...g }) => ({ ...g, displayName: name })) });
         }
@@ -2305,6 +2306,9 @@ function TogglPanel({ id, onClose }) {
         seen.current = fresh;
         setForm((f) => (f ? followForm(f, was, fresh) : fresh));
     }, [entry]);
+    // What was saved last counts as saved, also when Toggl wrote it a bit differently.
+    const saved = useRef("");
+    useLeaveGuard(() => !!entry && !!form && ![JSON.stringify(seen.current), saved.current].includes(JSON.stringify(form)));
     if (!entry || !form)
         return (
             <SidePanel title={t("toggl.entry")} onClose={onClose}>
@@ -2332,7 +2336,7 @@ function TogglPanel({ id, onClose }) {
     const save = async () => {
         if (problem || busy) return;
         setBusy(true);
-        await saveTogglEntry(entry, {
+        const done = await saveTogglEntry(entry, {
             description: form.description,
             togglProjectId: form.togglProjectId
                 ? Number(form.togglProjectId)
@@ -2342,6 +2346,7 @@ function TogglPanel({ id, onClose }) {
             start: form.start,
             end: running ? null : form.end,
         });
+        if (done) saved.current = JSON.stringify(form);
         setBusy(false);
     };
     const end = running ? new Date(now) : form.end;
@@ -2507,6 +2512,8 @@ function TimePanel({ id, onClose }) {
             for (const p of timers.values()) clearTimeout(p.timer);
         };
     }, []);
+    // A running timer saves itself; a stopped entry only with Opslaan.
+    useLeaveGuard(() => !!entry && !entry.running && dirty.current.size > 0);
     if (!entry || !form)
         return (
             <SidePanel title={t("time.entry")} onClose={onClose}>
@@ -3617,7 +3624,11 @@ function SearchPanel({ onClose }) {
 
 export function Panel() {
     const panel = useStore((s) => s.panel);
-    const close = useStore((s) => s.closePanel);
+    // An answer that comes late closes its own panel only (lib/leaveGuard.js).
+    const close = () => {
+        const s = useStore.getState();
+        if (samePanel(panel, s.panel)) s.closePanel();
+    };
     const entry = useStore((s) =>
         panel && panel.type === "stop"
             ? s.entries.find((e) => e.id === panel.entryId)

@@ -102,7 +102,8 @@ class QuickActionReceiver : BroadcastReceiver() {
             ACTION_STOP -> {
                 val entryId = r.target.removePrefix("time:")
                 Notifications.cancelReminder(app, id)
-                Background.stopTimer(app, entryId)
+                // Not stopped: the reminder comes back, with its button.
+                if (Background.stopTimer(app, entryId) == Background.Stop.FAILED) show(app, r, problem = words.getString(R.string.notify_action_failed))
             }
             ACTION_TOMORROW -> if (r.combined) tomorrowAll(app, r) else {
                 val task = repo.state.value.data.tasks.firstOrNull { "task:${it.id}" == r.target }

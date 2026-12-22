@@ -1189,8 +1189,6 @@ export const useStore = create((set, get) => {
     leavePanel: (close = () => set({ panel: null })) => leaveWith(leaveGuard, askDiscard, close),
     /** The open panel's "unsaved changes" check; returns the function that takes it off. */
     setLeaveGuard: (isDirty) => leaveGuard.set(isDirty),
-    /** Forgets the open panel's unsaved changes (saved, created or deleted): closing then never asks. */
-    clearLeaveGuard: () => leaveGuard.clear(),
     ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, seq: (get().confirm?.seq || 0) + 1, resolve } })),
     answer(value) {
       const c = get().confirm;
@@ -3475,7 +3473,8 @@ export const useStore = create((set, get) => {
       const cfg = project.time;
       const stopEnd = end || at;
       const known = get().entries.find((e) => e.id === given.id) || given;
-      const again = { description, opdrachtId, end, extraValues };
+      // Retry stops it when Stop was pressed, not when Retry is (audit 2026-12-22, round 18).
+      const again = { description, opdrachtId, end: stopEnd, extraValues };
       // Only what was changed here is written: the page may have changed on another device since the last refresh.
       if (description === known.description) description = undefined;
       extraValues = changedValues(known.extraValues, extraValues);
@@ -3529,6 +3528,8 @@ export const useStore = create((set, get) => {
         const panel = then ? stopPanelThen(form, entry.id, then) : form;
         // The form that starts another timer goes on after the stop, with what was filled in.
         if (then && fromForm && get().panel?.type === 'new' && get().panel.kind === 'timer') set({ panel });
+        // Asked again from that same form: it stays as it is filled in.
+        else if (get().panel?.type === 'stop' && get().panel.entryId === entry.id) set({ panel });
         else get().openPanel(panel);
         return false;
       }

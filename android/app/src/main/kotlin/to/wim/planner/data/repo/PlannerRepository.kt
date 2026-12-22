@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -551,7 +554,7 @@ class PlannerRepository(
         recentlyStarted.remove(temp)?.let { recentlyStarted[id] = it }
         recentlyStopped.remove(temp)?.let { (at, e) -> recentlyStopped[id] = at to e.copy(id = id) }
         recompute()
-        scope.launch { saveCache(_state.value.data) }
+        scope.launch { saveCache() }
     }
 
     /** Events, tasks and time entries just loaded, with the ones that have a queued write as this phone has them. */
@@ -580,6 +583,17 @@ class PlannerRepository(
                 // Google's times as read last: the first frames show Google tasks with their time;
                 // gttAt stays 0, so the first refresh reads them again.
                 d.gtt?.let { c -> setGtaskTimes(GttState(connected = true, email = c.email, tasks = c.tasks, accounts = c.accounts.ifEmpty { listOfNotNull(c.email) }.map { GttAccount(it) })) }
+            }
+        }
+        if (cache == null) return
+        // Every change here reaches the offline copy a moment later, not only the next load's: when Android
+        // stops the app in between, a timer just started is still known to its notification's Stop and a
+        // waiting write is still built on (audit 2026-12-22, round 18).
+        savedData = _state.value.data
+        scope.launch {
+            _state.map { it.data }.distinctUntilChanged { a, b -> a === b }.collectLatest {
+                delay(SAVE_AFTER_MS)
+                withContext(kotlinx.coroutines.NonCancellable) { saveCache() }
             }
         }
     }
@@ -744,7 +758,7 @@ class PlannerRepository(
                 val shown = withEdits(data, editSeq, startedAt)
                 if (writes == 0) setLoaded(shown)
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed, loadedParts = LoadPart.entries.toSet()) }
-                saveCache(shown)
+                saveCache()
                 // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
                 if (errors.keys.none { it.startsWith("src:") }) {
                     val plans = _planning.value.plans
@@ -795,7 +809,7 @@ class PlannerRepository(
         val shown = withEdits(data, editSeq, startedAt)
         if (writes == 0) setData(shown, initial = false)
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false, loadedParts = LoadPart.entries.toSet()) }
-        saveCache(shown)
+        saveCache()
     }
 
     /** The Google calendars the app shows (and the projects' slot calendars), each with its account: what [CalendarWatcher] keeps a push channel on. */
@@ -844,7 +858,7 @@ class PlannerRepository(
         if (session != sessions) return@withLock
         val edits = eventEdits.since(editSeq)
         _state.update { st -> st.copy(data = st.data.copy(ahead = EventEdits.apply(events, edits), aheadAt = clock())) }
-        saveCache(_state.value.data)
+        saveCache()
     }
 
     /**
@@ -892,7 +906,7 @@ class PlannerRepository(
             if (_settings.value.cal[calendarId]?.color != null) {
                 updateSettings { s -> s.cal[calendarId]?.let { p -> s.copy(cal = s.cal + (calendarId to p.copy(color = null))) } ?: s }
             }
-            saveCache(_state.value.data)
+            saveCache()
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             put(old)
@@ -1330,13 +1344,24 @@ class PlannerRepository(
         }
     }
 
+    private val cacheLock = Mutex()
+    /** What the offline copy holds, so the same data is not written twice. */
+    private var savedData: PlannerData? = null
+
     /**
-     * Saves [data] as the offline copy. Turning months of events, tasks and time into JSON takes a
-     * while: it is done off the thread that draws the screen.
+     * Saves what is shown now as the offline copy. Turning months of events, tasks and time into JSON
+     * takes a while: it is done off the thread that draws the screen. One at a time, so an older copy
+     * never lands over a newer one, and nothing of an account that signed out meanwhile.
      */
-    private suspend fun saveCache(data: PlannerData) {
-        val c = cache ?: return
-        c.write(withContext(Dispatchers.Default) { PlannerJson.encodeToString(PlannerData.serializer(), data) })
+    private suspend fun saveCache() = cacheLock.withLock {
+        val c = cache ?: return@withLock
+        val session = sessions
+        val data = _state.value.data
+        if (data === savedData) return@withLock
+        val text = withContext(Dispatchers.Default) { PlannerJson.encodeToString(PlannerData.serializer(), data) }
+        if (session != sessions) return@withLock
+        c.write(text)
+        savedData = data
     }
 
     /**
@@ -2094,7 +2119,8 @@ class PlannerRepository(
         if (end == slot.end) return
         val snap = capture(kids, listOf(slot))
         // Its tasks move along and stay inside it, each keeping its own time where it can ([Slots.follow]).
-        if (changeSlot(slot, end = end) { _, now -> now }) followSlot(kids, slot.start, slot.end, slot.start, end)
+        if (!changeSlot(slot, end = end) { _, now -> now }) return
+        followSlot(kids, slot.start, slot.end, slot.start, end)
         _notices.emit(Notice.SlotAction("fit") { restore(snap) })
     }
 
@@ -3137,7 +3163,7 @@ class PlannerRepository(
         val list = optionsOrKept(kept, load)
         if (list !== kept && kept != list) {
             _state.update { it.copy(data = it.data.copy(options = it.data.options + (key to list))) }
-            saveCache(_state.value.data)
+            saveCache()
         }
         return list
     }
@@ -3805,7 +3831,11 @@ class PlannerRepository(
         eventEdits.clear()
         taskEdits.clear()
         _state.value = PlannerState(initial = false)
-        cache?.write("")
+        // After a save that was still running, so that one doesn't bring the old account's data back.
+        cacheLock.withLock {
+            cache?.write("")
+            savedData = _state.value.data
+        }
     }
 
     /** True when nothing loaded is kept: [forgetLoaded] would change nothing on screen. */
@@ -3994,6 +4024,9 @@ class PlannerRepository(
     }
 
     companion object {
+        /** How long after a change the offline copy is written. */
+        private const val SAVE_AFTER_MS = 1_000L
+
         /** How long Stop waits for the entry as Notion has it now. */
         private const val FRESH_MS = 4_000L
 

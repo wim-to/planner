@@ -163,7 +163,8 @@ export function App() {
         return (
             <div className="app mini-app">
                 <MiniTimer />
-                <Panel />
+                {/* The same panel in both layouts: a form being filled in stays when the window gets small. */}
+                <Panel key="panel" />
                 <Confirm />
                 <Toasts />
             </div>
@@ -176,7 +177,7 @@ export function App() {
                 {phoneWide && <NavRail />}
                 <Main />
             </div>
-            <Panel />
+            <Panel key="panel" />
             {help && <HelpDialog onClose={() => setHelp(false)} />}
             <Confirm />
             <Toasts />

@@ -378,6 +378,27 @@ Smaller, all fixed:
 - Connector: `update_event` can't replace the description of a sync copy (the sync would make a second one),
   and `start_timer` reads the time zone before it stops the running timer.
 
+## Eighteenth round, the same day
+
+Nothing serious. Smaller, all fixed:
+
+- Calendar sync: an event switched between timed and whole-day no longer got its copy updated (Google refused
+  it on every run). An event that had just ended could be copied back into its own calendar when a sync in
+  both directions has a buffer after the event.
+- Connector: `update_event` answered "updated" for a sync copy that the next run changed back. Only a copy's
+  reminders can be changed now. Moving a time slot says that its tasks keep their times.
+- PC: saving an event twice shortly after each other could remove a guest added elsewhere; a form was emptied
+  when the window switched to the small timer view; an answer that came late closed the panel opened after it;
+  a stopped time entry, a Toggl entry and the "Stoppen" form closed without asking about unsaved changes;
+  "Opnieuw proberen" on a failed stop used the time of the retry; a routine set back to open and then to done
+  in one form could be refused.
+- Phone: what was changed since the last refresh was missing from the offline copy when Android stopped the
+  app, so "Stoppen" on the notification did nothing for a timer just started, and the next offline change of
+  a time slot was built on the old slot. The copy is saved a second after every change, as on the PC.
+- Phone: ▶ in an open task, event or time entry threw away unsaved changes, and an event's own reminder
+  tapped while its form was open could let the form write back older values. "Passend maken" reported success
+  when Google had refused it.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

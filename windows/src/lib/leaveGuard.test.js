@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLeaveGuard, leaveWith } from './leaveGuard.js';
+import { createLeaveGuard, leaveWith, samePanel } from './leaveGuard.js';
 
 test('without a guard or changes, leaving never asks', async () => {
   const guard = createLeaveGuard();
@@ -48,4 +48,17 @@ test('a guard that throws counts as no changes', () => {
     throw new Error('gone');
   });
   assert.equal(guard.dirty(), false);
+});
+
+test('a late answer closes only the panel that asked (audit 2026-12-22, round 18)', () => {
+  const event = { type: 'event', calId: 'a', id: '1' };
+  assert.equal(samePanel(event, { ...event }), true);
+  assert.equal(samePanel(event, { ...event, id: '2' }), false);
+  assert.equal(samePanel(event, null), false);
+  const form = { type: 'new', kind: 'task', seq: 1 };
+  assert.equal(samePanel(form, { ...form, shown: 'event' }), true);
+  assert.equal(samePanel(form, { ...form, seq: 2 }), false);
+  const routine = { type: 'routine', id: 'r', moment: { id: 'm1' } };
+  assert.equal(samePanel(routine, { ...routine, moment: { id: 'm2' } }), false);
+  assert.equal(samePanel({ ...routine, moment: null }, { type: 'routine', id: 'r' }), true);
 });

@@ -993,10 +993,6 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       </SidePanel>
     );
   }
-  const done = () => {
-    useStore.getState().clearLeaveGuard();
-    onClose();
-  };
   const openEdit = () => {
     setR(routine);
     setOpened(routine);
@@ -1018,7 +1014,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       // doesn't do it twice (audit 2026-12-22, round 13).
       if (draft.state !== start.state) {
         if (!(await st.setRoutineState(routine, start.m, draft.state))) return;
-        setStart((s) => ({ ...s, state: draft.state, m: s.m && { ...s.m, log: tickedLog(s.m, useStore.getState().routineLogs()) || s.m.log } }));
+        setStart((s) => ({ ...s, state: draft.state, m: s.m && { ...s.m, log: draft.state === 'open' ? null : tickedLog(s.m, useStore.getState().routineLogs()) || s.m.log } }));
       }
       for (const c of changes) {
         if (c.op === 'unplan') {
@@ -1035,7 +1031,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
         if (c.op === 'move') setStart((s) => ({ ...s, rows: s.rows.map((x) => (x.m === c.m ? { ...x, when: c.when, free: c.free } : x)) }));
         else setDraft((d) => ({ ...d, rows: d.rows.filter((x) => x.m || x.when !== c.when) }));
       }
-      done();
+      onClose();
     });
   };
   const saveFields = (e) => {
@@ -1052,7 +1048,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const remove = async () => {
     const ok = await useStore.getState().ask({ title: t('routines.deleteQ', { name: routine.name }), body: t('routines.deleteBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
     if (!ok) return;
-    if (await useStore.getState().deleteRoutine(routine)) done();
+    if (await useStore.getState().deleteRoutine(routine)) onClose();
   };
   const deleteButton = (
     <IconButton label={t('common.delete')} className="icon-btn danger" disabled={busy} onClick={remove}>

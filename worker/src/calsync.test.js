@@ -434,6 +434,41 @@ test('a sync in both directions copies each event once and cleans up the doubles
   assert.deepEqual(cals.b.map((event) => event.summary).sort(), ['Event a1', 'Event b1']);
 });
 
+test('a source that becomes a whole-day event takes its copy along, and back (audit 2026-12-22, round 18)', async () => {
+  const cals = { a: [timed('a1', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')], b: [] };
+  const google = withUids(fakeGoogle(cals));
+  // Google merges start and end into what the event has, and refuses one with both a day and a time.
+  const fetchImpl = async (input, init = {}) => {
+    if (init.method !== 'PATCH') return google(input, init);
+    const body = JSON.parse(init.body);
+    for (const k of ['start', 'end']) {
+      if (!body[k]) continue;
+      body[k] = Object.fromEntries(Object.entries({ ...cals.b[0][k], ...body[k] }).filter(([, v]) => v !== null));
+      if (body[k].date && body[k].dateTime) return Response.json({}, { status: 400 });
+    }
+    return google(input, { ...init, body: JSON.stringify(body) });
+  };
+  const jobs = { jobs: [job('a', 'b', 'Sync-111:')] };
+  await runAccount(jobs, 'good-1', fetchImpl, { now: NOW });
+  Object.assign(cals.a[0], { start: { date: '2026-12-03' }, end: { date: '2026-12-04' } });
+  assert.equal((await runAccount(jobs, 'good-1', fetchImpl, { now: NOW })).failed, 0);
+  assert.equal(cals.b[0].start.date, '2026-12-03');
+  Object.assign(cals.a[0], { start: { dateTime: '2026-12-02T09:00:00Z' }, end: { dateTime: '2026-12-02T10:00:00Z' } });
+  assert.equal((await runAccount(jobs, 'good-1', fetchImpl, { now: NOW })).failed, 0);
+  assert.equal(cals.b.length, 1);
+  assert.ok(cals.b[0].start.dateTime);
+});
+
+test('an event that just ended does not come back from a copy that runs on longer (audit 2026-12-22, round 18)', async () => {
+  const cals = { a: [timed('e', '2026-12-01T07:00:00Z', '2026-12-01T09:00:00Z')], c: [], b: [] };
+  const into = job(['a', 'c'], 'b', 'Sync-111:');
+  for (const one of into.SOURCES) one.bufferAfterM = 30;
+  const jobs = { jobs: [into, job('b', 'a', 'Sync-222:')] };
+  const fetchImpl = withUids(fakeGoogle(cals));
+  for (let run = 0; run < 10; run += 1) await runAccount(jobs, 'good-1', fetchImpl, { now: NOW + run * 15 * 60000 });
+  assert.equal(cals.a.length, 1);
+});
+
 test('a circle of three calendars does not keep copying, and a copy still goes on to a calendar it does not come from', async () => {
   const circle = { jobs: [job('a', 'b', 'Sync-111:', { syncMode: 'private' }), job('b', 'c', 'Sync-222:', { syncMode: 'custom', stripDescription: true }), job('c', 'a', 'Sync-333:')] };
   const cals = { a: [timed('a1', '2026-12-02T09:00:00Z', '2026-12-02T10:00:00Z')], b: [], c: [] };

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
-import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLocale, useT } from './ui.jsx';
+import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { projectFoldKey } from '../lib/fold.js';
 import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
 import { normalizeStatsPeriod, timeScopeSplit } from '../lib/stats.js';
@@ -843,6 +843,9 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   const [asked, setAsked] = useState(null);
   const [busy, run] = useBusy();
   const [tried, setTried] = useState(false);
+  // Filled in here and not stopped yet: leaving asks first.
+  const touched = useRef(false);
+  useLeaveGuard(() => touched.current);
   useEffect(() => {
     if (info && asked === null) {
       setExtra((x) => initialExtraValues(info.defs, x));
@@ -867,6 +870,7 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
     run(async () => {
       // With a timer to start after it, the stop is quiet: one "Timer gewisseld" says both (as without this panel).
       if (!(await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra, quiet: !!then }))) return;
+      touched.current = false;
       onClose();
       // "Timer wisselen?": the timer that was asked for starts now that this one is stopped.
       if (then) await startTimer({ ...then, switched: true });
@@ -875,16 +879,16 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   return (
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>
       <PanelForm id="stop-form" onSubmit={submit}>
-        <TitleInput label={t('event.name')} placeholder={t('event.titleHint')} value={description} required={needDesc} onChange={setDescription} />
+        <TitleInput label={t('event.name')} placeholder={t('event.titleHint')} value={description} required={needDesc} onChange={(v) => { touched.current = true; setDescription(v); }} />
         <p className="muted" style={{ margin: 0 }}>{t('timer.stopNeeds')}</p>
         {project && project.time.opdracht && (
           <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')} required>
-            <Select value={opdracht} onChange={setOpdracht} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
+            <Select value={opdracht} onChange={(v) => { touched.current = true; setOpdracht(v); }} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}
         {asked && asked.length > 0 && (
           <div className="asked-fields" style={{ display: 'contents' }}>
-            <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => setExtra((x) => ({ ...x, [name]: v }))} />
+            <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => { touched.current = true; setExtra((x) => ({ ...x, [name]: v })); }} />
           </div>
         )}
         <PanelActions

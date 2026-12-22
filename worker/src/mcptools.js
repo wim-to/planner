@@ -492,18 +492,20 @@ async function updateEvent(args, ctx) {
   const token = await account.token();
   const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
   const current = notSeries(await ctx.call('google', url, { token }));
+  const minutes = reminderArgs(args);
+  // A copy made by the calendar sync is written again from the original on every run (its label starts
+  // the description): a change here would be undone, or leave the copy behind. Its reminders are its own.
+  const others = ['title', 'location', 'description', 'append_description', 'start', 'end', 'all_day'].some((k) => args[k] !== undefined && args[k] !== null);
+  if (others && /^\s*(?:<[^>]*>\s*)*Sync-\d+:/.test(String(current.description || ''))) throw new ToolError('This event is a copy made by calendar sync, which writes it again on every run. Change the original event. Only its reminders can be changed here.');
   const body = {};
   if (typeof args.title === 'string' && args.title.trim()) body.summary = args.title.trim();
   if (typeof args.location === 'string') body.location = args.location;
-  const minutes = reminderArgs(args);
   const append = typeof args.append_description === 'string' && args.append_description ? args.append_description : null;
   if (typeof args.description === 'string' || append) {
     if (typeof args.description === 'string' && append) throw new ToolError('Give description or append_description, not both.');
     const had = String(current.description || '');
     // A time slot keeps its project and tasks in the description.
     if (eventKind(current, entry.id, eventProjects(await ctx.settings())) === 'time_slot') throw new ToolError("This is a time slot: Planner keeps its tasks in the description, so it can't be changed here.");
-    // A copy made by the calendar sync is recognised by the label at its start; without it the sync makes another.
-    if (!append && /^\s*(?:<[^>]*>\s*)*Sync-\d+:/.test(had)) throw new ToolError('This event is a copy made by calendar sync, which writes its description again on every run. Change the original event.');
     if (append) body.description = had ? `${had}\n${append}` : append;
     else if (had.length > DESCRIPTION_CUT && args.replace_description !== true) {
       throw new ToolError('This event has a longer description than list_events shows, and it would be lost. Use append_description to add to it, or replace_description to replace all of it.');
@@ -540,9 +542,14 @@ async function updateEvent(args, ctx) {
   }
   if (!Object.keys(body).length) throw new ToolError('Nothing to change.');
   const updated = await ctx.call('google', url, { method: 'PATCH', token, body: patchTimes(body) });
+  const projects = eventProjects(await ctx.settings());
+  const notes = [
+    ...(hasGuests(updated) ? ['The guests were not notified of this change.'] : []),
+    ...(body.start && eventKind(current, entry.id, projects) === 'time_slot' ? ['Only the time slot moved: its tasks keep the times they had. Move them with plan_task.'] : []),
+  ];
   return {
-    updated: eventOut(updated, entry.id, eventProjects(await ctx.settings())),
-    ...(hasGuests(updated) ? { note: 'The guests were not notified of this change.' } : {}),
+    updated: eventOut(updated, entry.id, projects),
+    ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }
 

@@ -14,6 +14,7 @@
 // minutes) runs every account whose frequency is due, within a budget of Google API calls (the
 // Workers Free plan allows 50 per run). A run that stops at the budget continues on the next tick.
 
+import { patchTimes } from '../../windows/src/lib/google.js';
 import { exchangeToken } from './oauth.js';
 import { googleUser, readDoc } from './sync.js';
 
@@ -194,10 +195,11 @@ export function comesBack(source, calendarId, dest, jobs, destUids) {
  * Works out what one job has to do: which copies to create, patch and delete.
  * `destEvents` are the destination's events in the window, `sources` is
  * [{config, events, ok, fits}] per source calendar (ok=false when it could not be read; fits(event)
- * says whether a copy that isn't there may be made, always when left out) and `jobs` all of
- * the account's jobs, whose copies are recognised in the sources.
+ * says whether a copy that isn't there may be made, always when left out), `jobs` all of the
+ * account's jobs, whose copies are recognised in the sources, and `ended` the destination's events
+ * that are just over, whose longer copies elsewhere are still running.
  */
-export function planJob(job, destEvents, sources, jobs = [job]) {
+export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
   const tag = job.SYNC_TAG;
   // The copy's description is `<tag> <iCalUID>`, then a blank line and the source's own description.
   const regex = copyPattern([tag]);
@@ -215,7 +217,7 @@ export function planJob(job, destEvents, sources, jobs = [job]) {
   const uids = new Map(); // each new copy's iCalUID
   // The same meeting can be in two source calendars (both invited): one copy is enough.
   const handled = new Set();
-  const destUids = new Set(destEvents.map((event) => event.iCalUID).filter(Boolean));
+  const destUids = new Set([...destEvents, ...ended].map((event) => event.iCalUID).filter(Boolean));
   let allOk = true;
   for (const { config, events, ok, fits = () => true } of sources) {
     if (!ok) {
@@ -357,6 +359,15 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
         result.ok = false;
         continue;
       }
+      // With a buffer after it, a copy of an event here runs on in another calendar when the event is
+      // over: without that event it would be taken for one from elsewhere and be copied back.
+      const longest = (list) => Math.max(0, ...list.flatMap((one) => (Array.isArray(one.SOURCES) ? one.SOURCES : []).map((config) => (config ? bufferMs(config.bufferAfterH, config.bufferAfterM) : 0))));
+      const longer = longest(jobs) && longest(jobs) + longest(group);
+      const ended = longer ? await listEvents(call, dest, new Date(now - longer), min) : [];
+      if (!ended) {
+        result.ok = false;
+        continue;
+      }
       const sources = [];
       const configs = group.flatMap((one) => (Array.isArray(one.SOURCES) ? one.SOURCES : []).map((config) => ({ config, until: now + daysOf(one) * DAY_MS })));
       for (const { config, until: end } of configs) {
@@ -373,10 +384,10 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
         sources.push({ config, events: events ? events.filter((event) => here(event) || there(event)) : [], ok: Boolean(events), fits: (event) => here(event) && there(event) });
         if (!events) result.ok = false;
       }
-      const plan = planJob(job, destEvents, sources, jobs);
+      const plan = planJob(job, destEvents, sources, jobs, ended);
       const none = '?sendUpdates=none';
       for (const body of plan.create) await write(`${calPath(dest)}${none}`, { method: 'POST', body: JSON.stringify(body) }, 'created');
-      for (const { id, body } of plan.patch) await write(`${calPath(dest)}/${encodeURIComponent(id)}${none}`, { method: 'PATCH', body: JSON.stringify(body) }, 'updated');
+      for (const { id, body } of plan.patch) await write(`${calPath(dest)}/${encodeURIComponent(id)}${none}`, { method: 'PATCH', body: JSON.stringify(patchTimes(body)) }, 'updated');
       for (const id of plan.remove) await write(`${calPath(dest)}/${encodeURIComponent(id)}${none}`, { method: 'DELETE' }, 'deleted');
     }
   } catch (error) {

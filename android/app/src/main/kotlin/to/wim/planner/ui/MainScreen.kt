@@ -433,7 +433,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val replacing = { form: OpenForm, same: Boolean, open: () -> Unit -> if (form.dirty && !same) replaceAsk = open else open() }
     val openTarget = { to: EventTarget ->
         val key = { x: EventTarget? -> (x as? EventTarget.Existing)?.event?.key ?: x }
-        replacing(eventForm, key(eventTarget) == key(to)) { eventTarget = to }
+        // Its own reminder while it is open: the form stays on the event as it was opened, else it would
+        // save what changed elsewhere meanwhile back to how it was (audit 2026-12-22, round 18).
+        if (key(eventTarget) != key(to)) replacing(eventForm, false) { eventTarget = to }
     }
     // Opened with a row's calendar button: the task's planning picker opens at once.
     var taskPlan by rememberKept { mutableStateOf(false) }
@@ -1241,7 +1243,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         // the other event (audit 2026-12-22, round 16). The same for a time entry below.
         key((it as? EventTarget.Existing)?.event?.key ?: it) {
             CompositionLocalProvider(LocalOpenForm provides eventForm) {
-                EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> eventTarget = null; newTimerEvent = s; newTimer = true })
+                EventDialog(it, model, vm, onOpenTask = { t -> taskOpen = t }, onAction = blockAction, onDismiss = { eventTarget = null }, onStartTimer = { s -> replacing(eventForm, false) { eventTarget = null; newTimerEvent = s; newTimer = true } })
             }
         }
     }
@@ -1251,7 +1253,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         // (its questions are remembered state, read only once).
         key(t.id, taskPlan, completeAsk) {
             CompositionLocalProvider(LocalOpenForm provides taskForm) {
-                TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> taskOpen = null; newTimerTask = t; newTimer = true }, onDismiss = { taskOpen = null; taskPlan = false; taskComplete = false }, planFirst = taskPlan, completeFirst = taskComplete)
+                TaskDialog(live, model, vm, onOpenEntry = openEntry, onStartTimer = { t -> replacing(taskForm, false) { taskOpen = null; newTimerTask = t; newTimer = true } }, onDismiss = { taskOpen = null; taskPlan = false; taskComplete = false }, planFirst = taskPlan, completeFirst = taskComplete)
             }
         }
     }
@@ -1279,7 +1281,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 } else {
                     // A running or visible entry, or one of "Recent".
                     val live = state.data.entries.firstOrNull { it.id == e.id } ?: state.data.recent.firstOrNull { it.id == e.id } ?: e
-                    TimeEntryDialog(live, model, vm, onOpenTask = { t -> entryOpen = null; taskOpen = t }, onDismiss = { entryOpen = null })
+                    TimeEntryDialog(live, model, vm, onOpenTask = { t -> replacing(entryForm, false) { entryOpen = null; taskOpen = t } }, onRestart = { replacing(entryForm, false) { entryOpen = null; vm.restartEntry(live) } }, onDismiss = { entryOpen = null })
                 }
             }
         }

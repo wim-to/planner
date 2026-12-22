@@ -714,6 +714,18 @@ test('update_event never loses a description it only showed in part, nor a time 
   assert.equal(slotted.sent, undefined);
 });
 
+test('update_event leaves a calendar sync copy to the sync, but for its reminders, and says a slot moved alone (audit 2026-12-22, round 18)', async () => {
+  const copy = { ...TIMED, summary: 'Meeting', description: 'Sync-11111: s@google.com' };
+  for (const args of [{ append_description: 'Bring the contract' }, { description: '' }, { title: 'New' }, { location: 'Gent' }, { start: '2026-07-02T10:00' }]) {
+    const { result, sent } = await updateWith(copy, args);
+    assert.match(result.text, /copy made by calendar sync/);
+    assert.equal(sent, undefined);
+  }
+  assert.ok((await updateWith(copy, { reminder_minutes: [10] })).sent.reminders);
+  const slot = { ...TIMED, description: 'Tijdslot van de Planner\nProject: Klant A', extendedProperties: { private: { plannerProject: 'p1' } } };
+  assert.match((await updateWith(slot, { start: '2026-07-02T10:00' })).result.data.note, /plan_task/);
+});
+
 test('a time without an offset is the person\'s own, also in a calendar with another zone; guests are mentioned', async () => {
   const { env, token } = await setup();
   const fake = fakeServices({

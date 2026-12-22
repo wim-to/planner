@@ -41,6 +41,11 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
   opened, on the list Google has at that moment, or on the list as shown while a change of it waits to be sent.
 - **Calendar sync moves the copy of a moved event** instead of making a new one (one for one; several moved
   occurrences of a series are made again), so links and reminders on the copy stay.
+- **The phone's offline copy is saved a second after every change,** as the PC's, not only after a load: Android
+  can stop the app at any moment. Stop for a timer the phone doesn't know asks Notion before it calls it gone.
+- **An answer closes only the panel that asked** (`samePanel`, `lib/leaveGuard.js`), and every form that saves
+  with a button asks before unsaved changes are lost.
+- **A calendar sync copy belongs to the sync:** the connector changes only its reminders.
 - **A task follows its meeting only after the links are read from the server.** No answer: it stays.
 - **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
 - **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android
