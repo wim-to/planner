@@ -2212,6 +2212,27 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      After saving, the occurrences load from Google. Ongedaan maken deletes a new series and makes an
      event that started repeating a single one again; a changed series has no undo.
      Logic: `windows/src/lib/eventRepeat.js`, `android/.../data/model/EventRepeat.kt`.
+     **Google Calendar's other event options** (Wim, 2026-12-22; phone, PC and web), on an
+     Afspraak you may change, not on a time slot, out of office, focus time or a working location:
+     - **Google Meet**: a switch. On makes a new Meet link when the event is saved, off takes the
+       call away. An event with another call (Zoom) shows that call's name. The switch stays away on
+       a calendar where Google doesn't allow Meet.
+     - **Zichtbaarheid**: Standaard (as the calendar is shared), Openbaar or Privé. On a series it is
+       changed for this and following or all events, never for one.
+     - **Optional guests**: a click or tap on a guest's chip offers "Optioneel"; the chip says so.
+     - **Gasten kunnen** (while there are guests): change the event, invite others, see the guest list.
+       Changing the event includes the other two, as at Google. Starts as at Google: only the last two.
+     - **Bijlagen**: up to 25 files by their Google Drive link (Google takes no other files). A pasted
+       link is added at once; the link holds no name, so it can be typed. Who may open the file stays
+       as it is in Drive. Everyone sees the attachments; a click or tap opens one.
+     - **Tijdzone**: under the times, which are on that zone's clock; choosing another zone keeps the
+       clock times. While that clock differs from the device's, the device's own times stand below.
+       One zone for start and end; none for all-day events. Moving an event keeps its zone, and a
+       series moves with it as a whole (its last day too). The calendar itself stays on the device's
+       time.
+
+     Ongedaan maken puts all of them back. Logic: `windows/src/lib/eventExtras.js`,
+     `android/.../data/model/EventExtras.kt`.
   4. Confirmations and undo (Wim, 2026-12-09: "juiste vorm voor de juiste actie, consistent"), the
      same on the phone and the PC/website:
      - What can be put back gets no question but a toast/snackbar with "Ongedaan maken" (6 s):

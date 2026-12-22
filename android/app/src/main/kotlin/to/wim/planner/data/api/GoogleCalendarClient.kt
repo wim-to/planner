@@ -11,10 +11,13 @@ import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.EventExtras
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.EventRepeat
 import to.wim.planner.data.model.EventStyle
+import to.wim.planner.data.model.Attachment
 import to.wim.planner.data.model.Guest
+import to.wim.planner.data.model.GuestRights
 import to.wim.planner.data.model.Guests
 import to.wim.planner.data.model.MeetingNotes
 import to.wim.planner.data.model.QuickActions
@@ -48,7 +51,7 @@ data class EventDraft(
     val recurrence: List<String> = emptyList(),
     /** Another repeat for an event that exists ([EventRepeat]), "none" included; null leaves it as it is. */
     val repeat: EventRepeat.Rule? = null,
-    /** The zone a repeating event repeats in; null: this device's. */
+    /** The time zone the event is planned in; null: this device's for a new event, the one it has for another. */
     val timeZone: String? = null,
     /** The event's Planner project and own colour ([EventStyle]); null leaves them as they are. */
     val style: EventStyle.Choice? = null,
@@ -57,6 +60,11 @@ data class EventDraft(
     val status: StatusEvents.Settings = StatusEvents.Settings(),
     /** The event's own reminders or the calendar's defaults ([EventReminders]); null leaves them as they are. */
     val reminders: EventReminders.Choice? = null,
+    /** More of Google's options ([EventExtras]); null leaves them as they are, a JsonNull [conference] takes the call away. */
+    val visibility: String? = null,
+    val conference: JsonElement? = null,
+    val rights: GuestRights? = null,
+    val attachments: List<Attachment>? = null,
 )
 
 /** Google Calendar v3 (spec section 2). */
@@ -145,13 +153,13 @@ class GoogleCalendarClient(
     /** Inserts an event; [sendUpdates] is "all" only when the user chose to email the guests. */
     /** [extra]: more fields for the body (the event's project and colour, [EventStyle.newFields]). */
     suspend fun insert(calendarId: String, draft: EventDraft, zone: ZoneId, sendUpdates: String = "none", extra: Map<String, JsonElement> = emptyMap()): CalEvent? =
-        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}", JsonObject(body(draft, zone) + extra)), zone)
+        parseEvent(calendarId, caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}$KNOWS", JsonObject(body(draft, zone) + extra)), zone)
 
     /** Patches the given fields. [sendUpdates] is "none" unless the user chose to notify guests. */
     suspend fun patch(calendarId: String, eventId: String, fields: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
         parseEvent(
             calendarId,
-            caller.obj("PATCH", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}", patchTimes(fields)),
+            caller.obj("PATCH", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}$KNOWS", patchTimes(fields)),
             zone,
         )
 
@@ -159,14 +167,11 @@ class GoogleCalendarClient(
     suspend fun raw(calendarId: String, eventId: String): JsonObject =
         caller.obj("GET", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}")
 
-    /**
-     * Inserts a raw event body (the second half of a split series, a copy in another account).
-     * [conference]: the body carries a meeting link (`conferenceData`), which Google only keeps when asked.
-     */
-    suspend fun insertRaw(calendarId: String, body: JsonObject, zone: ZoneId, sendUpdates: String = "none", conference: Boolean = false): CalEvent? =
+    /** Inserts a raw event body (the second half of a split series, a copy in another account). */
+    suspend fun insertRaw(calendarId: String, body: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
         parseEvent(
             calendarId,
-            caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}" + (if (conference) "&conferenceDataVersion=1" else ""), body),
+            caller.obj("POST", "$base/calendars/${enc(calendarId)}/events?sendUpdates=${enc(sendUpdates)}$KNOWS", body),
             zone,
         )
 
@@ -227,6 +232,11 @@ class GoogleCalendarClient(
     }
 
     companion object {
+        /**
+         * Google takes a video call and attachments only from an app that says it knows them, also on a
+         * change (one without them leaves them as they are).
+         */
+        private const val KNOWS = "&conferenceDataVersion=1&supportsAttachments=true"
         const val BASE = "https://www.googleapis.com/calendar/v3"
         val EVENT_TYPES = listOf("default", "outOfOffice", "focusTime", "workingLocation", "fromGmail")
 
@@ -263,20 +273,32 @@ class GoogleCalendarClient(
             val out = LinkedHashMap<String, JsonElement>()
             if (d.title != e.title) out["summary"] = JsonPrimitive(d.title)
             val status = StatusEvents.isStatus(e)
-            if (d.start != e.start || d.end != e.end || d.allDay != e.allDay) {
+            // Another time zone is always written with the times. Else it keeps its own.
+            val rezoned = !d.allDay && d.timeZone != null && d.timeZone != EventExtras.zoneOf(e, zone).id
+            if (d.start != e.start || d.end != e.end || d.allDay != e.allDay || rezoned) {
                 // A status event keeps the times Google takes for it ([StatusEvents.times]).
                 val t = if (status) StatusEvents.times(e.eventType, d.start, d.end, d.allDay, zone) else StatusEvents.Times(d.start, d.end, d.allDay)
-                out.putAll(times(t.start, t.end, asDates(e, t.allDay), zone))
+                val dates = asDates(e, t.allDay)
+                out.putAll(times(t.start, t.end, dates, if (dates || status) zone else EventExtras.zone(d.timeZone) ?: EventExtras.zoneOf(e, zone)))
             }
             if (!status) d.location?.takeIf { it != e.location }?.let { out["location"] = JsonPrimitive(it) }
             d.description?.takeIf { it != e.description }?.let { out["description"] = JsonPrimitive(it) }
             // The popups only; the repository adds the e-mail reminders Google has ([EventReminders.others]).
             d.reminders?.takeIf { !EventReminders.same(it.minutes, e.reminders) }?.let { out["reminders"] = EventReminders.body(it.minutes) }
+            if (!status) out.putAll(extras(d))
             if (!status && d.free != e.free) out["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
             if (status && d.statusType != null && d.status != StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel)) {
                 out.putAll(StatusEvents.props(e.eventType, d.status))
             }
             return out
+        }
+
+        /** The fields of [EventExtras] in [d]. */
+        private fun extras(d: EventDraft): Map<String, JsonElement> = buildMap {
+            d.visibility?.let { put("visibility", JsonPrimitive(it)) }
+            d.conference?.let { put("conferenceData", it) }
+            d.rights?.let { putAll(EventExtras.rightsBody(it)) }
+            d.attachments?.let { put("attachments", EventExtras.attachmentsBody(it)) }
         }
 
         /**
@@ -326,7 +348,7 @@ class GoogleCalendarClient(
         /** The fields a new series takes from the old one: what an edit didn't name stays as it was. */
         private val SERIES_FIELDS = listOf(
             "summary", "description", "location", "transparency", "colorId", "reminders", "visibility", "attendees",
-            "conferenceData", "outOfOfficeProperties", "focusTimeProperties", "workingLocationProperties",
+            "conferenceData", "guestsCanModify", "guestsCanInviteOthers", "guestsCanSeeOtherGuests", "attachments", "outOfOfficeProperties", "focusTimeProperties", "workingLocationProperties",
         )
 
         /**
@@ -349,7 +371,7 @@ class GoogleCalendarClient(
             // Google takes out of office, focus time and a working location only with their fixed fields, without guests or place.
             val fixed = StatusEvents.fixed(master.s("eventType").orEmpty())
             if (fixed.isNotEmpty()) {
-                listOf("attendees", "location", "reminders").forEach(out::remove)
+                listOf("attendees", "location", "reminders", "guestsCanModify", "guestsCanInviteOthers", "guestsCanSeeOtherGuests", "attachments").forEach(out::remove)
                 out.putAll(fixed)
             }
             out["recurrence"] = JsonArray(recurrence.map(::JsonPrimitive))
@@ -368,6 +390,7 @@ class GoogleCalendarClient(
             if (type == null) d.reminders?.minutes?.let { m["reminders"] = EventReminders.body(it) }
             m["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
             if (type == null) d.guests?.takeIf { it.isNotEmpty() }?.let { m["attendees"] = Guests.merge(emptyList(), it) }
+            if (type == null) m.putAll(extras(d))
             d.colorId?.let { m["colorId"] = JsonPrimitive(it) }
             if (d.recurrence.isNotEmpty()) m["recurrence"] = JsonArray(d.recurrence.map(::JsonPrimitive))
             if (type != null) {
@@ -422,6 +445,7 @@ class GoogleCalendarClient(
                 primary = o.b("primary") ?: false,
                 defaultReminders = popupMinutes(o.a("defaultReminders")),
                 dataOwner = o.s("dataOwner"),
+                meet = o.o("conferenceProperties")?.takeIf { it.containsKey("allowedConferenceSolutionTypes") }?.a("allowedConferenceSolutionTypes")?.any { (it as? JsonPrimitive)?.content == "hangoutsMeet" } ?: true,
             )
         }
 
@@ -449,6 +473,7 @@ class GoogleCalendarClient(
                     resource = x.b("resource") ?: false,
                     organizer = x.b("organizer") ?: false,
                     response = x.s("responseStatus"),
+                    optional = x.b("optional") ?: false,
                 )
             }
             val organizer = o.o("organizer")
@@ -493,6 +518,11 @@ class GoogleCalendarClient(
                 birthdayContact = Birthdays.contactOf(o),
                 routineId = o.o("extendedProperties").o("private").s(RoutineEvents.ROUTINE_PROP)?.takeIf { it.isNotEmpty() },
                 routineAt = o.o("extendedProperties").o("private").s(RoutineEvents.SERIES_PROP)?.takeIf { it.isNotEmpty() },
+                timeZone = if (dateOnly) null else o.o("start").s("timeZone"),
+                visibility = EventExtras.visibility(o.s("visibility")),
+                conference = o.o("conferenceData"),
+                rights = EventExtras.rights(o),
+                attachments = EventExtras.attachments(o),
             )
         }
 
@@ -512,8 +542,10 @@ class GoogleCalendarClient(
                 m["start"] = jsonOf("date" to sd)
                 m["end"] = jsonOf("date" to (e.endDate ?: Dates.dayOf(e.end, zone).toString()))
             } else {
-                m["start"] = jsonOf("dateTime" to Dates.offsetIso(e.start, zone), "timeZone" to zone.id)
-                m["end"] = jsonOf("dateTime" to Dates.offsetIso(e.end, zone), "timeZone" to zone.id)
+                val own = EventExtras.zoneOf(e, zone)
+                fun at(ms: Long) = JsonObject(listOfNotNull("dateTime" to JsonPrimitive(Dates.offsetIso(ms, own)), e.timeZone?.let { "timeZone" to JsonPrimitive(it) }).toMap())
+                m["start"] = at(e.start)
+                m["end"] = at(e.end)
             }
             m["transparency"] = JsonPrimitive(if (e.free) "transparent" else "opaque")
             e.colorId?.let { m["colorId"] = JsonPrimitive(it) }
@@ -552,6 +584,10 @@ class GoogleCalendarClient(
             m["reminders"] = e.reminders?.let { r ->
                 jsonOf("useDefault" to false, "overrides" to r.map { mapOf("method" to "popup", "minutes" to it) })
             } ?: jsonOf("useDefault" to true)
+            if (e.visibility != EventExtras.DEFAULT) m["visibility"] = JsonPrimitive(e.visibility)
+            e.conference?.let { m["conferenceData"] = it }
+            if (e.rights != GuestRights()) m.putAll(EventExtras.rightsBody(e.rights))
+            if (e.attachments.isNotEmpty()) m["attachments"] = EventExtras.attachmentsBody(e.attachments)
             e.joinUrl?.let { m["hangoutLink"] = JsonPrimitive(it) }
             e.uid?.let { m["iCalUID"] = JsonPrimitive(it) }
             return JsonObject(m)

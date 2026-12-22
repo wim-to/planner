@@ -3385,6 +3385,13 @@ kbd {
         position: absolute;
         inset: -6px;
     }
+    /* Two buttons side by side don't take each other's taps. */
+    .guest-chip .icon-btn:not(:last-child)::after {
+        right: -1px;
+    }
+    .guest-chip .icon-btn + .icon-btn::after {
+        left: -1px;
+    }
     .block:not(.short) .resize-edge {
         height: 14px;
     }

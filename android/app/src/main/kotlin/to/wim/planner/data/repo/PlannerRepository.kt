@@ -48,6 +48,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SlotCalendar
 import to.wim.planner.data.model.AccountGroups
+import to.wim.planner.data.model.EventExtras
 import to.wim.planner.data.model.EventReminders
 import to.wim.planner.data.model.EventRepeat
 import to.wim.planner.data.model.People
@@ -1699,7 +1700,7 @@ class PlannerRepository(
         // Its old Google dates go: an all-day event shows on its new days until Google answers.
         replaceEvent(e.copy(start = start, end = end, startDate = null, endDate = null))
         try {
-            cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.times(start, end, GoogleCalendarClient.asDates(e), z)), z, if (notify) "all" else "none")?.let(::replaceEvent)
+            cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.asDates(e).let { days -> GoogleCalendarClient.times(start, end, days, if (days) z else EventExtras.zoneOf(e, z)) }), z, if (notify) "all" else "none")?.let(::replaceEvent)
             // A slot's or event's tasks move along, each keeping its own time in it (Wim, 2026-12-20).
             if (!e.allDay) followSlot(kids, e.start, e.end, start, end)
             val moved = event(e.key) ?: e.copy(start = start, end = end)
@@ -1958,8 +1959,30 @@ class PlannerRepository(
         val z = zone()
         val before = _state.value.membership.members[e.key].orEmpty()
         val beforeDone = _state.value.membership.done[e.key].orEmpty()
+        val send = if (notify) "all" else "none"
+        val series = e.recurringEventId
+        var seriesNow: JsonObject? = null
+        // Another time zone for a series: worked out at the same clock times in the series' own (d),
+        // then written in the new one ([EventExtras.inZone]).
+        val newZone = EventExtras.zone(draft.timeZone)?.takeIf { !draft.allDay }
+        var d = draft
+        var was: ZoneId? = null
+        if (newZone != null && series != null && scope != SeriesScope.THIS) {
+            val master = try {
+                cal(e.calendarId).raw(e.calendarId, series)
+            } catch (ex: Exception) {
+                report(ex, Service.GOOGLE)
+                return false
+            }
+            seriesNow = master
+            val own = Recurrence.zoneOf(master) ?: z
+            if (own != newZone) {
+                was = own
+                d = draft.copy(start = EventExtras.rezone(draft.start, newZone, own), end = EventExtras.rezone(draft.end, newZone, own), timeZone = own.id)
+            }
+        }
         // Only what the dialog changed: a change made elsewhere since loading stays.
-        val fields = GoogleCalendarClient.changedFields(e, draft, z)
+        val fields = GoogleCalendarClient.changedFields(e, d, z)
         // The event's project and own colour live on the Google event ([EventStyle]).
         draft.style?.let { fields.putAll(EventStyle.fields(e, it, ::projectColor)) }
         if (isSlot(e) && e.guests.isEmpty() && slotTasks != null) {
@@ -1977,9 +2000,6 @@ class PlannerRepository(
             )
         }
         val kids = slotTasks ?: _state.value.membership.members[e.key].orEmpty()
-        val send = if (notify) "all" else "none"
-        val series = e.recurringEventId
-        var seriesNow: JsonObject? = null
         // An event that starts repeating, as Google answered it: the undo goes to it.
         var remade: CalEvent? = null
         val repeat = draft.repeat
@@ -2002,7 +2022,7 @@ class PlannerRepository(
             when {
                 series == null && repeat != null -> {
                     // Google asks the times and their time zone beside a rule.
-                    val zone = if (asDates) z else runSuspendCatching { Recurrence.zoneOf(cal(e.calendarId).raw(e.calendarId, e.id)) }.getOrNull() ?: z
+                    val zone = if (asDates) z else newZone ?: runSuspendCatching { Recurrence.zoneOf(cal(e.calendarId).raw(e.calendarId, e.id)) }.getOrNull() ?: z
                     val at = EventRepeat.apply(repeat, start, end, start, asDates, zone)
                     fields.putAll(GoogleCalendarClient.times(at.start, at.end, asDates, zone))
                     fields["recurrence"] = at.lines.toJson()
@@ -2013,18 +2033,18 @@ class PlannerRepository(
                     if (at.lines != null) moveLinks(e.calendarId, e.id, first) else moveLinks(e.calendarId, EventRepeat.instanceId(e.id, e.start, GoogleCalendarClient.asDates(e), z), e.id)
                 }
                 series == null || scope == SeriesScope.THIS -> cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(fields), z, send)?.let(::replaceEvent)
-                scope == SeriesScope.ALL || Recurrence.isFirst(e, cal(e.calendarId).raw(e.calendarId, series).also { seriesNow = it }, z) -> {
+                scope == SeriesScope.ALL || Recurrence.isFirst(e, seriesNow ?: cal(e.calendarId).raw(e.calendarId, series).also { seriesNow = it }, z) -> {
                     // Keep the series' own first date: shift its master by as much as this instance moved.
                     val master = seriesNow ?: cal(e.calendarId).raw(e.calendarId, series)
                     val ms = Dates.parse(master.o("start").s("dateTime") ?: master.o("start").s("date"), z) ?: e.start
                     val all = LinkedHashMap(fields)
                     if (fields.containsKey("start")) {
-                        val asDates = GoogleCalendarClient.asDates(e, draft.allDay)
+                        val asDates = GoogleCalendarClient.asDates(e, d.allDay)
                         // On the clock of the series' own time zone, which it keeps; days are this phone's.
                         val sz = Recurrence.zoneOf(master) ?: z
                         val clock = if (asDates) z else sz
-                        val moved = Dates.shiftOnClock(ms, e.start, draft.start, clock)
-                        all.putAll(GoogleCalendarClient.times(moved, Dates.shiftOnClock(moved, draft.start, draft.end, clock), asDates, clock))
+                        val moved = Dates.shiftOnClock(ms, e.start, d.start, clock)
+                        all.putAll(GoogleCalendarClient.times(moved, Dates.shiftOnClock(moved, d.start, d.end, clock), asDates, clock))
                         // The days in the repeat rule move along with the first date.
                         val rules = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
                         Recurrence.move(rules, ms, moved, asDates, sz, z).takeIf { it != rules }?.let { all["recurrence"] = it.toJson() }
@@ -2044,10 +2064,15 @@ class PlannerRepository(
                         all.putAll(GoogleCalendarClient.times(at.start, at.end, days, clock))
                         all["recurrence"] = at.lines.toJson()
                     }
-                    cal(e.calendarId).patch(e.calendarId, series, JsonObject(all), z, send)
+                    val body = was?.let { from ->
+                        // The same clock times: only the zone changes, so the series' own times and rule are written again.
+                        val base = listOf("start", "end", "recurrence").mapNotNull { k -> master[k]?.let { k to it } }.toMap()
+                        EventExtras.inZone(JsonObject(base + all), from, newZone!!)
+                    } ?: JsonObject(all)
+                    cal(e.calendarId).patch(e.calendarId, series, body, z, send)
                     if (repeat?.kind == EventRepeat.NONE) moveLinks(e.calendarId, e.id, series)
                 }
-                else -> splitSeries(e, seriesNow ?: cal(e.calendarId).raw(e.calendarId, series), JsonObject(fields), send, repeat)
+                else -> splitSeries(e, seriesNow ?: cal(e.calendarId).raw(e.calendarId, series), JsonObject(fields), send, repeat, newZone.takeIf { was != null })
             }
             if (!draft.allDay && (isSlot(e) || !e.allDay)) {
                 // A slot's or event's tasks: one it held moves along with it; one added in the dialog
@@ -2160,9 +2185,10 @@ class PlannerRepository(
      * old one had left, then the old series ends before [e]. The new one is made first, so a
      * failure never leaves the series cut short without its second half. It keeps the series' time
      * zone. Without a new time it starts where the series had [e] and is as long as the series: an
-     * occurrence moved on its own before stays the exception it was. [repeat]: the rule it goes on with.
+     * occurrence moved on its own before stays the exception it was. [repeat]: the rule it goes on with. [to]: another
+     * time zone for the new series, at the same clock times.
      */
-    private suspend fun splitSeries(e: CalEvent, master: JsonObject, fields: JsonObject, send: String, repeat: EventRepeat.Rule? = null) {
+    private suspend fun splitSeries(e: CalEvent, master: JsonObject, fields: JsonObject, send: String, repeat: EventRepeat.Rule? = null, to: ZoneId? = null) {
         val masterId = e.recurringEventId ?: return
         val z = zone()
         val client = cal(e.calendarId)
@@ -2194,8 +2220,8 @@ class PlannerRepository(
             Recurrence.move(rest, at, start, days, sz, z)
         }
         val whole = GoogleCalendarClient.followingBody(master, times, JsonObject(fields - "start" - "end"), next.orEmpty())
-        val body = if (next == null) JsonObject(whole - "recurrence") else whole
-        val made = client.insertRaw(e.calendarId, body, z, send, conference = body.containsKey("conferenceData"))
+        val body = (if (next == null) JsonObject(whole - "recurrence") else whole).let { if (to != null) EventExtras.inZone(it, sz, to) else it }
+        val made = client.insertRaw(e.calendarId, body, z, send)
         try {
             client.patch(e.calendarId, masterId, jsonOf("recurrence" to Recurrence.endBefore(rules, at, asDates, z)), z, send)
         } catch (ex: Exception) {
@@ -2203,7 +2229,7 @@ class PlannerRepository(
             throw ex
         }
         // Its linked tasks stay with the event that was open.
-        if (repeat != null && made != null) moveLinks(e.calendarId, e.id, if (next == null) made.id else EventRepeat.instanceId(made.id, start, days, z))
+        if (repeat != null && made != null) moveLinks(e.calendarId, e.id, if (next == null) made.id else EventRepeat.instanceId(made.id, if (to != null && !days) EventExtras.rezone(start, sz, to) else start, days, z))
     }
 
     /**
@@ -2219,7 +2245,8 @@ class PlannerRepository(
                 val patched = cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(mapOf("status" to JsonPrimitive("confirmed")) + fields), zone())
                 if (outbox?.targets("google")?.containsKey(e.id) == true) {
                     val z = zone()
-                    val times = GoogleCalendarClient.times(e.start, e.end, GoogleCalendarClient.asDates(e), z)
+                    val days = GoogleCalendarClient.asDates(e)
+                    val times = GoogleCalendarClient.times(e.start, e.end, days, if (days) z else EventExtras.zoneOf(e, z))
                     val whole = GoogleCalendarClient.followingBody(GoogleCalendarClient.rawEvent(e, z), times, JsonObject(fields), emptyList()) - "recurrence"
                     cal(e.calendarId).insertRaw(e.calendarId, JsonObject(whole + mapOf("id" to JsonPrimitive(e.id), "status" to JsonPrimitive("confirmed"))), z)
                 } else {
@@ -2230,6 +2257,11 @@ class PlannerRepository(
                 val draft = EventDraft(
                     e.title, e.start, e.end, GoogleCalendarClient.asDates(e), e.description.ifEmpty { null }, e.location.ifEmpty { null }, e.free,
                     colorId = e.colorId,
+                    timeZone = EventExtras.zone(e.timeZone)?.id,
+                    visibility = e.visibility,
+                    conference = e.conference,
+                    rights = e.rights,
+                    attachments = e.attachments,
                     statusType = e.eventType.takeIf { StatusEvents.isStatus(e) },
                     status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
                 )

@@ -83,11 +83,11 @@ class OfflineCallsTest {
         // The queue is stored with the path relative to the calendar API and the query apart.
         val op = PlannerJson.decodeFromString(OutboxState.serializer(), p.storage.text!!).ops.single()
         assertEquals("calendars/me%40x.be/events", op.req.path)
-        assertEquals(mapOf("sendUpdates" to "none"), op.req.query)
+        assertEquals(mapOf("sendUpdates" to "none", "conferenceDataVersion" to "1", "supportsAttachments" to "true"), op.req.query)
         p.online = true
         val r = p.outbox.flush()
         assertEquals(1, r.sent)
-        assertEquals("POST https://www.googleapis.com/calendar/v3/calendars/me%40x.be/events?sendUpdates=none", p.sent.single())
+        assertEquals("POST https://www.googleapis.com/calendar/v3/calendars/me%40x.be/events?sendUpdates=none&conferenceDataVersion=1&supportsAttachments=true", p.sent.single())
         assertFalse(p.outbox.offline.value)
     }
 

@@ -1,6 +1,8 @@
 package to.wim.planner.data.model
 
+import kotlinx.serialization.json.JsonNull
 import to.wim.planner.data.api.EventDraft
+import java.time.ZoneId
 
 /**
  * "Ongedaan maken" after saving (spec 4): what puts an edit back. Plain, so it is unit tested.
@@ -27,6 +29,12 @@ object UndoEdits {
             style = draft.style?.let { EventStyle.Choice(e.projectId, EventStyle.ownColor(e)) },
             statusType = e.eventType.takeIf { status && draft.statusType != null },
             status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
+            timeZone = draft.timeZone?.let { EventExtras.zoneOf(e, ZoneId.systemDefault()).id },
+            visibility = draft.visibility?.let { e.visibility },
+            // A new Meet link goes again; one taken away comes back as it was.
+            conference = draft.conference?.let { e.conference ?: JsonNull },
+            rights = draft.rights?.let { e.rights },
+            attachments = draft.attachments?.let { e.attachments },
             reminders = draft.reminders?.let { EventReminders.Choice(e.reminders) },
         )
     }

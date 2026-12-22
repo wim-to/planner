@@ -5,6 +5,7 @@
 
 import { guestsChanged, guestsOf } from './guests.js';
 import { ownColor } from './eventStyle.js';
+import { visibilityOf, zoneOf } from './eventExtras.js';
 import { ownMinutes } from './eventReminders.js';
 import { NO_REPEAT } from './eventRepeat.js';
 
@@ -26,6 +27,12 @@ export function eventRevert(ev, changes) {
   if (changes.start) Object.assign(back, { start: ev.start, end: ev.end, allDay: !!ev.allDay });
   // Only an event that didn't repeat gets here: a changed series has no undo.
   if (changes.repeat) Object.assign(back, { repeat: NO_REPEAT, start: ev.start, end: ev.end, allDay: !!ev.allDay });
+  if (changes.zone) back.zone = zoneOf(ev);
+  if (changes.visibility !== undefined) back.visibility = visibilityOf(ev);
+  // A new Meet link goes again; one taken away comes back as it was.
+  if (changes.conferenceData !== undefined) back.conferenceData = ev.conferenceData || null;
+  if (changes.guestRights) back.guestRights = ev.guestRights;
+  if (changes.attachments) back.attachments = ev.attachments || [];
   if (changes.calId && changes.calId !== ev.calId) back.calId = ev.calId;
   if (changes.style) back.style = { projectId: ev.projectId || null, color: ownColor(ev) };
   if (changes.status)

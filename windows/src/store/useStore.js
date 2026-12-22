@@ -11,6 +11,8 @@ import { oneAtATime } from '../lib/oneAtATime.js';
 import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { FOLD_LISTS, setFolded } from '../lib/fold.js';
+import { changeZone, ownZone, rezone, rightsBody, seriesInZone } from '../lib/eventExtras.js';
+import { validZone } from '../lib/zones.js';
 import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
 import { accountKnown, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
@@ -1239,10 +1241,10 @@ export const useStore = create((set, get) => {
      * `status`: {type, autoDecline, declineMessage, place, placeLabel} for out of office, focus time
      * or a working location (lib/statusEvents.js), with the times and fields Google asks of it.
      */
-    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none', reload = true, timeZone }) {
+    async createEvent({ calId, title, start, end, allDay = false, transparency, description, location, recurrence, guests, colorId, style, status, reminders, extendedProperties, sendUpdates = 'none', reload = true, timeZone, visibility, conferenceData, guestRights, attachments }) {
       return get().eventWrite(async () => {
         const attendees = guests && guests.length && !status ? { attendees: mergeAttendees([], guests) } : {};
-        const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}) };
+        const extra = { ...(location && !status ? { location } : {}), ...(recurrence && recurrence.length ? { recurrence } : {}), ...(Array.isArray(reminders) && !status ? { reminders: remindersBody(reminders, null) } : {}), ...(status ? {} : { ...(visibility && visibility !== 'default' ? { visibility } : {}), ...(conferenceData ? { conferenceData } : {}), ...(guestRights ? rightsBody(guestRights) : {}), ...(attachments && attachments.length ? { attachments } : {}) }) };
         const times = status ? statusTimes(status.type, { start, end, allDay }) : { start, end, allDay };
         const statusFields = status ? { ...statusFixed(status.type), ...statusProps(status.type, status) } : {};
         const ev = await api.google.insert(calId, { summary: title, ...toGoogleTimes(times.start, times.end, times.allDay, timeZone), ...(transparency ? { transparency } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(style ? newStyleFields(style, get().projectColorOf) : {}), ...(extendedProperties ? { extendedProperties } : {}), ...attendees, ...extra, ...statusFields }, sendUpdates);
@@ -1344,7 +1346,7 @@ export const useStore = create((set, get) => {
       // invitation the series can't be split into a new event of your own (lib/eventStyle.js).
       const styleOnly = onlyStyle(ev, changes);
       const invitation = ev.hasGuests && !ev.organizerSelf;
-      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit', { self: !changes.repeat, following: !(styleOnly && invitation) });
+      const scope = changes.noUndo ? 'this' : await get().askScope(ev, 'edit', { self: !changes.repeat && changes.visibility === undefined, following: !(styleOnly && invitation) });
       if (!scope) return null;
       let sendUpdates = 'none';
       const newGuests = changes.guests && guestsChanged(guestsOf(ev.rawAttendees), changes.guests) ? changes.guests : null;
@@ -1366,6 +1368,11 @@ export const useStore = create((set, get) => {
         // Its own reminders or the calendar's defaults; e-mail reminders stay (lib/eventReminders.js).
         if (changes.reminders !== undefined) body.reminders = remindersBody(changes.reminders, ev.reminders);
         if (changes.transparency !== undefined) body.transparency = changes.transparency;
+        // Google Meet, who sees it, what guests may do, Drive files (lib/eventExtras.js).
+        if (changes.visibility !== undefined) body.visibility = changes.visibility;
+        if (changes.conferenceData !== undefined) body.conferenceData = changes.conferenceData;
+        if (changes.guestRights) Object.assign(body, rightsBody(changes.guestRights));
+        if (changes.attachments) body.attachments = changes.attachments;
         // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
         if (changes.status) Object.assign(body, statusProps(ev.eventType, changes.status));
         // The event's project and own colour live on the Google event (lib/eventStyle.js).
@@ -1378,11 +1385,13 @@ export const useStore = create((set, get) => {
         }
         // An event Google keeps from 0:00 to 0:00 with times keeps times (shown as all-day).
         allDay = asDates(ev, allDay);
-        if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay));
+        // It keeps its own time zone, or gets the one chosen here (always with its times).
+        const zone = (!allDay && changes.start && validZone(changes.zone)) || null;
+        if (changes.start) Object.assign(body, toGoogleTimes(changes.start, changes.end, allDay, zone || seriesZone(ev)));
         // An event that starts repeating (or, undone, stops): its rule, with the times and time zone Google needs beside it.
         if (changes.repeat && !ev.recurringEventId) {
-          const at = withRepeat(ev, changes.start ? changes : ev, changes.repeat, (changes.start ? changes : ev).start, allDay);
-          Object.assign(body, toGoogleTimes(at.start, at.end, allDay, seriesZone(ev)), { recurrence: at.recurrence });
+          const at = withRepeat(zone ? { ...ev, timeZone: zone } : ev, changes.start ? changes : ev, changes.repeat, (changes.start ? changes : ev).start, allDay);
+          Object.assign(body, toGoogleTimes(at.start, at.end, allDay, zone || seriesZone(ev)), { recurrence: at.recurrence });
         }
         // The guest list as Google has it now: an answer or guest added since loading is kept.
         if (newGuests && scope === 'this') body.attendees = mergeAttendees((await freshAttendees(ev.calId, ev.id)) ?? ev.rawAttendees, newGuests);
@@ -1390,6 +1399,10 @@ export const useStore = create((set, get) => {
           const series = await api.google.event(ev.calId, ev.recurringEventId);
           if (!series) throw new Error(t('recurring.seriesGone'));
           const attendees = newGuests ? mergeAttendees(series.rawAttendees, newGuests) : null;
+          // Another time zone: worked out at the same clock times in the series' own, then written in the new one.
+          const was = seriesZone(series) || ownZone();
+          const rezoned = !!zone && zone !== was;
+          if (rezoned) changes = { ...changes, ...changeZone({ start: changes.start, end: changes.end }, zone, was) };
           if (scope === 'all' || isFirst(series, ev)) {
             if (attendees) body.attendees = attendees;
             if (changes.start) {
@@ -1408,6 +1421,7 @@ export const useStore = create((set, get) => {
               Object.assign(body, toGoogleTimes(at.start, at.end, days, seriesZone(series)), { recurrence: at.recurrence });
               if (changes.repeat.kind === 'none') get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ ev: series.id }));
             }
+            if (rezoned) Object.assign(body, seriesInZone(body, was, zone, series.recurrence));
             // To the other calendar first: when Google refuses that, nothing has changed yet.
             const calId = moves ? (await api.google.move(ev.calId, series.id, changes.calId)).calId : ev.calId;
             if (Object.keys(body).length) await api.google.patch(calId, series.id, body, sendUpdates);
@@ -1422,7 +1436,8 @@ export const useStore = create((set, get) => {
             const rest = splitRecurrence(series, splitAt, instances);
             const recurrence = changes.repeat ? withRepeat({ timeZone: series.timeZone }, { start, end }, followingRepeat(series, ev, changes.repeat, rest), start, asDays).recurrence : moveRecurrence(rest, splitAt, start, asDays, seriesZone(series));
             // The new series first: when that fails, the old one still holds every occurrence.
-            const made = await api.google.insert(changes.calId || ev.calId, followingSeriesBody(series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end, allDay: asDays, recurrence }), sendUpdates);
+            const next = followingSeriesBody(series, { changes: { ...body, ...(attendees ? { attendees } : {}) }, start, end, allDay: asDays, recurrence });
+            const made = await api.google.insert(changes.calId || ev.calId, rezoned ? seriesInZone(next, was, zone) : next, sendUpdates);
             try {
               await api.google.patch(ev.calId, series.id, { recurrence: endSeriesBefore(series.recurrence, splitAt, asDates(series)) }, sendUpdates);
             } catch (e) {
@@ -1431,7 +1446,7 @@ export const useStore = create((set, get) => {
               throw e;
             }
             // Its linked tasks stay with the event that was open.
-            if (changes.repeat) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: made.calId, ev: recurrence ? instanceId(made.id, start, asDays) : made.id }));
+            if (changes.repeat) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: made.calId, ev: recurrence ? instanceId(made.id, rezoned ? rezone(start, was, zone) : start, asDays) : made.id }));
           }
           await get().loadEvents({ quiet: true });
           set({ panel: null });
@@ -1440,7 +1455,7 @@ export const useStore = create((set, get) => {
         let saved = ev;
         if (moves && ev.recurringEventId) {
           // Google moves a series, never one of its occurrences: a single copy in the other calendar takes its place.
-          saved = await api.google.insert(changes.calId, followingSeriesBody(ev, { changes: body, start: changes.start || ev.start, end: changes.end || ev.end, allDay }), sendUpdates);
+          saved = await api.google.insert(changes.calId, followingSeriesBody(zone ? { ...ev, timeZone: zone } : ev, { changes: body, start: changes.start || ev.start, end: changes.end || ev.end, allDay }), sendUpdates);
           try {
             await api.google.remove(ev.calId, ev.id, sendUpdates);
           } catch (e) {
