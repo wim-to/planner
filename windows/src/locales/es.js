@@ -916,7 +916,7 @@ export default {
   'stats.open': 'abiertas',
   'stats.doneOf': '{a} de {b} hechas',
   'stats.overdue': '{n} con retraso',
-  'stats.planned': '{a} planificadas · {b} aún no',
+  'stats.planned': 'Planificadas: {a} · Aún no: {b}',
   'stats.moments': '{a} de {b} veces',
   'stats.missed': '{n} perdidas',
   'stats.of': '{a} de {b}',

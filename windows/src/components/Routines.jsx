@@ -197,9 +197,9 @@ function LowSupply({ routine: r }) {
   const locale = useLocale();
   if (!supplyLow(r)) return null;
   return (
-    <span className="routine-low ellipsis">
+    <span className="routine-low">
       <ErrorCircle16Regular aria-hidden="true" />
-      {t('routines.supplyLow', { n: `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim() })}
+      <span>{t('routines.supplyLow', { n: `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim() })}</span>
     </span>
   );
 }

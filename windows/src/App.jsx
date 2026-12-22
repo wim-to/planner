@@ -423,8 +423,15 @@ function CalendarNav() {
         <>
             {/* Vandaag first, as up to 1.53.3 (a phone-width window has it in the view row). */}
             {!phone && (
-                <button type="button" className="btn" onClick={() => setAnchor(new Date())}>
-                    {t("view.today")}
+                <button
+                    type="button"
+                    className="btn head-today"
+                    aria-label={t("view.today")}
+                    title={t("view.today")}
+                    onClick={() => setAnchor(new Date())}
+                >
+                    <CalendarToday20Regular aria-hidden="true" />
+                    <span>{t("view.today")}</span>
                 </button>
             )}
             <IconButton
@@ -506,22 +513,6 @@ const VIEWS = [
     ["day", "view.day"],
 ];
 
-/** The view switch in the calendar's toolbar. */
-function ViewSwitch() {
-    const t = useT();
-    const view = useStore(
-        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
-    );
-    const setView = useStore((s) => s.setView);
-    const views = VIEWS.map(([v, l]) => [v, t(l)]);
-    // The views as buttons side by side, Fluent's segmented choice (Wim, 2026-12-17: no drop-down).
-    return (
-        <div className="view-seg">
-            <Segmented label={t("view.label")} value={view} onChange={setView} options={views} />
-        </div>
-    );
-}
-
 const VIEW_ICONS = {
     day: CalendarDay20Regular,
     "3day": Calendar3Day20Regular,
@@ -529,6 +520,51 @@ const VIEW_ICONS = {
     month: CalendarMonth20Regular,
     schedule: CalendarAgenda20Regular,
 };
+
+/** The toolbar's room beside the view switch: Vandaag, the arrows, the period, the spinner, the filter and the gaps. */
+const HEAD_ROOM = 430;
+
+/**
+ * The view switch in the calendar's toolbar. Beside an open Taken list in a smaller window the names
+ * don't all fit: then only the chosen view keeps its name and the others show their icon, as in the
+ * phone-width row, so the period stays readable.
+ */
+function ViewSwitch() {
+    const t = useT();
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
+    const setView = useStore((s) => s.setView);
+    const ref = useRef(null);
+    const [all, setAll] = useState(true);
+    const labels = VIEWS.map(([, l]) => t(l)).join("|");
+    useLayoutEffect(() => {
+        const head = ref.current?.closest(".cal-head");
+        if (!head) return undefined;
+        const ctx = document.createElement("canvas").getContext("2d");
+        const measure = () => {
+            const button = ref.current?.querySelector("button");
+            if (!button) return;
+            ctx.font = getComputedStyle(button).font;
+            const widths = labels.split("|").map((l) => ctx.measureText(l).width);
+            setAll(labelsFit(widths, head.clientWidth - HEAD_ROOM, 25, 0));
+        };
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(head);
+        return () => ro.disconnect();
+    }, [labels]);
+    const views = VIEWS.map(([v, l]) => {
+        const Icon = VIEW_ICONS[v];
+        return [v, t(l), all || v === view ? null : <Icon key={v} />];
+    });
+    // The views as buttons side by side, Fluent's segmented choice (Wim, 2026-12-17: no drop-down).
+    return (
+        <div className="view-seg" ref={ref}>
+            <Segmented label={t("view.label")} value={view} onChange={setView} options={views} />
+        </div>
+    );
+}
 
 /**
  * Phone-width window: the views as a row of buttons under the calendar's toolbar, then Vandaag, as

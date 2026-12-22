@@ -1,5 +1,15 @@
 # Technical decisions
 
+## 2026-12-22: The PC and website in a smaller window
+
+Every screen was looked at in four sizes and four languages. Between 900 and about 1200 px, with
+the Taken list beside the calendar, the toolbar did not fit: the period was squeezed away, and in
+German the views ran over the list's title. There the views other than the chosen one now show
+their icon (as in the phone-width row) and Vandaag is an icon; below 1024 px the side panel is
+360 px instead of 420. Also: a planning label without room for its day drops out whole, "running
+low" takes a second line, a long project name no longer pushes its arrows down, and long button
+names in a narrow panel wrap instead of being cut off.
+
 ## 2026-12-22: Busy services, long lists and renamed Notion statuses
 
 - **Too many calls at once** (429, Notion's 529, Google's 403 for it) used to be an error at once,
