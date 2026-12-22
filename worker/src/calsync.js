@@ -215,6 +215,7 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
   let create = [];
   const patch = [];
   const uids = new Map(); // each new copy's iCalUID
+  const before = new Map(); // where the copy of a moved occurrence was, by its new copy
   // The same meeting can be in two source calendars (both invited): one copy is enough.
   const handled = new Set();
   const destUids = new Set([...destEvents, ...ended].map((event) => event.iCalUID).filter(Boolean));
@@ -241,6 +242,8 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
       } else if (fits(source)) {
         create.push(wanted);
         uids.set(wanted, source.iCalUID);
+        const first = source.recurringEventId ? source.originalStartTime : null;
+        if (source.recurringEventId) before.set(wanted, first ? startMs(copyOf({ ...source, start: first, end: first }, config, tag)) : null);
       }
     }
   }
@@ -248,7 +251,8 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
   // briefly unreachable would make its copies look orphaned.
   if (allOk) {
     // A moved event: its copy moves along and keeps its id, so a task linked to it and its own
-    // reminders stay. Only one for one: the occurrences of a series share their iCalUID.
+    // reminders stay. Only one for one: the occurrences of a series share their iCalUID. An occurrence
+    // also has to come from that copy's time: a cancelled one is no match for one new in the window.
     const uidOf = (event) => event.description.match(regex)[1];
     const only = (list, of) => {
       const seen = new Map();
@@ -259,7 +263,7 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
     const moved = new Set();
     for (const [uid, event] of only([...managed.values()], uidOf)) {
       const wanted = event && fresh.get(uid);
-      if (!wanted) continue;
+      if (!wanted || (before.has(wanted) && before.get(wanted) !== startMs(event))) continue;
       moved.add(wanted);
       managed.delete(`${startMs(event)}-${uid}`);
       patch.push({ id: event.id, body: patchFor(event, wanted) });

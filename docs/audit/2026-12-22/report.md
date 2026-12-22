@@ -399,6 +399,22 @@ Nothing serious. Smaller, all fixed:
   tapped while its form was open could let the form write back older values. "Passend maken" reported success
   when Google had refused it.
 
+## Nineteenth round (the extra round after a clean one)
+
+Four fresh reviewers. Nothing serious. Fixed:
+
+- Server: with calendar sync, a cancelled day of a series and a day that just came into the window
+  were taken for one moved meeting (from round 17, never live). The cancelled day's copy moved to
+  the far end of the window, and an open task linked to it went along. An occurrence's copy now
+  only moves when it stood at that occurrence's original time.
+- Windows and website: a load of the times that began before a running timer's text was saved
+  brought the old text back in the open form.
+- Windows and website: a late answer of Toggl closed another form.
+- Android: the kept option lists of a timer's fields were gone after every load, so a stop without a
+  connection didn't know them.
+
+What stays open is in issue 441.
+
 ## Still open after both rounds
 
 Fixed afterwards, on the same day (`docs/decisions.md`, "The root causes behind the last sync bugs"):

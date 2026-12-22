@@ -19,6 +19,7 @@ let slot = null;
 let page = null;
 let slow = [];
 let slowWrite = [];
+let slowQuery = 0;
 /** What a Notion query still answers when it is behind on the page itself. */
 let stale = null;
 let refuseDelete = false;
@@ -56,7 +57,9 @@ const platform = {
         return ok(page);
       }
       if (path === 'databases/d') return ok({ id: 'd', properties: { Name: { type: 'title', title: {} }, Datum: { type: 'date' }, Status: { type: 'status', status: { options: [], groups: [] } } } });
-      return ok({ results: page && path.endsWith('/query') ? [stale || page] : [] });
+      const answer = structuredClone(page && path.endsWith('/query') ? [stale || page] : []);
+      if (path.endsWith('/query')) await wait(slowQuery);
+      return ok({ results: answer });
     }
     if (service === 'clickup') {
       if (method === 'DELETE' && refuseDelete) return { status: 403, data: { err: 'no' } };
@@ -187,6 +190,22 @@ function entryOf(more = {}) {
   return entry;
 }
 const dates = () => page.properties.Datum.date;
+
+test('a load asked before the form saved its text does not bring the old text back (round 19)', async () => {
+  const entry = entryOf();
+  slowQuery = 100;
+  const load = s().loadNotionTime();
+  await wait(20);
+  slowQuery = 0;
+  assert.equal(await s().autoSaveEntry(entry, { description: 'Quote for Jan' }), true);
+  await load;
+  assert.equal(s().entries.find((e) => e.id === entry.id).description, 'Quote for Jan');
+  // A later load is the truth again: the text changed on the phone meanwhile.
+  page = { ...page, properties: { ...page.properties, Name: { type: 'title', title: [{ plain_text: 'From the phone' }] } } };
+  await wait(5);
+  await s().loadNotionTime();
+  assert.equal(s().entries.find((e) => e.id === entry.id).description, 'From the phone');
+});
 
 test('Stop pressed while an edit of the start is still being checked keeps its end', async () => {
   const entry = entryOf();

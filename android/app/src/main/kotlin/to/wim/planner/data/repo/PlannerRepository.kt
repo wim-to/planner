@@ -752,6 +752,7 @@ class PlannerRepository(
                 togglProjects = togglLoad.projects,
                 onlineAt = if (errors.values.none { it.offline }) clock() else old.onlineAt,
                 gtt = _state.value.data.gtt,
+                options = _state.value.data.options,
                 zone = z.id,
             )
             if (session == sessions) {

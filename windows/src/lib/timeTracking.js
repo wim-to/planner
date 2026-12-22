@@ -402,6 +402,26 @@ export function dropStale(recent, now = Date.now()) {
 }
 
 /**
+ * What was saved in a timer's form while a load was under way, laid over that load's answer: it was
+ * asked before the save, and its old text would come back in the open form.
+ */
+export function createEntryEdits() {
+  let edits = [];
+  return {
+    record(id, put, now = Date.now()) {
+      edits = [...edits.filter((e) => now - e.at < 10 * RECENT_MS), { id, put, at: now }];
+    },
+    apply(list, startedAt) {
+      const during = edits.filter((e) => e.at >= startedAt);
+      return during.length ? list.map((x) => during.reduce((e, { id, put }) => (id === x.id ? put(e) : e), x)) : list;
+    },
+    clear() {
+      edits = [];
+    },
+  };
+}
+
+/**
  * Merges a fresh load of entries with what this device just did, because Notion's query can lag:
  * an entry stopped here less than a minute ago that still reads as running keeps its stopped
  * version (`recentlyStopped`: id -> {at, entry}); an entry started here less than a minute ago that

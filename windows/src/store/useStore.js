@@ -33,7 +33,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -189,6 +189,8 @@ const eventsGuard = createLoadGuard();
 const tasksGuard = createLoadGuard();
 // Tasks deleted, ticked off or changed here, laid over every load's answer (lib/taskEdits.js).
 const taskEdits = createTaskEdits();
+// The same for what a running timer's form saved during a load of the times.
+const entryEdits = createEntryEdits();
 // Google Tasks times (lib/gtasktimes.js): Google's tasks indexed for matching, and when they were read.
 let gttIndex = null;
 /** The answer Google Tasks times gave last (its `tasks`), for the tasks only Google's sync service shows. */
@@ -1030,6 +1032,7 @@ export const useStore = create((set, get) => {
       eventsGuard.wrote();
       tasksGuard.wrote();
       taskEdits.clear();
+      entryEdits.clear();
       gttIndex = null;
       gttTimes = null;
       gttAt = 0;
@@ -2845,6 +2848,7 @@ export const useStore = create((set, get) => {
       const loaded = [];
       const timeErrors = {};
       const same = sessionGate.mark();
+      const startedAt = Date.now();
       await Promise.all(
         projects.map(async (p) => {
           const cfg = p.time;
@@ -2872,7 +2876,7 @@ export const useStore = create((set, get) => {
       const previous = get().entries;
       dropStale(recentlyStarted);
       dropStale(recentlyStopped);
-      const { entries, stoppedElsewhere } = reconcileEntries({ loaded: withQueued('notion', loaded, previous), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
+      const { entries, stoppedElsewhere } = reconcileEntries({ loaded: entryEdits.apply(withQueued('notion', loaded, previous), startedAt), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
       // The entries of the weeks loaded before stay (never an old running timer).
       const from = dayStart(addDays(r.start, -1));
       const to = dayStart(addDays(r.end, 1));
@@ -2964,7 +2968,7 @@ export const useStore = create((set, get) => {
         const [updated] = mapTogglEntries([raw], list, byWs, entry.acct || '0');
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
-        if (!updated) set({ panel: null });
+        if (!updated) set((s) => (s.panel?.type === 'toggl' && s.panel.id === entry.id ? { panel: null } : {}));
         // None for a running timer, as on Android: it would undo a stop made elsewhere meanwhile.
         if (!noUndo && !entry.running) get().pushUndo(t('undo.entrySaved'), () => get().saveTogglEntry(updated || entry, { ...togglRevert(entry), noUndo: true }));
         return true;
@@ -3618,7 +3622,9 @@ export const useStore = create((set, get) => {
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         await timeN(project).update(entry.id, editProperties(project.time, { description, start, extra }));
-        editShown((e) => (e.id === entry.id ? { ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e));
+        const put = (e) => ({ ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) });
+        entryEdits.record(entry.id, put);
+        editShown((e) => (e.id === entry.id ? put(e) : e));
         return true;
       } catch (e) {
         if (isPageGone(e)) await get().pageGone(entry);

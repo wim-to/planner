@@ -46,6 +46,8 @@ Every device keeps a copy that can be minutes old, and wrote whole things from i
 - **An answer closes only the panel that asked** (`samePanel`, `lib/leaveGuard.js`), and every form that saves
   with a button asks before unsaved changes are lost.
 - **A calendar sync copy belongs to the sync:** the connector changes only its reminders.
+- **A copy moves along with one day of a series only from that day's original time** (calendar sync):
+  a cancelled day and a new one in the window share their id, but aren't the same meeting.
 - **A task follows its meeting only after the links are read from the server.** No answer: it stays.
 - **An event's files** are added and taken out on the list Google has now (`rebaseAttachments`).
 - **A Notion date with an end keeps its length** when its start changes (`keepDateEnd`, Android

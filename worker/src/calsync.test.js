@@ -546,6 +546,16 @@ test('a moved event keeps its copy, a series and a second new time do not mix (a
   // One of them moved: that one goes along, the other is untouched.
   const one = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [at('s', '10'), at('s', '15')]);
   assert.deepEqual([one.create.length, one.remove, one.patch.map((x) => x.id)], [0, [], ['c1']]);
+  // A cancelled occurrence and another one that just came into the window: not the same (round 19).
+  const occurrence = (hour, first) => ({ ...at('s', hour), recurringEventId: 's', originalStartTime: { dateTime: `2026-12-23T${first}:00:00Z` } });
+  const cancelled = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [occurrence('10', '10'), occurrence('15', '15')]);
+  assert.deepEqual([cancelled.create.length, cancelled.remove, cancelled.patch], [1, ['c1'], []]);
+  const shifted = plan([copy('c1', 's', '09'), copy('c2', 's', '10')], [occurrence('10', '10'), occurrence('15', '09')]);
+  assert.deepEqual([shifted.create, shifted.remove, shifted.patch.map((x) => x.id)], [[], [], ['c1']]);
+  // With a buffer the copy starts earlier than the occurrence did.
+  const wide = { id: 'src', bufferBeforeM: 15 };
+  const buffered = planJob(job, [{ id: 'c1', ...copyOf(at('s', '09'), wide, TAG) }], [{ config: wide, events: [occurrence('15', '09')], ok: true }]);
+  assert.deepEqual([buffered.create, buffered.remove, buffered.patch.map((x) => x.id)], [[], [], ['c1']]);
   // A source that couldn't be read: nothing is taken for moved.
   const partly = planJob(job, [copy('c1', 'm', '09')], [{ config: { id: 'src' }, events: [at('m', '14')], ok: true }, { config: { id: 'b' }, events: [], ok: false }]);
   assert.deepEqual([partly.create.length, partly.remove, partly.patch], [1, [], []]);
