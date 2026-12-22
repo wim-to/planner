@@ -87,8 +87,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   24 px circle, else the first letter on the strong accent colour. No FAB and no floating timer on
   the desktop or the website. Under 600 px the places move to a bar at the bottom (icon above its
   name, a short accent bar over the current one). The calendar's toolbar runs Vandaag, the arrows,
-  the period, then the view buttons side by side and the filter. Kalender has the side panel on the
-  right, 420 px wide like an item's panel so the calendar keeps its width when one opens: its head
+  the period, then the view buttons side by side and the filter; when the names do not fit, only the
+  chosen view keeps its name and the others show their icon. Kalender has the side panel on the
+  right, 420 px wide (360 below 1024 px) like an item's panel so the calendar keeps its width when one opens: its head
   "Taken" with its own filter (a dot when it differs from its default); it doesn't fold (Wim,
   2026-12-17); then the projects as small cards that wrap (the project's colour on the left, the
   hours still to plan under the name; drag one onto the calendar or click it for new project time),

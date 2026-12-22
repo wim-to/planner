@@ -1204,7 +1204,7 @@
     <string name="stats_open">aperte</string>
     <string name="stats_done_of">%1$d di %2$d fatte</string>
     <string name="stats_overdue">%1$d in ritardo</string>
-    <string name="stats_planned">%1$d pianificate · %2$d non ancora</string>
+    <string name="stats_planned">Pianificate: %1$d · Non ancora: %2$d</string>
     <string name="stats_moments">%1$d di %2$d volte</string>
     <string name="stats_missed">%1$d mancate</string>
     <string name="stats_of">%1$d di %2$d</string>

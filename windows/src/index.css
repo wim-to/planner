@@ -620,6 +620,36 @@ select.input {
     border-bottom: 1px solid var(--border);
     min-height: 52px;
     flex: none;
+    container: cal-head / inline-size;
+}
+/* Beside an open Taken list in a small window Vandaag is an icon, so the period keeps its room. */
+.head-today > svg {
+    display: none;
+}
+@container cal-head (max-width: 680px) {
+    .head-today {
+        padding: 4px 6px;
+    }
+    .head-today > svg {
+        display: block;
+    }
+    .head-today > span {
+        display: none;
+    }
+    .view-seg .seg button {
+        padding: 4px 8px;
+    }
+}
+@container cal-head (max-width: 560px) {
+    .cal-loading {
+        display: none;
+    }
+    .view-seg .seg button {
+        padding: 4px 6px;
+    }
+    .period-btn > svg {
+        display: none;
+    }
 }
 .cal-head > .period {
     flex: 0 1 auto;
@@ -1573,6 +1603,11 @@ select.input {
     flex: none;
     display: flex;
 }
+.view-seg .seg button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
 @media (max-width: 1299px) {
     .brand span,
     .topbar .chip-desc {
@@ -2135,6 +2170,19 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     text-overflow: ellipsis;
     display: block;
 }
+/* In a narrow column a planning label without room for its day drops out whole, not as a cut-off stub. */
+.card .body .meta:has(> .chip-label.plan) {
+    flex-wrap: wrap;
+    height: 22px;
+}
+.card .body .meta:has(> .chip-label.plan) > span:not(.chip-label):not(.place) {
+    flex: 1 1 64px;
+    max-width: max-content;
+}
+.card .body .meta > .chip-label.plan {
+    flex: 1 1 60px;
+    max-width: max-content;
+}
 .card .body .meta > .chip-label.plan svg {
     vertical-align: -3px;
     margin-right: 3px;
@@ -2388,12 +2436,18 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 }
 
 /* ---- panels (every form) and dialogs (yes / no / OK only) ---- */
+/* Just wide enough for two columns: a narrower panel leaves the calendar's toolbar its room. */
+@media (min-width: 900px) and (max-width: 1023px) {
+    :root {
+        --panel-w: 360px;
+    }
+}
 .panel {
     position: fixed;
     top: 52px;
     right: 0;
     bottom: 0;
-    width: 420px;
+    width: var(--panel-w, 420px);
     max-width: 100vw;
     background: var(--surface);
     border-left: 1px solid var(--border);
@@ -2543,6 +2597,10 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     background: none;
     border: 0;
     border-radius: var(--r-m) 0 0 var(--r-m);
+}
+/* The arrows that move a row stay behind its name; a long name is cut off instead. */
+.list-row-open:has(+ .move-arrows) {
+    flex: 1 1 0;
 }
 .list-row-open:hover {
     background: var(--surface-2);
@@ -3270,6 +3328,14 @@ kbd {
     .list-row {
         flex-wrap: wrap;
     }
+    /* Long names ("Enregistrer", "Mettre en pause") take a second line instead of being cut off. */
+    .panel-main {
+        flex-wrap: wrap;
+    }
+    .panel-main .btn {
+        flex-shrink: 0;
+        padding-inline: 10px;
+    }
 }
 /* Touch: every control is at least 44 px high (the small ones get a larger hit area around them). */
 @media (pointer: coarse) {
@@ -3534,13 +3600,13 @@ kbd {
  * top of the tasks sidebar. Covering panels (narrow window, mini timer, onboarding) stay full size.
  */
 .panel.in-sidebar {
-    width: 420px;
+    width: var(--panel-w, 420px);
     box-shadow: none;
 }
 /* A wider panel (an event, a task) takes the sidebar's place and widens it to its own width, so the
    calendar beside it gets narrower instead of running under the panel (Wim, 2026-12-10). */
 body:has(.panel:not(.in-sidebar)) .sidebar:not(.wide) {
-    width: 420px;
+    width: var(--panel-w, 420px);
 }
 :root.mica .panel {
     right: 8px;
@@ -4475,6 +4541,9 @@ fieldset > legend.section-title {
 .routine-supply > .routine-low {
     margin-left: 0;
 }
+.routine-low > svg {
+    flex: none;
+}
 .routine-low {
     display: inline-flex;
     align-items: center;
@@ -5056,7 +5125,7 @@ fieldset > legend.section-title {
 /* As wide as a side panel (420 px), so opening an item to edit or make one doesn't change the
    calendar's width (Wim, 2026-12-16). */
 .sidebar.drawer {
-    width: 420px;
+    width: var(--panel-w, 420px);
 }
 .drawer-head {
     display: flex;

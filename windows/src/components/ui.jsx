@@ -283,16 +283,18 @@ export function Segmented({ label, value, options, onChange }) {
             ref={ref}
             onKeyDown={onKeyDown}
         >
-            {options.map(([v, l], i) => (
+            {options.map(([v, l, icon], i) => (
                 <button
                     key={String(v)}
                     type="button"
                     role="radio"
+                    aria-label={icon ? l : undefined}
+                    title={icon ? l : undefined}
                     aria-checked={value === v}
                     tabIndex={i === Math.max(0, current) ? 0 : -1}
                     onClick={() => onChange(v)}
                 >
-                    {l}
+                    {icon || l}
                 </button>
             ))}
         </div>
