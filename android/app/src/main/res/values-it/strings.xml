@@ -283,6 +283,7 @@
     <string name="notice_write_failed">Salvataggio in %1$s non riuscito.</string>
     <string name="notice_write_offline">Sei offline. Non è stato modificato niente.</string>
     <string name="notice_offline_conflict">“%1$s” è stato modificato altrove nel frattempo. La tua modifica offline non è stata salvata.</string>
+    <string name="event_gone">Questo evento non esiste più.</string>
     <string name="notice_offline_gone">“%1$s” non esiste più. La tua modifica offline non è stata salvata.</string>
     <string name="notice_offline_refused">La tua modifica offline a “%1$s” è stata rifiutata: %2$s</string>
     <string name="account_gone">L’account di questa fonte non è più collegato.</string>

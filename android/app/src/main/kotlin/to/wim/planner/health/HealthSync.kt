@@ -55,12 +55,14 @@ object HealthSync {
         for (r in linked) {
             val link = r.hc ?: continue
             val counted = HealthLinks.counted(r, store.state.value.logs)
-            val units = HealthLinks.units(link, data, HealthLinks.window(today, ledger.since(r.key)))
-                .filter { !ledger.has(r.key, it.key) && it.key !in counted }
+            val (known, units) = HealthLinks.units(link, data, HealthLinks.window(today, ledger.since(r.key)))
+                .partition { u -> u.keys.any { ledger.has(r.key, it) || it in counted } }
+            // Another app's record of a counted session that came later: it stays counted when the first one is deleted.
+            ledger = ledger.add(r.key, known.flatMap { it.keys }, today)
             if (units.isEmpty()) continue
             try {
                 val done = store.autoTick(r, units) { label(app, it) }
-                ledger = ledger.add(r.key, units.map { it.key }, today)
+                ledger = ledger.add(r.key, units.flatMap { it.keys }, today)
                 done.forEach { _ticks.tryEmit(it) }
             } catch (e: RoutineWriteException) {
                 // Offline or Notion refused: the next run tries again (what was written is in the log).

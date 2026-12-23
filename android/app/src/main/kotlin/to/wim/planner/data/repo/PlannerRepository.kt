@@ -565,7 +565,7 @@ class PlannerRepository(
         val names = was.mapTo(HashSet()) { it.replace(temp, id) }
         _state.update { st ->
             val text = PlannerJson.encodeToString(PlannerData.serializer(), st.data)
-            if (!text.contains(temp)) return@update st
+            if (!Outbox.names(text, temp)) return@update st
             val d = PlannerJson.decodeFromString(PlannerData.serializer(), Outbox.replaceId(text, temp, id))
             st.copy(data = d, membership = membershipOf(d))
         }
@@ -574,7 +574,7 @@ class PlannerRepository(
         _state.value.data.tasks.filter { it.id in names }.forEach { taskEdits.record(clock(), it.id, it, made = true) }
         updatePlanning { doc ->
             val text = PlanningDoc.encode(doc).toString()
-            if (!text.contains(temp)) doc else PlanningDoc.decode(PlannerJson.parseToJsonElement(Outbox.replaceId(text, temp, id)) as JsonObject)
+            if (!Outbox.names(text, temp)) doc else PlanningDoc.decode(PlannerJson.parseToJsonElement(Outbox.replaceId(text, temp, id)) as JsonObject)
         }
         recentlyStarted.remove(temp)
         recentlyStopped.remove(temp)
@@ -2172,6 +2172,9 @@ class PlannerRepository(
         null
     }
 
+    /** Saves a project's first time slot calendar, and moves its routines' series there ([RoutineStore.setProjectSlot]). */
+    @Volatile var onSlotCal: ((String, String) -> Unit)? = null
+
     /**
      * The calendar [project] keeps its time slots in ([SlotCalendar]). A project that never chose
      * one gets [first] (the calendar picked for its first slot) or the main account's own calendar,
@@ -2179,8 +2182,10 @@ class PlannerRepository(
      */
     fun slotCalFor(project: Project?, first: String? = null): String? {
         val id = project?.slotCal ?: first ?: SlotCalendar.of(project, _state.value.data.calendars)
-        if (project != null && id != null && project.slotCal == null) {
-            updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == project.id && it.slotCal == null) it.copy(slotCal = id) else it }) }
+        // Its routines' series move along with their past, which can't be read offline: then at the next slot.
+        if (project != null && id != null && project.slotCal == null && !offline.value) {
+            onSlotCal?.invoke(project.id, id)
+                ?: updateSettings { s -> s.copy(projects = s.projects.map { if (it.id == project.id && it.slotCal == null) it.copy(slotCal = id) else it }) }
         }
         return id
     }
@@ -2612,6 +2617,8 @@ class PlannerRepository(
             )
             true
         } catch (ex: Exception) {
+            // The event is gone: a note nobody can reach stays behind otherwise.
+            if ((ex as? ApiException)?.code in setOf(404, 410)) runCatching { client.archivePage(id) }
             report(ex, Service.GOOGLE)
             false
         }
@@ -4282,6 +4289,11 @@ class PlannerRepository(
 
     private suspend fun report(e: Exception, service: Service?) {
         val api = e as? ApiException
+        if (api?.message == GoogleCalendarClient.GONE) {
+            // What is gone leaves the calendar too.
+            scope.launch { reloadRange() }
+            return _notices.emit(Notice.EventGone)
+        }
         _notices.emit(Notice.WriteFailed(api?.service ?: service, api?.offline == true, e.message))
     }
 

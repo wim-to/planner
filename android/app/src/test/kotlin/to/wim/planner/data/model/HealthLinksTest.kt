@@ -79,6 +79,21 @@ class HealthLinksTest {
         assertEquals(3, HealthLinks.units(HcLink("water", ml = 250), data, days).size)
     }
 
+    @Test fun `one workout logged by two apps counts once, whichever of its ids was counted`() {
+        val twice = HcData(exercise = listOf(
+            HcSession("watch", at(7), at(8), "running"),
+            HcSession("strava", at(7, 2), at(7, 59), "running"),
+            // A short core session within a long ride stays its own.
+            HcSession("ride", at(12), at(14), "biking"),
+            HcSession("core", at(12, 30), at(13), "strength"),
+        ))
+        val units = HealthLinks.units(HcLink("exercise", min = 0), twice, HealthLinks.window(today, null))
+        assertEquals(listOf(listOf("core"), listOf("ride"), listOf("watch", "strava")), units.map { it.keys })
+        val r = Routine(id = "r1", name = "Sport", repeat = "count", count = 3, period = "week")
+        val logs = listOf(RoutineLog("1", r.key, today.toString(), hc = listOf("strava")))
+        assertEquals(listOf("core", "ride"), HealthLinks.uncounted(r, units, logs).map { it.key })
+    }
+
     @Test fun `the window starts on the day the link was first seen`() {
         assertEquals(setOf(today.minusDays(1), today), HealthLinks.window(today, null))
         assertEquals(setOf(today), HealthLinks.window(today, today))

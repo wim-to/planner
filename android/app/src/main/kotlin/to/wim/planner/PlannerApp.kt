@@ -306,9 +306,11 @@ class PlannerApp : Application() {
                 override suspend fun reload() = repository.routineReload()
             },
             waits = { id -> Outbox.isTempId(id) && outbox.targets("notion").containsKey(id) },
-            unsent = { id -> Outbox.isTempId(id) || outbox.targets("notion").containsKey(id) },
+            unsent = { id -> Outbox.isTempId(id) || outbox.targets("notion").let { id in it || id.replace("-", "") in it } },
+            queued = { outbox.targets("notion") },
         )
         repository.onRemap = routines::remap
+        repository.onSlotCal = { project, cal -> appScope.launch { routines.setProjectSlot(project, cal) } }
         // The offline copy of the routines, saved a second after they change ([RoutineStore.snapshot]).
         appScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)

@@ -169,6 +169,15 @@ class RoutineStoreTest {
         assertEquals(emptyList<String>(), back.state.value.logs.map { it.id })
     }
 
+    @Test fun `a queued change is held under the id Notion's answers use`() {
+        val id = "0123456789abcdef0123456789abcdef"
+        val dashed = "01234567-89ab-cdef-0123-456789abcdef"
+        assertEquals(setOf(dashed), Routines.heldPages(listOf(id to "update"), setOf(dashed)))
+        assertEquals(emptySet<String>(), Routines.heldPages(listOf(id to "update"), emptySet()))
+        assertTrue(dashed in Routines.heldPages(listOf(id to "delete"), emptySet()))
+        assertEquals(setOf("local-1"), Routines.heldPages(listOf("local-1" to "create"), setOf("local-1")))
+    }
+
     @Test fun `a routine made offline keeps its ticks when it gets its real id`() = runBlocking {
         val notion = MemoryRoutines()
         val s = store(OfflineRoutines(notion))

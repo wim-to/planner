@@ -564,6 +564,8 @@ async function updateEvent(args, ctx) {
   const token = await account.token();
   const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
   const current = notSeries(await ctx.call('google', url, { token }));
+  // Google would answer the change as if it went well.
+  if (current.status === 'cancelled') throw new ToolError('This event was deleted, so it was not changed.');
   const minutes = reminderArgs(args);
   // A copy made by the calendar sync is written again from the original on every run (its label starts
   // the description): a change here would be undone, or leave the copy behind. Its reminders are its own.
@@ -662,6 +664,7 @@ async function respondToInvite(args, ctx) {
   const token = await account.token();
   const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
   const current = await ctx.call('google', url, { token });
+  if (current.status === 'cancelled') throw new ToolError('This event was deleted, so there is nothing to answer.');
   const self = (current.attendees || []).find((a) => a.self);
   if (!self) throw new ToolError(`"${current.summary || ''}" is no invitation to you in this calendar.`);
   // Guests can be hidden from you: your own entry is enough (as in the apps).

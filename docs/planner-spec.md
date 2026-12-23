@@ -256,7 +256,7 @@ Under the weekday and date of Dag, 3 dagen and Week the phone stacks everything 
 per kind (Wim, 2026-12-16): the logged time, the day line with holidays and the like, all-day items and
 routine moments each take the first free line of their day (a bar over several days the first line free
 on all of them), so an event on one day sits level with a birthday icon on the next. The row is only as
-high as the busiest shown day needs, and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
+high as the busiest shown day needs (on the PC and the website at most two fifths of the window, then it scrolls by itself), and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
 all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17). On
 the PC and the website the views are buttons side by side too (Wim, 2026-12-17, instead of a
 dropdown). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
@@ -1216,7 +1216,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Health Connect. It reads when Planner opens or comes back to the front, after routines load, after
   a linked routine is saved, and with the background refresh (about every 15 minutes, only with
   Health Connect's permission to read in the background). It looks at yesterday and today, but never
-  before the phone first saw the link. Each training or session long enough counts once per routine
+  before the phone first saw the link. Each training or session long enough counts once per routine (one that two apps logged at nearly the same times is one)
   on the day it started (sleep on the day you woke up), steps once per day when the goal is reached,
   water once per full amount: a "X keer per …" routine gets +1 per unit on that day's log page, a
   fixed-moment routine gets the day's first open moment Gedaan (nothing when every moment is done or

@@ -241,6 +241,28 @@ class OutboxTest {
     }
 
     @Test
+    fun `an event that names a routine by its id without dash gets the real one`() = runBlocking {
+        var online = false
+        var busy = false
+        val f = FakeSend { _, _, _ -> if (!online) offline else if (busy) OutboxResponse(503, json("{}")) else ok("""{"id":"real-1","last_edited_time":"${iso(0)}","updated":"${iso(0)}"}""") }
+        val ob = Outbox(MemStorage(), f.send)
+        val bare = (ob.request("notion", req("POST", "pages", """{"properties":{}}""")).data as JsonObject).s("id")!!.replace("-", "")
+        ob.request("google", req("POST", "calendars/c/events", """{"id":"rt${bare}0700","summary":"Pil","extendedProperties":{"private":{"plannerRoutine":"$bare"}}}"""))
+        // Notion can't take the routine yet: the event waits for its real id.
+        online = true
+        busy = true
+        f.calls.clear()
+        ob.flush()
+        assertEquals(emptyList<Call>(), f.calls.filter { it.service == "google" })
+        busy = false
+        f.calls.clear()
+        ob.flush()
+        val event = f.calls.single { it.service == "google" && it.req.method == "POST" }.req.body as JsonObject
+        assertEquals("real1", event.o("extendedProperties").o("private").s("plannerRoutine"))
+        assertFalse(bare in event.toString())
+    }
+
+    @Test
     fun `flush - a change made elsewhere later wins, the user is told`() = runBlocking {
         var online = false
         var t = 1000L

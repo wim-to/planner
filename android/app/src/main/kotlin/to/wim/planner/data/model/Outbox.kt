@@ -413,8 +413,8 @@ class Outbox(
         var r = req
         var d = describe(service, r) ?: return send(service, r)
         // Asked with the temporary id of an item that was sent meanwhile: anywhere in it.
-        if (TEMP in encode(r)) {
-            for ((temp, real) in synchronized(lock) { state.ids }) if (temp in encode(r)) r = replaceIn(r, temp, real)
+        if ("local" in encode(r)) {
+            for ((temp, real) in synchronized(lock) { state.ids }) if (names(encode(r), temp)) r = replaceIn(r, temp, real)
             d = describe(service, r) ?: d
         }
         // A new Google event gets its id here, so sending it twice never makes two events.
@@ -443,7 +443,7 @@ class Outbox(
     /** True when [req] names an item that waits to be made. */
     private fun namesWaiting(req: OutboxRequest): Boolean = synchronized(lock) {
         val temps = state.ops.mapNotNull { it.temp }
-        temps.isNotEmpty() && encode(req).let { text -> temps.any { it in text } }
+        temps.isNotEmpty() && encode(req).let { text -> temps.any { names(text, it) } }
     }
 
     private fun remember(service: String, id: String) = synchronized(lock) {
@@ -579,7 +579,7 @@ class Outbox(
             state = state.copy(
                 ids = (state.ids + (temp to realId)).entries.toList().takeLast(IDS_MAX).associate { it.key to it.value },
                 ops = state.ops.map { o ->
-                    if (!encode(o).contains(temp)) return@map o
+                    if (!names(encode(o), temp)) return@map o
                     val next = replaceIn(o, temp, realId)
                     val nd = describe(o.service, next.req) ?: next.d
                     val asked = if (o.d.check == null) nd.copy(check = null, recheck = nd.check) else nd
@@ -598,9 +598,9 @@ class Outbox(
         val temp = op.temp?.takeIf { withDependents }
         state = state.copy(
             ops = state.ops.mapNotNull { o ->
-                if (o.n == op.n || (temp != null && o.d.target == temp)) return@mapNotNull null
-                if (temp == null || temp !in encode(o.req)) return@mapNotNull o
-                val body = OutboxFields.only(o.req.body) { temp !in OutboxFields.at(o.req.body, it).toString() }
+                if (o.n == op.n || (temp != null && names(o.d.target.orEmpty(), temp))) return@mapNotNull null
+                if (temp == null || !names(encode(o.req), temp)) return@mapNotNull o
+                val body = OutboxFields.only(o.req.body) { !names(OutboxFields.at(o.req.body, it).toString(), temp) }
                 if (OutboxFields.of(body).isEmpty() && o.d.action != "create") null else o.copy(req = o.req.copy(body = body))
             },
         )
@@ -654,7 +654,7 @@ class Outbox(
             if (o.n in done || blockKey(o) in blocked) return@firstOrNull false
             val item = "${o.service}:${o.d.target}"
             val text = if (temps.isEmpty()) "" else encode(o.req)
-            if (item !in waits && temps.none { (n, temp) -> n != o.n && temp in text }) return@firstOrNull true
+            if (item !in waits && temps.none { (n, temp) -> n != o.n && names(text, temp) }) return@firstOrNull true
             if (o.d.target != null) waits += item
             false
         }
@@ -946,6 +946,9 @@ class Outbox(
         const val NO_ACCOUNT = "account_disconnected"
 
         fun isTempId(id: String?): Boolean = id != null && id.startsWith(TEMP)
+
+        /** Whether [text] names the item with temporary id [temp], also without its dash (a routine's id in its events). */
+        fun names(text: String, temp: String): Boolean = temp in text || temp.replace("-", "") in text
 
         private data class Endpoint(val service: String, val method: String, val rx: Regex, val action: String, val idFromBody: Boolean = false, val stamp: String? = null)
 

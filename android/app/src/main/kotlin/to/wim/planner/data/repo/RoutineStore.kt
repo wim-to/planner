@@ -263,6 +263,8 @@ class RoutineStore(
     private val waits: (String) -> Boolean = { Outbox.isTempId(it) },
     /** Whether a change of the page with this id has not reached Notion yet. */
     private val unsent: (String) -> Boolean = { Outbox.isTempId(it) },
+    /** The pages with a change in the offline queue: id to "create", "update" or "delete". */
+    private val queued: () -> Map<String, String> = { emptyMap() },
 ) {
     private val _state = MutableStateFlow(RoutinesState())
     val state: StateFlow<RoutinesState> = _state.asStateFlow()
@@ -578,6 +580,7 @@ class RoutineStore(
         }
         val startedAt = clock()
         val from0 = synchronized(writes) { writeCount }
+        val queuedBefore = queued()
         try {
             // Notion keeps the edit time per minute: a margin so a change made while the last load ran is read again.
             val since = java.time.Instant.ofEpochMilli(logReadAt - LOG_MARGIN_MS).toString()
@@ -626,6 +629,7 @@ class RoutineStore(
             logFrom = from
             // A tick-off that waits in the offline queue stays until it is sent.
             // The merge and the comparison off the drawing thread too; done again here only when a tick came in meanwhile.
+            fun held(here: List<String>) = Routines.heldPages(queuedBefore.toList() + queued().toList(), here.toSet())
             fun next(st: RoutinesState): List<RoutineLog> {
                 val source = st.list.associate { r -> r.key to r.source }
                 val sent = st.logs.filter { l -> !Outbox.isTempId(l.id) }
@@ -634,7 +638,7 @@ class RoutineStore(
                     val old = sent.filter { l -> source[l.routine].let { it !in failed && it !in reread } }
                     Routines.mergeLog(old, loaded, Routines.takenBack(old, loaded, today, since), from) + again + stays
                 } else again + stays
-                val log = if (others) read else Routines.keepWritten(read, st.logs, writtenSince(from0)) { l -> l.id }
+                val log = if (others) read else Routines.keepWritten(read, st.logs, writtenSince(from0) + held(st.logs.map { l -> l.id })) { l -> l.id }
                 val logs = Routines.keepWaitingLogs(log, st.logs, waits)
                 return if (logs == st.logs) st.logs else logs
             }
@@ -642,7 +646,7 @@ class RoutineStore(
             val ready = withContext(Dispatchers.Default) { next(before) }
             _state.update {
                 val all = list + it.list.filter { r -> r.source in failed }
-                val now = if (others) all else Routines.keepWritten(all, it.list, writtenSince(from0)) { r -> r.id.orEmpty() }
+                val now = if (others) all else Routines.keepWritten(all, it.list, writtenSince(from0) + held(it.list.mapNotNull { r -> r.id })) { r -> r.id.orEmpty() }
                 RoutinesState(
                     if (now == it.list) it.list else now,
                     if (it.logs === before.logs) ready else next(it),
@@ -1302,13 +1306,13 @@ class RoutineStore(
             if (routine.isCount) for ((day, us) in units.groupBy { it.day }) {
                 val before = freshLog(routine, Routines.dayEntry(routine, day, _state.value.logs))
                 val base = before ?: RoutineLog("", routine.key, day.toString(), null, "done", 0)
-                val after = base.copy(count = base.count + us.size, hc = base.hc + us.map { it.key }, label = label(us.last()))
+                val after = base.copy(count = base.count + us.size, hc = base.hc + us.flatMap { it.keys }, label = label(us.last()))
                 val id = writeLog(routine, before, after)
                 done += AutoTick(routine, us, label(us.last()), undoOf(routine, before, after, id))
             } else for (u in units) {
                 val m = HealthLinks.openMoment(routine, u.day, _state.value.all, now()) ?: continue
                 val before = m.log
-                val after = (before ?: RoutineLog("", routine.key, u.day.toString(), m.time, "done", 1)).copy(state = "done", hc = before?.hc.orEmpty() + u.key, label = label(u))
+                val after = (before ?: RoutineLog("", routine.key, u.day.toString(), m.time, "done", 1)).copy(state = "done", hc = before?.hc.orEmpty() + u.keys, label = label(u))
                 val id = writeLog(routine, before, after)
                 done += AutoTick(routine, listOf(u), label(u), undoOf(routine, before, after, id))
             }

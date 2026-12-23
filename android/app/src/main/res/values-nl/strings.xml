@@ -283,6 +283,7 @@
     <string name="notice_write_failed">Opslaan in %1$s lukte niet.</string>
     <string name="notice_write_offline">Je bent offline. Er is niets gewijzigd.</string>
     <string name="notice_offline_conflict">“%1$s” is intussen elders gewijzigd. Je offline wijziging is niet opgeslagen.</string>
+    <string name="event_gone">Deze afspraak bestaat niet meer.</string>
     <string name="notice_offline_gone">“%1$s” bestaat niet meer. Je offline wijziging is niet opgeslagen.</string>
     <string name="notice_offline_refused">Je offline wijziging aan “%1$s” is geweigerd: %2$s</string>
     <string name="account_gone">Het account van deze bron is niet meer verbonden.</string>

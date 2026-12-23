@@ -33,6 +33,8 @@ import { SESSION_ENDED } from './sessionGate.js';
 
 const TEMP = 'local-';
 export const isTempId = (id) => typeof id === 'string' && id.startsWith(TEMP);
+/** Whether `text` names the item with temporary id `temp`, also without its dash (a routine's id in its events). */
+export const namesTemp = (text, temp) => text.includes(temp) || text.includes(temp.replace(/-/g, ''));
 
 const ENDPOINTS = [
   { service: 'google', method: 'POST', rx: /^calendars\/([^/]+)\/events$/, action: 'create', idFrom: 'body' },
@@ -586,9 +588,9 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     let d = describe(service, req);
     if (!d) return send(service, req);
     // Asked with the temporary id of an item that was sent meanwhile: anywhere in it.
-    if (JSON.stringify(req).includes(TEMP)) {
+    if (JSON.stringify(req).includes('local')) {
       load();
-      for (const [temp, x] of Object.entries(ids)) if (JSON.stringify(req).includes(temp)) req = replaceIn(req, temp, x.id);
+      for (const [temp, x] of Object.entries(ids)) if (namesTemp(JSON.stringify(req), temp)) req = replaceIn(req, temp, x.id);
       d = describe(service, req);
     }
     // A new Google event gets its id here, so sending it twice never makes two events.
@@ -599,7 +601,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const queue = queueKey(service, req);
     load();
     const text = JSON.stringify(req);
-    if (state.ops.some((o) => queueKey(o.service, o.req) === queue || (o.temp && text.includes(o.temp)))) return enqueue(service, req, d, asked);
+    if (state.ops.some((o) => queueKey(o.service, o.req) === queue || (o.temp && namesTemp(text, o.temp)))) return enqueue(service, req, d, asked);
     const sentAt = now();
     const res = await send(service, req);
     if (isNoAnswer(res)) return enqueue(service, req, d, asked, sentAt);
@@ -661,11 +663,11 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
    */
   function drop(op, withDependents) {
     load();
-    const names = (x) => JSON.stringify(x ?? null).includes(op.temp);
+    const names = (x) => !!op.temp && namesTemp(JSON.stringify(x ?? null), op.temp);
     state.ops = state.ops
-      .filter((o) => o.k !== op.k && !(withDependents && op.temp && o.d.target === op.temp))
+      .filter((o) => o.k !== op.k && !(withDependents && names(o.d.target)))
       .map((o) => {
-        if (!withDependents || !op.temp || !names(o.req)) return o;
+        if (!withDependents || !names(o.req)) return o;
         const body = onlyFields(o.req.body, (p) => !names(p.reduce((x, k) => x && x[k], o.req.body)));
         return fieldsOf(body).length || o.d.action === 'create' ? { ...o, req: { ...o.req, body } } : null;
       })
@@ -698,7 +700,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         // It names an item that isn't made yet: it waits, and so do the later writes to its own item.
         const item = `${o.service}:${o.d.target}`;
         const text = JSON.stringify(o.req);
-        if (!waits.has(item) && !temps.some(([k, temp]) => k !== o.k && text.includes(temp))) return true;
+        if (!waits.has(item) && !temps.some(([k, temp]) => k !== o.k && namesTemp(text, temp))) return true;
         if (o.d.target) waits.add(item);
         return false;
       });
@@ -728,7 +730,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   function remap(op, realId, data) {
     if (!op.temp || !realId || realId === op.temp) return;
     state.ops = state.ops.map((o) => {
-      if (!JSON.stringify(o).includes(op.temp)) return o;
+      if (!namesTemp(JSON.stringify(o), op.temp)) return o;
       const next = { ...replaceIn(o, op.temp, realId), k: o.k };
       const nd = describe(o.service, next.req) || next.d;
       return { ...next, d: { ...nd, ...(o.d.check === null ? { check: null, recheck: nd.check } : {}), target: nd.target ?? next.d.target } };

@@ -112,6 +112,26 @@ test('a tick made offline stays while it waits, and is gone from the log once it
   assert.deepEqual(s.get().routines.logs, []);
 });
 
+test('a change that waits in the offline queue stays through a load (audit 2026-12-23, round 7)', async () => {
+  let queue = new Map();
+  const LOG = VOCABS.nl.log;
+  const answers = { db: [page], log: [{ id: 'l1', properties: { [LOG.routine]: { relation: [{ id: 'aaaa-bbbb' }] }, [LOG.moment]: { date: { start: ymd(new Date()) } }, [LOG.status]: { select: { name: 'Gedaan' } } } }] };
+  const s = store({ columns: async (db) => Object.values(db === 'db' ? P : LOG), queryAll: async (db) => answers[db] }, { queued: () => queue });
+  await s.get().loadRoutines();
+  assert.equal(s.get().routines.logs.length, 1);
+  // Changed and removed here, not sent yet: Notion still answers the old ones.
+  queue = new Map([['aaaa-bbbb', 'update'], ['l1', 'delete']]);
+  const r = s.get().routines;
+  s.get().routines = { ...r, list: r.list.map((x) => ({ ...x, name: 'Vitamine' })), logs: [] };
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.list.map((x) => x.name), ['Vitamine']);
+  assert.deepEqual(s.get().routines.logs, []);
+  // Sent: what Notion has is shown again.
+  queue = new Map();
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.list.map((x) => x.name), ['Pil']);
+});
+
 test('"Altijd inplannen": a series Google still has is left alone, a deleted one is written again (audit 2026-12-22, round 7)', async () => {
   const run = async (event) => {
     const written = [];

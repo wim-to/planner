@@ -134,6 +134,9 @@ sealed interface Notice {
     /** The service refused an offline change to [label] with [error]. */
     data class OfflineRefused(val label: String, val error: String) : Notice
 
+    /** The event was deleted elsewhere: the change was not saved. */
+    data object EventGone : Notice
+
     /** A write failed; the change was undone on screen. */
     data class WriteFailed(val service: Service?, val offline: Boolean, val detail: String?) : Notice
 

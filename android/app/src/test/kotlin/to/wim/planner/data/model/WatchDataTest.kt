@@ -248,6 +248,7 @@ class WatchDataTest {
             ),
         )
         val snap = WatchData.build(PlannerState(data = PlannerData()), s, PanelTaskFilter(), at("10:00"), zone, signedIn = true, canComplete = { true })
+        assertEquals(Dates.startOfDay(Dates.weekStartOf(day, s.weekStart), zone), snap.weekFrom)
         assertEquals(listOf("p/notion:db", "q/" + GoogleTasksSource("l", "Privé").key), snap.targets.map { it.key })
         assertEquals("Taken", snap.targets[0].list)
         // The list's name only where it says more than the project's.
