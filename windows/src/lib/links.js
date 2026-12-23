@@ -4,8 +4,6 @@
 const IN_TEXT = /(?:https:\/\/|www\.)[^\s<>"]+/gi;
 const TRAILING = '.,;:!?\'")]}';
 
-const count = (s, c) => s.split(c).length - 1;
-
 /**
  * Splits text into plain parts ({ text }) and web addresses ({ text, url }). Only https:// and
  * www. addresses count; punctuation right after an address ends it, as a closing bracket does
@@ -16,11 +14,18 @@ export function splitLinks(text) {
   const s = text || '';
   let at = 0;
   for (const m of s.matchAll(IN_TEXT)) {
-    let link = m[0];
-    while (link && TRAILING.includes(link[link.length - 1])) {
-      if (link.endsWith(')') && count(link, '(') >= count(link, ')')) break;
-      link = link.slice(0, -1);
+    // Counted once: counting again for every bracket at the end froze the app on thousands of them.
+    let open = 0;
+    for (const c of m[0]) open += c === '(' ? 1 : c === ')' ? -1 : 0;
+    let end = m[0].length;
+    while (end && TRAILING.includes(m[0][end - 1])) {
+      if (m[0][end - 1] === ')') {
+        if (open >= 0) break;
+        open += 1;
+      }
+      end -= 1;
     }
+    const link = m[0].slice(0, end);
     if (link.length <= 4 || link.toLowerCase() === 'https://') continue;
     if (m.index > at) parts.push({ text: s.slice(at, m.index) });
     parts.push({ text: link, url: /^www\./i.test(link) ? `https://${link}` : link });

@@ -1,6 +1,7 @@
 // Notion client (2022-06-28): database picker, schema, paged queries, tasks, page writes.
 
 import { call } from './google.js';
+import { sentProps } from './notionText.js';
 import { taskKey } from './planning.js';
 import { sourceFields } from './settings.js';
 
@@ -344,8 +345,8 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
     page: (id) => n({ path: `pages/${id}` }),
     /** The first blocks of a page (its text), for the read-only description in the task form. */
     blocks: (id) => n({ path: `blocks/${id}/children`, query: { page_size: 50 } }),
-    update: (id, properties) => n({ method: 'PATCH', path: `pages/${id}`, body: { properties } }),
+    update: (id, properties) => n({ method: 'PATCH', path: `pages/${id}`, body: { properties: sentProps(properties) } }),
     archive: (id) => n({ method: 'PATCH', path: `pages/${id}`, body: { archived: true } }),
-    create: (dbId, properties, children = null) => n({ method: 'POST', path: 'pages', body: { parent: { database_id: dbId }, properties, ...(children && children.length ? { children } : {}) } }),
+    create: (dbId, properties, children = null) => n({ method: 'POST', path: 'pages', body: { parent: { database_id: dbId }, properties: sentProps(properties), ...(children && children.length ? { children } : {}) } }),
   };
 }

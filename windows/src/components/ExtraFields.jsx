@@ -145,6 +145,8 @@ export function useExtraDefs(projectId) {
 export function ExtraInput({ def, value, onChange, onCommit, invalid, id, describedBy, required, labelId }) {
   const t = useT();
   const people = usePeopleNames();
+  // Stays a field of several lines while it is open, also when the last line break is taken out.
+  const lines = useRef(false);
   const common = { id, className: 'input', 'aria-invalid': invalid || undefined, 'aria-describedby': describedBy, 'aria-required': required || undefined, onBlur: onCommit };
   const text = (type, extra = {}) => <input {...common} {...extra} type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   switch (def.type) {
@@ -186,6 +188,9 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id, descri
     case 'multi_select':
       return <MultiSelect id={id} labelId={labelId ?? `${id}-l`} options={def.options} value={value} onChange={onChange} onCommit={onCommit} invalid={invalid} describedBy={describedBy} />;
     default:
+      // A text of several lines: a one-line field takes its line breaks away.
+      if (/\n/.test(String(value ?? ''))) lines.current = true;
+      if (lines.current) return <textarea {...common} rows={Math.min(8, String(value ?? '').split('\n').length + 1)} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
       return text('text');
   }
 }

@@ -27,12 +27,17 @@ object Links {
         val parts = mutableListOf<Part>()
         var at = 0
         for (m in inText.findAll(text)) {
-            var link = m.value
-            while (link.isNotEmpty() && link.last() in TRAILING) {
-                val last = link.last()
-                if (last == ')' && link.count { it == '(' } >= link.count { it == ')' }) break
-                link = link.dropLast(1)
+            // Counted once: counting again for every bracket at the end froze the app on thousands of them.
+            var open = m.value.count { it == '(' } - m.value.count { it == ')' }
+            var end = m.value.length
+            while (end > 0 && m.value[end - 1] in TRAILING) {
+                if (m.value[end - 1] == ')') {
+                    if (open >= 0) break
+                    open++
+                }
+                end--
             }
+            val link = m.value.substring(0, end)
             if (link.length <= "www.".length || link.equals("https://", ignoreCase = true)) continue
             if (m.range.first > at) parts += Part(text.substring(at, m.range.first))
             parts += Part(link, if (link.startsWith("www.", ignoreCase = true)) "https://$link" else link)

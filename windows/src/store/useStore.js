@@ -43,6 +43,7 @@ import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, google
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, revertAll, rsvpAttendees } from '../lib/commands.js';
 import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
+import { keepRest, restoredProps } from '../lib/keepRest.js';
 import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/undoEdits.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
@@ -354,6 +355,17 @@ export const useStore = create((set, get) => {
   /** The entry as it is shown here: the days on screen, the recent ones or the Tijd tab's own list. */
   const shownEntry = (id) => [...get().entries, ...get().recent.list, ...get().timeBoard.entries].find((e) => e.id === id) || null;
   const editShown = (edit) => set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.map(edit) } }));
+  /** `props` for `entry`'s page with what its fields hold beside what the form shows (lib/keepRest.js); its times are written whole. */
+  const withRest = (entry, cfg, props) => {
+    const { [cfg.date]: _times, ...was } = entry.seen?.properties || {};
+    return keepRest(props, was);
+  };
+  /** The page as Notion has it after a write, for the next change of it; a write that waits here leaves it as Notion had it. */
+  const seenAfter = (page, project) => {
+    const queued = !page || !page.properties || isTempId(page.id) || (outbox && outbox.targets('notion').has(page.id));
+    const seen = queued ? null : entryFromPage(page, project.time, project.id).seen;
+    return seen && Object.keys(seen.properties).length ? { seen } : {};
+  };
   /** lib/timeTracking.js stoppedMeanwhile for `entry`: stopped here since it was opened, or on another device. */
   const stoppedSince = async (project, entry, start) => {
     if (!entry.running || !start) return null;
@@ -2170,6 +2182,9 @@ export const useStore = create((set, get) => {
       /** The Notion dates written, and what they were: with their end. */
       const dates = {};
       const datesWere = {};
+      /** The other properties as written, and as they were. */
+      const written = {};
+      const were = {};
       /** What the chosen status is: its colour, and whether it is a done one (null: not known). */
       let chosen = { color: null, done: null };
       try {
@@ -2197,7 +2212,13 @@ export const useStore = create((set, get) => {
             dates[name] = { date: keepDateEnd(was, v.date) };
             if (was !== undefined) datesWere[name] = { date: was && { ...was, end: was.end || null } };
           }
-          await N(task.acct).update(task.id, { ...props, ...dates });
+          // What a field holds beside what the form shows stays (lib/keepRest.js), and an undo puts all of it back.
+          const now = (findTask(task.key) || task).properties;
+          for (const name of Object.keys(changes.props || {})) if (!(name in dates)) Object.assign(were, restoredProps([name], now));
+          Object.assign(written, keepRest(props, now));
+          await N(task.acct).update(task.id, { ...written, ...dates });
+          // The status is kept on the task itself, with its colour.
+          if (changes.status !== undefined) for (const [name, v] of Object.entries(written)) if (v.status) delete written[name];
         } else if (task.src === 'gtasks') {
           const body = {};
           if (changes.title !== undefined) body.title = changes.title;
@@ -2233,10 +2254,10 @@ export const useStore = create((set, get) => {
         const patch = { ...changes };
         delete patch.props;
         delete patch.undo;
-        const hasProps = changes.props || Object.keys(dates).length;
+        const hasProps = Object.keys(written).length || Object.keys(dates).length;
         savedTask(task.key, (x) => ({
           ...patch,
-          ...(hasProps && { properties: withProperties(x.properties, { ...changes.props, ...dates }) }),
+          ...(hasProps && { properties: withProperties(x.properties, { ...written, ...dates }) }),
           ...(changes.status !== undefined && { status: { ...(x.status || {}), name: changes.status, ...(chosen.color && { color: chosen.color }) }, ...(chosen.done !== null && { done: chosen.done }) }),
         }));
         if (chosen.done !== null) {
@@ -2246,7 +2267,7 @@ export const useStore = create((set, get) => {
         // "Ongedaan maken": the task panel passes what puts every saved field back (lib/undoEdits.js);
         // a status changed elsewhere (a board's menu) goes back on its own.
         const undo = changes.noUndo ? null : changes.undo !== undefined ? changes.undo : changes.status !== undefined && task.status ? { status: task.status.name } : null;
-        const back = undo && Object.keys(datesWere).length ? { ...undo, props: { ...undo.props, ...datesWere } } : undo;
+        const back = undo && Object.keys({ ...datesWere, ...were }).length ? { ...undo, props: { ...undo.props, ...were, ...datesWere } } : undo;
         if (back) tell(t(changes.undo !== undefined ? 'undo.taskSaved' : 'undo.status'), () => get().updateTask(findTask(task.key) || task, { ...back, noUndo: true }));
         return true;
       } catch (e) {
@@ -2970,7 +2991,7 @@ export const useStore = create((set, get) => {
                 { property: cfg.status, [statusType]: { equals: cfg.running } },
               ],
             };
-            const pages = await timeN(p).queryAll(cfg.db, { filter }, 5);
+            const pages = await timeN(p).queryAll(cfg.db, { filter, sorts: [{ property: cfg.date, direction: 'descending' }] }, PERIOD_PAGES);
             loaded.push(...pages.filter((pg) => !pg.archived && ownTimer(pg, cfg, get().activeTimerId)).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
           } catch (e) {
             timeErrors[p.id] = errText(e);
@@ -3198,10 +3219,13 @@ export const useStore = create((set, get) => {
       if (!project || !project.time) return false;
       const cfg = project.time;
       try {
-        await inTurn(entry.id, () => timeN(project).update(entry.id, resumeProperties(cfg, get().timeStatusType[project.id] || 'status', entry.start)));
+        const page = await inTurn(entry.id, () => timeN(project).update(entry.id, resumeProperties(cfg, get().timeStatusType[project.id] || 'status', entry.start)));
+        const again = { start: entry.start, end: null, running: true, status: entry.status, invoiced: false, ...seenAfter(page, project) };
+        const stopped = recentlyStopped.get(entry.id)?.entry || shownEntry(entry.id);
+        if (stopped && !stopped.running) entryEdits.saved(stopped, { ...stopped, ...again });
         recentlyStopped.delete(entry.id);
         recentlyStarted.set(entry.id, Date.now());
-        const running = { ...entry, running: true, end: null };
+        const running = { ...entry, ...again };
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? running : e)) }));
         timerPush?.started(running);
         await Promise.all([get().loadTime(), get().loadRecent()]);
@@ -3695,14 +3719,15 @@ export const useStore = create((set, get) => {
       }
       try {
         const extra = extraValues ? extraProperties(defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description, opdrachtId: entry.opdrachtIds.includes(opdracht) ? null : opdracht, extra }));
+        const page = await timeN(project).update(entry.id, withRest(entry, cfg, stopProperties(cfg, get().timeStatusType[project.id] || 'status', { start: entry.start, end: stopEnd, description, opdrachtId: entry.opdrachtIds.includes(opdracht) ? null : opdracht, extra })));
         if (opdracht) {
           const mem = get().platform.storage.get(OPDRACHT_KEY) || {};
           mem[entry.taskIds[0] || 'none'] = opdracht;
           get().platform.storage.set(OPDRACHT_KEY, mem);
         }
         const r = roundEntry(entry.start, stopEnd, cfg.roundingMinutes);
-        const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, status: stoppedStatus(cfg) || entry.status, invoiced: !!(cfg.invoiced && stoppedStatus(cfg) === cfg.invoiced), opdrachtIds: opdracht && !entry.opdrachtIds.includes(opdracht) ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) } };
+        const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, status: stoppedStatus(cfg) || entry.status, invoiced: !!(cfg.invoiced && stoppedStatus(cfg) === cfg.invoiced), opdrachtIds: opdracht && !entry.opdrachtIds.includes(opdracht) ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) }, ...seenAfter(page, project) };
+        entryEdits.saved(entry, stopped);
         recentlyStarted.delete(entry.id);
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });
         set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? stopped : e)) }));
@@ -3729,7 +3754,7 @@ export const useStore = create((set, get) => {
       // What an autosave wrote while this one waited for its turn counts as the old text.
       return inTurn(entry.id, () => get().saveEntryNow(writtenMeanwhile(entry, before, shownEntry(entry.id)), fields));
     },
-    async saveEntryNow(entry, { description, start, end, opdrachtId, extraValues, noUndo = false }) {
+    async saveEntryNow(entry, { description, start, end, opdrachtId, extraValues, props: back = null, noUndo = false }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
       // Only what was changed here is written: the page may have changed on another device since.
@@ -3744,17 +3769,23 @@ export const useStore = create((set, get) => {
       if (description === undefined && !start && opdrachtId === undefined && !extraValues) return true;
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
-        const edit = (e) => (e.id === entry.id ? { ...e, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
+        const props = withRest(entry, project.time, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
+        // An undo puts back all a field had, also what no form shows.
+        for (const name of Object.keys(props)) if (back && back[name]) props[name] = back[name];
+        const page = await timeN(project).update(entry.id, props);
+        const seen = seenAfter(page, project);
+        const edit = (e) => (e.id === entry.id ? { ...e, ...seen, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
+        entryEdits.saved(entry, edit(entry));
         editShown(edit);
         if (entry.running && shownEntry(entry.id)?.running !== false) timerPush?.changed({ ...entry, description: description ?? entry.description ?? '', start: start || entry.start, opdrachtIds: opdrachtId === undefined ? entry.opdrachtIds : opdrachtId ? [opdrachtId] : [] });
         await Promise.all([get().loadTime(), get().loadRecent()]);
         // "Ongedaan maken": the entry's old fields go back (lib/undoEdits.js).
         if (!noUndo) {
-          const back = entryRevert(entry, { description, start, end, opdrachtId, extraValues });
+          const { [project.time.date]: _times, ...changed } = props;
+          const old = { ...entryRevert(entry, { description, start, end, opdrachtId, extraValues }), props: restoredProps(Object.keys(changed), entry.seen?.properties) };
           // Compared with what was saved, not with what is shown: a load may still have brought the old text (audit round 9).
           const saved = edit(entry);
-          get().pushUndo(t('undo.entrySaved'), () => get().saveEntry(saved, { ...back, noUndo: true }));
+          get().pushUndo(t('undo.entrySaved'), () => get().saveEntry(saved, { ...old, noUndo: true }));
         }
         return true;
       } catch (e) {
@@ -3777,9 +3808,12 @@ export const useStore = create((set, get) => {
       if (stopped) return saveStopped(stopped, { description, opdrachtId, extraValues, noUndo: true });
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, editProperties(project.time, { description, start, opdrachtId, extra }));
-        const put = (e) => ({ ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) });
-        entryEdits.record(entry.id, put);
+        // As it is shown now: an autosave just before this one changed what the page holds.
+        const page = await timeN(project).update(entry.id, withRest(shownEntry(entry.id) || entry, project.time, editProperties(project.time, { description, start, opdrachtId, extra })));
+        const seen = seenAfter(page, project);
+        const put = (e) => ({ ...e, ...seen, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) });
+        const was = shownEntry(entry.id) || entry;
+        entryEdits.saved(was, put(was));
         editShown((e) => (e.id === entry.id ? put(e) : e));
         return true;
       } catch (e) {
@@ -3809,9 +3843,13 @@ export const useStore = create((set, get) => {
         const props = { ...startProperties(cfg, statusType, { description: title, start, taskPageId, opdrachtId, extra }), ...stopProperties({ ...cfg, roundingMinutes: 0 }, statusType, { start, end, opdrachtId }) };
         const page = await timeN(project).create(cfg.db, props);
         get().platform.storage.set(LAST_TIME_PROJECT_KEY, project.id);
-        // Made offline: shown as made here until it is sent.
-        if (page && isTempId(page.id)) set((s) => ({ entries: [...s.entries, { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null }] }));
-        else await Promise.all([get().loadTime(), get().loadRecent()]);
+        // Shown as made here: until it is sent when it was made offline, else until Notion's query knows it.
+        if (page && page.properties) {
+          justSent.note(isTempId(page.id) ? null : page.id);
+          const made = { ...entryFromPage(page, cfg, project.id), taskKey: task ? task.key : null };
+          set((s) => ({ entries: [...s.entries.filter((e) => e.id !== made.id), made] }));
+        }
+        if (!page || !isTempId(page.id)) await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
