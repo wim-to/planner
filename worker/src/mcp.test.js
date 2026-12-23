@@ -5,7 +5,7 @@ import { wrongArgument } from './mcp.js';
 import { sealMcp } from './mcpauth.js';
 import { storageKey } from './sync.js';
 import { seal, tokenKey } from './tokens.js';
-import { clickUpDue, eventTimes, gtasksApiId, parseSlot, notionPageId, offsetIso, roundEntry, sortTasks, stopProblem, stoppedStatus, toMoment, calendarShown, notionFields } from './mcptools.js';
+import { clickUpDue, dayLater, eventTimes, gtasksApiId, parseSlot, notionPageId, offsetIso, roundEntry, sortTasks, stopProblem, stoppedStatus, toMoment, calendarShown, notionFields } from './mcptools.js';
 
 const ORIGIN = 'https://planner.example.dev';
 const SECRET = 's'.repeat(40);
@@ -910,4 +910,143 @@ test('an event whose answer was cut off is not written over as if it were empty'
   const r = await callTool(env, token, cut, 'update_event', { calendar_id: 'me@gmail.com', event_id: 'e1', append_description: 'extra' });
   assert.equal(r.isError, true);
   assert.equal(f.calls.filter((c) => c.method === 'PATCH').length, 0);
+});
+
+/** A project whose tasks are a ClickUp space, in an account with two ClickUp workspaces. */
+async function clickUpSpace(teamAnswers) {
+  const { env, token } = await setup();
+  const settings = { projects: [{ id: 'p1', name: 'Klant A', sources: [{ type: 'clickup', level: 'space', id: 'sp1', title: 'Space' }] }] };
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  await env.SYNC.put(tokenKey('1234', 'clickup'), await seal(JSON.stringify({ access_token: 'cu-token' }), SECRET));
+  const fake = fakeServices({
+    'GET https://api.clickup.com/api/v2/user': () => [200, { user: { id: 1, timezone: TZ } }],
+    'GET https://api.clickup.com/api/v2/team/t1/task': teamAnswers.t1,
+    'GET https://api.clickup.com/api/v2/team/t2/task': teamAnswers.t2,
+    'GET https://api.clickup.com/api/v2/team': () => [200, { teams: [{ id: 't1' }, { id: 't2' }] }],
+  });
+  return callTool(env, token, fake.fetchImpl, 'list_tasks');
+}
+
+test('list_tasks says so when the ClickUp workspace of a space could not be read', async () => {
+  const wrong = () => [404, { err: 'Space not found' }];
+  const task = () => [200, { tasks: [{ id: 'c1', name: 'Bellen', status: { status: 'open', type: 'open' } }], last_page: true }];
+  // The workspace that has the space fails; the other one doesn't know the space.
+  for (const status of [500, 429]) {
+    const failed = await clickUpSpace({ t1: () => [status, { err: 'boom' }], t2: wrong });
+    assert.deepEqual(failed.data.tasks, []);
+    assert.match(failed.data.problems[0], new RegExp(`Klant A \\(Space\\): ClickUp answered ${status}`));
+    const last = await clickUpSpace({ t1: wrong, t2: () => [status, { err: 'boom' }] });
+    assert.match(last.data.problems[0], new RegExp(`ClickUp answered ${status}`));
+  }
+  // No workspace knows the space.
+  const nowhere = await clickUpSpace({ t1: wrong, t2: wrong });
+  assert.match(nowhere.data.problems[0], /ClickUp answered 404/);
+  // A workspace that doesn't know the space is no problem when another has it.
+  const fine = await clickUpSpace({ t1: wrong, t2: task });
+  assert.deepEqual(fine.data.tasks.map((t) => t.title), ['Bellen']);
+  assert.equal(fine.data.problems, undefined);
+});
+
+test('two projects that share one time database list each entry once', async () => {
+  const { env, token } = await setup();
+  const settings = structuredClone(SETTINGS);
+  settings.projects.push({ id: 'p9', name: 'Klant B', sources: [], time: { ...settings.projects[0].time } });
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  const fake = fakeServices({
+    ...GOOGLE,
+    'GET https://api.notion.com/v1/databases/db-time': () => [200, { properties: { Naam: { type: 'title' }, Datum: { type: 'date' }, Status: { type: 'select' } } }],
+    'POST https://api.notion.com/v1/databases/db-time/query': () => [
+      200,
+      { results: [{ id: 'e-1', properties: { Naam: { title: [{ plain_text: 'Mails' }] }, Datum: { date: { start: '2026-12-07T09:00:00+01:00', end: '2026-12-07T10:00:00+01:00' } }, Status: { select: { name: 'Klaar' } } } }] },
+    ],
+  });
+  const result = await callTool(env, token, fake.fetchImpl, 'list_time_entries', { start: '2026-12-07' });
+  assert.deepEqual(result.data.entries.map((e) => [e.entry_id, e.project]), [['e-1', 'Klant A']]);
+  assert.deepEqual(result.data.totals.map((t) => [t.project, t.minutes]), [['Klant A', 60]]);
+  assert.equal(fake.calls.filter((c) => c.url.endsWith('/query')).length, 1);
+  assert.match(result.data.problems[0], /^Klant B: shares its time database with Klant A/);
+  // Asked for the second project alone, the entries are its own.
+  const own = await callTool(env, token, fake.fetchImpl, 'list_time_entries', { start: '2026-12-07', project: 'Klant B' });
+  assert.deepEqual(own.data.entries.map((e) => e.project), ['Klant B']);
+});
+
+test('a day without an end runs to the start of the next day, also when the clock changes', async () => {
+  // 25 October 2026 has 25 hours in Brussels, 29 March 23.
+  assert.equal(dayLater(Date.parse('2026-10-24T22:00:00Z'), TZ), Date.parse('2026-10-25T23:00:00Z'));
+  assert.equal(dayLater(Date.parse('2026-03-28T23:00:00Z'), TZ), Date.parse('2026-03-29T22:00:00Z'));
+  assert.equal(dayLater(Date.parse('2026-12-08T13:30:00Z'), TZ), Date.parse('2026-12-09T13:30:00Z'));
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}calendars/`]: () => [200, { items: [] }],
+    'GET https://api.notion.com/v1/databases/db-time': () => [200, { properties: { Naam: { type: 'title' }, Datum: { type: 'date' }, Status: { type: 'select' } } }],
+    'POST https://api.notion.com/v1/databases/db-time/query': () => [200, { results: [] }],
+  });
+  await callTool(env, token, fake.fetchImpl, 'list_events', { start: '2026-10-25' });
+  const asked = new URL(fake.calls.find((c) => c.url.includes('/events?')).url).searchParams;
+  assert.deepEqual([asked.get('timeMin'), asked.get('timeMax')].map((t) => Date.parse(t)), [Date.parse('2026-10-24T22:00:00Z'), Date.parse('2026-10-25T23:00:00Z')]);
+  await callTool(env, token, fake.fetchImpl, 'list_time_entries', { start: '2026-10-25' });
+  const query = fake.calls.find((c) => c.url.endsWith('db-time/query')).body.filter.and;
+  assert.deepEqual(query.map((f) => Object.values(f.date)[0]), ['2026-10-25T00:00:00+02:00', '2026-10-26T00:00:00+01:00']);
+});
+
+test('update_event makes an all-day event timed over the same days', async () => {
+  const one = await updateWith({ id: 'e1', summary: 'A', start: { date: '2026-12-24' }, end: { date: '2026-12-25' } }, { all_day: false });
+  assert.equal(one.result.isError, false, one.result.text);
+  assert.deepEqual([one.sent.start.dateTime, one.sent.end.dateTime], ['2026-12-24T00:00:00+01:00', '2026-12-25T00:00:00+01:00']);
+  assert.equal(one.sent.start.date, null);
+  const three = await updateWith({ id: 'e1', summary: 'M', start: { date: '2026-12-24' }, end: { date: '2026-12-27' } }, { all_day: false });
+  assert.deepEqual([three.sent.start.dateTime, three.sent.end.dateTime], ['2026-12-24T00:00:00+01:00', '2026-12-27T00:00:00+01:00']);
+  // An all-day event that stays all-day keeps its last day.
+  const kept = await updateWith({ id: 'e1', summary: 'M', start: { date: '2026-12-24' }, end: { date: '2026-12-27' } }, { all_day: true });
+  assert.deepEqual([kept.sent.start.date, kept.sent.end.date], ['2026-12-24', '2026-12-27']);
+});
+
+test('a date title from Time Tracker is no description: stop_timer still asks for one', async () => {
+  const cfg = { title: 'Naam', date: 'Datum', descriptionRequired: true };
+  const page = (title, start) => ({ properties: { Naam: { title: [{ plain_text: title }] }, Datum: { date: { start } } } });
+  for (const title of ['23/12/2026', '12/23/2026', '2026-12-23']) {
+    assert.match(stopProblem(cfg, page(title, '2026-12-23T00:30:00+01:00'), undefined, TZ), /needs a description/);
+    // Notion can give the moment in another offset than the person's.
+    assert.match(stopProblem(cfg, page(title, '2026-12-22T23:30:00.000Z'), undefined, TZ), /needs a description/);
+  }
+  assert.equal(stopProblem(cfg, page('23/12/2026', '2026-12-23T09:00:00+01:00'), 'Mails', TZ), null);
+  assert.equal(stopProblem(cfg, page('Mails', '2026-12-23T09:00:00+01:00'), undefined, TZ), null);
+  assert.equal(stopProblem(cfg, page('01/01/2026', '2026-12-23T09:00:00+01:00'), undefined, TZ), null, 'another day is a real description');
+
+  const { env, token } = await setup();
+  const settings = structuredClone(SETTINGS);
+  settings.projects[0].time.descriptionRequired = true;
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  const dated = { ...runningPage, properties: { ...runningPage.properties, Naam: { title: [{ plain_text: '08/12/2026' }] } } };
+  const fake = timeServices([dated]);
+  const running = await callTool(env, token, fake.fetchImpl, 'get_running_timers');
+  assert.equal(running.data.running[0].description, '');
+  const stopped = await callTool(env, token, fake.fetchImpl, 'stop_timer');
+  assert.equal(stopped.isError, true);
+  assert.match(stopped.text, /needs a description/);
+  assert.ok(!fake.calls.some((c) => c.method === 'PATCH'));
+});
+
+test('plan_task says the date is set when only Planner\'s own note of it could not be saved', async () => {
+  const { env, token } = await setup();
+  await env.SYNC.put(storageKey('1234', 'planning'), JSON.stringify({ updatedAt: 1, data: { plans: {}, meetings: { 'notion:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': { cal: 'me@gmail.com', ev: 'm1' } } } }));
+  const put = env.SYNC.put;
+  env.SYNC.put = async (key, value, options) => {
+    if (key === storageKey('1234', 'planning')) throw new Error('KV PUT failed: 429');
+    return put(key, value, options);
+  };
+  const fake = taskServices();
+  const planned = await callTool(env, token, fake.fetchImpl, 'plan_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', date: '2026-12-10' });
+  assert.equal(planned.isError, false, planned.text);
+  assert.equal(planned.data.planned.planning.start, '2026-12-10');
+  assert.match(planned.data.note, /date is set/);
+  assert.equal(fake.calls.filter((c) => c.method === 'PATCH').length, 1);
+
+  // A plan that Planner keeps itself was not made when it can't be saved.
+  const settings = structuredClone(SETTINGS);
+  settings.projects[0].sources[0] = { type: 'notion', db: 'db-tasks', title: 'Taken', manual: true, planning: null, deadline: 'Deadline' };
+  await put.call(env.SYNC, storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  const own = await callTool(env, token, taskServices().fetchImpl, 'plan_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', date: '2026-12-12' });
+  assert.equal(own.isError, true);
 });

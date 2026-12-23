@@ -163,6 +163,13 @@ function buildUrl(service, path, query) {
   return url.toString();
 }
 
+/** A Toggl answer without any `api_token` in it. */
+function withoutToken(data) {
+  if (Array.isArray(data)) return data.map(withoutToken);
+  if (!data || typeof data !== 'object') return data;
+  return Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'api_token').map(([key, value]) => [key, withoutToken(value)]));
+}
+
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** createApi({auth, fetchImpl}).request(service, req) -> {status, data} */
@@ -182,6 +189,8 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args), sleep = paus
     } catch {
       data = { message: text.slice(0, 300) };
     }
+    // Toggl answers "who am I" with the account's own API token: the page never gets a token.
+    if (service === 'toggl') data = withoutToken(data);
     return { status: response.status, data, retryAfter: response.headers?.get?.('retry-after') ?? null };
   }
 

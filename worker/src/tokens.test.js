@@ -56,9 +56,38 @@ function services(notion = [], google = []) {
       const [status, body] = notion.shift();
       return new Response(JSON.stringify(body), { status });
     }
+    // Notion's own word on which workspace a token reaches: `workspaces` maps a token to the
+    // workspace id, to 'unsaid' (taken, no workspace named) or to a status Notion answers with. A token it doesn't know is refused.
+    if (u === 'https://api.notion.com/v1/users/me' && workspaces) {
+      const said = workspaces[String(init.headers.Authorization).replace('Bearer ', '')];
+      if (typeof said === 'number') return new Response('{}', { status: said });
+      if (!said) return new Response('{"code":"unauthorized"}', { status: 401 });
+      if (said === 'unsaid') return new Response(JSON.stringify({ object: 'user', type: 'bot', bot: {} }));
+      return new Response(JSON.stringify({ object: 'user', type: 'bot', bot: { workspace_id: said } }));
+    }
+    // ClickUp's and Toggl's answer to "who is this token": `taken` maps a token to the status.
+    if ((u === 'https://api.clickup.com/api/v2/user' || u === 'https://api.track.toggl.com/api/v9/me') && taken) {
+      const sent = String(init.headers.Authorization);
+      const token = sent.startsWith('Basic ') ? atob(sent.slice(6)).split(':')[0] : sent;
+      const status = taken[token] || 500;
+      return new Response(JSON.stringify(status === 200 ? { id: 1, user: { id: 1 } } : {}), { status });
+    }
     throw new Error(`unexpected call ${u}`);
   };
-  return { calls, fetchImpl, notionCalls: () => calls.filter((c) => c.url.includes('notion')) };
+  let workspaces = null;
+  let taken = null;
+  return {
+    calls,
+    fetchImpl,
+    notionCalls: () => calls.filter((c) => c.url.includes('notion.com/v1/oauth')),
+    meCalls: () => calls.filter((c) => c.url.endsWith('/users/me')),
+    set workspaces(map) {
+      workspaces = map;
+    },
+    set taken(map) {
+      taken = map;
+    },
+  };
 }
 
 const req = (path, { method = 'GET', token = 'good-a1', body } = {}) =>
@@ -89,6 +118,9 @@ const notionAnswer = {
   workspace_name: 'Werk',
   bot_id: 'bot1',
 };
+
+const WS_A = '1b2c3d4e-0000-4000-8000-00000000abcd';
+const WS_B = '2c3d4e5f-0000-4000-8000-00000000beef';
 
 const storedOf = async (e, sub, service, acct = '0') => JSON.parse(await unseal(e.SYNC.map.get(tokenKey(sub, service, acct)), SECRET));
 
@@ -308,13 +340,56 @@ test('a forced renewal after a 401 returns a new token, or 410 when it is refuse
   assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST' })).status, 410);
 });
 
-test('ClickUp tokens cannot be renewed: a refused one is removed', async () => {
+test('a ClickUp or Toggl sign-in only goes after the service itself refused its token twice, minutes apart', async () => {
+  for (const [service, token] of [['clickup', 'cu'], ['toggl', 'tg']]) {
+    const e = env();
+    const s = services();
+    await call(e, s, `/tokens/${service}`, { method: 'PUT', body: { access_token: token, account_key: 'u1' } });
+    const refresh = (now) => call(e, s, `/tokens/${service}/refresh`, { method: 'POST', body: { access_token: token }, now });
+    // The service can't be asked: nothing is removed.
+    assert.equal((await refresh()).status, 502);
+    assert.ok(e.SYNC.map.has(tokenKey('a1', service)));
+    // The service still takes the token: the app gets it back.
+    s.taken = { [token]: 200 };
+    const kept = await refresh();
+    assert.equal(kept.status, 200);
+    assert.equal(kept.body.access_token, token);
+    // Refused once is not proof.
+    s.taken = { [token]: 401 };
+    assert.equal((await refresh()).status, 502);
+    assert.equal((await refresh(NOW + 1000)).status, 502);
+    assert.ok(e.SYNC.map.has(tokenKey('a1', service)));
+    const gone = await refresh(LATER());
+    assert.equal(gone.status, 410);
+    assert.equal(e.SYNC.map.has(tokenKey('a1', service)), false);
+    assert.equal(s.notionCalls().length, 0);
+  }
+});
+
+test('a refusal the service took back does not count towards removing a ClickUp sign-in', async () => {
   const e = env();
   const s = services();
-  await call(e, s, '/tokens/clickup', { method: 'PUT', body: { access_token: 'cu' } });
-  assert.equal((await call(e, s, '/tokens/clickup/refresh', { method: 'POST', body: { access_token: 'cu' } })).status, 410);
-  assert.equal(e.SYNC.map.has(tokenKey('a1', 'clickup')), false);
-  assert.equal(s.notionCalls().length, 0);
+  await call(e, s, '/tokens/clickup', { method: 'PUT', body: { access_token: 'cu', account_key: 'u1' } });
+  const refresh = (now) => call(e, s, '/tokens/clickup/refresh', { method: 'POST', body: { access_token: 'cu' }, now });
+  s.taken = { cu: 401 };
+  assert.equal((await refresh()).status, 502);
+  s.taken = { cu: 200 };
+  assert.equal((await refresh(NOW + 1000)).status, 200);
+  s.taken = { cu: 401 };
+  assert.equal((await refresh(LATER())).status, 502, 'the first refusal again');
+  assert.ok(e.SYNC.map.has(tokenKey('a1', 'clickup')));
+});
+
+test('a Notion sign-in without a refresh token is kept while Notion takes its token', async () => {
+  const e = env();
+  const s = services();
+  s.workspaces = { 'n-old': WS_A };
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: { access_token: 'n-old', workspace_id: WS_A } });
+  const kept = await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n-old' } });
+  assert.equal(kept.status, 200);
+  s.workspaces = {};
+  assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n-old' } })).status, 502);
+  assert.equal((await call(e, s, '/tokens/notion/refresh', { method: 'POST', body: { access_token: 'n-old' }, now: LATER() })).status, 410);
 });
 
 test('disconnecting deletes the sign-in for every device', async () => {
@@ -334,10 +409,14 @@ test('a GET makes at most one tokeninfo call and one renewal', async () => {
   const s = services([[200, { access_token: 'n2', refresh_token: 'r2', expires_in: 3600 }]]);
   await call(e, s, '/tokens/notion', { method: 'PUT', token: 'good-limit', body: { ...notionAnswer, expires_in: 10 } });
   await call(e, s, '/tokens/clickup', { method: 'PUT', token: 'good-limit', body: { access_token: 'cu' } });
+  // Notion could not be asked about the workspace at the sign-in: that question is still open.
+  s.workspaces = { n2: WS_A };
   const before = s.calls.length;
   await call(e, s, '/tokens', { token: 'good-limit' });
-  // tokeninfo is cached from the PUTs, so only the renewal goes out.
-  assert.equal(s.calls.length - before, 1);
+  // tokeninfo is cached from the PUTs, so only the renewal and the open question go out.
+  assert.deepEqual(s.calls.slice(before).map((c) => new URL(c.url).pathname), ['/v1/oauth/token', '/v1/users/me']);
+  await call(e, s, '/tokens', { token: 'good-limit' });
+  assert.equal(s.calls.length - before, 2, 'nothing left to ask');
 });
 
 test('several accounts per service: the first is account 0, others get an id, the same one is replaced', async () => {
@@ -458,6 +537,7 @@ test('a Notion sign-in files its Google account under the Notion workspace, and 
   const e = env();
   const s = services();
   const ws = '1b2c3d4e-0000-4000-8000-00000000abcd';
+  s.workspaces = { 'n-access': ws };
   await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: ws } });
   await call(e, s, '/tokens/notion', { method: 'PUT', token: 'good-b2', body: { ...notionAnswer, workspace_id: ws } });
   assert.deepEqual(await notionAccounts(e, ws), ['a1', 'b2']);
@@ -471,6 +551,7 @@ test('a Notion sign-in from before the index is filed when an app lists its sign
   const e = env();
   const s = services();
   const ws = '1b2c3d4e-0000-4000-8000-00000000abcd';
+  s.workspaces = { 'n-access': ws };
   await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: ws } });
   e.SYNC.map.delete(notionIndexKey(ws));
   await call(e, s, '/tokens');
@@ -521,4 +602,108 @@ test('an extra account signed in again after it was gone gets the id it had', as
   assert.notEqual(extra, third);
   await call(e, s, `/tokens/toggl/${extra}`, { method: 'DELETE' });
   assert.equal(await add('p2', 'private'), extra);
+});
+
+
+test('a Notion sign-in is filed under a workspace only when Notion says its token reaches that workspace', async () => {
+  const e = env();
+  const s = services();
+  s.workspaces = { 'n-real': WS_A, 'n-elsewhere': WS_B };
+  await call(e, s, '/tokens/notion', { method: 'POST', token: 'good-victim', body: { access_token: 'n-real', workspace_id: WS_A } });
+  // Strangers with their own Google accounts: a made-up token, and a real token of another workspace.
+  for (const sub of ['s1', 's2', 's3', 's4']) {
+    assert.equal((await call(e, s, '/tokens/notion', { method: 'POST', token: `good-${sub}`, body: { access_token: 'made-up', workspace_id: WS_A } })).status, 200);
+  }
+  const other = await call(e, s, '/tokens/notion', { method: 'POST', token: 'good-s5', body: { access_token: 'n-elsewhere', workspace_id: WS_A } });
+  assert.deepEqual(await notionAccounts(e, WS_A), ['victim']);
+  // The workspace the token really reaches is the one kept and filed.
+  assert.equal(other.body.workspace_id, WS_B);
+  assert.deepEqual(await notionAccounts(e, WS_B), ['s5']);
+  // Listing the sign-ins doesn't file an unproven one either, and asks Notion about a refused token once a day at most.
+  const asked = s.meCalls().length;
+  await call(e, s, '/tokens', { token: 'good-s1' });
+  assert.equal(s.meCalls().length, asked);
+  await call(e, s, '/tokens', { token: 'good-s1', now: NOW + 25 * 60 * 60 * 1000 });
+  assert.equal(s.meCalls().length, asked + 1);
+  assert.deepEqual(await notionAccounts(e, WS_A), ['victim']);
+});
+
+test('a Notion sign-in stays filed as the app says when Notion takes the token without naming a workspace', async () => {
+  const e = env();
+  const s = services();
+  s.workspaces = { 'n-access': 'unsaid' };
+  const put = await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: WS_A } });
+  assert.equal(put.body.workspace_id, WS_A);
+  assert.deepEqual(await notionAccounts(e, WS_A), ['a1']);
+  // A token Notion refuses is still not filed.
+  await call(e, s, '/tokens/notion', { method: 'POST', token: 'good-s1', body: { access_token: 'made-up', workspace_id: WS_A } });
+  assert.deepEqual(await notionAccounts(e, WS_A), ['a1']);
+});
+
+test('the workspace is compared without dashes and capitals', async () => {
+  const e = env();
+  const s = services();
+  s.workspaces = { 'n-access': WS_A.replace(/-/g, '').toUpperCase() };
+  const put = await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: WS_A } });
+  assert.equal(put.body.workspace_id, WS_A);
+  assert.deepEqual(await notionAccounts(e, WS_A), ['a1']);
+});
+
+test('a Notion sign-in is saved when Notion cannot be asked, and filed when an app lists its sign-ins later', async () => {
+  const e = env();
+  const s = services();
+  s.workspaces = { 'n-access': 503 };
+  const put = await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: WS_A } });
+  assert.equal(put.status, 200);
+  assert.equal(put.body.workspace_id, WS_A);
+  assert.deepEqual(await notionAccounts(e, WS_A), []);
+  s.workspaces = { 'n-access': WS_A };
+  await call(e, s, '/tokens');
+  assert.deepEqual(await notionAccounts(e, WS_A), ['a1']);
+  // Proven once: not asked again.
+  const asked = s.meCalls().length;
+  await call(e, s, '/tokens');
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: WS_A } });
+  assert.equal(s.meCalls().length, asked);
+});
+
+test('a renewed Notion sign-in stays filed without asking Notion again', async () => {
+  const e = env();
+  const s = services([[200, { access_token: 'n2', refresh_token: 'r2', expires_in: 3600, workspace_id: WS_A }]]);
+  s.workspaces = { 'n-access': WS_A };
+  await call(e, s, '/tokens/notion', { method: 'PUT', body: { ...notionAnswer, workspace_id: WS_A, expires_in: 60 } });
+  const asked = s.meCalls().length;
+  const got = await call(e, s, '/tokens');
+  assert.equal(got.body.notion.access_token, 'n2');
+  await call(e, s, '/tokens');
+  assert.equal(s.meCalls().length, asked);
+  assert.deepEqual(await notionAccounts(e, WS_A), ['a1']);
+});
+
+test('an account that changes to another Notion workspace is taken off the old one', async () => {
+  const e = env();
+  const s = services();
+  s.workspaces = { 'n-a': WS_A, 'n-b': WS_B, 'n-c': WS_A };
+  await call(e, s, '/tokens/notion', { method: 'POST', body: { access_token: 'n-a', workspace_id: WS_A, account_key: 'k1' } });
+  const second = await call(e, s, '/tokens/notion', { method: 'POST', body: { access_token: 'n-c', workspace_id: WS_A, account_key: 'k2' } });
+  assert.notEqual(second.body.acct, '0');
+  // Account 0 moves to another workspace: the other account still reaches the first one.
+  await call(e, s, '/tokens/notion/0', { method: 'PUT', body: { access_token: 'n-b', workspace_id: WS_B, account_key: 'k1' } });
+  assert.deepEqual(await notionAccounts(e, WS_A), ['a1']);
+  assert.deepEqual(await notionAccounts(e, WS_B), ['a1']);
+  await call(e, s, `/tokens/notion/${second.body.acct}`, { method: 'PUT', body: { access_token: 'n-b', workspace_id: WS_B } });
+  assert.deepEqual(await notionAccounts(e, WS_A), []);
+  assert.deepEqual(await notionAccounts(e, WS_B), ['a1']);
+});
+
+test('a sign-in from before the check that Notion places elsewhere is filed where it belongs', async () => {
+  const e = env();
+  const s = services();
+  s.workspaces = { old: WS_B };
+  await e.SYNC.put(tokenKey('a1', 'notion'), await seal(JSON.stringify({ access_token: 'old', workspace_id: WS_A, updated_at: NOW }), SECRET));
+  await e.SYNC.put(notionIndexKey(WS_A), JSON.stringify(['a1', 'b2']));
+  const got = await call(e, s, '/tokens');
+  assert.equal(got.body.notion.workspace_id, WS_B);
+  assert.deepEqual(await notionAccounts(e, WS_A), ['b2']);
+  assert.deepEqual(await notionAccounts(e, WS_B), ['a1']);
 });

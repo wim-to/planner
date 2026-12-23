@@ -25,6 +25,7 @@ import {
 import { detectVocab } from '../../windows/src/lib/routineNames.js';
 import { isEventLog, routineCalendars, routinePlace, withEventLogs } from '../../windows/src/lib/routineEvents.js';
 import { nearestEventColor } from '../../windows/src/lib/planning.js';
+import { isDay } from './days.js';
 import { projectOf, routinePairs, routineSources } from './routinesources.js';
 
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
@@ -345,7 +346,7 @@ export function routineTools({ ToolError }) {
     const d = await load(ctx, ToolError);
     const r = findRoutine(d.list, args.routine, ToolError);
     const day = String(args.date || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new ToolError(`date must be a day (YYYY-MM-DD), not "${day}".`);
+    if (!isDay(day)) throw new ToolError(`date must be a day (YYYY-MM-DD), not "${day}".`);
     const time = args.time ? String(args.time).trim() : null;
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ToolError(`time must be HH:MM, not "${time}".`);
     const id0 = r.id.replace(/-/g, '');

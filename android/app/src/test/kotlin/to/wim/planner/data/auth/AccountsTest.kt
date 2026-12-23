@@ -104,6 +104,14 @@ class FakeTokenServer : TokenServer {
     }
 }
 
+/** A state as the Planner server signs it: `base64url(json).signature`, the json's `c` the sign-in's challenge. */
+fun signedState(challenge: String) =
+    java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("""{"s":"google","p":"android","c":"$challenge","exp":1}""".toByteArray()) + ".sig"
+
+/** The state of the sign-in that waits for [service] (none waits: any state). */
+fun TokenStore.stateFor(service: Service) =
+    loadVerifier(service)?.let { signedState(Pkce.challengeFor(it.removePrefix(Accounts.EXTRA_MARK))) } ?: "s"
+
 class ServerAccountsTest {
     private var now = 1_000_000L
     private val store = MemoryTokenStore().apply { save(Service.GOOGLE, StoredAccount("g", "gr", null)) }
@@ -111,6 +119,8 @@ class ServerAccountsTest {
     private val server = FakeTokenServer()
     private val identity = AccountIdentity { service, token -> if (service == Service.CLICKUP) Identity("u-$token", "wim@x.nl") else null }
     private val accounts = Accounts(store, api, server, identity) { now }
+
+    private fun mine(service: Service) = store.stateFor(service)
 
     @Test
     fun `a new phone takes every account from the server`() = runBlocking {
@@ -135,7 +145,7 @@ class ServerAccountsTest {
     @Test
     fun `a sign-in is added on the server and needs Google first`() = runBlocking {
         accounts.beginSignIn(Service.NOTION, "android")
-        accounts.completeSignIn("notion", "c1", "s1", null)
+        accounts.completeSignIn("notion", "c1", mine(Service.NOTION), null)
         assertEquals("r1", server.added.single().tokens.refreshToken)
         assertEquals("Werk", server.added.single().label)
         assertEquals(true, store.load(Service.NOTION)!!.server)
@@ -143,13 +153,13 @@ class ServerAccountsTest {
 
         // A second Notion workspace is a second account.
         accounts.beginSignIn(Service.NOTION, "android")
-        accounts.completeSignIn("notion", "c2", "s2", null)
+        accounts.completeSignIn("notion", "c2", mine(Service.NOTION), null)
         assertEquals(2, accounts.accounts(Service.NOTION).size)
 
         store.save(Service.GOOGLE, null)
         val noGoogle = Accounts(store, api, server) { now }
         noGoogle.beginSignIn(Service.CLICKUP, "android")
-        noGoogle.completeSignIn("clickup", "c3", "s3", null)
+        noGoogle.completeSignIn("clickup", "c3", mine(Service.CLICKUP), null)
         assertTrue(api.calls.none { it.startsWith("exchange clickup") })
         assertEquals(AccountStatus.DISCONNECTED, noGoogle.state(Service.CLICKUP).status)
     }
@@ -158,7 +168,7 @@ class ServerAccountsTest {
     fun `ClickUp is added with its user id and e-mail and the same Toggl user replaces its account`() = runBlocking {
         api.exchangeResult = AuthResult.Success(Tokens("cu1", null, null))
         accounts.beginSignIn(Service.CLICKUP, "android")
-        accounts.completeSignIn("clickup", "c", "s", null)
+        accounts.completeSignIn("clickup", "c", mine(Service.CLICKUP), null)
         assertEquals("u-cu1", server.added.single().accountKey)
         assertEquals(AccountState(AccountStatus.CONNECTED, "wim@x.nl"), accounts.state(Service.CLICKUP))
         assertEquals(AddResult.Added("0"), accounts.addKey(Service.TOGGL, "tk", "42", "wim@x.nl"))
@@ -173,7 +183,7 @@ class ServerAccountsTest {
         val events = mutableListOf<AccountEvent>()
         val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
         accounts.beginSignIn(Service.GOOGLE, "android", extra = true)
-        accounts.completeSignIn("google", "c", "s", null)
+        accounts.completeSignIn("google", "c", mine(Service.GOOGLE), null)
         assertEquals("gr2", server.added.single().tokens.refreshToken)
         val extra = accounts.accounts(Service.GOOGLE).single { it.acct != Accounts.MAIN }
         assertEquals("extra@x.nl", extra.label)
@@ -182,7 +192,7 @@ class ServerAccountsTest {
 
         server.addConflict = Accounts.MAIN_ACCOUNT
         accounts.beginSignIn(Service.GOOGLE, "android", extra = true)
-        accounts.completeSignIn("google", "c", "s", null)
+        accounts.completeSignIn("google", "c", mine(Service.GOOGLE), null)
         assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, Accounts.MAIN_ACCOUNT), events.last())
         assertEquals(2, accounts.accounts(Service.GOOGLE).size)
         job.cancel()
@@ -197,7 +207,7 @@ class ServerAccountsTest {
         accounts.beforeMainSignIn = { kind, _ -> taken += kind }
         api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "Savoie@X.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
-        accounts.completeSignIn("google", "c", "s", null)
+        accounts.completeSignIn("google", "c", mine(Service.GOOGLE), null)
         assertEquals(AccountEvent.SignInFailed(Service.GOOGLE, "${Accounts.OTHER_MAIN} wim@x.nl"), events.last())
         assertEquals("gr", store.load(Service.GOOGLE)!!.refreshToken)
         assertEquals("wim@x.nl", store.load(Service.GOOGLE)!!.label)
@@ -205,7 +215,7 @@ class ServerAccountsTest {
         // The same account (other capitals) signs in again and keeps its place.
         api.exchangeResult = AuthResult.Success(Tokens("g3", "gr3", now + 3_600_000, "WIM@x.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
-        accounts.completeSignIn("google", "c", "s", null)
+        accounts.completeSignIn("google", "c", mine(Service.GOOGLE), null)
         assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
         assertEquals("g3", accounts.token(Service.GOOGLE))
         // The same account: what this phone holds stays.
@@ -215,7 +225,7 @@ class ServerAccountsTest {
         accounts.disconnect(Service.GOOGLE)
         api.exchangeResult = AuthResult.Success(Tokens("g4", "gr4", now + 3_600_000, "savoie@x.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
-        accounts.completeSignIn("google", "c", "s", null)
+        accounts.completeSignIn("google", "c", mine(Service.GOOGLE), null)
         assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.last())
         assertEquals("savoie@x.nl", accounts.state(Service.GOOGLE).label)
         assertEquals(listOf(MainSignIn.NEW), taken)
@@ -230,7 +240,7 @@ class ServerAccountsTest {
         accounts.beforeMainSignIn = { kind, _ -> taken += kind }
         api.exchangeResult = AuthResult.Success(Tokens("g2", "gr2", now + 3_600_000, "savoie@x.nl"))
         accounts.beginSignIn(Service.GOOGLE, "android")
-        accounts.completeSignIn("google", "c", "s", null)
+        accounts.completeSignIn("google", "c", mine(Service.GOOGLE), null)
         assertEquals(listOf(MainSignIn.UNKNOWN), taken)
         assertEquals("g2", accounts.token(Service.GOOGLE))
     }
@@ -555,6 +565,48 @@ class AccountsTest {
         assertFalse(slow.isConnected(Service.GOOGLE))
     }
 
+    private fun stateOf(challenge: String) = signedState(challenge)
+
+    private fun mine(service: Service) = store.stateFor(service)
+
+    @Test
+    fun `an answer that is not of this sign-in doesn't end it`() = runBlocking {
+        val events = mutableListOf<AccountEvent>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
+        api.exchangeResult = AuthResult.Success(Tokens("g", "gr", now + 3_600_000, "wim@x.nl"))
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        val mine = stateOf(Pkce.challengeFor(store.loadVerifier(Service.GOOGLE)!!))
+        // Any app can open planner://auth: a made-up "cancelled", without a state or with another sign-in's.
+        accounts.completeSignIn("google", null, null, "access_denied")
+        accounts.completeSignIn("google", null, stateOf("someone-elses"), "access_denied")
+        accounts.completeSignIn("google", "code", stateOf("someone-elses"), null)
+        accounts.completeSignIn("google", null, "not-a-state", "server_error")
+        accounts.completeSignIn("google", "code", null, null)
+        accounts.completeSignIn("google", "code", "not-a-state", null)
+        assertTrue("the sign-in still waits for its own answer", store.loadVerifier(Service.GOOGLE) != null)
+        assertTrue(events.isEmpty())
+        accounts.completeSignIn("google", "code", mine, null)
+        assertEquals(AccountEvent.SignedIn(Service.GOOGLE), events.single())
+        assertTrue(accounts.isConnected(Service.GOOGLE))
+        assertNull(store.loadVerifier(Service.GOOGLE))
+        job.cancel()
+    }
+
+    @Test
+    fun `cancelling in the browser ends this sign-in without a message`() = runBlocking {
+        val events = mutableListOf<AccountEvent>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { accounts.events.collect { events += it } }
+        accounts.beginSignIn(Service.GOOGLE, "android")
+        val mine = stateOf(Pkce.challengeFor(store.loadVerifier(Service.GOOGLE)!!))
+        accounts.completeSignIn("google", null, mine, "access_denied")
+        assertNull(store.loadVerifier(Service.GOOGLE))
+        assertTrue(events.isEmpty())
+        // The same link once more (the browser's back button) is nothing.
+        accounts.completeSignIn("google", "code", mine, null)
+        assertFalse(accounts.isConnected(Service.GOOGLE))
+        job.cancel()
+    }
+
     @Test
     fun `a sign-in from Google Play services is kept as the main account without a verifier`() = runBlocking {
         val events = mutableListOf<AccountEvent>()
@@ -611,15 +663,16 @@ class AccountsTest {
     fun `sign-in exchanges the code with the stored verifier`() = runBlocking {
         accounts.beginSignIn(Service.NOTION, "android")
         val verifier = store.verifiers[Service.NOTION]!!
-        accounts.completeSignIn("notion", "c1", "s1", null)
-        assertEquals(listOf("exchange notion c1 s1 $verifier"), api.calls)
+        val state = mine(Service.NOTION)
+        accounts.completeSignIn("notion", "c1", state, null)
+        assertEquals(listOf("exchange notion c1 $state $verifier"), api.calls)
         assertEquals(AccountState(AccountStatus.CONNECTED, "Werk"), accounts.state(Service.NOTION))
         assertNull(store.verifiers[Service.NOTION])
     }
 
     @Test
     fun `a callback without a pending sign-in or cancelled is ignored`() = runBlocking {
-        accounts.completeSignIn("google", "c", "s", null)
+        accounts.completeSignIn("google", "c", mine(Service.GOOGLE), null)
         accounts.beginSignIn(Service.GOOGLE, "android")
         accounts.completeSignIn("google", null, null, "access_denied")
         assertTrue(api.calls.isEmpty())

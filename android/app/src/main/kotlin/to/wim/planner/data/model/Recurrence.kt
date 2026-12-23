@@ -80,7 +80,8 @@ object Recurrence {
         when {
             line.startsWith("RRULE:") -> {
                 val count = countOf(line)
-                val left = if (count != null && before != null) (count - before).takeIf { it >= 1 } else null
+                // Used up (the count and the list don't add up): [lastUntil] decides, else the occurrence itself is left (as Windows).
+                val left = if (count != null && before != null) (count - before).takeIf { it >= 1 } ?: 1.takeIf { lastUntil == null } else null
                 val parts = line.removePrefix("RRULE:").split(';').mapNotNull { p ->
                     when {
                         p.substringBefore('=').uppercase() != "COUNT" -> p

@@ -24,6 +24,7 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
+import { setupState } from '../lib/emptyStates.js';
 import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
@@ -341,6 +342,14 @@ function Section({ foldKey, title, count, color, children }) {
 function RoutinesSetup() {
   const t = useT();
   const notion = useStore((s) => s.accounts.notion.connected);
+  // The settings may still come (first start on this device): not "nothing is set up" yet.
+  const pending = useStore((s) => setupState(s.settingsPending) === 'loading');
+  if (pending)
+    return (
+      <p className="empty" role="status">
+        {t('common.loading')}
+      </p>
+    );
   return (
     <div className="empty">
       <span className="empty-icon" aria-hidden="true">

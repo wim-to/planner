@@ -47,6 +47,41 @@ class TaskEditsTest {
     }
 
     @Test
+    fun `a task made here stays through a load that can't know it yet`() {
+        val edits = TaskEdits()
+        edits.record(100, "new", task("new"), made = true)
+        // A load that was under way when it was made.
+        assertEquals(listOf("b", "new"), edits.apply(listOf(task("b")), startedAt = 50, now = 30 * min).map { it.id })
+        // One that starts just after: the service's list doesn't have it yet.
+        assertEquals(listOf("b", "new"), edits.apply(listOf(task("b")), startedAt = 10_000, now = 30_000).map { it.id })
+        // The list has it: once, as changed here since.
+        edits.record(200, "new", task("new", "Doing"))
+        assertEquals(listOf("Doing", "Todo"), edits.apply(listOf(task("new"), task("b")), startedAt = 10_000, now = 30_000).map { it.status })
+        assertEquals(listOf("b", "new"), edits.apply(listOf(task("b")), startedAt = 10_000, now = 30_000).map { it.id })
+    }
+
+    @Test
+    fun `a task made here that is gone elsewhere later is not brought back`() {
+        val edits = TaskEdits()
+        edits.record(0, "new", task("new"), made = true)
+        // After the wait the service's answer counts: deleted or ticked off somewhere else.
+        assertEquals(listOf("b"), edits.apply(listOf(task("b")), startedAt = 3 * min, now = 3 * min + 5_000).map { it.id })
+        // Deleted here right after making it: gone for the loads that still list it, and never added.
+        edits.record(1_000, "new")
+        assertEquals(listOf("b"), edits.apply(listOf(task("new"), task("b")), startedAt = 500, now = 2_000).map { it.id })
+        assertEquals(listOf("b"), edits.apply(listOf(task("b")), startedAt = 500, now = 2_000).map { it.id })
+    }
+
+    @Test
+    fun `a task made offline is forgotten under its temporary id once it has a real one`() {
+        val edits = TaskEdits()
+        edits.record(100, "local-1", task("local-1"), made = true)
+        edits.forget(setOf("local-1"))
+        edits.record(200, "real", task("real"), made = true)
+        assertEquals(listOf("b", "real"), edits.apply(listOf(task("b")), startedAt = 150, now = 300).map { it.id })
+    }
+
+    @Test
     fun `clear forgets every change`() {
         val edits = TaskEdits()
         edits.record(100, "a")

@@ -25,7 +25,7 @@ time.
    If you touched `worker/`, run `cd worker && npm test`.
    If you touched `testers/`, run `node --test testers/desktop/*.test.mjs && python3 -m unittest discover -s testers/tests`.
    Then push and make sure CI on the pull request is green. It runs only the parts the change
-   touches, and on a `claude/` branch it only builds (no tests or lint), so **the runs above are the only test and lint runs before the merge**; they run again on `main` afterwards. A newer merge cancels the older run on `main`, so merges
+   touches, and on a `claude/` branch of this repository (not of a fork) it only builds (no tests or lint), so **the runs above are the only test and lint runs before the merge**; they run again on `main` afterwards. A newer merge cancels the older run on `main`, so merges
    don't need to wait for each other. Only CI can build and install
    the Windows installer; a Linux session cannot.
    **Emulator tests** (the Android app on an emulator, `docs/testing.md`) run only when started.
@@ -60,7 +60,7 @@ time.
   Content Security Policy (`windows/vite.config.js`), navigation/permission blocking and the
   `isTrustedSender` IPC check in `windows/electron/main.cjs`, or the Electron fuses in
   `windows/package.json`.
-- Add network access beyond Google Calendar (`www.googleapis.com`), the main Google account's
+- Add network access beyond Google Calendar (`www.googleapis.com`), Google contacts for guest suggestions and birthdays (`people.googleapis.com`, read only, see `PRIVACY.md`), the main Google account's
   profile photo on the account button (`*.googleusercontent.com`, see `docs/decisions.md`), the Notion API
   (`api.notion.com`), the ClickUp API (`api.clickup.com`), the Toggl Track API
   (`api.track.toggl.com`, see `docs/decisions.md`), the Planner server (`planner.wim.to`,

@@ -17,8 +17,10 @@
 //   PUT    /tokens/<service>[/<acct>]    replace account <acct> (default 0) -> 200 | 404 unknown <acct>.
 //                                       When 0 belongs to another account the answer has its own `acct`.
 //   POST   /tokens/<service>[/<acct>]/refresh  {access_token?: the token that got a 401} -> 200 the
-//                                       fresh token | 410 when it can't be renewed (it is removed;
-//                                       only after the service refused twice, minutes apart) | 502
+//                                       fresh token (for a ClickUp or Toggl token, which can't be
+//                                       renewed: the stored one while the service still takes it) |
+//                                       410 when it can't be renewed (it is removed; only after the
+//                                       service refused twice, minutes apart) | 502
 //   DELETE /tokens/<service>[/<acct>]    disconnect on every device (default account 0)
 //
 // <service> is `google` (extra Google accounts only, never the main one), `notion`, `clickup` or
@@ -32,6 +34,7 @@
 // a first refused renewal (for a day at most), see `renew`.
 
 import { exchangeToken } from './oauth.js';
+import { NOTION_VERSION } from './proxy.js';
 import { googleUser } from './sync.js';
 import { askWriter } from './writerclient.js';
 
@@ -57,6 +60,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?access_token=';
 const CLICKUP_USER = 'https://api.clickup.com/api/v2/user';
 const TOGGL_ME = 'https://api.track.toggl.com/api/v9/me';
+const NOTION_ME = 'https://api.notion.com/v1/users/me';
+/** A sign-in waits this long at most for Notion's word on its workspace. */
+const WORKSPACE_CHECK_MS = 5000;
 
 export const tokenKey = (sub, service, acct = '0') => (acct === '0' ? `tk:${sub}:${service}` : `tk:${sub}:${service}:${acct}`);
 export const indexKey = (sub, service) => `tki:${sub}:${service}`;
@@ -68,6 +74,8 @@ export const keptIdsKey = (sub, service) => `tko:${sub}:${service}:ids`;
 export const notionIndexKey = (workspaceId) => `nw:${workspaceId}`;
 const MAX_NOTION_SUBS = 20;
 const isWorkspaceId = (value) => typeof value === 'string' && /^[0-9a-f-]{32,36}$/i.test(value);
+/** Notion writes one id with and without dashes. */
+const sameWorkspace = (a, b) => isWorkspaceId(a) && isWorkspaceId(b) && a.replace(/-/g, '').toLowerCase() === b.replace(/-/g, '').toLowerCase();
 
 /** The Google accounts filed under a Notion workspace. */
 export async function notionAccounts(env, workspaceId) {
@@ -90,6 +98,73 @@ async function unfileNotion(env, sub, workspaceId) {
   const rest = list.filter((s) => s !== sub);
   if (rest.length) await env.SYNC.put(notionIndexKey(workspaceId), JSON.stringify(rest));
   else await env.SYNC.delete(notionIndexKey(workspaceId));
+}
+
+/** Takes the account off a workspace that none of its Notion sign-ins names any more. */
+async function unfileUnused(env, sub, workspaceId) {
+  if (!isWorkspaceId(workspaceId)) return;
+  if ((await loadAll(env, sub, 'notion')).some((item) => item.entry.workspace_id === workspaceId || sameWorkspace(item.entry.workspace_id, workspaceId))) return;
+  await unfileNotion(env, sub, workspaceId);
+}
+
+/**
+ * Which workspace a Notion token reaches, from Notion itself: {id}, {refused: true} when Notion
+ * doesn't take the token, {unsaid: true} when it takes it without naming a workspace, or null when
+ * Notion can't be asked right now.
+ */
+async function notionWorkspace(token, fetchImpl) {
+  try {
+    const response = await fetchImpl(NOTION_ME, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION },
+      signal: AbortSignal.timeout(WORKSPACE_CHECK_MS),
+    });
+    if (response.status === 429 || response.status >= 500) return null;
+    if (!response.ok) return { refused: true };
+    const id = (await response.json())?.bot?.workspace_id;
+    // Notion took the token without naming a workspace: nothing to check the app's word against.
+    return isWorkspaceId(id) ? { id } : { unsaid: true };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A Notion sign-in with the workspace Notion names for its token (`proved_ws`). The workspace id an
+ * app sends is only a claim: anyone could send someone else's and get that workspace's change
+ * messages (`nw:`). When Notion names another workspace, that one is kept. A token Notion refuses is
+ * asked about again after ASK_AGAIN_MS; when Notion can't be asked, the next time an app lists its
+ * sign-ins. Returns `entry` itself when nothing changed.
+ */
+async function proveWorkspace(entry, fetchImpl, now) {
+  if (entry.proved_ws && entry.proved_ws === entry.workspace_id) return entry;
+  const said = await notionWorkspace(entry.access_token, fetchImpl);
+  if (!said) return entry;
+  const { ws_asked_at: _asked, proved_ws: _proved, ...rest } = entry;
+  if (said.refused) return { ...rest, ws_asked_at: now };
+  if (said.unsaid) return isWorkspaceId(entry.workspace_id) ? { ...rest, proved_ws: entry.workspace_id } : { ...rest, ws_asked_at: now };
+  const id = sameWorkspace(said.id, entry.workspace_id) ? entry.workspace_id : said.id;
+  return { ...rest, workspace_id: id, proved_ws: id };
+}
+
+/**
+ * A stored Notion sign-in, proven and filed under its workspace when that wasn't done yet: sign-ins
+ * from before the workspace was checked or the list was kept, and ones saved while Notion couldn't
+ * be asked. `ask.left` is how many more questions to Notion this request may wait for.
+ */
+async function settleWorkspace(env, sub, acct, entry, fetchImpl, now, ask) {
+  let known = entry;
+  const proved = entry.proved_ws && entry.proved_ws === entry.workspace_id;
+  if (!proved && ask.left > 0 && now - (entry.ws_asked_at || 0) >= ASK_AGAIN_MS) {
+    known = await proveWorkspace(entry, fetchImpl, now);
+    // Notion has trouble: the other sign-ins don't wait for it too.
+    ask.left = known === entry ? 0 : ask.left - 1;
+    if (known !== entry) {
+      await store(env, sub, 'notion', acct, known);
+      if (entry.workspace_id !== known.workspace_id) await unfileUnused(env, sub, entry.workspace_id);
+    }
+  }
+  if (known.proved_ws && known.proved_ws === known.workspace_id) await fileNotion(env, sub, known.proved_ws);
+  return known;
 }
 
 export const refusalKey = (sub, service, acct = '0') => (acct === '0' ? `tkr:${sub}:${service}` : `tkr:${sub}:${service}:${acct}`);
@@ -300,9 +375,7 @@ async function remove(env, sub, service, acct) {
     const ids = await loadIndex(env, sub, service);
     if (ids.includes(acct)) await saveIndex(env, sub, service, ids.filter((id) => id !== acct));
   }
-  if (service === 'notion' && gone && gone.workspace_id && !(await loadAll(env, sub, 'notion')).some((item) => item.entry.workspace_id === gone.workspace_id)) {
-    await unfileNotion(env, sub, gone.workspace_id);
-  }
+  if (service === 'notion' && gone) await unfileUnused(env, sub, gone.workspace_id);
 }
 
 /** Every sign-in of the account goes (forget.js), also the ones that can't be read any more. */
@@ -330,6 +403,41 @@ export async function removeAllTokens(env, sub) {
   return true;
 }
 
+/**
+ * Whether a service still takes a token: true, false when it refuses it, null when it can't be
+ * asked now (or, for Google, at all: its sign-ins always have a refresh token).
+ */
+async function stillTaken(service, token, fetchImpl) {
+  const ask = {
+    clickup: [CLICKUP_USER, { Authorization: token }],
+    toggl: [TOGGL_ME, { Authorization: `Basic ${btoa(`${token}:api_token`)}` }],
+    notion: [NOTION_ME, { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION }],
+  }[service];
+  if (!ask) return false;
+  try {
+    const response = await fetchImpl(ask[0], { headers: { Accept: 'application/json', ...ask[1] } });
+    if (response.ok) return true;
+    // Toggl answers 403 to a key it doesn't know.
+    return response.status === 401 || (service === 'toggl' && response.status === 403) ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Notes that a service refused a sign-in. True when it refused the same sign-in before,
+ * REFUSAL_RETRY_MS or longer ago: only then may the sign-in go.
+ */
+async function refusedBefore(env, sub, service, acct, entry, now) {
+  const key = refusalKey(sub, service, acct);
+  const first = Number(await env.SYNC.get(key)) || 0;
+  // A note from before this sign-in was last stored is about an older token.
+  const counts = first > 0 && first >= (entry.updated_at || 0) && first <= now;
+  if (counts && now - first >= REFUSAL_RETRY_MS) return true;
+  if (!counts) await env.SYNC.put(key, String(now), { expirationTtl: REFUSAL_TTL_S });
+  return false;
+}
+
 const expiresSoon = (entry, now) => entry.expires_at != null && entry.expires_at - now < RENEW_EARLY_MS;
 
 /**
@@ -348,6 +456,16 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
     await wait(RACE_WAIT_MS);
     const latest = await load(env, sub, service, acct);
     if (latest && latest.access_token !== entry.access_token) return { entry: latest };
+    if (!latest) return { gone: true };
+    // Nothing to renew with (ClickUp, Toggl, an old Notion sign-in): the service says whether the
+    // token still works. The app's 401 alone is not proof.
+    const taken = await stillTaken(service, entry.access_token, fetchImpl);
+    if (taken === null) return { error: 'service_error' };
+    if (taken) {
+      await env.SYNC.delete(refusalKey(sub, service, acct));
+      return { entry: latest };
+    }
+    if (!(await refusedBefore(env, sub, service, acct, entry, now))) return { error: 'refused' };
     await remove(env, sub, service, acct);
     return { gone: true };
   }
@@ -355,6 +473,8 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   if (result.status === 200) {
     const next = entryFrom(service, result.body, now, entry);
     if (!next) return { error: 'service_error' };
+    // Notion's own renewal of a sign-in it placed in this workspace before.
+    if (service === 'notion' && entry.proved_ws && entry.proved_ws === next.workspace_id) next.proved_ws = entry.proved_ws;
     // Disconnected, or connected again with another sign-in, while this ran: that stays.
     const latest = await load(env, sub, service, acct);
     if (!latest) return { gone: true };
@@ -373,16 +493,9 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
     }
     if (renewedElsewhere(latest)) return { entry: latest };
     if (!latest) return { gone: true };
-    const key = refusalKey(sub, service, acct);
-    const first = Number(await env.SYNC.get(key)) || 0;
-    // A note from before this sign-in was last stored is about an older token.
-    const counts = first > 0 && first >= (entry.updated_at || 0) && first <= now;
-    if (counts && now - first >= REFUSAL_RETRY_MS) {
-      await remove(env, sub, service, acct);
-      return { gone: true };
-    }
-    if (!counts) await env.SYNC.put(key, String(now), { expirationTtl: REFUSAL_TTL_S });
-    return { error: 'refused' };
+    if (!(await refusedBefore(env, sub, service, acct, entry, now))) return { error: 'refused' };
+    await remove(env, sub, service, acct);
+    return { gone: true };
   }
   return { error: result.body.error || 'service_error' };
 }
@@ -430,6 +543,7 @@ export async function tokensRoute(env, sub, { route, method, service, id, raw },
   if (route !== 'list') return locked(env, service, () => changeTokens(env, sub, { route, method, service, id, raw }, fetchImpl, now, wait));
   const out = { expired: [], accounts: {}, expiredAccounts: [] };
   let renewals = 0;
+  const ask = { left: MAX_ACCOUNTS };
   for (const name of TOKEN_SERVICES) {
     await locked(env, name, async () => {
       const list = [];
@@ -447,9 +561,8 @@ export async function tokensRoute(env, sub, { route, method, service, id, raw },
           }
           // On a service error the current token is returned; it may still work for a while.
         }
+        if (entry && name === 'notion') entry = await settleWorkspace(env, sub, item.acct, entry, fetchImpl, now, ask);
         if (entry) list.push(publicEntry(entry, item.acct));
-        // Sign-ins from before the index: filed on the next start of an app.
-        if (entry && name === 'notion') await fileNotion(env, sub, entry.workspace_id);
       }
       out.accounts[name] = list;
       if (LEGACY_SERVICES.includes(name)) {
@@ -524,9 +637,19 @@ async function changeTokens(env, sub, { route, method, service, id, raw }, fetch
       const ids = await loadIndex(env, sub, service);
       if (!ids.includes(target)) await saveIndex(env, sub, service, [...ids, target]);
     }
+    const before = service === 'notion' ? await load(env, sub, service, target) : null;
+    if (service === 'notion') {
+      // The same sign-in handed over again keeps what Notion said about it.
+      if (before && before.access_token === entry.access_token && before.proved_ws && before.proved_ws === entry.workspace_id) entry = { ...entry, proved_ws: before.proved_ws };
+      else entry = await proveWorkspace(entry, fetchImpl, now);
+    }
     await store(env, sub, service, target, entry);
     if (target === '0') await claimFirst(env, sub, service, entry);
-    if (service === 'notion') await fileNotion(env, sub, entry.workspace_id);
+    if (service === 'notion') {
+      if (entry.proved_ws) await fileNotion(env, sub, entry.proved_ws);
+      // This id's sign-in was for another workspace before.
+      if (before && before.workspace_id !== entry.workspace_id) await unfileUnused(env, sub, before.workspace_id);
+    }
     return json(200, publicEntry(entry, target));
   }
 

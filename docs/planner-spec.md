@@ -443,6 +443,12 @@ its name or address).
   with the same `account_key` is replaced (same `acct`) instead of added twice; the first account the
   service ever had becomes `"0"`; an 11th → `409 too_many_accounts`. For a ClickUp or Toggl sign-in
   without `account_key` (older apps) the server asks the service who it is.
+  For `notion` the server asks Notion itself which workspace the token reaches
+  (`GET /v1/users/me`, `bot.workspace_id`) and keeps that one, whatever the app sent: only then is the
+  account put on the workspace's list for Notion change messages. A token Notion refuses is saved
+  but not put on a list; when Notion can't be asked, the question follows at the next `GET /tokens`
+  (a refused one at most once a day). When Notion takes the token without naming a workspace, the
+  app's `workspace_id` counts.
   For `google` the server asks Google's tokeninfo whose token it is (it must be a Planner token and
   carry a refresh token): its Google id is the `account_key` and its e-mail the `workspace_name`;
   the main account itself → `409 main_account`.
@@ -468,8 +474,9 @@ its name or address).
   other trouble at the service keeps the account.
 - `POST /tokens/<service>[/<acct>]/refresh` `{access_token: <the token that got a 401>}` → `200`
   with a fresh token (or the one another device already renewed), `410` when it can't be renewed
-  (deleted; ClickUp and Toggl tokens can't be renewed; Notion and Google only after the second
-  refusal, above), `429 rate_limited` when the service asks to slow down and `502` when it has
+  (deleted; ClickUp and Toggl tokens can't be renewed, so the server asks the service itself
+  whether it still takes the stored token and deletes the account only after it refused twice, at
+  least 5 minutes apart; Notion and Google only after the second refusal, above), `429 rate_limited` when the service asks to slow down and `502` when it has
   other trouble or refused for the first time (`refused`); the account is kept in both cases.
 - `DELETE /tokens/<service>[/<acct>]` → `200`: that account is disconnected on every device.
 

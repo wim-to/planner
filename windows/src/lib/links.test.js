@@ -36,3 +36,13 @@ test('other kinds of links and bare schemes are plain text', () => {
   assert.deepEqual(splitLinks('http://a.be'), [{ text: 'http://a.be' }]);
   assert.equal(hasLinks('Meet: HTTPS://meet.google.com/abc'), true);
 });
+
+test('a text being typed stays a field, also once it holds an address', async () => {
+  const { showsAsLinks } = await import('./links.js');
+  assert.equal(showsAsLinks('', {}), false);
+  assert.equal(showsAsLinks('www.g', {}), true, 'not being typed in: shown with its link');
+  assert.equal(showsAsLinks('www.g', { typing: true }), false, 'the address appears while typing: the field stays');
+  assert.equal(showsAsLinks('www.google.com is de link', { typing: true }), false);
+  assert.equal(showsAsLinks('geen link', { readOnly: true }), true);
+  assert.equal(showsAsLinks('www.google.com', { readOnly: true, typing: true }), true);
+});

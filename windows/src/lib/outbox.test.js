@@ -914,3 +914,95 @@ test("flush: an 'Altijd inplannen' series ended elsewhere since isn't brought ba
     assert.equal(r.remaining, 0);
   }
 });
+
+/** A fake ClickUp list: `net.down` gives no answer and does nothing, `net.lose` does the write and loses the answer. */
+function fakeClickUp() {
+  const tasks = [];
+  const net = { down: false, lose: false };
+  const calls = [];
+  const send = async (service, req) => {
+    const method = req.method || 'GET';
+    calls.push(`${method} ${req.path}`);
+    if (net.down) return offline();
+    let res;
+    const id = (req.path.match(/^task\/(.+)$/) || [])[1];
+    const at = tasks.findIndex((x) => x.id === id);
+    if (method === 'POST') {
+      tasks.push({ id: `t${tasks.length + 1}`, date_created: '1000', date_updated: '1000', ...req.body });
+      res = { status: 200, data: { ...tasks.at(-1) } };
+    } else if (!id) res = { status: 200, data: { tasks: tasks.map((x) => ({ ...x })), last_page: true } };
+    else if (at === -1) res = { status: 404, data: { err: 'Task not found, deleted', ECODE: 'ITEM_013' } };
+    else if (method === 'DELETE') {
+      tasks.splice(at, 1);
+      res = { status: 204, data: null };
+    } else {
+      if (req.body) Object.assign(tasks[at], req.body);
+      res = { status: 200, data: { ...tasks[at] } };
+    }
+    return net.lose ? offline() : res;
+  };
+  return { send, tasks, net, calls, pause: async () => {} };
+}
+
+test('describe: deleting a ClickUp task is a write that is queued', () => {
+  assert.deepEqual(describe('clickup', { method: 'DELETE', path: 'task/t1' }), { action: 'delete', target: 't1', check: 'task/t1', stamp: 'date_updated' });
+  assert.equal(optimisticAnswer('clickup', {}, describe('clickup', { method: 'DELETE', path: 'task/t1' }), { now: 0 }), null);
+});
+
+test('deleting a ClickUp task offline waits in the queue and is sent later', async () => {
+  const c = fakeClickUp();
+  c.tasks.push({ id: 'a', name: 'Oud', date_created: '1000', date_updated: '1000' });
+  const ob = createOutbox({ storage: memStorage(), ...c });
+  c.net.down = true;
+  const res = await ob.request('clickup', { method: 'DELETE', path: 'task/a' });
+  assert.deepEqual([res.status, res.queued, ob.count()], [200, true, 1]);
+  assert.deepEqual([...ob.targets('clickup')], [['a', 'delete']]);
+  c.net.down = false;
+  const r = await ob.flush();
+  assert.deepEqual([r.sent, r.failed.length, r.remaining, c.tasks.length], [1, 0, 0, 0]);
+});
+
+test('a queued ClickUp delete of a task that is gone already counts as done', async () => {
+  const c = fakeClickUp();
+  const ob = createOutbox({ storage: memStorage(), ...c });
+  c.net.down = true;
+  await ob.request('clickup', { method: 'DELETE', path: 'task/a' });
+  c.net.down = false;
+  c.calls.length = 0;
+  const r = await ob.flush();
+  assert.deepEqual([r.sent, r.failed.length, r.gone.length, r.remaining], [1, 0, 0, 0]);
+  assert.deepEqual(c.calls, ['GET task/a']);
+});
+
+test('a queued ClickUp delete gives way to a later change elsewhere', async () => {
+  const c = fakeClickUp();
+  c.tasks.push({ id: 'a', name: 'Oud', date_created: '1000', date_updated: '1000' });
+  let clock = 5000;
+  const ob = createOutbox({ storage: memStorage(), ...c, now: () => clock });
+  c.net.down = true;
+  await ob.request('clickup', { method: 'DELETE', path: 'task/a' });
+  c.net.down = false;
+  c.tasks[0].date_updated = '9000';
+  clock = 10000;
+  const r = await ob.flush();
+  assert.deepEqual([r.conflicts.length, r.remaining, c.tasks.length], [1, 0, 1]);
+});
+
+test('a ClickUp task made and deleted offline: never made, or deleted when it had arrived after all', async () => {
+  for (const arrived of [true, false]) {
+    const c = fakeClickUp();
+    const ob = createOutbox({ storage: memStorage(), ...c });
+    c.net[arrived ? 'lose' : 'down'] = true;
+    const made = await ob.request('clickup', { method: 'POST', path: 'list/9/task', body: { name: 'Nieuw' } });
+    assert.equal(isTempId(made.data.id), true);
+    const res = await ob.request('clickup', { method: 'DELETE', path: `task/${made.data.id}` });
+    assert.equal(res.queued, true);
+    assert.deepEqual([...ob.targets('clickup').values()], ['delete']);
+    c.net.lose = c.net.down = false;
+    c.calls.length = 0;
+    const r = await ob.flush();
+    assert.deepEqual([r.failed.length, r.remaining, c.tasks.length], [0, 0, 0], arrived ? 'arrived' : 'never sent');
+    assert.equal(c.calls.some((x) => x.startsWith('POST')), false, 'never made (again)');
+    assert.equal(c.calls.includes('DELETE task/t1'), arrived);
+  }
+});

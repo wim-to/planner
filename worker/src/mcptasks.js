@@ -283,7 +283,7 @@ export function taskTools(h) {
     const hasLink = !!(planning.meetings && planning.meetings[key]);
     const hasPlan = !!(planning.plans && planning.plans[t.id]);
     if (keepPlan || hasLink || (t.src === 'gtasks' && hasPlan)) {
-      await changeDoc(
+      const saved = changeDoc(
         ctx,
         'planning',
         (data) => {
@@ -296,6 +296,13 @@ export function taskTools(h) {
         },
         ToolError,
       );
+      // The task's own date is written by now: only a plan that Planner keeps itself has failed with this.
+      if (keepPlan) await saved;
+      else {
+        await saved.catch(() => {
+          note.push(`The date is set in ${{ notion: 'Notion', clickup: 'ClickUp', gtasks: 'Google Tasks' }[t.src]}, but Planner could not save its own note of it just now, so Planner may still show the task at its old time or meeting. Call plan_task again with the same date to finish it.`);
+        });
+      }
     }
     return {
       [ps ? 'planned' : 'unplanned']: { task_id: outId(t), title: t.title, project: t.project.name || '', planning: ps ? { start: ps, end: pe || null } : null },

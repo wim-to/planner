@@ -80,6 +80,9 @@ class DocSyncer(
         }
     }
 
+    /** Whose document this is, when known ([SyncState.owner]). */
+    suspend fun owner(): String? = store.load().owner
+
     /** Notes whose document this is while that account is signed in (also for one from before this was kept). */
     suspend fun own(owner: String) = stateLock.withLock {
         val s = store.load()

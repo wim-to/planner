@@ -7,7 +7,7 @@
 #  - "Worker": unit tests of the Planner Cloudflare Worker (worker/: sign-in, sync, website).
 # On a pull request only the parts it touches run ("Changed parts"). Tests and lint run on main,
 # on Dependabot's and on people's pull requests; a pull request from a Claude session (branch
-# claude/...) only builds, because the session ran them before opening it (docs/decisions.md,
+# claude/... of this repository, not of a fork) only builds, because the session ran them before opening it (docs/decisions.md,
 # 2026-12-21).
 name: CI
 
@@ -48,6 +48,7 @@ jobs:
         id: parts
         env:
           EVENT: ${{ github.event_name }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_REF: ${{ github.head_ref }}
         run: |
@@ -68,7 +69,8 @@ jobs:
             done < <(git diff --name-only "$BASE_SHA" HEAD)
           fi
           checks=true
-          if [ "$EVENT" = "pull_request" ] && [[ "$HEAD_REF" == claude/* ]]; then checks=false; fi
+          # Only a branch of this repository: anyone can name a fork's branch claude/....
+          if [ "$EVENT" = "pull_request" ] && [ "$FROM_FORK" = "false" ] && [[ "$HEAD_REF" == claude/* ]]; then checks=false; fi
           {
             echo "windows=$windows"
             echo "worker=$worker"

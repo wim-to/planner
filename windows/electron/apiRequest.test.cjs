@@ -308,3 +308,12 @@ test('a service that is too busy is asked again after its own wait, unless the a
   assert.equal((await signedOut.request('notion', { path: 'pages/p' })).status, 429);
   assert.equal(calls, 1);
 });
+
+test("Toggl's own API token never comes back to the page with an answer", async () => {
+  const KEY = 'secrettogglkey1234';
+  const auth = { token: async () => KEY, refresh: async () => null, alive: () => () => true };
+  const fetchImpl = async () => ({ status: 200, headers: new Map(), text: async () => JSON.stringify({ id: 1, email: 'x@y.z', api_token: KEY, nested: { api_token: KEY } }) });
+  const result = await createApi({ auth, fetchImpl }).request('toggl', { path: 'me' });
+  assert.equal(JSON.stringify(result).includes(KEY), false);
+  assert.equal(result.data.id, 1);
+});

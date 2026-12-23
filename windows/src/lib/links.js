@@ -32,3 +32,10 @@ export function splitLinks(text) {
 
 /** Whether text holds a web address splitLinks finds. */
 export const hasLinks = (text) => splitLinks(text).some((p) => p.url);
+
+/**
+ * Whether a long text shows as text with its addresses as links, instead of as the field it is
+ * typed in. Never while it is being typed in (`typing`: the field has the focus): an address that
+ * appears halfway a sentence must not take the field away from under the cursor.
+ */
+export const showsAsLinks = (text, { readOnly = false, typing = false } = {}) => readOnly || (!typing && hasLinks(text));

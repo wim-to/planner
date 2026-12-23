@@ -997,3 +997,14 @@ test('restoreLinks: undoing "all day" gives the tasks back, except one that is i
   assert.deepEqual(restoreLinks({ b: elsewhere }, [['a', was], ['b', was]]), { a: was, b: elsewhere });
   assert.deepEqual(restoreLinks({}, []), {});
 });
+
+test('a stretch selected down to the bottom of the day ends at midnight', async () => {
+  const { selectionEnd, minutesAt } = await import('./planning.js');
+  const hourH = 48;
+  assert.equal(selectionEnd(22 * 60, 24 * hourH - 1, hourH), 1440);
+  assert.equal(selectionEnd(22 * 60, 24 * hourH + 300, hourH), 1440, 'below the grid too');
+  assert.equal(selectionEnd(600, 10.6 * hourH, hourH), 630);
+  assert.equal(selectionEnd(600, 2 * hourH, hourH), 615, 'dragged upwards: one quarter');
+  // A click still starts no later than the last quarter.
+  assert.equal(minutesAt(24 * hourH - 1, hourH, 0), 1425);
+});

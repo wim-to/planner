@@ -25,13 +25,14 @@ import { usersMap } from '../lib/people.js';
 import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
 import { createClickUp, dueToClickUp, taskFromClickUp, assignedToMe } from '../lib/clickup.js';
 import { clickUpDetails } from '../lib/clickupDetails.js';
-import { createSyncDoc, emptyPlanning } from '../lib/syncDoc.js';
+import { createSyncDoc, emptyPlanning, syncKey } from '../lib/syncDoc.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
+import { createJustSent } from '../lib/justSent.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
@@ -172,6 +173,8 @@ const ACTIVE_TIMER_KEY = 'planner.activeTimer';
 // What this device just started or stopped, against Notion's query lag (lib/timeTracking.js reconcileEntries).
 const recentlyStarted = new Map();
 const recentlyStopped = new Map();
+// Items made offline whose create was just sent: a load that doesn't have them yet keeps them (lib/justSent.js).
+const justSent = createJustSent();
 // Options of extra fields (people, relation pages): fetched once per 5 minutes.
 const OPTIONS_TTL_MS = 5 * 60000;
 const optionCache = new Map();
@@ -508,6 +511,8 @@ export const useStore = create((set, get) => {
     loadingEvents: false,
     /** The parts of the full load that finished since the setup screen began (calendar, tasks, time, routines). */
     loadParts: {},
+    // The synced settings are pulled for the first time on this device: "nothing is set up" waits for the answer (lib/emptyStates.js).
+    settingsPending: false,
     resetLoadParts: () => set({ loadParts: {} }),
     // The range of the last event load; planned tasks of a day wait for it (planning.js eventsLoadedOn).
     loadedRange: null,
@@ -606,6 +611,7 @@ export const useStore = create((set, get) => {
     remapId(temp, real) {
       const s = get();
       const wasActive = s.activeTimerId === temp;
+      justSent.note(real);
       set({
         events: replaceId(s.events, temp, real),
         tasks: replaceId(s.tasks, temp, real),
@@ -768,7 +774,7 @@ export const useStore = create((set, get) => {
       platform.onMiniChanged((mini) => set({ mini: mini === true }));
       platform.getMini().then((mini) => set({ mini: mini === true }), () => {});
       platform.updateReady().then((version) => version && set({ updateReady: version }), () => {});
-      set({ ready: true });
+      set({ ready: true, settingsPending: get().accounts.google.connected && !platform.storage.get(syncKey('settings')) });
       if (get().accounts.google.connected) await get().afterGoogle();
       if (launched && waitsForData(launched)) windowAction(launched);
       // An .ics file or webcal link Planner was opened with (Windows), now and later.
@@ -828,7 +834,13 @@ export const useStore = create((set, get) => {
 
     async afterGoogle() {
       get().loadMe();
-      await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
+      // No copy of the settings on this device yet (a sign-in on a new one): they may still come.
+      if (!get().platform.storage.get(syncKey('settings'))) set({ settingsPending: true });
+      try {
+        await Promise.all([docs.settings.pull(), docs.planning.pull(), get().syncAccounts()]);
+      } finally {
+        set({ settingsPending: false });
+      }
       await get().loadCalendars();
       await get().refreshAll();
     },
@@ -1027,6 +1039,7 @@ export const useStore = create((set, get) => {
       contactsLoad = null;
       undo.clear();
       recentlyStarted.clear();
+      justSent.clear();
       recentlyStopped.clear();
       eventsGuard.wrote();
       tasksGuard.wrote();
@@ -1885,7 +1898,7 @@ export const useStore = create((set, get) => {
                 // Every write to a task goes with the account it was read with.
                 list = taskEdits.apply(list.map((x) => ({ ...x, acct })), startedAt);
                 if (!current()) return;
-                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, list, s.tasks[sid]?.list || []), error: null, loading: false } } }));
+                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, justSent.keep(list, s.tasks[sid]?.list || []), s.tasks[sid]?.list || []), error: null, loading: false } } }));
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
                 const reauth = src.type === 'gtasks' && isScopeError(e);
@@ -2884,11 +2897,11 @@ export const useStore = create((set, get) => {
       );
       if (!same()) return;
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
-      // stop on this device is covered for a minute.
+      // stop on this device, or after an entry made offline was sent, is covered for a minute.
       const previous = get().entries;
       dropStale(recentlyStarted);
       dropStale(recentlyStopped);
-      const { entries, stoppedElsewhere } = reconcileEntries({ loaded: entryEdits.apply(withQueued('notion', loaded, previous), startedAt), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
+      const { entries, stoppedElsewhere } = reconcileEntries({ loaded: entryEdits.apply(withQueued('notion', justSent.keep(loaded, previous), previous), startedAt), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
       // The entries of the weeks loaded before stay (never an old running timer).
       const from = dayStart(addDays(r.start, -1));
       const to = dayStart(addDays(r.end, 1));
@@ -3152,7 +3165,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (!same()) return;
-      set({ recent: { list: mergeRecent([withQueued('notion', entryEdits.apply(lists.flat(), startedAt), [...get().recent.list, ...get().entries])]), loading: false, error } });
+      set({ recent: { list: mergeRecent([withQueued('notion', entryEdits.apply(justSent.keep(lists.flat(), get().entries), startedAt), [...get().recent.list, ...get().entries])]), loading: false, error } });
     },
     /**
      * The Tijd tab's entries: every Notion time database and Toggl Track project, queried for the
@@ -3213,7 +3226,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (get().timeBoard.key !== key) return;
-      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(lists.flat(), startedAt), get().entries), ...togglLists.flat()], loading: false, errors } });
+      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(justSent.keep(lists.flat(), get().entries.filter((e) => e.start >= from && e.start < to)), startedAt), get().entries), ...togglLists.flat()], loading: false, errors } });
       await get().loadLinkedTasks({ fresh: force });
     },
     /** Tijd on Alle: load the next months further back. */

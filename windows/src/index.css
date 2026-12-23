@@ -5246,6 +5246,15 @@ fieldset > legend.section-title {
         text-align: center;
         padding: 0;
     }
+    /* Seven days on a phone: only "…" was left of the time. Without the icon, and into the column's
+       own padding (a container query can't change the padding of the column itself), it fits. */
+    .day-head .total {
+        margin: 0 -7px;
+        flex-basis: calc(100% + 14px);
+    }
+    .day-head .total svg {
+        display: none;
+    }
 }
 .allday .cell {
     min-height: calc(var(--lines, 0) * 22px + 2px);

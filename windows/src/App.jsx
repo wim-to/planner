@@ -88,6 +88,7 @@ function openNew(s) {
 import { closeTopLayer } from "./lib/layers.js";
 import { arrowsMoveCalendar } from "./lib/uiHelpers.js";
 import { isDragging } from "./dnd.js";
+import { gestureRunning } from "./lib/pointerGesture.js";
 import { MAX_BYTES, findLink, isIcsName } from "./lib/calendarImport.js";
 import { calendarChanged, drawerChanged, drawerTests, filterHidden } from "./lib/drawerFilter.js";
 import { LIST_ACTIONS } from "./components/TabTop.jsx";
@@ -295,10 +296,11 @@ function useShortcuts({ blocked, openHelp }) {
         ref.current = { blocked, openHelp };
     });
     // Escape closes the topmost open layer (a menu before its panel, a pop-up before the panel under
-    // it) and nothing else. A drag in progress keeps Escape for itself (dnd.js).
+    // it) and nothing else. A drag in progress keeps Escape for itself (dnd.js), and so does a
+    // resize or a selection on the grid (lib/pointerGesture.js).
     useEffect(() => {
         const onEscape = (e) => {
-            if (e.key !== "Escape" || isDragging() || !closeTopLayer()) return;
+            if (e.key !== "Escape" || isDragging() || gestureRunning() || !closeTopLayer()) return;
             e.preventDefault();
             e.stopPropagation();
         };

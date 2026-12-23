@@ -442,8 +442,9 @@ export function TimeBoard() {
   const errors = { ...notionErrors, ...board.errors };
   const tracked = projects.filter((p) => p.time || p.toggl);
   const filtersOn = filterActive(hidden, projects) || filterOn(facetFilter) || !showInvoiced;
+  const settingsPending = useStore((s) => s.settingsPending);
   // Only when no column has an entry: why there is nothing to see.
-  const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn });
+  const state = columns.some((c) => c.entries.length) ? null : timeBoardState({ tracking: tracked.length > 0, loading: board.loading, filtersOn, settingsPending });
   // A project's weekly goal sits on its row of the summary (Wim, 2026-12-16), not on its heading.
   const goalLine = (id) => {
     const g = goals.rows[id];
@@ -488,7 +489,7 @@ export function TimeBoard() {
           <div className="cols">
             {/* No time in the period: the same empty state as Taken and Routines (icon, text in the middle). */}
             {!shown.length &&
-              (board.loading ? (
+              (board.loading || state === 'loading' ? (
                 <p className="empty" role="status">
                   {t('common.loading')}
                 </p>

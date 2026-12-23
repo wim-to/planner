@@ -56,6 +56,16 @@ object AuthServer {
     fun startUrl(service: Service, platform: String, challenge: String, base: String = URL, extra: Boolean = false): String =
         "$base/auth/${service.id}/start?platform=${enc(platform)}&challenge=${enc(challenge)}" + if (extra && service == Service.GOOGLE) "&extra=1" else ""
 
+    /**
+     * The challenge of the sign-in that the `state` of an answer belongs to: the server's state is
+     * `base64url(json).signature` and the json's `c` is the challenge it was started with
+     * (worker/src/oauth.js, `signState`). Null when [state] can't be read that way.
+     */
+    fun challengeOf(state: String?): String? = runCatching {
+        val json = String(Base64.getUrlDecoder().decode(state!!.substringBefore('.')), Charsets.UTF_8)
+        PlannerJson.parseToJsonElement(json).jsonObject.s("c")
+    }.getOrNull()
+
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 }
 

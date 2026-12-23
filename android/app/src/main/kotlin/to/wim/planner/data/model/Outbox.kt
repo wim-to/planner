@@ -812,8 +812,32 @@ class Outbox(
         m
     }
 
+    /**
+     * [targets] for Google events, by calendar and id ([CalEvent.key]): the same event can sit in two
+     * loaded calendars (an invitation between two accounts of one person), and a change to one copy
+     * says nothing about the other. A waiting move hides the event in the calendar it leaves.
+     */
+    fun eventTargets(): Map<String, String> = synchronized(lock) {
+        val m = LinkedHashMap<String, String>()
+        for (o in state.ops) {
+            if (o.service != "google") continue
+            val id = o.d.target ?: o.temp ?: continue
+            val cal = EVENT_CALENDAR.find(o.req.path)?.groupValues?.get(1)?.let(::dec) ?: continue
+            val dest = if (o.d.action == "move") o.req.query["destination"] else null
+            if (dest != null && !o.deleted) {
+                m["$cal|$id"] = "delete"
+                m["$dest|$id"] = "update"
+            } else {
+                m["$cal|$id"] = if (o.deleted) "delete" else if (o.d.action == "move") "update" else o.d.action
+            }
+        }
+        m
+    }
+
     companion object {
         const val TEMP = "local-"
+
+        private val EVENT_CALENDAR = Regex("^calendars/([^/]+)/")
 
         private const val SETTLE_MS = 5000L
 

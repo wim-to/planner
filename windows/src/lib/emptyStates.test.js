@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeLoadErrors, taskListState, timeBoardState, numbersUnknown, searchState } from './emptyStates.js';
+import { mergeLoadErrors, setupState, taskListState, timeBoardState, numbersUnknown, searchState } from './emptyStates.js';
 
 test('Taken: the setup hint only without sources, never while loading or filtered', () => {
   assert.equal(taskListState({ loading: true, hasSources: false, filtersOn: false }), 'setup');
@@ -46,4 +46,16 @@ test('a summary says nothing it does not know, and the search is empty only when
   assert.equal(searchState({ query: 'a', found: 0, loading: true, failed: true }), 'loading');
   assert.equal(searchState({ query: 'a', found: 0, loading: false, failed: true }), 'failed');
   assert.equal(searchState({ query: 'a', found: 0, loading: false, failed: false }), 'none');
+});
+
+test('the first pull of the settings on a new device: loading, not "nothing is set up"', () => {
+  assert.equal(taskListState({ loading: false, hasSources: false, filtersOn: false, settingsPending: true }), 'loading');
+  assert.equal(timeBoardState({ tracking: false, loading: false, filtersOn: false, settingsPending: true }), 'loading');
+  assert.equal(setupState(true), 'loading');
+  // The pull has its answer (or none, offline) and there is still nothing: the way to the settings.
+  assert.equal(taskListState({ loading: false, hasSources: false, filtersOn: false, settingsPending: false }), 'setup');
+  assert.equal(timeBoardState({ tracking: false, loading: false, filtersOn: false, settingsPending: false }), 'setup');
+  assert.equal(setupState(false), 'setup');
+  // With sources it changes nothing.
+  assert.equal(taskListState({ loading: false, hasSources: true, filtersOn: false, settingsPending: true }), 'empty');
 });

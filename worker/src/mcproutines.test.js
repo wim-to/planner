@@ -100,6 +100,12 @@ test('plan_routine: an event in the category calendar, no Notion page', async ()
   assert.equal(day.time, null);
   assert.deepEqual(writes[1].body.end, { date: '2026-12-17' });
   await assert.rejects(tools.plan_routine.run({ routine: 'Nope', date: '2026-12-16' }, ctx), ToolError);
+  // A day or a time that doesn't exist is refused before anything is asked or written.
+  const before = writes.length;
+  await assert.rejects(tools.plan_routine.run({ routine: 'Sertraline', date: '2026-02-30' }, ctx), /date must be a day/);
+  await assert.rejects(tools.plan_routine.run({ routine: 'Sertraline', date: '2026-12-16', time: '25:99' }, ctx), /time must be HH:MM/);
+  await assert.rejects(tools.plan_routine.run({ routine: 'Sertraline', date: '2026-02-30', remove: true }, ctx), /date must be a day/);
+  assert.equal(writes.length, before);
   const none = fakeCtx({ routines: [pills], cats: {} });
   await assert.rejects(tools.plan_routine.run({ routine: 'Sertraline', date: '2026-12-16' }, none.ctx), ToolError);
 });
