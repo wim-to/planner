@@ -283,6 +283,7 @@
     <string name="notice_write_failed">L’enregistrement dans %1$s a échoué.</string>
     <string name="notice_write_offline">Vous êtes hors ligne. Rien n’a été modifié.</string>
     <string name="notice_offline_conflict">« %1$s » a été modifié ailleurs entre-temps. Votre modification hors ligne n’a pas été enregistrée.</string>
+    <string name="event_gone">Cet événement n’existe plus.</string>
     <string name="notice_offline_gone">« %1$s » n’existe plus. Votre modification hors ligne n’a pas été enregistrée.</string>
     <string name="notice_offline_refused">Votre modification hors ligne de « %1$s » a été refusée : %2$s</string>
     <string name="account_gone">Le compte de cette source n’est plus connecté.</string>

@@ -282,4 +282,12 @@ class WatchViewTest {
         assertNull(WatchView.offered(snap, "start:"))
         assertNull(WatchView.offered(null, "start:task:a:b"))
     }
+
+    @Test
+    fun `a timer from before midnight counts from midnight`() {
+        val midnight = at("00:00")
+        assertEquals(30L, WatchView.runningMinutes(midnight - 3_600_000, midnight, at("00:30")))
+        assertEquals(20L, WatchView.runningMinutes(at("00:10"), midnight, at("00:30")))
+        assertEquals(0L, WatchView.runningMinutes(at("00:40"), midnight, at("00:30")))
+    }
 }

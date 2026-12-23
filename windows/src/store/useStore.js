@@ -642,7 +642,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
-    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, pullSettings: () => docs.settings.pull(), waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)) }),
+    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, pullSettings: () => docs.settings.pull(), waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)), queued: () => (outbox ? outbox.targets('notion') : new Map()) }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -760,6 +760,12 @@ export const useStore = create((set, get) => {
       const request = outbox.request;
       // Every event call goes with the account of its calendar (the main account when unknown).
       const google = createGoogle(request, { acctOf: (calId) => { const a = calendarAcct(get().calendars, calId); return a === 'main' ? undefined : a; } });
+      // Google answers a write of a deleted event as if it went well (audit 2026-12-22, round 15).
+      const patch = async (calId, id, body, sendUpdates) => {
+        const saved = await google.patch(calId, id, body, sendUpdates);
+        if (saved.status === 'cancelled' && body.status === undefined) throw Object.assign(new Error(t('event.gone')), { status: 410 });
+        return saved;
+      };
       // An event load that started before a write may miss it: every write counts for eventsGuard.
       const writing = (fn) => async (...args) => {
         try {
@@ -770,7 +776,7 @@ export const useStore = create((set, get) => {
       };
       api = {
         request,
-        google: { ...google, insert: writing(google.insert), patch: writing(google.patch), remove: writing(google.remove), move: writing(google.move) },
+        google: { ...google, insert: writing(google.insert), patch: writing(patch), remove: writing(google.remove), move: writing(google.move) },
         calsync: createCalsyncClient(request),
         gtasktimes: createGtaskTimesClient(request),
         places: createPlacesClient(request, { where: () => placesLocale(resolveLang(get().settings.lang), typeof navigator === 'undefined' ? '' : navigator.language) }),
@@ -1771,7 +1777,11 @@ export const useStore = create((set, get) => {
         const people = cfg.people && guests.length ? peopleForGuests(guests, await n.users().catch(() => [])) : [];
         const page = await n.create(cfg.db, noteProperties(cfg, ev, people, t('event.untitled')), noteBody(ev, { event: t('note.eventLink'), guests: t('note.guests') }));
         const note = { id: page.id, title: ev.title || t('event.untitled') };
-        const saved = await api.google.patch(ev.calId, ev.id, noteFields(note), 'none');
+        const saved = await api.google.patch(ev.calId, ev.id, noteFields(note), 'none').catch(async (e) => {
+          // The event is gone: a note nobody can reach stays behind otherwise.
+          if (e?.status === 404 || e?.status === 410) await n.archive(page.id).catch(() => {});
+          throw e;
+        });
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         get().pushUndo(t('note.created'), async () => {
           await n.archive(page.id);
@@ -2665,8 +2675,6 @@ export const useStore = create((set, get) => {
       return get().eventWrite(async () => {
         const body = { description, ...prop, ...(projectName !== undefined ? { summary: projectName } : {}), ...(colorId && colorId !== ev.colorId ? { colorId } : {}), ...(times ? toGoogleTimes(times.start, times.end, false) : {}) };
         const saved = await api.google.patch(ev.calId, ev.id, body, 'none');
-        // Google answers a write of a deleted event as if it went well (audit 2026-12-22, round 15).
-        if (saved.status === 'cancelled') throw new Error(t('event.gone'));
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (times) await get().planSlotTasks(ev, saved);
         return saved;
@@ -2838,7 +2846,8 @@ export const useStore = create((set, get) => {
      */
     slotCalFor(project, first = null) {
       const id = (project && project.slotCal) || first || slotCalOf(project, get().calendars);
-      if (project && id && !project.slotCal) get().updateProject(project.id, (x) => ({ ...x, slotCal: id }));
+      // Its routines' series move along with their past, which can't be read offline: then at the next slot.
+      if (project && id && !project.slotCal && get().online) get().setProjectSlot(project.id, { slotCal: id }).catch(() => {});
       return id;
     },
     /**

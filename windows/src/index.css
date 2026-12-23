@@ -1080,6 +1080,11 @@ select.input {
     overflow-y: hidden;
     scrollbar-gutter: stable;
 }
+/* A long row scrolls by itself, so the hours stay in view (audit 2026-12-23, round 7). */
+.allday {
+    max-height: 40vh;
+    overflow-y: auto;
+}
 /* The day line (Wim, 2026-12-09): holidays, birthdays, a whole day away and the working location as
    an icon and a name in the secondary text colour, at the date instead of in the all-day row. */
 .day-head {

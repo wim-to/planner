@@ -48,6 +48,9 @@ object WatchView {
         return "%d:%02d:%02d".format(Locale.ROOT, total / 3600, total / 60 % 60, total % 60)
     }
 
+    /** Minutes the timer started at [start] has run since [from] (midnight, the start of the week), up to [now]. */
+    fun runningMinutes(start: Long, from: Long, now: Long): Long = (now - maxOf(start, from)).coerceAtLeast(0) / 60_000
+
     /** Minutes as the phone writes a length (Format.duration): "45 min", "3 u 52" with [hour] the short hour word. */
     fun duration(minutes: Long, hour: String): String =
         if (minutes >= 60) "%d %s %02d".format(Locale.ROOT, minutes / 60, hour, minutes % 60) else "$minutes min"

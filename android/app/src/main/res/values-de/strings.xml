@@ -283,6 +283,7 @@
     <string name="notice_write_failed">Speichern in %1$s hat nicht geklappt.</string>
     <string name="notice_write_offline">Du bist offline. Es wurde nichts geändert.</string>
     <string name="notice_offline_conflict">„%1$s“ wurde inzwischen anderswo geändert. Deine Offline-Änderung wurde nicht gespeichert.</string>
+    <string name="event_gone">Diesen Termin gibt es nicht mehr.</string>
     <string name="notice_offline_gone">„%1$s“ gibt es nicht mehr. Deine Offline-Änderung wurde nicht gespeichert.</string>
     <string name="notice_offline_refused">Deine Offline-Änderung an „%1$s“ wurde abgelehnt: %2$s</string>
     <string name="account_gone">Das Konto dieser Quelle ist nicht mehr verbunden.</string>

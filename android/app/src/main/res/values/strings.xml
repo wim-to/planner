@@ -283,6 +283,7 @@
     <string name="notice_write_failed">Saving to %1$s did not work.</string>
     <string name="notice_write_offline">You are offline. Nothing was changed.</string>
     <string name="notice_offline_conflict">“%1$s” was changed elsewhere meanwhile. Your offline change was not saved.</string>
+    <string name="event_gone">This event no longer exists.</string>
     <string name="notice_offline_gone">“%1$s” no longer exists. Your offline change was not saved.</string>
     <string name="notice_offline_refused">Your offline change to “%1$s” was refused: %2$s</string>
     <string name="account_gone">The account of this source is no longer connected.</string>

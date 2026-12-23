@@ -11,7 +11,7 @@ import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, routi
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 /** Google took a left-behind series only when nobody wrote it lately: another device may be moving it now. */
@@ -21,7 +21,7 @@ const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false }
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers (`waits`: whether the page with this id is still in the offline queue). */
-export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId, pullSettings = async () => false }) {
+export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId, queued = () => new Map(), pullSettings = async () => false }) {
   // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first.
   const pairs = () => routinePairs(get().settings).filter((p) => accountConnected(get().accounts, 'notion', p.acct));
   const ready = () => pairs().length > 0;
@@ -541,6 +541,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       else set((s) => ({ routines: { ...s.routines, loading: true, error: null } }));
       shownKey = key;
       const from = clock;
+      const queuedBefore = queued();
       try {
         const sources = routineSourcesOf(get().settings);
         const since = ymd(addDays(new Date(), -LOG_DAYS));
@@ -577,7 +578,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const old = get().routines;
         const stays = old.list.filter((r) => failed.has(r.source));
         const theirs = new Set(stays.map((r) => r.id.replace(/-/g, '')));
-        const written = others ? new Set() : writtenSince(from);
+        const shown = get().routines;
+        const written = others ? new Set() : new Set([...writtenSince(from), ...heldPages([...queuedBefore, ...queued()], [...shown.list, ...shown.logs])]);
         const list = keepWritten([...parts.flatMap((x) => x.list), ...stays], get().routines.list, written);
         const loaded = keepWritten([...parts.flatMap((x) => x.logs), ...old.logs.filter((l) => theirs.has(l.routine) && !waits(l.id))], get().routines.logs, written);
         // A tick-off that waits in the offline queue stays until it is sent.

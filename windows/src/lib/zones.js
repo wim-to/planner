@@ -24,7 +24,13 @@ function known(zone) {
 }
 
 /** The offsets (minutes) of `zone` in the middle of January and of July of `year`. */
-const winterSummer = (zone, year) => [0, 6].map((m) => Math.round(offsetAt(zone, Date.UTC(year, m, 15, 12)) / 60000));
+const winterSummer = (zone, year) => {
+  const key = `${zone} ${year}`;
+  if (!seasons.has(key)) seasons.set(key, known(zone) ? [0, 6].map((m) => Math.round(offsetAt(zone, Date.UTC(year, m, 15, 12)) / 60000)) : [null, null]);
+  return seasons.get(key);
+};
+// A file can describe thousands of zones: each is held against the same few.
+const seasons = new Map();
 
 /**
  * A zone whose clock is `winter` minutes from UTC in January and `summer` in July: `mine` when that
@@ -36,7 +42,7 @@ export function zoneByOffsets(winter, summer, mine, year = new Date().getFullYea
     const [a, b] = winterSummer(z, year);
     return a === winter && b === summer;
   };
-  return [mine, ...COMMON, ...Object.values(WINDOWS_ZONES)].find((z) => z && known(z) && fits(z)) || null;
+  return [mine, ...COMMON, ...Object.values(WINDOWS_ZONES)].find((z) => z && fits(z)) || null;
 }
 
 // Tried before the rest: one offset is that of many countries.

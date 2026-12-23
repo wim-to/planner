@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.Attendee
 import to.wim.planner.data.model.Birthdays
 import to.wim.planner.data.model.CalEvent
@@ -160,7 +161,10 @@ class GoogleCalendarClient(
     suspend fun patch(calendarId: String, eventId: String, fields: JsonObject, zone: ZoneId, sendUpdates: String = "none"): CalEvent? =
         parseEvent(
             calendarId,
-            caller.obj("PATCH", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}$KNOWS", patchTimes(fields)),
+            caller.obj("PATCH", "$base/calendars/${enc(calendarId)}/events/${enc(eventId)}?sendUpdates=${enc(sendUpdates)}$KNOWS", patchTimes(fields)).also {
+                // Google answers a write of a deleted event as if it went well.
+                if (it.s("status") == "cancelled" && "status" !in fields) throw ApiException(Service.GOOGLE, 410, GONE)
+            },
             zone,
         )
 
@@ -278,6 +282,9 @@ class GoogleCalendarClient(
     }
 
     companion object {
+        /** The message of [patch] when the event was deleted elsewhere. */
+        const val GONE = "event gone"
+
         /**
          * Google takes a video call and attachments only from an app that says it knows them, also on a
          * change (one without them leaves them as they are).

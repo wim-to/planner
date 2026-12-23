@@ -214,6 +214,7 @@ object WatchData {
             running = timer,
             workedMinutes = worked,
             weekMinutes = week,
+            weekFrom = Dates.startOfDay(Dates.weekStartOf(today, settings.weekStart), zone),
             entries = entries,
             starts = starts,
             signedIn = signedIn,

@@ -27,6 +27,8 @@ data class WatchSnapshot(
     val workedMinutes: Long = 0,
     /** Time logged this week without the running timer, in minutes; null when the phone hasn't loaded the whole week. */
     val weekMinutes: Long? = null,
+    /** When this week began: a running timer from before it counts from then. */
+    val weekFrom: Long? = null,
     /** Today's stopped entries, newest first. */
     val entries: List<WatchEntry> = emptyList(),
     /** What "Timer starten" offers: today's and late tasks that can be timed, then the last things timed. */

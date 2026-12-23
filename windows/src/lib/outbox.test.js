@@ -168,6 +168,24 @@ test('flush: sends, swaps the temporary id in later writes and tells the app', a
   assert.deepEqual(patch.body.properties.Taak.relation, [{ id: 'real-1' }]);
 });
 
+test('an event that names a routine by its id without dash gets the real one, and goes with it when dropped', async () => {
+  for (const real of ['real-1', null]) {
+    let online = false;
+    const f = fakeSend((x, req) => (!online ? offline() : req.path === 'pages' && !real ? { status: 400, data: {} } : { status: 200, data: { id: real || 'e', last_edited_time: new Date(0).toISOString(), updated: new Date(0).toISOString() } }));
+    const ob = createOutbox({ storage: memStorage(), send: f.send });
+    const { data: { id } } = await ob.request('notion', { method: 'POST', path: 'pages', body: { properties: {} } });
+    const bare = id.replace(/-/g, '');
+    await ob.request('google', { method: 'POST', path: 'calendars/c/events', body: { id: `rt${bare}0700`, summary: 'Pil', extendedProperties: { private: { plannerRoutine: bare } } } });
+    online = true;
+    f.calls.length = 0;
+    await ob.flush();
+    const events = f.calls.filter((c) => c.service === 'google' && c.method === 'POST');
+    assert.equal(JSON.stringify(events).includes(bare), false);
+    assert.equal(events.length, real ? 1 : 0);
+    if (real) assert.equal(events[0].body.extendedProperties.private.plannerRoutine, 'real1');
+  }
+});
+
 test('flush: a change made elsewhere later wins; the user is told', async () => {
   let online = false;
   let t = 1000;

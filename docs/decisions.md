@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-12-23: One workout logged by two apps counts once
+
+A watch and Strava each write the same run to Health Connect, and a routine counted both. Sessions that share at least
+three quarters of the longer one's time are now one (`HealthLinks.once`); all their ids are kept with the tick, so the
+other record isn't counted later. A tick by hand and the workout itself still count apart (spec section on routines).
+
+## 2026-12-23: A change of a deleted event is an error
+
+Google answers a change of an event that was deleted elsewhere as if it went well. The PC, the phone and the assistant
+now look at the status in that answer and say the event no longer exists. Bringing one back (undo, a routine's series)
+sends the status itself, so it still works.
+
 ## 2026-12-23: Google's descriptions are shown as text
 
 Google Calendar keeps what is typed there as HTML, and Planner showed the tags. The form, an invitation and the

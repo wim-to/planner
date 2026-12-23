@@ -1589,7 +1589,7 @@ function TimeTracking({ project: p, onChanged }) {
     >
       {/* "Titel verplicht" first (Wim, 2026-12-06). */}
       <Toggle label={t('settings.descriptionRequired')} checked={c.descriptionRequired} onChange={(v) => set({ descriptionRequired: v })} />
-      <TimeFieldsEditor cfg={c} set={set} />
+      <TimeFieldsEditor cfg={c} set={set} key={c.db} />
       <div className="grid2">
         <Field label={t('settings.rounding')}>
           <Select value={String(c.roundingMinutes)} onChange={(v) => set({ roundingMinutes: Number(v) })} options={ROUNDING.map((m) => [String(m), m ? t('settings.minutes', { n: m }) : t('settings.noRounding')])} />

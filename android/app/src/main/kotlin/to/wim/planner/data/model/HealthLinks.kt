@@ -37,8 +37,11 @@ data class HcData(
 /**
  * One thing that counts once for a routine: [key] is the session's id (or "steps:day",
  * "water:day:n"), [day] the day it counts for, [type]/[minutes]/[amount] what the log page is named after.
+ * [also]: the ids under which another app logged the same session.
  */
-data class HcUnit(val key: String, val day: LocalDate, val kind: String, val type: String? = null, val minutes: Int = 0, val amount: Long = 0)
+data class HcUnit(val key: String, val day: LocalDate, val kind: String, val type: String? = null, val minutes: Int = 0, val amount: Long = 0, val also: List<String> = emptyList()) {
+    val keys: List<String> get() = listOf(key) + also
+}
 
 /**
  * The rules of Health Connect links, the same as the web app's lib/health.js (every case there has
@@ -143,9 +146,9 @@ object HealthLinks {
         val out = when (link.kind) {
             "exercise" -> data.exercise
                 .filter { (link.types.isEmpty() || it.type in link.types) && it.minutes >= link.min }
-                .map { HcUnit(it.id, it.start.toLocalDate(), "exercise", it.type, it.minutes) }
-            "mindfulness" -> data.mindfulness.filter { it.minutes >= link.min }.map { HcUnit(it.id, it.start.toLocalDate(), "mindfulness", minutes = it.minutes) }
-            "sleep" -> data.sleep.filter { it.minutes >= link.min }.map { HcUnit(it.id, it.end.toLocalDate(), "sleep", minutes = it.minutes) }
+                .let(::once).map { (it, also) -> HcUnit(it.id, it.start.toLocalDate(), "exercise", it.type, it.minutes, also = also) }
+            "mindfulness" -> data.mindfulness.filter { it.minutes >= link.min }.let(::once).map { (it, also) -> HcUnit(it.id, it.start.toLocalDate(), "mindfulness", minutes = it.minutes, also = also) }
+            "sleep" -> data.sleep.filter { it.minutes >= link.min }.let(::once).map { (it, also) -> HcUnit(it.id, it.end.toLocalDate(), "sleep", minutes = it.minutes, also = also) }
             "steps" -> data.steps.filter { it.value >= link.goal }.map { (d, n) -> HcUnit("steps:$d", d, "steps", amount = n) }
             "water" -> data.water.flatMap { (d, total) ->
                 val n = if (link.ml > 0) (total / link.ml).toInt() else 0
@@ -154,6 +157,24 @@ object HealthLinks {
             else -> emptyList()
         }
         return out.filter { it.day in days }.sortedWith(compareBy({ it.day }, { it.key }))
+    }
+
+    /**
+     * [sessions] with each one that two apps logged (a watch and Strava) once, and the ids of its other
+     * records: they share at least three quarters of the longer one's time. A short training within a
+     * long one stays its own.
+     */
+    private fun once(sessions: List<HcSession>): List<Pair<HcSession, List<String>>> {
+        val out = mutableListOf<Pair<HcSession, List<String>>>()
+        for (s in sessions.sortedWith(compareBy({ it.start }, { it.id }))) {
+            val i = out.indexOfFirst { (o) ->
+                val shared = Duration.between(maxOf(o.start, s.start), minOf(o.end, s.end)).seconds
+                val longer = maxOf(Duration.between(o.start, o.end), Duration.between(s.start, s.end)).seconds
+                shared > 0 && shared * 4 >= longer * 3
+            }
+            if (i < 0) out += s to emptyList() else out[i] = out[i].let { (o, also) -> o to also + s.id }
+        }
+        return out
     }
 
     /** The days to look at for a routine first linked on [since]: yesterday and today, never before [since]. */
@@ -182,7 +203,7 @@ object HealthLinks {
     fun uncounted(r: Routine, units: List<HcUnit>, logs: List<RoutineLog>): List<HcUnit> {
         val counted = counted(r, logs)
         val byHand = if (r.isCount) logs.filter { it.routine == r.key && it.state == "done" && it.count > 0 && it.hc.isEmpty() }.map { it.day }.toSet() else emptySet()
-        return units.filter { it.key !in counted && it.day.toString() !in byHand }
+        return units.filter { u -> u.keys.none { it in counted } }.filter { it.day.toString() !in byHand }
     }
 
     /** Every id a routine's log already holds (counted before, also on another phone). */

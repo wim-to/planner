@@ -656,13 +656,13 @@ private fun TimePage(snapshot: WatchSnapshot?, open: (String) -> Unit) {
     ) {
         if (snapshot == null || !snapshot.signedIn) note(R.string.open_phone)
         if (snapshot != null) {
-            val runningMinutes = running?.let { (now - it.start).coerceAtLeast(0) / 60_000 } ?: 0
-            val worked = snapshot.workedMinutes + runningMinutes
+            val midnight = dayOf(now).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val worked = snapshot.workedMinutes + (running?.let { WatchView.runningMinutes(it.start, midnight, now) } ?: 0)
             header { stringResource(R.string.worked_today, WatchView.duration(worked, hourShort())) }
             snapshot.weekMinutes?.let { week ->
                 item {
                     Text(
-                        stringResource(R.string.worked_week, WatchView.duration(week + runningMinutes, hourShort())),
+                        stringResource(R.string.worked_week, WatchView.duration(week + (running?.let { WatchView.runningMinutes(it.start, snapshot.weekFrom ?: 0, now) } ?: 0), hourShort())),
                         modifier = textPadding(),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelMedium,

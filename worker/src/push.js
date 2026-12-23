@@ -273,7 +273,8 @@ const HOOK_TYPES = { clickup: 'tasks', toggl: 'time' };
 async function handleHook(request, env, fetchImpl, now) {
   if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
   const url = new URL(request.url);
-  const type = HOOK_TYPES[url.searchParams.get('s')];
+  const service = url.searchParams.get('s');
+  const type = Object.hasOwn(HOOK_TYPES, service) ? HOOK_TYPES[service] : null;
   if (!type) return json(404, { error: 'not_found' });
   const sub = await watchTokenOwner(url.searchParams.get('t'), env.STATE_SECRET);
   if (!sub) return json(401, { error: 'unknown_hook' });

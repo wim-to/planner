@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.api.GoogleCalendarClient
 import to.wim.planner.data.api.DrivePick
 import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.api.GtaskTimesException
@@ -987,7 +988,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun <T> routineCalWrite(block: suspend () -> T): T? = try {
         block()
     } catch (e: RoutineWriteException) {
-        _notices.emit(Notice.WriteFailed(if (e.google) Service.GOOGLE else Service.NOTION, e.offline, e.message))
+        if (e.message == GoogleCalendarClient.GONE) viewModelScope.launch { repo.reloadRange() }
+        _notices.emit(if (e.message == GoogleCalendarClient.GONE) Notice.EventGone else Notice.WriteFailed(if (e.google) Service.GOOGLE else Service.NOTION, e.offline, e.message))
         null
     }
 

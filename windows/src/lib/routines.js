@@ -1136,6 +1136,15 @@ export function keepWritten(loaded, shown, written) {
 }
 
 /**
+ * The ids of the pages with a change in the offline queue ([queued]: [id, 'create' | 'update' |
+ * 'delete']) that a load leaves as [shown]: changed here, or deleted here.
+ */
+export function heldPages(queued, shown) {
+  const here = new Set(shown.map((x) => x.id));
+  return queued.filter(([id, what]) => what === 'delete' || here.has(id)).map(([id]) => id);
+}
+
+/**
  * The log after a load: Notion's [loaded] pages, plus the entries of [shown] that wait in the
  * offline queue ([waiting] tells by its id), so a load never undoes a tick-off made offline.
  */

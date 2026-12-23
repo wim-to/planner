@@ -261,6 +261,7 @@ object Format {
             n.label,
             if (n.error == Outbox.NO_ACCOUNT) res.getString(R.string.account_gone) else n.error,
         )
+        Notice.EventGone -> res.getString(R.string.event_gone)
         is Notice.WriteFailed -> if (n.offline) res.getString(R.string.notice_write_offline) else res.getString(R.string.notice_write_failed, service(res, n.service))
         is Notice.GtaskTimesConnected -> res.getString(R.string.gtt_connected, res.getQuantityString(R.plurals.gtt_tasks_read, n.tasks, n.tasks), res.getQuantityString(R.plurals.gtt_with_time, n.timed, n.timed))
         is Notice.ServerDataDeleted -> res.getString(if (n.done) R.string.forget_done else R.string.forget_failed)

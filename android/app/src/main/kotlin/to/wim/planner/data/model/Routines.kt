@@ -255,6 +255,18 @@ object Routines {
     }
 
     /**
+     * The ids of the pages with a change in the offline queue ([queued]: id to "create", "update" or
+     * "delete") that a load leaves as shown ([here]: the ids shown): changed here, or deleted here.
+     */
+    fun heldPages(queued: List<Pair<String, String>>, here: Set<String>): Set<String> =
+        queued.flatMap { (id, what) -> listOf(id, dashed(id)).filter { what == "delete" || it in here } }.toSet()
+
+    /** A Notion id as Notion's answers write it; the queue has it without dashes. */
+    fun dashed(id: String): String = if (HEX32.matches(id)) id.replaceFirst(HEX32, "$1-$2-$3-$4-$5") else id
+
+    private val HEX32 = Regex("([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})")
+
+    /**
      * The log after a load: Notion's [loaded] pages, plus the entries of [shown] that wait in the
      * offline queue ([waiting]: a `local-` id), so a load never undoes a tick-off made offline.
      */

@@ -9,6 +9,7 @@ import to.wim.planner.data.auth.FakeAuthApi
 import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.model.jsonOf
 import java.time.ZoneId
 
 /** An events list asked again with its etag: a 304 reuses what was read, any change is read anew. */
@@ -75,5 +76,13 @@ class EventListsTest {
         c.events("work", 0, 1, zone)
         assertEquals(4, sent.size)
         assertNull(sent.firstOrNull { it != null })
+    }
+
+    @Test
+    fun `a change of an event deleted elsewhere fails, bringing it back does not`() = runBlocking {
+        val http = FakeHttp { _, _, _, _ -> HttpResponse(200, event.replace("{\"id\"", "{\"status\":\"cancelled\",\"id\"")) }
+        val e = runCatching { client(http).patch("c", "e1", jsonOf("summary" to "New"), zone) }.exceptionOrNull()
+        assertEquals(GoogleCalendarClient.GONE, (e as ApiException).message)
+        assertNull(runCatching { client(http).patch("c", "e1", jsonOf("status" to "confirmed"), zone) }.exceptionOrNull())
     }
 }
