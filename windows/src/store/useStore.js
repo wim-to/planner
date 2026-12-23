@@ -2971,7 +2971,7 @@ export const useStore = create((set, get) => {
               ],
             };
             const pages = await timeN(p).queryAll(cfg.db, { filter }, 5);
-            loaded.push(...pages.filter((pg) => !pg.archived && ownTimer(pg, cfg)).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
+            loaded.push(...pages.filter((pg) => !pg.archived && ownTimer(pg, cfg, get().activeTimerId)).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
           } catch (e) {
             timeErrors[p.id] = errText(e);
           }
@@ -3114,7 +3114,8 @@ export const useStore = create((set, get) => {
       const others = get().togglEntries.filter((e) => e.running && (e.acct || '0') !== acct);
       if (!switched && (current || others.length) && !(await get().askSwitch(current || others[0]))) return false;
       if (current && !(await get().stopTimer(current, { quiet: true, fromForm, then: { toggl: args } }))) return false;
-      for (const e of others) if (!(await get().stopTogglTimer(e, { quiet: true }))) return false;
+      let left = false;
+      for (const e of others) if (!(await get().stopTogglTimer(e, { quiet: true }))) left = true;
       try {
         const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
@@ -3128,10 +3129,13 @@ export const useStore = create((set, get) => {
           const stopOthers = (l) => l.map((e) => (e.running && e.source === 'toggl' && (e.acct || '0') === acct && e.id !== entry.id ? { ...e, running: false, end: entry.start } : e));
           set((s) => ({ togglEntries: replaceTogglEntry(stopOthers(s.togglEntries), entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(stopOthers(s.timeBoard.entries), entry.id, entry) }, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty(), fromForm) }));
         }
-        if (current || others.length || switched) toast(t('timer.switched'));
+        if (left) toast(t('timer.togglRuns'), 'error');
+        else if (current || others.length || switched) toast(t('timer.switched'));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        // Toggl has no offline queue: the Notion timer that made way can run on.
+        if (current) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(current));
         return false;
       }
     }),
@@ -3206,7 +3210,7 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    /** Stops a running Toggl timer now. */
+    /** Stops a running Toggl timer now. One that already ended in Toggl counts as stopped; false: it runs on. */
     async stopTogglTimer(entry, { quiet = false } = {}) {
       try {
         const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
@@ -3216,7 +3220,15 @@ export const useStore = create((set, get) => {
         if (!quiet) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(entry));
         return true;
       } catch (e) {
-        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        // Deleted (404) or stopped (409) elsewhere since it was loaded: Toggl's list says how it ended.
+        if (e.status === 404 || e.status === 409) {
+          const ended = e.status === 404 ? null : { ...entry, running: false, end: new Date() };
+          set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, ended), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, ended) } }));
+          get().loadToggl({ force: true });
+          if (!quiet) toast(t('timer.stoppedElsewhere'));
+          return true;
+        }
+        if (!quiet) toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
       }
     },
@@ -3260,7 +3272,7 @@ export const useStore = create((set, get) => {
             const schema = await get().schemaFor(p.time.db);
             const statusType = (schema.props.find((x) => x.name === p.time.status) || {}).type || 'status';
             const pages = await timeN(p).query(p.time.db, recentQuery(p.time, statusType));
-            return pages.filter((pg) => !pg.archived && ownTimer(pg, p.time)).map((pg) => entryFromPage(pg, p.time, p.id));
+            return pages.filter((pg) => !pg.archived && ownTimer(pg, p.time, get().activeTimerId)).map((pg) => entryFromPage(pg, p.time, p.id));
           } catch (e) {
             error = errText(e);
             return get().recent.list.filter((x) => x.projectId === p.id);
@@ -3295,7 +3307,7 @@ export const useStore = create((set, get) => {
         get().timeProjects().map(async (p) => {
           try {
             const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), PERIOD_PAGES);
-            return pages.filter((pg) => !pg.archived && ownTimer(pg, p.time)).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
+            return pages.filter((pg) => !pg.archived && ownTimer(pg, p.time, get().activeTimerId)).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
           } catch (e) {
             errors[p.id] = errText(e);
             return get().timeBoard.entries.filter((x) => x.projectId === p.id);
@@ -3568,7 +3580,9 @@ export const useStore = create((set, get) => {
         const stopped = await get().stopTimer(current, { quiet: true, fromForm, then: { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues } });
         if (!stopped) return false;
       }
-      for (const e of toggls) if (!(await get().stopTogglTimer(e, { quiet: true }))) return false;
+      // Toggl can't be reached or refuses: the new timer starts all the same, and that one is named.
+      let left = false;
+      for (const e of toggls) if (!(await get().stopTogglTimer(e, { quiet: true }))) left = true;
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';
       const taskPageId = task && task.src === 'notion' ? task.id : taskPage;
@@ -3588,7 +3602,8 @@ export const useStore = create((set, get) => {
         // A timer started offline is told to the phones once it has its real id (remapId).
         if (!isTempId(entry.id)) timerPush?.started(entry);
         // `switched`: started from the stop panel after "Timer wisselen?" (the old timer needed input first).
-        if (current || toggls.length || switched) toast(t('timer.switched'));
+        if (left) toast(t('timer.togglRuns'), 'error');
+        else if (current || toggls.length || switched) toast(t('timer.switched'));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');

@@ -2303,7 +2303,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        ("Afspraak opgeslagen", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
        "Antwoord verstuurd", ...). Errors stay in a toast/snackbar with Opnieuw proberen where a
        retry helps. "Timer wisselen" is also asked between Notion and Toggl and between two Toggl accounts: one timer
-       runs at a time, so no minute is counted twice (audit 2026-12-23, both apps; within one Toggl account Toggl stops the old one itself). It says it once, "Timer gewisseld" when the new timer runs (not
+       runs at a time, so no minute is counted twice (audit 2026-12-23, both apps; within one Toggl account Toggl stops the old one itself).
+       A Toggl timer that can't be stopped now (offline, Toggl's limit) doesn't block the new one: Planner says it still runs. It says it once, "Timer gewisseld" when the new timer runs (not
 "Timer gestopt" first). "Timer gestopt" has Ongedaan maken: the timer runs on from its own
        start (Notion: the same entry gets its start back, no end and the running status; Toggl, which
        can't restart an entry, starts the same timer anew from that start and drops the stopped one;

@@ -105,13 +105,14 @@ export function sameField(service, path, body, item, zones = true) {
 export const holds = (service, body, item) => fieldsOf(body).every((p) => sameField(service, p, body, item) !== false);
 
 /**
- * Which try made `item`: the one it says most of, the first of equals. An event keeps every try of
+ * Which try made `item`: the one it contradicts least, then the one it says most of. An event keeps every try of
  * its create that said something else (`tried.later`), because any of them may be the one that arrived.
  */
 export function madeBy(service, tried, item) {
   if (!tried || !tried.later) return tried;
-  const says = (t) => fieldsOf(t.body).filter((p) => sameField(service, p, t.body, item) === true).length;
-  return [tried, ...tried.later].reduce((best, t) => (says(t) > says(best) ? t : best));
+  const count = (t, as) => fieldsOf(t.body).filter((p) => sameField(service, p, t.body, item) === as).length;
+  const better = (a, b) => count(b, false) - count(a, false) || count(a, true) - count(b, true);
+  return [tried, ...tried.later].reduce((best, t) => (better(t, best) > 0 ? t : best));
 }
 
 /** `tried` with one more try of the same create at `ms`; one that says the same as an earlier one adds nothing. */

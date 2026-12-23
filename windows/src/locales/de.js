@@ -815,6 +815,7 @@ export default {
   'timer.entryDeleted': 'Zeiteintrag gelöscht',
   'timer.stoppedElsewhere': 'Der Timer wurde auf einem anderen Gerät gestoppt.',
   'timer.projectRuns': 'Ein Timer dieses Projekts läuft noch. Stoppe ihn zuerst.',
+  'timer.togglRuns': 'Der Toggl-Timer konnte nicht gestoppt werden. Er läuft noch.',
   'timer.stopFailed': 'Timer nicht gestoppt: {error}',
   'timer.pageGoneTitle': 'Seite in Notion nicht gefunden',
   'timer.pageGoneBody': 'Der Zeiteintrag konnte nicht gespeichert werden: Die Seite wurde gelöscht oder ist nicht mehr zugänglich.',

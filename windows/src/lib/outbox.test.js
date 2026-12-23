@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { accountKnown, accountOf, changedAfter, createOutbox, describe, isMadeFrom, lookupRequest, isGoogleRateLimit, isTempId, isTransient, queueKey, mergeBodies, newEventId, optimisticAnswer, overlay, packDates, readProperties, replaceId, unpackDates } from './outbox.js';
 import { fromGoogle, toGoogleRaw } from './google.js';
+import { madeBy } from './outboxFields.js';
 
 function memStorage() {
   const m = {};
@@ -1142,4 +1143,11 @@ test('a ClickUp task made and deleted offline: never made, or deleted when it ha
     assert.equal(c.calls.some((x) => x.startsWith('POST')), false, 'never made (again)');
     assert.equal(c.calls.includes('DELETE task/t1'), arrived);
   }
+});
+
+test('which try made the event: one that emptied fields does not win from the one that arrived (audit 2026-12-23)', () => {
+  const first = { at: 1, body: { summary: 'Overleg' } };
+  const later = { at: 2, body: { summary: 'Nieuw', description: '', location: '' } };
+  assert.equal(madeBy('google', { ...first, later: [later] }, { id: 'e', summary: 'Overleg' }).body.summary, 'Overleg');
+  assert.equal(madeBy('google', { ...first, later: [later] }, { id: 'e', summary: 'Nieuw' }).body.summary, 'Nieuw');
 });

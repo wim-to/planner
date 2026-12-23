@@ -464,14 +464,16 @@ object TimeTracking {
 
     /**
      * Whether a page read from the time database may be shown as [entry] here: all but another person's
-     * running timer. In a database shared with others, a running entry whose person field holds only
-     * other people than that field's default here is theirs: starting or stopping one here must not
-     * touch it. Windows `ownTimer`.
+     * running timer. In a database shared with others, a running entry whose person fields all hold only
+     * other people than their defaults here is theirs: starting or stopping one here must not touch it.
+     * The timer this device started or goes on with ([mine], an id) always stays. Windows `ownTimer`.
      */
-    fun ownTimer(page: JsonObject, entry: TimeEntry, cfg: TimeConfig): Boolean = !entry.running || cfg.extraProps.none { ep ->
-        val me = personId(ep.defaultValue?.substringBefore(','))
-        val people = (page.o("properties").o(ep.propName)?.get("people") as? JsonArray).orEmpty().map { personId((it as? JsonObject).s("id")) }
-        me.isNotEmpty() && people.isNotEmpty() && me !in people
+    fun ownTimer(page: JsonObject, entry: TimeEntry, cfg: TimeConfig, mine: String? = null): Boolean {
+        if (!entry.running || (mine != null && entry.id == mine)) return true
+        val named = cfg.extraProps.map { ep ->
+            personId(ep.defaultValue?.substringBefore(',')) to (page.o("properties").o(ep.propName)?.get("people") as? JsonArray).orEmpty().map { personId((it as? JsonObject).s("id")) }
+        }.filter { (me, people) -> me.isNotEmpty() && people.isNotEmpty() }
+        return named.isEmpty() || named.any { (me, people) -> me in people }
     }
 
     /**
@@ -484,16 +486,19 @@ object TimeTracking {
         val now = after.firstOrNull { it.id == e.projectId }
         when {
             !e.running || was == null -> false
-            e.readOnly -> was.toggl != null && now?.toggl == null
-            else -> was.time != null && was.time.db != now?.time?.db
+            e.readOnly -> was.toggl != null && was.toggl.place() != now?.toggl?.place()
+            // Another project with the same database still shows it.
+            else -> was.time != null && after.none { it.time?.db == was.time.db }
         }
     }
+
+    private fun TogglConfig.place() = listOf(acct ?: "0", workspaceId, scope, id)
 
     private fun personId(id: String?): String = id.orEmpty().trim().replace("-", "").lowercase()
 
     /** The entries of the pages a query of the time database gave ([parseEntry], [ownTimer]). */
-    fun parseEntries(pages: List<JsonObject>, cfg: TimeConfig, projectId: String, zone: ZoneId): List<TimeEntry> =
-        pages.mapNotNull { pg -> parseEntry(pg, cfg, projectId, zone)?.takeIf { ownTimer(pg, it, cfg) } }
+    fun parseEntries(pages: List<JsonObject>, cfg: TimeConfig, projectId: String, zone: ZoneId, mine: String? = null): List<TimeEntry> =
+        pages.mapNotNull { pg -> parseEntry(pg, cfg, projectId, zone)?.takeIf { ownTimer(pg, it, cfg, mine) } }
 
     /**
      * Reads a page of the time-entries database (Notion API page object). It runs only while its

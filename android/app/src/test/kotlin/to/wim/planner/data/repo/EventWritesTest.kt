@@ -330,15 +330,15 @@ class EventWritesTest {
     fun `settings exported on the PC can be imported, and the phone writes the same form (audit 2026-12-23)`() {
         val repo = repo()
         val doc = """{"v":1,"theme":"dark","projects":[{"id":"p1","name":"Werk","color":"#123456"}]}"""
-        assertTrue(repo.importSettings("""{"planner":"settings","exportedAt":"2026-12-23T10:00:00Z","data":$doc}"""))
+        assertEquals(true, repo.importSettings("""{"planner":"settings","exportedAt":"2026-12-23T10:00:00Z","data":$doc}"""))
         assertEquals(listOf("Werk"), repo.settings.value.projects.map { it.name })
         val file = repo.exportSettings()
         assertEquals("settings", PlannerJson.parseToJsonElement(file).jsonObject.s("planner"))
-        assertTrue(repo.importSettings(doc.replace("Werk", "Thuis")))
-        assertTrue(repo.importSettings(file))
+        assertEquals(true, repo.importSettings(doc.replace("Werk", "Thuis")))
+        assertEquals(true, repo.importSettings(file))
         assertEquals(listOf("Werk"), repo.settings.value.projects.map { it.name })
-        assertFalse(repo.importSettings(doc.replace("\"v\":1", "\"v\":2")))
-        assertFalse(repo.importSettings("""{"planner":"settings"}"""))
+        assertEquals(false, repo.importSettings(doc.replace("\"v\":1", "\"v\":2")))
+        assertEquals(false, repo.importSettings("""{"planner":"settings"}"""))
         scope.cancel()
     }
 

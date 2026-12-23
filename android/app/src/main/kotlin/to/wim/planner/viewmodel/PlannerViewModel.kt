@@ -1641,8 +1641,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(transform: (PlannerSettings) -> PlannerSettings) {
         val before = settings.value
-        val st = repo.state.value
-        if (TimeTracking.losesTimer(before.projects, transform(before).projects, st.data.entries + listOfNotNull(st.data.running) + st.toggl)) {
+        if (repo.strandsTimer(transform(before).projects)) {
             emit(Notice.TimerProjectRuns)
             return
         }
@@ -1988,8 +1987,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val start: () -> Unit = {
             write {
                 for (t in if (p.toggl != null) runningToggl(p.projectId.let { settings.value.project(it)?.toggl?.acct ?: Accounts.FIRST }) else runningToggl()) {
-                    val stopped = repo.stopTogglTimer(t, quiet = true) ?: return@write
-                    showStopped(stopped)
+                    // Toggl can't be reached or refuses: the new timer starts all the same, and that one is named.
+                    val stopped = repo.stopTogglTimer(t, quiet = true)
+                    if (stopped != null) showStopped(stopped) else _notices.emit(Notice.TimerTogglRuns)
                 }
                 if (p.toggl != null) return@write p.toggl.invoke()
                 val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId, p.open)
@@ -2135,19 +2135,23 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val starts = stop == null
         val other = if (starts) running() ?: runningToggl(settings.value.project(projectId)?.toggl?.acct ?: Accounts.FIRST).firstOrNull() else null
         if (other != null) {
-            _prompt.value = TimerPrompt.Switch(other, projectId, description, null, toggl = { startToggl(projectId, description, start, from, choice, null, open, switched = true, onDone) })
+            _prompt.value = TimerPrompt.Switch(other, projectId, description, null, toggl = { startToggl(projectId, description, start, from, choice, null, open, stopped = other, onDone) })
             return
         }
-        startToggl(projectId, description, start, from, choice, stop, open, switched = false, onDone)
+        startToggl(projectId, description, start, from, choice, stop, open, stopped = null, onDone)
     }
 
-    private fun startToggl(projectId: String, description: String, start: Long?, from: TimeEntry?, choice: TogglChoice?, stop: Long?, open: Boolean, switched: Boolean, onDone: (Boolean) -> Unit) {
+    private fun startToggl(projectId: String, description: String, start: Long?, from: TimeEntry?, choice: TogglChoice?, stop: Long?, open: Boolean, stopped: TimeEntry?, onDone: (Boolean) -> Unit) {
         val starts = stop == null
         if (starts && !oneAtATime.take(startKey)) return onDone(false)
         write {
             try {
                 val started = repo.startTogglTimer(projectId, description, start, from, choice, stop, from?.tags.orEmpty())
-                if (switched) _notices.emit(if (started != null) Notice.TimerSwitched else Notice.TimerStopped())
+                if (stopped != null) {
+                    // Toggl refused: the Notion timer that made way can run on.
+                    val undo: (suspend () -> Unit)? = if (Toggl.togglId(stopped.id) != null) null else ({ repo.resumeEntry(stopped); Unit })
+                    _notices.emit(if (started != null) Notice.TimerSwitched else Notice.TimerStopped(undo))
+                }
                 if (started != null) {
                     _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                     device.set(KEY_LAST_PROJECT, projectId)

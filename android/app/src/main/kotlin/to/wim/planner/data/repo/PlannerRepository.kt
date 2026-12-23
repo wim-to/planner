@@ -668,14 +668,31 @@ class PlannerRepository(
         }
     }
 
-    /** Replaces the settings with an exported file (Importeren), of this app or the PC ([exportSettings]). */
-    fun importSettings(json: String): Boolean {
+    /** Replaces the settings with an exported file (Importeren), of this app or the PC ([exportSettings]). Null: refused and said, a timer runs. */
+    fun importSettings(json: String): Boolean? {
         val file = runCatching { PlannerJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return false
         val doc = (if (file.s("planner") == "settings") file.o("data") else file) ?: return false
         if (doc["v"].let { it != null && it != JsonPrimitive(1) }) return false
         if (doc.o("hours") == null && doc["projects"] == null) return false
-        updateSettings { SettingsCodec.decode(doc) }
+        val next = SettingsCodec.decode(doc)
+        if (strandsTimer(next.projects)) {
+            _notices.tryEmit(Notice.TimerProjectRuns)
+            return null
+        }
+        updateSettings { next }
         return true
+    }
+
+    /** Whether the projects [after] leave a running timer behind that can still be stopped now ([TimeTracking.losesTimer]). */
+    fun strandsTimer(after: List<Project>): Boolean {
+        val st = _state.value
+        val before = _settings.value.projects
+        // Without its account Planner can't stop it anyway.
+        val entries = (st.data.entries + st.toggl).filter { e ->
+            val p = before.firstOrNull { it.id == e.projectId }
+            if (e.readOnly) accounts.isConnected(Service.TOGGL, p?.toggl?.acct) else accounts.isConnected(Service.NOTION, p?.time?.acct)
+        }
+        return TimeTracking.losesTimer(before, after, entries)
     }
 
     /** The settings as a file, in the form of the PC (lib/settings.js exportSettings). */
@@ -1243,7 +1260,7 @@ class PlannerRepository(
                         ),
                     )
                     val running = jsonOf("property" to cfg.status, statusType to mapOf("equals" to cfg.running))
-                    TimeTracking.parseEntries(client.query(cfg.db, jsonOf("or" to listOf(inRange, running)), maxPages = 5), cfg, p.id, z)
+                    TimeTracking.parseEntries(client.query(cfg.db, jsonOf("or" to listOf(inRange, running)), maxPages = 5), cfg, p.id, z, _state.value.data.activeTimerId)
                 } catch (e: Exception) {
                     errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
                     failed += p.id
@@ -1273,7 +1290,7 @@ class PlannerRepository(
                 try {
                     if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     val type = statusType(cfg)
-                    TimeTracking.parseEntries(notion.account(cfg.acct).query(cfg.db, TimeTracking.recentFilter(cfg, type), TimeTracking.recentSorts(cfg), maxPages = 1), cfg, p.id, z)
+                    TimeTracking.parseEntries(notion.account(cfg.acct).query(cfg.db, TimeTracking.recentFilter(cfg, type), TimeTracking.recentSorts(cfg), maxPages = 1), cfg, p.id, z, _state.value.data.activeTimerId)
                 } catch (e: Exception) {
                     failed = true
                     old.filter { it.projectId == p.id }
@@ -1309,7 +1326,7 @@ class PlannerRepository(
                 val cfg = p.time!!
                 try {
                     if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
-                    TimeTracking.parseEntries(notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = TimePeriods.PAGES), cfg, p.id, z)
+                    TimeTracking.parseEntries(notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = TimePeriods.PAGES), cfg, p.id, z, _state.value.data.activeTimerId)
                 } catch (e: Exception) {
                     errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
                     previous.filter { it.projectId == p.id && !it.readOnly }
@@ -3786,7 +3803,7 @@ class PlannerRepository(
     /**
      * Stops a running Toggl timer now, then writes [edit] on it with the end it got: written before the
      * stop it would open an entry that was stopped elsewhere again (audit 2026-12-22, round 16).
-     * Answers the stopped entry, or null when it failed.
+     * Answers the stopped entry, or null when it runs on. One that already ended in Toggl counts as stopped.
      */
     suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null, quiet: Boolean = false): TimeEntry? {
         val entry = running
@@ -3807,7 +3824,15 @@ class PlannerRepository(
             if (!quiet) _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
             stopped
         } catch (e: Exception) {
-            report(e, Service.TOGGL)
+            val code = (e as? ApiException)?.code
+            // Deleted (404) or stopped (409) elsewhere since it was loaded; the next load says how it ended.
+            if (code == 404 || code == 409) {
+                val end = maxOf(entry.start, clock())
+                replaceToggl { list -> if (code == 404) Toggl.remove(list, id) else list.map { if (it.id == id && it.acct == acct) it.copy(running = false, end = end) else it } }
+                if (!quiet) _notices.emit(Notice.TimerStoppedElsewhere)
+                return entry.copy(running = false, end = end)
+            }
+            if (!quiet) report(e, Service.TOGGL)
             null
         }
     }

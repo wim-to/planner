@@ -815,6 +815,7 @@ export default {
   'timer.entryDeleted': 'Registro de tiempo eliminado',
   'timer.stoppedElsewhere': 'El temporizador se detuvo en otro dispositivo.',
   'timer.projectRuns': 'Un temporizador de este proyecto sigue en marcha. Detenlo primero.',
+  'timer.togglRuns': 'El temporizador de Toggl no se pudo detener. Sigue en marcha.',
   'timer.stopFailed': 'Temporizador no detenido: {error}',
   'timer.pageGoneTitle': 'Página no encontrada en Notion',
   'timer.pageGoneBody': 'No se pudo guardar el registro de tiempo: la página se eliminó o ya no es accesible.',

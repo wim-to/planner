@@ -8,6 +8,7 @@ import { taskKey } from './planning.js';
 import { pagePeople } from './people.js';
 import { DATE_FORMATS, formatDate } from './format.js';
 import { withoutHidden } from './projectFilter.js';
+import { acctOf } from './settings.js';
 
 /** The date title Time Tracker gave an entry without description; Planner reads it as empty. */
 export const fallbackTitle = (start, dateFormat = DATE_FORMATS[0]) => formatDate(start, dateFormat);
@@ -260,18 +261,18 @@ function pageRuns(p, cfg) {
 
 /**
  * Whether a page of the time database may be shown as an entry here: all but another person's running
- * timer. In a database shared with others, a running entry whose person field holds only other people
- * than that field's default here is theirs: starting or stopping one here must not touch it. Android
+ * timer. In a database shared with others, a running entry whose person fields all hold only other
+ * people than their defaults here is theirs: starting or stopping one here must not touch it. The
+ * timer this device started or goes on with (`mine`, an id) always stays. Android
  * `TimeTracking.ownTimer`, the server's mcptools.js ownTimer.
  */
-export function ownTimer(page, cfg) {
+export function ownTimer(page, cfg, mine = null) {
   const p = page.properties || {};
-  if (!pageRuns(p, cfg)) return true;
-  return !(cfg.extraProps || []).some((ep) => {
-    const me = personId(String(ep.defaultValue || '').split(',')[0].trim());
-    const people = p[ep.propName]?.people || [];
-    return me && people.length > 0 && !people.some((u) => personId(u && u.id) === me);
-  });
+  if (!pageRuns(p, cfg) || (mine && page.id === mine)) return true;
+  const named = (cfg.extraProps || [])
+    .map((ep) => ({ me: personId(String(ep.defaultValue || '').split(',')[0].trim()), people: p[ep.propName]?.people || [] }))
+    .filter((f) => f.me && f.people.length > 0);
+  return !named.length || named.some((f) => f.people.some((u) => personId(u && u.id) === f.me));
 }
 
 /**
@@ -284,8 +285,12 @@ export function losesTimer(before, after, entries) {
     if (!e.running) return false;
     const [was, now] = [before, after].map((list) => list.find((p) => p.id === e.projectId));
     if (!was) return false;
-    if (e.source === 'toggl') return !!was.toggl && !(now && now.toggl);
-    return !!was.time && was.time.db !== now?.time?.db;
+    if (e.source === 'toggl') {
+      const place = (x) => x && [acctOf(x), x.workspaceId, x.scope, x.id ?? null].join('|');
+      return !!was.toggl && place(was.toggl) !== place(now?.toggl);
+    }
+    // Another project with the same database still shows it.
+    return !!was.time && !after.some((p) => p.time && p.time.db === was.time.db);
   });
 }
 

@@ -1038,17 +1038,16 @@ const personId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
 
 /**
  * Whether a running entry is this person's own (timeTracking.js ownTimer): in a time database shared
- * with others, an entry whose person field holds only other people than its default here is theirs.
+ * with others, an entry whose person fields all hold only other people than their defaults here is theirs.
  * Where running and stopped share one status, an entry with an end has stopped.
  */
 function ownTimer(page, cfg) {
   const p = page.properties || {};
   if (cfg.running && cfg.running === cfg.done && p[cfg.date]?.date?.end) return false;
-  return !(Array.isArray(cfg.extraProps) ? cfg.extraProps : []).some((ep) => {
-    const me = personId(String((ep && ep.defaultValue) || '').split(',')[0].trim());
-    const people = p[extraName(ep)]?.people || [];
-    return me && people.length > 0 && !people.some((u) => personId(u && u.id) === me);
-  });
+  const named = (Array.isArray(cfg.extraProps) ? cfg.extraProps : [])
+    .map((ep) => ({ me: personId(String((ep && ep.defaultValue) || '').split(',')[0].trim()), people: p[extraName(ep)]?.people || [] }))
+    .filter((f) => f.me && f.people.length > 0);
+  return !named.length || named.some((f) => f.people.some((u) => personId(u && u.id) === f.me));
 }
 
 /** The running entries of one project: [{page, setup}]. */

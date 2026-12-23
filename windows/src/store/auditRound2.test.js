@@ -12,6 +12,9 @@ const { useStore } = await import('./useStore.js');
 const s = () => useStore.getState();
 
 const calls = [];
+const real = { stopTogglTimer: s().stopTogglTimer };
+/** What Toggl answers, when a test says so. */
+let toggl = null;
 const shown = [];
 const accounts = async () => ({
   google: { connected: true },
@@ -29,6 +32,7 @@ const platform = {
   // Offline: everything shown comes from this device.
   async request(service, req) {
     calls.push([service, req.method || 'GET', req.path]);
+    if (service === 'toggl' && toggl) return toggl;
     if (service === 'toggl' && req.method === 'POST') return { status: 200, data: { id: 8, workspace_id: 3, start: new Date().toISOString(), duration: -1, description: 'Nieuw' } };
     return { status: 0, data: null };
   },
@@ -94,6 +98,37 @@ test('a Notion timer asks before it takes over from a running Toggl timer', asyn
   assert.equal(await s().startTimer({ projectId: 'N', description: 'Nieuw' }), false);
   assert.deepEqual([seen.asked, seen.stopped], [1, []]);
   seen = given({ togglEntries: [togglTimer('0')], stops: false });
-  assert.equal(await s().startTimer({ projectId: 'N', description: 'Nieuw' }), false);
+  await s().startTimer({ projectId: 'N', description: 'Nieuw' });
   assert.deepEqual([seen.asked, seen.stopped], [1, ['toggl:7']]);
+});
+
+test('a Toggl timer that can not be stopped does not keep a new timer from starting', async () => {
+  given({ togglEntries: [togglTimer('0')] });
+  useStore.setState({ stopTogglTimer: real.stopTogglTimer });
+  toggl = { status: 0, data: null };
+  assert.equal(await s().startTimer({ projectId: 'N', description: 'Nieuw' }), true);
+  assert.equal(s().entries.length, 1);
+  assert.equal(s().togglEntries[0].running, true);
+  assert.ok(s().toasts.some((x) => /Toggl/.test(x.text || x.message)), JSON.stringify(s().toasts));
+});
+
+test('a Toggl timer that ended elsewhere counts as stopped', async () => {
+  for (const [status, left] of [[409, [false]], [404, []]]) {
+    given({ togglEntries: [togglTimer('0')] });
+    useStore.setState({ stopTogglTimer: real.stopTogglTimer, loadToggl: async () => {} });
+    toggl = { status, data: 'gone' };
+    assert.equal(await s().startTimer({ projectId: 'N', description: 'Nieuw' }), true);
+    assert.deepEqual(s().togglEntries.map((e) => e.running), left);
+  }
+});
+
+test('a Toggl timer that Toggl refuses offers the Notion timer back', async () => {
+  given({ entries: [notionTimer] });
+  const undos = [];
+  useStore.setState({ pushUndo: (label, run) => undos.push(run), resumeTimer: async (e) => undos.push(e.id) });
+  toggl = { status: 402, data: null };
+  assert.equal(await s().startTogglTimer({ projectId: 'T', description: 'Nieuw' }), false);
+  assert.equal(undos.length, 1);
+  await undos[0]();
+  assert.equal(undos[1], 'n1');
 });

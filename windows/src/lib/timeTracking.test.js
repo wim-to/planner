@@ -486,6 +486,11 @@ test("another person's running timer in a shared database is not an entry here (
   assert.equal(ownTimer(page('Loopt', []), cfg), true, 'nobody filled in');
   assert.equal(ownTimer(page('Klaar', [{ id: 'bbbb2' }]), cfg), true, 'a stopped entry stays in the lists');
   assert.equal(ownTimer(page('Loopt', [{ id: 'bbbb2' }]), { ...cfg, extraProps: [{ propName: 'Wie', type: 'people', defaultValue: null }] }), true, 'no default: nobody is known as the one here');
+  // The timer this device started stays, whoever is filled in; with more person fields one that names me is enough.
+  assert.equal(ownTimer({ ...page('Loopt', [{ id: 'bbbb2' }]), id: 'mine' }, cfg, 'mine'), true);
+  const two = { ...cfg, extraProps: [...cfg.extraProps, { propName: 'Nalezer', type: 'people', defaultValue: 'aaaa1' }] };
+  const both = page('Loopt', [{ id: 'aaaa1' }]);
+  assert.equal(ownTimer({ ...both, properties: { ...both.properties, Nalezer: { people: [{ id: 'bbbb2' }] } } }, two), true);
 });
 
 test('running and stopped with one status: an entry with an end has stopped (audit 2026-12-23)', () => {
@@ -505,5 +510,10 @@ test('a project with a running timer keeps the place it is tracked in (audit 202
   assert.equal(losesTimer([P, G], [{ ...P, time: { db: 'b' } }, G], on), true, 'another database');
   assert.equal(losesTimer([P, G], [{ ...P, name: 'x' }], on), false);
   assert.equal(losesTimer([P, G], [G], [{ projectId: 'P', running: false }]), false);
-  assert.equal(losesTimer([P, G], [P], [{ projectId: 'G', running: true, source: 'toggl' }]), true);
+  const toggl = [{ projectId: 'G', running: true, source: 'toggl' }];
+  assert.equal(losesTimer([P, G], [P], toggl), true);
+  assert.equal(losesTimer([P, G], [P, { ...G, name: 'x', toggl: { ...G.toggl, name: 'y' } }], toggl), false);
+  assert.equal(losesTimer([P, G], [P, { ...G, toggl: { id: 1, workspaceId: 2 } }], toggl), true, 'another workspace');
+  assert.equal(losesTimer([P, G], [P, { ...G, toggl: { id: 1, acct: 'a0123456789' } }], toggl), true, 'another account');
+  assert.equal(losesTimer([P, { id: 'Q', time: { db: 'a' } }], [{ id: 'Q', time: { db: 'a' } }], on), false, 'another project has the same database');
 });

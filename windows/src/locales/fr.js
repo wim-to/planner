@@ -815,6 +815,7 @@ export default {
   'timer.entryDeleted': 'Saisie de temps supprimée',
   'timer.stoppedElsewhere': 'Le minuteur a été arrêté sur un autre appareil.',
   'timer.projectRuns': 'Un minuteur de ce projet tourne encore. Arrêtez-le d’abord.',
+  'timer.togglRuns': 'Le minuteur Toggl n’a pas pu être arrêté. Il tourne encore.',
   'timer.stopFailed': 'Minuteur non arrêté : {error}',
   'timer.pageGoneTitle': 'Page introuvable dans Notion',
   'timer.pageGoneBody': 'Impossible d’enregistrer la saisie de temps : la page a été supprimée ou n’est plus accessible.',

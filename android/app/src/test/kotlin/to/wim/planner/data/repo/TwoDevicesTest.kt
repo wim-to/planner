@@ -109,6 +109,8 @@ class TwoDevicesTest {
     /** What Google answers about the event "slot2". */
     private var other = HttpResponse(404, "{}")
     private var refuseNew = false
+    /** What Toggl answers about entry 7, when a test says so. */
+    private var toggl: HttpResponse? = null
     private var noAnswer = false
 
     private val http = FakeHttp { method, url, _, body ->
@@ -116,6 +118,7 @@ class TwoDevicesTest {
         when {
             offline -> HttpResponse(0, "")
             path.endsWith("/events/slot2") -> other
+            toggl != null && "/time_entries/7" in path -> toggl!!
             method == "GET" && path.endsWith("/events/lunch") -> HttpResponse(200, """{"id":"lunch","attendees":[{"email":"me@x.be","self":true},{"email":"ann@x.be"},{"email":"bob@x.be","optional":true}]}""")
             noAnswer -> HttpResponse(0, "")
             refuseNew && method == "POST" && path.endsWith("/events") -> HttpResponse(403, "{}")
@@ -288,6 +291,17 @@ class TwoDevicesTest {
         // Only what was changed: the end is the one Toggl gave it.
         assertEquals(setOf("description"), sent.last().second?.keys)
         assertEquals("New", sent.last().second?.s("description"))
+        scope.cancel()
+    }
+
+    @Test
+    fun `a Toggl timer that ended elsewhere counts as stopped, one Toggl can't stop runs on (audit 2026-12-23)`() = runBlocking {
+        val open = TimeEntry("toggl:7", "p", "Old", ms(9), null, running = true, togglWorkspaceId = 1L, readOnly = true)
+        val (repo, _) = shown()
+        for ((code, stops) in listOf(404 to true, 409 to true, 402 to false)) {
+            toggl = HttpResponse(code, "{}")
+            assertEquals("$code", stops, repo.stopTogglTimer(open, quiet = true)?.running == false)
+        }
         scope.cancel()
     }
 

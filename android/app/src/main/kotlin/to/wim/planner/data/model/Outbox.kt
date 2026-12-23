@@ -68,9 +68,11 @@ data class OutboxTry(val at: Long, val body: JsonElement? = null, val later: Lis
     /** One more try of the same create; one that says the same as an earlier one adds nothing. */
     fun again(body: JsonElement?, ms: Long): OutboxTry = if (this.body == body || later.any { it.body == body }) this else copy(later = later + OutboxTry(ms, body))
 
-    /** Which of the tries made [item]: the one it says most of, the first of equals. */
-    fun madeBy(service: String, item: JsonObject?): OutboxTry =
-        (listOf(this) + later).maxBy { t -> OutboxFields.of(t.body).count { OutboxFields.same(service, it, t.body, item) == true } }
+    /** Which of the tries made [item]: the one it contradicts least, then the one it says most of. */
+    fun madeBy(service: String, item: JsonObject?): OutboxTry {
+        fun count(t: OutboxTry, answer: Boolean) = OutboxFields.of(t.body).count { OutboxFields.same(service, it, t.body, item) == answer }
+        return (listOf(this) + later).minWith(compareBy({ count(it, false) }, { -count(it, true) }))
+    }
 }
 
 /** The changes of an event that waited when it was put back whole (Undo of a delete): all that is written when it turns out to be there. */

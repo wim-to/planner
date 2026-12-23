@@ -590,6 +590,7 @@
     <string name="timer_needs_fields">Fill in the required fields in the app to stop this timer.</string>
     <string name="notice_timer_stopped_elsewhere">The timer was stopped on another device.</string>
     <string name="notice_timer_project_runs">A timer of this project is still running. Stop it first.</string>
+    <string name="notice_timer_toggl_runs">The Toggl timer couldn\'t be stopped. It is still running.</string>
     <string name="page_gone_title">Page not found in Notion</string>
     <string name="page_gone_body">The time entry could not be saved: the page was deleted or is no longer accessible.</string>
     <string name="page_gone_hint">Restore the page from the Notion trash, or create it again if you need the entry.</string>

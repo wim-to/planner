@@ -257,7 +257,7 @@ fun SettingsScreen(
             confirm = stringResource(R.string.action_import),
             onConfirm = {
                 importing = null
-                vm.emit(if (vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
+                vm.repo.importSettings(text)?.let { vm.emit(if (it) Notice.SettingsImported else Notice.ImportFailed) }
             },
             onDismiss = { importing = null },
         )

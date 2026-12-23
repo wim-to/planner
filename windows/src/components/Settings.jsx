@@ -932,8 +932,10 @@ function Calendars() {
 
 /** Whether the projects as `fn` makes them leave a running timer behind ("Stop it first"): then nothing changes. */
 function strandsTimer(fn) {
-  const { settings, entries, togglEntries, toast } = useStore.getState();
-  if (!losesTimer(settings.projects, fn(settings.projects), [...entries, ...togglEntries])) return false;
+  const { settings, entries, togglEntries, timeProjects, togglProjects, toast } = useStore.getState();
+  // Without its account Planner can't stop it anyway.
+  const connected = new Set([...timeProjects(), ...togglProjects()].map((p) => p.id));
+  if (!losesTimer(settings.projects, fn(settings.projects), [...entries, ...togglEntries].filter((e) => connected.has(e.projectId)))) return false;
   toast(translate(settings.lang, 'timer.projectRuns'), 'error');
   return true;
 }
@@ -2760,6 +2762,7 @@ function Backup() {
       toast(t('backup.bad'), 'error');
       return;
     }
+    if (strandsTimer(() => data.projects)) return;
     const ok = await ask({ title: t('backup.confirmTitle'), body: t('backup.confirmBody'), options: [{ value: true, label: t('backup.import'), primary: true }], cancel: true });
     if (!ok) return;
     updateSettings(() => data);

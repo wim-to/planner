@@ -645,6 +645,7 @@ class TimeTrackingTest {
         assertEquals(1, shown(page("Bezig", """{"id":"bbbb2"},{"id":"aaaa1"}"""), shared))
         assertEquals("nobody filled in", 1, shown(page("Bezig"), shared))
         assertEquals("stopped", 1, shown(page("Klaar", """{"id":"bbbb2"}"""), shared))
+        assertEquals("the timer of this device", 1, TimeTracking.parseEntries(listOf(page("Bezig", """{"id":"bbbb2"}""")), shared, "P", java.time.ZoneOffset.UTC, "p").size)
         assertEquals("no default", 1, shown(page("Bezig", """{"id":"bbbb2"}"""), cfg))
     }
 
@@ -666,6 +667,12 @@ class TimeTrackingTest {
         assertEquals(true, TimeTracking.losesTimer(listOf(p), listOf(p.copy(time = null)), on))
         assertEquals(true, TimeTracking.losesTimer(listOf(p), listOf(p.copy(time = cfg.copy(db = "x"))), on))
         assertEquals(false, TimeTracking.losesTimer(listOf(p), listOf(p.copy(name = "x")), on))
+        assertEquals("another project has the same database", false, TimeTracking.losesTimer(listOf(p, other.copy(time = cfg)), listOf(other.copy(time = cfg)), on))
+        val toggl = other.copy(toggl = TogglConfig(1, "W", "workspace"))
+        val runs = on.map { it.copy(projectId = "Q", readOnly = true) }
+        assertEquals(false, TimeTracking.losesTimer(listOf(toggl), listOf(toggl.copy(name = "x")), runs))
+        assertEquals("another workspace", true, TimeTracking.losesTimer(listOf(toggl), listOf(toggl.copy(toggl = toggl.toggl!!.copy(workspaceId = 2))), runs))
+        assertEquals("another account", true, TimeTracking.losesTimer(listOf(toggl), listOf(toggl.copy(toggl = toggl.toggl!!.copy(acct = "abc123"))), runs))
         assertEquals(false, TimeTracking.losesTimer(listOf(p), emptyList(), on.map { it.copy(running = false) }))
     }
 }

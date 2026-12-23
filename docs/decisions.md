@@ -5,19 +5,21 @@
 In a Notion time database shared with colleagues, their running timers showed as your own, and starting a timer
 stopped theirs. When the project's time tracking has a person field with a default (you), a running entry that
 names only other people is now left alone, on the PC, the phone and by the assistant. Their stopped entries stay in the
-lists. Without such a field Planner can't tell whose timer it is: Notion says which connection made a page, and that
+lists. The timer a device started itself always stays on that device, whoever is filled in later. Without such a field Planner can't tell whose timer it is: Notion says which connection made a page, and that
 is not reliably a person.
 
 ## 2026-12-23: A project keeps its time tracking while its timer runs
 
 Deleting the project, switching its time tracking off or choosing another database left a timer that nothing could stop
-any more. Planner now asks to stop the timer first.
+any more. Planner now asks to stop the timer first, also when an imported settings file would do it. Another Toggl
+workspace or account counts too. It asks nothing when another project uses the same database, or when the account isn't
+connected (the timer couldn't be stopped then either).
 
 ## 2026-12-23: An event remembers every try that made it
 
 The offline queue kept only the first try of a new event. When a later try was the one that arrived, a change back to
 the first text was taken for "already there". Every try that said something else is kept, and the one the
-event says most of counts as the one that made it (`madeBy`).
+event contradicts least counts as the one that made it (`madeBy`).
 
 ## 2026-12-23: Place suggestions have a limit per account
 
@@ -33,7 +35,9 @@ afterwards the sign-in needed for it is gone. Signing out leaves them: another p
 
 Starting a Toggl timer while a Notion timer ran (or the other way around, or in another Toggl account) let both run, and
 the same hour counted twice. "Timer wisselen?" now stops the other one first, in both apps, as the assistant's
-`start_timer` already did. The widget and the watch start nothing while either runs.
+`start_timer` already did. The widget starts nothing while either runs; the watch and a reminder's button send you to the
+phone for a Toggl timer. Toggl has no offline queue, so a Toggl timer that can't be stopped now doesn't block the
+new one: it starts and Planner says that the other still runs. One that was stopped or deleted elsewhere counts as stopped.
 
 ## 2026-12-23: One database that fails doesn't take the others along
 

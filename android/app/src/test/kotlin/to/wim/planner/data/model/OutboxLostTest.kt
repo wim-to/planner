@@ -470,4 +470,12 @@ class OutboxLostTest {
         ob.flush()
         assertEquals("typed on the PC", w.items["e1"].s("description"))
     }
+
+    @Test
+    fun `a try that emptied fields does not win from the one that arrived (audit 2026-12-23)`() {
+        val body = { json: String -> PlannerJson.parseToJsonElement(json) as JsonObject }
+        val tried = OutboxTry(1, body("""{"summary":"Overleg"}""")).again(body("""{"summary":"Nieuw","description":"","location":""}"""), 2)
+        assertEquals(1L, tried.madeBy("google", body("""{"id":"e","summary":"Overleg"}""")).at)
+        assertEquals(2L, tried.madeBy("google", body("""{"id":"e","summary":"Nieuw"}""")).at)
+    }
 }
