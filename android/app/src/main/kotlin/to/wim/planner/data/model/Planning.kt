@@ -215,17 +215,19 @@ data class PanelTaskFilter(
 
 object TaskGrouping {
     /** Why the Taken list is empty; each case gets one action. */
-    enum class Empty { NO_SOURCE, ERROR, ALL_PLANNED, EMPTY }
+    enum class Empty { NO_SOURCE, ERROR, FILTERED, ALL_PLANNED, EMPTY }
 
     /**
      * Why there is nothing in Taken: no project has a task source (set one up), a source failed
      * to load ([errorKeys] of the load errors, "src:…" for a task source; retry), or there is
      * truly nothing open (add a task). With Niet ingepland on ([unplanned]) and nothing left: every
-     * task is planned (the toggle is a view choice, not a filter to clear).
+     * task is planned (the toggle is a view choice, not a filter to clear). [filtered]: Taken's filter
+     * leaves something out, so nothing here doesn't mean nothing open (as Windows' tasksState).
      */
-    fun emptyCase(projects: List<Project>, errorKeys: Collection<String>, unplanned: Boolean = false): Empty = when {
+    fun emptyCase(projects: List<Project>, errorKeys: Collection<String>, unplanned: Boolean = false, filtered: Boolean = false): Empty = when {
         projects.none { it.sources.isNotEmpty() } -> Empty.NO_SOURCE
         errorKeys.any { it.startsWith("src:") } -> Empty.ERROR
+        filtered -> Empty.FILTERED
         unplanned -> Empty.ALL_PLANNED
         else -> Empty.EMPTY
     }

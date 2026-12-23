@@ -229,8 +229,8 @@ export function accountName(accounts, service, acct) {
   return list.find((a) => a && a.acct === acct)?.name || '';
 }
 
-/** No answer, or one from a server on the way that says nothing about the write: it may have been done. */
-const isNoAnswer = (res) => !!res && [0, 502, 503, 504].includes(res.status);
+/** No answer, or one from a server on the way (Cloudflare's own codes are 520-524) that says nothing about the write: it may have been done. */
+const isNoAnswer = (res) => !!res && (res.status === 0 || res.status === 408 || (res.status >= 502 && res.status <= 504) || (res.status >= 520 && res.status <= 524));
 
 /** A Google event that nobody changed since it was made, by Google's own clock (this device's may be off). */
 const isUntouched = (service, item) => service === 'google' && !!item && !!item.created && Math.abs(Date.parse(item.updated) - Date.parse(item.created)) < 2000;

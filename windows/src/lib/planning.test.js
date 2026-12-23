@@ -779,6 +779,23 @@ test('blockPast: a past event fades, an open task only after its day', async () 
   assert.equal(blockPast({ type: 'event', kind: 'meeting', event: { end: new Date(2026, 11, 10, 11, 0) }, tasks: [] }, now), true);
 });
 
+test('followBack: undoing a shorter slot gives every task its own time back (audit 2026-12-23, round 6)', () => {
+  const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
+  const long = { start: at(10), end: at(12) };
+  const short = { start: at(10), end: at(11) };
+  const plan = (a, b) => ({ ps: `2026-12-21T${a}:00:00+01:00`, pe: `2026-12-21T${b}:00:00+01:00` });
+  const tasks = [{ key: 'a', ...plan(10, 11) }, { key: 'b', ...plan(11, 12) }];
+  const went = Object.fromEntries(tasks.map((t) => [t.key, { was: { ps: t.ps, pe: t.pe }, now: followSlot(t, long, short) }]));
+  assert.deepEqual([went.a.now, went.b.now], [plan(10, 11), plan(10, 11)]);
+  assert.deepEqual(tasks.map((t) => followBack({ ...t, ...went[t.key].now }, short, long, went)), [plan(10, 11), plan(11, 12)]);
+  // Its move was refused: it still has its own time.
+  assert.deepEqual(followBack(tasks[0], short, long, went), plan(10, 11));
+  // Planned otherwise since, or a move that is not an undo: as always.
+  const other = { key: 'b', ps: '2026-12-21T10:30:00+01:00', pe: '2026-12-21T10:45:00+01:00' };
+  assert.deepEqual(followBack(other, short, long, went), followSlot(other, short, long));
+  assert.deepEqual(followBack(tasks[0], long, short, null), followSlot(tasks[0], long, short));
+});
+
 test('followSlot: a moved or resized slot takes its tasks along, inside its new window', () => {
   const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
   const from = { start: at(10), end: at(17) };
@@ -869,7 +886,7 @@ test('keepTimeOnDay: a task with only a start keeps having no end; whole-day or 
   assert.equal(keepTimeOnDay({ ps: null, pe: null }, new Date(2026, 11, 15), 60), null);
 });
 
-import { eventKind, eventProjectId, followSlot, inSlotWindow, prunePlans, slotMembership, slotOwnTime, slotProject, slotProjectProp } from './planning.js';
+import { eventKind, eventProjectId, followBack, followSlot, inSlotWindow, prunePlans, slotMembership, slotOwnTime, slotProject, slotProjectProp } from './planning.js';
 
 test('slotProject: the project id on the event first, so a renamed project keeps its slots', () => {
   const projects = [{ id: 'pw', name: 'Werk (nieuw)', slotCal: 'planner' }, { id: 'pi', name: 'Intern', slotCal: 'planner' }];

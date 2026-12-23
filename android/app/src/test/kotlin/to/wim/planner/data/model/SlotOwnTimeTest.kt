@@ -52,6 +52,21 @@ class SlotOwnTimeTest {
     }
 
     @Test
+    fun `undoing a shorter slot gives every task its own time back (audit 2026-12-23, round 6)`() {
+        val s2 = at("12:00")
+        val short = at("11:00")
+        val was = listOf(Plan(s0, short, false), Plan(short, s2, false))
+        val went = was.map { p -> Slots.Went(p, Slots.follow(task(Dates.offsetIso(p.start, zone), Dates.offsetIso(p.end, zone)), s0, s2, s0, short, zone)!!) }
+        assertEquals(listOf(Plan(s0, short, false), Plan(s0, short, false)), went.map { it.now })
+        val now = task(iso("10:00"), iso("11:00"))
+        assertEquals(was, went.map { Slots.followBack(now, s0, short, s0, s2, zone, it) })
+        // Planned otherwise since, or a move that is not an undo: as always.
+        val other = task(iso("10:30"), iso("10:45"))
+        assertEquals(Slots.follow(other, s0, short, s0, s2, zone), Slots.followBack(other, s0, short, s0, s2, zone, went[1]))
+        assertEquals(Slots.follow(now, s0, short, s0, s2, zone), Slots.followBack(now, s0, short, s0, s2, zone, null))
+    }
+
+    @Test
     fun `a moved or resized slot takes its tasks along, inside its new window`() {
         val t = task(iso("15:00"), iso("16:00"))
         // An hour later.

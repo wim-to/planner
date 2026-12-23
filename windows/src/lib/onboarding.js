@@ -48,6 +48,12 @@ export function setupRows({ projects = 0, accounts = {}, parts = {} } = {}) {
   return rows;
 }
 
+/**
+ * How "Sign in" on an expired row signs in: an extra Google account whose sign-in expired is added
+ * again (`{add: true}`); signing in with it as the main account would switch the whole app to it.
+ */
+export const expiredSignIn = (item, accounts = {}) => (item === 'google' && (accounts.google || []).some((a) => a.main && !a.expired) ? { add: true } : undefined);
+
 /** Nothing is loading any more: the setup screen can make way for the app. */
 export const setupFinished = (rows) => rows.every((r) => r.state !== 'busy');
 

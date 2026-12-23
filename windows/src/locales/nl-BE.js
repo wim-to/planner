@@ -54,6 +54,7 @@ export default {
   'search.results': 'Resultaten',
   'search.none': 'Niets gevonden.',
   'search.incomplete': 'Niets gevonden. Niet alles kon geladen worden.',
+  'search.period': 'Er is gezocht in afspraken van {from} tot en met {to}.',
   'search.task': 'Taak',
   'search.event': 'Afspraak',
 

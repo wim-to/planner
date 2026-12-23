@@ -77,6 +77,7 @@
     <string name="search">Suchen</string>
     <string name="search_hint">Aufgaben und Termine durchsuchen</string>
     <string name="search_none">Nichts gefunden für „%1$s“.</string>
+    <string name="search_period">Termine wurden vom %1$s bis %2$s durchsucht.</string>
     <string name="search_start">Tippe, um deine Aufgaben und Termine zu durchsuchen.</string>
     <string name="search_no_results">Keine Ergebnisse</string>
 
@@ -134,6 +135,7 @@
     <!-- Tasks -->
     <string name="tasks">Aufgaben</string>
     <string name="tasks_empty">Keine offenen Aufgaben.</string>
+    <string name="tasks_filtered">Keine Aufgaben mit diesen Filtern.</string>
     <string name="tasks_all_planned">Alle Aufgaben sind eingeplant.</string>
     <string name="tasks_scope_unplanned">Nicht eingeplant</string>
     <string name="tasks_scope_all">Alle</string>

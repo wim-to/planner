@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLoadGuard, loadVerdict, loadedSpan, mergeLoaded, nearEdge } from './loadedSpan.js';
+import { createLoadGuard, loadVerdict, loadedSpan, mergeLoaded, nearEdge, withSoon } from './loadedSpan.js';
 
 const DAY = 86400000;
 const d = (n) => new Date(n * DAY);
@@ -16,6 +16,21 @@ test('loaded span: nothing yet, touching, far away', () => {
 test('loaded span: too long is cut on the old side, the new stretch stays whole', () => {
   assert.deepEqual(span(loadedSpan({ from: d(0), to: d(110) }, d(100), d(150))), [30, 150]);
   assert.deepEqual(span(loadedSpan({ from: d(40), to: d(150) }, d(0), d(50))), [0, 120]);
+});
+
+test('loaded span: a new stretch longer than the most that is kept stays whole (Planning scrolled on)', () => {
+  assert.deepEqual(span(loadedSpan({ from: d(0), to: d(110) }, d(0), d(160))), [0, 160]);
+  assert.deepEqual(span(loadedSpan({ from: d(50), to: d(170) }, d(10), d(170))), [10, 170]);
+});
+
+test('the coming days come along: in the stretch when they touch it, else on their own', () => {
+  const day = (m, n) => new Date(2026, m, n);
+  const now = new Date(2026, 11, 23, 17, 30);
+  assert.deepEqual(withSoon(day(10, 24), day(12, 9), now), { from: day(10, 24), to: day(12, 9), soon: null });
+  assert.deepEqual(withSoon(day(10, 24), day(11, 28), now), { from: day(10, 24), to: day(12, 7), soon: null });
+  assert.deepEqual(withSoon(day(12, 1), day(13, 14), now), { from: day(11, 22), to: day(13, 14), soon: null });
+  assert.deepEqual(withSoon(day(15, 1), day(16, 14), now), { from: day(15, 1), to: day(16, 14), soon: { from: day(11, 22), to: day(12, 7) } });
+  assert.deepEqual(withSoon(day(8, 1), day(9, 14), now), { from: day(8, 1), to: day(9, 14), soon: { from: day(11, 22), to: day(12, 7) } });
 });
 
 test('merge: old outside stays, inside and loaded again take the new load', () => {

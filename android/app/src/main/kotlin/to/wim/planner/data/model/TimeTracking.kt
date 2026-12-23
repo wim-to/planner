@@ -212,6 +212,13 @@ object TimeTracking {
     fun sameTimer(running: TimeEntry, projectId: String, taskId: String?, start: Long?): Boolean =
         start == null && !taskId.isNullOrBlank() && running.projectId == projectId && taskId in running.taskIds
 
+    /**
+     * Where a timer that runs since [runningSince] ends when another one takes over that began earlier
+     * ([start], "Starttijd"): at that start, so the time in between counts once. Null: it ends now, also
+     * when the new one began before it. Windows/web: handoverEnd.
+     */
+    fun handoverEnd(runningSince: Long, start: Long?, now: Long): Long? = start?.takeIf { it >= runningSince + 1000 && it < now }
+
     /** What keeps a timer from stopping until the user supplies it. */
     enum class StopBlocker { DESCRIPTION, OPDRACHT, EXTRA }
 

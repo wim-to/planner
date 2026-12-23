@@ -205,3 +205,18 @@ test('a guest added on the phone while the form is open stays, also after a refr
   await s().saveEvent(shownLunch(), { guests: [...guestsOf(before), { email: 'carol@y.com' }], guestsBefore: before });
   assert.deepEqual(invited(), ['ann@y.com', 'bob@y.com', 'carol@y.com']);
 });
+
+test('a shorter slot undone: its tasks have their own times back (audit 2026-12-23, round 6)', async () => {
+  const { task } = await slots(['a', 'b']);
+  const { offsetISO } = await import('../lib/dates.js');
+  const plan = (n, h) => Object.assign(task(n), { ps: offsetISO(at(h)), pe: offsetISO(at(h + 1)) });
+  plan('a', 8);
+  plan('b', 9);
+  const times = () => ['a', 'b'].map((n) => s().tasks.x.list.find((x) => x.id === n)).map((x) => [x.ps, x.pe]);
+  const before = times();
+  const ev = s().events.find((x) => x.id === 'from');
+  assert.ok(await s().saveEvent(ev, { start: at(8), end: at(9) }));
+  assert.equal(times()[1][0], offsetISO(at(8)));
+  await s().undo();
+  assert.deepEqual(times(), before);
+});

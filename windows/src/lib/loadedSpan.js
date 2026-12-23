@@ -26,7 +26,7 @@ export function loadedSpan(old, from, to, maxDays = MAX_DAYS) {
   const end = Math.max(ms(old.to), t);
   if (end - start <= max) return { from: new Date(start), to: new Date(end) };
   // The new stretch always stays whole; the old one gives way.
-  return ms(old.from) < f ? { from: new Date(Math.max(start, t - max)), to: new Date(t) } : { from: new Date(f), to: new Date(Math.min(end, f + max)) };
+  return ms(old.from) < f ? { from: new Date(Math.min(f, Math.max(start, t - max))), to: new Date(t) } : { from: new Date(f), to: new Date(Math.max(t, Math.min(end, f + max))) };
 }
 
 /**
@@ -48,6 +48,23 @@ export function mergeLoaded(old, loaded, from, to, span, { key = (x) => x.id, ke
     return keep(o) && !keys.has(key(o)) && (e <= f || s >= t) && e > ms(span.from) && s < ms(span.to);
   });
   return [...kept, ...loaded];
+}
+
+/** Days from today on whose events are always loaded, whatever is shown: reminders are planned from them (as Android's aheadWindow). */
+export const SOON_DAYS = 15;
+
+/**
+ * What to ask the calendars for when [from, to) goes with what is shown: `{from, to, soon}`. The
+ * coming days ([SOON_DAYS], from yesterday on) come along as part of the stretch when they touch
+ * it, else as a stretch of their own (`soon`, {from, to} or null): someone who looks at another month
+ * still gets today's reminders (audit 2026-12-23, round 6).
+ */
+export function withSoon(from, to, today) {
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const a = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1);
+  const b = new Date(day.getFullYear(), day.getMonth(), day.getDate() + SOON_DAYS);
+  if (ms(a) > ms(to) || ms(b) < ms(from)) return { from, to, soon: { from: a, to: b } };
+  return { from: new Date(Math.min(ms(a), ms(from))), to: new Date(Math.max(ms(b), ms(to))), soon: null };
 }
 
 /** Whether the shown range ({start, end}) is loaded but comes within `days` of an edge of what is loaded. */

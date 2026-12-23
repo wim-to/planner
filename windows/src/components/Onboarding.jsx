@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarLtr20Regular, Checkmark20Regular, ArrowRepeatAll20Regular, Settings20Regular, TaskListLtr20Regular, Timer20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { STEPS, advance, loadPart, setupFinished, setupProgress, setupRows, skip } from '../lib/onboarding.js';
+import { STEPS, advance, expiredSignIn, loadPart, setupFinished, setupProgress, setupRows, skip } from '../lib/onboarding.js';
 import { BrandMark, Confirm, PlaceIcon, Spinner, Toasts, useT } from './ui.jsx';
 import { CalendarList, ProjectEditor, TogglKeyPanel } from './Settings.jsx';
 
@@ -239,7 +239,7 @@ export function SetupCard({ onDone }) {
               {r.state === 'busy' && <Spinner />}
               {r.state === 'failed' && <span className="error-line small">{t('setup.notLoaded')}</span>}
               {r.state === 'expired' && (
-                <button type="button" className="btn small" disabled={!!signingIn} onClick={() => signIn(r.item)}>
+                <button type="button" className="btn small" disabled={!!signingIn} onClick={() => signIn(r.item, expiredSignIn(r.item, list || {}))}>
                   {t('setup.signIn')}
                 </button>
               )}

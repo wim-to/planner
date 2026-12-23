@@ -218,12 +218,16 @@ class OutboxLostTest {
     }
 
     @Test
-    fun `a server error after the page was made waits instead of failing`() = runBlocking {
+    fun `a server error after the page was made waits instead of failing`() = runBlocking<Unit> {
+        listOf(502, 408, 520, 524).forEach { lostAnswer(it) }
+    }
+
+    private suspend fun lostAnswer(status: Int) {
         val w = World()
         var first = true
         val ob = Outbox(MemStorage(), { s, r ->
             val a = w.send(s, r)
-            if (first && r.path == "pages") OutboxResponse(502).also { first = false } else a
+            if (first && r.path == "pages") OutboxResponse(status).also { first = false } else a
         }, now = { w.t }, pause = { w.t += it })
         assertEquals(200, ob.request("notion", timer).status)
         ob.flush()

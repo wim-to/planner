@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -47,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,6 +132,8 @@ fun TasksPanel(
     onSetup: () -> Unit,
     onRetry: () -> Unit,
     filter: PanelTaskFilter,
+    /** "Clear filters" when the filter hides every task. */
+    onClearFilter: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     group: TasksGroup = TasksGroup.DEADLINE,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -207,7 +211,7 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                whenGroups.isEmpty() -> Column { top?.invoke(); EmptyTasks(model, onSetup, onRetry, filter.unplanned) }
+                whenGroups.isEmpty() -> Column { top?.invoke(); EmptyTasks(model, onSetup, onRetry, filter, onClearFilter, drawerHidden) }
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->
@@ -270,9 +274,9 @@ fun TasksPanel(
  * failed to load (retry) or truly nothing open. A new task is made with "+".
  */
 @Composable
-private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () -> Unit, unplanned: Boolean) {
+private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () -> Unit, filter: PanelTaskFilter, onClearFilter: (() -> Unit)?, drawerHidden: Set<String>) {
     val res = LocalResources.current
-    when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys, unplanned)) {
+    when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys, filter.unplanned, filtered = filter.active(model.settings.projects.map { it.id }) || drawerHidden.isNotEmpty())) {
         TaskGrouping.Empty.NO_SOURCE -> Column {
             EmptyState(
                 Icons.Outlined.FolderOpen,
@@ -287,6 +291,11 @@ private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () ->
                 body = errors.joinToString("\n") { Format.loadError(res, it) },
             ) { Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_retry)) } }
         }
+        TaskGrouping.Empty.FILTERED -> EmptyState(
+            Icons.Outlined.FilterList,
+            stringResource(R.string.tasks_filtered),
+            actions = onClearFilter?.let { clear -> { OutlinedButton(onClick = clear, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.filter_clear)) } } },
+        )
         TaskGrouping.Empty.ALL_PLANNED -> EmptyState(Icons.Outlined.EventAvailable, stringResource(R.string.tasks_all_planned))
         TaskGrouping.Empty.EMPTY -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.tasks_empty))
     }

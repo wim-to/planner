@@ -398,6 +398,12 @@ select.input {
     font-size: 12px;
     font-weight: 600;
 }
+.guest-names {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
 .guest-chips {
     display: flex;
     flex-wrap: wrap;

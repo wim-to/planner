@@ -78,7 +78,7 @@ object Restore {
         }
         // A running timer is in every load, whenever it started: one that isn't there was stopped or deleted.
         // Started offline and sent since: it has its real id now.
-        if (r.target.startsWith("time:")) return data.entries.firstOrNull { "time:${it.id}" == r.target }?.running ?: (data.updatedAt == null || Outbox.TEMP in r.target)
+        if (r.target.startsWith("time:")) return (data.entries + app.repository.state.value.toggl).firstOrNull { "time:${it.id}" == r.target }?.running ?: (data.updatedAt == null || Outbox.TEMP in r.target)
         if (Reminders.routineMoment(r.id) == null) return true
         val st = app.routines.state.value
         if (!st.loaded) return true

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart, ownTimer, losesTimer, createEntryEdits, overOld, RECENT_MS } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, handoverEnd, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart, ownTimer, losesTimer, createEntryEdits, overOld, RECENT_MS } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -536,4 +536,11 @@ test('a timer resumed here and stopped elsewhere shows as stopped (audit 2026-12
   assert.equal(overOld(stopped, stopped, resumed).running, true, 'Notion lags');
   const elsewhere = { ...stopped, end: at(45) };
   assert.deepEqual(overOld(elsewhere, stopped, resumed), elsewhere);
+});
+
+test('a timer another one takes over from ends at that one\'s earlier start, only between its own start and now', () => {
+  const run = { start: at(9, 0) };
+  assert.deepEqual(handoverEnd(run, at(9, 30), at(10, 0)), at(9, 30));
+  for (const start of [null, undefined, at(8, 0), at(9, 0), at(10, 0), at(11, 0)]) assert.equal(handoverEnd(run, start, at(10, 0)), null);
+  assert.equal(handoverEnd(null, at(9, 30), at(10, 0)), null);
 });

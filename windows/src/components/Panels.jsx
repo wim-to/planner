@@ -112,6 +112,7 @@ import { TimeFields } from "./TimeFields.jsx";
 import { Attachments, GuestRights, VisibilityField, ZonedTimeFields } from "./EventExtras.jsx";
 import { DEFAULT_RIGHTS, callName, canMeet, newMeet, onZone, ownZone, rezone, rebaseAttachments, sameAttachments, sameRights, visibilityOf, zoneOf } from "../lib/eventExtras.js";
 import { FIELD_ICON, propIcon } from "./fieldIcons.jsx";
+import { readableText, storedText } from "../lib/readableText.js";
 import {
     StopPanel,
     TimerForm,
@@ -735,7 +736,7 @@ function EventPanel({ calId, id, onClose }) {
                         allDay: ev.allDay,
                         calId: ev.calId,
                         transparency: ev.transparency,
-                        description: ev.description,
+                        description: readableText(ev.description),
                         location: ev.location || "",
                         guests: guestsOf(ev.rawAttendees),
                         project: isSlotEvent(ev, settings.projects)
@@ -905,8 +906,8 @@ function EventPanel({ calId, id, onClose }) {
             if (!sameAttachments(files, now)) changes.attachments = files;
         }
         if (editGuests && !sameRights(form.guestRights, ev.guestRights || DEFAULT_RIGHTS)) changes.guestRights = form.guestRights;
-        if (!isSlot && form.description !== ev.description)
-            changes.description = form.description;
+        if (!isSlot && form.description !== readableText(ev.description))
+            changes.description = storedText(form.description, ev.description);
         if (!isSlot && !status && form.location !== (ev.location || ""))
             changes.location = form.location.trim();
         if (remindable && !sameMinutes(form.reminders, ownMinutes(ev.reminders)))
@@ -1223,11 +1224,22 @@ function EventPanel({ calId, id, onClose }) {
                 />
             ) : (
                 ev.hasGuests && (
-                    <p className="muted small" style={{ margin: 0 }}>
-                        {guestCount === 1
-                            ? t("event.guests1")
-                            : t("event.guests", { n: guestCount })}
-                    </p>
+                    <div>
+                        <p className="muted small" style={{ margin: 0 }}>
+                            {guestCount === 1
+                                ? t("event.guests1")
+                                : t("event.guests", { n: guestCount })}
+                        </p>
+                        {guestsOf(ev.rawAttendees).length > 0 && (
+                            <ul className="guest-names">
+                                {guestsOf(ev.rawAttendees).map((g) => (
+                                    <li key={g.email} title={g.name ? g.email : undefined}>
+                                        {g.name || g.email}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
                 )
             )}
             {!isSlot && !status && canEdit && (
@@ -1269,7 +1281,7 @@ function EventPanel({ calId, id, onClose }) {
             )}
             {!isSlot && !canEdit && ev.description && (
                 <Field icon={FIELD_ICON.description} label={t("event.description")}>
-                    <LinkTextArea value={ev.description} label={t("event.description")} readOnly />
+                    <LinkTextArea value={readableText(ev.description)} label={t("event.description")} readOnly />
                 </Field>
             )}
             {!isSlot && (
@@ -2358,17 +2370,20 @@ function TogglPanel({ id, onClose }) {
         workspaceId: entry.workspaceId,
         scope: "workspace",
     };
+    const fields = () => ({
+        description: form.description,
+        togglProjectId: form.togglProjectId
+            ? Number(form.togglProjectId)
+            : null,
+        taskId: form.taskId ? Number(form.taskId) : null,
+        billable: form.billable,
+        start: form.start,
+    });
     const save = async () => {
         if (problem || busy) return;
         setBusy(true);
         const done = await saveTogglEntry(entry, {
-            description: form.description,
-            togglProjectId: form.togglProjectId
-                ? Number(form.togglProjectId)
-                : null,
-            taskId: form.taskId ? Number(form.taskId) : null,
-            billable: form.billable,
-            start: form.start,
+            ...fields(),
             end: running ? null : form.end,
         });
         if (done) saved.current = JSON.stringify(form);
@@ -2412,10 +2427,15 @@ function TogglPanel({ id, onClose }) {
                     <button
                         type="button"
                         className="btn"
-                        disabled={busy}
-                        onClick={() =>
-                            useStore.getState().stopTogglTimer(entry)
-                        }
+                        disabled={!!problem || busy}
+                        onClick={async () => {
+                            setBusy(true);
+                            // What is typed but not saved yet goes along with the stop, as on the phone.
+                            await useStore
+                                .getState()
+                                .stopTogglTimer(entry, { fields: fields() });
+                            setBusy(false);
+                        }}
                     >
                         <Stop16Filled /> {t("timer.stop")}
                     </button>
@@ -3577,6 +3597,7 @@ function SearchPanel({ onClose }) {
     const [sel, setSel] = useState(0);
     const tasksMap = useStore((s) => s.tasks);
     const events = useStore((s) => s.events);
+    const loadedRange = useStore((s) => s.loadedRange);
     const projects = useStore((s) => s.settings.projects);
     const loading = useStore(
         (s) =>
@@ -3591,11 +3612,15 @@ function SearchPanel({ onClose }) {
             .filter((x) => !seen.has(x.key) && seen.add(x.key));
         return search(
             q,
-            { tasks, events: events.filter((e) => eventShown(e)) },
+            // The loaded weeks, as the line under the results says (`events` holds the coming days too).
+            { tasks, events: events.filter((e) => eventShown(e) && (!loadedRange || (e.end > loadedRange.from && e.start < loadedRange.to))) },
             20,
         );
-    }, [q, tasksMap, events]);
+    }, [q, tasksMap, events, loadedRange]);
     const nothing = searchState({ query: q, found: results.length, loading, failed });
+    // Only the loaded weeks are searched: an event outside them is not "not found" (Android too).
+    const day = (d) => fmtDate(d, locale, { day: "numeric", month: "short", year: "numeric" });
+    const period = loadedRange && loadedRange.from.getTime() > -8.64e15 ? t("search.period", { from: day(loadedRange.from), to: day(new Date(loadedRange.to.getTime() - 1)) }) : null;
     const open = (r) => {
         const s = useStore.getState();
         if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });
@@ -3710,6 +3735,7 @@ function SearchPanel({ onClose }) {
                     </p>
                 )}
             </div>
+            {q.trim() && period && <p className="muted small">{period}</p>}
         </SidePanel>
     );
 }

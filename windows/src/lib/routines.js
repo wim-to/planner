@@ -555,6 +555,20 @@ export function dayState(routine, day, logs, now = new Date()) {
   return 'open';
 }
 
+/** The last day ("YYYY-MM-DD") something was logged for [routine], up to [now]; '' without one. */
+const lastLogged = (routine, logs, now) => logs.reduce((last, l) => (l.state !== 'planned' && l.day > last && l.day <= ymd(now) && sameId(l.routine, routine.id) ? l.day : last), '');
+
+/**
+ * [routine] as its history counts it on a day: a paused one up to its last logged day as if it ran
+ * (when it was paused isn't kept), else pausing would wipe what was done. Android: Routines.asItRan.
+ */
+function asItRan(routine, logs, now) {
+  if (!routine.paused) return () => routine;
+  const last = lastLogged(routine, logs, now);
+  const ran = { ...routine, paused: false };
+  return (day) => (ymd(day) <= last ? ran : routine);
+}
+
 /**
  * The streak: due days (count routines: periods) in a row that were fully done, back from today.
  * Today (this period) counts once done and never breaks the streak while it is still going. A
@@ -563,7 +577,8 @@ export function dayState(routine, day, logs, now = new Date()) {
 export function streak(routine, logs, now = new Date(), weekStart = 1) {
   if (routine.repeat === 'count') {
     let n = 0;
-    let day = dayStart(now);
+    const last = routine.paused ? lastLogged(routine, logs, now) : '';
+    let day = last ? parseYmd(last) : dayStart(now);
     const first = countProgress(routine, day, logs, weekStart);
     if (first.done >= first.target) n += 1;
     for (let i = 0; i < 200; i++) {
@@ -576,9 +591,10 @@ export function streak(routine, logs, now = new Date(), weekStart = 1) {
     return n;
   }
   let n = 0;
+  const on = asItRan(routine, logs, now);
   for (let i = 0; i <= LOG_DAYS; i++) {
     const day = addDays(now, -i);
-    const s = dayState(routine, day, logs, now);
+    const s = dayState(on(day), day, logs, now);
     if (s === 'done') n += 1;
     else if (s === 'none' || s === 'skipped' || (i === 0 && s === 'open')) continue;
     else break;
@@ -596,9 +612,15 @@ export function rate(routine, logs, now = new Date(), days = 30, weekStart = 1) 
     let total = 0;
     let day = addDays(parseYmd(periodRange(routine.period, now, weekStart)[0]), -1);
     const stop = ymd(addDays(now, -days));
+    const last = routine.paused ? lastLogged(routine, logs, now) : null;
     while (ymd(day) >= stop && total < 400) {
       const p = countProgress(routine, day, logs, weekStart);
       if (p.from < stop || beforeCreated(routine, p)) break;
+      // Paused since: nothing was missed after the last time.
+      if (last !== null && p.from > last) {
+        day = addDays(parseYmd(p.from), -1);
+        continue;
+      }
       total += 1;
       if (p.done >= p.target) done += 1;
       day = addDays(parseYmd(p.from), -1);
@@ -607,8 +629,10 @@ export function rate(routine, logs, now = new Date(), days = 30, weekStart = 1) 
   }
   let done = 0;
   let total = 0;
+  const on = asItRan(routine, logs, now);
   for (let i = 1; i <= days; i++) {
-    for (const s of momentStates(routine, addDays(now, -i), logs, now)) {
+    const day = addDays(now, -i);
+    for (const s of momentStates(on(day), day, logs, now)) {
       if (s.state === 'skipped') continue;
       total += 1;
       if (s.state === 'done') done += 1;
@@ -620,12 +644,13 @@ export function rate(routine, logs, now = new Date(), days = 30, weekStart = 1) 
 /** The last 28 days ending today, oldest first: [{day, state}] for the 4-week grid. */
 export function grid(routine, logs, now = new Date()) {
   const out = [];
+  const on = asItRan(routine, logs, now);
   for (let i = 27; i >= 0; i--) {
     const day = addDays(now, -i);
     if (routine.repeat === 'count') {
       const n = logs.filter((l) => sameId(l.routine, routine.id) && l.state === 'done' && l.day === ymd(day)).reduce((a, l) => a + l.count, 0);
-      out.push({ day: ymd(day), state: n > 0 ? 'done' : 'none' });
-    } else out.push({ day: ymd(day), state: dayState(routine, day, logs, now) });
+      out.push({ day: ymd(day), state: n <= 0 ? 'none' : routine.period === 'day' && n < routine.count ? 'partial' : 'done' });
+    } else out.push({ day: ymd(day), state: dayState(on(day), day, logs, now) });
   }
   return out;
 }

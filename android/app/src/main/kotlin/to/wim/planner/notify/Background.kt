@@ -31,6 +31,7 @@ import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.data.model.ClickUpHookTarget
 import to.wim.planner.data.model.ServiceHooks
+import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglHookTarget
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.WatchData
@@ -121,7 +122,7 @@ object Background {
         // The ids shown lately, and since when: what didn't show while the phone was off comes late.
         val (fired, since) = Alarms.fired(app, now)
         val reminders = if (app.accounts.isConnected(Service.GOOGLE)) {
-            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = fired, since = since, gap = Alarms.gap(app, looked(repo.state.value), now))
+            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries + withAhead.toggl), settings, now, zone, fired = fired, since = since, gap = Alarms.gap(app, looked(repo.state.value), now))
         } else {
             emptyList()
         }
@@ -147,7 +148,7 @@ object Background {
         // The watch gets the coming days' reminders for its own alarms, so they also come while the
         // phone is out of reach (Wim, 2026-12-12).
         val ahead = if (app.accounts.isConnected(Service.GOOGLE) && Notifications.canShow(app)) {
-            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, horizon = ReminderRules.HORIZON_MS)
+            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries + withAhead.toggl), settings, now, zone, horizon = ReminderRules.HORIZON_MS)
         } else {
             emptyList()
         } + NotifyRestore.withoutSnoozed(routineReminders(ReminderRules.HORIZON_MS), snoozed) +
@@ -253,6 +254,12 @@ object Background {
     suspend fun stopTimer(app: PlannerApp, entryId: String): Stop {
         app.ensureStarted()
         val repo = app.repository
+        if (Toggl.togglId(entryId) != null) {
+            // Toggl's timers have no notification of their own and no fields that keep them from stopping.
+            val timer = repo.state.value.toggl.firstOrNull { it.id == entryId } ?: return Stop.FAILED
+            if (!timer.running) return Stop.GONE
+            return if (repo.stopTogglTimer(timer, quiet = true) != null) Stop.STOPPED else Stop.FAILED
+        }
         fun running() = repo.state.value.data.entries.firstOrNull { it.id == entryId && it.running }
         var known = running()
         if (known == null && repo.state.value.data.entries.none { it.id == entryId }) {

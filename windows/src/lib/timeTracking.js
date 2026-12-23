@@ -228,6 +228,16 @@ export function sameTimer(running, projectId, taskPageId, start = null) {
 }
 
 /**
+ * Where a running timer ends when another one takes over that began earlier (`start`, "Starttijd"):
+ * at that start, so the time in between counts once. Null: it ends now, also when the new one
+ * began before it. Android: TimeTracking.handoverEnd.
+ */
+export function handoverEnd(running, start, now = new Date()) {
+  const at = start && new Date(start).getTime();
+  return at && running?.start && at >= new Date(running.start).getTime() + 1000 && at < now.getTime() ? new Date(at) : null;
+}
+
+/**
  * What blocks a stop: 'description' or 'opdracht' when required and missing, then 'extra' when a
  * required extra field is empty (`missingExtra`: their names), else null.
  */

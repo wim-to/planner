@@ -1,5 +1,24 @@
 # Technical decisions
 
+## 2026-12-23: Google's descriptions are shown as text
+
+Google Calendar keeps what is typed there as HTML, and Planner showed the tags. The form, an invitation and the
+comparison now show readable text ("text (address)" for a link; `lib/readableText.js`, Android `ReadableText`). The
+event keeps its own description until someone changes this text; then it is written as plain lines, so bold and lists go.
+Undo puts the original back.
+
+## 2026-12-23: The coming 15 days are always loaded on the PC
+
+Reminders are worked out from the loaded events, so looking at another month meant no reminders. `loadEvents` now loads
+the coming days beside what is shown (`withSoon`), as the phone's background load does. They don't count as loaded
+weeks (`loadedRange`): the calendar still loads them when they are opened.
+
+## 2026-12-23: A timer that makes way ends when the new one starts
+
+"Timer wisselen?" for a timer that starts earlier let both run over the same minutes. The old one now ends at that start,
+never before its own (`handoverEnd`, on the PC and the phone, Notion and Toggl). Stop remembers when it was pressed while
+its form asks for something.
+
 ## 2026-12-23: A waiting change belongs to an event in a calendar
 
 A meeting two Google accounts of one person are invited to has the same id in both calendars. The offline queue only

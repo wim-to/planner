@@ -54,6 +54,7 @@ export default {
   'search.results': 'Ergebnisse',
   'search.none': 'Nichts gefunden.',
   'search.incomplete': 'Nichts gefunden. Nicht alles konnte geladen werden.',
+  'search.period': 'Termine wurden vom {from} bis {to} durchsucht.',
   'search.task': 'Aufgabe',
   'search.event': 'Termin',
 

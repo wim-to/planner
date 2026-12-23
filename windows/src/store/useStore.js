@@ -30,11 +30,11 @@ import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, accountExpired, accountGone, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields, missingDateProp } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
-import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
+import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge, withSoon } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { createJustSent } from '../lib/justSent.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, onePerPage, ownTimer, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followBack, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, onePerPage, ownTimer, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, handoverEnd, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -1364,7 +1364,11 @@ export const useStore = create((set, get) => {
       const c = get().settings.cal[id];
       return (c && c.color) || (get().calendars.find((x) => x.id === id) || {}).color || '#2D7FF9';
     },
-    /** Events of the stretch around what is shown; the weeks loaded before stay next to it unless `fresh`. */
+    /**
+     * Events of the stretch around what is shown; the weeks loaded before stay next to it unless
+     * `fresh`. The coming days always come along for the reminders (lib/loadedSpan.js withSoon): they
+     * are in `events` too, outside `loadedRange` when they don't touch what is shown.
+     */
     async loadEvents({ quiet = false, ahead = false, fresh = false } = {}) {
       const { calendars } = get();
       // No calendars to wait for (the list failed to load): show the planned tasks anyway.
@@ -1374,12 +1378,12 @@ export const useStore = create((set, get) => {
         return;
       }
       const r = range(ahead);
-      const from = addDays(r.start, -1);
-      const to = addDays(r.end, 1);
+      const { from, to, soon } = withSoon(addDays(r.start, -1), addDays(r.end, 1), new Date());
       if (!quiet) set({ loadingEvents: true });
       const ticket = eventsGuard.begin();
       // Every calendar of every account loads (pc-shell, as the phone): the calendar's filter only chooses what shows.
-      const results = await Promise.all(calendars.map((c) => api.google.events(c.id, from, to).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
+      const stretch = (a, b) => Promise.all(calendars.map((c) => api.google.events(c.id, a, b).then((list) => ({ id: c.id, list }), (e) => ({ id: c.id, error: errText(e) }))));
+      const [results, soonResults] = await Promise.all([stretch(from, to), soon ? stretch(soon.from, soon.to) : []]);
       const verdict = eventsGuard.verdict(ticket);
       // A newer load answers instead; after a write here, this answer may miss it: load once more.
       if (verdict === 'superseded') return;
@@ -1393,7 +1397,18 @@ export const useStore = create((set, get) => {
         } else events.push(...res.list);
       }
       const span = spanAfter(from, to, fresh);
-      const all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key: (e) => `${e.calId}|${e.id}` });
+      const key = (e) => `${e.calId}|${e.id}`;
+      let all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key });
+      if (soon) {
+        const coming = [];
+        for (const res of soonResults) {
+          if (res.error) {
+            eventErrors[res.id] = eventErrors[res.id] || res.error;
+            coming.push(...get().events.filter((ev) => ev.calId === res.id && ev.end > soon.from && ev.start < soon.to));
+          } else coming.push(...res.list);
+        }
+        all = mergeLoaded(all, withBusyTitles(coming, calendars, t('event.busy')), soon.from, soon.to, { from: -Infinity, to: Infinity }, { key });
+      }
       set({ events: withQueuedEvents(all, get().events), eventErrors, loadingEvents: false, loadedRange: span });
       triedAt.events = Date.now();
     },
@@ -1670,10 +1685,12 @@ export const useStore = create((set, get) => {
           if (moves) saved = await api.google.move(ev.calId, ev.id, changes.calId);
         }
         if (moves) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: saved.calId, ev: saved.id }));
+        // The tasks that moved along, for the undo.
+        let went = null;
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
-        if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) await get().planSlotTasks(ev, saved);
-        else if (changes.start && !saved.allDay) await get().planEventTasks(ev, saved);
+        if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) went = await get().planSlotTasks(ev, saved, changes.went);
+        else if (changes.start && !saved.allDay) went = await get().planEventTasks(ev, saved, changes.went);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
         // An all-day event lets its tasks go; undo gives back those that were left alone since.
@@ -1701,7 +1718,7 @@ export const useStore = create((set, get) => {
               return !was || !task || (task.ps === was.ps && task.pe === was.pe);
             });
             if (links.length) savePlanning({ ...get().planning, meetings: restoreLinks(get().planning.meetings, links.map(({ key, link }) => [key, link])) });
-            return get().saveEvent(now, { ...back, ...files, noUndo: true });
+            return get().saveEvent(now, { ...back, ...files, noUndo: true, ...(went ? { went } : {}) });
           });
         }
         await get().reconcileMeetings();
@@ -1919,7 +1936,7 @@ export const useStore = create((set, get) => {
       // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
       // What comes on this device is this device's choice (Wim, 2026-12-18; lib/deviceNotify.js).
       const muted = deviceMutedTaskKeys(s.settings.projects, s.tasks, dn);
-      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id, ev) => remindsFromCalendar(s.settings, ev), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired, since, gap: run.to && Math.min(triedAt.tasks, triedAt.events) > run.from ? run : null });
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: [...s.entries, ...s.togglEntries], calendars: s.calendars, isVisible: (id, ev) => remindsFromCalendar(s.settings, ev), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired, since, gap: run.to && Math.min(triedAt.tasks, triedAt.events) > run.from ? run : null });
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
       notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },
@@ -2772,29 +2789,38 @@ export const useStore = create((set, get) => {
     /**
      * A slot moved or changed length from `from` to `ev`: the tasks it held move along and stay
      * inside it, each keeping its own time where it can (lib/planning.js followSlot; Android: Slots.follow).
-     * A task listed but planned outside the old slot (on another day, say) is left alone.
+     * A task listed but planned outside the old slot (on another day, say) is left alone. Answers
+     * {key: {was, now}} of the tasks in it, also of those that stay as they are; an undo gives that back as `went` (followBack).
      */
-    async planSlotTasks(from, ev) {
+    async planSlotTasks(from, ev, went = null) {
+      const moved = {};
       for (const key of parseSlot(ev.description).keys) {
         const task = findTask(key);
         if (!slotTaskOpen(task) || !inSlotWindow(task, from)) continue;
-        const to = followSlot(task, from, ev);
-        if (to && (to.ps !== task.ps || to.pe !== (task.pe || null))) await get().setPlanning(task, to.ps, to.pe);
+        const to = followBack(task, from, ev, went);
+        if (!to) continue;
+        moved[key] = { was: { ps: task.ps, pe: task.pe || null }, now: to };
+        if (to.ps !== task.ps || to.pe !== (task.pe || null)) await get().setPlanning(task, to.ps, to.pe);
       }
+      return moved;
     },
     /**
      * An event with tasks moved or changed length from `from` to `ev` in Planner: its tasks move along
      * and stay inside it, each keeping its own time where it can, as in a time slot (Wim, 2026-12-20;
      * Android: moveEvent). A task linked but planned outside the old event is left to reconcileMeetings.
      */
-    async planEventTasks(from, ev) {
+    async planEventTasks(from, ev, went = null) {
+      const moved = {};
       for (const [key, link] of Object.entries(get().planning.meetings || {})) {
         if (!link || link.cal !== from.calId || link.ev !== from.id) continue;
         const task = findTask(key);
         if (!task || task.done || from.allDay || !inSlotWindow(task, from)) continue;
-        const to = followSlot(task, from, ev);
-        if (to && (to.ps !== task.ps || to.pe !== (task.pe || null))) await get().setPlanning(task, to.ps, to.pe);
+        const to = followBack(task, from, ev, went);
+        if (!to) continue;
+        moved[key] = { was: { ps: task.ps, pe: task.pe || null }, now: to };
+        if (to.ps !== task.ps || to.pe !== (task.pe || null)) await get().setPlanning(task, to.ps, to.pe);
       }
+      return moved;
     },
     /**
      * The planning a task gets as it joins slot `ev` (Wim, 2026-12-19): its own when that lies inside
@@ -3271,9 +3297,12 @@ export const useStore = create((set, get) => {
       const current = get().running();
       const others = get().togglEntries.filter((e) => e.running && (e.acct || '0') !== acct);
       if (!switched && (current || others.length) && !(await get().askSwitch(current || others[0]))) return false;
-      if (current && !(await get().stopTimer(current, { quiet: true, fromForm, then: { toggl: args } }))) return false;
+      if (current && !(await get().stopTimer(current, { quiet: true, fromForm, end: handoverEnd(current, start), then: { toggl: args } }))) return false;
       let left = false;
-      for (const e of others) if (!(await get().stopTogglTimer(e, { quiet: true }))) left = true;
+      for (const e of others) if (!(await get().stopTogglTimer(e, { quiet: true, end: handoverEnd(e, start) }))) left = true;
+      // Toggl stops this account's own running timer now; with an earlier start the time in between would count twice.
+      const own = get().togglEntries.find((e) => e.running && (e.acct || '0') === acct && handoverEnd(e, start));
+      const ownStopped = own && (await get().stopTogglTimer(own, { quiet: true, end: handoverEnd(own, start) })) ? own : null;
       try {
         const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
@@ -3293,7 +3322,7 @@ export const useStore = create((set, get) => {
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
         // Toggl has no offline queue: the Notion timer that made way can run on.
-        const madeWay = current || stopped;
+        const madeWay = current || stopped || ownStopped;
         if (madeWay) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(madeWay));
         return false;
       }
@@ -3372,14 +3401,22 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
-    /** Stops a running Toggl timer now. One that already ended in Toggl counts as stopped; false: it runs on. */
-    async stopTogglTimer(entry, { quiet = false } = {}) {
+    /**
+     * Stops a running Toggl timer now; `end` is an earlier end and `fields` what its open form holds
+     * (saveTogglEntry's), written on it after the stop: before it, they would open an entry that was
+     * stopped elsewhere again. One that already ended in Toggl counts as stopped; false: it runs on.
+     */
+    async stopTogglTimer(entry, { quiet = false, end: at = null, fields = null } = {}) {
       try {
         const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
         const end = raw && raw.stop ? new Date(raw.stop) : new Date();
         const stopped = { ...entry, running: false, end };
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, stopped), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, stopped) } }));
-        if (!quiet) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(entry));
+        if (at || fields) {
+          const kept = { description: entry.description, togglProjectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: !!entry.billable, start: entry.start, ...fields };
+          await get().saveTogglEntry(stopped, { ...kept, end: at || (end > kept.start ? end : new Date(kept.start.getTime() + 1000)), noUndo: true });
+        }
+        if (!quiet) get().pushUndo(t('timer.stopped'), () => get().resumeTimer({ ...(get().togglEntries.find((e) => e.id === entry.id) || entry), running: true, end: null }));
         return true;
       } catch (e) {
         // Deleted (404) or stopped (409) elsewhere since it was loaded: Toggl's list says how it ended.
@@ -3748,12 +3785,12 @@ export const useStore = create((set, get) => {
       if (current) {
         // The stop is quiet; one "Timer gewisseld" below says both.
         // Needs it input, the stop panel starts this timer once it is saved.
-        const stopped = await get().stopTimer(current, { quiet: true, fromForm, then: { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues } });
+        const stopped = await get().stopTimer(current, { quiet: true, fromForm, end: handoverEnd(current, start), then: { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues } });
         if (!stopped) return false;
       }
       // Toggl can't be reached or refuses: the new timer starts all the same, and that one is named.
       let left = false;
-      for (const e of toggls) if (!(await get().stopTogglTimer(e, { quiet: true }))) left = true;
+      for (const e of toggls) if (!(await get().stopTogglTimer(e, { quiet: true, end: handoverEnd(e, start) }))) left = true;
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';
       const taskPageId = task && task.src === 'notion' ? task.id : taskPage;
@@ -3855,8 +3892,10 @@ export const useStore = create((set, get) => {
         extraValues = { ...extraValues, ...added };
       }
       if (stopBlocker(cfg, { description: desc, opdrachtId: opdracht, missingExtra: missingRequired(defs, values) })) {
+        // The form stops it when Stop was pressed, not when the form is sent (as Retry; Android too). With a
+        // timer to start after it, that one starts once the form is sent, so no minutes fall in between.
         // A half-filled form of something else asks first (audit 2026-12-22, round 16).
-        const form = { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null };
+        const form = { type: 'stop', entryId: entry.id, end: end || !then ? stopEnd.getTime() : null };
         const panel = then ? stopPanelThen(form, entry.id, then) : form;
         // The form that starts another timer goes on after the stop, with what was filled in.
         if (then && fromForm && get().panel?.type === 'new' && (get().panel.shown || get().panel.kind) === 'timer') set({ panel });

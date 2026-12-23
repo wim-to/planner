@@ -38,7 +38,7 @@ import {
 } from "../lib/newKinds.js";
 import { filterActive, setShown, withoutHidden } from "../lib/projectFilter.js";
 import { extraProperties, initialExtraValues } from "../lib/extraFields.js";
-import { acctOf, sourceAccount, sourceFields } from "../lib/settings.js";
+import { acctOf, googleAcctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
 import { parseAny, ymd } from "../lib/dates.js";
 import { startDrag, useDropTarget } from "../dnd.js";
@@ -430,6 +430,7 @@ function SourceErrors() {
                           }),
                     detail: v.error,
                     reauth: !!v.reauth,
+                    extra: src.type === "gtasks" && googleAcctOf(src) !== "main",
                 });
         });
     }
@@ -475,7 +476,7 @@ function SourceErrors() {
                         <button
                             type="button"
                             className="btn small"
-                            onClick={() => useStore.getState().signIn("google")}
+                            onClick={() => useStore.getState().signIn("google", { add: e.extra })}
                         >
                             {t("gtasks.signInAgain")}
                         </button>

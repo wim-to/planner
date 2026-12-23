@@ -153,6 +153,7 @@ import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.SlotCalendar
 import to.wim.planner.data.model.SlotDone
+import to.wim.planner.data.model.ReadableText
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.StatusEvents
 import to.wim.planner.data.model.Task
@@ -269,7 +270,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     }
     var freeChosen by rememberSaveable { mutableStateOf(false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
-    var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(existing?.let { ReadableText.of(it.description) } ?: imported?.description.orEmpty()) }
     // Its own reminders as "10,30"; null: the calendar's defaults (EventReminders).
     var reminderText by rememberSaveable { mutableStateOf(existing?.reminders?.joinToString(",")) }
     val reminders = reminderText?.let { t -> t.split(',').mapNotNull { it.toIntOrNull() } }
@@ -432,7 +433,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             start = startMs,
             end = endMs,
             allDay = allDay,
-            description = if (isSlot) null else description.takeIf { existing == null || it != existing.description },
+            description = if (isSlot) null else if (existing == null) description else description.takeIf { it != ReadableText.of(existing.description) }?.let { ReadableText.stored(it, existing.description) },
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,

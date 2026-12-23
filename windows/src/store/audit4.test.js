@@ -254,3 +254,15 @@ test("the stop form filled in here keeps a text and an extra field changed on th
   assert.equal("Note" in properties, false);
   assert.deepEqual(properties.Client, { select: { name: "Acme" } });
 });
+
+test("the form Stop opens keeps the time Stop was pressed; before another timer it ends when that one starts", async () => {
+  const entry = withExtra([REQ], { Client: "Acme" }, { descriptionRequired: true });
+  page = pageX("Acme"); page.properties.Name.title = []; entry.description = "";
+  useStore.setState({ entries: [entry], panel: null });
+  const pressed = Date.now();
+  assert.equal(await s().stopTimer(entry), false);
+  assert.ok(s().panel.end >= pressed && s().panel.end <= Date.now());
+  useStore.setState({ panel: null });
+  assert.equal(await s().stopTimer(entry, { then: { projectId: entry.projectId, description: "Next" } }), false);
+  assert.equal(s().panel.end, null);
+});

@@ -93,6 +93,7 @@ class TwoDevicesTest {
 
     /** The slot as Google has it, and the routine series. */
     private var description = list('a', 'b')
+    private var slotTimes = "2026-12-22T10:00:00+01:00" to "2026-12-22T12:00:00+01:00"
     private var series: String? = null
     private var page = ""
     /** Runs once, while a page is being read. */
@@ -102,7 +103,7 @@ class TwoDevicesTest {
         JsonObject.serializer(),
         jsonOf(
             "id" to "slot", "summary" to "Werk", "status" to "confirmed", "description" to description,
-            "start" to jsonOf("dateTime" to "2026-12-22T10:00:00+01:00"), "end" to jsonOf("dateTime" to "2026-12-22T12:00:00+01:00"),
+            "start" to jsonOf("dateTime" to slotTimes.first), "end" to jsonOf("dateTime" to slotTimes.second),
         ),
     )
 
@@ -134,6 +135,7 @@ class TwoDevicesTest {
                 sent += "$method ${path.substringAfterLast("/v3/").substringAfterLast("/v1/")}" to o
                 o.o("properties").o("Datum").o("date")?.let { page = timer(it.s("start")!!, it.s("end")) }
                 o.s("description")?.takeIf { path.endsWith("/events/slot") }?.let { description = it }
+                if (path.endsWith("/events/slot")) slotTimes = (o.o("start").s("dateTime") ?: slotTimes.first) to (o.o("end").s("dateTime") ?: slotTimes.second)
                 if ("/time_entries/7" in path) return@FakeHttp HttpResponse(200, """{"id":7,"workspace_id":1,"description":"${o.s("description") ?: "Old"}","start":"2026-12-22T08:00:00Z","stop":"2026-12-22T09:00:00Z","duration":3600}""")
                 HttpResponse(if (method == "DELETE") 204 else 200, if (method == "DELETE") "" else if (path.endsWith("/events/slot")) slotJson() else "{}")
             }
@@ -295,6 +297,16 @@ class TwoDevicesTest {
     }
 
     @Test
+    fun `a Toggl timer that makes way for one that began earlier ends at that start`() = runBlocking {
+        val (repo, _) = shown()
+        val open = TimeEntry("toggl:7", "p", "Old", ms(9), null, running = true, togglWorkspaceId = 1L, readOnly = true)
+        assertTrue(repo.stopTogglTimer(open, quiet = true, at = ms(9, 30)) != null)
+        assertEquals(listOf("PATCH", "PUT"), sent.map { it.first.substringBefore(' ') })
+        assertEquals(1800L, sent.last().second?.get("duration").toString().toLong())
+        scope.cancel()
+    }
+
+    @Test
     fun `a Toggl timer that ended elsewhere counts as stopped, one Toggl can't stop runs on (audit 2026-12-23)`() = runBlocking {
         val open = TimeEntry("toggl:7", "p", "Old", ms(9), null, running = true, togglWorkspaceId = 1L, readOnly = true)
         val (repo, _) = shown()
@@ -380,6 +392,22 @@ class TwoDevicesTest {
         sent.clear()
         assertTrue(repo.updateEvent(slot, draft.copy(title = "Werk!"), false, slotProjectId = "p", slotTasks = listOf(task('a'), task('b')), slotDone = emptyList()))
         assertEquals(null, sent.last().second?.get("description"))
+        scope.cancel()
+    }
+
+    @Test
+    fun `undo of a shorter slot in its dialog puts its tasks back at their own times`() = runBlocking {
+        val (repo, slot) = shown()
+        assertTrue(repo.planTask(repo.state.value.data.tasks.first { it.id == id('b') }, Plan(ms(11), ms(12), false), keepHosts = true))
+        val notices = mutableListOf<Notice>()
+        scope.launch { repo.notices.collect { notices += it } }
+        fun plan(c: Char) = Planning.planOf(repo.state.value.data.tasks.first { it.id == id(c) }, zone).let { it!!.start to it.end }
+        val tasks = repo.state.value.data.tasks.filter { it.id in listOf(id('a'), id('b')) }
+        val before = plan('a') to plan('b')
+        assertTrue(repo.updateEvent(slot, EventDraft("Werk", ms(10), ms(11), false, null), false, slotProjectId = "p", slotTasks = tasks, slotDone = emptyList()))
+        assertEquals(ms(10) to ms(11), plan('b'))
+        (notices.last { it is Notice.EventSaved } as Notice.EventSaved).undo!!()
+        assertEquals(before, plan('a') to plan('b'))
         scope.cancel()
     }
 

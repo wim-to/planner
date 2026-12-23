@@ -903,11 +903,13 @@ test('a refused move: the changes that came after it reach the event where it st
   assert.deepEqual([f.shown(), f.cals.a.e1.summary, r.failed.length, r.gone.length], ['a', 'New', 1, 0]);
 });
 
-test('the server gave up waiting for the service (504 timeout): the write waits like one without an answer', async () => {
-  const f = fakeSend(() => ({ status: 504, data: { error: 'timeout' } }));
-  const ob = createOutbox({ storage: memStorage(), send: f.send });
-  assert.equal((await ob.request('clickup', { method: 'POST', path: 'list/l/task', body: { name: 'n' } })).queued, true);
-  assert.ok(ob.list()[0].tried);
+test('the server gave up waiting for the service (504, or 408 and 520-524 on the way): the write waits like one without an answer', async () => {
+  for (const status of [504, 408, 520, 524]) {
+    const f = fakeSend(() => ({ status, data: { error: 'timeout' } }));
+    const ob = createOutbox({ storage: memStorage(), send: f.send });
+    assert.equal((await ob.request('clickup', { method: 'POST', path: 'list/l/task', body: { name: 'n' } })).queued, true);
+    assert.ok(ob.list()[0].tried);
+  }
 });
 
 test('lookups: the items made around the try, per service, with the account of the create', () => {

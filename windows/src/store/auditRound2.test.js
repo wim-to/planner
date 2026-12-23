@@ -12,6 +12,7 @@ const { useStore } = await import('./useStore.js');
 const s = () => useStore.getState();
 
 const calls = [];
+const bodies = [];
 const real = { stopTogglTimer: s().stopTogglTimer };
 /** What Toggl answers, when a test says so. */
 let toggl = null;
@@ -32,6 +33,7 @@ const platform = {
   // Offline: everything shown comes from this device.
   async request(service, req) {
     calls.push([service, req.method || 'GET', req.path]);
+    bodies.push([req.method || 'GET', req.body]);
     if (service === 'toggl' && toggl) return toggl;
     if (service === 'toggl' && req.method === 'POST') return { status: 200, data: { id: 8, workspace_id: 3, start: new Date().toISOString(), duration: -1, description: 'Nieuw' } };
     return { status: 0, data: null };
@@ -136,4 +138,31 @@ test('a Toggl timer that Toggl refuses offers the Notion timer back', async () =
   await s().startTogglTimer({ projectId: 'T', description: 'Nieuw', switched: true, stopped: notionTimer });
   await undos[2]();
   assert.equal(undos[3], 'n1');
+});
+
+test('a timer that began earlier takes over at that start: the time in between counts once', async () => {
+  const minutes = (n) => new Date(Date.now() - n * 60000);
+  const sent = () => calls.filter(([service, method]) => service === 'toggl' && method === 'PUT');
+  for (const start of [undefined, minutes(5), minutes(90)]) {
+    given({ togglEntries: [{ ...togglTimer('0'), start: minutes(60) }] });
+    useStore.setState({ stopTogglTimer: real.stopTogglTimer, loadToggl: async () => {} });
+    const stop = new Date().toISOString();
+    toggl = { status: 200, data: { id: 7, workspace_id: 3, description: 'Toggl', start: minutes(60).toISOString(), stop, duration: 3600 } };
+    await s().startTogglTimer({ projectId: 'T', description: 'Nieuw', start });
+    assert.equal(sent().length, start && start > minutes(60) ? 1 : 0, String(start));
+    given({ togglEntries: [{ ...togglTimer('0'), start: minutes(60) }] });
+    useStore.setState({ stopTogglTimer: real.stopTogglTimer, loadToggl: async () => {} });
+    await s().startTimer({ projectId: 'N', description: 'Nieuw', start });
+    assert.equal(sent().length, start && start > minutes(60) ? 1 : 0, String(start));
+  }
+});
+
+test('Stop in a Toggl timer\'s panel saves what was typed, and keeps the end Toggl gave', async () => {
+  given({ togglEntries: [{ ...togglTimer('0'), togglProjectId: null, togglTaskId: null, billable: false }] });
+  useStore.setState({ stopTogglTimer: real.stopTogglTimer });
+  toggl = { status: 200, data: { id: 7, workspace_id: 3, description: 'Getypt', start: new Date(Date.now() - 60000).toISOString(), stop: new Date().toISOString(), duration: 60 } };
+  const entry = s().togglEntries[0];
+  bodies.length = 0;
+  assert.equal(await s().stopTogglTimer(entry, { fields: { description: 'Getypt', togglProjectId: null, taskId: null, billable: false, start: entry.start } }), true);
+  assert.deepEqual(bodies.filter(([method]) => method === 'PUT').map(([method, body]) => [method, Object.keys(body || {})])[0], ['PUT', ['description']]);
 });

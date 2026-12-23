@@ -64,9 +64,9 @@ object Slots {
 
     // Only markup Google writes, and never across a line: "<3" in one title and "Menu > Instellingen"
     // in a later one are text, not a tag with every task between them (audit 2026-12-23, round 3).
-    private val LINE_TAG = Regex("(?i)</?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\\b[^<>\n]*>")
+    internal val LINE_TAG = Regex("(?i)</?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\\b[^<>\n]*>")
     private val LINK_TAG = Regex("(?i)<a [^<>\n]*href=\"([^\"<>\n]*)\"[^<>\n]*>[^<\n]*(?:<(?!/?a\\b)[^<\n]*){0,20}</a>")
-    private val TEXT_TAG = Regex("(?i)</?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\\s[^<>\n]*)?>")
+    internal val TEXT_TAG = Regex("(?i)</?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\\s[^<>\n]*)?>")
 
     /** Notion page id from a URL or a dashed/undashed id, as 32 lowercase hex (a page made offline: its temporary id). */
     fun notionId(value: String): String? {
@@ -224,6 +224,21 @@ object Slots {
         val last = if (noEnd) maxOf(toStart, toEnd - 15 * Dates.MINUTE) else toEnd - len
         val s0 = (p.start + (toStart - fromStart)).coerceAtLeast(toStart).coerceAtMost(last)
         return Plan(s0, if (noEnd) s0 + Dates.HOUR else s0 + len, false, noEnd = noEnd)
+    }
+
+    /** What a change of its slot did to a task's planning, for the undo. */
+    data class Went(val was: Plan, val now: Plan)
+
+    private fun samePlan(a: Plan, b: Plan) = !a.allDay && !b.allDay && a.noEnd == b.noEnd && a.start == b.start && (a.noEnd || a.end == b.end)
+
+    /**
+     * [follow], or for "Ongedaan maken" the time the task had: [went] is what the change that is taken
+     * back did to it. A shorter slot squeezes its tasks together, which moving back alone can't undo.
+     * A task planned otherwise since follows as always. Windows/web: followBack.
+     */
+    fun followBack(task: Task, fromStart: Long, fromEnd: Long, toStart: Long, toEnd: Long, zone: ZoneId, went: Went?): Plan? {
+        val p = Planning.planOf(task, zone)?.copy(noEnd = Planning.noEnd(task))
+        return if (went != null && p != null && (samePlan(p, went.now) || samePlan(p, went.was))) went.was else follow(task, fromStart, fromEnd, toStart, toEnd, zone)
     }
 
     fun afterLeave(start: Long, end: Long, ids: List<String>, minutes: Map<String, Int>, id: String): Leave {
