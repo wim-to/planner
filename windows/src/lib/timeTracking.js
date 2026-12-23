@@ -449,12 +449,14 @@ export function dropStale(recent, now = Date.now()) {
   return recent;
 }
 
+const RUN_FIELDS = ['start', 'end', 'running', 'status', 'invoiced'];
 const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** `e` as a load gave it, with what `after` changed of `before` where `e` still has the old value. Android `TimeTracking.overOld`. */
 export function overOld(e, before, after) {
   const out = {};
-  for (const k of ['description', 'start', 'end', 'running', 'status', 'invoiced', 'opdrachtIds']) if (!sameValue(before[k], after[k]) && sameValue(e[k], before[k])) out[k] = after[k];
+  // When it ran and its status go together: a timer resumed here and stopped elsewhere has the old status, but another end.
+  for (const group of [RUN_FIELDS, ['description'], ['opdrachtIds']]) if (group.every((k) => sameValue(e[k], before[k]))) for (const k of group) if (!sameValue(before[k], after[k])) out[k] = after[k];
   const extra = Object.entries(after.extraValues || {}).filter(([k, v]) => !sameValue(v, before.extraValues?.[k]) && sameValue(e.extraValues?.[k], before.extraValues?.[k]));
   if (extra.length) out.extraValues = { ...e.extraValues, ...Object.fromEntries(extra) };
   return Object.keys(out).length ? { ...e, ...out, seen: after.seen || e.seen } : e;

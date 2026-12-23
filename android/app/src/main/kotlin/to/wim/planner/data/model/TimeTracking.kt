@@ -402,14 +402,17 @@ object TimeTracking {
      */
     fun overOld(e: TimeEntry, before: TimeEntry, after: TimeEntry): TimeEntry {
         fun <V> pick(of: (TimeEntry) -> V): V = if (of(before) != of(after) && of(e) == of(before)) of(after) else of(e)
+        // When it ran and its status go together: a timer resumed here and stopped elsewhere has the old status, but another end.
+        val run = if (listOf(e.start, e.end, e.running, e.status, e.invoiced) == listOf(before.start, before.end, before.running, before.status, before.invoiced)) e else null
+        fun <V> ran(of: (TimeEntry) -> V): V = if (run != null && of(before) != of(after)) of(after) else of(e)
         val extra = after.extraValues.filter { (k, v) -> v != before.extraValues[k] && e.extraValues[k] == before.extraValues[k] }
         val out = e.copy(
             description = pick { it.description },
-            start = pick { it.start },
-            end = pick { it.end },
-            running = pick { it.running },
-            status = pick { it.status },
-            invoiced = pick { it.invoiced },
+            start = ran { it.start },
+            end = ran { it.end },
+            running = ran { it.running },
+            status = ran { it.status },
+            invoiced = ran { it.invoiced },
             opdrachtIds = pick { it.opdrachtIds },
             extraValues = e.extraValues + extra,
         )

@@ -286,7 +286,7 @@ export function gtasksApiId(linkId) {
 // Only markup Google writes, and never across a line: "<3" in one title and "Menu > Instellingen" in
 // a later one are text, not a tag with every task between them (audit 2026-12-23, round 3).
 const LINE_TAG = /<\/?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\b[^<>\n]*>/gi;
-const LINK_TAG = /<a [^<>\n]*href="([^"<>\n]*)"[^<>\n]*>[^<\n]*<\/a>/gi;
+const LINK_TAG = /<a [^<>\n]*href="([^"<>\n]*)"[^<>\n]*>[^<\n]*(?:<(?!\/?a\b)[^<\n]*){0,20}<\/a>/gi;
 const TEXT_TAG = /<\/?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\s[^<>\n]*)?>/gi;
 
 /** A slot's description as plain lines (lib/planning.js slotText). */

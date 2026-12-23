@@ -120,7 +120,7 @@ object Background {
         // A snoozed routine moment doesn't repeat ("Blijven herinneren") before its snooze is over.
         // What was done or ticked off since doesn't come back on the watch either. It stays kept: an undo makes
         // it due again, and [ReminderReceiver] looks once more when it goes off.
-        val snoozed = Alarms.snoozed(app).filter { Restore.stillDue(app, it.reminder) }.map { it.reminder to it.time }
+        val snoozed = Alarms.snoozed(app).mapNotNull { k -> Restore.standing(app, k.reminder)?.let { it to k.time } }
         val coming = NotifyRestore.withoutSnoozed(routineReminders(2 * Dates.DAY), snoozed)
         val late = routines?.let {
             val local = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)

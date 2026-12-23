@@ -38,7 +38,7 @@ class SlotsTest {
 
     @Test
     fun `parse falls back to the title and reads HTML descriptions`() {
-        val html = "Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href=\"https://www.notion.so/A-${n1.uppercase()}\">link</a>"
+        val html = "Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href=\"https://www.notion.so/A-${n1.uppercase()}\"><b>li</b>nk</a>"
         val info = Slots.parse(html, "algemeen", settings)
         assertEquals("p1", info.projectId)
         assertEquals(listOf(n1), info.taskIds)

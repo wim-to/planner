@@ -14,6 +14,7 @@ export function validZone(name) {
 }
 
 function known(zone) {
+  if (clocks.has(zone)) return true;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: zone });
     return true;
@@ -41,9 +42,14 @@ export function zoneByOffsets(winter, summer, mine, year = new Date().getFullYea
 // Tried before the rest: one offset is that of many countries.
 const COMMON = ['UTC', 'Europe/Brussels', 'Europe/London', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Asia/Shanghai', 'Asia/Tokyo'];
 
+// Making one is slow, and an imported file can ask for every zone many times.
+const clocks = new Map();
+
 /** The offset (ms) of `zone` from UTC at instant `ms`. */
 function offsetAt(zone, ms) {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(ms));
+  let clock = clocks.get(zone);
+  if (!clock) clocks.set(zone, (clock = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })));
+  const parts = clock.formatToParts(new Date(ms));
   const v = Object.fromEntries(parts.map((p) => [p.type, Number(p.value)]));
   return Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute, v.second) - Math.floor(ms / 1000) * 1000;
 }

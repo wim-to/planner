@@ -2082,7 +2082,7 @@ export const useStore = create((set, get) => {
       // One turn per task: moved twice quickly, the second day is written after the first, not over it
       // or before it (audit 2026-12-23, round 3). `prev`: as the service has it.
       const turn = `plan:${task.key}`;
-      const waiting = planTurns.get(task.key) || { prev: { ps: task.ps, pe: task.pe }, n: 0 };
+      const waiting = planTurns.get(task.key) || { prev: { ps: task.ps, pe: task.pe, ...(task.src === 'gtasks' && { serviceDate: task.serviceDate ?? null, gTime: (findTask(task.key) || task).gTime ?? null }) }, n: 0 };
       planTurns.set(task.key, waiting);
       waiting.n += 1;
       patchTask(task.key, { ps, pe });
@@ -2095,7 +2095,7 @@ export const useStore = create((set, get) => {
       // again since (that write waits its turn), the newer day stays in view.
       const planned = (fields) => {
         taskEdits.record(task.key, fields);
-        waiting.prev = { ps: fields.ps, pe: fields.pe };
+        waiting.prev = { ...waiting.prev, ...fields };
         if (waiting.n === 1) patchTask(task.key, fields);
       };
       try {
@@ -2110,7 +2110,7 @@ export const useStore = create((set, get) => {
               // Google's API keeps the day; the time goes to Google through Google Tasks times
               // (planAccess 'all'), or not at all. A plan left from before goes.
               // Google Tasks times writes the day and time together (also a day that drops a time).
-              if (ps && (!isDateOnly(ps) || (findTask(task.key) || task).gTime)) {
+              if (ps && (!isDateOnly(ps) || waiting.prev.gTime)) {
                 if (!(await get().writeGoogleTime(task, ps))) {
                   back();
                   return false;
@@ -2132,7 +2132,7 @@ export const useStore = create((set, get) => {
             if (ps) planning.plans[task.id] = { ps, pe: pe || null };
             else delete planning.plans[task.id];
             savePlanning(planning);
-            waiting.prev = { ps, pe };
+            waiting.prev = { ...waiting.prev, ps, pe };
           }
           return true;
         });
@@ -2211,6 +2211,7 @@ export const useStore = create((set, get) => {
           if (changes.title !== undefined) {
             const schema = await get().schemaFor(task.db, false, task.acct || dbAcct(task.db));
             props[schema.titleProp] = { title: [{ type: 'text', text: { content: changes.title } }] };
+            Object.assign(were, restoredProps([schema.titleProp], (findTask(task.key) || task).properties));
           }
           if (changes.status !== undefined) {
             const schema = await get().schemaFor(task.db, false, task.acct || dbAcct(task.db));
@@ -2234,6 +2235,7 @@ export const useStore = create((set, get) => {
           const now = (findTask(task.key) || task).properties;
           for (const name of Object.keys(changes.props || {})) if (!(name in dates)) Object.assign(were, restoredProps([name], now));
           Object.assign(written, keepRest(props, now));
+          for (const name of changes.exact || []) if (props[name]) written[name] = props[name];
           await N(task.acct).update(task.id, { ...written, ...dates });
           // The status is kept on the task itself, with its colour.
           if (changes.status !== undefined) for (const [name, v] of Object.entries(written)) if (v.status) delete written[name];
@@ -2272,6 +2274,7 @@ export const useStore = create((set, get) => {
         const patch = { ...changes };
         delete patch.props;
         delete patch.undo;
+        delete patch.exact;
         const hasProps = Object.keys(written).length || Object.keys(dates).length;
         savedTask(task.key, (x) => ({
           ...patch,
@@ -2285,7 +2288,7 @@ export const useStore = create((set, get) => {
         // "Ongedaan maken": the task panel passes what puts every saved field back (lib/undoEdits.js);
         // a status changed elsewhere (a board's menu) goes back on its own.
         const undo = changes.noUndo ? null : changes.undo !== undefined ? changes.undo : changes.status !== undefined && task.status ? { status: task.status.name } : null;
-        const back = undo && Object.keys({ ...datesWere, ...were }).length ? { ...undo, props: { ...undo.props, ...were, ...datesWere } } : undo;
+        const back = undo && Object.keys({ ...datesWere, ...were }).length ? { ...undo, props: { ...undo.props, ...were, ...datesWere }, exact: Object.keys(were) } : undo;
         if (back) tell(t(changes.undo !== undefined ? 'undo.taskSaved' : 'undo.status'), () => get().updateTask(findTask(task.key) || task, { ...back, noUndo: true }));
         return true;
       } catch (e) {
@@ -3802,7 +3805,7 @@ export const useStore = create((set, get) => {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
         const props = withRest(entry, project.time, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
         // An undo puts back all a field had, also what no form shows.
-        for (const name of Object.keys(props)) if (back && back[name]) props[name] = back[name];
+        for (const name of [...Object.keys(props), ...Object.keys(extraValues || {})]) if (back && back[name]) props[name] = back[name];
         const page = await timeN(project).update(entry.id, props);
         const seen = seenAfter(page, project);
         const edit = (e) => (e.id === entry.id ? { ...e, ...seen, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);

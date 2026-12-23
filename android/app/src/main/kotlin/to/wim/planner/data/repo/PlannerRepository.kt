@@ -424,6 +424,8 @@ class PlannerRepository(
     /** Event changes made here, applied again to a load that was under way when they were made. */
     private val eventEdits = EventEdits()
     private val taskEdits = TaskEdits()
+    /** Counts the sign-outs: a save that was still running then has nothing to keep for the next account. */
+    @Volatile private var signOuts = 0
     /** The same for the time entries: Notion's and Toggl's. */
     private val entryEdits = ListEdits<TimeEntry>(merge = TimeTracking::overOld) { it.id }
     private val togglEdits = ListEdits<TogglRawEntry> { "${it.acct}:${it.id}" }
@@ -1633,7 +1635,9 @@ class PlannerRepository(
         val turn = synchronized(planTurns) { planTurns.getOrPut(task.id) { PlanTurn(currentTask(task)) }.also { it.waiting++ } }
         replaceTask(updated)
         try {
-            if (!writePlan(task, values, updated, turn, z)) {
+            // The turn ends with the write: what follows (its slot) doesn't hold up what a later write shows.
+            val taken = try { writePlan(task, values, updated, turn, z) } finally { endTurn(task.id, turn) }
+            if (!taken) {
                 planBack(updated, turn)
                 leftMeeting?.let { link -> updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to link)) } }
                 return false
@@ -1646,13 +1650,13 @@ class PlannerRepository(
                     // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
                     val joining = oldHost?.key != newHost.key
                     // Into a slot: the slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line.
-                    val taken = changeSlot(event(newHost.key) ?: newHost, listOf(task.id)) { _, now ->
+                    val joined = changeSlot(event(newHost.key) ?: newHost, listOf(task.id)) { _, now ->
                         val was = now.firstOrNull { it.id == task.id }
                         val line = SlotLine(task.id, updated.title, updated.url, if (joining) bring else was?.minutes)
                         val open = now.filter { it.open || it.id == task.id }
                         Slots.dropInto(open, line, index) { it.id } + (now - open.toSet())
                     }
-                    if (!taken) {
+                    if (!joined) {
                         // Refused, or deleted on another device: it stays where it was (audit 2026-12-22, round 15).
                         if (previous != plan) planTask(currentTask(updated), previous, keepHosts = true, quiet = true)
                         return false
@@ -1685,7 +1689,6 @@ class PlannerRepository(
             report(e, if (task.kind == SourceKind.NOTION) Service.NOTION else null)
             return false
         } finally {
-            synchronized(planTurns) { if (--turn.waiting == 0) planTurns.remove(task.id, turn) }
             wrote()
             recompute()
         }
@@ -1695,6 +1698,8 @@ class PlannerRepository(
     private class PlanTurn(@Volatile var saved: Task, @Volatile var waiting: Int = 0)
 
     private val planTurns = java.util.concurrent.ConcurrentHashMap<String, PlanTurn>()
+
+    private fun endTurn(id: String, turn: PlanTurn) = synchronized(planTurns) { if (--turn.waiting == 0) planTurns.remove(id, turn) }
 
     /** The task turn ([inTurn]) of what is written of [task]'s planning and deadline. */
     private fun planKeyOf(task: Task) = "plan:${task.id}"
@@ -3546,7 +3551,7 @@ class PlannerRepository(
         return inTurn(entry.id) { saveEntryNow(TimeTracking.writtenMeanwhile(entry, before, shownEntry(entry.id)), start, end, description, opdrachtId, stopping, quiet, extraValues, back) }
     }
 
-    private fun shownEntry(id: String) = _state.value.data.entries.firstOrNull { it.id == id }
+    private fun shownEntry(id: String) = _state.value.data.let { d -> d.entries.firstOrNull { it.id == id } ?: d.recent.firstOrNull { it.id == id } }
 
     private suspend fun saveEntryNow(
         entry: TimeEntry,
@@ -3578,6 +3583,7 @@ class PlannerRepository(
      * [back] (an undo): the properties as they were, also what no form shows.
      */
     private suspend fun writeEntry(entry: TimeEntry, cfg: TimeConfig, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean, quiet: Boolean, extraValues: Map<String, String>?, back: JsonObject? = null): Boolean {
+        val session = signOuts
         val times = stopping || start != entry.start || end != entry.end
         if (!times && description == null && opdrachtId == null && extraValues == null) return true
         val z = zone()
@@ -3608,12 +3614,12 @@ class PlannerRepository(
                 TimeTracking.editProperties(cfg, description, updated.start, end, opdrachtId, z, extra, writeDate = times, dateFormat = _settings.value.dateFormat)
             }
             val kept = withRest(base, cfg, props)
-            val all = JsonObject(kept + back.orEmpty().filterKeys { it in kept })
+            val all = JsonObject(kept + back.orEmpty().filterKeys { it in kept || it in extraValues.orEmpty() })
             val seen = seenAfter(notionOf(cfg).updatePage(entry.id, all), cfg, entry)
             val saved = if (seen != null) updated.copy(seen = seen) else updated
             if (seen != null) replaceEntries { list -> list.map { if (it.id == entry.id) it.copy(seen = seen) else it } }
             // Deleted here meanwhile, or signed out: nothing to keep.
-            if (_state.value.data.entries.any { it.id == entry.id }) entrySaved(base, saved)
+            if (session == signOuts && !entryEdits.isDeleted(entry.id)) entrySaved(base, saved)
             if (stopping) {
                 recentlyStarted.remove(entry.id)
                 recentlyStopped[entry.id] = clock() to saved
@@ -4043,6 +4049,7 @@ class PlannerRepository(
         eventEdits.clear()
         taskEdits.clear()
         entryEdits.clear()
+        signOuts++
         togglEdits.clear()
         _state.value = PlannerState(initial = false)
         // After a save that was still running, so that one doesn't bring the old account's data back.

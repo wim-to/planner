@@ -91,6 +91,9 @@ object OutboxFields {
     private fun plain(rich: JsonElement?): String =
         (rich as? JsonArray).orEmpty().joinToString("") { r -> (r as? JsonObject).let { it.s("plain_text") ?: it.o("text").s("content").orEmpty() } }
 
+    private fun ownText(rich: JsonElement?): String =
+        (rich as? JsonArray).orEmpty().joinToString("") { r -> (r as? JsonObject).o("text")?.let { it.s("content").orEmpty() } ?: "\uFFFC" }
+
     private fun number(x: JsonElement?) = (x as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()
 
     /** A Notion property as [written] (or read) against the same property as read; null when that can't be told. */
@@ -102,7 +105,11 @@ object OutboxFields {
         val got = (readBack as? JsonObject)?.get(type) ?: return false
         val want = w.getValue(type)
         return when (type) {
-            "title", "rich_text" -> plain(want) == plain(got)
+            "title", "rich_text" -> {
+                // A mention or formula goes to Notion without the words it shows: then both sides are read without them.
+                val bare = (want as? JsonArray).orEmpty().any { r -> (r as? JsonObject).let { it.o("text") == null && it.s("plain_text") == null } }
+                if (bare) ownText(want) == ownText(got) else plain(want) == plain(got)
+            }
             "date" -> sameMoment((want as? JsonObject).s("start"), (got as? JsonObject).s("start")) && sameMoment((want as? JsonObject).s("end"), (got as? JsonObject).s("end"))
             "select", "status" -> {
                 val a = want as? JsonObject

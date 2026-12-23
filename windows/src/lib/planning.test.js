@@ -23,7 +23,7 @@ test('slot description: written exactly as the spec, read back in order', () => 
 });
 
 test('slot description: project from the title, team ids, dashed ids and HTML from Google', () => {
-  const html = 'Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href="https://app.clickup.com/t/9012345/86xyz">link</a><br>2. B<br>https://www.notion.so/1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809';
+  const html = 'Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href="https://app.clickup.com/t/9012345/86xyz"><b>li</b>nk</a><br>2. B<br>https://www.notion.so/1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809';
   const parsed = parseSlot(html, 'Klant X');
   assert.equal(parsed.project, 'Klant X');
   assert.deepEqual(parsed.keys, ['clickup:86xyz', notionTask.key]);

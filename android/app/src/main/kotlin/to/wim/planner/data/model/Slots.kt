@@ -65,7 +65,7 @@ object Slots {
     // Only markup Google writes, and never across a line: "<3" in one title and "Menu > Instellingen"
     // in a later one are text, not a tag with every task between them (audit 2026-12-23, round 3).
     private val LINE_TAG = Regex("(?i)</?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\\b[^<>\n]*>")
-    private val LINK_TAG = Regex("(?i)<a [^<>\n]*href=\"([^\"<>\n]*)\"[^<>\n]*>[^<\n]*</a>")
+    private val LINK_TAG = Regex("(?i)<a [^<>\n]*href=\"([^\"<>\n]*)\"[^<>\n]*>[^<\n]*(?:<(?!/?a\\b)[^<\n]*){0,20}</a>")
     private val TEXT_TAG = Regex("(?i)</?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\\s[^<>\n]*)?>")
 
     /** Notion page id from a URL or a dashed/undashed id, as 32 lowercase hex (a page made offline: its temporary id). */

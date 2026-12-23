@@ -52,6 +52,10 @@ class ListEdits<T : Any>(
         put(key(item), Edit(now, null, false, until))
     }
 
+    /** Whether [id] was deleted here lately. */
+    @Synchronized
+    fun isDeleted(id: String): Boolean = edits[id]?.let { it.put == null } == true
+
     /** Whether [id] was saved here so shortly before [startedAt] that a load since may not show it. */
     @Synchronized
     fun covers(id: String, startedAt: Long): Boolean = saves[id].orEmpty().any { startedAt < it.until }

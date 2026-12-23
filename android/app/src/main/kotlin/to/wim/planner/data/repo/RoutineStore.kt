@@ -882,6 +882,9 @@ class RoutineStore(
         m.log?.takeIf { !RoutineEvents.isEventLog(it) }?.let { l -> _state.value.logs.firstOrNull { it.id == l.id } }
             ?: _state.value.logs.firstOrNull { it.routine == m.routine.key && it.day == m.day && it.time == m.time && !RoutineEvents.isEventLog(it) }
 
+    /** The page [m] was shown with, unless Notion refused to make it: under its name of here it is nowhere. */
+    private fun ownPage(m: CalMoment): RoutineLog? = m.log?.takeIf { !it.id.startsWith("tmp-") }
+
     /** Where and how [routine] is planned: its category's calendar, busy or free and length ([RoutineEvents.place]). */
     fun place(routine: Routine): RoutinePlace = RoutineEvents.place(routine, cats(), settings().projects)
 
@@ -998,7 +1001,7 @@ class RoutineStore(
         if (state == "open") {
             // In its turn: the page of a tap just before this one may still be being made (audit 2026-12-23, round 3).
             return tickTurns.of(routine).withLock {
-                val page = (pageNow(m) ?: m.log)?.takeIf { !RoutineEvents.isEventLog(it) && it.state != "planned" } ?: return@withLock null
+                val page = (pageNow(m) ?: ownPage(m))?.takeIf { !RoutineEvents.isEventLog(it) && it.state != "planned" } ?: return@withLock null
                 writeLog(routine, page, null)
                 suspend { tickTurns.of(routine).withLock { writeLog(routine, null, page) }; Unit }
             }
@@ -1161,7 +1164,7 @@ class RoutineStore(
         }
         return tickTurns.of(r).withLock {
             // As it is after a tap just before this one, which may have made its page (audit 2026-12-22, round 13).
-            val before = pageNow(m) ?: m.log
+            val before = pageNow(m) ?: ownPage(m)
             if (before?.state == state) return@withLock null
             val after = (before?.takeIf { !RoutineEvents.isEventLog(it) } ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state)
             val id = writeLog(r, before, after, spendDay)

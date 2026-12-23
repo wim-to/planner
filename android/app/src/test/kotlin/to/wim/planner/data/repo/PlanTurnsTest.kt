@@ -28,6 +28,7 @@ import to.wim.planner.data.auth.FakeAuthApi
 import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.auth.save
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
@@ -84,7 +85,7 @@ class PlanTurnsTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun repo(): PlannerRepository {
-        val store = MemoryTokenStore().apply { save(Service.NOTION, Accounts.MAIN, StoredAccount("n", "r", null)) }
+        val store = MemoryTokenStore().apply { save(Service.NOTION, StoredAccount("n", "r", null)) }
         val accounts = Accounts(store, FakeAuthApi())
         val google = ServiceCaller(http, accounts, Service.GOOGLE)
         val repo = PlannerRepository(

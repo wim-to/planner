@@ -5,6 +5,7 @@ import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.NotifyRestore
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.Reminders
+import to.wim.planner.watch.WatchSync
 import java.time.ZoneId
 
 /**
@@ -19,7 +20,7 @@ object Restore {
         if (!Notifications.canShow(app)) return
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) && stillDue(app, it.reminder) }
+        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) && standing(app, it.reminder) != null }
         val showing = runCatching {
             app.getSystemService(android.app.NotificationManager::class.java)?.activeNotifications.orEmpty().filter { it.tag == null }.map { it.id }.toSet()
         }.getOrDefault(emptySet())
@@ -31,11 +32,24 @@ object Restore {
 
     /**
      * Takes away the shown reminders whose task, event, timer or routine moment was meanwhile
-     * done, stopped, deleted or moved: in the app, on another device or by the assistant.
+     * done, stopped, deleted or declined: in the app, on another device or by the assistant, and on
+     * the watch too. One of an event that was moved says its new time.
      */
-    fun clearDone(app: PlannerApp) {
-        for (k in Alarms.shown(app)) if (!stillDue(app, k.reminder)) Notifications.cancelReminder(app, k.reminder.id.hashCode())
+    suspend fun clearDone(app: PlannerApp) {
+        val gone = ArrayList<String>()
+        for (k in Alarms.shown(app)) {
+            val now = standing(app, k.reminder)
+            if (now == null) {
+                Notifications.cancelReminder(app, k.reminder.id.hashCode())
+                gone += Notifications.dismissIds(k.reminder)
+            } else if (now != k.reminder) QuickActionReceiver.show(app, now)
+        }
+        WatchSync.dismiss(app, gone)
     }
+
+    /** [r] as it still stands: itself, with the new time of its event that was moved, or null when it is over. */
+    fun standing(app: PlannerApp, r: Reminder): Reminder? =
+        if (stillDue(app, r)) r else NotifyRestore.eventMoved(r, app.repository.state.value.data.eventsAhead, System.currentTimeMillis())
 
     /** Whether what [r] is about is still there and not done: a task in the loaded list, a routine moment not ticked off. */
     fun stillDue(app: PlannerApp, r: Reminder): Boolean {
@@ -52,12 +66,15 @@ object Restore {
         }
         val data = app.repository.state.value.data
         if (r.target.startsWith("event:")) {
-            return NotifyRestore.eventStands(r, data.eventsAhead) { it >= data.rangeFrom && it < data.rangeTo }
+            // A calendar that couldn't be loaded says nothing about what is gone.
+            val failed = "cal:" + r.target.removePrefix("event:").substringBefore('|') in app.repository.state.value.errors
+            return NotifyRestore.eventStands(r, data.eventsAhead) { !failed && it >= data.rangeFrom && it < data.rangeTo }
         }
-        if (r.target.startsWith("time:")) return data.entries.none { "time:${it.id}" == r.target && !it.running }
+        // A running timer is in every load, whenever it started: one that isn't there was stopped or deleted.
+        if (r.target.startsWith("time:")) return data.updatedAt == null || Outbox.TEMP in r.target || data.entries.any { "time:${it.id}" == r.target && it.running }
         if (Reminders.routineMoment(r.id) == null) return true
         val st = app.routines.state.value
         if (!st.loaded) return true
-        return NotifyRestore.notTicked(NotifyRestore.momentState(r, st.list, st.all, app.routines.now()))
+        return NotifyRestore.routineStands(r, st.list, st.all, app.routines.now(), app.repository.settings.value.weekStart)
     }
 }

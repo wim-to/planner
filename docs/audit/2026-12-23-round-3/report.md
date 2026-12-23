@@ -32,6 +32,14 @@ widgets, sums and differences between PC and phone), without earlier reports.
 
 About ten low points are in GitHub issue 441.
 
+## What the second look at these repairs found
+
+Four other reviewers read the repairs. Nothing critical or high; eight medium points, all fixed and tested: a timer
+resumed here and stopped elsewhere kept running on screen; undo of a task's text, a title with a mention or an uploaded
+file didn't bring everything back; a Google task moved twice quickly could keep the first time; a change waiting offline
+wasn't recognized when it held a mention; the reminder of an event that moved a little vanished instead of saying the
+new time; reminders of a low supply or a count stayed after it was put right.
+
 ## Checked and sound
 
 Accounts can't reach each other's data; sign-in and consent for assistants; the server's proxy; repeating events and

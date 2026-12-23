@@ -674,4 +674,14 @@ class TimeTrackingTest {
         assertEquals("another account", true, TimeTracking.losesTimer(listOf(toggl), listOf(toggl.copy(toggl = toggl.toggl!!.copy(acct = "abc123"))), runs))
         assertEquals(false, TimeTracking.losesTimer(listOf(p), emptyList(), on.map { it.copy(running = false) }))
     }
+
+    @Test
+    fun `a timer resumed here and stopped elsewhere since is stopped (audit 2026-12-23)`() {
+        val stopped = TimeEntry(id = "e", projectId = "P", description = "x", start = at("09:00"), end = at("10:00"), running = false, status = "Klaar")
+        val resumed = stopped.copy(end = null, running = true, status = "Bezig")
+        assertEquals("Notion lags", resumed, TimeTracking.overOld(stopped, stopped, resumed))
+        val elsewhere = stopped.copy(end = at("10:30"))
+        assertEquals(elsewhere, TimeTracking.overOld(elsewhere, stopped, resumed))
+        assertEquals("a", TimeTracking.overOld(elsewhere, stopped, resumed.copy(description = "a")).description)
+    }
 }
