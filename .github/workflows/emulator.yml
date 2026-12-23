@@ -204,7 +204,7 @@ jobs:
       - name: Get the results (emulator-results)
         if: needs.flows.result != 'skipped'
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: emulator-results
           path: results/emulator-results
@@ -212,7 +212,7 @@ jobs:
       - name: Get the results (wear-results)
         if: needs.wear.result != 'skipped'
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: wear-results
           path: results/wear-results
@@ -220,7 +220,7 @@ jobs:
       - name: Get the results (notify-results-37.0)
         if: needs.notify.result != 'skipped'
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: notify-results-37.0
           path: results/notify-results-37.0
@@ -228,7 +228,7 @@ jobs:
       - name: Get the results (notify-results-37.2)
         if: needs.notify.result != 'skipped'
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: notify-results-37.2
           path: results/notify-results-37.2
