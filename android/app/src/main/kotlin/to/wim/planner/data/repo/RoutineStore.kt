@@ -870,10 +870,17 @@ class RoutineStore(
 
     /** What puts [routine]'s log back to [before] after [after] was written under [id] ("Ongedaan maken"). */
     private fun undoOf(routine: Routine, before: RoutineLog?, after: RoutineLog?, id: String): suspend () -> Unit = {
-        val current = _state.value.logs.firstOrNull { it.id == id } ?: after?.copy(id = id)
-        // Before, it was only an event: the new page goes again.
-        writeLog(routine, current, before?.takeIf { !RoutineEvents.isEventLog(it) }?.copy(id = id))
+        tickTurns.of(routine).withLock {
+            val current = _state.value.logs.firstOrNull { it.id == id } ?: after?.copy(id = id)
+            // Before, it was only an event: the new page goes again.
+            writeLog(routine, current, before?.takeIf { !RoutineEvents.isEventLog(it) }?.copy(id = id))
+        }
     }
+
+    /** The page of moment [m] as it is now: a tap just before this one may have made it, under a name of its own until Notion answered. */
+    private fun pageNow(m: CalMoment): RoutineLog? =
+        m.log?.takeIf { !RoutineEvents.isEventLog(it) }?.let { l -> _state.value.logs.firstOrNull { it.id == l.id } }
+            ?: _state.value.logs.firstOrNull { it.routine == m.routine.key && it.day == m.day && it.time == m.time && !RoutineEvents.isEventLog(it) }
 
     /** Where and how [routine] is planned: its category's calendar, busy or free and length ([RoutineEvents.place]). */
     fun place(routine: Routine): RoutinePlace = RoutineEvents.place(routine, cats(), settings().projects)
@@ -965,7 +972,7 @@ class RoutineStore(
             return {
                 // An occurrence of a series comes back as it was; a single event is made again.
                 if (ev.recurring) putEvent(google { cal().patch(ev.calId, ev.id, JsonObject(mapOf("status" to JsonPrimitive("confirmed")))) })
-                else putEvent(google { cal().insert(ev.calId, body) })
+                else putEvent(google { cal().insert(ev.calId, colored(body, place.color)) })
             }
         }
         val before = m.log?.takeIf { it.state == "planned" } ?: return null
@@ -985,13 +992,16 @@ class RoutineStore(
             val time = "%02d:%02d".format(java.util.Locale.ROOT, now.hour, now.minute)
             if (routine.isCount) return if (state == "done") tick(routine) else null
             val after = RoutineLog("", routine.key, now.toLocalDate().toString(), time, state, 1)
-            val id = writeLog(routine, null, after)
+            val id = tickTurns.of(routine).withLock { writeLog(routine, null, after) }
             return undoOf(routine, null, after, id)
         }
         if (state == "open") {
-            val page = m.log?.takeIf { !RoutineEvents.isEventLog(it) && it.state != "planned" } ?: return null
-            writeLog(routine, page, null)
-            return { writeLog(routine, null, page) }
+            // In its turn: the page of a tap just before this one may still be being made (audit 2026-12-23, round 3).
+            return tickTurns.of(routine).withLock {
+                val page = (pageNow(m) ?: m.log)?.takeIf { !RoutineEvents.isEventLog(it) && it.state != "planned" } ?: return@withLock null
+                writeLog(routine, page, null)
+                suspend { tickTurns.of(routine).withLock { writeLog(routine, null, page) }; Unit }
+            }
         }
         return tickMoment(m, state)
     }
@@ -1151,9 +1161,7 @@ class RoutineStore(
         }
         return tickTurns.of(r).withLock {
             // As it is after a tap just before this one, which may have made its page (audit 2026-12-22, round 13).
-            val before = m.log?.takeIf { !RoutineEvents.isEventLog(it) }?.let { l -> _state.value.logs.firstOrNull { it.id == l.id } ?: l }
-                ?: _state.value.logs.firstOrNull { it.routine == r.key && it.day == m.day && it.time == m.time && !RoutineEvents.isEventLog(it) }
-                ?: m.log
+            val before = pageNow(m) ?: m.log
             if (before?.state == state) return@withLock null
             val after = (before?.takeIf { !RoutineEvents.isEventLog(it) } ?: RoutineLog("", r.key, m.day, m.time, state, 1)).copy(state = state)
             val id = writeLog(r, before, after, spendDay)

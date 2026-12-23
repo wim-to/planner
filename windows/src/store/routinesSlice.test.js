@@ -557,3 +557,30 @@ test('ticking or skipping a moment planned in Google Calendar makes its page, an
     assert.equal(planned().state, 'planned');
   }
 });
+
+test('a tick taken back while its page is still being made ends open (audit 2026-12-23, round 3)', async () => {
+  const calls = [];
+  const slow = {
+    ...notion(false),
+    create: async () => {
+      calls.push('create');
+      await new Promise((r) => setTimeout(r, 30));
+      return { id: 'real', created_time: '2026-12-23T08:00:00.000Z' };
+    },
+    archive: async (id) => calls.push(`archive ${id}`),
+    update: async (id) => calls.push(`update ${id}`),
+  };
+  const s = store(slow);
+  await s.get().loadRoutines();
+  const routine = s.get().routines.list[0];
+  const day = ymd(new Date());
+  const log = () => s.get().routines.logs.find((l) => l.day === day) || null;
+  const moment = () => ({ routine, day, time: '08:00', log: log(), state: log() ? log().state : 'open' });
+  const first = s.get().setRoutineState(routine, moment(), 'done', () => {});
+  await settle();
+  assert.equal(log().state, 'done');
+  await s.get().setRoutineState(routine, moment(), 'open', () => {});
+  await first;
+  assert.equal(log(), null);
+  assert.deepEqual(calls, ['create', 'archive real']);
+});

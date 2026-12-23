@@ -149,6 +149,7 @@ object Background {
                 { Alarms.encode(it) },
             ),
         )
+        Restore.clearDone(app)
         val run = d.running
         Alarms.widgetHour(app, run?.start)
         if (run != null) {
@@ -268,7 +269,7 @@ object Background {
         // A required description or extra field can only be filled in in the app.
         if (TimeTracking.stopNeedsApp(cfg, entry)) {
             val needsDescription = cfg?.descriptionRequired == true && entry.description.isBlank()
-            problem = entry.id to app.getString(if (needsDescription) R.string.timer_needs_description else R.string.timer_needs_fields)
+            problem = entry.id to app.inAppLanguage().getString(if (needsDescription) R.string.timer_needs_description else R.string.timer_needs_fields)
             Notifications.showTimer(app, entry, projectName, problem?.second, stopOpensApp = true, color = color)
             return Stop.ON_PHONE
         }
@@ -278,7 +279,7 @@ object Background {
             val options = repo.opdrachtOptions(entry.projectId, task).map { it.first }
             opdracht = TimeTracking.pickOpdracht(options, task?.let { app.device.get(to.wim.planner.data.repo.DeviceKeys.OPDRACHT + it.id) })
             if (opdracht == null && options.isNotEmpty()) {
-                problem = entry.id to app.getString(R.string.timer_needs_opdracht)
+                problem = entry.id to app.inAppLanguage().getString(R.string.timer_needs_opdracht)
                 Notifications.showTimer(app, entry, projectName, problem?.second, color = color)
                 return Stop.ON_PHONE
             }
@@ -288,7 +289,7 @@ object Background {
             Notifications.hideTimer(app)
             Stop.STOPPED
         } else {
-            problem = entry.id to app.getString(R.string.timer_stop_failed)
+            problem = entry.id to app.inAppLanguage().getString(R.string.timer_stop_failed)
             Notifications.showTimer(app, entry, projectName, problem?.second, color = color)
             Stop.FAILED
         }

@@ -132,6 +132,13 @@ object WidgetData {
         }.sortedBy { it.from }
     }
 
+    /** The time logged on [day] (a running entry up to [now]) in ms: rounded only once it is added up, and right on the day the clock changes. */
+    fun logged(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): Long {
+        val start = Dates.startOfDay(day, zone)
+        val end = Dates.startOfDay(day.plusDays(1), zone)
+        return entries.sumOf { (minOf(it.end ?: now, end) - maxOf(it.start, start)).coerceAtLeast(0) }
+    }
+
     /** Logged minutes per project on [day], most first; a running entry counts up to [now]. */
     fun perProject(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): List<Pair<String, Long>> {
         val start = Dates.startOfDay(day, zone)
@@ -173,7 +180,7 @@ object WidgetData {
 
     /** Logged minutes per day of [days]; null for a day whose entries are not loaded ([loaded] false). */
     fun perDay(entries: List<TimeEntry>, days: List<LocalDate>, now: Long, zone: ZoneId, loaded: (LocalDate) -> Boolean): List<Long?> =
-        days.map { d -> if (!loaded(d)) null else worked(entries, d, now, zone).sumOf { (it.to - it.from).toLong() } }
+        days.map { d -> if (!loaded(d)) null else logged(entries, d, now, zone) / Dates.MINUTE }
 
     /**
      * A month as rows of seven days from [weekStart], first row holding the 1st, last row the

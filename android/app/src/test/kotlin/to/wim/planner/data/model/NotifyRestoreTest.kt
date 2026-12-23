@@ -91,4 +91,21 @@ class NotifyRestoreTest {
         assertTrue(NotifyRestore.notTicked(NotifyRestore.momentState(pill8, listOf(pills), emptyList(), later)))
         assertFalse(NotifyRestore.stillOpen(NotifyRestore.momentState(pill8, listOf(pills), emptyList(), later)))
     }
+
+    @Test fun `an event's reminder stands only while the event is there at that time`() {
+        val r = Reminder("ev:c|e:10", at(9, 50), ReminderKind.EVENT, "x", at(10), false, "event:c|e")
+        val e = CalEvent("c", "e", "x", start = at(10), end = at(11))
+        val other = CalEvent("c", "o", "y", start = at(12), end = at(13))
+        assertTrue(NotifyRestore.eventStands(r, listOf(e, other)) { true })
+        assertFalse("moved", NotifyRestore.eventStands(r, listOf(e.copy(start = at(14), end = at(15)))) { true })
+        assertFalse("declined", NotifyRestore.eventStands(r, listOf(e.copy(attendees = listOf(Attendee("me@x.be", self = true, status = "declined"))))) { true })
+        assertFalse("deleted", NotifyRestore.eventStands(r, listOf(other)) { true })
+        assertTrue("not loaded", NotifyRestore.eventStands(r, listOf(other)) { false })
+        assertTrue("nothing loaded", NotifyRestore.eventStands(r, emptyList()) { true })
+        val made = r.copy(target = "event:c|" + Outbox.TEMP + "1")
+        assertTrue("made offline", NotifyRestore.eventStands(made, listOf(other)) { true })
+        val whole = r.copy(allDay = true, whenMs = at(0))
+        assertTrue("another time zone", NotifyRestore.eventStands(whole, listOf(e.copy(start = at(6), allDay = true))) { true })
+        assertFalse(NotifyRestore.eventStands(whole, listOf(e.copy(start = at(0) + Dates.DAY, allDay = true))) { true })
+    }
 }

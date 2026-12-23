@@ -282,4 +282,10 @@ class StatsTest {
         val df = Stats.taskDates(TimePeriod(TimePeriod.Kind.WEEK), TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.OVERDUE))
         assertEquals(TaskDateFilter(TaskDateField.PLANNING, TaskDateRange.THIS_WEEK), df)
     }
+
+    @Test
+    fun timeAddsUpSecondsBeforeItRounds() {
+        val entries = List(4) { TimeEntry("$it", "a", "", at(16, 9) + it * 60_000, at(16, 9) + it * 60_000 + 45_000) }
+        assertEquals(3L, Stats.time(entries, projects, week, nowMs, zone).value)
+    }
 }

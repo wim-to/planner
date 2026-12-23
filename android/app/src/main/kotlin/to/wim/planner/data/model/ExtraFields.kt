@@ -172,11 +172,16 @@ object ExtraFields {
         else -> null
     }
 
-    /** Notion properties for [values]: at start empty ones are left out, an edit ([clear]) empties them. */
+    private val NOTION_FILE = Regex("[?&]X-Amz-(Signature|Expires|Credential)=", RegexOption.IGNORE_CASE)
+
+    /** The temporary address of a file kept in Notion: written as a link it stops working within the hour (audit 2026-12-23, round 3). */
+    fun isNotionFile(url: String?): Boolean = url != null && NOTION_FILE.containsMatchIn(url)
+
+    /** Notion properties for [values]: at start empty ones are left out, an edit ([clear]) empties them. A file kept in Notion is never written. */
     fun properties(defs: List<ExtraDef>, values: Map<String, String>, zone: ZoneId, clear: Boolean = false): Map<String, JsonElement> {
         val out = LinkedHashMap<String, JsonElement>()
         for (d in defs) {
-            if (d.name !in values) continue
+            if (d.name !in values || (d.type == "files" && isNotionFile(values[d.name]))) continue
             val v = buildValue(d.type, values[d.name], zone)
             if (v != null) out[d.name] = v else if (clear) emptyProperty(d.type)?.let { out[d.name] = it }
         }

@@ -129,3 +129,11 @@ test('a planned task\'s toast names its day, start and end; a whole day only its
   assert.equal(plannedWhen(a, null, false, 'nl-BE'), 'vr 18 dec 10:30');
   assert.equal(plannedWhen(a, b, true, 'nl-BE'), 'vr 18 dec');
 });
+
+test('parseDay: without a year, the nearest one', () => {
+  assert.equal(parseDay('2/1', 'DD/MM/YYYY', new Date(2026, 11, 23)), '2027-01-02');
+  assert.equal(parseDay('30/12', 'DD/MM/YYYY', new Date(2027, 0, 3)), '2026-12-30');
+  assert.equal(parseDay('20/12', 'DD/MM/YYYY', new Date(2026, 11, 23)), '2026-12-20');
+  assert.equal(parseDay('29/2', 'DD/MM/YYYY', new Date(2027, 11, 23)), '2028-02-29');
+  assert.equal(parseDay('31/2', 'DD/MM/YYYY', new Date(2026, 11, 23)), null);
+});

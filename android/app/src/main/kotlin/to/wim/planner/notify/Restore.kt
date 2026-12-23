@@ -29,6 +29,14 @@ object Restore {
         }
     }
 
+    /**
+     * Takes away the shown reminders whose task, event, timer or routine moment was meanwhile
+     * done, stopped, deleted or moved: in the app, on another device or by the assistant.
+     */
+    fun clearDone(app: PlannerApp) {
+        for (k in Alarms.shown(app)) if (!stillDue(app, k.reminder)) Notifications.cancelReminder(app, k.reminder.id.hashCode())
+    }
+
     /** Whether what [r] is about is still there and not done: a task in the loaded list, a routine moment not ticked off. */
     fun stillDue(app: PlannerApp, r: Reminder): Boolean {
         val parts = if (r.combined) r.parts else listOf(r)
@@ -42,6 +50,11 @@ object Restore {
             if (Outbox.TEMP in r.target && tasks.none { "task:${it.id}" == r.target }) return true
             return tasks.isEmpty() || tasks.any { "task:${it.id}" == r.target && !it.done }
         }
+        val data = app.repository.state.value.data
+        if (r.target.startsWith("event:")) {
+            return NotifyRestore.eventStands(r, data.eventsAhead) { it >= data.rangeFrom && it < data.rangeTo }
+        }
+        if (r.target.startsWith("time:")) return data.entries.none { "time:${it.id}" == r.target && !it.running }
         if (Reminders.routineMoment(r.id) == null) return true
         val st = app.routines.state.value
         if (!st.loaded) return true

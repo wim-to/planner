@@ -52,6 +52,18 @@ object NotifyRestore {
         return list.filter { r -> Reminders.partIds(r).none { id -> momentOf(id)?.let { m -> until[m]?.let { r.at < it } } == true } }
     }
 
+    /**
+     * Whether the event of [r] still stands as [r] says it: in [events], not declined and not moved
+     * to another time. One that isn't there is gone only where the events are [loaded] (asked with
+     * the start [r] names); one made offline may have its real id by now.
+     */
+    fun eventStands(r: Reminder, events: List<CalEvent>, loaded: (Long) -> Boolean): Boolean {
+        val e = events.firstOrNull { "event:${it.key}" == r.target }
+        // A whole day starts at another moment in another time zone: moved is a day or more.
+        if (e != null) return !e.declined && if (r.allDay) kotlin.math.abs(e.start - r.whenMs) < Dates.DAY else e.start == r.whenMs
+        return events.isEmpty() || Outbox.TEMP in r.target || !loaded(r.whenMs)
+    }
+
     /** When a snooze that was due at [at] shows: then, or a moment after [now] when that passed while the phone was off. */
     fun snoozeAt(at: Long, now: Long): Long = maxOf(at, now + Reminders.LATE_DELAY_MS)
 

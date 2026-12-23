@@ -46,3 +46,11 @@ test('a text being typed stays a field, also once it holds an address', async ()
   assert.equal(showsAsLinks('geen link', { readOnly: true }), true);
   assert.equal(showsAsLinks('www.google.com', { readOnly: true, typing: true }), true);
 });
+
+test('thousands of brackets after an address take no time (audit 2026-12-23, round 3)', () => {
+  const started = performance.now();
+  const parts = splitLinks(`https://a.be/x${')'.repeat(100000)}`);
+  assert.ok(performance.now() - started < 1000);
+  assert.equal(parts[0].url, 'https://a.be/x');
+  assert.equal(parts[1].text.length, 100000);
+});

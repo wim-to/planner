@@ -760,4 +760,27 @@ class RoutineStoreTest {
         val end = store(notion); end.load()
         assertEquals(listOf("Pillen" to listOf("08:00", "20:00")), end.state.value.list.map { it.name to it.times })
     }
+
+    /** Found by the audit of 2026-12-23 (round 3): taken back while the tick was still on its way, it came back done. */
+    @Test fun `a tick taken back before it was saved ends open`() = runBlocking {
+        val notion = MemoryRoutines()
+        val slow = object : RoutineBackend by notion {
+            override suspend fun create(acct: String, db: String, props: JsonObject): JsonObject {
+                if (db == "log") kotlinx.coroutines.delay(80)
+                return notion.create(acct, db, props)
+            }
+        }
+        val s = store(slow)
+        val r = withRoutine(s, Routine(name = "Wandelen", times = emptyList()))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today, "10:00")
+        val m = moments(s, today).single()
+        val done = launch { s.setState(r, m, "done") }
+        kotlinx.coroutines.delay(20)
+        s.setState(r, moments(s, today).single(), "open")
+        done.join()
+        assertEquals("planned", moments(s, today).single().state)
+        s.load()
+        assertEquals("planned", moments(s, today).single().state)
+    }
 }

@@ -175,3 +175,14 @@ test('deleting a time entry from the list leaves another form open and closes it
   await s().deleteEntry(entry);
   assert.equal(s().panel, null);
 });
+
+test('a slot that takes the task while its service refuses the time: the task stays where it was (audit 2026-12-23, round 3)', async () => {
+  const { task, to } = await slots(['a', 'b', 'c']);
+  Object.assign(task('a'), { planWhere: 'service', ps: at(8).toISOString() });
+  refuseTasks = true;
+  assert.equal(await s().addToSlot(task('a'), to), false);
+  refuseTasks = false;
+  assert.deepEqual(keysOf('to'), ['d', 'e'].map(key));
+  assert.deepEqual(keysOf('from'), ['a', 'b', 'c'].map(key));
+  assert.equal(s().tasks.x.list.find((x) => x.id === 'a').ps, at(8).toISOString());
+});
