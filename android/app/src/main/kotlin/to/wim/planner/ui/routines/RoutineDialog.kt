@@ -307,7 +307,7 @@ private fun RoutinePanel(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val label = stringResource(R.string.routine_plus_one_label, stored.name)
-                        OutlinedButton(onClick = { vm.tickRoutine(stored) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.semantics { contentDescription = label }) {
+                        OutlinedButton(onClick = { vm.tickRoutine(stored, moment = moment) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.semantics { contentDescription = label }) {
                             Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                             Text("1")
                         }

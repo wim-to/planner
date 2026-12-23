@@ -233,3 +233,9 @@ test('a time zone named like a part of JavaScript is just an unknown zone', () =
   const [ev] = parseIcs(ics('BEGIN:VEVENT', 'UID:c@x', 'SUMMARY:C', 'DTSTART;TZID=constructor:20261223T100000', 'DTEND;TZID=constructor:20261223T110000', 'END:VEVENT'));
   assert.equal(ev.title, 'C');
 });
+
+test('a cancellation whose file starts with a byte-order mark is one too (audit 2026-12-23, round 9)', () => {
+  const file = (first) => `${first}BEGIN:VCALENDAR\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Weg\r\nDTSTART:20261216T090000Z\r\nDTEND:20261216T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+  assert.deepEqual(parseIcs(file('')), []);
+  assert.deepEqual(parseIcs(file('\uFEFF')), []);
+});

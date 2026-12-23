@@ -170,14 +170,17 @@ object Toggl {
 
     /**
      * [list] after [started] began: Toggl stops the account's other running timer, so that one is
-     * shown as stopped at the new start; the new entry is added or replaces its old copy.
+     * shown as stopped at the new start, or [now] when the started one goes on from before it began (a
+     * stop undone); the new entry is added or replaces its old copy.
      */
-    fun afterStart(list: List<TogglRawEntry>, started: TogglRawEntry): List<TogglRawEntry> {
+    fun afterStart(list: List<TogglRawEntry>, started: TogglRawEntry, now: Long = System.currentTimeMillis()): List<TogglRawEntry> {
         // Saved time that already ended stops nothing.
         if (!started.running) return list.filter { it.id != started.id } + started
-        val others = list.filter { it.id != started.id }.map { if (it.running && it.acct == started.acct) it.copy(running = false, end = maxOf(it.start, started.start)) else it }
+        val others = list.filter { it.id != started.id }.map { if (it.running && it.acct == started.acct) it.copy(running = false, end = stoppedAt(it.start, started.start, now)) else it }
         return others + started
     }
+
+    private fun stoppedAt(start: Long, started: Long, now: Long): Long = if (started > start) started else maxOf(start, now)
 
     /**
      * The body of `PUT workspaces/{wid}/time_entries/{id}`: times in UTC ISO (whole seconds),
@@ -318,9 +321,9 @@ object Toggl {
      * A shown list (the Tijd tab's) after [started] began: the other running entries of its Toggl
      * account are shown as stopped at its start, and it is added or replaces its old copy.
      */
-    fun shownAfterStart(list: List<TimeEntry>, started: TimeEntry): List<TimeEntry> =
+    fun shownAfterStart(list: List<TimeEntry>, started: TimeEntry, now: Long = System.currentTimeMillis()): List<TimeEntry> =
         list.filter { it.id != started.id }.map {
-            if (started.running && it.running && togglId(it.id) != null && it.togglAcct == started.togglAcct) it.copy(running = false, end = maxOf(it.start, started.start)) else it
+            if (started.running && it.running && togglId(it.id) != null && it.togglAcct == started.togglAcct) it.copy(running = false, end = stoppedAt(it.start, started.start, now)) else it
         } + started
 
     /** The catalog the matching needs, from what is cached. */

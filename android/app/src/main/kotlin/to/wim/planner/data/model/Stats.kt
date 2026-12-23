@@ -149,8 +149,8 @@ object Stats {
     /**
      * Taken (Wim, 2026-12-14): a summary of exactly the list Taken shows ([open]: its open tasks,
      * every filter applied), in the period of its date filter. Done tasks ([done]) count only for a
-     * period with bounds (not Alle, Achterstallig or Zonder datum): those passing the same date
-     * filter. Late = open with a deadline before today; planned = open and not still to plan.
+     * period with bounds (not Alle, Achterstallig or Zonder datum): those counted on a day in it
+     * ([doneDay]). Late = open with a deadline before today; planned = open and not still to plan.
      */
     fun taskOverview(open: List<Task>, done: List<Task>, projects: List<Project>, dates: TaskDateFilter, today: LocalDate, weekStart: Int, zone: ZoneId): TaskOverview {
         val late = open.count { t -> t.deadline?.let { Dates.parse(it, zone) }?.let { Dates.dayOf(it, zone).isBefore(today) } == true }
@@ -158,7 +158,7 @@ object Stats {
         val bounded = TaskRange.on(dates) && dates.range != TaskDateRange.OVERDUE && dates.range != TaskDateRange.NONE
         val finished = if (!bounded) null else {
             val seen = open.map { it.id }.toHashSet()
-            done.count { it.done && seen.add(it.id) && TaskRange.passes(it, dates, today, weekStart, zone) }
+            done.count { it.done && seen.add(it.id) && TaskRange.passes(it.copy(deadline = doneDay(it, dates.field, zone)?.toString()), dates.copy(field = TaskDateField.DEADLINE), today, weekStart, zone) }
         }
         val known = projects.map { it.id }.toSet()
         val per = LinkedHashMap<String, Long>()
@@ -167,6 +167,16 @@ object Stats {
             per[key] = (per[key] ?: 0) + 1
         }
         return TaskOverview(open.size, finished, finished?.let { open.size + it }, late, planned, open.size - planned, fold(per.map { (k, v) -> StatsPart(k, v) }))
+    }
+
+    /**
+     * The day a done task counts on: when it was completed (ClickUp and Google Tasks), a Notion task
+     * the filter's own date, without one its last edit. Windows/web: doneOn.
+     */
+    private fun doneDay(t: Task, field: TaskDateField, zone: ZoneId): LocalDate? {
+        if (t.kind != SourceKind.NOTION && t.doneAt != null) return Dates.dayOf(t.doneAt, zone)
+        val at = (if (field == TaskDateField.PLANNING) t.ps else t.deadline) ?: t.edited ?: return null
+        return Dates.parse(at, zone)?.let { Dates.dayOf(it, zone) }
     }
 
     /** The first day Taken's done tasks are asked from: the date filter's first day, or two weeks back when earlier. */

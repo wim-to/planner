@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
-  routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
+  routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, reminderState, withRepeat, FIRST_TIME, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
   packRoutinesCache, unpackRoutinesCache, keepWaitingLogs,
@@ -659,4 +659,29 @@ test('a skipped moment leaves the rest of the day, and today never breaks the st
   // 08:00 today is missed by now: yesterday's streak still stands.
   assert.equal(streak(pills, logs, at('14T19:00')), 2);
   assert.equal(streak(pills, logs, at('15T07:00')), 0);
+});
+
+test('another time for a routine brings no old ticks into the calendar (audit 2026-12-23, round 9)', () => {
+  const later = normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['09:00'] });
+  const now = at('14T21:00');
+  assert.deepEqual(calendarMoments([later], [done('r1', 14, '08:00'), done('r1', 13, '08:00')], day(14), now), []);
+  // One that was planned has its event, whatever its time.
+  const planned = { ...done('r1', 14, '08:00'), event: { calId: 'c', id: 'e' } };
+  assert.deepEqual(calendarMoments([later], [planned], day(14), now).map((m) => [m.time, m.state]), [['08:00', 'done']]);
+  // A counted routine's page only has a time when it was planned.
+  assert.deepEqual(calendarMoments([sport], [done('r3', 14, '18:00')], day(14), now).map((m) => m.state), ['done']);
+});
+
+test('+1 is about the planned moment: the opened one, else the one of today (audit 2026-12-23, round 9)', () => {
+  const plan = (id, routine, d, time) => ({ id, routine, day: `2026-12-${d}`, time, state: 'planned', count: 1 });
+  const logs = [plan('late', 'r3', 14, '18:00'), plan('early', 'r3', 14, '07:00'), plan('past', 'r3', 12, '18:00'), plan('next', 'r3', 15, '18:00')];
+  const now = at('14T09:00');
+  assert.equal(countedMoment(sport, null, logs, now).log.id, 'early');
+  assert.equal(countedMoment(sport, { log: logs[2] }, logs, now).log.id, 'past');
+  assert.equal(countedMoment(sport, { log: logs[3] }, logs, now).log.id, 'early');
+  assert.equal(countedMoment(sport, null, [logs[2], logs[3]], now), null);
+  // Per day: the glass of tonight is still to come.
+  const glasses = [plan('w1', 'r2', 14, '20:00')];
+  assert.equal(countedMoment(water, null, glasses, now), null);
+  assert.equal(countedMoment(water, null, glasses, at('14T20:00')).log.id, 'w1');
 });

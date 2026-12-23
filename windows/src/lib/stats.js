@@ -166,10 +166,19 @@ export function timeStats(entries, projects, win, now = new Date()) {
 }
 
 /**
+ * The date a done task counts on: when it was completed (ClickUp in ms, Google Tasks as a text), a
+ * Notion task the filter's own date, without one its last edit. Android: Stats.doneOn.
+ */
+function doneOn(x, field) {
+  if (x.src !== 'notion' && x.doneAt) return /^\d+$/.test(x.doneAt) ? new Date(Number(x.doneAt)).toISOString() : x.doneAt;
+  return (field === 'planning' ? x.ps : x.deadline) || x.edited || null;
+}
+
+/**
  * Taken (Wim, 2026-12-14): a summary of the tasks Taken shows, in the period of its date filter.
  * `open` = the open tasks with every filter applied but the scope row (taskScopeSplit). Done tasks count only for
- * a period with bounds (not Alle, Achterstallig or Zonder datum): those that pass the same date
- * filter. Late = open with a deadline before today; planned = open with a planning today or later.
+ * a period with bounds (not Alle, Achterstallig or Zonder datum): those counted on a day in it
+ * (doneOn). Late = open with a deadline before today; planned = open with a planning today or later.
  */
 export function taskOverview(open, done, projects, dates, now = new Date(), weekStart = 1) {
   const today = dayStart(now);
@@ -187,7 +196,7 @@ export function taskOverview(open, done, projects, dates, now = new Date(), week
     for (const x of done) {
       if (!x.done || seen.has(x.key)) continue;
       seen.add(x.key);
-      if (passesDates(x, df, now, weekStart)) finished += 1;
+      if (passesDates({ done: true, deadline: doneOn(x, df.field) }, { ...df, field: 'deadline' }, now, weekStart)) finished += 1;
     }
   }
   const per = new Map();

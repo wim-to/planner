@@ -147,7 +147,7 @@ function byParts({ STANDARD: std, DAYLIGHT: dst }) {
  */
 export function parseIcs(text) {
   if (typeof text !== 'string' || text.length > MAX_BYTES) return [];
-  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
   const described = describedZones(lines);
   const out = [];
   const stack = [];

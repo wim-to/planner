@@ -11,7 +11,7 @@ import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, routi
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, countedMoment, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 /** Google took a left-behind series only when nobody wrote it lately: another device may be moving it now. */
@@ -717,11 +717,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
 
     /**
      * Gedaan: the next moment of today is done (a count routine: one more today). [time] picks a
-     * moment ("08:00"); null takes the next one. Shows a toast with Ongedaan maken.
+     * moment ("08:00"); null takes the next one. A count routine's planned moment ([moment] its panel
+     * was opened from, or today's, countedMoment) is the one that is done. Shows a toast with Ongedaan maken.
      */
     // One write per routine at a time: its circle and its right-click menu can't log it twice.
     tickRoutine: oneAtATimePer((routine, opts) => `${routine.id}|${opts?.time || ''}|${opts?.day || ''}`, (routine, opts) => get().tickRoutineNow(routine, opts), false),
-    async tickRoutineNow(routine, { time, state = 'done', day = null, tell = get().pushUndo } = {}) {
+    async tickRoutineNow(routine, { time, state = 'done', day = null, moment = null, tell = get().pushUndo } = {}) {
       const now = new Date();
       // A count of a planned moment is for that moment's day.
       const on = day ? parseYMD(day) : now;
@@ -730,6 +731,8 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       let after = null;
       if (routine.repeat === 'count') {
         if (state !== 'done') return false;
+        const planned = day ? null : countedMoment(routine, moment, logs, now);
+        if (planned) return get().tickMoment(planned, 'done', tell);
         before = await freshLog(routine, dayEntry(routine, on, logs));
         after = before ? { ...before, count: before.count + 1 } : { routine: routine.id.replace(/-/g, ''), day: ymd(on), time: null, state: 'done', count: 1 };
       } else {

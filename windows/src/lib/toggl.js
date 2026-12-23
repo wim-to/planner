@@ -184,6 +184,33 @@ export function replaceTogglEntry(list, id, updated) {
   return list.map((e, j) => (j === i ? updated : e));
 }
 
+/**
+ * What was changed in Toggl's entries here while a load of them was under way: it was asked before,
+ * and would undo a stop or drop a timer that was just started (audit 2026-12-23, round 9). Android: ListEdits.
+ */
+export function createTogglEdits() {
+  let edits = [];
+  return {
+    /** The entry `id` is now `entry`, or gone (null). */
+    record(id, entry, now = Date.now()) {
+      edits = [...edits.filter((e) => e.id !== id && now - e.at < 10 * 60000), { id, entry: entry || null, at: now }];
+    },
+    /** `list` as a load begun at `startedAt` gave it, for one account and [from, to), with those changes. */
+    apply(list, startedAt, { acct, from, to }) {
+      return edits
+        .filter((e) => e.at >= startedAt)
+        .reduce((out, { id, entry }) => {
+          const here = out.some((x) => x.id === id);
+          if (!entry) return here ? out.filter((x) => x.id !== id) : out;
+          return here || ((entry.acct || '0') === acct && entry.start >= from && entry.start < to) ? replaceTogglEntry(out, id, entry) : out;
+        }, list);
+    },
+    clear() {
+      edits = [];
+    },
+  };
+}
+
 /** True when Toggl refused because of its hourly limit. */
 export const isTogglLimit = (e) => !!e && (e.status === 402 || e.status === 429);
 

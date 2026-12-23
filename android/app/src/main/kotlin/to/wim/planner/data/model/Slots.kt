@@ -241,11 +241,12 @@ object Slots {
         return if (went != null && p != null && (samePlan(p, went.now) || samePlan(p, went.was))) went.was else follow(task, fromStart, fromEnd, toStart, toEnd, zone)
     }
 
-    fun afterLeave(start: Long, end: Long, ids: List<String>, minutes: Map<String, Int>, id: String): Leave {
+    /** A slot after the task [id] left it: with one open task left it turns back into that one; one that is completed ([done]) keeps its slot. */
+    fun afterLeave(start: Long, end: Long, ids: List<String>, minutes: Map<String, Int>, id: String, done: Set<String> = emptySet()): Leave {
         if (id !in ids) return Leave(ids, end, null)
         val rest = ids - id
         val total = ((end - start) / Dates.MINUTE).toInt()
-        val dissolve = if (rest.size == 1) rest[0] to (minutes[rest[0]] ?: total) else null
+        val dissolve = if (rest.size == 1 && rest[0] !in done) rest[0] to (minutes[rest[0]] ?: total) else null
         return Leave(rest, end, dissolve)
     }
 

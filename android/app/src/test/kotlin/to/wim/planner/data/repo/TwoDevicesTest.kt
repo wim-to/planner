@@ -587,4 +587,20 @@ class TwoDevicesTest {
         assertTrue(repo.state.value.toggl.none { it.description == "Bellen" })
         scope.cancel()
     }
+
+    @Test
+    fun `undo of an edit while an earlier one still waits goes back to that one (audit 2026-12-23, round 9)`() = runBlocking {
+        val (repo, _) = shown()
+        val seen = jsonOf("properties" to PlannerJson.parseToJsonElement("""{"Naam":{"type":"title","title":[{"type":"text","text":{"content":"nul"},"plain_text":"nul"}]}}"""))
+        val entry = TimeEntry("local-1", "p", "een", ms(8), ms(9), seen = seen)
+        show(repo, entry)
+        val notices = mutableListOf<Notice>()
+        val job = scope.launch { repo.notices.collect { notices += it } }
+        assertTrue(repo.saveEntry(entry, entry.start, entry.end, "twee", null))
+        sent.clear()
+        notices.filterIsInstance<Notice.TimerSaved>().single().undo!!()
+        assertTrue(sent.single().second.toString(), sent.single().second.toString().contains("\"een\""))
+        job.cancel()
+        scope.cancel()
+    }
 }

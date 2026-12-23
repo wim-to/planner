@@ -244,6 +244,8 @@ class TogglThrottleTest {
             TimeEntry("toggl:3", "p", "c", 5000, running = true, readOnly = true, togglAcct = "0"),
         )
         assertEquals(listOf(false, true, true), shown.map { it.running })
+        // A stop undone goes on from before the other began: that one ends now, not at its own start.
+        assertEquals(9000L, Toggl.afterStart(listOf(started), old, now = 9000)[0].end)
     }
 
     @Test

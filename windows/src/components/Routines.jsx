@@ -205,8 +205,8 @@ function LowSupply({ routine: r }) {
   );
 }
 
-/** Under a count routine's title, in place of the status: its progress ("1 van 3") and +1. */
-function CountStatus({ routine: r }) {
+/** Under a count routine's title, in place of the status: its progress ("1 van 3") and +1, for `moment` when the panel was opened from one. */
+function CountStatus({ routine: r, moment }) {
   const t = useT();
   const [busy, run] = useBusy();
   useStore((s) => s.routineLogs());
@@ -214,7 +214,7 @@ function CountStatus({ routine: r }) {
   return (
     <span className="row" style={{ gap: 8 }}>
       <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
-      <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} aria-label={t('routines.plusOneLabel', { name: r.name })} onClick={() => run(() => useStore.getState().tickRoutine(r))}>
+      <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} aria-label={t('routines.plusOneLabel', { name: r.name })} onClick={() => run(() => useStore.getState().tickRoutine(r, { moment }))}>
         <Add16Regular />1
       </button>
     </span>
@@ -1102,7 +1102,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       <PanelForm id="routine-form" onSubmit={save}>
         <TitleInput label={t('routines.name')} value={draft.title} onChange={(title) => edit({ title })} />
         <div className="row title-meta">
-          {count ? <CountStatus routine={routine} /> : <StateButton label={t('task.status')} value={draft.state} options={stateOptions} onChange={(v) => edit({ state: v })} />}
+          {count ? <CountStatus routine={routine} moment={moment} /> : <StateButton label={t('task.status')} value={draft.state} options={stateOptions} onChange={(v) => edit({ state: v })} />}
           {/* The category as a task's project: its colour and name (ProjectLine), as on the phone. */}
           {routine.category && <ProjectLine project={{ name: routine.category, color: place.color || undefined }} />}
         </div>

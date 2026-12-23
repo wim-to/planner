@@ -264,3 +264,15 @@ test('Routines: a count routine counts in times, the week still running too; a c
   assert.equal(one.total, 2);
 });
 
+test('Taken: a completed task counts on the day it was done, a Notion one on its date, else its last edit (audit 2026-12-23, round 9)', () => {
+  const done = [
+    { key: 'cu', src: 'clickup', done: true, doneAt: String(Date.parse('2026-12-16T08:00:00+01:00')) }, // no dates at all
+    { key: 'cuOld', src: 'clickup', done: true, deadline: '2026-12-18', doneAt: String(Date.parse('2026-12-10T08:00:00+01:00')) },
+    { key: 'gt', src: 'gtasks', done: true, doneAt: '2026-12-13T23:30:00.000Z' }, // Monday 0:30 here
+    { key: 'gtOld', src: 'gtasks', done: true, doneAt: '2026-12-13T22:30:00.000Z' },
+    { key: 'n', src: 'notion', done: true, deadline: null, edited: '2026-12-15T10:00:00.000Z' },
+    { key: 'nOld', src: 'notion', done: true, deadline: '2026-12-08', edited: '2026-12-15T10:00:00.000Z' },
+  ];
+  assert.equal(taskOverview([], done, projects, { field: 'deadline', range: 'thisWeek' }, NOW, 1).done, 3);
+  assert.equal(taskOverview([], done, projects, { field: 'planning', range: 'thisWeek' }, NOW, 1).done, 4);
+});

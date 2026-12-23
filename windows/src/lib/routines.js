@@ -539,9 +539,13 @@ export function countDueNow(routine, logs, now = new Date(), weekStart = 1) {
   return !!due && due <= ymd(now);
 }
 
-/** The log entry a +1 adds to (the day's own page of a count routine), or null when there is none yet. */
+/**
+ * The log entry a +1 adds to (the day's own page of a count routine), or null when there is none yet.
+ * Per week or month the page of a planned moment (it has a time) stays one: dragging that moment
+ * would take the day's other ones along (audit 2026-12-23, round 9). Android: Routines.dayEntry.
+ */
 export const dayEntry = (routine, day, logs) =>
-  logs.find((l) => sameId(l.routine, routine.id) && l.day === ymd(day) && l.state === 'done') || null;
+  logs.find((l) => sameId(l.routine, routine.id) && l.day === ymd(day) && l.state === 'done' && (routine.period === 'day' || !l.time)) || null;
 
 /** How a day went for a fixed-moment routine: none (not due), future, done, partial, skipped or missed. */
 export function dayState(routine, day, logs, now = new Date()) {
@@ -892,9 +896,10 @@ export const calendarPast = (state) => state === 'done' || state === 'skipped' |
 
 /**
  * What the calendar shows of routines on [day] (docs/planner-spec.md, "Routines"): only planned
- * moments. That is every moment of an "Altijd inplannen" routine, a log page in state Ingepland, and
- * one that was planned at its own time and then done or skipped (its time is none of the routine's
- * fixed times). Each {id, day ("YYYY-MM-DD"), routine, time ("HH:MM" or null for the whole day), state, log}; the state
+ * moments. That is every moment of an "Altijd inplannen" routine, one with a Google event, a log page
+ * in state Ingepland, and a counted routine's page with a time (only a planned one gets that). A page of
+ * a fixed moment without an event was ticked off on the Routines page, whatever its time: with "another
+ * time than the routine's" as the sign of a plan, a new time put every old tick here (audit 2026-12-23, round 9). Each {id, day ("YYYY-MM-DD"), routine, time ("HH:MM" or null for the whole day), state, log}; the state
  * is done, skipped, planned, missed or open as in momentStates.
  */
 export function calendarMoments(routines, logs, day, now = new Date(), series = null) {
@@ -910,15 +915,14 @@ export function calendarMoments(routines, logs, day, now = new Date(), series = 
     if (r.repeat !== 'count') {
       momentStates(r, day, logs, now).forEach((m, i) => {
         if (m.log) used.add(m.log.id);
-        const own = m.log && m.log.time && !r.times.includes(m.log.time);
-        if (!(always || (m.log && (m.log.state === 'planned' || m.log.event)) || own)) return;
+        if (!(always || (m.log && (m.log.state === 'planned' || m.log.event)))) return;
         out.push({ id: m.log && m.log.event ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
       });
     }
     // Planned on a day the routine is not due, or a counted routine planned at a time.
     for (const l of logs) {
       if (l.routine !== id || l.day !== key || used.has(l.id)) continue;
-      if (l.state !== 'planned' && !l.time && !l.event) continue;
+      if (l.state !== 'planned' && !l.event && !(r.repeat === 'count' && l.time)) continue;
       if (r.repeat === 'count' && r.period === 'day' && l.state !== 'planned' && !l.event) continue;
       const state = l.state === 'planned' && key < today ? 'missed' : l.state;
       out.push({ id: `rt:${l.id}`, day: key, routine: r, time: l.time, state, log: l });
@@ -957,6 +961,21 @@ export function panelMoment(routine, moment, logs, now = new Date()) {
     if (m) return { id: `rt:${m.log?.id || `${routine.id}|${day}|${m.time || ''}`}`, day, routine, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null };
   }
   return plannedAhead(routine, logs, now, 1).find((m) => m.day === day) || null;
+}
+
+/**
+ * The planned moment +1 on a counted routine is about: the one its panel was opened from (`moment`,
+ * not of a later day), else today's first; of a routine counted per day only one whose time has come,
+ * as the others are still to do. Null: none, it is one more today. Android: Routines.countedMoment.
+ */
+export function countedMoment(routine, moment, logs, now = new Date()) {
+  const today = ymd(now);
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const planned = logs.filter((l) => sameId(l.routine, routine.id) && l.state === 'planned' && l.day <= today);
+  const l =
+    planned.find((x) => moment?.log && x.id === moment.log.id) ||
+    planned.filter((x) => x.day === today && (routine.period !== 'day' || !x.time || x.time <= time)).sort((a, b) => (a.time || '').localeCompare(b.time || ''))[0];
+  return l ? { id: `rt:${l.id}`, day: l.day, routine, time: l.time || null, state: 'planned', log: l } : null;
 }
 
 /**

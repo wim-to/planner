@@ -198,3 +198,32 @@ test("a planned moment of a routine counted per day goes once it is counted, and
   assert.equal(w.s().events.length, 1);
   assert.equal(w.s().routines.logs.filter((l) => l.day === ymd(today) && l.count > 0).length, 0);
 });
+
+test('+1 on a counted routine is for its planned moment of today, with one undo (audit 2026-12-23, round 9)', async () => {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const counted = async (period) => {
+    const w = await world({ props: { [P.repeat]: { select: { name: V.repeat.count } }, [P.count]: { number: 3 }, [P.period]: { select: { name: V.period[period] } }, [P.always]: { checkbox: false }, [P.times]: { rich_text: [] } } });
+    w.set({ events: [{ id: 'e', calId: 'cal@x', title: 'Pil', start, end: new Date(start.getTime() + 1800000), allDay: false, transparency: 'opaque', recurringEventId: null, routineId: 'aaaabbbb', routineAt: null }] });
+    w.one = () => w.s().routines.list[0];
+    w.logs = () => w.s().routines.logs.map((l) => [l.time, l.state, l.count]);
+    return w;
+  };
+  const week = await counted('week');
+  await week.s().tickRoutine(week.one());
+  assert.deepEqual(week.logs(), [['00:00', 'done', 1]]);
+  assert.equal(week.s().events.length, 1);
+  await week.undo();
+  assert.deepEqual(week.logs(), []);
+  // Another one that day is no part of the planned moment: dragging that would take it along.
+  await week.s().tickRoutine(week.one());
+  await week.s().tickRoutine(week.one());
+  assert.deepEqual(week.logs().sort(), [[null, 'done', 1], ['00:00', 'done', 1]]);
+  const day = await counted('day');
+  await day.s().tickRoutine(day.one());
+  assert.deepEqual(day.logs(), [[null, 'done', 1]]);
+  assert.equal(day.s().events.length, 0);
+  await day.undo();
+  assert.deepEqual(day.logs(), []);
+  assert.equal(day.s().events.length, 1);
+});

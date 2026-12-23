@@ -288,4 +288,21 @@ class StatsTest {
         val entries = List(4) { TimeEntry("$it", "a", "", at(16, 9) + it * 60_000, at(16, 9) + it * 60_000 + 45_000) }
         assertEquals(3L, Stats.time(entries, projects, week, nowMs, zone).value)
     }
+
+    /** Audit 2026-12-23, round 9: ClickUp and Google tasks on the day they were done, a Notion one on its date, else its last edit. */
+    @Test
+    fun takenCountsADoneTaskOnTheDayItWasDone() {
+        fun ms(at: String) = java.time.Instant.parse(at).toEpochMilli()
+        val done = listOf(
+            task("cu", SourceKind.CLICKUP, "a").copy(doneAt = ms("2026-12-16T07:00:00Z")),
+            task("cuOld", SourceKind.CLICKUP, "a", deadline = "2026-12-18").copy(doneAt = ms("2026-12-10T07:00:00Z")),
+            task("gt", SourceKind.GTASKS, "a").copy(doneAt = ms("2026-12-13T23:30:00Z")),
+            task("gtOld", SourceKind.GTASKS, "a").copy(doneAt = ms("2026-12-13T22:30:00Z")),
+            task("n", SourceKind.NOTION, "a").copy(edited = "2026-12-15T10:00:00.000Z"),
+            task("nOld", SourceKind.NOTION, "a", deadline = "2026-12-08").copy(edited = "2026-12-15T10:00:00.000Z"),
+        )
+        val week = TaskDateFilter(range = TaskDateRange.THIS_WEEK)
+        assertEquals(3, Stats.taskOverview(emptyList(), done, projects, week, now.toLocalDate(), 1, zone).done)
+        assertEquals(4, Stats.taskOverview(emptyList(), done, projects, week.copy(field = TaskDateField.PLANNING), now.toLocalDate(), 1, zone).done)
+    }
 }

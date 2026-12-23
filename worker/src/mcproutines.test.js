@@ -231,3 +231,33 @@ test('a pair of databases Notion does not give leaves the other routines readabl
   // None of them: the problem itself.
   await assert.rejects(tools.list_routines.run({}, { ...partial, call: async () => { throw new ToolError('Notion answered 503: down'); } }), /503/);
 });
+
+test('mark_routine: a counted routine that is planned today counts for that moment (audit 2026-12-23, round 9)', async () => {
+  const counted = (period) => ({ id: 'bbbb-2222', properties: { Naam: title('Wandelen'), Herhalen: { select: { name: 'X keer per periode' } }, Aantal: { number: 3 }, Periode: { select: { name: period } } } });
+  const at = (h) => ({ ...event, extendedProperties: { private: { plannerRoutine: 'bbbb2222' } }, start: { dateTime: `2026-12-14T${h}:00:00+01:00` }, end: { dateTime: `2026-12-14T${h}:30:00+01:00` } });
+  const week = fakeCtx({ routines: [counted('Week')], events: [at('12')] });
+  const out = await tools.mark_routine.run({ routine: 'Wandelen' }, week.ctx);
+  assert.deepEqual(week.writes.map((w) => w.method), ['POST']);
+  assert.equal(week.writes[0].body.properties.Moment.date.start, '2026-12-14T12:00:00+01:00');
+  assert.equal(out.routine.planned_now, false);
+  assert.equal(out.routine.progress.done, 1);
+  const twice = fakeCtx({ routines: [counted('Week')], events: [at('12')] });
+  await tools.mark_routine.run({ routine: 'Wandelen', amount: 2 }, twice.ctx);
+  assert.deepEqual(twice.writes.map((w) => [w.method, w.body.properties.Moment.date.start, w.body.properties.Aantal.number]), [['POST', '2026-12-14T12:00:00+01:00', 2]]);
+  // Taking one back finds the page of the ticked moment.
+  const page = { id: 'cccc-3333', properties: { Routine: { relation: [{ id: 'bbbb-2222' }] }, Moment: { date: { start: '2026-12-14T07:00:00+01:00' } }, Status: { select: { name: 'Gedaan' } }, Aantal: { number: 1 } } };
+  const back = fakeCtx({ routines: [counted('Week')], logs: [page] });
+  await tools.mark_routine.run({ routine: 'Wandelen', state: 'open' }, back.ctx);
+  assert.deepEqual(back.writes.map((w) => w.body), [{ archived: true }]);
+  const other = { ...page, id: 'dddd-4444', properties: { ...page.properties, Moment: { date: { start: '2026-12-14' } } } };
+  const part = fakeCtx({ routines: [counted('Week')], logs: [page, other] });
+  assert.match((await tools.mark_routine.run({ routine: 'Wandelen', state: 'open', amount: 2 }, part.ctx)).note, /Only 1 was taken back/);
+  // Per day the count goes up and the planned moment goes; one later today stays.
+  const day = fakeCtx({ routines: [counted('Dag')], events: [at('08')] });
+  await tools.mark_routine.run({ routine: 'Wandelen', amount: 2 }, day.ctx);
+  assert.deepEqual(day.writes.map((w) => w.method), ['POST', 'DELETE']);
+  assert.equal(day.writes[0].body.properties.Aantal.number, 2);
+  const later = fakeCtx({ routines: [counted('Dag')], events: [at('12')] });
+  await tools.mark_routine.run({ routine: 'Wandelen' }, later.ctx);
+  assert.deepEqual(later.writes.map((w) => w.method), ['POST']);
+});

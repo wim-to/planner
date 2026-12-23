@@ -822,18 +822,30 @@ class RoutineStore(
 
     /**
      * Gedaan (or with [state] "skipped" Overslaan): the next moment of today, or the moment at [time]
-     * when [pick] is true. A count routine gets one more today. Returns what puts it back
+     * when [pick] is true. A count routine gets one more today: its planned moment ([moment] its
+     * screen was opened from, or today's, [Routines.countedMoment]) is then the one that is done. Returns what puts it back
      * ("Ongedaan maken"), or null when there was nothing to change. Throws [RoutineWriteException].
      */
-    suspend fun tick(routine: Routine, state: String = "done", time: String? = null, pick: Boolean = false): (suspend () -> Unit)? = tickTurns.of(routine).withLock { tickNow(routine, state, time, pick, now().toLocalDate()) }
+    suspend fun tick(routine: Routine, state: String = "done", time: String? = null, pick: Boolean = false, moment: CalMoment? = null): (suspend () -> Unit)? {
+        val planned = if (routine.isCount && state == "done") Routines.countedMoment(routine, moment, _state.value.all, now()) else null
+        if (planned != null) return tickMoment(planned, state)
+        return tickTurns.of(routine).withLock { tickNow(routine, state, time, pick, now().toLocalDate()) }
+    }
 
     /**
      * Ticks off the moment of a reminder, on the reminder's own [day]: its button may be tapped after
-     * midnight (audit 2026-12-22, round 12). False when the routine has no such moment (any more).
+     * midnight (audit 2026-12-22, round 12). [count]: the reminder of a counted routine's period
+     * ([Reminders.isCount]), not of one planned moment. False when the routine has no such moment (any more).
      */
-    suspend fun tickReminder(routine: Routine, day: LocalDate, time: String?, state: String): Boolean {
+    suspend fun tickReminder(routine: Routine, day: LocalDate, time: String?, state: String, count: Boolean = false): Boolean {
         val st = _state.value
-        val planned = Routines.calendarMoments(listOf(routine), st.all, day, now(), st.series).firstOrNull { it.time == time }
+        // "Nog 2 te gaan": +1 is for the moment still planned that day, as in the app, and else one
+        // more, also when one at the reminder's time is done already (audit 2026-12-23, round 9).
+        val planned = if (count && routine.isCount && state == "done") {
+            Routines.countedMoment(routine, null, st.all, if (day == now().toLocalDate()) now() else day.atTime(23, 59))
+        } else {
+            Routines.calendarMoments(listOf(routine), st.all, day, now(), st.series).firstOrNull { it.time == time }
+        }
         if (planned != null) {
             tickMoment(planned, state, day)
             return true

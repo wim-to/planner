@@ -6,6 +6,7 @@
 import {
   LOG_DAYS,
   countProgress,
+  countedMoment,
   dayEntry,
   daysLeft,
   logFromPage,
@@ -336,13 +337,24 @@ export function routineTools({ ToolError }) {
     if (amount > 1 && r.repeat !== 'count') throw new ToolError(`amount is only for a counted routine; mark the moments of "${r.name}" one after another.`);
     let before = null;
     let after = null;
+    // The planned moment this counts for, as in the apps: it is no longer planned.
+    let planned = null;
+    let more = null;
     if (r.repeat === 'count') {
       if (state === 'skipped') throw new ToolError(`"${r.name}" counts how often per ${r.period}: it can only go up (done) or down (open).`);
       before = dayEntry(r, d.now, d.logs);
-      if (state === 'done') after = before ? { ...before, count: before.count + amount } : { routine: id0, day: today, time: null, state: 'done', count: amount };
+      if (state === 'done') planned = countedMoment(r, null, d.logs, d.now)?.log || null;
+      if (planned && r.period !== 'day') {
+        before = isEventLog(planned) ? null : planned;
+        after = { ...planned, state: 'done', count: amount };
+      } else if (state === 'done') after = before ? { ...before, count: before.count + amount } : { routine: id0, day: today, time: null, state: 'done', count: amount };
       else {
+        // A ticked planned moment is a page of its own.
+        before = before || d.logs.find((l) => String(l.routine).replace(/-/g, '') === id0 && l.day === today && l.state === 'done') || null;
         if (!before || before.count < 1) throw new ToolError(`Nothing of "${r.name}" is counted today.`);
         after = before.count > amount ? { ...before, count: before.count - amount } : null;
+        // Another planned moment of today is a page of its own.
+        if (before.count < amount && countProgress({ ...r, period: 'day' }, d.now, d.logs).done > before.count) more = `Only ${before.count} was taken back: today's others were counted separately. Ask again for the rest.`;
       }
     } else {
       const states = momentStates(r, d.now, d.logs, d.now);
@@ -359,8 +371,18 @@ export function routineTools({ ToolError }) {
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };
       }
     }
-    const { id, left, note } = await writeLog(d, r, before, after);
-    const logs = [...(after ? [{ ...after, id }] : []), ...d.logs.filter((l) => !before || l.id !== before.id)];
+    const { id, left, note: stockNote } = await writeLog(d, r, before, after);
+    let note = [stockNote, more].filter(Boolean).join(' ');
+    if (planned && r.period === 'day') {
+      try {
+        if (planned.event) await googleCal(ctx, ToolError, planned.event.calId, `events/${enc(planned.event.id)}`, { method: 'DELETE' });
+        else await writeLog(d, r, planned, null);
+      } catch {
+        note = [note, 'It is counted, but its planned moment is still in the calendar.'].filter(Boolean).join(' ');
+        planned = null;
+      }
+    }
+    const logs = [...(after ? [{ ...after, id }] : []), ...d.logs.filter((l) => (!before || l.id !== before.id) && (!planned || l.id !== planned.id))];
     const out = routineOut(r.supply ? { ...r, supply: { ...r.supply, stock: left } } : r, { ...d, logs });
     return { changed: true, state, routine: out, ...(note ? { note } : {}), ...(d.problems.length ? { problems: d.problems } : {}) };
   }

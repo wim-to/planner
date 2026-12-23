@@ -1883,7 +1883,7 @@ class PlannerRepository(
             val cur = freshSlot(known)
             // Its completed tasks count too: a slot that still holds them stays (as on Windows and the web).
             val lines = slotLines(known, cur, members.map { it.id })
-            val r = Slots.afterLeave(cur.start, cur.end, lines.map { it.id }, lines.mapNotNull { l -> l.minutes?.let { l.id to it } }.toMap(), task.id)
+            val r = Slots.afterLeave(cur.start, cur.end, lines.map { it.id }, lines.mapNotNull { l -> l.minutes?.let { l.id to it } }.toMap(), task.id, lines.filterNot { it.open }.map { it.id }.toSet())
             val dissolve = r.dissolve
             if (dissolve != null && Slots.withNotes(cur.description.orEmpty(), "").isEmpty()) {
                 deleteEvent(cur, notify = false, quiet = true)
@@ -2529,8 +2529,9 @@ class PlannerRepository(
                 val p = Planning.planOf(t, z)
                 if (p == null || p.start != draft.start || p.end != draft.end) planTask(t, Plan(draft.start, draft.end, false), keepHosts = true, quiet = true)
             }
-            // Google makes the occurrences of another rule.
-            if (repeat != null) reloadRange()
+            // Google makes the occurrences of another rule or time; the ones shown here still have the old one.
+            // Not waited for: the change is saved.
+            if (repeat != null || (series != null && scope != SeriesScope.THIS)) this.scope.launch { reloadRange() }
             if (!quiet) {
                 // Undo writes the old values back, for one event (not a series) whose guest list stayed.
                 val back = if (series == null || scope == SeriesScope.THIS) UndoEdits.eventDraft(e, draft) else null
@@ -3524,9 +3525,13 @@ class PlannerRepository(
         entryEdits.sent(at, "", entry, until = at + TimeTracking.RECENT_MS)
     }
 
+    /** Whether a change of [entry] waits here to be sent to Notion. */
+    private fun waits(entry: TimeEntry): Boolean =
+        Outbox.isTempId(entry.id) || outbox?.targets("notion").orEmpty().keys.any { (Slots.notionId(it) ?: it) == entry.id }
+
     /** What [page], Notion's answer to a write, says of the fields Planner writes; null when that write waits here. */
     private fun seenAfter(page: JsonObject, cfg: TimeConfig, entry: TimeEntry): JsonObject? {
-        if (Outbox.isTempId(entry.id) || outbox?.targets("notion").orEmpty().keys.any { (Slots.notionId(it) ?: it) == entry.id }) return null
+        if (waits(entry)) return null
         return TimeTracking.parseEntry(page, cfg, entry.projectId, zone())?.seen?.takeIf { !it.o("properties").isNullOrEmpty() }
     }
 
@@ -3658,6 +3663,8 @@ class PlannerRepository(
             }
             val kept = withRest(base, cfg, props)
             val all = JsonObject(kept + back.orEmpty().filterKeys { it in kept || it in extraValues.orEmpty() })
+            // While an earlier change of it waits here, Notion's copy ([TimeEntry.seen]) is older than what this one replaces.
+            val behind = waits(entry)
             val seen = seenAfter(notionOf(cfg).updatePage(entry.id, all), cfg, entry)
             val saved = if (seen != null) updated.copy(seen = seen) else updated
             // Signed out meanwhile: nothing to keep for the next account.
@@ -3678,7 +3685,7 @@ class PlannerRepository(
                 } else {
                     {
                         // Compared with what was saved, not with what is shown: a load may still have brought the old text.
-                        val were = KeepRest.restored(all.keys - cfg.date, base.seen.o("properties"))
+                        val were = if (behind) null else KeepRest.restored(all.keys - cfg.date, base.seen.o("properties"))
                         saveEntry(saved, if (times) entry.start else saved.start, if (times) entry.end else saved.end, description?.let { entry.description }, opdrachtId?.let { entry.opdrachtIds.firstOrNull() ?: "" }, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" }, back = were)
                         Unit
                     }

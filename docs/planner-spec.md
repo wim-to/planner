@@ -673,9 +673,9 @@ panel shows it.
   leaving): every task it held moves along by as much as the slot's start moved and stays inside the
   new window, pushed in at the edge; a task that had the slot's times, or is as long as the slot or
   longer, gets the slot's times; one without an end keeps having none (`followSlot`, `Slots.follow`).
-- **Opsplitsen**: a task with a time of its own keeps it; the others follow one another from the
-  slot's start. With one task left the slot turns back into that task: one with a time of its own
-  keeps it.
+- **Opsplitsen**: a task with a time of its own and one planned elsewhere since keep it; the others follow one another
+  from the slot's start. With one open task left the slot turns back
+  into that task: one with a time of its own keeps it. A completed task alone keeps its slot.
 
 **Recognising events** (one function per platform: Windows/web `eventKind` / `eventProjectId` in
 `lib/planning.js`, Android `EventKinds`), in this order: a planned routine moment
@@ -1045,7 +1045,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   any language. A linked database that lacks a column is refused (not linked) with the missing names, in its
   own language. Notion's API can't rename options, so existing databases are never translated.
   One log page per moment done, skipped or planned; a "X keer per …" routine keeps one log page per
-  day with `Aantal` (each +1 adds one). A log page's creation time (Notion's created_time) is when
+  day with `Aantal` (each +1 adds one). A +1, also from the widget, the watch, a reminder or the MCP
+  server, is for the moment planned today (the one the panel was opened from, else the first; per dag
+  only one whose time has come): per week or month that moment's own page is Gedaan, at its time; per
+  dag the day gets one more and the planned moment goes (audit 2026-12-23, round 9). A log page's creation time (Notion's created_time) is when
   the moment was ticked off: a routine's history shows "Gedaan om 07:32" (Wim, 2026-12-18; only on
   the moment's own day, not for count routines or Health Connect ticks), and the MCP server's
   routine_history gives it as `checked_off_at`. Missed moments are never stored: a moment is missed on a
@@ -1107,8 +1110,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   ("12 u 30", the app's own duration format everywhere), bar per project, "a gefactureerd · b nog
   niet" when a project has an invoiced status, with either scope. **Taken**: the open tasks of
   the list ("8 open"), "x van y afgerond" for a period with bounds (the period's done tasks pass the
-  same date filter; a ClickUp or Google task counts at its own done time, a Notion one at its
-  deadline, without one at its last edit), "n te laat" in red (a deadline before today), bar per
+  same date filter; a ClickUp or Google task counts on the day it was done, whatever its dates, a Notion one at its
+  deadline or planning, without one at its last edit), "n te laat" in red (a deadline before today), bar per
   project, "a ingepland · b nog niet". **Routines**: the share of the period's past moments done
   ("87 %"; skipped ones and the ones still ahead today left out; paused routines don't count; a
   count routine counts per finished period; Alle starts at the first logged day), "a van b
@@ -1285,7 +1288,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   this in the project colour ("Samen in een tijdslot"). A new slot starts at the earliest task and
   lasts as long as its tasks together. After that only you change its length (Wim, 2026-12-08): a
   task joining or leaving a slot never makes it longer or shorter ("Lengte aanpassen aan de taken"
-  in the block menu fits it to its tasks). With one task left (and no text of your own in the event) the slot turns back into that planned
+  in the block menu fits it to its tasks). With one open task left (and no text of your own in the event) the slot turns back into that planned
   task, for its own length (unknown: the slot's). However a task joins a slot (dropped on it, its
   "Taak toevoegen" row, the new slot form), it is planned in it, so Taken's Niet ingepland no longer
   lists it (Wim, 2026-12-11: the PC planned only a task moved within its slot): at its own time when
