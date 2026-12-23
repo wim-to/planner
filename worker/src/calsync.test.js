@@ -613,3 +613,13 @@ test('clearing lists a series once and says so when Google refuses to remove a c
   refuse = [];
   assert.deepEqual(await clearCopies(settings, 'dest', 'good-1', fetchImpl), { status: 200, body: { deleted: 1, more: false } });
 });
+
+test('a calendar that takes no copies does not use up the calls of the next job (audit 2026-12-23, round 1)', async () => {
+  const work = Array.from({ length: 20 }, (_, i) => timed(`e${i}`, `2026-12-0${(i % 5) + 1}T09:0${i % 10}:00Z`, `2026-12-0${(i % 5) + 1}T10:00:00Z`));
+  const google = fakeGoogle({ shut: [], dest: [], work });
+  const job = settings.jobs[0];
+  const two = { ...settings, jobs: [{ ...job, DESTINATION_CALENDAR_ID: 'shut', SYNC_TAG: 'Sync-other' }, job] };
+  const shut = async (url, init) => (init?.method === 'POST' && String(url).includes('/shut/') ? Response.json({ error: { message: 'forbidden' } }, { status: 403 }) : google.fetchImpl(url, init));
+  const run = await runAccount(two, 'good-1', shut, { now: NOW, budget: 30 });
+  assert.deepEqual([run.created, run.failed, run.ok, run.incomplete], [20, 3, false, false]);
+});

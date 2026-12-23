@@ -112,7 +112,8 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
 
     /**
      * What [read] gives for every workspace, together: one that refuses the space or folder is skipped.
-     * No connection, too many requests or a refusal by all of them is thrown.
+     * Anything else (no connection, too many requests, ClickUp itself down) is thrown, as is a refusal
+     * by all of them: a shorter list would look like the whole one.
      */
     private suspend fun <T> acrossTeams(teams: List<CuNode>, read: suspend (CuNode) -> List<T>): List<T> {
         val out = mutableListOf<T>()
@@ -123,7 +124,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                 out += read(team)
                 answered = true
             } catch (e: ApiException) {
-                if (e.code == 0 || e.code == 408 || e.code == 429) throw e
+                if (e.code !in REFUSED) throw e
                 refused = e
             }
         }
@@ -166,6 +167,9 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
 
     companion object {
         const val BASE = "https://api.clickup.com/api/v2"
+
+        /** What a workspace answers for a space, folder or list that is not its own. */
+        private val REFUSED = setOf(400, 401, 403, 404)
 
         private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
 

@@ -439,14 +439,16 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         return answered();
       }
       if (d.action === 'delete') {
-        state.ops = state.ops.filter((o) => isSending(o) || !sameTarget(o, service, d.target));
+        // Brought back after a delete that still waited: the event is there as it was, so its delete is
+        // sent, after a move to the calendar it is deleted from (audit 2026-12-23).
+        state.ops = state.ops.filter((o) => isSending(o) || !sameTarget(o, service, d.target) || (last.restore && o.d.action === 'move'));
         // The event may exist, under the id it got here: the delete is sent then.
-        if (last.tried) push({ service, req, d, at, label: last.label || name, made: last });
+        if (last.tried || last.restore) push({ service, req, d, at, label: last.label || name, made: last });
         return answered();
       }
     }
     // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
-    if (last && last.d.action === 'create' && !(d.action === 'move' && last.tried)) {
+    if (last && last.d.action === 'create' && !(d.action === 'move' && (last.tried || last.restore))) {
       const body = d.action === 'move' ? {} : req.body;
       // The event exists as it was: only what is changed after the Undo is written then.
       const changed = last.restore && d.action === 'update' ? { changes: joined(last.changes, { body, times: fieldTimes(body, at), base: base || baseOf(body, last.req.body) }) } : {};
@@ -631,6 +633,18 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       .filter(Boolean);
   }
 
+  /** A move the service refused: the event is still in its old calendar, so what waits for it goes there. */
+  function stayed(op) {
+    const root = (path) => path.match(/^calendars\/[^/]+\/events/)[0];
+    const to = root(op.req.path);
+    const from = `calendars/${encodeURIComponent(op.req.query?.destination || '')}/events`;
+    const back = (path) => (path && (path === from || path.startsWith(`${from}/`)) ? to + path.slice(from.length) : path);
+    state.ops = state.ops
+      .map((o) => (sameTarget(o, op.service, op.d.target) ? { ...o, req: { ...o.req, path: back(o.req.path) }, d: { ...o.d, ...(o.d.check ? { check: back(o.d.check) } : {}) } } : o))
+      // Moved on to the calendar it never left.
+      .filter((o) => !(sameTarget(o, op.service, op.d.target) && o.d.action === 'move' && `calendars/${encodeURIComponent(o.req.query?.destination || '')}/events` === root(o.req.path)));
+  }
+
   async function replay() {
     const report = { sent: 0, conflicts: [], gone: [], failed: [] };
     const blocked = new Set();
@@ -800,7 +814,9 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
             return;
           }
           if (left.lost) op = update(op, (o) => ({ ...o, req: { ...o.req, body: left.body } })) || op;
-        } else if (newerThan(op, item, {})(['*'])) {
+        } else if (newerThan(op, item, {})(['*']) && d.action !== 'move') {
+          // A move takes nothing away from what was changed elsewhere, so it is always sent; what was
+          // changed is still remembered (newerThan), for the changes of this item that wait behind it.
           drop(op, false);
           save();
           conflict();
@@ -882,6 +898,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const ok = (res.status >= 200 && res.status < 300) || (d.action === 'delete' && (res.status === 404 || res.status === 410));
     if (!ok) {
       drop(op, true);
+      if (d.action === 'move') stayed(op);
       save();
       report.failed.push({ service: op.service, label: op.label, error: errorOf(res.data) || `HTTP ${res.status}` });
       return;

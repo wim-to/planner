@@ -322,6 +322,35 @@ test('start_timer stops the running timer and starts one linked to a task', asyn
   assert.equal(clickupTask.isError, true);
 });
 
+test('start_timer leaves the timer of the same task running (audit 2026-12-23, round 1)', async () => {
+  const { env, token } = await setup();
+  const own = { ...runningPage, properties: { ...runningPage.properties, Taak: { relation: [{ id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }] } } };
+  const fake = timeServices([own]);
+  const result = await callTool(env, token, fake.fetchImpl, 'start_timer', { project: 'Klant A', task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' });
+  assert.match(result.text, /running already/);
+  assert.ok(!fake.calls.some((c) => c.method === 'PATCH' || c.url.endsWith('/v1/pages')));
+});
+
+test('a service that cannot be reached: what was read is given, a change says it may have been made (audit 2026-12-23, round 1)', async () => {
+  const { env, token } = await setup();
+  const fake = timeServices([runningPage]);
+  const down = async (url, init) => {
+    if (String(url).endsWith('/query')) throw new TypeError('fetch failed');
+    return fake.fetchImpl(url, init);
+  };
+  const list = await callTool(env, token, down, 'get_running_timers');
+  assert.equal(list.isError, false, list.text);
+  assert.match(list.data.problems[0], /Klant A could not be read/);
+  const lost = async (url, init) => {
+    if (init?.method === 'POST' && String(url).endsWith('/v1/pages')) throw new TypeError('fetch failed');
+    return fake.fetchImpl(url, init);
+  };
+  const started = await callTool(env, token, lost, 'start_timer', { project: 'Klant A', description: 'Call' });
+  assert.match(started.text, /may or may not have been made/);
+  assert.match(started.text, /ran before is stopped already/);
+  assert.doesNotMatch(started.text, /did not start/);
+});
+
 test('start_timer stops no timer when several run, and says which timers it could not read (audit 2026-12-22, round 11)', async () => {
   const { env, token } = await setup();
   const two = timeServices([runningPage, { ...runningPage, id: 'dddddddd-dddd-dddd-dddd-dddddddddddd' }]);
@@ -638,6 +667,24 @@ test('list_time_entries gives Notion and Toggl entries with totals and the weekl
   assert.equal(auth, `Basic ${btoa('tg-key:api_token')}`);
   const query = fake.calls.find((c) => c.url.endsWith('db-time/query')).body.filter.and;
   assert.deepEqual(query.map((f) => Object.values(f.date)[0]), ['2026-12-07T00:00:00+01:00', '2026-12-14T00:00:00+01:00']);
+});
+
+test("Toggl entries of a client are never left out without a word when Toggl does not give its projects (audit 2026-12-23, round 1)", async () => {
+  const { env, token } = await setup();
+  await withToggl(env);
+  const running = { id: 21, workspace_id: 7, project_id: 700, description: 'Overleg', start: '2026-12-08T08:00:00Z', duration: -1 };
+  const fake = fakeServices({
+    ...GOOGLE,
+    'GET https://api.notion.com/v1/databases/db-time': () => [200, { properties: { Naam: { type: 'title' }, Datum: { type: 'date' }, Status: { type: 'select' } } }],
+    'POST https://api.notion.com/v1/databases/db-time/query': () => [200, { results: [] }],
+    [`GET ${TOGGL}me/time_entries/current`]: () => [200, running],
+    [`GET ${TOGGL}me/time_entries?`]: () => [200, [running]],
+    [`GET ${TOGGL}workspaces/7/projects`]: () => [402, {}],
+  });
+  const now = await callTool(env, token, fake.fetchImpl, 'get_running_timers');
+  assert.match(now.data.problems[0], /Bureau could not be read/);
+  const list = await callTool(env, token, fake.fetchImpl, 'list_time_entries', { start: '2026-12-07', end: '2026-12-13' });
+  assert.match(list.data.problems[0], /^Toggl: .*limit/);
 });
 
 test('list_time_entries says so when a project has more entries than it reads', async () => {

@@ -108,4 +108,65 @@ class RoutineLogLoadTest {
         assertEquals(listOf("all 2026-10-25", "all 2026-08-16", "since 2026-08-16"), notion.logReads)
         assertFalse(s.beforeLog(java.time.LocalDate.of(2026, 10, 1)))
     }
+
+    /** Two pairs of databases; one of them can stop answering. */
+    private class TwoPairs(val inner: MemoryRoutines = MemoryRoutines()) : RoutineBackend by inner {
+        var gone = false
+        val reads = mutableListOf<String>()
+
+        /** Runs once in the middle of a load, before the second log answers. */
+        var meanwhile: (suspend () -> Unit)? = null
+        override suspend fun query(acct: String, db: String, filter: JsonElement?, sorts: JsonElement?): List<JsonObject> {
+            if (db == "log2") meanwhile?.let { meanwhile = null; it() }
+            if (gone && db == "log2") throw to.wim.planner.data.api.ApiException(null, 404, "not shared")
+            if (db.startsWith("log") && filter is JsonObject) reads += db + if (filter["and"] != null) " since" else " all"
+            return inner.query(acct, db, filter, sorts)
+        }
+    }
+
+    @Test fun `a pair that cannot be read keeps its routines and leaves the others up to date`() = runBlocking {
+        val notion = TwoPairs()
+        fun project(id: String, db: String, log: String) =
+            to.wim.planner.data.model.Project(id = id, name = id, color = "#123456", routineSources = listOf(to.wim.planner.data.model.RoutineSource(acct = "0", db = db, log = log)))
+        var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log"), projects = listOf(project("home", "db", "log"), project("work", "db2", "log2")))
+        fun open() = RoutineStore(notion, { settings }, { f -> settings = f(settings) }, { true }, { zone }, { clock })
+        val phone = open()
+        phone.load()
+        val pc = open()
+        pc.load()
+        val pill = pc.save(Routine(name = "Pillen", times = listOf("08:00"), projectId = "home", source = "db|log"))
+        val bike = pc.save(Routine(name = "Fiets", times = listOf("09:00"), projectId = "work", source = "db2|log2"))
+        pc.tick(bike, time = "09:00", pick = true)
+        phone.load(full = true)
+        assertEquals(listOf("Fiets", "Pillen"), phone.state.value.list.map { it.name }.sorted())
+        notion.gone = true
+        pc.tick(pill, time = "08:00", pick = true)
+        clock += 60_000
+        notion.reads.clear()
+        phone.load()
+        assertEquals(listOf("Fiets", "Pillen"), phone.state.value.list.map { it.name }.sorted())
+        assertEquals(listOf("08:00", "09:00"), phone.state.value.logs.mapNotNull { it.time }.sorted())
+        assertEquals("not shared", phone.state.value.error?.detail)
+        // Readable again: read whole once, the other only what changed.
+        notion.gone = false
+        clock += 60_000
+        notion.reads.clear()
+        phone.load()
+        assertEquals(listOf("log since", "log2 all"), notion.reads)
+        assertEquals(2, phone.state.value.logs.size)
+        assertEquals(null, phone.state.value.error)
+        notion.reads.clear()
+        phone.load()
+        assertEquals(listOf("log since", "log2 since"), notion.reads)
+        // Two loads at once after a failed one: no moment twice.
+        notion.gone = true
+        phone.load()
+        notion.gone = false
+        clock += 60_000
+        notion.meanwhile = { phone.load() }
+        phone.load()
+        assertEquals(phone.state.value.logs.map { it.id }.distinct(), phone.state.value.logs.map { it.id })
+        assertEquals(2, phone.state.value.logs.size)
+        assertEquals(null, phone.state.value.error)
+    }
 }

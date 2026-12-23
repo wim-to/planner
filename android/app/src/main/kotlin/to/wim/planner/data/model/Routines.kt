@@ -319,7 +319,8 @@ object Routines {
             repeat = repeat,
             days = if (repeat == "days" && days.isEmpty()) (1..7).toList() else days,
             every = r.every.coerceIn(2, 365),
-            from = r.from?.takeIf { YMD.matches(it) },
+            // "Every X days" counts from a day: without one it would be due every day. The form shows today then.
+            from = r.from?.takeIf { YMD.matches(it) } ?: LocalDate.now().toString().takeIf { repeat == "every" },
             count = r.count.coerceIn(1, 99),
             period = r.period.takeIf { it in PERIODS } ?: "day",
             always = r.always && repeat != "count",
@@ -411,10 +412,11 @@ object Routines {
     fun vocabOf(log: Boolean, page: JsonObject): RoutineVocab = RoutineNames.detect(log, page.o("properties")?.keys.orEmpty())
 
     /** A routine from its Notion page; [v] the names its database uses (found from the page when left out). */
-    fun fromPage(page: JsonObject, v: RoutineVocab = vocabOf(false, page)): Routine {
+    fun fromPage(page: JsonObject, v: RoutineVocab = vocabOf(false, page), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Routine {
         val p = page.o("properties")
         val c = v.props
         fun text(name: String) = plain(p.o(name).a("rich_text"))
+        val repeat = RoutineNames.optionKey({ it.repeat }, p.o(c.repeat).o("select").s("name"), "daily")
         val days = p.o(c.days).a("multi_select").map { RoutineNames.dayNumber((it as? JsonObject).s("name")) }.filter { it > 0 }
         return normalize(
             Routine(
@@ -424,10 +426,11 @@ object Routines {
                 name = plain(p.o(c.name).a("title")),
                 icon = text(c.icon),
                 times = parseTimes(text(c.times)),
-                repeat = RoutineNames.optionKey({ it.repeat }, p.o(c.repeat).o("select").s("name"), "daily"),
+                repeat = repeat,
                 days = days,
                 every = p.o(c.every).i("number") ?: 2,
-                from = p.o(c.from).o("date").s("start")?.take(10),
+                // An "every X days" page without a start day (made before Planner filled it in): from the day it was made.
+                from = p.o(c.from).o("date").s("start")?.take(10) ?: page.s("created_time")?.takeIf { repeat == "every" }?.let { t -> runCatching { java.time.Instant.parse(t).atZone(zone).toLocalDate().toString() }.getOrNull() },
                 count = p.o(c.count).i("number") ?: 1,
                 period = RoutineNames.optionKey({ it.period }, p.o(c.period).o("select").s("name"), "day"),
                 always = p.o(c.always).b("checkbox") ?: false,

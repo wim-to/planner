@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -456,4 +456,23 @@ test('a running Toggl timer is shown when none of Planner runs', () => {
   assert.equal(shownRunning({ entries: [], activeTimerId: null, togglEntries: [{ ...toggl, running: false }, toggl] }), toggl);
   assert.equal(shownRunning({ entries: [own], activeTimerId: null, togglEntries: [toggl] }), own);
   assert.equal(shownRunning({ entries: [], activeTimerId: null, togglEntries: [] }), null);
+});
+
+test('a running timer never starts later than now (audit 2026-12-23, round 1)', () => {
+  const now = new Date(2026, 10, 28, 10, 7);
+  const early = new Date(2026, 10, 28, 9, 0);
+  assert.equal(startedBy(early, now), early);
+  assert.equal(startedBy(null, now), null);
+  assert.deepEqual(startedBy(new Date(2026, 10, 28, 23, 0), now), new Date(2026, 10, 27, 23, 0));
+  // Corrected: the time is of the day that was picked, not of the day before.
+  const picked = { current: null };
+  const late = editedTimes({ start: new Date(2026, 10, 28, 23, 0), end: null }, true, early, picked, now);
+  assert.deepEqual(late, { start: new Date(2026, 10, 27, 23, 0) });
+  assert.deepEqual(editedTimes({ start: new Date(2026, 10, 27, 8, 30) }, true, late.start, picked, now), { start: new Date(2026, 10, 28, 8, 30) });
+  // A day picked by hand stays, and so does a start changed elsewhere meanwhile.
+  assert.deepEqual(editedTimes({ start: new Date(2026, 10, 26, 8, 30) }, true, new Date(2026, 10, 28, 8, 30), picked, now), { start: new Date(2026, 10, 26, 8, 30) });
+  assert.deepEqual(editedTimes({ start: new Date(2026, 10, 25, 7, 0) }, true, new Date(2026, 10, 25, 9, 0), picked, now), { start: new Date(2026, 10, 25, 7, 0) });
+  // Picked for tomorrow and so shown as now: a time typed is today's.
+  const next = new Date(2026, 10, 28, 9, 0);
+  assert.equal(+pickedStart(next, now, new Date(2026, 10, 29, 18, 0), now), +next);
 });

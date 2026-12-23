@@ -159,6 +159,16 @@ sealed interface Notice {
     /** A routine was planned in the calendar ([unplanned]: taken out of it), with Ongedaan maken. */
     data class RoutinePlanned(val name: String, val unplanned: Boolean = false, val undo: (suspend () -> Unit)? = null) : Notice
 
+    /** Ongedaan maken of a routine's message; null for one that has none. */
+    val takeBack: (suspend () -> Unit)?
+        get() = when (this) {
+            is RoutineSaved -> undo
+            is RoutineTicked -> undo
+            is RoutineReopened -> undo
+            is RoutinePlanned -> undo
+            else -> null
+        }
+
     data class RoutinePaused(val name: String, val paused: Boolean) : Notice
 
     /** A routine's category has no calendar, so it can't be planned (Instellingen › Routines). */

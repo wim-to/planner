@@ -438,4 +438,29 @@ class WatchDataTest {
         assertTrue(cut.list.size < 64 && size(cut) <= WatchData.MAX_REMINDER_BYTES)
         assertEquals("r0", cut.list.first().notice.id)
     }
+
+    @Test
+    fun `a snapshot too big for the Data Layer loses the furthest days first, never today or the timer`() {
+        fun day(n: Int, notes: String) = to.wim.planner.watch.WatchDay("2026-12-2$n", (0 until 40).map { i ->
+            to.wim.planner.watch.WatchItem("e$n-$i", "Title $i", 0, 1, notes = notes, guests = listOf("a@x.com"), guestCount = 1, taskId = "t$n")
+        })
+        val tasks = (0 until 7).map { to.wim.planner.watch.WatchTask("t$it", "Task $it", notes = "n") }
+        val timer = to.wim.planner.watch.WatchTimer("e", "Timer", start = 1)
+        val size = { s: to.wim.planner.watch.WatchSnapshot -> WatchCodec.encode(s).size }
+        val all = to.wim.planner.watch.WatchSnapshot(days = (0 until 7).map { day(it, "x".repeat(400)) }, tasks = tasks, running = timer)
+        assertTrue(size(all) > WatchData.MAX_REMINDER_BYTES)
+        val fit = WatchData.fit(all, size = size)
+        assertTrue(size(fit) <= WatchData.MAX_REMINDER_BYTES)
+        assertEquals(7, fit.days.size)
+        assertEquals(all.days.first(), fit.days.first())
+        assertNull(fit.days.last().items.first().notes)
+        // Too big even without: the furthest days go, with the tasks only they had.
+        val cut = WatchData.fit(all, max = 12_000, size = size)
+        assertTrue(cut.days.size in 1..6)
+        assertEquals("2026-12-20", cut.days.first().date)
+        assertEquals(cut.days.size, cut.tasks.size)
+        assertEquals(timer, cut.running)
+        val small = all.copy(days = all.days.take(1))
+        assertTrue(WatchData.fit(small, size = size) === small)
+    }
 }

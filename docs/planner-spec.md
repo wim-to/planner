@@ -1529,7 +1529,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   platform. The day and times are given the way an appointment's and a task's are (Wim,
   2026-12-06): Windows/web the appointment's Datum / Start / Einde fields, Android one row without a
   label ("zo 6 dec, 12:17–13:00", no "Wanneer") with the task planning's picker. Start shows today and the current time until changed (a
-  past day starts the timer then, never later than now); Einde stays empty. Without an end the
+  past day starts the timer then, never later than now; a time later than now is shown and saved as
+  yesterday's, also when a running timer's start is changed. Corrected, it is today's again. An end
+  filled in keeps the day the form shows); Einde stays empty. Without an end the
   button is "Timer starten" and the timer runs; once an end is filled in it becomes "Opslaan" and
   the time is saved as a stopped entry (Notion: with the linked task, opdracht and extra fields,
   not rounded; Toggl: a stopped entry), confirmed in a snackbar or toast. A time range picked in
@@ -2277,7 +2279,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      - What can be put back gets no question but a toast/snackbar with "Ongedaan maken" (6 s):
        planning, unplanning and dragging, slot actions, a status change or completion, and saving
        an event, time slot, task or stopped time entry (it writes the old values back). Deleting a
-       single event without guests also offers it (a new copy).
+       single event without guests also offers it (a new copy). One Opslaan gives one Ongedaan maken,
+       also when it did several things (a new name and a new time): all of it goes back.
      - No undo where it can't be put back cleanly: a changed guest list or an event with guests
        (Google already emailed them), a whole series or "deze en volgende", a running timer.
      - What can't be put back asks first, with a red button: deleting an event, task, time entry or

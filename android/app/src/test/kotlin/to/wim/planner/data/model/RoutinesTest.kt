@@ -118,6 +118,11 @@ class RoutinesTest {
         assertTrue(Routines.isDue(every, day(13)))
         assertFalse(Routines.isDue(every, day(14)))
         assertFalse(Routines.isDue(every, day(9)))
+        // Without a start day it counts from today, never every day (audit 2026-12-23, round 1).
+        val now = LocalDate.now()
+        val open = Routines.normalize(Routine(repeat = "every", every = 3))
+        assertEquals(now.toString(), open.from)
+        assertFalse(Routines.isDue(open, now.plusDays(1)))
         assertFalse(Routines.isDue(pills.copy(paused = true), day(14)))
         assertEquals(emptyList<String?>(), Routines.momentsOn(water, day(14)))
         assertEquals(listOf<String?>(null), Routines.momentsOn(Routines.normalize(Routine()), day(14)))

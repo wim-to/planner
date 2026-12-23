@@ -349,10 +349,13 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   // Whether the routines shown came from Notion just now: the offline copy, or a load that failed,
   // may still say "Altijd inplannen" after it was turned off on another device.
   let fresh = false;
+  // The pairs of databases the last load couldn't read: their routines are the ones of before.
+  let unread = new Set();
   const ensureSeries = () => {
     if (!fresh || !ready() || !get().accounts.google.connected) return;
     const seen = new Set(get().events.filter((e) => e.routineAt).map((e) => `${e.routineId}|${e.routineAt}`));
     for (const r of get().routines.list) {
+      if (unread.has(r.source)) continue;
       const todo = seriesEvents(r, confP(), new Date(), tz()).filter((x) => !ensured.has(x.id) && !seen.has(`${r.id.replace(/-/g, '')}|${x.time}`));
       if (!todo.length) continue;
       for (const x of todo) ensured.add(x.id);
@@ -450,32 +453,47 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       try {
         const sources = routineSourcesOf(get().settings);
         const since = ymd(addDays(new Date(), -LOG_DAYS));
+        const failed = new Map();
+        const readPair = async (c) => {
+          const n = N(c.acct);
+          const v = await names(n, c);
+          const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(since, v.log))]);
+          metaOf(c).hc = { db: pages.some((p) => hasHcColumn(p, v.db)), log: logPages.some((p) => hasHcColumn(p, v.log)) };
+          const list = [];
+          for (const page of pages) {
+            if (page.archived) continue;
+            const r = routineFromPage(page, v.db);
+            if (!r.name) continue;
+            const project = projectOf(sources, c.key, r.category);
+            if (project) list.push({ ...r, source: c.key, projectId: project.id });
+          }
+          const logs = logPages.filter((p) => !p.archived).map((p) => logFromPage(p, v.log)).filter(Boolean);
+          return { list, logs };
+        };
+        // One pair that can't be read (deleted, no longer shared) leaves the others up to date.
         const parts = await Promise.all(
-          pairs().map(async (c) => {
-            const n = N(c.acct);
-            const v = await names(n, c);
-            const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(since, v.log))]);
-            metaOf(c).hc = { db: pages.some((p) => hasHcColumn(p, v.db)), log: logPages.some((p) => hasHcColumn(p, v.log)) };
-            const list = [];
-            for (const page of pages) {
-              if (page.archived) continue;
-              const r = routineFromPage(page, v.db);
-              if (!r.name) continue;
-              const project = projectOf(sources, c.key, r.category);
-              if (project) list.push({ ...r, source: c.key, projectId: project.id });
-            }
-            const logs = logPages.filter((p) => !p.archived).map((p) => logFromPage(p, v.log)).filter(Boolean);
-            return { list, logs };
-          }),
+          pairs().map((c) =>
+            readPair(c).catch((e) => {
+              if (isSessionEnded(e)) throw e;
+              failed.set(c.key, e);
+              return { list: [], logs: [] };
+            }),
+          ),
         );
         if (dbKey() !== key) return;
+        const [error] = failed.values();
+        if (error && failed.size === parts.length) throw error;
+        const old = get().routines;
+        const stays = old.list.filter((r) => failed.has(r.source));
+        const theirs = new Set(stays.map((r) => r.id.replace(/-/g, '')));
         const written = others ? new Set() : writtenSince(from);
-        const list = keepWritten(parts.flatMap((x) => x.list), get().routines.list, written);
-        const loaded = keepWritten(parts.flatMap((x) => x.logs), get().routines.logs, written);
+        const list = keepWritten([...parts.flatMap((x) => x.list), ...stays], get().routines.list, written);
+        const loaded = keepWritten([...parts.flatMap((x) => x.logs), ...old.logs.filter((l) => theirs.has(l.routine) && !waits(l.id))], get().routines.logs, written);
         // A tick-off that waits in the offline queue stays until it is sent.
         const logs = keepWaitingLogs(loaded, get().routines.logs, waits);
         fresh = true;
-        set({ routines: { list, logs, loading: false, error: null, loaded: true } });
+        unread = new Set(failed.keys());
+        set({ routines: { list, logs, loading: false, error: error ? errText(error) : null, loaded: true } });
         get().scheduleNotifications?.();
       } catch (e) {
         if (isSessionEnded(e)) return;
@@ -599,7 +617,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
      */
     // One write per routine at a time: its circle and its right-click menu can't log it twice.
     tickRoutine: oneAtATimePer((routine, opts) => `${routine.id}|${opts?.time || ''}|${opts?.day || ''}`, (routine, opts) => get().tickRoutineNow(routine, opts), false),
-    async tickRoutineNow(routine, { time, state = 'done', day = null } = {}) {
+    async tickRoutineNow(routine, { time, state = 'done', day = null, tell = get().pushUndo } = {}) {
       const now = new Date();
       // A count of a planned moment is for that moment's day.
       const on = day ? parseYMD(day) : now;
@@ -620,7 +638,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const id = await writeLog(routine, before, after);
       if (!id) return false;
       const label = t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: routine.name });
-      get().pushUndo(label, () => revert(routine, before, after, id));
+      tell(label, () => revert(routine, before, after, id));
       return true;
     },
 
@@ -641,7 +659,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     async migratePlannedRoutines() {
       if (!fresh || !ready() || !get().accounts.google.connected) return;
       for (const { routine, log, covered } of legacyPlanned(get().routines.logs, get().routines.list, get().events, isTempId)) {
-        if (migrated.has(log.id) || !placeOf(routine).cal) continue;
+        if (unread.has(routine.source) || migrated.has(log.id) || !placeOf(routine).cal) continue;
         migrated.add(log.id);
         if (!covered) {
           const ev = await get().createEvent(momentBody(routine, log.day, log.time || null));
@@ -659,12 +677,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
      * day) as a Google Calendar event in its category's calendar, [minutes] long (default its length),
      * busy or free as [free] (default its category's). Shows a toast with Ongedaan maken.
      */
-    async planRoutine(routine, day, time, { minutes, free } = {}) {
+    async planRoutine(routine, day, time, { minutes, free, tell = get().pushUndo } = {}) {
       const body = momentBody(routine, ymd(day), time || null, minutes, free);
       if (!body) return false;
       const ev = await get().createEvent(body);
       if (!ev) return false;
-      get().pushUndo(t('routines.plannedToast', { name: routine.name }), () => get().removeCreated(ev));
+      tell(t('routines.plannedToast', { name: routine.name }), () => get().removeCreated(ev));
       return true;
     },
 
@@ -673,7 +691,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
      * as long as it was): its event moves; a moment without one (an old page Ingepland, or "Altijd
      * inplannen" without a calendar) gets an event and its page goes.
      */
-    async moveRoutineMoment(m, day, time, { minutes, free } = {}) {
+    async moveRoutineMoment(m, day, time, { minutes, free, tell = get().pushUndo } = {}) {
       const r = m.routine;
       const ev = evOf(m);
       const dayKey = ymd(day);
@@ -688,31 +706,31 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const old = { start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency };
         const saved = await get().saveEvent(ev, { ...changes, noUndo: true });
         if (!saved) return false;
-        get().pushUndo(t('routines.plannedToast', { name: r.name }), () => get().saveEvent(saved, { ...old, noUndo: true }));
+        tell(t('routines.plannedToast', { name: r.name }), () => get().saveEvent(saved, { ...old, noUndo: true }));
         return true;
       }
       const before = m.log && m.log.state === 'planned' ? m.log : null;
-      if (!(await get().planRoutine(r, day, time, { minutes, free }))) return false;
+      if (!(await get().planRoutine(r, day, time, { minutes, free, tell }))) return false;
       if (before) await writeLog(r, before, null);
       return true;
     },
 
     /** Uit de kalender: a planned moment's event goes (or an old page still in state Ingepland). */
-    async unplanRoutine(m) {
+    async unplanRoutine(m, tell = get().pushUndo) {
       const ev = evOf(m);
       if (ev) {
         if (!(await get().removeEventQuietly(ev))) return false;
         // A single moment comes back as a new event; a moment of "Altijd inplannen" as it was in its
         // series (Android: RoutineStore.unplan).
-        if (!ev.recurringEventId) get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } }));
-        else get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => get().restoreOccurrence(ev));
+        if (!ev.recurringEventId) tell(t('routines.unplannedToast', { name: m.routine.name }), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } }));
+        else tell(t('routines.unplannedToast', { name: m.routine.name }), () => get().restoreOccurrence(ev));
         return true;
       }
       if (!m.log || m.log.state !== 'planned') return false;
       const before = m.log;
       const id = await writeLog(m.routine, before, null);
       if (!id) return false;
-      get().pushUndo(t('routines.unplannedToast', { name: m.routine.name }), () => writeLog(m.routine, null, before));
+      tell(t('routines.unplannedToast', { name: m.routine.name }), () => writeLog(m.routine, null, before));
       return true;
     },
 
@@ -730,7 +748,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
      * [moment] (from calendarMoments or momentStates), else for today's next moment, else for a moment
      * now (a routine with nothing due or planned is logged at the current time). Open takes a tick back.
      */
-    async setRoutineState(routine, moment, state) {
+    async setRoutineState(routine, moment, state, tell = get().pushUndo) {
       const now = new Date();
       const logs = allLogs();
       let m = moment;
@@ -744,15 +762,15 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (!log) return false;
         const id = await writeLog(routine, log, null);
         if (!id) return false;
-        get().pushUndo(t('routines.toastOpen', { name: routine.name }), () => writeLog(routine, null, log));
+        tell(t('routines.toastOpen', { name: routine.name }), () => writeLog(routine, null, log));
         return true;
       }
-      if (m) return get().tickMoment({ ...m, routine }, state);
+      if (m) return get().tickMoment({ ...m, routine }, state, tell);
       const pad = (n) => String(n).padStart(2, '0');
       const after = { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: `${pad(now.getHours())}:${pad(now.getMinutes())}`, state, count: 1 };
       const id = await writeLog(routine, null, after);
       if (!id) return false;
-      get().pushUndo(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: routine.name }), () => revert(routine, null, after, id));
+      tell(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: routine.name }), () => revert(routine, null, after, id));
       return true;
     },
 
@@ -760,11 +778,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
      * Gedaan or Overslaan on a calendar moment [m]: its page gets that state (a new page for an
      * "Altijd" moment); a per-day count routine adds one to the day instead and its planned page goes.
      */
-    async tickMoment(m, state = 'done') {
+    async tickMoment(m, state = 'done', tell = get().pushUndo) {
       const r = m.routine;
       if (r.repeat === 'count' && r.period === 'day') {
-        if (state !== 'done') return m.log ? get().unplanRoutine(m) : false;
-        const ok = await get().tickRoutine(r, { day: m.day });
+        if (state !== 'done') return m.log ? get().unplanRoutine(m, tell) : false;
+        const ok = await get().tickRoutine(r, { day: m.day, tell });
         if (ok && m.log && m.log.state === 'planned') await writeLog(r, m.log, null);
         return ok;
       }
@@ -775,7 +793,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       if (before && before.state === state) return false;
       const id = await writeLog(r, before, after);
       if (!id) return false;
-      get().pushUndo(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: r.name }), () => revert(r, before, after, id));
+      tell(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: r.name }), () => revert(r, before, after, id));
       return true;
     },
 

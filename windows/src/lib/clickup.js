@@ -7,8 +7,8 @@ import { p2 } from './dates.js';
 
 /**
  * What [read] gives for every team, together: a space or folder is in one of them, so a team that
- * refuses it is skipped. No connection, too many requests or a failure for every team is thrown: an
- * empty list would look like there are no tasks (audit 2026-12-22, round 21).
+ * refuses it is skipped. Any other failure (no connection, too many requests, ClickUp itself in
+ * trouble) or a refusal by every team is thrown: a shorter list would look like the tasks are gone.
  */
 export async function acrossTeams(teams, read) {
   const out = [];
@@ -19,8 +19,7 @@ export async function acrossTeams(teams, read) {
       out.push(...(await read(team)));
       answered += 1;
     } catch (e) {
-      const status = e.status || 0;
-      if (status === 0 || status === 408 || status === 429) throw e;
+      if (![400, 401, 403, 404].includes(e.status)) throw e;
       refused = e;
     }
   }
@@ -29,6 +28,8 @@ export async function acrossTeams(teams, read) {
 }
 
 const DONE_TYPES = ['done', 'closed'];
+/** Whether a status of this type means the task is finished. */
+export const isDoneStatus = (type) => DONE_TYPES.includes(type);
 
 /** {y, m, d, h, mi} of a moment in a time zone. */
 export function zonedParts(ms, tz) {

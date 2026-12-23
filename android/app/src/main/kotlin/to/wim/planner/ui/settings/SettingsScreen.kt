@@ -240,7 +240,7 @@ fun SettingsScreen(
     val connected = { svc: Service -> accounts[svc]?.status == AccountStatus.CONNECTED }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.repo.exportSettings().toByteArray()) } }
+        runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(vm.repo.exportSettings().toByteArray()) } }
             .onFailure { vm.emit(Notice.WriteFailed(null, false, it.message)) }
     }
     var importing by remember { mutableStateOf<String?>(null) }

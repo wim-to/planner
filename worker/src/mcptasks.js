@@ -326,7 +326,7 @@ export function taskTools(h) {
         required: ['task_id'],
         additionalProperties: false,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       run: completeTask,
     },
     {
@@ -347,7 +347,7 @@ export function taskTools(h) {
         required: ['task_id'],
         additionalProperties: false,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       run: planTask,
     },
   ];

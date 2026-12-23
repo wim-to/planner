@@ -45,15 +45,18 @@ ask you to sign in again too.
 | `list_tasks` | Open tasks (or also recent completed ones) of every project or one project, from Notion, ClickUp and Google Tasks, with status, planning and deadline. Completed ones in Notion: those changed in the last 90 days. `problems` says when a source has more tasks than could be read |
 | `complete_task` | Ticks a task off as Voltooien does: Google Tasks completed, ClickUp the list's done (else closed) status, Notion the source's "Status bij voltooien" or the only status of its Complete group. With several and none chosen it never guesses: Claude asks you, passes `status`, and Planner keeps it as the source's choice (synced, as when you answer in the app) |
 | `plan_task` | Plans a task on a day (whole day, optionally to a last day) or at a time, or takes it off the calendar, as dragging it in Planner does: written to the Notion planning field, ClickUp's or Google Tasks' date when that is the planning, else Planner's own planning document. Google Tasks keeps only the day. A task linked to a meeting leaves it; a task in a time slot stays in it while its new time lies inside the slot |
-| `get_running_timers` | The timers running in the projects' Notion time databases and in Toggl Track |
-| `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`). A Toggl project starts a Toggl timer with the project's Toggl project and its billable default, as the apps do |
+| `get_running_timers` | The timers running in the projects' Notion time databases and in Toggl Track. `problems` says when one couldn't be read |
+| `start_timer` | Starts a timer in a project, optionally linked to a Notion task; the running timer stops first, as when you switch timers in Planner (unless `keep_running`). A task whose timer runs already keeps it: the tool answers so and changes nothing. A Toggl project starts a Toggl timer with the project's Toggl project and its billable default, as the apps do |
 | `stop_timer` | Stops the running timer, Notion rounded as the project rounds (and invoiced at once when the project says so), optionally with a description and an end time; a Toggl timer is stopped in Toggl |
-| `list_time_entries` | The time tracked in a period (Notion and Toggl), with each project's total, its weekly goal and, for Notion, whether an entry is invoiced |
-| `list_routines` | The routines (medication, habits) of every project's routine databases, each with its project, today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply |
+| `list_time_entries` | The time tracked in a period (Notion and Toggl), with each project's total, its weekly goal and, for Notion, whether an entry is invoiced. `problems` says what couldn't be read |
+| `list_routines` | The routines (medication, habits) of every project's routine databases, each with its project, today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply. `problems` says when a database couldn't be read; the others are still answered (also with `mark_routine` and `routine_history`) |
 | `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine (`amount` for several at once); uses up or gives back supply as the apps do |
 | `plan_routine` | Plans a routine on a day and time as an event in its project's Projecttijd calendar (else its category's), or takes it out again |
 | `restock_routine` | Adds one pack (Aangevuld) or a specific amount to a routine's stock |
 | `routine_history` | A routine's log of the last days with its streak and rate; each tick-off with `checked_off_at` (when its log page was made) |
+
+When a service broke off its answer to a change, the tool says the change may or may not have been made, so
+Claude looks first instead of doing it twice.
 
 Times without an offset are in your own time zone (that of your main Google calendar). A timer
 started or stopped from Claude shows on your phone like one from the PC (timer notification).

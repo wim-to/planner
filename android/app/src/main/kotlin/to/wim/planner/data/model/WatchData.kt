@@ -380,6 +380,27 @@ object WatchData {
         return out
     }
 
+    /**
+     * [s] within [max] bytes ([size]): a snapshot too big for the Data Layer was refused, and the
+     * watch kept showing an old day. First the furthest days lose their notes and guests, then the
+     * tasks their notes, then the furthest days go; today and the running timer always stay.
+     */
+    fun fit(s: WatchSnapshot, max: Int = MAX_REMINDER_BYTES, size: (WatchSnapshot) -> Int): WatchSnapshot {
+        if (size(s) <= max) return s
+        var out = s
+        for (i in s.days.indices.reversed()) {
+            out = out.copy(days = out.days.mapIndexed { n, d -> if (n != i) d else d.copy(items = d.items.map { it.copy(notes = null, guests = emptyList()) }) })
+            if (size(out) <= max) return out
+        }
+        out = out.copy(tasks = out.tasks.map { it.copy(notes = null) })
+        while (out.days.size > 1 && size(out) > max) {
+            val days = out.days.dropLast(1)
+            val used = days.flatMap { d -> d.items.flatMap { it.taskIds + listOfNotNull(it.taskId) } }.toSet() + out.groups.flatMap { it.ids }
+            out = out.copy(days = days, tasks = out.tasks.filter { it.id in used })
+        }
+        return out
+    }
+
     /** The same reminders apart from when they were built: nothing to send again. */
     fun same(a: WatchReminders?, b: WatchReminders): Boolean = a != null && a.copy(at = 0) == b.copy(at = 0)
 

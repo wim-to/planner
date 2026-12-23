@@ -23,8 +23,12 @@ object RoutineSave {
      */
     fun steps(stored: Routine, title: String, moment: CalMoment?, startState: String, state: String, changes: List<RoutinePlanChange>): List<Step> {
         val out = mutableListOf<Step>()
-        if (title.isNotBlank() && title.trim() != stored.name) out += Step.Rename(stored.copy(name = title.trim()), stored)
-        if (state != startState) out += Step.State(stored, moment, state)
+        // The steps after a new name write that name too (the moments' titles in the calendar and the log).
+        val r = if (title.isNotBlank()) stored.copy(name = title.trim()) else stored
+        if (r.name != stored.name) out += Step.Rename(r, stored)
+        fun named(m: CalMoment) = if (r.name == stored.name) m else m.copy(routine = m.routine.copy(name = r.name))
+        // What an undo puts back keeps the name it had: a tick taken back, a moment out of the calendar.
+        if (state != startState) out += if (state == "open") Step.State(stored, moment, state) else Step.State(r, moment?.let(::named), state)
         changes.forEach { c ->
             val p = c.plan
             val d = p?.day
@@ -32,8 +36,8 @@ object RoutineSave {
             val time = p?.start?.let { "%02d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60) }
             when {
                 c.op == "unplan" || d == null -> c.m?.let { out += Step.Unplan(it) }
-                c.m != null -> out += Step.Move(stored, c.m, d, time, minutes, c.free)
-                else -> out += Step.Plan(stored, d, time, minutes, c.free)
+                c.m != null -> out += Step.Move(r, named(c.m), d, time, minutes, c.free)
+                else -> out += Step.Plan(r, d, time, minutes, c.free)
             }
         }
         return out

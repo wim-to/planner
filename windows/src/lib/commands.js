@@ -73,6 +73,16 @@ export const SHORTCUTS = [
   ['?', 'help'],
 ];
 
+/** A revert that answers false or null failed, or was called off (and said so itself). */
+const worked = (answer) => answer !== false && answer !== null;
+
+/** Puts back what a Save did in several steps, the last one first. False when one of them failed. */
+export async function revertAll(steps) {
+  let ok = true;
+  for (const { revert } of [...steps].reverse()) if (!worked(await revert())) ok = false;
+  return ok;
+}
+
 /** The undo of the last action: one entry, kept for `ms` (the snackbar's life). */
 export function createUndo({ ms = 6000, now = () => Date.now() } = {}) {
   let entry = null;
@@ -86,8 +96,7 @@ export function createUndo({ ms = 6000, now = () => Date.now() } = {}) {
       const e = entry;
       if (!e || e.until <= now() || (id && e.id !== id)) return false;
       entry = null;
-      // A revert that answers false failed (and said so itself).
-      return (await e.revert()) !== false;
+      return worked(await e.revert());
     },
     clear() {
       entry = null;

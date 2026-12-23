@@ -1385,11 +1385,17 @@ class PlannerRepository(
         _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
     }
 
+    private val _zoneId = MutableStateFlow(zone().id)
+
+    /** The phone's time zone as last followed: what is kept in local times is worked out again when it changes. */
+    val zoneId: StateFlow<String> = _zoneId.asStateFlow()
+
     /**
      * The phone's time zone changed (travelling): all-day events move to midnight of their own
      * dates in the new zone. Timed events need nothing: they are moments, shown in the phone's zone.
      */
     fun followZone() {
+        _zoneId.value = zone().id
         _state.update { st ->
             val data = placedIn(st.data, zone())
             if (data === st.data) st else st.copy(data = data, membership = membershipOf(data))

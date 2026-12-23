@@ -65,6 +65,7 @@ import {
     LinkTextArea,
     IconButton,
     PanelActions,
+    KeptForm,
     PanelForm,
     PlaceIcon,
     ProjectLine,
@@ -1752,7 +1753,8 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
     unsaved.current = changed;
     const save = (e) => {
         if (e) e.preventDefault();
-        return run(async () => {
+        // The fields and the planning are written apart; one "Ongedaan maken" puts both back.
+        return run(() => useStore.getState().undoTogether(async (tell) => {
             if (!changed || whenPlan.kind === "invalid") return;
             const st = useStore.getState();
             // "Ongedaan maken" puts every saved field back as it was (lib/undoEdits.js).
@@ -1769,23 +1771,23 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
             });
             if (
                 Object.keys(changes).length &&
-                !(await updateTask(task, { ...changes, undo }))
+                !(await updateTask(task, { ...changes, undo }, tell))
             )
                 return;
             if (draft.leaveMeeting && meetingLink) st.unlinkMeeting(task.key);
             if (planned.kind === "slot") {
                 const ev = slotEv(planned.id);
-                if (ev) await st.snapIntoSlot(task, ev);
-            } else if (planned.kind === "unplan") await unplan(task);
+                if (ev) await st.snapIntoSlot(task, ev, null, tell);
+            } else if (planned.kind === "unplan") await unplan(task, tell);
             else if (planned.kind === "allDay")
 {
                 // Refused: the form keeps the new day, to try again.
-                if (!(await st.planAt(task, planned.start, 0, true, 1 + (planned.days || 0)))) return;
-            } else if (planned.kind === "timed" && !(await st.planAt(task, planned.start, planned.minutes))) return;
+                if (!(await st.planAt(task, planned.start, 0, true, 1 + (planned.days || 0), tell))) return;
+            } else if (planned.kind === "timed" && !(await st.planAt(task, planned.start, planned.minutes, false, 1, tell))) return;
             // What was typed while it was being sent is still to save.
             savedFields(touched.current, draft, draftRef.current);
             setDraft((d) => mergeClean(d, savedOf(st.findTask(task.key) || task), touched.current));
-        });
+        }));
     };
     const pickDay = (day) => {
         let next = withDay(when, day);
@@ -2307,6 +2309,8 @@ function TogglPanel({ id, onClose }) {
     }, [entry]);
     // What was saved last counts as saved, also when Toggl wrote it a bit differently.
     const saved = useRef("");
+    // The start of a running timer as it was picked (lib/timeTracking.js pickedStart).
+    const picked = useRef(null);
     useLeaveGuard(() => !!entry && !!form && ![JSON.stringify(seen.current), saved.current].includes(JSON.stringify(form)));
     if (!entry || !form)
         return (
@@ -2413,7 +2417,7 @@ function TogglPanel({ id, onClose }) {
             <TimeFields
                 value={{ ...form, allDay: false }}
                 onChange={(v) =>
-                    setForm({ ...form, ...editedTimes(v, running) })
+                    setForm({ ...form, ...editedTimes(v, running, form.start, picked) })
                 }
                 allowAllDay={false}
                 open={running}
@@ -2482,6 +2486,8 @@ function TimePanel({ id, onClose }) {
     const [edited, setEdited] = useState(false);
     // Fields the user changed that are not saved yet: a reload (the 60 s poll) never overwrites them.
     const dirty = useRef(new Set());
+    // The start of a running timer as it was picked (lib/timeTracking.js pickedStart).
+    const picked = useRef(null);
     const pending = useRef(new Map());
     const saveNowRef = useRef(null);
     const formRef = useRef(form);
@@ -2780,7 +2786,7 @@ function TimePanel({ id, onClose }) {
             <FormCard>
             <TimeFields
                 value={form}
-                onChange={(v) => change(editedTimes(v, running))}
+                onChange={(v) => change(editedTimes(v, running, form.start, picked))}
                 allowAllDay={false}
                 open={running}
                 fromLabel={t("timer.startedAt")}
@@ -2822,6 +2828,9 @@ const KIND_LABEL = {
     routine: "kind.routine",
 };
 
+/** The form of a kind: an event and a project time have the same one. */
+const formOf = (kind) => (kind === "event" || kind === "slot" ? "time" : kind);
+
 /**
  * "+": the one place to make something new, with Afspraak, Tijdslot, Taak and (with time tracking)
  * Timer as tabs at the top (Wim, 2026-12-11: the tabs stay on PC and website). It opens on
@@ -2848,12 +2857,21 @@ function NewPanel({
     // Routine too: at a time picked in the calendar the new routine is planned there.
     const kinds = offeredKinds({ canTrack, allDay });
     const [kind, setKind] = useState(() => initialKind(asked, kinds));
+    // The forms opened here so far: what was filled in stays when another kind is looked at.
+    const [opened, setOpened] = useState([formOf(kind)]);
+    const choose = (next) => {
+        setKind(next);
+        setOpened((all) => (all.includes(formOf(next)) ? all : [...all, formOf(next)]));
+    };
     // The kind shown now, on the open panel: a timer started from this form leaves its details shut
     // (lib/timeTracking.js panelAfterStart).
     useEffect(() => {
         const p = useStore.getState().panel;
         if (p && p.type === "new" && p.shown !== kind) useStore.setState({ panel: { ...p, shown: kind } });
     }, [kind]);
+    // The event and project time share a form; it keeps the one of the two it had while it is hidden.
+    const timeKind = useRef("event");
+    if (formOf(kind) === "time") timeKind.current = kind;
     // The title (or a timer's description) is typed once: it stays when another kind is chosen.
     const [text, setText] = useState(
         task
@@ -2874,9 +2892,10 @@ function NewPanel({
     // Something typed or chosen: closing by hand asks "Wijzigingen weggooien?" first.
     const [firstText] = useState(text);
     const typed = useRef(false);
-    const formDirty = useRef(false);
+    const routineDirty = useRef(false);
+    const timeDirty = useRef(false);
     useLeaveGuard(
-        () => text.trim() !== firstText.trim() || typed.current || formDirty.current,
+        () => text.trim() !== firstText.trim() || typed.current || routineDirty.current || timeDirty.current,
     );
     return (
         <SidePanel
@@ -2896,9 +2915,10 @@ function NewPanel({
                 label={t("new.kind")}
                 value={kind}
                 options={kinds.map((k) => [k, t(KIND_LABEL[k])])}
-                onChange={setKind}
+                onChange={choose}
             />
-            {kind === "task" && (
+            {opened.includes("task") && (
+                <KeptForm shown={kind === "task"}>
                 <TaskForm
                     title={text}
                     onTitle={setText}
@@ -2909,8 +2929,10 @@ function NewPanel({
                     day={day}
                     onDone={onClose}
                 />
+                </KeptForm>
             )}
-            {kind === "timer" && (
+            {opened.includes("timer") && (
+                <KeptForm shown={kind === "timer"}>
                 <TimerForm
                     key={task ? task.key : "none"}
                     task={task || (timer && timer.task) || null}
@@ -2921,20 +2943,24 @@ function NewPanel({
                     end={timerMode(start) === "range" ? end : null}
                     onDone={onClose}
                 />
+                </KeptForm>
             )}
-            {kind === "routine" && (
+            {opened.includes("routine") && (
+                <KeptForm shown={kind === "routine"}>
                 <NewRoutineForm
                     title={text}
                     onTitle={setText}
                     start={start}
                     allDay={allDay}
-                    dirtyRef={formDirty}
+                    dirtyRef={routineDirty}
                     onDone={onClose}
                 />
+                </KeptForm>
             )}
-            {(kind === "event" || kind === "slot") && (
+            {opened.includes("time") && (
+                <KeptForm shown={formOf(kind) === "time"}>
                 <TimeForm
-                    kind={kind}
+                    kind={timeKind.current}
                     start={start}
                     end={end}
                     allDay={allDay}
@@ -2943,9 +2969,10 @@ function NewPanel({
                     project={project}
                     title={text}
                     onTitle={setText}
-                    dirtyRef={formDirty}
+                    dirtyRef={timeDirty}
                     onClose={onClose}
                 />
+                </KeptForm>
             )}
             </div>
         </SidePanel>

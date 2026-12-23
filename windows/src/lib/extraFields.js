@@ -91,11 +91,14 @@ export function defaultString(type, value) {
   return s || null;
 }
 
+// "3,5" is three and a half, as on the phone.
+const numberOf = (value) => parseFloat(String(value ?? '').replace(',', '.'));
+
 /** True when a value counts as "not filled in" (a required field blocks Stop). A checkbox is never empty. */
 export function isEmptyValue(type, value) {
   if (type === 'checkbox') return false;
   if (type === 'multi_select') return !Array.isArray(value) || value.length === 0;
-  if (type === 'number') return !Number.isFinite(parseFloat(value));
+  if (type === 'number') return !Number.isFinite(numberOf(value));
   return String(value ?? '').trim() === '';
 }
 
@@ -106,7 +109,7 @@ export function buildPropertyValue(type, value) {
     case 'rich_text':
       return text ? { rich_text: [{ type: 'text', text: { content: text } }] } : null;
     case 'number': {
-      const n = parseFloat(value);
+      const n = numberOf(value);
       return Number.isFinite(n) ? { number: n } : null;
     }
     case 'select':

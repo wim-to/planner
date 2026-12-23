@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daySpan, isMultiDay, lastDay, mergeClean, onDay, rangeProblem, savedFields, showsEndDate } from './formState.js';
+import { daySpan, isMultiDay, lastDay, mergeClean, onDay, rangeProblem, savedFields, showsEndDate, toAllDay, toTimed } from './formState.js';
 
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m);
 
@@ -63,4 +63,15 @@ test('the end date shows where it can be needed', () => {
   assert.equal(showsEndDate({ start: at(3, 22), end: at(4, 1) }), true);
   // One whole day can become more.
   assert.equal(showsEndDate({ start: at(3, 0), end: at(4, 0), allDay: true }), true);
+});
+
+test('"Hele dag" ticked keeps every day, unticked gives the days and times back (audit 2026-12-23, round 1)', () => {
+  assert.deepEqual(toAllDay({ start: at(3, 10), end: at(3, 11) }), { start: at(3), end: at(4), allDay: true });
+  assert.deepEqual(toAllDay({ start: at(3, 22), end: at(5, 9) }), { start: at(3), end: at(6), allDay: true });
+  // Until midnight is still the day before.
+  assert.deepEqual(toAllDay({ start: at(3, 22), end: at(4) }), { start: at(3), end: at(4), allDay: true });
+  assert.deepEqual(toTimed({ start: at(3), end: at(4) }), { start: at(3, 9), end: at(3, 10), allDay: false });
+  assert.deepEqual(toTimed({ start: at(3), end: at(6) }, { start: at(3, 22), end: at(5, 9) }), { start: at(3, 22), end: at(5, 9), allDay: false });
+  // One day, with times that run past midnight.
+  assert.deepEqual(toTimed({ start: at(3), end: at(4) }, { start: at(1, 22), end: at(2, 1) }), { start: at(3, 22), end: at(4, 1), allDay: false });
 });

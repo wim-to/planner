@@ -299,11 +299,12 @@ class PlannerApp : Application() {
         }
         // The routines see the planned moments the calendar loaded, write missing series once and turn old pages Ingepland into events.
         appScope.launch {
-            repository.state.map { st -> st.data.eventsAhead.filter { it.routineId != null } }
+            // Also in another time zone: a planned moment's day and time are the phone's own.
+            kotlinx.coroutines.flow.combine(repository.state, repository.zoneId) { st, zone -> zone to st.data.eventsAhead.filter { it.routineId != null } }
                 .distinctUntilChanged()
                 // Going through every event on each change of the state: off the thread that draws the screen.
                 .flowOn(Dispatchers.Default)
-                .collect { evs ->
+                .collect { (_, evs) ->
                     routines.setEvents(evs)
                     routines.ensureSeries()
                     runCatching { routines.migratePlanned() }

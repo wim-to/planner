@@ -48,3 +48,20 @@ export function onDay(date, day) {
 
 /** The last day of a whole-day range (its end is the day after). */
 export const lastDay = (end) => new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+
+/** "Hele dag" ticked: every day the range is on. */
+export function toAllDay({ start, end }) {
+  const from = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  // Up to midnight is still the day before.
+  const last = end > start ? new Date(end.getTime() - 1) : start;
+  return { start: from, end: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1), allDay: true };
+}
+
+/** "Hele dag" unticked: the same days, at the times they had before (`times`, dates), else from 09:00 to 10:00. */
+export function toTimed({ start, end }, times = null) {
+  const at = (day, t, h) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), t ? t.getHours() : h, t ? t.getMinutes() : 0);
+  const from = at(start, times && times.start, 9);
+  let to = at(lastDay(end), times && times.end, 10);
+  if (to <= from) to = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1, to.getHours(), to.getMinutes());
+  return { start: from, end: to, allDay: false };
+}

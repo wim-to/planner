@@ -257,6 +257,15 @@ object TimeTracking {
         return if (today > now) Dates.at(Dates.dayOf(now, zone).minusDays(1), minuteOfDay, zone) else today
     }
 
+    /**
+     * The day a start is on in a form that shows a running timer's start on [shown] ([startAt] at [startMin]):
+     * [next] is what the picker says now. With only the time changed that is still the day that was [picked],
+     * before it became yesterday: 23:00 picked by mistake and then corrected to 9:00 is this morning again.
+     */
+    fun pickedDay(next: java.time.LocalDate, shown: java.time.LocalDate, picked: java.time.LocalDate?, startMin: Int, now: Long, zone: ZoneId): java.time.LocalDate =
+        // Only today's start becomes yesterday; one of a later day shows as now, and is left behind.
+        if (picked != null && picked == Dates.dayOf(now, zone) && next == shown && Dates.dayOf(startAt(startMin, now, zone, picked), zone) == shown) picked else next
+
     /** The start of a time that is saved with its end: on [day] itself, also later than now (planned ahead). */
     fun rangeStart(day: java.time.LocalDate, minuteOfDay: Int?, now: Long, zone: ZoneId): Long =
         Dates.at(day, minuteOfDay ?: Dates.minuteOfDay(now, zone), zone)

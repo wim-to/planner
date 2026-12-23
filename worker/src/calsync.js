@@ -309,6 +309,8 @@ export function isDue(calsync, state, now) {
 }
 
 class BudgetSpent extends Error {}
+/** After this many refused writes in a row a job writes nothing more in this run. */
+const MAX_REFUSED = 3;
 
 /** fetch with a counter: throws BudgetSpent instead of going over the budget. */
 function budgeted(fetchImpl, accessToken, budget) {
@@ -350,10 +352,14 @@ async function listEvents(call, calendarId, min, max, { singleEvents = true } = 
 export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.now(), budget = DEFAULT_BUDGET } = {}) {
   const { call, counter } = budgeted(fetchImpl, accessToken, budget);
   const result = { ok: true, incomplete: false, created: 0, updated: 0, deleted: 0, failed: 0 };
+  let refused = 0;
   const write = async (path, init, field) => {
+    if (refused >= MAX_REFUSED) return;
     const response = await call(path, init);
     if (response.ok || (init.method === 'DELETE' && (response.status === 404 || response.status === 410))) result[field] += 1;
     else result.failed += 1;
+    // A calendar this account may not write to (any more) would use up the calls of every job after it.
+    refused = response.status === 403 || response.status === 404 ? refused + 1 : 0;
   };
   try {
     const jobs = runnableJobs(calsync);
@@ -394,6 +400,7 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
       }
       const plan = planJob(job, destEvents, sources, jobs, ended);
       const none = '?sendUpdates=none';
+      refused = 0;
       for (const body of plan.create) await write(`${calPath(dest)}${none}`, { method: 'POST', body: JSON.stringify(body) }, 'created');
       for (const { id, body } of plan.patch) await write(`${calPath(dest)}/${encodeURIComponent(id)}${none}`, { method: 'PATCH', body: JSON.stringify(patchTimes(body)) }, 'updated');
       for (const id of plan.remove) await write(`${calPath(dest)}/${encodeURIComponent(id)}${none}`, { method: 'DELETE' }, 'deleted');

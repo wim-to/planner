@@ -1199,8 +1199,15 @@ export function TaskForm({
     const submit = async (e) => {
         e.preventDefault();
         if (!title.trim() || busy || !newTaskPlan(whenShown, slot)) return;
-        const [projectId, i] = choice.split("#");
         setBusy(true);
+        // Made and put into a slot: one "Ongedaan maken" takes the task away again.
+        const key = await useStore.getState().undoTogether(make);
+        setBusy(false);
+        if (key) onDone?.();
+        else titleRef.current?.focus();
+    };
+    const make = async (tell) => {
+        const [projectId, i] = choice.split("#");
         const properties = fields ? extraProperties(fields.defs, values) : {};
         const range = newTaskPlan(
             planAccess === "day" && when.day
@@ -1218,16 +1225,14 @@ export function TaskForm({
             ps: range.ps,
             pe: range.pe,
             properties,
-        });
+        }, tell);
         // Into the time slot picked, as from the task panel.
         if (key && slot && planAccess !== "day") {
             const st = useStore.getState();
             const made = st.findTask(key);
-            if (made) await st.snapIntoSlot(made, slot);
+            if (made) await st.snapIntoSlot(made, slot, null, tell);
         }
-        setBusy(false);
-        if (key) onDone?.();
-        else titleRef.current?.focus();
+        return key;
     };
     if (!options.length) {
         return (

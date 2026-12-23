@@ -545,3 +545,15 @@ test('a moment ticked on two devices leaves the next one open (audit 2026-12-22,
   // A page of a time the routine no longer has still counts for the first moment left.
   assert.deepEqual(momentStates(r, at, [l('1', '08:00'), l('2', '19:00')], at).map((m) => m.state), ['done', 'done']);
 });
+
+test('"every n days" without a start day counts from the day it was made, else today (audit 2026-12-23, round 1)', () => {
+  const props = { Naam: { title: [{ plain_text: 'Plant' }] }, Herhalen: { select: { name: 'Om de X dagen' } }, 'Om de': { number: 3 }, Vanaf: { date: null } };
+  const from = (extra) => normalizeRoutine({ repeat: 'every', every: 3, from: null, ...extra }).from;
+  assert.match(from({}), /^\d{4}-\d{2}-\d{2}$/);
+  const r = routineFromPage({ id: 'r1', created_time: '2026-12-10T12:00:00.000Z', properties: props });
+  assert.deepEqual([r.repeat, r.from], ['every', '2026-12-10']);
+  // The day it was here, not in London.
+  assert.equal(routineFromPage({ id: 'r1', created_time: '2026-12-10T23:30:00.000Z', properties: props }).from, '2026-12-11');
+  assert.equal(isDue(r, day(13)), true);
+  assert.equal(isDue(r, day(14)), false);
+});
