@@ -984,14 +984,14 @@ export function snapTarget(blocks, { projectId, projectName, start, end, selfKey
 /**
  * A slot after the task `key` leaves it. `slot` = {start, end} (Dates), `items` its tasks as parsed
  * (with `minutes` when known). The slot keeps its length: only you change it (Wim, 2026-12-08). One
- * task left: `dissolve` holds it with its own length (unknown: the slot's), as the slot turns back
- * into that planned task. Returns {items, end, dissolve}.
+ * open task left: `dissolve` holds it with its own length (unknown: the slot's), as the slot turns back
+ * into that planned task; one completed task (`done`) keeps its slot. Returns {items, end, dissolve}.
  */
 export function slotAfterLeave(slot, items, key) {
   const rest = items.filter((x) => x.key !== key);
   if (rest.length === items.length) return { items, end: slot.end, dissolve: null };
   const total = Math.round((slot.end - slot.start) / 60000);
-  if (rest.length === 1) return { items: rest, end: slot.end, dissolve: { ...rest[0], minutes: rest[0].minutes || total } };
+  if (rest.length === 1 && !rest[0].done) return { items: rest, end: slot.end, dissolve: { ...rest[0], minutes: rest[0].minutes || total } };
   return { items: rest, end: slot.end, dissolve: null };
 }
 

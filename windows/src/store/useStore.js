@@ -54,7 +54,7 @@ import { SLEPT_MS, buildSchedule, lateRoutines, LATE_ROUTINE_MS, markRun, firedI
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
-import { createToggl, entryFromToggl, isMadeFrom, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, createTogglEdits, entryFromToggl, isMadeFrom, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
@@ -208,6 +208,27 @@ const tasksGuard = createLoadGuard();
 const taskEdits = createTaskEdits();
 // The same for what a running timer's form saved during a load of the times.
 const entryEdits = createEntryEdits();
+const togglEdits = createTogglEdits();
+/** The lists with the Toggl entry `id` as it is now (null: gone); `others`: what it did to the rest. */
+const showToggl = (id, entry, others = (l) => l) => (s) => ({ togglEntries: replaceTogglEntry(others(s.togglEntries), id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(others(s.timeBoard.entries), id, entry) } });
+/** The same, and no load that asked before now takes it back. */
+const putToggl = (id, entry, others) => {
+  togglEdits.record(id, entry);
+  return showToggl(id, entry, others);
+};
+/** Toggl runs one timer per account: `entry` was started, so another one there ended: at its start, or now when it goes on from before that. */
+const stopOthers = (entry) => (l) =>
+  l.map((e) => {
+    if (!e.running || e.source !== 'toggl' || (e.acct || '0') !== (entry.acct || '0') || e.id === entry.id) return e;
+    const stopped = { ...e, running: false, end: entry.start > e.start ? entry.start : new Date() };
+    togglEdits.record(e.id, stopped);
+    return stopped;
+  });
+/**
+ * Whether a task has no time of its own but its slot's: it lies in the slot as it is shown (`known`)
+ * or as Google has it now (`cur`, maybe moved there since), without a time of its own in it.
+ */
+const followsSlot = (task, known, cur) => [known, cur].some((ev) => inSlotWindow(task, ev) && !slotOwnTime(task, ev));
 // Google Tasks times (lib/gtasktimes.js): Google's tasks indexed for matching, and when they were read.
 let gttIndex = null;
 /** The answer Google Tasks times gave last (its `tasks`), for the tasks only Google's sync service shows. */
@@ -1133,6 +1154,7 @@ export const useStore = create((set, get) => {
       tasksGuard.wrote();
       taskEdits.clear();
       entryEdits.clear();
+      togglEdits.clear();
       gttIndex = null;
       gttTimes = null;
       gttAt = 0;
@@ -2779,16 +2801,16 @@ export const useStore = create((set, get) => {
         const r = slotAfterLeave(cur, get().slotItems(cur), task.key);
         if (r.dissolve && !withSlotNotes(cur.description, '')) {
           await get().removeEventQuietly(cur);
-          return { cur, dissolve: r.dissolve };
+          return { known, cur, dissolve: r.dissolve };
         }
         await get().putSlot(cur, r.items, undefined, r.end.getTime() !== cur.end.getTime() ? { start: cur.start, end: r.end } : null);
         return null;
       });
       if (last) {
-        const { cur, dissolve } = last;
+        const { known, cur, dissolve } = last;
         const rest = findTask(dissolve.key);
-        // A task with a time of its own in the slot keeps it; else it starts at the slot's start for its own length.
-        if (slotTaskOpen(rest) && !(inSlotWindow(rest, cur) && slotOwnTime(rest, cur))) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, dissolve.minutes)));
+        // A task with a time of its own keeps it, in the slot or planned elsewhere since (audit 2026-12-23, round 9); else it starts at the slot's start for its own length.
+        if (slotTaskOpen(rest) && followsSlot(rest, known, cur)) await get().setPlanning(rest, offsetISO(cur.start), offsetISO(addMinutes(cur.start, dissolve.minutes)));
       }
     },
     async removeFromSlot(task, ev) {
@@ -3015,17 +3037,14 @@ export const useStore = create((set, get) => {
     async splitSlot(ev) {
       const parts = await inTurn(ev.id, async () => {
         // As it is now: a task or note another device added since would go with it (audit 2026-12-22, round 13).
-        const cur = await freshSlot(get().currentEvent(ev) || ev);
+        const known = get().currentEvent(ev) || ev;
+        const cur = await freshSlot(known);
         const items = get().slotItems(cur);
         const before = get().captureUndo(items.map((x) => x.key));
         before.slots = [...before.slots.filter((x) => x.id !== cur.id), cur];
         // Only the open tasks are planned; the completed ones go with the slot. A task with a time of its
-        // own in the slot keeps it; the others follow one another from its start.
-        const own = (x) => {
-          const task = findTask(x.key);
-          return !!task && inSlotWindow(task, cur) && !!slotOwnTime(task, cur);
-        };
-        const plan = slotSequence(cur.start, items.filter((x) => !x.done && !own(x)), Math.round((cur.end - cur.start) / 60000));
+        // own keeps it, in the slot or planned elsewhere since; the others follow one another from its start.
+        const plan = slotSequence(cur.start, items.filter((x) => !x.done && followsSlot(findTask(x.key), known, cur)), Math.round((cur.end - cur.start) / 60000));
         // Text somebody wrote in it stays, in a slot without tasks.
         const ok = withSlotNotes(cur.description, '') ? await get().putSlot(cur, []) : await get().removeEventQuietly(cur);
         return ok ? { before, plan } : null;
@@ -3041,8 +3060,8 @@ export const useStore = create((set, get) => {
     /** A slot's length becomes the total of its tasks' own lengths (a task without one keeps its equal share). */
     async fitSlot(ev) {
       const items = get().slotItems(ev);
-      // The open tasks' lengths count; a completed one takes no time any more.
-      const plan = slotSequence(ev.start, items.filter((x) => !x.done), Math.round((ev.end - ev.start) / 60000));
+      // The open tasks' lengths count; one that is completed or planned elsewhere since takes no time any more.
+      const plan = slotSequence(ev.start, items.filter((x) => !x.done && inSlotWindow(findTask(x.key), ev)), Math.round((ev.end - ev.start) / 60000));
       const end = plan.length ? plan[plan.length - 1].end : ev.end;
       if (end.getTime() === ev.end.getTime()) return;
       const before = get().captureUndo(items.map((x) => x.key));
@@ -3235,12 +3254,13 @@ export const useStore = create((set, get) => {
           try {
             // Toggl answers no more than three months back; further back it refuses the whole question.
             const start = togglFrom(from);
+            const askedAt = Date.now();
             const raws = start < to ? await TG(acct).timeEntries(start, to) : [];
             const byWs = {};
             for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
               byWs[wid] = await togglNames(wid, acct, list);
             }
-            return { acct, list, entries: mapTogglEntries(raws, list, byWs, acct) };
+            return { acct, list, entries: mapTogglEntries(raws, list, byWs, acct), askedAt, from: start };
           } catch (e) {
             return { acct, list, error: isTogglLimit(e) ? t('toggl.limit') : errText(e) };
           }
@@ -3264,7 +3284,8 @@ export const useStore = create((set, get) => {
             // This account's entries of the weeks loaded before stay next to the new ones. Toggl runs one
             // timer at a time: another one running means the one shown was stopped.
             const mine = entries.filter((e) => (e.acct || '0') === res.acct);
-            const kept = mergeLoaded(mine, res.entries, from, to, spanAfter(from, to, fresh), { always: (e) => e.running && !res.entries.some((x) => x.running) });
+            const now = togglEdits.apply(res.entries, res.askedAt, { acct: res.acct, from: res.from, to });
+            const kept = mergeLoaded(mine, now, from, to, spanAfter(from, to, fresh), { always: (e) => e.running && !now.some((x) => x.running) });
             entries = [...entries.filter((e) => (e.acct || '0') !== res.acct), ...kept];
           }
         }
@@ -3286,7 +3307,7 @@ export const useStore = create((set, get) => {
         const [mapped] = mapTogglEntries([raw], list, { [entry.workspaceId]: names || [] }, entry.acct || '0');
         // Without the workspace's projects nothing says that it left its client: it stays where it was.
         const updated = mapped || (names ? null : entryFromToggl(raw, entry.projectId, raw.project_id === entry.togglProjectId ? entry.togglProject : null, entry.acct || '0'));
-        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
+        set(putToggl(entry.id, updated || null));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
         if (!updated) set((s) => (s.panel?.type === 'toggl' && s.panel.id === entry.id ? { panel: null } : {}));
         // None for a running timer, as on Android: it would undo a stop made elsewhere meanwhile.
@@ -3350,8 +3371,8 @@ export const useStore = create((set, get) => {
         const entry = mapped || (wsProjects.length ? null : entryFromToggl(raw, projectId, null, acct));
         if (entry) {
           // Toggl stops this account's other running timer: show that one as stopped.
-          const stopOthers = (l) => l.map((e) => (e.running && e.source === 'toggl' && (e.acct || '0') === acct && e.id !== entry.id ? { ...e, running: false, end: entry.start } : e));
-          set((s) => ({ togglEntries: replaceTogglEntry(stopOthers(s.togglEntries), entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(stopOthers(s.timeBoard.entries), entry.id, entry) }, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty(), fromForm) }));
+          const put = putToggl(entry.id, entry, stopOthers(entry));
+          set((s) => ({ ...put(s), panel: panelAfterStart(entry, s.panel, leaveGuard.dirty(), fromForm) }));
         }
         if (left) toast(t('timer.togglRuns'), 'error');
         else if (current || others.length || switched) toast(t('timer.switched'));
@@ -3380,7 +3401,7 @@ export const useStore = create((set, get) => {
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
         const [mapped] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
         const entry = mapped || (wsProjects.length ? null : entryFromToggl(raw, projectId, null, acct));
-        if (entry) set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, entry) } }));
+        if (entry) set(putToggl(entry.id, entry));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -3411,8 +3432,11 @@ export const useStore = create((set, get) => {
           // A project linked by its Toggl client is only found with the workspace's projects.
           const wsProjects = await get().togglWorkspaceProjects(entry.workspaceId, { acct }).catch(() => []);
           const back = mapTogglEntries([raw], list, { [entry.workspaceId]: wsProjects }, acct)[0] || (wsProjects.length ? null : entryFromToggl(raw, entry.projectId, entry.togglProject, acct));
-          const swap = (l) => replaceTogglEntry(l.filter((e) => e.id !== entry.id), back.id, back);
-          if (back) set((s) => ({ togglEntries: swap(s.togglEntries), timeBoard: { ...s.timeBoard, entries: swap(s.timeBoard.entries) } }));
+          if (back) {
+            // A timer started since the stop was stopped by Toggl for this one.
+            set(putToggl(back.id, back, stopOthers(back)));
+            set(putToggl(entry.id, null));
+          }
           return true;
         } catch (e) {
           toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -3448,7 +3472,7 @@ export const useStore = create((set, get) => {
         const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
         const end = raw && raw.stop ? new Date(raw.stop) : new Date();
         const stopped = { ...entry, running: false, end };
-        set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, stopped), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, stopped) } }));
+        set(putToggl(entry.id, stopped));
         if (at || fields) {
           const kept = { description: entry.description, togglProjectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: !!entry.billable, start: entry.start, ...fields };
           await get().saveTogglEntry(stopped, { ...kept, end: at || (end > kept.start ? end : new Date(kept.start.getTime() + 1000)), noUndo: true });
@@ -3458,10 +3482,11 @@ export const useStore = create((set, get) => {
       } catch (e) {
         // Deleted (404) or stopped (409) elsewhere since it was loaded: Toggl's list says how it ended.
         if (e.status === 404 || e.status === 409) {
-          const ended = e.status === 404 ? null : { ...entry, running: false, end: new Date() };
-          set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, ended), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, ended) } }));
+          // The end is a guess, so a load may correct it; gone is gone.
+          set(e.status === 404 ? putToggl(entry.id, null) : showToggl(entry.id, { ...entry, running: false, end: new Date() }));
           // Not now: a list read before a new timer starts would take that one away again.
           togglLast.delete(entry.acct || '0');
+          togglBoardLast.delete(entry.acct || '0');
           if (!quiet) toast(t('timer.stoppedElsewhere'));
           return true;
         }
@@ -3482,7 +3507,8 @@ export const useStore = create((set, get) => {
           return false;
         }
       }
-      set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, null) }, panel: withoutEntry(s.panel, entry) }));
+      const gone = putToggl(entry.id, null);
+      set((s) => ({ ...gone(s), panel: withoutEntry(s.panel, entry) }));
       toast(t('timer.entryDeleted'));
       return true;
     },
@@ -3569,24 +3595,26 @@ export const useStore = create((set, get) => {
           const start = togglFrom(from);
           const tkey = `board|${start.getTime()}-${to.getTime()}|${list.map((p) => p.id).join(',')}`;
           const kept = () => (keep ? get().timeBoard.entries : before).filter((x) => x.source === 'toggl' && list.some((p) => p.id === x.projectId) && x.start >= start && x.start < to);
-          if (!shouldLoad(togglBoardLast.get(acct), tkey, Date.now(), force)) return kept();
+          if (!shouldLoad(togglBoardLast.get(acct), tkey, Date.now(), force)) return kept; // read when all answers are in
           togglBoardLast.set(acct, { key: tkey, at: Date.now() });
           try {
             if (start >= to) return [];
+            const askedAt = Date.now();
             const raws = await TG(acct).timeEntries(start, to);
             const byWs = {};
             for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
               byWs[wid] = await togglNames(wid, acct, list);
             }
-            return mapTogglEntries(raws, list, byWs, acct);
+            const got = mapTogglEntries(raws, list, byWs, acct);
+            return () => togglEdits.apply(got, askedAt, { acct, from: start, to });
           } catch (e) {
             for (const p of list) errors[p.id] = isTogglLimit(e) ? t('toggl.limit') : errText(e);
-            return kept();
+            return kept;
           }
         }),
       );
       if (get().timeBoard.key !== key) return;
-      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(justSent.keep(onePerPage(lists), get().entries.filter((e) => e.start >= from && e.start < to)), startedAt), get().entries), ...togglLists.flat(), ...get().timeBoard.entries.filter((x) => x.source === 'toggl' && togglExpired.some((p) => p.id === x.projectId))], loading: false, errors } });
+      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(justSent.keep(onePerPage(lists), get().entries.filter((e) => e.start >= from && e.start < to)), startedAt), get().entries), ...togglLists.flatMap((l) => (typeof l === 'function' ? l() : l)), ...get().timeBoard.entries.filter((x) => x.source === 'toggl' && togglExpired.some((p) => p.id === x.projectId))], loading: false, errors } });
       await get().loadLinkedTasks({ fresh: force });
     },
     /** Tijd on Alle: load the next months further back. */
@@ -3998,6 +4026,8 @@ export const useStore = create((set, get) => {
         const props = withRest(entry, project.time, editProperties(project.time, { description, start, end: entry.running ? null : end, opdrachtId, extra }));
         // An undo puts back all a field had, also what no form shows.
         for (const name of [...Object.keys(props), ...Object.keys(extraValues || {})]) if (back && back[name]) props[name] = back[name];
+        // While an earlier change of it waits here, Notion's copy (`seen`) is older than what this one replaces.
+        const behind = !!outbox && outbox.targets('notion').has(entry.id);
         const page = await timeN(project).update(entry.id, props);
         const seen = seenAfter(page, project);
         const edit = (e) => (e.id === entry.id ? { ...e, ...seen, ...(description === undefined ? {} : { description }), ...(start ? { start } : {}), ...(entry.running || !end ? {} : { end }), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) } : e);
@@ -4008,7 +4038,7 @@ export const useStore = create((set, get) => {
         // "Ongedaan maken": the entry's old fields go back (lib/undoEdits.js).
         if (!noUndo) {
           const { [project.time.date]: _times, ...changed } = props;
-          const old = { ...entryRevert(entry, { description, start, end, opdrachtId, extraValues }), props: restoredProps(Object.keys(changed), entry.seen?.properties) };
+          const old = { ...entryRevert(entry, { description, start, end, opdrachtId, extraValues }), props: behind ? {} : restoredProps(Object.keys(changed), entry.seen?.properties) };
           // Compared with what was saved, not with what is shown: a load may still have brought the old text (audit round 9).
           const saved = edit(entry);
           get().pushUndo(t('undo.entrySaved'), () => get().saveEntry(saved, { ...old, noUndo: true }));

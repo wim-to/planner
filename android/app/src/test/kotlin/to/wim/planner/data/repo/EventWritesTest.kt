@@ -408,4 +408,20 @@ class EventWritesTest {
         fun at(m: Int, d: Int, y: Int = 2026) = LocalDateTime.of(y, m, d, 10, 0).atZone(zone).toInstant().toEpochMilli()
         assertEquals(at(12, 30, 2025), to.wim.planner.data.model.Recurrence.movedStart(lines, at(1, 1), at(5, 1), at(4, 30), false, zone))
     }
+
+    @Test
+    fun `another time for the whole series or from here on loads its occurrences again (audit 2026-12-23, round 9)`() = runBlocking {
+        val repo = repo()
+        @Suppress("UNCHECKED_CAST")
+        val state = PlannerRepository::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(repo) as kotlinx.coroutines.flow.MutableStateFlow<PlannerState>
+        val later = EventDraft("Weekly", ms(11, 30, 12), ms(11, 30, 13), false, null)
+        for ((way, loads) in listOf(SeriesScope.ALL to true, SeriesScope.FOLLOWING to true, SeriesScope.THIS to false)) {
+            state.value = state.value.copy(data = state.value.data.copy(events = listOf(one()), rangeFrom = ms(11, 30, 0), rangeTo = ms(11, 30, 23), updatedAt = null))
+            assertTrue(repo.updateEvent(one(), later, false, scope = way))
+            // Loaded after the change is saved, without waiting for it.
+            val loaded = kotlinx.coroutines.withTimeoutOrNull(if (loads) 5_000 else 200) { while (state.value.data.updatedAt == null) kotlinx.coroutines.delay(5) }
+            assertEquals("$way", loads, loaded != null)
+        }
+        scope.cancel()
+    }
 }

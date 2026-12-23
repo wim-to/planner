@@ -903,9 +903,13 @@ object Routines {
     fun countDueNow(r: Routine, logs: List<RoutineLog>, now: LocalDate, weekStart: Int = 1): Boolean =
         countDue(r, logs, now, weekStart)?.let { it <= now } == true
 
-    /** The log entry a +1 adds to (the day's own page of a count routine), or null when there is none yet. */
+    /**
+     * The log entry a +1 adds to (the day's own page of a count routine), or null when there is none yet.
+     * Per week or month the page of a planned moment (it has a time) stays one: dragging that moment
+     * would take the day's other ones along (audit 2026-12-23, round 9). Windows: dayEntry.
+     */
     fun dayEntry(r: Routine, day: LocalDate, logs: List<RoutineLog>): RoutineLog? =
-        logsOf(r, logs).firstOrNull { it.day == day.toString() && it.state == "done" }
+        logsOf(r, logs).firstOrNull { it.day == day.toString() && it.state == "done" && (r.period == "day" || it.time == null) }
 
     /** How a day went for a fixed-moment routine: none (not due), future, done, partial, skipped, missed or open. */
     fun dayState(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): String {
@@ -1158,8 +1162,8 @@ object Routines {
 
     /**
      * The routine moments the calendar shows on [day], by time (no time first): only planned ones
-     * (a log page Ingepland, or at a time that is not one of the routine's own) and every moment
-     * of an "Altijd inplannen" routine; a moment ticked off from the Routines tab stays out. A page
+     * (with a Google event, a log page Ingepland, or a counted routine's page with a time) and every
+     * moment of an "Altijd inplannen" routine; a moment ticked off from the Routines tab stays out. A page
      * planned on a past day is missed. Paused routines never show. Windows: lib/routines.js
      * calendarMoments.
      */
@@ -1177,15 +1181,14 @@ object Routines {
             if (!r.isCount) {
                 momentStates(r, day, dayLogs, now).forEachIndexed { i, m ->
                     m.log?.let { used += it.id }
-                    val own = m.log?.time != null && m.log.time !in r.times
-                    if (!(always || m.log?.state == "planned" || m.log?.event != null || own)) return@forEachIndexed
+                    if (!(always || m.log?.state == "planned" || m.log?.event != null)) return@forEachIndexed
                     out += CalMoment(if (m.log?.event != null) "rt:${m.log.id}" else "rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
                 }
             }
             // Planned on a day the routine is not due, or a counted routine planned at a time.
             for (l in logsOf(r, dayLogs)) {
                 if (l.day != key || l.id in used) continue
-                if (l.state != "planned" && l.time == null && l.event == null) continue
+                if (l.state != "planned" && l.event == null && !(r.isCount && l.time != null)) continue
                 if (r.isCount && r.period == "day" && l.state != "planned" && l.event == null) continue
                 val state = if (l.state == "planned" && key < today) "missed" else l.state
                 out += CalMoment("rt:${l.id}", key, r, l.time, state, l)
@@ -1254,6 +1257,21 @@ object Routines {
             if (m != null) return CalMoment("rt:" + (m.log?.id ?: "${r.id}|$day|${m.time.orEmpty()}"), day.toString(), r, m.log?.time ?: m.time, m.state, m.log)
         }
         return plannedAhead(r, logs, day, 1).firstOrNull { it.day == day.toString() }
+    }
+
+    /**
+     * The planned moment +1 on a counted routine is about: the one its screen was opened from
+     * ([moment], not of a later day), else today's first; of a routine counted per day only one whose
+     * time has come, as the others are still to do. Null: none, it is one more today. Windows: countedMoment.
+     */
+    fun countedMoment(r: Routine, moment: CalMoment?, logs: List<RoutineLog>, now: LocalDateTime): CalMoment? {
+        val today = now.toLocalDate().toString()
+        val time = "%02d:%02d".format(java.util.Locale.ROOT, now.hour, now.minute)
+        val planned = logsOf(r, logs).filter { it.state == "planned" && it.day <= today }
+        val l = planned.firstOrNull { it.id == moment?.log?.id }
+            ?: planned.filter { it.day == today && (r.period != "day" || it.time == null || it.time <= time) }.minByOrNull { it.time.orEmpty() }
+            ?: return null
+        return CalMoment("rt:${l.id}", l.day, r, l.time, "planned", l)
     }
 
     /**

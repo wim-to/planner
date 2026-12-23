@@ -317,7 +317,7 @@ class QuickActionReceiver : BroadcastReceiver() {
             val store = app.routines
             // Not loaded (or deleted): nothing is saved, so it doesn't say it was.
             val routine = store.state.value.list.firstOrNull { it.key == key } ?: return false
-            return runCatching { store.tickReminder(routine, java.time.LocalDate.parse(day), time, state) }.getOrDefault(false)
+            return runCatching { store.tickReminder(routine, java.time.LocalDate.parse(day), time, state, Reminders.isCount(r)) }.getOrDefault(false)
         }
 
         /** The names of [r]'s buttons ([actionsFor]) for the watch's copy ([WatchData.notice] keeps those that work there). */

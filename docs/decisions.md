@@ -1,5 +1,22 @@
 # Technical decisions
 
+## 2026-12-23: +1 is for the planned moment, and the calendar shows only planned ticks
+
+"+1" on a routine counted per week or month left its planned moment of that day open, which then turned red. It now
+ticks that moment (`countedMoment`, all apps and the assistant). A later +1 gets a page of its own without a time, so
+dragging the planned one takes nothing along. Health Connect's own counts don't use the planned moment yet (issue 441).
+
+Changing a routine's time put every old tick in the calendar, because its time was no longer one of the routine's. A
+done or skipped moment now shows only when it was planned (it has a Google event), is Always planned, or is a counted
+routine's own planned moment. A few moments planned at another time before planning became Google events (2026-12-14)
+no longer show as a block; they are still in the routine's history.
+
+## 2026-12-23: A Toggl change made here beats a list asked before it
+
+Toggl's list can take seconds, and one asked just before a start, stop or delete undid that on the screen.
+`createTogglEdits` (`lib/toggl.js`) lays such changes over lists that were asked earlier, for ten minutes; a list asked
+later always wins. Android already merged this way.
+
 ## 2026-12-23: A hidden guest list is still an invitation
 
 An organizer can hide who is invited; Google then names only you. Such an event counted as an event of your own without

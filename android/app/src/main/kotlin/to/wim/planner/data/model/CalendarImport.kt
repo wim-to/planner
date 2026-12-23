@@ -221,7 +221,7 @@ object CalendarImport {
      */
     fun parseIcs(text: String?, zone: ZoneId): List<ImportedEvent> {
         if (text == null || text.length > MAX_BYTES) return emptyList()
-        val lines = text.replace(Regex("\\r?\\n[ \\t]"), "").split(Regex("\\r?\\n"))
+        val lines = text.removePrefix("\uFEFF").replace(Regex("\\r?\\n[ \\t]"), "").split(Regex("\\r?\\n"))
         val described = describedZones(lines, zone)
         val found = mutableListOf<Raw>()
         val stack = ArrayDeque<String>()

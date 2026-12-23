@@ -967,13 +967,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Gedaan ([state] "done") or Overslaan ("skipped") for the next moment of today, or the one at [time] when [pick]. */
-    fun tickRoutine(r: Routine, state: String = "done", time: String? = null, pick: Boolean = false) {
+    /** Gedaan ([state] "done") or Overslaan ("skipped") for the next moment of today, or the one at [time] when [pick]; [moment]: the one the screen was opened from. */
+    fun tickRoutine(r: Routine, state: String = "done", time: String? = null, pick: Boolean = false, moment: CalMoment? = null) {
         val key = "routine:" + (r.id ?: r.name)
         if (!oneAtATime.take(key)) return
         write {
             try {
-                val undo = routineWrite { routineStore.tick(r, state, time, pick) } ?: return@write
+                val undo = routineWrite { routineStore.tick(r, state, time, pick, moment) } ?: return@write
                 _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
             } finally {
                 oneAtATime.release(key)

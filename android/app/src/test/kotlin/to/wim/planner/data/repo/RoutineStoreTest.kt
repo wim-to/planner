@@ -934,4 +934,63 @@ class RoutineStoreTest {
         assertEquals("b@x", settings.projects.single().slotCal)
         assertEquals(listOf("b@x"), cal.events.keys.map { it.substringBefore('|') })
     }
+
+    @Test fun `plus one on a counted routine ticks its planned moment, undo plans it again (audit 2026-12-23, round 9)`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val sport = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+        s.plan(sport, LocalDate.of(2026, 12, 14), "18:00")
+        val undo = s.tick(sport)!!
+        assertEquals(listOf("18:00" to "done"), s.state.value.all.map { it.time to it.state })
+        undo()
+        assertEquals(listOf("18:00" to "planned"), s.state.value.all.map { it.time to it.state })
+        s.tick(sport)
+        // The next one is simply one more today.
+        s.tick(sport)
+        assertEquals(2, s.state.value.logs.sumOf { it.count })
+        val water = s.save(Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.plan(water, LocalDate.of(2026, 12, 14), "08:30")
+        s.plan(water, LocalDate.of(2026, 12, 14), "20:00")
+        s.tick(water)
+        val left = s.state.value.all.filter { it.routine == water.key }
+        assertEquals(listOf("20:00"), left.filter { it.state == "planned" }.map { it.time })
+        assertEquals(1, left.filter { it.state == "done" }.sumOf { it.count })
+    }
+
+    @Test fun `another time for a routine brings no old ticks into the calendar (audit 2026-12-23, round 9)`() {
+        val r = Routine(id = "r1", name = "Pillen", times = listOf("09:00"))
+        val log = to.wim.planner.data.model.RoutineLog("l", r.key, "2026-12-14", "08:00", "done", 1)
+        assertTrue(Routines.calendarMoments(listOf(r), listOf(log), LocalDate.of(2026, 12, 14), nowAt).isEmpty())
+    }
+
+    @Test fun `plus one on a counted routine's reminder ticks its planned moment and always counts (audit 2026-12-23, round 9)`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val day = nowAt.toLocalDate()
+        val sport = withRoutine(s, Routine(name = "Sporten", repeat = "count", count = 3, period = "week"))
+        s.plan(sport, day, "18:00")
+        s.plan(sport, day, "19:00")
+        // The reminder of one planned moment is for that one, also when it is tapped twice.
+        repeat(2) { assertTrue(s.tickReminder(sport, day, "19:00", "done")) }
+        assertEquals(setOf("18:00" to "planned", "19:00" to "done"), s.state.value.all.map { it.time to it.state }.toSet())
+        s.setState(sport, moments(s, day).first { it.time == "19:00" }, "open")
+        s.unplan(moments(s, day).first { it.time == "19:00" })
+        assertTrue(s.tickReminder(sport, day, "20:00", "done", count = true))
+        assertEquals(listOf("18:00" to "done"), s.state.value.all.map { it.time to it.state })
+        // The moment at the reminder's own time was ticked off earlier: this is one more, on a page of its own.
+        assertTrue(s.tickReminder(sport, day, "18:00", "done", count = true))
+        s.tick(sport)
+        assertEquals(setOf("18:00" to 1, null to 2), s.state.value.logs.map { it.time to it.count }.toSet())
+    }
+
+    @Test fun `undo of plus one per day brings the planned moment back (audit 2026-12-23, round 9)`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val water = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.plan(water, nowAt.toLocalDate(), "08:30")
+        val undo = s.tick(water)!!
+        assertEquals(listOf("done"), s.state.value.all.map { it.state })
+        undo()
+        assertEquals(listOf("08:30" to "planned"), s.state.value.all.map { it.time to it.state })
+    }
 }

@@ -87,4 +87,10 @@ class SlotLengthsTest {
         assertEquals("mine", SlotSnap.target(slots, "p1", 610 * m, 670 * m, null)?.key)
         assertNull(SlotSnap.target(slots.filter { it.key != "mine" }, "p1", 610 * m, 670 * m, null))
     }
+
+    @Test
+    fun `a slot with only a completed task left stays (audit 2026-12-23, round 9)`() {
+        assertEquals("b" to 30, Slots.afterLeave(0, 60 * m, listOf("a", "b"), mapOf("b" to 30), "a").dissolve)
+        assertEquals(null, Slots.afterLeave(0, 60 * m, listOf("a", "b"), mapOf("b" to 30), "a", done = setOf("b")).dissolve)
+    }
 }
