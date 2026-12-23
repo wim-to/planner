@@ -422,20 +422,17 @@ export function rememberTarget(targets, id, target, keep = CLICK_TARGETS_KEPT) {
 /** A clock that skipped this long: the PC slept. A hidden tab's timers run only about once a minute, which is no sleep. */
 export const SLEPT_MS = 5 * 60000;
 
-/** Longer than the load after a sleep takes. */
-const LOAD_MS = 2 * 60000;
-
 /**
- * Whether a reminder whose moment the PC slept through is left out when its timer fires at last: a
- * meeting or a task's planned hours ([over], when they end) that are over, or that still lie ahead
- * by more than a load takes: those come after the load ([buildSchedule]'s late ones), so a moved
- * meeting doesn't show its old time. Everything else (a whole day, a deadline, a routine, a long timer)
- * shows: nothing brings it back. A combined one is only left out when all its parts are.
+ * Whether a reminder whose moment the PC slept through is left out when its timer fires at last: only
+ * a meeting or a task's planned hours that are over by now ([over], when they end). Everything else
+ * shows, also when it may have moved meanwhile: a reminder too many beats one that never comes, and
+ * [buildSchedule]'s late ones don't bring back everything (one that showed before the meeting moved,
+ * one of more than a day ago). A combined one is only left out when all its parts are.
  */
 export function sleptThrough(item, now) {
   if (now - item.at <= SLEPT_MS) return false;
   if (item.parts) return item.parts.every((p) => sleptThrough({ ...p, at: item.at }, now));
-  return !!item.over && (item.over <= now || item.when - now > LOAD_MS);
+  return !!item.over && item.over > item.when && item.over <= now;
 }
 
 /**

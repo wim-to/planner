@@ -10,7 +10,7 @@ or timer, a routine, an account, a setting, a reminder, a screen), without earli
 | Where | Finding | Status |
 |---|---|---|
 | PC, phone | A meeting that is in two calendars has one id in both. Offline, a change of one copy went into the waiting change of the other. `outbox.js`, `Outbox.kt` | Fixed: an event is an id in a calendar |
-| PC, website | A reminder came the moment the PC woke up, also for a meeting that was over or moved. `notify.js` | Fixed: after the load, if it still matters |
+| PC, website | A reminder came the moment the PC woke up, also for a meeting that was over or moved. `notify.js` | Fixed for what is over |
 | PC, website | An extra Google account whose calendars couldn't be read failed without a word; a missing calendar permission showed Google's own English text. `useStore.js` | Fixed: named, with "Sign in again" |
 | PC, phone | A running Toggl timer vanished when another month was looked at. `loadedSpan.js`, `LoadedSpan.kt` | Fixed |
 | PC, website | "Start timer" on an event did nothing for a project that tracks time in Toggl only. `useStore.js` | Fixed |
@@ -29,7 +29,7 @@ Two other reviewers went over the repairs before they were merged. One repair wa
 
 | Where | Finding | Status |
 |---|---|---|
-| PC, website | The repair of the reminders after a sleep also swallowed the ones nothing brings back: whole days, deadlines, birthdays, a routine's count or supply, and a meeting that had just begun. `notify.js` | Fixed: only timed plans that are over, or that come after the load, are left out |
+| PC, website | The repair of the reminders after a sleep also swallowed the ones nothing brings back: whole days, deadlines, birthdays, a routine's count or supply, and a meeting that had just begun. `notify.js` | Fixed: only a meeting or planned hours that are over are left out. One that was moved elsewhere during the sleep can show its old time once |
 | PC, phone | Of a meeting in two calendars, a change made here to one copy still counted for the other when looking whether somebody else had changed it. `outbox.js`, `Outbox.kt` | Fixed: also remembered by calendar |
 | PC, phone | A Toggl timer stopped elsewhere kept running on screen beside its successor. `useStore.js`, `PlannerRepository.kt` | Fixed when another one runs; else it goes when its own week is loaded |
 | PC, website | The message about an extra Google account stayed after a passing failure. `useStore.js` | Fixed: asked again every minute |

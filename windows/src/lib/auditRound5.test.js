@@ -86,16 +86,18 @@ test('closing a panel leaves the field somebody is typing in, and no other', () 
   assert.equal(left, 1);
 });
 
-test('a reminder the PC slept through: only what is over, or comes after the load, is left out', () => {
+test('a reminder the PC slept through: only what is over is left out', () => {
   const MIN = 60000;
   const at = 0;
   const now = SLEPT_MS + 1;
   const left = (x) => sleptThrough({ at, ...x }, now);
-  // A meeting that is over, one that lies ahead (it comes after the load), one that has begun and one about to begin.
+  // A meeting that is over, one that lies ahead, one that has begun, one about to begin and one without a length.
   assert.equal(left({ when: 2 * MIN, over: 4 * MIN }), true);
-  assert.equal(left({ when: 30 * MIN, over: 60 * MIN }), true);
+  assert.equal(left({ when: 30 * MIN, over: 60 * MIN }), false);
   assert.equal(left({ when: 4 * MIN, over: 60 * MIN }), false);
   assert.equal(left({ when: 6 * MIN, over: 60 * MIN }), false);
+  assert.equal(left({ when: 0, over: 0 }), false);
+  assert.equal(left({ when: MIN, over: MIN }), false);
   // Nothing brings these back: a whole day, a deadline, a routine, a long-running timer.
   for (const x of [{ when: -9 * 60 * MIN, allDay: true, over: 0 }, { kind: 'deadline', when: MIN }, { kind: 'routineCount', when: 1 }, { kind: 'longRunning' }]) assert.equal(left(x), false);
   // Several at once: shown when one of them is still worth it.
