@@ -82,4 +82,4 @@ slower than 200 ms.
 |---|---|---|
 | PC: `npm run check` | 1367 pass, build ok | 1376 pass, build ok |
 | Server: `npm test` | 295 pass | 295 pass |
-| Phone: `testDebugUnitTest lintDebug` | pass | pass, with 9 new tests |
+| Phone: `testDebugUnitTest lintDebug` | pass | pass, with 8 new tests |
