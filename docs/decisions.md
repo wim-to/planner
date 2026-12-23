@@ -1,5 +1,18 @@
 # Technical decisions
 
+## 2026-12-23: Only main can be signed with the real key
+
+- **The signing key belongs in a GitHub environment, `release`, that only `main` can use.** As a
+  repository secret, any branch could be signed with it, by starting the release with `none` or by
+  changing the workflow on that branch. The passwords and alias stay repository secrets: without
+  the key file they are useless.
+- **No approval per release,** so a release can still be made without the owner.
+- **A pushed tag no longer starts a release.** A tag is not `main`, so the environment refuses it.
+- **Rules on GitHub:** `main` changes only through a pull request (no approval needed) and can't be
+  force-pushed or deleted; `v*` tags can't be moved or deleted.
+- **A build-only run (`none`) on another branch still makes the Windows Dev installer;** GitHub refuses
+  its Android part. To try a branch, use the files of its pull request.
+
 ## 2026-12-23: What belongs together merges as one value
 
 Settings and planning changed on two devices at the same time are merged field by field. A task's planned start
