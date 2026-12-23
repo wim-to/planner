@@ -522,6 +522,15 @@ export function reconcileEntries({ loaded, previous = [], failed = [], recentlyS
   return { entries: out, stoppedElsewhere };
 }
 
+/**
+ * One entry per Notion page, from the entries of each project in Settings' order: two projects can
+ * use the same time database, and its hours counted twice (audit 2026-12-23, round 4).
+ */
+export function onePerPage(lists) {
+  const seen = new Set();
+  return lists.flat().filter((e) => !seen.has(e.id) && seen.add(e.id));
+}
+
 /** True when a Notion error means the page is gone (deleted, or no longer shared). */
 export function isPageGone(err) {
   if (!err) return false;

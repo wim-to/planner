@@ -1147,6 +1147,9 @@ class PlannerRepository(
                                 val client = notion.account(src.acct)
                                 val sc = client.schema(src.db)
                                 schemas[sc.id] = sc
+                                TaskDates.missingDateProp(src, sc.dates)?.let { name ->
+                                    errors["prop:${p.id}:${src.key}"] = LoadError(Service.NOTION, src.title.ifEmpty { p.name }, false, PROP_MISSING + name)
+                                }
                                 val meId = if (src.mine) notionMe(src.acct) else null
                                 val model = TaskDates.model(src, sc.fields(src))
                                 val pages = client.query(src.db, NotionClient.taskFilter(src, sc, meId))
@@ -2065,11 +2068,30 @@ class PlannerRepository(
         return ev
     }
 
-    /** What an "Altijd inplannen" series held up to [until]; null when nothing, or without a connection to read it. */
-    suspend fun routineHistory(calendarId: String, id: String, until: Long): to.wim.planner.data.model.SeriesHistory? = try {
+    /** What an "Altijd inplannen" series held up to [until]; null when nothing, or without a connection to read it ([strict]: that fails). */
+    suspend fun routineHistory(calendarId: String, id: String, until: Long, strict: Boolean): to.wim.planner.data.model.SeriesHistory? = try {
         cal(calendarId).history(calendarId, id, until, zone())
     } catch (e: ApiException) {
-        if (e.offline) null else throw e
+        if (e.offline && !strict) null else throw e
+    }
+
+    /** When Google last changed event [id] (epoch ms); null when it is gone. */
+    suspend fun eventChangedAt(calendarId: String, id: String): Long? {
+        val o = try {
+            cal(calendarId).raw(calendarId, id)
+        } catch (e: ApiException) {
+            if (e.notFound) return null
+            throw e
+        }
+        if (o.s("status") == "cancelled") return null
+        return runCatching { java.time.OffsetDateTime.parse(o.s("updated")).toInstant().toEpochMilli() }.getOrNull()
+    }
+
+    /** [syncDocs], and whether the server answered. */
+    suspend fun pullDocs(): Boolean {
+        if (!accounts.isConnected(Service.GOOGLE)) return false
+        syncDocs()
+        return _state.value.syncError == null
     }
 
     /** Changes fields of a planned routine's event. Throws when Google refuses it. */
@@ -2677,7 +2699,7 @@ class PlannerRepository(
                     rights = e.rights,
                     attachments = e.attachments,
                     statusType = e.eventType.takeIf { StatusEvents.isStatus(e) },
-                    status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
+                    status = StatusEvents.of(e),
                 )
                 cal(e.calendarId).insert(e.calendarId, draft, zone(), extra = fields)
             } ?: return
@@ -4306,6 +4328,9 @@ class PlannerRepository(
 
         /** [LoadError.detail] of a Notion database with several data sources, which its API version here can't read. */
         const val MULTI_SOURCE = "multi_source"
+
+        /** [LoadError.detail] of a source that loaded without a date property chosen for it: this and the property's name. */
+        const val PROP_MISSING = "prop_missing:"
 
         /** [LoadError.label] of the settings and planning documents' sync with the Planner server. */
         const val SYNC_LABEL = "sync"

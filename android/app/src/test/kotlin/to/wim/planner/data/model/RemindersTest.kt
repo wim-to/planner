@@ -267,4 +267,43 @@ class RemindersTest {
         val off = settings.copy(notify = NotifySettings(taskPlanning = false))
         assertTrue(build(tasks = listOf(old), s = off).isEmpty())
     }
+
+    @Test
+    fun `a whole day's reminder comes after the phone was off at its time, never for what was planned later that day`() {
+        val ten = at("10:00")
+        val off = Reminders.Gap(at("22:00", day.minusDays(1)), ten - Dates.MINUTE)
+        val tasks = listOf(
+            task("a", ps = "2026-11-28"),
+            task("b", ps = "2026-11-26"),
+            task("c", deadline = "2026-11-28"),
+            task("d", deadline = "2026-11-27"),
+        )
+        val s = settings.copy(notify = settings.notify.copy(allDayTime = "09:00", lead = 0))
+        fun run(now: Long = ten, gap: Reminders.Gap? = off, fired: Set<String>? = emptySet()) =
+            Reminders.build(ScheduleInput(calendars, emptyList(), tasks, emptyList()), s, now, zone, fired = fired, gap = gap).filter { it.at < now + Dates.MINUTE }.map { it.title }.sorted()
+        assertEquals(listOf("Taak a", "Taak b", "Taak c"), run())
+        assertEquals("on all morning", emptyList<String>(), run(gap = null))
+        assertEquals("long after the start", emptyList<String>(), run(now = ten + Dates.HOUR))
+        assertEquals("off after nine", emptyList<String>(), run(gap = Reminders.Gap(at("09:30"), ten)))
+        assertEquals(emptyList<String>(), run(fired = setOf("plan:a:2026-11-28", "late:b:2026-11-26:2026-11-28", "due:c:2026-11-28")))
+        assertEquals(emptyList<String>(), run(fired = null))
+    }
+
+    @Test
+    fun `the time the phone was off is known by its start`() {
+        val h = Dates.HOUR
+        fun run(kept: String?, now: Long, boot: Long, loaded: Boolean = true) = Reminders.markRun(kept, now, boot, loaded)
+        val on = run(null, 10 * h, h)
+        assertEquals(null, Reminders.gapOf(on))
+        // Closed for hours but on: the alarms stood.
+        assertEquals(null, Reminders.gapOf(run(on, 16 * h, h)))
+        // Not before something was loaded, however long that takes; from then on that moment stays.
+        val back = run(on, 20 * h, 19 * h, loaded = false)
+        assertEquals(null, Reminders.gapOf(back))
+        val seen = run(back, 21 * h, 19 * h)
+        assertEquals(Reminders.Gap(10 * h, 19 * h, 21 * h), Reminders.gapOf(seen))
+        assertEquals(Reminders.Gap(10 * h, 19 * h, 21 * h), Reminders.gapOf(run(seen, 23 * h, 19 * h, loaded = false)))
+        assertEquals(Reminders.Gap(23 * h, 24 * h, 25 * h), Reminders.gapOf(run(run(seen, 23 * h, 19 * h), 25 * h, 24 * h)))
+        assertEquals(null, Reminders.gapOf(run("x", h, 0)))
+    }
 }

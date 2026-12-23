@@ -1,5 +1,25 @@
 # Technical decisions
 
+## 2026-12-23: A whole day's reminder comes late only when the device was off
+
+A reminder about a whole day (a task planned for today, a deadline today, a birthday) never came when the device was off
+at its time. It now comes once the device is back, within a few minutes of its start, and only when the device was
+really off at that moment: the PC knows by the last time it planned its reminders (`planner.notifyRun`), the phone by
+its last restart. It waits for the first load, so a task ticked off elsewhere stays quiet. A task planned for today in the afternoon still doesn't remind at once.
+
+## 2026-12-23: A series of a routine that no longer wants it is taken out at a later load
+
+The "Altijd inplannen" series of a routine that was changed, paused or deleted stayed when Google refused the delete or
+Planner closed before it. Each load now looks for such series and deletes them, after reading the settings and the
+routine again. Only series Planner made itself, under a Google account signed in here, that nobody changed for ten
+minutes, and only for another time, a pause or "Altijd inplannen" off: never because of the calendar it is in (the user
+can have moved it there), nor when a column of the routines database is missing. Deleting a project or a routine source leaves its series: the routine itself still exists in Notion.
+
+## 2026-12-23: An expired sign-in keeps what it showed
+
+Tasks and hours of an account whose sign-in ran out stay, with "sign in again" above them. Only a disconnected account
+takes its tasks along.
+
 ## 2026-12-23: A form writes only what was changed in it, beside what Notion holds
 
 The form that asks for missing fields at Stop wrote every field back as it was when the form opened, over a text changed on

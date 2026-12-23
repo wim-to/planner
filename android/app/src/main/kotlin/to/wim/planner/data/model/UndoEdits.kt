@@ -28,7 +28,7 @@ object UndoEdits {
             repeat = draft.repeat?.let { EventRepeat.Rule() },
             style = draft.style?.let { EventStyle.Choice(e.projectId, EventStyle.ownColor(e)) },
             statusType = e.eventType.takeIf { status && draft.statusType != null },
-            status = StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel),
+            status = StatusEvents.of(e),
             timeZone = draft.timeZone?.let { EventExtras.zoneOf(e, ZoneId.systemDefault()).id },
             visibility = draft.visibility?.let { e.visibility },
             // A new Meet link goes again; one taken away comes back as it was.

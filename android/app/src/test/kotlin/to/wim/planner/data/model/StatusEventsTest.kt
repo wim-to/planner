@@ -134,4 +134,20 @@ class StatusEventsTest {
         assertEquals("""{"type":"officeLocation","officeLocation":{"label":null}}""", StatusEvents.props(StatusEvents.WORK_LOCATION, none, edit = true).getValue("workingLocationProperties").toString())
         assertEquals("""{"autoDeclineMode":"declineNone"}""", StatusEvents.props(StatusEvents.AWAY, none).getValue("outOfOfficeProperties").toString())
     }
+
+    @Test
+    fun `what Google keeps and Planner has no choice for stays when something else changes`() {
+        val o = PlannerJson.parseToJsonElement("""{"eventType":"focusTime","focusTimeProperties":{"autoDeclineMode":"declineAllConflictingInvitations","declineMessage":"Druk","chatStatus":"available"}}""") as kotlinx.serialization.json.JsonObject
+        val s = StatusEvents.fromGoogle(o)!!
+        assertEquals(o.o("focusTimeProperties"), StatusEvents.props(StatusEvents.FOCUS, s)["focusTimeProperties"])
+        val off = StatusEvents.props(StatusEvents.FOCUS, s.copy(autoDecline = false))["focusTimeProperties"] as kotlinx.serialization.json.JsonObject
+        assertEquals("declineNone", off.s("autoDeclineMode"))
+    }
+
+    @Test
+    fun `who made an event survives the offline answer`() {
+        val e = parse(""","creator":{"email":"wim@firma.be"}""")
+        assertEquals("wim@firma.be", e.creator)
+        assertEquals(e, GoogleCalendarClient.parseEvent("wim@firma.be", GoogleCalendarClient.rawEvent(e, zone), zone))
+    }
 }

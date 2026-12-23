@@ -192,6 +192,17 @@ export function comesBack(source, calendarId, dest, jobs, destUids) {
 }
 
 /**
+ * Whether [event] of source calendar [calendarId] is one its owner won't be at: declined, or no
+ * event at all but a birthday or a working location (audit 2026-12-23, round 4: a declined meeting
+ * still kept the other calendar busy).
+ */
+export function notAttended(event, calendarId) {
+  if (event.eventType === 'birthday' || event.eventType === 'workingLocation') return true;
+  const own = String(calendarId || '').toLowerCase();
+  return (event.attendees || []).some((a) => (a.self || (a.email || '').toLowerCase() === own) && a.responseStatus === 'declined');
+}
+
+/**
  * Works out what one job has to do: which copies to create, patch and delete.
  * `destEvents` are the destination's events in the window, `sources` is
  * [{config, events, ok, fits}] per source calendar (ok=false when it could not be read; fits(event)
@@ -229,6 +240,7 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
       if (source.status === 'cancelled' || !source.start) continue;
       if ((source.description || '').includes(tag)) continue;
       if (comesBack(source, config.id, job.DESTINATION_CALENDAR_ID, jobs, destUids)) continue;
+      if (notAttended(source, config.id)) continue;
       if (config.skipFreeEvents && source.transparency === 'transparent') continue;
       const wanted = copyOf(source, config, tag);
       const key = `${startMs(wanted)}-${source.iCalUID}`;

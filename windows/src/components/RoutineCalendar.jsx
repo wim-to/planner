@@ -14,6 +14,7 @@ import {
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
+import { afterTouch } from '../lib/dragHold.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { calendarPast, filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
@@ -102,6 +103,9 @@ export function RoutineBlock({ block, hourH, rowH }) {
     const up = () => {
       done();
       if (to !== block.end) moveRoutineMoment(m, parseYMD(m.day), m.time, { minutes: to - block.start });
+      // A click on the edge is a click on the block.
+      else if (e.pointerType === 'touch') afterTouch(window, () => openMoment(m));
+      else openMoment(m);
     };
     setResizeTo(to);
     window.addEventListener('pointermove', move);

@@ -9,3 +9,24 @@ export function pressEnd({ touch, dragging, moved, menuAsked }) {
   if (touch && !moved) return menuAsked ? 'menu' : 'none';
   return 'drop';
 }
+
+/**
+ * What a tap opens, once the finger's touch has ended too. The browser follows a tap with mouse
+ * events and a click at the same place; a panel opened on pointerup lay under the finger by then,
+ * so its switch or menu there was tapped as well (audit 2026-12-23, round 4). Stopping the touch's
+ * end keeps those from coming. Without a touch end (the tapped item left the page) it opens anyway.
+ */
+export function afterTouch(win, open, waitMs = 100) {
+  const how = { capture: true, passive: false };
+  let timer = null;
+  const finish = (ev) => {
+    clearTimeout(timer);
+    win.removeEventListener('touchend', finish, how);
+    win.removeEventListener('touchcancel', finish, how);
+    if (ev && ev.type === 'touchend' && ev.cancelable) ev.preventDefault();
+    open();
+  };
+  win.addEventListener('touchend', finish, how);
+  win.addEventListener('touchcancel', finish, how);
+  timer = setTimeout(finish, waitMs);
+}

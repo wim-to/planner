@@ -426,6 +426,7 @@
     <string name="task_complete_for">Completa %1$s</string>
     <string name="notice_task_deleted">Attività eliminata</string>
     <string name="open_in_gtasks">Apri in Google Tasks</string>
+    <string name="error_prop_missing">«%1$s» non esiste più in %2$s. Scegli un’altra proprietà data nelle impostazioni.</string>
     <string name="error_google_scope">Accedi di nuovo a Google per usare Google Tasks</string>
     <string name="place_planner">Planner</string>
 

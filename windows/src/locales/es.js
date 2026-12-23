@@ -504,6 +504,7 @@ export default {
 
   'tasks.serviceOff': '{service} no está conectado.',
   'tasks.sourceError': 'No se pudo cargar {source}.',
+  'tasks.propMissing': '«{name}» ya no existe en {source}. Elige otra propiedad de fecha en Ajustes.',
   'tasks.allFailed': 'No se han podido cargar tus tareas.',
   'tasks.empty': 'No hay tareas abiertas.',
   'tasks.allPlanned': 'Todas las tareas están planificadas.',

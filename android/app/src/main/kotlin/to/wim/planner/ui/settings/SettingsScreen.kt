@@ -397,7 +397,7 @@ fun SettingsScreen(
                     SettingsPage.PROJECT -> project?.let { p -> ProjectPage(vm, p, calendars) { part -> openPart(p, part, SettingsPage.PROJECT) } }
                     SettingsPage.PROJECT_SLOTS -> project?.let { p ->
                         ProjectHeading(p)
-                        SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.updateProject(p.id) { it.copy(slotCal = c) } }, onFree = { f -> vm.updateProject(p.id) { it.copy(slotFree = f) } })
+                        SlotFields(p.slotCal, p.slotFree, vm, onCal = { c -> vm.setProjectSlot(p.id, cal = c) }, onFree = { f -> vm.setProjectSlot(p.id, free = f) })
                     }
                     SettingsPage.PROJECT_SOURCES -> project?.let { p ->
                         SourcesEditor(p.sources, vm, connected(Service.NOTION), connected(Service.CLICKUP), connected(Service.GOOGLE), projectColor = p.color, heading = { ProjectHeading(p) }) { list -> vm.updateProject(p.id) { it.copy(sources = list) } }
@@ -1619,7 +1619,11 @@ private fun AccountsSection(
         ) {
             when (main.status) {
                 AccountStatus.CONNECTED -> TextButton(onClick = { signOut = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_out)) }
-                AccountStatus.EXPIRED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
+                AccountStatus.EXPIRED -> {
+                    TextButton(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_in_again)) }
+                    // Also without signing in again first (audit 2026-12-23, round 4).
+                    TextButton(onClick = { signOut = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_sign_out)) }
+                }
                 AccountStatus.DISCONNECTED -> TextButton(onClick = { onSignIn(Service.GOOGLE) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_connect)) }
             }
         }

@@ -93,4 +93,13 @@ class TaskDatesTest {
         assertEquals(null, t.pe)
         assertEquals("2026-12-10", t.serviceDate)
     }
+
+    @Test
+    fun `a chosen date property the database lost is named, a guessed one is not`() {
+        val src = NotionSource("db", "Taken", planning = "Plan", deadline = "Klaar", manual = true)
+        assertEquals("Klaar", TaskDates.missingDateProp(src, listOf("Plan", "Due")))
+        assertEquals(null, TaskDates.missingDateProp(src, listOf("Plan", "Klaar")))
+        assertEquals(null, TaskDates.missingDateProp(src.copy(deadline = null), listOf("Plan")))
+        assertEquals(null, TaskDates.missingDateProp(src.copy(manual = false), listOf("Due")))
+    }
 }

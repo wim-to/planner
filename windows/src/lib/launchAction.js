@@ -17,9 +17,10 @@ export const LAUNCH_ACTIONS = ['start', 'stop', 'new-event', 'new-task', 'tasks'
 
 /**
  * The action a website address asks for: the installed website's shortcuts (web/public/
- * manifest.webmanifest) open `/?open=<action>`. Null for anything else.
+ * manifest.webmanifest) open `/?open=<action>`. Null for anything else, and for a stop: any page
+ * could link to that, and it changes something without a question.
  */
 export function urlLaunchAction(search) {
   const id = new URLSearchParams(search || '').get('open');
-  return LAUNCH_ACTIONS.includes(id) ? id : null;
+  return LAUNCH_ACTIONS.includes(id) && id !== 'stop' ? id : null;
 }

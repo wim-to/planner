@@ -414,6 +414,15 @@ object Routines {
     fun vocabOf(log: Boolean, page: JsonObject): RoutineVocab = RoutineNames.detect(log, page.o("properties")?.keys.orEmpty())
 
     /** A routine from its Notion page; [v] the names its database uses (found from the page when left out). */
+    /**
+     * Whether a routine page has the columns that say which "Altijd inplannen" series it wants. One
+     * that was renamed, deleted or given another type in Notion reads as empty, which says nothing about the routine.
+     */
+    fun hasSeriesColumns(page: JsonObject, v: RoutineVocab): Boolean =
+        page.o("properties").let { p ->
+            p.o(v.props.times)?.get("rich_text") is JsonArray && p.o(v.props.repeat)?.containsKey("select") == true && p.o(v.props.always).b("checkbox") != null
+        }
+
     fun fromPage(page: JsonObject, v: RoutineVocab = vocabOf(false, page), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Routine {
         val p = page.o("properties")
         val c = v.props

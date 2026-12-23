@@ -97,6 +97,8 @@ class BootReceiver : BroadcastReceiver() {
                 Alarms.scheduleRefresh(app)
                 app.ensureStarted()
                 Background.update(app)
+                // What changed while the phone was off, and the reminders that wait for it.
+                Alarms.refreshSoon(app)
             } finally {
                 done.finish()
             }

@@ -401,7 +401,12 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         // An address still in the field counts too.
         val finalGuests = if (editGuests) Guests.add(guests, guestText, ownAddresses, knownGuests).list else guests
         val changedGuests = editGuests && Guests.changed(existing?.let { Guests.of(it.attendees) }.orEmpty(), finalGuests)
-        val status = StatusEvents.Settings(autoDecline, declineMessage, place, placeLabel)
+        val status = StatusEvents.Settings(autoDecline, declineMessage, place, placeLabel, existing?.declineMode, existing?.chatStatus)
+        // Another day or time chosen for an imported series: the days in its rule move along.
+        val importedRule = if (recurrence.isEmpty() || imported == null || (startMs == imported.start && allDay == imported.allDay)) recurrence else {
+            val own = to.wim.planner.data.model.EventExtras.zone(imported.timeZone) ?: zone0
+            to.wim.planner.data.model.Recurrence.move(recurrence, imported.start, startMs, allDay, own, zone0)
+        }
         val draft = EventDraft(
             title = when {
                 // A working location is named after its place, as Google Calendar names it.
@@ -416,7 +421,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             location = location.takeIf { existing == null || it != existing.location },
             free = free,
             guests = if (changedGuests) finalGuests else null,
-            recurrence = if (existing != null || isSlot) emptyList() else recurrence.ifEmpty { newRepeat?.let { EventRepeat.lines(it, d, allDay, clock, statusType) }.orEmpty() },
+            recurrence = if (existing != null || isSlot) emptyList() else importedRule.ifEmpty { newRepeat?.let { EventRepeat.lines(it, d, allDay, clock, statusType) }.orEmpty() },
             repeat = newRepeat.takeIf { existing != null },
             timeZone = if (recurrence.isNotEmpty()) imported?.timeZone else clock.id.takeIf { zoned && it != zone0.id },
             visibility = visibility.takeIf { extras && it != (existing?.visibility ?: EventExtras.DEFAULT) },

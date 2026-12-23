@@ -68,7 +68,7 @@ object Restore {
             val tasks = app.repository.state.value.data.tasks
             // Made offline and sent since: it has its real id now.
             if (Outbox.TEMP in r.target && tasks.none { "task:${it.id}" == r.target }) return true
-            return tasks.isEmpty() || tasks.any { "task:${it.id}" == r.target && !it.done }
+            return tasks.isEmpty() || tasks.any { NotifyRestore.taskStands(r, it) }
         }
         val data = app.repository.state.value.data
         if (r.target.startsWith("event:")) {

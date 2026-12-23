@@ -7,18 +7,21 @@ import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, ro
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
 import { addDays, parseYMD, ymd } from '../lib/dates.js';
-import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, seriesChanges, seriesEvents, seriesRoutines, withEventLogs } from '../lib/routineEvents.js';
+import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, routineProject, seriesChanges, seriesEvents, seriesRoutines, seriesSeen, seriesStale, withEventLogs } from '../lib/routineEvents.js';
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
+
+/** Google took a left-behind series only when nobody wrote it lately: another device may be moving it now. */
+const SERIES_REST_MS = 10 * 60000;
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
 const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers (`waits`: whether the page with this id is still in the offline queue). */
-export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId }) {
+export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId, pullSettings = async () => false }) {
   // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first.
   const pairs = () => routinePairs(get().settings).filter((p) => accountConnected(get().accounts, 'notion', p.acct));
   const ready = () => pairs().length > 0;
@@ -125,14 +128,16 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
    * here, false when it is deleted. A copy of before a change on another device would undo that
    * change in the calendar (audit 2026-12-22, round 11).
    */
-  const freshRoutine = async (routine) => {
+  const freshRoutine = async (routine, whole = false) => {
     if (unsent(routine.id)) return null;
     const c = confOf(routine);
     const n = N(c.acct);
     return soon(async () => {
       const page = await n.page(routine.id);
       if (page.archived || page.in_trash) return false;
-      return { ...routineFromPage(page, (await names(n, c)).db), source: routine.source, projectId: routine.projectId };
+      const v = (await names(n, c)).db;
+      if (whole && !hasSeriesColumns(page, v)) return null;
+      return { ...routineFromPage(page, v), source: routine.source, projectId: routine.projectId };
     });
   };
   /**
@@ -316,13 +321,13 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
    * [now] on or deleted: that takes its past blocks out of the calendar. When it fails the series stays
    * as it is. [goesOn]: the routine still plans. Without a connection the past can't be read: the change goes on without it.
    */
-  const keepPast = async (x, now, goesOn) => {
+  const keepPast = async (x, now, goesOn, strict = false) => {
     const g = google();
     let old;
     try {
       old = await g.history(x.cal, x.id, now);
     } catch (e) {
-      if (isNetworkError(e)) return;
+      if (isNetworkError(e) && !strict) return;
       throw e;
     }
     if (old) for (const body of pastCopies(old.series, old.items, now, goesOn)) await put(x.cal, body);
@@ -383,6 +388,75 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       })();
     }
   };
+  // When each left-behind series was last looked at (cal|id): not again for ten minutes.
+  const looked = new Map();
+  let cleaning = false;
+  /**
+   * Takes "Altijd inplannen" series out of the calendar that their routine no longer wants: the delete
+   * failed or Planner closed before it, and nothing tried again (audit 2026-12-23, round 4). Only on
+   * the settings and the routine as the server and Notion have them now.
+   */
+  const cleanSeries = async () => {
+    const unwanted = (r, x) => !writes.get(r.id)?.going && !unsent(r.id) && seriesStale(r, x);
+    if (!fresh || cleaning || !ready() || !get().accounts.google.connected) return;
+    const now = Date.now();
+    const known = (hexId) => get().routines.list.find((r) => r.id.replace(/-/g, '') === hexId) || null;
+    const emails = (get().accounts.list?.google || []).map((a) => a.name);
+    const left = seriesSeen(get().events, emails).filter((x) => {
+      if (now - (looked.get(`${x.cal}|${x.id}`) || 0) < SERIES_REST_MS) return false;
+      const r = known(x.routine);
+      return r ? !unread.has(r.source) && unwanted(r, x) : !unread.size;
+    });
+    if (!left.length) return;
+    cleaning = true;
+    try {
+      for (const x of left) looked.set(`${x.cal}|${x.id}`, now);
+      if (!(await pullSettings())) return;
+      let gone = false;
+      for (const x of left) {
+        const still = () => {
+          const r = known(x.routine);
+          return !r || unwanted(r, x);
+        };
+        gone = (await cleanOne(x, known(x.routine), still).catch(() => false)) || gone;
+      }
+      if (gone) await get().loadEvents({ quiet: true });
+    } finally {
+      cleaning = false;
+    }
+  };
+  const cleanOne = async (x, known, still) => {
+    let r = known;
+    if (r) {
+      r = await freshRoutine(r, true);
+      if (r === null || (r && !seriesStale(r, x))) return false;
+    } else if (!(await pageDeleted(x.routine))) return false;
+    const atRest = async () => {
+      const there = await google().event(x.cal, x.id);
+      return !!there && there.status !== 'cancelled' && Date.now() - Date.parse(there.updated) > SERIES_REST_MS;
+    };
+    if (!(await atRest())) return false;
+    // Deleting the routine deletes its past too.
+    if (r) await keepPast(x, new Date(), !!r.always && !r.paused, true);
+    // Changed here or elsewhere in the meantime: a delete would be for good.
+    if (!(await atRest()) || !still()) return false;
+    await google().remove(x.cal, x.id, 'none');
+    return true;
+  };
+  /** Whether routine page [id] is in Notion's trash, asked with every account a routine source uses. */
+  const pageDeleted = async (id) => {
+    for (const acct of new Set(pairs().map((p) => p.acct))) {
+      const page = await soon(() => N(acct).page(id));
+      if (page) return !!(page.archived || page.in_trash);
+    }
+    return false;
+  };
+  /** Writes the series of the routines [test] picks again after the settings changed from [before]. */
+  const moveSeries = async (test, before) => {
+    const touched = get().routines.list.filter((r) => r.always && test(r));
+    const now = await Promise.all(touched.map((r) => freshRoutine(r, true)));
+    for (const [i, r] of touched.entries()) if (now[i] !== false) await syncSeries(now[i] || r, now[i] || r, before);
+  };
   /** A single planned moment of [r] as an event: {body for createEvent} or null (no calendar: says so). */
   const momentBody = (r, day, time, minutes, free) => {
     const place = placeOf(r);
@@ -393,6 +467,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     const b = momentEvent(r, place, day, time, minutes, free);
     return { calId: place.cal, title: b.summary, start: b.start, end: b.end, allDay: b.allDay, transparency: b.transparency, extendedProperties: b.extendedProperties, reminders: [], colorId: place.color ? nearestEventColor(place.color) : undefined };
   };
+  /** A planned moment's event that was taken out, back: a single one as a new event, one of a series as it was there. */
+  const putBack = (ev) =>
+    ev.recurringEventId
+      ? get().restoreOccurrence(ev)
+      : get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, reminders: [], colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } });
   // The log with the planned moments of the loaded events in it, kept while neither changes.
   let merged = { logs: null, events: null, out: [] };
   /**
@@ -672,7 +751,10 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     routineSeries: () => seriesRoutines(get().routines.list, confP()),
 
     /** Writes missing "Altijd inplannen" series (after the events are loaded). */
-    ensureRoutineSeries: ensureSeries,
+    ensureRoutineSeries() {
+      ensureSeries();
+      return cleanSeries();
+    },
 
     /**
      * Turns the old log pages Ingepland into Google Calendar events (lib/routineEvents.js
@@ -729,7 +811,23 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const old = { start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency };
         const saved = await get().saveEvent(ev, { ...changes, noUndo: true });
         if (!saved) return false;
-        tell(t('routines.plannedToast', { name: r.name }), () => get().saveEvent(saved, { ...old, noUndo: true }));
+        const back = () => get().saveEvent(saved, { ...old, noUndo: true });
+        // Done or skipped already: its page has the event's day and time, else it was open again
+        // (audit 2026-12-23, round 4). A per-day count's page is about the whole day and stays.
+        const page = !isEventLog(m.log) && !(r.repeat === 'count' && r.period === 'day') ? get().routines.logs.find((l) => l.id === m.log.id && l.state !== 'planned') : null;
+        const moved = page && { ...page, day: dayKey, time: time || null };
+        if (page && (page.day !== moved.day || page.time !== moved.time)) {
+          if (!(await writeLog(r, page, moved))) {
+            await back();
+            return false;
+          }
+          tell(t('routines.plannedToast', { name: r.name }), async () => {
+            await back();
+            return writeLog(r, get().routines.logs.find((l) => l.id === page.id) || moved, page);
+          });
+          return true;
+        }
+        tell(t('routines.plannedToast', { name: r.name }), back);
         return true;
       }
       const before = m.log && m.log.state === 'planned' ? m.log : null;
@@ -745,8 +843,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (!(await get().removeEventQuietly(ev))) return false;
         // A single moment comes back as a new event; a moment of "Altijd inplannen" as it was in its
         // series (Android: RoutineStore.unplan).
-        if (!ev.recurringEventId) tell(t('routines.unplannedToast', { name: m.routine.name }), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, reminders: [], colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } }));
-        else tell(t('routines.unplannedToast', { name: m.routine.name }), () => get().restoreOccurrence(ev));
+        tell(t('routines.unplannedToast', { name: m.routine.name }), () => putBack(ev));
         return true;
       }
       if (!m.log || m.log.state !== 'planned') return false;
@@ -761,9 +858,14 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const before = confP();
       const cats = { ...(before.cats || {}), [name]: { ...(before.cats && before.cats[name]), ...patch } };
       get().updateSettings((s) => ({ ...s, routines: { ...s.routines, cats } }));
-      const touched = get().routines.list.filter((r) => r.always && (name === '' || (r.category || '') === name));
-      const now = await Promise.all(touched.map(freshRoutine));
-      for (const [i, r] of touched.entries()) if (now[i] !== false) await syncSeries(now[i] || r, now[i] || r, before);
+      await moveSeries((r) => name === '' || (r.category || '') === name, before);
+    },
+
+    /** Changes a project's Projecttijd calendar or busy/free: its routines that are always planned go along. */
+    async setProjectSlot(projectId, patch) {
+      const before = confP();
+      get().updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === projectId ? { ...p, ...patch } : p)) }));
+      await moveSeries((r) => routineProject(r, before.projects)?.id === projectId, before);
     },
 
     /**
@@ -805,8 +907,23 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const r = m.routine;
       if (r.repeat === 'count' && r.period === 'day') {
         if (state !== 'done') return m.log ? get().unplanRoutine(m, tell) : false;
-        const ok = await get().tickRoutine(r, { day: m.day, tell });
-        if (ok && m.log && m.log.state === 'planned') await writeLog(r, m.log, null);
+        let told = null;
+        const ok = await get().tickRoutine(r, { day: m.day, tell: (...x) => (told = x) });
+        if (!ok) return ok;
+        // Its planned moment goes, held by an event too: that stayed in the calendar and kept
+        // reminding (audit 2026-12-23, round 4). One undo brings both back.
+        let back = null;
+        const ev = isEventLog(m.log) ? evOf(m) : null;
+        if (ev) back = (await get().removeEventQuietly(ev)) ? () => putBack(ev) : null;
+        else if (m.log && m.log.state === 'planned' && !isEventLog(m.log)) back = (await writeLog(r, m.log, null)) ? () => writeLog(r, null, m.log) : null;
+        if (told) {
+          const [label, undo] = told;
+          tell(label, async () => {
+            const undone = await undo();
+            if (back) await back();
+            return undone;
+          });
+        }
         return ok;
       }
       const ticked = tickedNow(m, r);

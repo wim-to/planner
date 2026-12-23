@@ -9,9 +9,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.api.GoogleCalendarClient
+import to.wim.planner.data.model.RoutineNames
 import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.HcLink
@@ -65,12 +67,26 @@ class RoutineStoreTest {
         }
         /** The occurrences of each series, for its past; null when Google refuses to say. */
         var days: Map<String, List<JsonObject>>? = emptyMap()
-        override suspend fun history(cal: String, id: String, until: Long): SeriesHistory? {
+        override suspend fun history(cal: String, id: String, until: Long, strict: Boolean): SeriesHistory? {
             val series = events["$cal|$id"] ?: return null
             val items = (days ?: throw IllegalStateException("refused"))[id] ?: return null
             return SeriesHistory(series, items)
         }
         override suspend fun reload() { reloads++ }
+
+        var online = true
+        /** When each event was last changed; long ago when not set. */
+        val changed = mutableMapOf<String, Long>()
+        override fun emails() = setOf("me@x.be")
+        override suspend fun pull() = online
+        override suspend fun changedAt(cal: String, id: String): Long? = if ("$cal|$id" in events) changed["$cal|$id"] ?: 0 else null
+
+        /** Tomorrow's occurrence of each series, as the app loads it. */
+        fun loaded(by: String = "me@x.be") = events.mapNotNull { (k, o) ->
+            if (o.a("recurrence").isEmpty()) return@mapNotNull null
+            val (cal, id) = k.split('|')
+            parse(cal, JsonObject(o + mapOf("id" to JsonPrimitive("${id}_1"), "recurringEventId" to JsonPrimitive(id), "creator" to jsonOf("email" to by))))
+        }
     }
 
     private fun store(backend: RoutineBackend = MemoryRoutines(), calendar: RoutineCalendar? = FakeCalendar(zone), cats: Map<String, RoutineCat> = mapOf("" to RoutineCat(cal = "def@x", minutes = 20)), waits: (String) -> Boolean = { it.startsWith("local-") }): RoutineStore {
@@ -782,5 +798,131 @@ class RoutineStoreTest {
         assertEquals("planned", moments(s, today).single().state)
         s.load()
         assertEquals("planned", moments(s, today).single().state)
+    }
+
+    /** A routine always planned at 08:00 and 20:00, changed in Notion while its series stayed behind. */
+    private suspend fun leftBehind(cal: FakeCalendar, change: (Routine) -> Routine): RoutineStore {
+        val notion = MemoryRoutinesWithPage()
+        val s = store(notion, cal)
+        val r = withRoutine(s, Routine(name = "Pillen", times = listOf("08:00", "20:00"), always = true))
+        store(notion, null).also { it.load() }.save(change(r), r)
+        s.load()
+        s.setEvents(cal.loaded())
+        return s
+    }
+
+    private class MemoryRoutinesWithPage(val inner: MemoryRoutines = MemoryRoutines()) : RoutineBackend by inner {
+        override suspend fun page(acct: String, id: String): JsonObject? = inner.pages[id]?.second
+    }
+
+    @Test fun `a series that stayed behind after a change goes, the others stay`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = leftBehind(cal) { it.copy(times = listOf("08:00")) }
+        assertEquals(2, cal.events.size)
+        s.ensureSeries()
+        assertEquals(listOf("08:00"), cal.events.values.map { it.o("extendedProperties").o("private").s("plannerRoutineAt") })
+    }
+
+    @Test fun `a paused routine loses its series, one just changed or of someone else stays`() = runBlocking {
+        val pause: (Routine) -> Routine = { it.copy(paused = true) }
+        FakeCalendar(zone).let { cal ->
+            leftBehind(cal, pause).ensureSeries()
+            assertTrue(cal.events.isEmpty())
+        }
+        FakeCalendar(zone).let { cal ->
+            val s = leftBehind(cal, pause)
+            val now = nowAt.atZone(zone).toInstant().toEpochMilli()
+            cal.events.keys.forEach { cal.changed[it] = now - 60_000 }
+            s.ensureSeries()
+            assertEquals("another device may be busy with it", 2, cal.events.size)
+        }
+        FakeCalendar(zone).let { cal ->
+            val s = leftBehind(cal, pause)
+            s.setEvents(cal.loaded(by = "other@x.be"))
+            s.ensureSeries()
+            assertEquals("someone else's", 2, cal.events.size)
+        }
+        FakeCalendar(zone).let { cal ->
+            val s = leftBehind(cal, pause)
+            cal.online = false
+            s.ensureSeries()
+            assertEquals("the settings can't be checked", 2, cal.events.size)
+        }
+        FakeCalendar(zone).let { cal ->
+            val s = leftBehind(cal, pause)
+            cal.days = null
+            s.ensureSeries()
+            assertEquals("its past can't be kept", 2, cal.events.size)
+        }
+    }
+
+    @Test fun `a series the user moved to another calendar stays, also with a column renamed in Notion`() = runBlocking {
+        FakeCalendar(zone).let { cal ->
+            val s = leftBehind(cal) { it.copy(icon = "x") }
+            val moved = cal.events.entries.map { it.key.replace("def@x", "other@x") to it.value }
+            cal.events.clear()
+            cal.events.putAll(moved)
+            s.setEvents(cal.loaded())
+            s.ensureSeries()
+            assertEquals(2, cal.events.keys.count { it.startsWith("other@x") })
+        }
+        FakeCalendar(zone).let { cal ->
+            val notion = MemoryRoutinesWithPage()
+            val s = store(notion, cal)
+            withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+            val times = RoutineNames.NL.props.times
+            notion.inner.pages.replaceAll { _, (db, page) -> db to JsonObject(page.mapValues { (k, v) -> if (k == "properties") JsonObject((v as JsonObject).mapKeys { if (it.key == times) "Anders" else it.key }) else v }) }
+            s.load()
+            s.setEvents(cal.loaded())
+            s.ensureSeries()
+            assertEquals(1, cal.events.size)
+            // The column is there again, as another type.
+            notion.inner.pages.replaceAll { _, (db, page) -> db to JsonObject(page.mapValues { (k, v) -> if (k == "properties") JsonObject((v as JsonObject) + (times to jsonOf("multi_select" to JsonArray(emptyList())))) else v }) }
+            store(notion, cal).also { it.load(); it.setEvents(cal.loaded()); it.ensureSeries() }
+            assertEquals(1, cal.events.size)
+        }
+    }
+
+    @Test fun `a done moment moved in the calendar stays done, undo puts both back`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val r = withRoutine(s, Routine(name = "Yoga", times = emptyList()))
+        val day = LocalDate.of(2026, 12, 15)
+        s.plan(r, day, "18:00")
+        fun moment() = s.state.value.all.single().let { CalMoment("${it.day}|${it.time}", it.day, r, it.time, it.state, it) }
+        s.tickMoment(moment(), "done")
+        assertEquals("done", s.state.value.all.single().state)
+        val undo = s.move(moment(), day.plusDays(1), "19:00")!!
+        assertEquals(listOf(Triple("2026-12-16", "19:00", "done")), s.state.value.all.map { Triple(it.day, it.time, it.state) })
+        undo()
+        assertEquals(listOf(Triple("2026-12-15", "18:00", "done")), s.state.value.all.map { Triple(it.day, it.time, it.state) })
+    }
+
+    @Test fun `a per-day count's planned moment leaves the calendar when it is ticked, undo brings it back`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val r = withRoutine(s, Routine(name = "Water", repeat = "count", count = 8, period = "day"))
+        s.plan(r, LocalDate.of(2026, 12, 14), "10:00")
+        val m = s.state.value.all.single().let { CalMoment("${it.day}|${it.time}", it.day, r, it.time, it.state, it) }
+        val undo = s.tickMoment(m, "done")!!
+        assertTrue(cal.events.isEmpty())
+        assertEquals(1, s.state.value.logs.sumOf { it.count })
+        undo()
+        assertEquals(1, cal.events.size)
+        assertEquals(0, s.state.value.logs.sumOf { it.count })
+    }
+
+    @Test fun `another time slot calendar takes the project's series along`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        var settings = PlannerSettings(
+            projects = listOf(to.wim.planner.data.model.Project("p1", "Zorg", "#3949AB", slotCal = "a@x", routineCats = listOf(""))),
+            routines = RoutinesConf("0", "db", "log", cats = mapOf("" to RoutineCat(cal = "def@x"))),
+        )
+        val s = RoutineStore(MemoryRoutines(), { settings }, { f -> settings = f(settings) }, { true }, { zone }, { nowAt.atZone(zone).toInstant().toEpochMilli() }, cal)
+        withRoutine(s, Routine(name = "Pillen", times = listOf("08:00"), always = true))
+        assertEquals(listOf("a@x"), cal.events.keys.map { it.substringBefore('|') })
+        s.setProjectSlot("p1", cal = "b@x")
+        assertEquals("b@x", settings.projects.single().slotCal)
+        assertEquals(listOf("b@x"), cal.events.keys.map { it.substringBefore('|') })
     }
 }

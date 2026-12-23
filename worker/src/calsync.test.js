@@ -69,6 +69,23 @@ test('the plan creates new copies, patches changed ones, removes leftovers and d
   assert.deepEqual(plan.remove.sort(), ['d3', 'd4']);
 });
 
+test('a declined meeting, a birthday and a working location are not copied, and a copy of one goes (audit 2026-12-23, round 4)', () => {
+  const at = (id, over) => timed(id, '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', over);
+  const mine = { ...full, id: 'me@example.com' };
+  const declined = at('d', { attendees: [{ email: 'boss@example.com', responseStatus: 'accepted' }, { email: 'me@example.com', self: true, responseStatus: 'declined' }] });
+  // Another account's calendar: Google marks nobody as `self` there.
+  const shared = at('s', { attendees: [{ email: 'Me@Example.com', responseStatus: 'declined' }] });
+  const others = at('o', { attendees: [{ email: 'boss@example.com', responseStatus: 'declined' }, { email: 'me@example.com', self: true, responseStatus: 'accepted' }] });
+  const events = [declined, shared, others, at('b', { eventType: 'birthday' }), at('w', { eventType: 'workingLocation' })];
+  const copy = { id: 'c1', ...copyOf(declined, mine, TAG) };
+  const plan = planJob({ SYNC_TAG: TAG }, [copy], [{ config: mine, events, ok: true }]);
+  assert.deepEqual(plan.create.map((x) => x.summary), ['Event o']);
+  assert.deepEqual(plan.remove, ['c1']);
+  // Declined in one calendar, accepted in the other: that one's copy.
+  const both = planJob({ SYNC_TAG: TAG }, [], [{ config: mine, events: [declined], ok: true }, { config: { ...full, id: 'two@example.com' }, events: [at('d')], ok: true }]);
+  assert.equal(both.create.length, 1);
+});
+
 test('an event that only mentions the label further on is no copy: never changed or removed', () => {
   const pasted = { ...timed('own', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', { description: 'Agenda\n\nSync-123: gone@google.com' }), id: 'mine' };
   assert.deepEqual(planJob({ SYNC_TAG: TAG }, [pasted], [{ config: full, events: [], ok: true }]).remove, []);

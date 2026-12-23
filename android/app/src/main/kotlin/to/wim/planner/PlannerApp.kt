@@ -295,7 +295,13 @@ class PlannerApp : Application() {
 
                 override suspend fun delete(cal: String, id: String) = repository.deleteRoutineEvent(cal, id)
 
-                override suspend fun history(cal: String, id: String, until: Long) = repository.routineHistory(cal, id, until)
+                override suspend fun history(cal: String, id: String, until: Long, strict: Boolean) = repository.routineHistory(cal, id, until, strict)
+
+                override fun emails() = accounts.accounts(Service.GOOGLE).mapNotNull { it.label }.toSet()
+
+                override suspend fun pull() = repository.pullDocs()
+
+                override suspend fun changedAt(cal: String, id: String) = repository.eventChangedAt(cal, id)
 
                 override suspend fun reload() = repository.routineReload()
             },

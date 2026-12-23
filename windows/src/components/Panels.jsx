@@ -106,6 +106,7 @@ import {
 } from "../lib/statusEvents.js";
 import { asDates } from "../lib/google.js";
 import { NO_REPEAT, repeatProblem, repeatRule, sameRepeat, seriesRepeat } from "../lib/eventRepeat.js";
+import { moveRecurrence } from "../lib/recurring.js";
 import { RepeatFields } from "./RepeatFields.jsx";
 import { TimeFields } from "./TimeFields.jsx";
 import { Attachments, GuestRights, VisibilityField, ZonedTimeFields } from "./EventExtras.jsx";
@@ -3130,6 +3131,13 @@ function TimeForm({
             repeat !== NO_REPEAT ||
             chosenTransparency !== null ||
             (kind === "slot" && slotTasks.length > 0);
+    // Another day or time chosen for an imported series: the days in its rule move along.
+    const importedMoved = imported.length > 0 && (+when.start !== +new Date(prefill.start) || !!when.allDay !== !!prefill.allDay);
+    const importedRule = importedMoved
+        ? moveRecurrence(imported, new Date(prefill.start), when.start, when.allDay, prefill.timeZone)
+        : imported.length
+          ? imported
+          : null;
     // An imported series keeps its file's time zone; a status event has this device's.
     const zoned = kind === "event" && !status && !imported.length;
     // The repeat's days are those of the event's own time zone.
@@ -3172,7 +3180,7 @@ function TimeForm({
                 location: (!status && location.trim()) || undefined,
                 reminders: (!status && reminders) || undefined,
                 description: description.trim() || undefined,
-                recurrence: imported.length ? imported : repeatRule(repeat, repeatStart, when.allDay, status, zoned ? zone : null),
+                recurrence: importedRule || repeatRule(repeat, repeatStart, when.allDay, status, zoned ? zone : null),
                 timeZone: imported.length ? prefill.timeZone : zoned ? zone : undefined,
                 visibility,
                 conferenceData: canCall && meet ? newMeet() : undefined,

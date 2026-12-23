@@ -504,6 +504,7 @@ export default {
 
   'tasks.serviceOff': '{service} non è collegato.',
   'tasks.sourceError': 'Impossibile caricare {source}.',
+  'tasks.propMissing': '«{name}» non esiste più in {source}. Scegli un’altra proprietà data nelle impostazioni.',
   'tasks.allFailed': 'Impossibile caricare le tue attività.',
   'tasks.empty': 'Nessuna attività aperta.',
   'tasks.allPlanned': 'Tutte le attività sono pianificate.',

@@ -205,7 +205,7 @@ export function daysUntil(day, now) {
  * time, as 'overdue' (issue #216): every day until it is ticked off or planned again. Only a task
  * without a deadline (`carriesOver`, Wim 2026-12-12): one with a deadline has its deadline notice.
  */
-export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000, fired = null, since = -Infinity }) {
+export function buildSchedule({ events = [], tasks = [], entries = [], calendars = [], isVisible = () => true, calNotify = () => true, projectNotify = () => true, notify, now, horizonMs = 24 * 3600000, fired = null, since = -Infinity, gap = null }) {
   const n = normalizeNotify(notify);
   const end = now + horizonMs;
   const out = [];
@@ -213,13 +213,17 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
   // still ahead: it comes now instead of never, once ([fired]: the ids shown lately; null the very
   // first time, then nothing comes late). Per item only the latest passed one, and not when that one showed. Only
   // reminders from [since] on ([firedSince]): what showed before this device kept track is unknown. The same rule as Android's Reminders.build.
+  // One about a whole day ([until]: when that day is over) is still about something then, but only
+  // comes late when this device was really off at its moment ([gap], [markRun]): a task planned for
+  // today this afternoon doesn't remind at once.
   const late = new Map();
-  const add = (item) => {
+  const wasOff = (t, until) => until > now && !!gap && t >= gap.from && t <= gap.to && now <= gap.to + GAP_LATE_MS;
+  const add = ({ until = 0, ...item }) => {
     const t = item.at.getTime();
     if (t >= now && t < end) out.push({ ...item, at: t });
-    else if (fired && t < now && t >= now - LATE_LOOKBACK_MS && t >= since && item.when > now) {
+    else if (fired && t < now && t >= now - LATE_LOOKBACK_MS && t >= since && (item.when > now || wasOff(t, until))) {
       const key = JSON.stringify(item.target);
-      if (!late.has(key) || late.get(key).at < t) late.set(key, { ...item, at: t });
+      if (!late.has(key) || late.get(key).at < t) late.set(key, { item, at: t, until });
     }
   };
   if (n.events) {
@@ -227,7 +231,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     for (const ev of events) {
       if (ev.eventType === 'birthday' || ev.eventType === 'workingLocation' || !isVisible(ev.calId, ev) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
       for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
-        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, target: { type: 'event', calId: ev.calId, id: ev.id } });
+        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, until: ev.allDay ? dayAfter(ev.start) : 0, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
     }
   }
@@ -236,7 +240,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
       // Birthdays follow their own switch only, not a calendar's (Wim, 2026-12-18: Verjaardagen under Afspraken).
       if (ev.eventType !== 'birthday' || !isVisible(ev.calId, ev) || ev.status === 'cancelled') continue;
       for (const { minutes, at } of birthdayMoments(ev, n)) {
-        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at, kind: 'birthday', title: ev.title, when: ev.start.getTime(), allDay: true, target: { type: 'event', calId: ev.calId, id: ev.id } });
+        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at, kind: 'birthday', title: ev.title, when: ev.start.getTime(), allDay: true, until: dayAfter(ev.start), target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
     }
   }
@@ -244,10 +248,10 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     if (task.done || !projectNotify(task.projectId)) continue;
     if (n.taskPlanning && task.ps) {
       const tt = taskTimes(task);
-      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, group: task.projectId, target: { type: 'task', key: task.key } });
+      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, until: tt.allDay ? dayAfter(tt.start) : 0, group: task.projectId, target: { type: 'task', key: task.key } });
       if (tt) {
         for (let day = dayStart(new Date(now)); day.getTime() < end; day = addDays(day, 1)) {
-          if (carriesOver(task, day)) add({ id: `late:${task.key}:${task.ps}:${ymd(day)}`, at: allDayMoment(day, n.allDayTime, 0), kind: 'overdue', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, group: task.projectId, target: { type: 'task', key: task.key } });
+          if (carriesOver(task, day)) add({ id: `late:${task.key}:${task.ps}:${ymd(day)}`, at: allDayMoment(day, n.allDayTime, 0), kind: 'overdue', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, until: dayAfter(day), group: task.projectId, target: { type: 'task', key: task.key } });
         }
       }
     }
@@ -255,7 +259,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
       const d = parseAny(task.deadline);
       if (d && !Number.isNaN(d.getTime())) {
         const allDay = isDateOnly(task.deadline);
-        add({ id: `due:${task.key}:${task.deadline}`, at: allDay ? allDayMoment(d, n.allDayTime, n.lead) : new Date(d.getTime() - n.lead * MIN), kind: 'deadline', title: task.title, when: d.getTime(), allDay, group: task.projectId, target: { type: 'task', key: task.key } });
+        add({ id: `due:${task.key}:${task.deadline}`, at: allDay ? allDayMoment(d, n.allDayTime, n.lead) : new Date(d.getTime() - n.lead * MIN), kind: 'deadline', title: task.title, when: d.getTime(), allDay, until: allDay ? dayAfter(d) : 0, group: task.projectId, target: { type: 'task', key: task.key } });
       }
     }
   }
@@ -265,8 +269,12 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     }
   }
   // Only where nothing for the same item is still to come.
-  const coming = new Set(out.map((x) => JSON.stringify(x.target)));
-  for (const [key, item] of late) if (!coming.has(key) && !fired.has(item.id)) out.push({ ...item, at: now + LATE_DELAY_MS });
+  const coming = out.map((x) => ({ key: JSON.stringify(x.target), at: x.at }));
+  for (const [key, { item, until }] of late) {
+    // Tomorrow's notice of an overdue task doesn't stand for today's.
+    const ahead = coming.some((x) => x.key === key && (item.when > now || x.at < until));
+    if (!ahead && !fired.has(item.id)) out.push({ ...item, at: now + LATE_DELAY_MS });
+  }
   return out.sort((a, b) => a.at - b.at);
 }
 
@@ -278,6 +286,24 @@ export const LATE_LOOKBACK_MS = 86400000;
 
 /** A late reminder comes a moment after it is found, not in the same instant as the load. */
 export const LATE_DELAY_MS = 2000;
+
+/** Longer without a schedule than this and the device was off or asleep; out of sight it plans every five minutes. */
+export const GAP_MS = 20 * 60000;
+
+/** How long after the device came back a whole day's reminder may still come late: time for the loads. */
+export const GAP_LATE_MS = 10 * 60000;
+
+/**
+ * Notes that the reminders were planned at [now], and since when this device had not done so:
+ * `{at, from, to}`, `from` and `to` the last time it was off or asleep ([buildSchedule]'s gap).
+ */
+export function markRun(kept, now) {
+  const last = kept && typeof kept === 'object' ? kept : {};
+  if (typeof last.at === 'number' && now - last.at > GAP_MS) return { at: now, from: last.at, to: now };
+  return typeof last.to === 'number' ? { at: now, from: last.from, to: last.to } : { at: now };
+}
+
+const dayAfter = (d) => addDays(dayStart(d), 1).getTime();
 
 /** How long a shown reminder's id is remembered ([buildSchedule]'s `fired`). */
 export const FIRED_KEEP_MS = 3 * 86400000;

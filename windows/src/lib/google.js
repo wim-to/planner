@@ -138,6 +138,8 @@ export function fromGoogle(item, calId) {
     selfResponse: (attendees.find((a) => a.self) || {}).responseStatus || null,
     joinLink: joinLink(item),
     // An event organized by the calendar itself (a shared calendar you may write to) counts as yours, as on Android.
+    // Who made it, so an "Altijd inplannen" series of someone else on a shared calendar stays theirs (seriesSeen).
+    creator: (item.creator && item.creator.email) || null,
     organizerSelf: item.organizer ? !!item.organizer.self || item.organizer.email === calId : true,
   };
 }
@@ -156,6 +158,7 @@ export function toGoogleRaw(ev) {
     location: ev.location,
     ...times,
     attendees: ev.rawAttendees,
+    ...(ev.creator && { creator: { email: ev.creator } }),
     status: ev.status,
     transparency: ev.transparency,
     colorId: ev.colorId || undefined,
