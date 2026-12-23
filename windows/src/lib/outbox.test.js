@@ -786,6 +786,94 @@ test('an event made without an answer and then deleted or moved: gone, or in one
   assert.deepEqual(await run((id) => ({ method: 'POST', path: `calendars/a/events/${id}/move`, query: { destination: 'b' } })), [0, 1, 0, 0]);
 });
 
+/** Two calendars that hold event `e1` in the first; `up` false is offline, `refuse` a path that answers 403. */
+function twoCalendars(event = {}) {
+  const cals = { a: { e1: { id: 'e1', status: 'confirmed', summary: 'X', updated: '2026-01-02T10:00:00Z', ...event } }, b: {} };
+  const net = { up: false, refuse: null };
+  const send = async (s, req) => {
+    if (!net.up) return offline();
+    const [, cal, id, move] = req.path.match(/^calendars\/(\w)\/events(?:\/(\w+))?(\/move)?$/);
+    if (net.refuse && move) return { status: 403, data: {} };
+    if (!id) return cals[cal][req.body.id] ? { status: 409, data: {} } : { status: 200, data: (cals[cal][req.body.id] = { ...req.body }) };
+    const e = cals[cal][id];
+    if (!e) return { status: 404, data: {} };
+    if (move) {
+      cals[req.query.destination][id] = { ...e };
+      e.status = 'cancelled';
+      return { status: 200, data: cals[req.query.destination][id] };
+    }
+    if (req.method === 'DELETE') e.status = 'cancelled';
+    if (req.method === 'PATCH') Object.assign(e, req.body);
+    return { status: 200, data: { ...e } };
+  };
+  const ob = createOutbox({ storage: memStorage(), send, current: () => ({ ...cals.a.e1 }), now: () => Date.parse('2026-01-10T10:00:00Z') });
+  const del = (cal) => ob.request('google', { method: 'DELETE', path: `calendars/${cal}/events/e1` });
+  const undo = async (cal) => {
+    await ob.request('google', { method: 'PATCH', path: `calendars/${cal}/events/e1`, body: { status: 'confirmed' } });
+    if (ob.targets('google').has('e1')) await ob.request('google', { method: 'POST', path: `calendars/${cal}/events`, body: { id: 'e1', summary: 'X', status: 'confirmed' } });
+  };
+  const move = (cal, destination) => ob.request('google', { method: 'POST', path: `calendars/${cal}/events/e1/move`, query: { destination } });
+  const shown = () => ['a', 'b'].filter((c) => cals[c].e1 && cals[c].e1.status !== 'cancelled').join('');
+  return { ob, cals, net, del, undo, move, shown };
+}
+
+test('offline: deleted, undone and deleted again is deleted; moved in between it stays one event', async () => {
+  for (const [steps, want] of [['DUD', ''], ['DUDU', 'a'], ['DUM', 'b'], ['DUMD', ''], ['DUMDU', 'b'], ['DUMDUM', 'a']]) {
+    const f = twoCalendars();
+    let cal = 'a';
+    for (const x of steps) {
+      if (x === 'D') await f.del(cal);
+      if (x === 'U') await f.undo(cal);
+      if (x === 'M') {
+        const next = cal === 'a' ? 'b' : 'a';
+        await f.move(cal, next);
+        cal = next;
+      }
+    }
+    f.net.up = true;
+    const r = await f.ob.flush();
+    assert.deepEqual([steps, f.shown(), r.remaining, r.failed.length], [steps, want, 0, 0]);
+  }
+});
+
+test('an offline move goes through when somebody changed something else of the event meanwhile', async () => {
+  const f = twoCalendars();
+  await f.move('a', 'b');
+  await f.ob.request('google', { method: 'PATCH', path: 'calendars/b/events/e1', body: { summary: 'New' } });
+  Object.assign(f.cals.a.e1, { updated: '2026-01-10T11:00:00Z', attendees: [{ email: 'g@x.be', responseStatus: 'accepted' }] });
+  f.net.up = true;
+  const r = await f.ob.flush();
+  assert.deepEqual([f.shown(), f.cals.b.e1.summary, f.cals.b.e1.attendees.length, r.conflicts.length, r.gone.length], ['b', 'New', 1, 0, 0]);
+});
+
+test('an offline move, then a rename or a delete: what somebody changed elsewhere meanwhile stays (audit 2026-12-23, round 1)', async () => {
+  const theirs = { updated: '2026-01-10T11:00:00Z', summary: 'Theirs' };
+  const f = twoCalendars();
+  await f.move('a', 'b');
+  await f.ob.request('google', { method: 'PATCH', path: 'calendars/b/events/e1', body: { summary: 'New' } });
+  Object.assign(f.cals.a.e1, theirs);
+  f.net.up = true;
+  const r = await f.ob.flush();
+  assert.deepEqual([f.shown(), f.cals.b.e1.summary, r.conflicts.length], ['b', 'Theirs', 1]);
+  const g = twoCalendars();
+  await g.move('a', 'b');
+  await g.del('b');
+  Object.assign(g.cals.a.e1, theirs);
+  g.net.up = true;
+  const d = await g.ob.flush();
+  assert.deepEqual([g.shown(), g.cals.b.e1.summary, d.conflicts.length], ['b', 'Theirs', 1]);
+});
+
+test('a refused move: the changes that came after it reach the event where it still is', async () => {
+  const f = twoCalendars();
+  await f.move('a', 'b');
+  await f.ob.request('google', { method: 'PATCH', path: 'calendars/b/events/e1', body: { summary: 'New' } });
+  f.net.up = true;
+  f.net.refuse = true;
+  const r = await f.ob.flush();
+  assert.deepEqual([f.shown(), f.cals.a.e1.summary, r.failed.length, r.gone.length], ['a', 'New', 1, 0]);
+});
+
 test('the server gave up waiting for the service (504 timeout): the write waits like one without an answer', async () => {
   const f = fakeSend(() => ({ status: 504, data: { error: 'timeout' } }));
   const ob = createOutbox({ storage: memStorage(), send: f.send });

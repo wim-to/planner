@@ -1,6 +1,6 @@
-import { useId } from "react";
-import { addMinutes, hm, shiftEnd, ymd } from "../lib/dates.js";
-import { isMultiDay, lastDay, onDay, rangeProblem, showsEndDate } from "../lib/formState.js";
+import { useId, useRef } from "react";
+import { hm, shiftEnd, ymd } from "../lib/dates.js";
+import { isMultiDay, lastDay, onDay, rangeProblem, showsEndDate, toAllDay, toTimed } from "../lib/formState.js";
 import { FIELD_ICON } from "./fieldIcons.jsx";
 import { DateInput, Field, TimeInput, useT } from "./ui.jsx";
 
@@ -34,6 +34,8 @@ export function TimeFields({
     const t = useT();
     const errorId = useId();
     const { start, end, allDay } = value;
+    // The times from before "Hele dag" was ticked: they come back when it is unticked.
+    const timed = useRef(null);
     const set = (patch) => onChange({ ...value, ...patch });
     const noEnd = optionalEnd && !end;
     const multi = !open && !noEnd && isMultiDay(value);
@@ -118,17 +120,11 @@ export function TimeFields({
                     <input
                         type="checkbox"
                         checked={allDay}
-                        onChange={(e) =>
-                            set({
-                                allDay: e.target.checked,
-                                end: e.target.checked
-                                    ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
-                                    : addMinutes(join(ymd(start), "09:00"), 60),
-                                start: e.target.checked
-                                    ? new Date(start.getFullYear(), start.getMonth(), start.getDate())
-                                    : join(ymd(start), "09:00"),
-                            })
-                        }
+                        onChange={(e) => {
+                            if (!e.target.checked) return set(toTimed(value, timed.current));
+                            timed.current = { start, end };
+                            set(toAllDay(value));
+                        }}
                     />
                     {t("event.allDay")}
                 </label>

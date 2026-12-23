@@ -471,7 +471,13 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
     await remove(env, sub, service, acct);
     return { gone: true };
   }
-  const result = await exchangeToken(service, env, { grant_type: 'refresh_token', refresh_token: entry.refresh_token }, fetchImpl);
+  let result;
+  try {
+    result = await exchangeToken(service, env, { grant_type: 'refresh_token', refresh_token: entry.refresh_token }, fetchImpl);
+  } catch {
+    // Not reached, or too slow: this account keeps what it has and the others still get theirs.
+    return { error: 'service_error' };
+  }
   if (result.status === 200) {
     const next = entryFrom(service, result.body, now, entry);
     if (!next) return { error: 'service_error' };

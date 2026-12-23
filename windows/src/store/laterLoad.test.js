@@ -21,7 +21,7 @@ const schema = {
     Naam: { id: 't', name: 'Naam', type: 'title', title: {} },
     Planning: { id: 'p', name: 'Planning', type: 'date', date: {} },
     Deadline: { id: 'd', name: 'Deadline', type: 'date', date: {} },
-    Status: { id: 's', name: 'Status', type: 'status', status: { options: [], groups: [] } },
+    Status: { id: 's', name: 'Status', type: 'status', status: { options: [{ id: 'o1', name: 'Todo', color: 'red' }, { id: 'o2', name: 'Klaar', color: 'green' }], groups: [{ name: 'Complete', option_ids: ['o2'] }] } },
   },
 };
 const page = {
@@ -95,4 +95,41 @@ test('planned again before the first answer: the task stays on the newest day', 
   await Promise.all([first, second]);
   stop();
   assert.deepEqual(seen, ['2026-12-29', '2026-12-30']);
+});
+
+test('a done status chosen in the panel finishes the task, and an undo opens it again (audit 2026-12-23, round 1)', async () => {
+  slow = 0;
+  useStore.setState({ doneTasks: { key: 1, list: [], loading: false } });
+  assert.equal(await s().updateTask(only(), { status: 'Klaar' }), true);
+  assert.deepEqual([only().done, only().status], [true, { name: 'Klaar', color: 'green' }]);
+  assert.equal(s().doneTasks.list.length, 1);
+  await s().undo();
+  assert.deepEqual([only().done, only().status], [false, { name: 'Todo', color: 'red' }]);
+  assert.equal(s().doneTasks.list.length, 0);
+});
+
+test('the steps of one Save are undone together (audit 2026-12-23, round 1)', async () => {
+  const was = only();
+  await s().undoTogether(async (tell) => {
+    await s().updateTask(only(), { title: 'Samen', undo: { title: was.title } }, tell);
+    await s().planAt(only(), new Date(2027, 0, 5), null, true, 1, tell);
+  });
+  assert.deepEqual([only().title, only().ps], ['Samen', '2027-01-05']);
+  await s().undo();
+  assert.deepEqual([only().title, only().ps], [was.title, was.ps]);
+});
+
+test('something else done while a Save runs keeps an undo of its own (audit 2026-12-23, round 1)', async () => {
+  const was = only();
+  const said = [];
+  await s().undoTogether(async (tell) => {
+    await s().updateTask(only(), { title: 'Traag', undo: { title: was.title } }, tell);
+    s().pushUndo('iets anders', () => said.push('anders'));
+    assert.equal(s().undoEntry.label, 'iets anders');
+    await s().undo();
+    assert.deepEqual(said, ['anders']);
+    assert.equal(only().title, 'Traag');
+  });
+  await s().undo();
+  assert.equal(only().title, was.title);
 });

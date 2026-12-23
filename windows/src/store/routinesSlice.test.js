@@ -483,3 +483,37 @@ test('a moment ticked in the list while its panel was open is not logged twice (
   assert.equal(await get().setRoutineState(r, opened, 'open'), true);
   assert.deepEqual([pages.length, stock], [0, 5]);
 });
+
+test('a pair of databases that cannot be read keeps its routines, and the others are read (audit 2026-12-23, round 1)', async () => {
+  const sport = { ...page, id: 'cccc-dddd', properties: { ...page.properties, [P.name]: { title: [{ plain_text: 'Fiets' }] } } };
+  const pages = { db: [page], db2: [sport] };
+  const gone = new Set();
+  const s = store({
+    columns: async () => Object.values(P),
+    queryAll: async (db) => {
+      if (gone.has(db)) throw new Error('not shared');
+      return pages[db] || [];
+    },
+  });
+  s.get().settings = {
+    lang: 'nl',
+    routines: { db: 'db', log: 'log', acct: '0', cats: { '': { cal: 'cal@x' } } },
+    projects: [
+      { id: 'home', name: 'Home', routineSources: [{ acct: '0', db: 'db', log: 'log' }] },
+      { id: 'work', name: 'Work', routineSources: [{ acct: '0', db: 'db2', log: 'log2' }] },
+    ],
+  };
+  await s.get().loadRoutines();
+  pages.db = [{ ...page, properties: { ...page.properties, [P.name]: { title: [{ plain_text: 'Pil nieuw' }] } } }];
+  gone.add('db2');
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.list.map((r) => r.name).sort(), ['Fiets', 'Pil nieuw']);
+  assert.match(s.get().routines.error, /not shared/);
+  // The series of routines that may be out of date are left alone.
+  s.get().ensureRoutineSeries();
+  await settle();
+  assert.equal(s.inserts.length, 1);
+  gone.delete('db2');
+  await s.get().loadRoutines();
+  assert.equal(s.get().routines.error, null);
+});

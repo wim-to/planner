@@ -805,17 +805,18 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
   const submit = (e) => {
     e.preventDefault();
     if (!valid(r, title)) return;
-    run(async () => {
+    // Made and planned: one Ongedaan maken takes both away.
+    run(() => useStore.getState().undoTogether(async (tell) => {
       const saved = await useStore.getState().saveRoutine({ ...r, name: title, ...(chosen ? { source: chosen.key, projectId: chosen.project.id } : {}) });
       if (saved) {
-        useStore.getState().pushUndo(t('routines.created', { name: saved.name }), () => useStore.getState().deleteRoutine(saved));
+        tell(t('routines.created', { name: saved.name }), () => useStore.getState().deleteRoutine(saved));
         if (start) {
           const at = new Date(start);
-          await useStore.getState().planRoutine(saved, at, allDay ? null : `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`);
+          await useStore.getState().planRoutine(saved, at, allDay ? null : `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`, { tell });
         }
         onDone();
       }
-    });
+    }));
   };
   return (
     <PanelForm id="routine-new" onSubmit={submit}>
@@ -1008,36 +1009,40 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const save = (e) => {
     e.preventDefault();
     if (!dirty || planInvalid) return;
-    run(async () => {
+    // Name, state and planning are written apart; one Ongedaan maken puts all of them back.
+    run(() => useStore.getState().undoTogether(async (tell) => {
       const st = useStore.getState();
       const renamed = draft.title.trim() && draft.title !== start.title;
-      if (renamed && !(await st.saveRoutine({ ...routine, name: draft.title.trim() }, routine))) return;
+      // What comes after a new name is written with that name.
+      const cur = renamed ? await st.saveRoutine({ ...routine, name: draft.title.trim() }, routine) : routine;
+      if (!cur) return;
       // A new name alone still confirms itself, with Ongedaan maken (spec 4.4); a later step's toast replaces it.
-      if (renamed) st.pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(routine, { ...routine, name: draft.title.trim() }));
+      if (renamed) tell(t('routines.saved'), () => useStore.getState().saveRoutine(routine, { ...routine, name: draft.title.trim() }));
       if (renamed) setStart((s) => ({ ...s, title: draft.title }));
       // Each step that was saved is no change any more: when a later one is refused, Opslaan again
       // doesn't do it twice (audit 2026-12-22, round 13).
       if (draft.state !== start.state) {
-        if (!(await st.setRoutineState(routine, start.m, draft.state))) return;
+        // What an undo puts back keeps the name it had: a tick taken back, a moment out of the calendar.
+        if (!(await st.setRoutineState(draft.state === 'open' ? routine : cur, start.m, draft.state, tell))) return;
         setStart((s) => ({ ...s, state: draft.state, m: s.m && { ...s.m, log: draft.state === 'open' ? null : tickedLog(s.m, useStore.getState().routineLogs()) || s.m.log } }));
       }
       for (const c of changes) {
         if (c.op === 'unplan') {
-          if (!(await st.unplanRoutine(c.m))) return;
+          if (!(await st.unplanRoutine({ ...c.m, routine }, tell))) return;
           setStart((s) => ({ ...s, rows: s.rows.filter((x) => x.m !== c.m) }));
           setDraft((d) => ({ ...d, rows: d.rows.filter((x) => !x.m || x.m.id !== c.m.id) }));
           continue;
         }
         const plan = planOf(c.when);
-        const opts = { minutes: plan.kind === 'timed' ? plan.minutes || undefined : undefined, free: c.free };
+        const opts = { minutes: plan.kind === 'timed' ? plan.minutes || undefined : undefined, free: c.free, tell };
         const time = plan.kind === 'timed' ? c.when.start : null;
-        const ok = c.op === 'move' ? await st.moveRoutineMoment({ ...c.m, routine }, plan.start, time, opts) : await st.planRoutine(routine, plan.start, time, opts);
+        const ok = c.op === 'move' ? await st.moveRoutineMoment({ ...c.m, routine: cur }, plan.start, time, opts) : await st.planRoutine(cur, plan.start, time, opts);
         if (!ok) return;
         if (c.op === 'move') setStart((s) => ({ ...s, rows: s.rows.map((x) => (x.m === c.m ? { ...x, when: c.when, free: c.free } : x)) }));
         else setDraft((d) => ({ ...d, rows: d.rows.filter((x) => x.m || x.when !== c.when) }));
       }
       onClose();
-    });
+    }));
   };
   const saveFields = (e) => {
     e.preventDefault();

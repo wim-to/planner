@@ -134,17 +134,15 @@ fun RoutineDialog(
     var editing by rememberKept(id) { mutableStateOf(id == null) }
     val save: () -> Unit = {
         saving = true
-        vm.saveRoutine(r.copy(name = r.name.trim()), opened.takeIf { stored != null }) { saved ->
+        val done = { saved: Routine? ->
             saving = false
             if (saved != null) {
-                if (stored == null) {
-                    newAt?.let { at -> runCatching { LocalDate.parse(at.take(10)) }.getOrNull()?.let { d -> vm.dropRoutine(saved, null, d, at.drop(11).ifEmpty { null }) } }
-                    onDismiss()
-                } else {
-                    editing = false
-                }
+                if (stored == null) onDismiss() else editing = false
             }
         }
+        val named = r.copy(name = r.name.trim())
+        val on = newAt?.takeIf { stored == null }?.let { at -> runCatching { LocalDate.parse(at.take(10)) }.getOrNull() }
+        if (on != null) vm.createRoutineAt(named, on, newAt.drop(11).ifEmpty { null }, done) else vm.saveRoutine(named, opened.takeIf { stored != null }, done)
     }
     if (stored != null && !editing) RoutinePanel(vm, settings, stored, moment, planFirst, saving, onEdit = { r = stored; opened = stored; editing = true }, onDelete = { askDelete = true }, onDismiss = onDismiss)
     if (editing) {

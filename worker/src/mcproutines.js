@@ -26,7 +26,7 @@ import { detectVocab } from '../../windows/src/lib/routineNames.js';
 import { isEventLog, routineCalendars, routinePlace, withEventLogs } from '../../windows/src/lib/routineEvents.js';
 import { nearestEventColor } from '../../windows/src/lib/planning.js';
 import { isDay } from './days.js';
-import { projectOf, routinePairs, routineSources } from './routinesources.js';
+import { projectOf, routinePairs, routineSources, sourceKey } from './routinesources.js';
 
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 /** How far ahead planned routines (Google events) are read. */
@@ -78,11 +78,27 @@ async function load(ctx, ToolError, { logs = true } = {}) {
   const now = wallNow(ctx.now, tz);
   const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - LOG_DAYS);
   const projects = Array.isArray(settings.projects) ? settings.projects : [];
-  const loaded = await Promise.all(pairs.map((pair) => loadPair(ctx, pair, from, logs)));
+  // A pair Notion doesn't give leaves the others usable; said in `problems`.
+  const problems = [];
+  const failures = [];
+  const loaded = (
+    await Promise.all(
+      pairs.map((pair) =>
+        loadPair(ctx, pair, from, logs).catch((error) => {
+          if (!(error instanceof ToolError)) throw error;
+          failures.push(error);
+          const names = [...new Set(sources.filter((x) => sourceKey(x.source) === pair.key).map((x) => x.project && x.project.name).filter(Boolean))];
+          problems.push(`The routines${names.length ? ` of ${names.join(', ')}` : ''} could not be read: ${error.message}`);
+          return null;
+        }),
+      ),
+    )
+  ).filter(Boolean);
+  if (!loaded.length) throw failures[0];
   const list = [];
   for (const { pair, dbV, pages } of loaded) {
     for (const page of pages) {
-      const r = routineFromPage(page, dbV);
+      const r = routineFromPage(page, dbV, (ms) => ymdOf(wallNow(ms, tz)));
       if (!r.name) continue;
       // A routine no source of its databases takes (another category) is left out, as in the apps.
       const project = projectOf(sources, pair.key, r.category);
@@ -92,7 +108,7 @@ async function load(ctx, ToolError, { logs = true } = {}) {
   // The routines' calendars: the categories' and the Projecttijd calendar of every project that holds routines.
   const owners = projects.filter((p) => sources.some((x) => x.project === p) || (Array.isArray(p.routineCats) && p.routineCats.length));
   const calendars = new Set([...routineCalendars(c, projects), ...owners.map((p) => p.slotCal).filter(Boolean)]);
-  const events = logs ? await routineEvents(ctx, calendars, tz, from, new Date(now.getFullYear(), now.getMonth(), now.getDate() + AHEAD_DAYS)) : [];
+  const events = logs ? await routineEvents(ctx, calendars, tz, from, new Date(now.getFullYear(), now.getMonth(), now.getDate() + AHEAD_DAYS), { ToolError, problems }) : [];
   return {
     c,
     projects,
@@ -103,6 +119,7 @@ async function load(ctx, ToolError, { logs = true } = {}) {
     // The user's order of the routines (Instellingen › Routines › Volgorde).
     order: { routineOrder: settings.routineOrder, routineCatOrder: settings.routineCatOrder },
     list,
+    problems,
     // Planned moments are Google events in the routines' calendars (as in the apps).
     logs: withEventLogs(loaded.flatMap((x) => x.logPages.map((p) => logFromPage(p, x.logV))).filter(Boolean), events),
   };
@@ -166,7 +183,7 @@ export function eventIn(item, calId, tz) {
 }
 
 /** The routines' events between [from] and [to] (wall dates) in the calendars [calendars]. */
-async function routineEvents(ctx, calendars, tz, from, to) {
+async function routineEvents(ctx, calendars, tz, from, to, { ToolError, problems }) {
   const ids = [...calendars];
   if (!ids.length || !ctx.calendars) return [];
   const known = await ctx.calendars();
@@ -178,11 +195,17 @@ async function routineEvents(ctx, calendars, tz, from, to) {
       if (!cal) return [];
       const items = [];
       let page = '';
-      do {
-        const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(id)}/events?${query}${page && `&pageToken=${enc(page)}`}`, { token: await cal.account.token() });
-        items.push(...(data.items || []));
-        page = data.nextPageToken || '';
-      } while (page);
+      try {
+        do {
+          const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(id)}/events?${query}${page && `&pageToken=${enc(page)}`}`, { token: await cal.account.token() });
+          items.push(...(data.items || []));
+          page = data.nextPageToken || '';
+        } while (page);
+      } catch (error) {
+        if (!(error instanceof ToolError)) throw error;
+        problems.push(`The routines planned in a calendar could not be read: ${error.message}`);
+        return [];
+      }
       return items.filter((e) => e.status !== 'cancelled').map((e) => eventIn(e, id, tz)).filter((e) => e.routineId);
     }),
   );
@@ -190,9 +213,9 @@ async function routineEvents(ctx, calendars, tz, from, to) {
 }
 
 /** A call to the calendar [calId] (of any of the person's Google accounts). */
-async function googleCal(ctx, calId, path, init = {}) {
+async function googleCal(ctx, ToolError, calId, path, init = {}) {
   const cal = (await ctx.calendars()).get(calId);
-  if (!cal) throw new Error(`calendar ${calId} not found`);
+  if (!cal) throw new ToolError(`The calendar ${calId} of this routine isn't in the connected Google accounts (any more). Choose another one in Planner (Settings).`);
   return ctx.call('google', `${CALENDAR_API}calendars/${enc(calId)}/${path}`, { token: await cal.account.token(), ...init });
 }
 
@@ -216,12 +239,12 @@ export function momentBody(r, place, day, time, tz) {
   return { ...body, start: { dateTime: start, timeZone: tz }, end: { dateTime: new Date(Date.parse(start) + place.minutes * 60000).toISOString(), timeZone: tz } };
 }
 
-/** A routine by id or (case-insensitive) name. */
-function findRoutine(list, key, ToolError) {
+/** A routine of [d] by id or (case-insensitive) name. */
+function findRoutine({ list, problems }, key, ToolError) {
   const text = String(key ?? '').trim();
   const plain = text.replace(/-/g, '');
   const found = list.find((r) => r.id.replace(/-/g, '') === plain) || list.find((r) => r.name.toLowerCase() === text.toLowerCase());
-  if (!found) throw new ToolError(`There is no routine "${text}". list_routines shows them.`);
+  if (!found) throw new ToolError(`There is no routine "${text}". list_routines shows them.${problems.map((p) => ` ${p}`).join('')}`);
   return found;
 }
 
@@ -299,12 +322,12 @@ export function routineTools({ ToolError }) {
       .filter((r) => !cat || (r.category || '').toLowerCase() === cat)
       .filter((r) => !project || (r.project && (r.project.id === args.project || (r.project.name || '').toLowerCase() === project)))
       .sort(routineRank(d.order));
-    return { today: ymdOf(d.now), routines: list.map((r) => routineOut(r, d)) };
+    return { today: ymdOf(d.now), routines: list.map((r) => routineOut(r, d)), ...(d.problems.length ? { problems: d.problems } : {}) };
   }
 
   async function markRoutine(args, ctx) {
     const d = await load(ctx, ToolError);
-    const r = findRoutine(d.list, args.routine, ToolError);
+    const r = findRoutine(d, args.routine, ToolError);
     const state = args.state || 'done';
     const id0 = r.id.replace(/-/g, '');
     const today = ymdOf(d.now);
@@ -323,7 +346,7 @@ export function routineTools({ ToolError }) {
       }
     } else {
       const states = momentStates(r, d.now, d.logs, d.now);
-      if (!states.length) throw new ToolError(`"${r.name}" isn't due today.`);
+      if (!states.length) throw new ToolError(`"${r.name}" isn't due today.${d.problems.map((p) => ` ${p}`).join('')}`);
       const m = args.time ? states.find((s) => s.time === args.time) : state === 'open' ? [...states].reverse().find((s) => s.state === 'done' || s.state === 'skipped') : nextMoment(states);
       if (!m) throw new ToolError(args.time ? `"${r.name}" has no moment at ${args.time} today.` : `Every moment of "${r.name}" today is already ${state === 'open' ? 'open' : 'done or skipped'}.`);
       before = m.log || null;
@@ -339,12 +362,12 @@ export function routineTools({ ToolError }) {
     const { id, left, note } = await writeLog(d, r, before, after);
     const logs = [...(after ? [{ ...after, id }] : []), ...d.logs.filter((l) => !before || l.id !== before.id)];
     const out = routineOut(r.supply ? { ...r, supply: { ...r.supply, stock: left } } : r, { ...d, logs });
-    return { changed: true, state, routine: out, ...(note ? { note } : {}) };
+    return { changed: true, state, routine: out, ...(note ? { note } : {}), ...(d.problems.length ? { problems: d.problems } : {}) };
   }
 
   async function planRoutine(args, ctx) {
     const d = await load(ctx, ToolError);
-    const r = findRoutine(d.list, args.routine, ToolError);
+    const r = findRoutine(d, args.routine, ToolError);
     const day = String(args.date || '').trim();
     if (!isDay(day)) throw new ToolError(`date must be a day (YYYY-MM-DD), not "${day}".`);
     const time = args.time ? String(args.time).trim() : null;
@@ -352,20 +375,20 @@ export function routineTools({ ToolError }) {
     const id0 = r.id.replace(/-/g, '');
     if (args.remove) {
       const entry = d.logs.find((l) => l.routine === id0 && l.state === 'planned' && l.day === day && (!time || l.time === time));
-      if (!entry) throw new ToolError(`"${r.name}" isn't planned on ${day}${time ? ` at ${time}` : ''}.`);
-      if (entry.event) await googleCal(ctx, entry.event.calId, `events/${enc(entry.event.id)}`, { method: 'DELETE' });
+      if (!entry) throw new ToolError(`"${r.name}" isn't planned on ${day}${time ? ` at ${time}` : ''}.${d.problems.map((p) => ` ${p}`).join('')}`);
+      if (entry.event) await googleCal(ctx, ToolError, entry.event.calId, `events/${enc(entry.event.id)}`, { method: 'DELETE' });
       else await writeLog(d, r, entry, null);
       return { removed: true, routine_id: r.id, date: day, time: entry.time };
     }
     const place = placeOf(r, d.c, d.projects);
     if (!place.cal) throw new ToolError(`There is no calendar for "${r.name}" yet. Choose one for its project or category in Planner (Settings).`);
-    const created = await googleCal(ctx, place.cal, 'events', { method: 'POST', body: momentBody(r, place, day, time, d.tz) });
+    const created = await googleCal(ctx, ToolError, place.cal, 'events', { method: 'POST', body: momentBody(r, place, day, time, d.tz) });
     return { planned: true, calendar_id: place.cal, event_id: created.id, routine_id: r.id, date: day, time, minutes: time ? place.minutes : null };
   }
 
   async function restockRoutine(args, ctx) {
     const d = await load(ctx, ToolError, { logs: false });
-    const r = findRoutine(d.list, args.routine, ToolError);
+    const r = findRoutine(d, args.routine, ToolError);
     if (!r.supply) throw new ToolError(`"${r.name}" doesn't track a supply. Set one in Planner (Bewerken › Voorraad).`);
     const amount = args.amount == null ? r.supply.pack : Number(args.amount);
     if (args.amount == null && !r.supply.pack) throw new ToolError(`"${r.name}" has no pack size: give amount.`);
@@ -377,7 +400,7 @@ export function routineTools({ ToolError }) {
 
   async function routineHistory(args, ctx) {
     const d = await load(ctx, ToolError);
-    const r = findRoutine(d.list, args.routine, ToolError);
+    const r = findRoutine(d, args.routine, ToolError);
     const days = Math.min(Math.max(Number(args.days) || 30, 1), LOG_DAYS);
     const from = ymdOf(new Date(d.now.getFullYear(), d.now.getMonth(), d.now.getDate() - days + 1));
     const id0 = r.id.replace(/-/g, '');
@@ -385,7 +408,7 @@ export function routineTools({ ToolError }) {
       .filter((l) => l.routine === id0 && l.day >= from)
       .sort((a, b) => b.day.localeCompare(a.day) || (b.time || '').localeCompare(a.time || ''))
       .map((l) => ({ entry_id: l.id, date: l.day, time: l.time, state: l.state, count: l.count, ...(l.created && !l.hc ? { checked_off_at: l.created } : {}), ...(l.hc ? { by: 'Health Connect' } : {}) }));
-    return { routine: routineOut(r, d), from, entries };
+    return { routine: routineOut(r, d), from, entries, ...(d.problems.length ? { problems: d.problems } : {}) };
   }
 
   const ROUTINE = { type: 'string', description: 'A routine_id or routine name from list_routines.' };
@@ -421,7 +444,7 @@ export function routineTools({ ToolError }) {
         required: ['routine'],
         additionalProperties: false,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       run: markRoutine,
     },
     {

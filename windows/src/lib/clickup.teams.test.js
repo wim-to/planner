@@ -12,6 +12,6 @@ test('a space of one team is read past the team that refuses it', async () => {
 });
 
 test('no connection, a limit or a failure for every team is no empty list (audit 2026-12-22, round 21)', async () => {
-  for (const status of [0, 408, 429]) await assert.rejects(acrossTeams(teams, answers({ 1: [], 2: status })), { status });
-  await assert.rejects(acrossTeams(teams, answers({ 1: 503, 2: 401 })), { status: 401 });
+  for (const status of [0, 408, 429, 500, 503]) await assert.rejects(acrossTeams(teams, answers({ 1: [], 2: status })), { status });
+  await assert.rejects(acrossTeams(teams, answers({ 1: 403, 2: 401 })), { status: 401 });
 });

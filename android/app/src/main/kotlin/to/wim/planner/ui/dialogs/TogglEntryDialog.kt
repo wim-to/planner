@@ -69,6 +69,8 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     val running = entry.running
     var description by rememberSaveable { mutableStateOf(entry.description) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(entry.start, zone).toString()) }
+    // The day picked for a running timer's start ([TimeTracking.pickedDay]).
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
     var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.end ?: model.now, zone)) }
     var projectId by rememberSaveable { mutableLongStateOf(entry.togglProjectId ?: 0L) }
@@ -176,7 +178,12 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
                 if (running) null else endMin,
                 Dates.dayOf(model.now, zone),
                 { pd, ps, pe ->
-                    day = pd.toString()
+                    if (running && (pd != d || ps != startMin)) {
+                        // Later than now on a running timer: it started yesterday (as a Notion timer).
+                        val on = TimeTracking.pickedDay(pd, d, picked?.let(LocalDate::parse), startMin, tick, zone)
+                        picked = on.toString()
+                        day = Dates.dayOf(TimeTracking.startAt(ps, tick, zone, on), zone).toString()
+                    } else day = pd.toString()
                     startMin = ps
                     pe?.let { endMin = it }
                 },

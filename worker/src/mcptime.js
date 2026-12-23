@@ -111,11 +111,17 @@ export function timeTools(h) {
 
   /** The Planner projects of `list` (one Toggl account) an entry belongs to, with the Toggl project's name. */
   async function mapRaw(ctx, acct, raw, list) {
+    let failed = null;
     if (!raw || raw.server_deleted_at) return null;
     const needsWs = list.some((p) => p.toggl.scope === 'client' && p.toggl.workspaceId === raw.workspace_id) || raw.project_id != null;
-    const ws = needsWs ? await workspaceProjects(ctx, acct, raw.workspace_id).catch(() => []) : [];
+    const ws = needsWs ? await workspaceProjects(ctx, acct, raw.workspace_id).catch((error) => {
+      failed = error;
+      return [];
+    }) : [];
     const info = (pid) => ws.find((x) => x.id === pid) || null;
     const project = projectFor(raw, list, (wid, pid) => info(pid)?.client_id ?? null);
+    // Whether it is one of a client's can't be told: never left out without saying so.
+    if (!project && failed && raw.project_id != null && list.some((p) => p.toggl.scope === 'client' && p.toggl.workspaceId === raw.workspace_id)) throw failed;
     return project ? { raw, acct, project, togglProject: info(raw.project_id)?.name || null } : null;
   }
 
@@ -146,16 +152,16 @@ export function timeTools(h) {
     const out = [];
     for (const acct of [...new Set(scope.map((p) => acctOf(p.toggl)))]) {
       const list = all.filter((p) => acctOf(p.toggl) === acct);
-      let raw;
+      let item;
       try {
-        raw = await ctx.call('toggl', `${TOGGL_API}me/time_entries/current`, { token: await ctx.serviceToken('toggl', acct) });
+        const raw = await ctx.call('toggl', `${TOGGL_API}me/time_entries/current`, { token: await ctx.serviceToken('toggl', acct) });
+        if (!raw || !raw.id) continue;
+        item = await mapRaw(ctx, acct, raw, list);
       } catch (error) {
         if (project || !(error instanceof ToolError)) throw error;
         unread.push(...list.map((p) => p.name));
         continue;
       }
-      if (!raw || !raw.id) continue;
-      const item = await mapRaw(ctx, acct, raw, list);
       if (item && (!project || item.project.id === project.id)) out.push({ kind: 'toggl', ...item });
     }
     return out;
@@ -269,10 +275,15 @@ export function timeTools(h) {
       try {
         const token = await ctx.serviceToken('toggl', acct);
         const raws = (await ctx.call('toggl', `${TOGGL_API}me/time_entries?start_date=${enc(isoZ(from))}&end_date=${enc(isoZ(to))}`, { token })) || [];
+        let unnamed = null;
         for (const raw of raws) {
-          const item = await mapRaw(ctx, acct, raw, list);
+          const item = await mapRaw(ctx, acct, raw, list).catch((error) => {
+            unnamed ||= error;
+            return null;
+          });
           if (item && wanted.has(item.project.id)) entries.push(togglOut(item, ctx.now));
         }
+        if (unnamed) throw unnamed;
       } catch (error) {
         if (!(error instanceof ToolError)) throw error;
         problems.push(`Toggl: ${error.message}`);

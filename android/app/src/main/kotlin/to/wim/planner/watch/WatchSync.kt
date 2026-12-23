@@ -51,7 +51,7 @@ object WatchSync {
             series = routineState(app)?.series.orEmpty(),
         ).copy(filterCategories = categories(app, scope.hiddenCategories))
         if (!force && WatchData.same(last, snapshot)) return
-        val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(snapshot)).setUrgent()
+        val request = PutDataRequest.create(WatchCodec.SNAPSHOT_PATH).setData(WatchCodec.encode(WatchData.fit(snapshot) { WatchCodec.encode(it).size })).setUrgent()
         // A phone without Google Play services, or no watch at all: the watch app simply has nothing new.
         if (runCatching { Wearable.getDataClient(app).putDataItem(request).await() }.isSuccess) last = snapshot
     }

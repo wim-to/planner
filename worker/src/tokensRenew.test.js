@@ -38,3 +38,11 @@ test('account 0 signed in again during a renewal keeps the new sign-in', async (
   await go(e, f, req('/tokens'));
   assert.equal(JSON.parse(await unseal(e.SYNC.map.get(tokenKey('a1', 'notion')), S)).workspace_name, 'New');
 });
+test('a service that cannot be reached leaves the other accounts their sign-in (audit 2026-12-23, round 1)', async () => {
+  const e = mk();
+  const f = net(async () => { throw new TypeError('fetch failed'); });
+  await go(e, f, req('/tokens/notion', 'PUT', ans));
+  const answer = await go(e, f, req('/tokens'));
+  assert.equal(answer.status, 200, await answer.clone().text());
+  assert.ok(e.SYNC.map.has(tokenKey('a1', 'notion')), 'the sign-in stays');
+});

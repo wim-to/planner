@@ -1,5 +1,21 @@
 # Technical decisions
 
+## 2026-12-23: One database that fails doesn't take the others along
+
+Routines and their log are loaded per pair of databases, and a pair that can't be read keeps what was loaded before, with
+the error shown. ClickUp workspaces that refuse a question (400, 401, 403, 404) are skipped; a server error is still an
+error, because an empty answer would look like tasks that are gone. The assistant's `problems` names what is missing.
+
+## 2026-12-23: One Save, one undo
+
+A Save that does several things (rename and move a routine, make and plan a task) reports its steps to that Save, not
+to the screen, and gives one Ongedaan maken that takes them back in reverse. What somebody else does meanwhile keeps its own.
+
+## 2026-12-23: A snapshot too big for the watch is trimmed
+
+Wear OS takes about 100 KB per message, and the watch then kept showing an old day. The phone leaves out notes and guests of the
+furthest days first, then the notes of tasks, then the furthest days. Today and the running timer always stay.
+
 ## 2026-12-23: Only main can be signed with the real key
 
 - **The signing key belongs in a GitHub environment, `release`, that only `main` can use.** As a

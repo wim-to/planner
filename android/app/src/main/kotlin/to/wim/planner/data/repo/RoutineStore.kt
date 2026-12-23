@@ -389,7 +389,7 @@ class RoutineStore(
         val page = soon { backend.page(c.acct, id) } ?: return routine
         if (page.b("archived") == true || page.b("in_trash") == true) return null
         val db = runCatching { names(c).db }.getOrNull() ?: return routine
-        return Routines.fromPage(page, db).copy(source = routine.source, projectId = routine.projectId)
+        return Routines.fromPage(page, db, zone()).copy(source = routine.source, projectId = routine.projectId)
     }
 
     /** What [read] gives within 4 s, else null: a check that doesn't hold up the write for long. */
@@ -470,8 +470,9 @@ class RoutineStore(
             list = s.list.filter { real(it.id) },
             logs = s.logs.filter { real(it.id) },
             dbs = pairs().mapNotNull { c -> dbs["${c.db}|${c.log}"]?.let { d -> "${c.db}|${c.log}" to to.wim.planner.data.model.RoutinesCacheDb(lang(d.db), lang(d.log), d.hc, d.hcLog, d.category, d.supply, d.minutes) } }.toMap(),
-            logFullAt = logFullAt,
-            logReadAt = logReadAt,
+            // A pair that couldn't be read has older routines in the copy: the next start reads everything.
+            logFullAt = if (unread.isEmpty()) logFullAt else 0,
+            logReadAt = if (unread.isEmpty()) logReadAt else 0,
             logFrom = logFrom,
         )
         return PlannerJson.encodeToString(RoutinesCache.serializer(), cache)
@@ -505,6 +506,9 @@ class RoutineStore(
     /** When the log was last read whole, and when the last load started: the next loads read only what changed since ([Routines.logChangedFilter]). */
     private var logFullAt = 0L
     private var logReadAt = 0L
+
+    /** The pairs of databases ("<db>|<log>") the last load couldn't read: their routines and log are the ones of before. */
+    private var unread: Set<String> = emptySet()
 
     /** The first day of the log that is loaded ("yyyy-MM-dd"), null before the first load. */
     private var logFrom: String? = null
@@ -553,10 +557,15 @@ class RoutineStore(
         val whole = history
         val from = (if (whole) today.minusDays(Routines.LOG_DAYS) else Routines.recentFrom(today)).toString()
         val covered = logFrom?.let { it <= from } == true
-        val partial = !full && key == shownKey && was.loaded && was.error == null &&
+        // As this load begins: another one that runs meanwhile may change it.
+        val missed = if (others) emptySet() else unread
+        val partial = !full && key == shownKey && was.loaded && (was.error == null || missed.isNotEmpty()) &&
             logReadAt > 0 && clock() - logFullAt < LOG_FULL_MS && covered
         shownKey = key
-        if (others) logFrom = null
+        if (others) {
+            logFrom = null
+            unread = emptySet()
+        }
         val startedAt = clock()
         val from0 = synchronized(writes) { writeCount }
         try {
@@ -566,9 +575,12 @@ class RoutineStore(
             val list = ArrayList<Routine>()
             val loaded = ArrayList<RoutineLog>()
             // Every pair of databases once; each routine gets the project of the source that takes it.
-            for (c in pairs) {
+            // One that can't be read (deleted, no longer shared) leaves the others up to date.
+            val failed = LinkedHashMap<String, Exception>()
+            // Read whole in a partial load: what the load before missed.
+            val again = ArrayList<RoutineLog>()
+            suspend fun readPair(c: RoutinesConf, pair: String, partial: Boolean) {
                 val d = names(c)
-                val pair = "${c.db}|${c.log}"
                 val pages = backend.query(c.acct, c.db!!, null, null)
                 val logPages = backend.query(c.acct, c.log!!, if (partial) Routines.logChangedFilter(from, since, d.log, today) else Routines.logFilter(from, d.log), Routines.logSorts(d.log))
                 d.hc = pages.any(Routines::hasHcColumn)
@@ -576,12 +588,24 @@ class RoutineStore(
                 if (!partial || logPages.isNotEmpty()) d.hcLog = logPages.any(Routines::hasHcColumn)
                 // Reading thousands of pages takes a while: not on the thread that draws the screen.
                 withContext(Dispatchers.Default) {
-                    list += pages.filter { it.b("archived") != true }.map { Routines.fromPage(it, d.db) }.filter { it.name.isNotEmpty() }
+                    list += pages.filter { it.b("archived") != true }.map { Routines.fromPage(it, d.db, zone()) }.filter { it.name.isNotEmpty() }
                         .mapNotNull { r -> RoutineSources.projectOf(sources, pair, r.category)?.let { p -> r.copy(source = pair, projectId = p.id) } }
-                    loaded += logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, d.log) }
+                    (if (partial) loaded else again) += logPages.filter { it.b("archived") != true }.mapNotNull { Routines.logFromPage(it, d.log) }
+                }
+            }
+            for (c in pairs) {
+                val pair = "${c.db}|${c.log}"
+                try {
+                    readPair(c, pair, partial && pair !in missed)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed[pair] = e
                 }
             }
             if (dbKey() != key) return
+            if (failed.size == pairs.size) throw failed.values.first()
+            val reread = if (partial) missed - failed.keys else emptySet()
             // The whole log came in meanwhile: this shorter one doesn't replace it.
             if (!whole && history && covers(today)) {
                 _state.update { it.copy(loading = false) }
@@ -593,7 +617,13 @@ class RoutineStore(
             // A tick-off that waits in the offline queue stays until it is sent.
             // The merge and the comparison off the drawing thread too; done again here only when a tick came in meanwhile.
             fun next(st: RoutinesState): List<RoutineLog> {
-                val read = if (partial) Routines.mergeLog(st.logs.filter { l -> !Outbox.isTempId(l.id) }, loaded, Routines.takenBack(st.logs, loaded, today, since), from) else loaded
+                val source = st.list.associate { r -> r.key to r.source }
+                val sent = st.logs.filter { l -> !Outbox.isTempId(l.id) }
+                val stays = sent.filter { l -> source[l.routine] in failed }
+                val read = if (partial) {
+                    val old = sent.filter { l -> source[l.routine].let { it !in failed && it !in reread } }
+                    Routines.mergeLog(old, loaded, Routines.takenBack(old, loaded, today, since), from) + again + stays
+                } else again + stays
                 val log = if (others) read else Routines.keepWritten(read, st.logs, writtenSince(from0)) { l -> l.id }
                 val logs = Routines.keepWaitingLogs(log, st.logs, waits)
                 return if (logs == st.logs) st.logs else logs
@@ -601,18 +631,21 @@ class RoutineStore(
             val before = _state.value
             val ready = withContext(Dispatchers.Default) { next(before) }
             _state.update {
-                val now = if (others) list else Routines.keepWritten(list, it.list, writtenSince(from0)) { r -> r.id.orEmpty() }
+                val all = list + it.list.filter { r -> r.source in failed }
+                val now = if (others) all else Routines.keepWritten(all, it.list, writtenSince(from0)) { r -> r.id.orEmpty() }
                 RoutinesState(
                     if (now == it.list) it.list else now,
                     if (it.logs === before.logs) ready else next(it),
-                    loading = false, error = null, loaded = true, events = it.events, cats = cats(), projects = settings().projects,
+                    loading = false, error = failed.values.firstOrNull()?.let(::loadError), loaded = true, events = it.events, cats = cats(), projects = settings().projects,
                 )
             }
+            unread = failed.keys.toSet()
         } catch (e: Exception) {
-            val api = e as? ApiException
-            _state.update { it.copy(loading = false, loaded = true, error = LoadError(null, "Notion", api?.offline == true, e.message)) }
+            _state.update { it.copy(loading = false, loaded = true, error = loadError(e)) }
         }
     }
+
+    private fun loadError(e: Exception) = LoadError(null, "Notion", (e as? ApiException)?.offline == true, e.message)
 
     /** Forgets everything (sign-out). */
     fun clear() {
@@ -1036,7 +1069,7 @@ class RoutineStore(
         val have = st.events.mapNotNull { l -> l.event?.series?.let { "${l.routine}|$it" } }.toSet()
         var asked = false
         for (r in st.list) {
-            if (r.key !in st.series) continue
+            if (r.key !in st.series || r.source in unread) continue
             for (w in RoutineEvents.seriesEvents(r, cats(), now().toLocalDate(), zone(), settings().projects, now().toLocalTime())) {
                 if ("${r.key}|${w.time}" in have || !seriesChecked.add(w.id)) continue
                 // Google can't be asked, or it was deleted since: looked at again at the next load.
@@ -1059,7 +1092,7 @@ class RoutineStore(
         val st = _state.value
         if (!st.loaded || st.cached || calendar == null) return
         for (item in RoutineEvents.legacyPlanned(st.logs, st.list, st.events) { Outbox.isTempId(it) }) {
-            if (place(item.routine).cal == null || !migrated.add(item.log.id)) continue
+            if (item.routine.source in unread || place(item.routine).cal == null || !migrated.add(item.log.id)) continue
             runCatching {
                 val day = LocalDate.parse(item.log.day)
                 if (!item.covered) plan(item.routine, day, item.log.time) ?: return@runCatching

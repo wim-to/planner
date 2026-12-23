@@ -403,6 +403,21 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `a start later than now that is corrected is on the day that was picked`() {
+        val now = on("2026-11-28", "10:30")
+        val today = LocalDate.parse("2026-11-28")
+        val yesterday = today.minusDays(1)
+        // 23:00 picked by mistake shows yesterday; then 8:30: this morning again.
+        assertEquals(today, TimeTracking.pickedDay(yesterday, yesterday, today, 23 * 60, now, zone))
+        // A day picked by hand stays, and so does a start that isn't the one picked here.
+        assertEquals(yesterday.minusDays(1), TimeTracking.pickedDay(yesterday.minusDays(1), yesterday, today, 23 * 60, now, zone))
+        assertEquals(yesterday, TimeTracking.pickedDay(yesterday, yesterday, today, 8 * 60, now, zone))
+        assertEquals(yesterday, TimeTracking.pickedDay(yesterday, yesterday, null, 8 * 60, now, zone))
+        // Opened from tomorrow in the calendar: shown as now, so a time typed is today's.
+        assertEquals(today, TimeTracking.pickedDay(today, today, today.plusDays(1), 18 * 60, now, zone))
+    }
+
+    @Test
     fun `a chosen stop time is the first such moment after the start`() {
         val start = on("2026-11-28", "22:00")
         val now = on("2026-11-29", "09:00")

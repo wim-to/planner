@@ -201,3 +201,33 @@ test('planned routines on a later page of the calendar count too', async () => {
   const r = (await tools.list_routines.run({}, ctx)).routines[0];
   assert.equal(r.planned_now, true);
 });
+
+test('a pair of databases Notion does not give leaves the other routines readable (audit 2026-12-23, round 1)', async () => {
+  const { ctx, writes } = fakeCtx({ routines: [pills] });
+  const settings = async () => ({
+    routines: { acct: '0', db: 'DB', log: 'LOG', cats: {} },
+    projects: [
+      { id: 'a', name: 'Thuis', routineSources: [{ acct: '0', db: 'DB', log: 'LOG' }] },
+      { id: 'b', name: 'Werk', routineSources: [{ acct: '0', db: 'GONE', log: 'GONELOG' }] },
+    ],
+  });
+  const read = ctx.call;
+  const partial = {
+    ...ctx,
+    settings,
+    call: async (service, url, init) => {
+      if (url.includes('GONE')) throw new ToolError('Notion answered 404: gone');
+      return read(service, url, init);
+    },
+  };
+  const out = await tools.list_routines.run({}, partial);
+  assert.deepEqual(out.routines.map((r) => r.name), ['Sertraline']);
+  assert.match(out.problems[0], /of Werk could not be read: Notion answered 404/);
+  // What could not be read is said with the history and a tick-off too.
+  assert.match((await tools.routine_history.run({ routine: 'Sertraline' }, partial)).problems[0], /of Werk/);
+  assert.match((await tools.mark_routine.run({ routine: 'Sertraline' }, partial)).problems[0], /of Werk/);
+  assert.ok(writes.length > 0);
+  await assert.rejects(tools.mark_routine.run({ routine: 'Fiets' }, partial), /of Werk could not be read/);
+  // None of them: the problem itself.
+  await assert.rejects(tools.list_routines.run({}, { ...partial, call: async () => { throw new ToolError('Notion answered 503: down'); } }), /503/);
+});

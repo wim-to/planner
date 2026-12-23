@@ -70,7 +70,8 @@ export function normalizeRoutine(r = {}) {
     repeat,
     days: repeat === 'days' && !days.length ? [1, 2, 3, 4, 5, 6, 7] : days,
     every: clampInt(r.every, 2, 365, 2),
-    from: /^\d{4}-\d{2}-\d{2}$/.test(r.from || '') ? r.from : null,
+    // "Every X days" counts from a day: without one it would be due every day. The form shows today then.
+    from: /^\d{4}-\d{2}-\d{2}$/.test(r.from || '') ? r.from : repeat === 'every' ? ymd(new Date()) : null,
     count: clampInt(r.count, 1, 99, 1),
     period: PERIODS.includes(r.period) ? r.period : 'day',
     always: !!r.always && repeat !== 'count',
@@ -182,12 +183,13 @@ export const SUPPLY_REMIND_AT = '10:00';
 /** The names a routine or log page uses ([kind] "routines" or "log"), by its columns. */
 export const vocabOfPage = (kind, page) => detectVocab(kind, Object.keys(page?.properties || {}));
 
-/** A routine from its Notion page; [v] the names its database uses (found from the page when left out). */
-export function routineFromPage(page, v = vocabOfPage('routines', page)) {
+/** A routine from its Notion page; [v] the names its database uses (found from the page when left out); [dayOf]: the day of a moment (ms) where the user is. */
+export function routineFromPage(page, v = vocabOfPage('routines', page), dayOf = (ms) => ymd(new Date(ms))) {
   const p = page.properties || {};
   const P = v.props;
   const text = (name) => plain(p[name]?.rich_text);
   const days = (p[P.days]?.multi_select || []).map((o) => dayNumber(o.name)).filter((d) => d > 0);
+  const repeat = optionKey('repeat', p[P.repeat]?.select?.name, 'daily');
   return normalizeRoutine({
     id: page.id,
     url: page.url,
@@ -195,10 +197,11 @@ export function routineFromPage(page, v = vocabOfPage('routines', page)) {
     name: plain(p[P.name]?.title),
     icon: text(P.icon),
     times: text(P.times),
-    repeat: optionKey('repeat', p[P.repeat]?.select?.name, 'daily'),
+    repeat,
     days,
     every: p[P.every]?.number,
-    from: p[P.from]?.date?.start?.slice(0, 10) || null,
+    // An "every X days" page without a start day (made before Planner filled it in): from the day it was made.
+    from: p[P.from]?.date?.start?.slice(0, 10) || (repeat === 'every' && Date.parse(page.created_time) && dayOf(Date.parse(page.created_time))) || null,
     count: p[P.count]?.number,
     period: optionKey('period', p[P.period]?.select?.name, 'day'),
     always: !!p[P.always]?.checkbox,

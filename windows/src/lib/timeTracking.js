@@ -1,7 +1,7 @@
 // Time tracking rules (spec section 5), the same as Time Tracker for Notion so both apps adopt
 // each other's timers. A timer is a page in the project's time-entries database.
 
-import { offsetISO } from './dates.js';
+import { hm, offsetISO, ymd } from './dates.js';
 import { extraValuesFromPage } from './extraFields.js';
 import { notionFacets, pageKey } from './facets.js';
 import { taskKey } from './planning.js';
@@ -600,4 +600,22 @@ export function panelAfterStart(entry, current, dirty, fromForm = false) {
  * What the time fields of an entry change: a running timer has no end. One that moved along with the
  * start would be written over the real end once the timer was stopped elsewhere (audit 2026-12-22, round 12).
  */
-export const editedTimes = ({ start, end }, running) => (running ? { start } : { start, end });
+export function editedTimes({ start, end }, running, was = null, picked = { current: null }, now = new Date()) {
+  if (!running) return { start, end };
+  picked.current = pickedStart(start, was, picked.current, now);
+  return { start: startedBy(picked.current, now) };
+}
+
+/**
+ * The start picked in a form that shows it as `shown` (`startedBy`): `next` is what the field says now.
+ * With only the time changed it is still on the day that was picked (`picked`, before it became yesterday),
+ * so 23:00 typed by mistake and then corrected to 9:00 is this morning again.
+ */
+export function pickedStart(next, shown, picked, now = new Date()) {
+  // Only a start of today becomes yesterday; one of a later day shows as now, and is left behind.
+  if (!next || !shown || !picked || ymd(picked) !== ymd(now) || ymd(next) !== ymd(shown) || +startedBy(picked, now) !== +shown) return next;
+  return new Date(picked.getFullYear(), picked.getMonth(), picked.getDate(), next.getHours(), next.getMinutes());
+}
+
+/** The start picked for a timer that runs now, never later than now: today later is yesterday (`startAt`). */
+export const startedBy = (start, now = new Date()) => (start && start > now ? startAt(hm(start), now, ymd(start)) : start);

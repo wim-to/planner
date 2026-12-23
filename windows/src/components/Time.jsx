@@ -10,7 +10,7 @@ import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { projectFoldKey } from '../lib/fold.js';
-import { currentRunning, recentList, runningTimers, shownRunning, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, recentList, pickedStart as startPicked, runningTimers, shownRunning, startedBy, taskMissing } from '../lib/timeTracking.js';
 import { normalizeStatsPeriod, timeScopeSplit } from '../lib/stats.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
@@ -729,9 +729,15 @@ export function TimerForm({ onDone, task = null, projectId: askedProject = null,
   const now = useStore((s) => s.now);
   const nowMinute = new Date(Math.floor(now / 60000) * 60000);
   const today = ymd(new Date(now));
-  const shown = { start: range.start || nowMinute, end: range.end, allDay: false };
-  const changeRange = (v) => setRange({ start: v.start.getTime() !== shown.start.getTime() ? v.start : range.start, end: v.end });
-  const startOf = () => range.start;
+  // Without an end it is a timer: a start later than now is yesterday's, and shown so.
+  const shown = { start: range.start ? (range.end ? range.start : startedBy(range.start, new Date(now))) : nowMinute, end: range.end, allDay: false };
+  const changeRange = (v) => {
+    const changed = v.start.getTime() !== shown.start.getTime();
+    // An end makes it a time to save, on the day the form shows.
+    if (v.end && !range.end) return setRange({ start: changed || range.start ? v.start : null, end: v.end });
+    setRange({ start: changed ? startPicked(v.start, shown.start, range.end ? null : range.start, new Date(now)) : range.start, end: v.end });
+  };
+  const startOf = () => startedBy(range.start);
   const saving = !!range.end;
   const problem = saving && rangeProblem({ start: range.start || new Date(), end: range.end });
   const project = projects.find((p) => p.id === projectId);

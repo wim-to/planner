@@ -102,7 +102,7 @@ fun StatsCompare(value: Long, prev: Long?, kind: TimePeriod.Kind, fmt: (Long) ->
         when (kind) {
             TimePeriod.Kind.DAY -> R.string.stats_prev_day
             TimePeriod.Kind.WEEK -> R.string.stats_prev_week
-            TimePeriod.Kind.MONTH, TimePeriod.Kind.LAST_MONTH -> R.string.stats_prev_month
+            TimePeriod.Kind.MONTH -> R.string.stats_prev_month
             else -> R.string.stats_prev_custom
         },
     )

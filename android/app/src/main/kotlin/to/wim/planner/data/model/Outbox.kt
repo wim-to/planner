@@ -245,15 +245,17 @@ class Outbox(
         val last = if (idx == -1 || state.ops[idx].n == inflight) null else state.ops[idx]
         val ops = state.ops.toMutableList()
         // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
-        if (last != null && last.d.action == "create" && !(d.action == "move" && last.tried != null)) {
+        if (last != null && last.d.action == "create" && !(d.action == "move" && (last.tried != null || last.restore))) {
             if (d.action == "delete") {
                 // It may exist. A Google event has the id it got here, so its delete is sent; another
                 // item is looked for when the queue is sent, and deleted when it is there.
                 val look = last.tried != null && service != "google"
-                val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || !sameTarget(it, service, d.target) }
+                // Brought back after a delete that still waited: the event is there as it was, so its
+                // delete is sent, after a move to the calendar it is deleted from (audit 2026-12-23).
+                val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || !sameTarget(it, service, d.target) || (last.restore && it.d.action == "move") }
                     .map { if (look && it.n == last.n) it.copy(at = at, deleted = true) else it }
                 state = state.copy(ops = rest)
-                if (last.tried != null && !look) push(OutboxOp(0, service, req, d, at, null, last.label.ifEmpty { name }, made = last))
+                if ((last.tried != null || last.restore) && !look) push(OutboxOp(0, service, req, d, at, null, last.label.ifEmpty { name }, made = last))
                 return answer
             }
             val change = if (d.action == "move") null else req.body
@@ -570,6 +572,22 @@ class Outbox(
         )
     }
 
+    /** A move the service refused: the event is still in its old calendar, so what waits for it goes there. */
+    private fun stayed(op: OutboxOp) = synchronized(lock) {
+        fun root(path: String) = path.split("/").take(3).joinToString("/")
+        fun into(o: OutboxOp) = "calendars/${enc(o.req.query["destination"].orEmpty())}/events"
+        val to = root(op.req.path)
+        val from = into(op)
+        fun back(path: String) = if (root(path) == from) to + path.removePrefix(from) else path
+        state = state.copy(
+            ops = state.ops.map { o ->
+                if (!sameTarget(o, op.service, op.d.target)) o else o.copy(req = o.req.copy(path = back(o.req.path)), d = o.d.copy(check = o.d.check?.let(::back)))
+            }.filterNot { // Moved on to the calendar it never left.
+                sameTarget(it, op.service, op.d.target) && it.d.action == "move" && into(it) == root(it.req.path)
+            },
+        )
+    }
+
     /** The write is done; [data] is the item as the service has it now. */
     private fun finish(op: OutboxOp, data: JsonObject?, report: Report) {
         drop(op, false)
@@ -694,7 +712,9 @@ class Outbox(
                         return
                     }
                     if (left.lost) op = update(op) { it.copy(req = it.req.copy(body = left.left)) } ?: return
-                } else if (newerThan(op, item, emptyMap())(listOf("*"), false)) {
+                } else if (newerThan(op, item, emptyMap())(listOf("*"), false) && d.action != "move") {
+                    // A move takes nothing away from what was changed elsewhere, so it is always sent; what was
+                    // changed is still remembered (newerThan), for the changes of this item that wait behind it.
                     drop(op, false)
                     synchronized(lock) { save() }
                     conflict()
@@ -778,6 +798,7 @@ class Outbox(
         val ok = res.status in 200..299 || (d.action == "delete" && (res.status == 404 || res.status == 410))
         if (!ok) {
             drop(op, true)
+            if (d.action == "move") stayed(op)
             synchronized(lock) { save() }
             report.failed += OutboxFailure(op.service, op.label, errorOf(res.data) ?: "HTTP ${res.status}")
             return

@@ -148,6 +148,8 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     var opdracht0 by rememberSaveable { mutableStateOf(entry.opdrachtIds.firstOrNull().orEmpty()) }
     var description by rememberSaveable { mutableStateOf(entry.description) }
     var day by rememberSaveable { mutableStateOf(Dates.dayOf(entry.start, zone).toString()) }
+    // The day picked for a running timer's start ([TimeTracking.pickedDay]).
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
     var endMin by rememberSaveable { mutableIntStateOf(entry.end?.let { Dates.minuteOfDay(it, zone) } ?: Dates.minuteOfDay(model.now, zone)) }
     var opdracht by rememberSaveable { mutableStateOf(opdracht0) }
@@ -356,7 +358,10 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
                 today,
                 { pd, ps, pe ->
                     if (pd != d || ps != startMin) {
-                        day = pd.toString()
+                        // Later than now on a running timer: it started yesterday, as "Starttijd" of a new one.
+                        val on = TimeTracking.pickedDay(pd, d, picked?.let(LocalDate::parse), startMin, tick, zone)
+                        picked = on.toString()
+                        day = (if (running) Dates.dayOf(TimeTracking.startAt(ps, tick, zone, on), zone) else pd).toString()
                         startMin = ps
                         if ("start" !in dirty) dirty += "start"
                     }
@@ -620,14 +625,21 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         // Wanneer: today and the current time until changed (untouched, the timer starts now), and
         // the end that turns the timer into saved time.
         SheetRow(Icons.Outlined.Schedule) {
+            // Without an end it is a timer: a start later than now is yesterday's, and shown so.
+            // One of a later day shows as now, when it starts.
+            val shownAt = if (endMin == null && since != null) TimeTracking.startAt(since, model.now, model.zone, day) else null
+            val shownDay = shownAt?.let { Dates.dayOf(it, model.zone) } ?: day
+            val shownMin = shownAt?.let { Dates.minuteOfDay(it, model.zone) } ?: since ?: nowMin
             TimerWhenRow(
-                day,
-                since ?: nowMin,
+                shownDay,
+                shownMin,
                 endMin,
                 today,
                 { pd, ps, pe ->
-                    startDay = if (pd == today) null else pd.toString()
-                    if (pd != day || ps != (since ?: nowMin)) since = ps
+                    // With an end it is a time to save, on the day the form shows.
+                    val on = if (pe == null) TimeTracking.pickedDay(pd, shownDay, day, since ?: nowMin, model.now, model.zone) else pd
+                    startDay = if (on == today) null else on.toString()
+                    if (on != day || ps != shownMin) since = ps
                     endMin = pe
                 },
                 Modifier.weight(1f),

@@ -59,10 +59,11 @@ class ApiClientsTest {
         val store = MemoryTokenStore().apply { save(Service.CLICKUP, StoredAccount("pk", null, null)) }
         val api = "https://api.clickup.com/api/v2"
         var limit = false
+        var down = false
         val http = FakeHttp { _, url, _, _ ->
             when {
                 url == "$api/team" -> HttpResponse(200, """{"teams":[{"id":"8","name":"Ander"},{"id":"9","name":"Werk"}]}""")
-                "/team/8/" in url -> HttpResponse(if (limit) 429 else 404, "{}")
+                "/team/8/" in url -> HttpResponse(if (limit) 429 else if (down) 503 else 404, "{}")
                 else -> HttpResponse(200, """{"tasks":[{"id":"t"}],"last_page":true}""")
             }
         }
@@ -79,7 +80,9 @@ class ApiClientsTest {
         // Known: asked there, as before.
         client.tasks(ClickUpSource("list", "11", "L", team = "9"), null)
         assertEquals(listOf("team/9/task?include_closed=false&subtasks=true&list_ids%5B%5D=11&page=0"), asked())
-        // Too many requests is not "no tasks".
+        // Too many requests or ClickUp itself down is not "no tasks".
+        down = true
+        assertEquals(503, (runCatching { client.tasks(ClickUpSource("space", "5", "S"), null) }.exceptionOrNull() as ApiException).code)
         limit = true
         assertEquals(429, (runCatching { client.tasks(ClickUpSource("space", "5", "S"), null) }.exceptionOrNull() as ApiException).code)
     }

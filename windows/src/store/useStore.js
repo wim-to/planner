@@ -23,7 +23,7 @@ import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
 import { usersMap } from '../lib/people.js';
 import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
-import { createClickUp, dueToClickUp, taskFromClickUp, assignedToMe } from '../lib/clickup.js';
+import { createClickUp, dueToClickUp, isDoneStatus, taskFromClickUp, assignedToMe } from '../lib/clickup.js';
 import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning, syncKey } from '../lib/syncDoc.js';
 import { slotCalOf } from '../lib/slotCal.js';
@@ -41,7 +41,7 @@ import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsy
 import { createPlacesClient, placesLocale } from '../lib/places.js';
 import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
-import { createUndo, rsvpAttendees } from '../lib/commands.js';
+import { createUndo, revertAll, rsvpAttendees } from '../lib/commands.js';
 import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
 import { entryRevert, eventRevert, eventUndoLabel, togglRevert } from '../lib/undoEdits.js';
 import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
@@ -53,7 +53,7 @@ import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, sta
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
-import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, entryFromToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
@@ -108,6 +108,8 @@ const togglLast = new Map();
 // Calendar colours waiting to go to Google: calendar id -> {before, timer, cancel}.
 const colorWrites = new Map();
 const togglProjectsCache = new Map();
+/** How long a task ticked off here counts as done while its service doesn't say so yet. */
+const JUST_DONE_MS = 10 * 60 * 1000;
 const togglBoardLast = new Map();
 /** Related pages whose title was asked for (the relation filters), so a slow answer is not asked twice. */
 const titlesAsked = new Set();
@@ -395,7 +397,22 @@ export const useStore = create((set, get) => {
     const task = findTask(key);
     patchTask(key, typeof put === 'function' ? (task ? put(task) : {}) : put);
   };
+  /**
+   * The Toggl projects of workspace [wid], to read the entries of [projects] with. Not given: thrown when
+   * one of them is a Toggl client's, whose entries would silently be missing; else only names are.
+   */
+  const togglNames = (wid, acct, projects) =>
+    get().togglWorkspaceProjects(wid, { acct }).catch((e) => {
+      if (projects.some((p) => p.toggl.workspaceId === wid && p.toggl.scope === 'client')) throw e;
+      return [];
+    });
   const allTasks = () => Object.values(get().tasks).flatMap((v) => v.list);
+  /** Taken's summary counts [task] as done from now on, or no longer (a Notion task still at its deadline, lib/stats.js). */
+  const countDone = (task, done) => {
+    const now = new Date();
+    const entry = { ...task, done: true, justDone: true, doneAt: task.src === 'notion' ? null : String(now.getTime()), edited: now.toISOString() };
+    set((s) => ({ doneTasks: { ...s.doneTasks, list: [...s.doneTasks.list.filter((x) => x.key !== task.key), ...(done ? [entry] : [])] } }));
+  };
   /** Takes a deleted or ticked-off task out of the lists; loads don't bring it back (lib/taskEdits.js). */
   const dropTask = (task) => {
     taskEdits.record(task.key);
@@ -870,7 +887,7 @@ export const useStore = create((set, get) => {
       get().loadMe();
       await get().syncAccounts();
       await get().loadCalendars();
-      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines()]);
+      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines(), get().reloadDoneTasks()]);
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -888,6 +905,7 @@ export const useStore = create((set, get) => {
         get().loadTime({ fresh: true }).finally(part('time')),
         get().loadRecent(),
         get().loadRoutines().finally(part('routines')),
+        get().reloadDoneTasks(),
       ]);
       await get().reconcileMeetings();
       get().ensureRoutineSeries();
@@ -1756,6 +1774,19 @@ export const useStore = create((set, get) => {
         if (get().undoEntry && get().undoEntry.id === e.id) set({ undoEntry: null });
       }, 6000);
     },
+    /**
+     * Runs `fn`, a Save that writes in steps (a task's fields, then its planning), with the `tell` its
+     * steps give what they can undo to (in place of pushUndo): one "Ongedaan maken" puts all of them
+     * back, the last one first. What else is done meanwhile keeps an undo of its own.
+     */
+    async undoTogether(fn) {
+      const steps = [];
+      try {
+        return await fn((label, revert) => steps.push({ label, revert }));
+      } finally {
+        if (steps.length) get().pushUndo(steps.at(-1).label, () => revertAll(steps));
+      }
+    },
     async undo() {
       const e = get().undoEntry;
       set({ undoEntry: null });
@@ -1976,7 +2007,16 @@ export const useStore = create((set, get) => {
         ),
       );
       if (get().doneTasks.key !== key) return;
-      set((s) => ({ doneTasks: { key, list: [...lists.flat(), ...s.doneTasks.list.filter((x) => x.justDone)], loading: false } }));
+      // Ticked off here and not given by the service yet: kept for a while, once.
+      const loaded = lists.flat();
+      const have = new Set(loaded.map((x) => x.key));
+      const recent = (x) => x.justDone && !have.has(x.key) && Date.now() - Date.parse(x.edited) < JUST_DONE_MS;
+      set((s) => ({ doneTasks: { key, list: [...loaded, ...s.doneTasks.list.filter(recent)], loading: false } }));
+    },
+    /** The done tasks again for the period shown (another device may have ticked some off since). */
+    async reloadDoneTasks() {
+      const { key, loading } = get().doneTasks;
+      if (key != null && !loading) await get().loadDoneTasks(new Date(key), { force: true });
     },
     /** The Google Tasks tasks only Google's sync service shows, again after reading Google's times. */
     applyGoogleOnly() {
@@ -2078,7 +2118,7 @@ export const useStore = create((set, get) => {
      * leaves the slot and meeting it was in, so it stands on its own (Android: planTask without a host).
      */
     /** `minutes` null: only a start, no end. `days`: how many whole days, with `allDay`. */
-    async planAt(task, start, minutes, allDay = false, days = 1) {
+    async planAt(task, start, minutes, allDay = false, days = 1, tell = get().pushUndo) {
       const r = allDay ? planRange(start, addDays(start, days), true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
       const before = get().captureUndo([task.key]);
       const now = get().hostsOf(task);
@@ -2093,12 +2133,12 @@ export const useStore = create((set, get) => {
         // "Mail beantwoorden ingepland op vr 19 dec 10:30", as Android's snackbar: also a changed
         // end time in the task panel says what was saved (AI testers, 2026-12-19).
         const when = plannedWhen(new Date(start), r.pe && !allDay ? new Date(r.pe) : null, allDay, intlLocale(get().settings.lang), get().settings.timeFormat);
-        get().pushUndo(t('undo.plannedAt', { title: task.title || t('event.untitled'), when }), () => get().restoreUndo(before));
+        tell(t('undo.plannedAt', { title: task.title || t('event.untitled'), when }), () => get().restoreUndo(before));
       }
       return ok;
     },
     /** Off the calendar: no planning, out of its slot and meeting. */
-    async unplan(task) {
+    async unplan(task, tell = get().pushUndo) {
       const before = get().captureUndo([task.key]);
       const { slots, link } = get().hostsOf(task);
       // Out of its meeting first, so nothing plans it back at the meeting's time; out of its slot only
@@ -2106,7 +2146,7 @@ export const useStore = create((set, get) => {
       if (link) get().unlinkMeeting(task.key);
       if (await get().setPlanning(findTask(task.key) || task, null, null)) {
         await get().leaveHosts(task, { slots });
-        get().pushUndo(t('undo.unplanned'), () => get().restoreUndo(before));
+        tell(t('undo.unplanned'), () => get().restoreUndo(before));
       } else if (link && !get().planning.meetings[task.key]) {
         savePlanning({ ...get().planning, meetings: { ...get().planning.meetings, [task.key]: link } });
       }
@@ -2123,10 +2163,12 @@ export const useStore = create((set, get) => {
       for (const { ev } of hosts.slots) await get().leaveSlot(task, ev);
       if (hosts.link) get().unlinkMeeting(task.key);
     },
-    async updateTask(task, changes) {
+    async updateTask(task, changes, tell = get().pushUndo) {
       /** The Notion dates written, and what they were: with their end. */
       const dates = {};
       const datesWere = {};
+      /** What the chosen status is: its colour, and whether it is a done one (null: not known). */
+      let chosen = { color: null, done: null };
       try {
         if (task.src === 'notion') {
           const props = {};
@@ -2137,7 +2179,11 @@ export const useStore = create((set, get) => {
           if (changes.status !== undefined) {
             const schema = await get().schemaFor(task.db, false, task.acct || dbAcct(task.db));
             const st = schema.props.find((p) => p.type === 'status');
-            if (st) props[st.name] = { status: { name: changes.status } };
+            if (st) {
+              props[st.name] = { status: { name: changes.status } };
+              const opt = (st.options || []).find((o) => o.name === changes.status);
+              chosen = { color: opt ? opt.color : null, done: statusInfo(schema).done.includes(changes.status) };
+            }
           }
           if (changes.deadline !== undefined && task.deadlineProp) dates[task.deadlineProp] = dateValue(changes.deadline || null, null);
           // The other simple properties edited in the task panel, as Notion values.
@@ -2176,6 +2222,10 @@ export const useStore = create((set, get) => {
           if (changes.status !== undefined) body.status = changes.status;
           if (changes.deadline !== undefined) Object.assign(body, dueToClickUp(changes.deadline || null, get().cu[task.acct || '0']?.user?.timezone));
           await CU(task.acct).update(task.id, body);
+          if (changes.status !== undefined) {
+            const opt = (await CU(task.acct).statuses(task.listId).catch(() => [])).find((x) => x.name === changes.status);
+            if (opt) chosen = { color: opt.color || null, done: isDoneStatus(opt.type) };
+          }
         }
         const patch = { ...changes };
         delete patch.props;
@@ -2184,13 +2234,17 @@ export const useStore = create((set, get) => {
         savedTask(task.key, (x) => ({
           ...patch,
           ...(hasProps && { properties: withProperties(x.properties, { ...changes.props, ...dates }) }),
-          ...(changes.status !== undefined && { status: { ...(x.status || {}), name: changes.status } }),
+          ...(changes.status !== undefined && { status: { ...(x.status || {}), name: changes.status, ...(chosen.color && { color: chosen.color }) }, ...(chosen.done !== null && { done: chosen.done }) }),
         }));
+        if (chosen.done !== null) {
+          countDone({ ...task, ...patch, status: { ...(task.status || {}), name: changes.status } }, chosen.done);
+          get().scheduleNotifications();
+        }
         // "Ongedaan maken": the task panel passes what puts every saved field back (lib/undoEdits.js);
         // a status changed elsewhere (a board's menu) goes back on its own.
         const undo = changes.noUndo ? null : changes.undo !== undefined ? changes.undo : changes.status !== undefined && task.status ? { status: task.status.name } : null;
         const back = undo && Object.keys(datesWere).length ? { ...undo, props: { ...undo.props, ...datesWere } } : undo;
-        if (back) get().pushUndo(t(changes.undo !== undefined ? 'undo.taskSaved' : 'undo.status'), () => get().updateTask(findTask(task.key) || task, { ...back, noUndo: true }));
+        if (back) tell(t(changes.undo !== undefined ? 'undo.taskSaved' : 'undo.status'), () => get().updateTask(findTask(task.key) || task, { ...back, noUndo: true }));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -2283,8 +2337,7 @@ export const useStore = create((set, get) => {
             });
         }
         // Taken's summary strip counts it at once (a Notion task still at its deadline, lib/stats.js).
-        const now = new Date();
-        set((s) => ({ doneTasks: { ...s.doneTasks, list: [...s.doneTasks.list.filter((x) => x.key !== task.key), { ...task, done: true, justDone: true, doneAt: task.src === 'notion' ? null : String(now.getTime()), edited: now.toISOString() }] } }));
+        countDone(task, true);
         saveCache();
         // A done task's coming reminder goes at once (done tasks never notify).
         get().scheduleNotifications();
@@ -2325,7 +2378,7 @@ export const useStore = create((set, get) => {
       }
     },
     /** "+ Taak": a new task in a project's Notion database, ClickUp list or Google Tasks list. */
-    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null, properties = {} }) {
+    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null, properties = {} }, tell = get().pushUndo) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       const src = project && project.sources[sourceIndex];
       if (!src || !title.trim()) return null;
@@ -2374,7 +2427,7 @@ export const useStore = create((set, get) => {
         // Ongedaan maken takes the new task away again (spec 4.4; Android: TaskCreated). A task still
         // waiting to be sent (offline) has nothing to take away yet: only the toast.
         const fresh = made && findTask(made);
-        if (fresh && !isTempId(fresh.id)) get().pushUndo(t('quickAdd.done'), () => { const now = findTask(made); return now ? get().deleteTask(now) : undefined; });
+        if (fresh && !isTempId(fresh.id)) tell(t('quickAdd.done'), () => { const now = findTask(made); return now ? get().deleteTask(now) : undefined; });
         else toast(t('quickAdd.done'));
         return made || true;
       } catch (e) {
@@ -2743,11 +2796,11 @@ export const useStore = create((set, get) => {
      * A task dropped onto or right against a slot of its project: it joins it at `index` (null: at
      * the end) and the slot keeps its length; a task already in it moves there. Undo puts it all back.
      */
-    async snapIntoSlot(task, ev, index = null) {
+    async snapIntoSlot(task, ev, index = null, tell = get().pushUndo) {
       const before = get().captureUndo([task.key]);
       const reorder = parseSlot(ev.description).keys.includes(task.key);
       before.slots.push(...[ev].filter((x) => !before.slots.some((y) => y.id === x.id)));
-      if ((await get().addToSlot(task, ev, index)) && !reorder) get().pushUndo(t('undo.merged'), () => get().restoreUndo(before));
+      if ((await get().addToSlot(task, ev, index)) && !reorder) tell(t('undo.merged'), () => get().restoreUndo(before));
     },
     /** Deletes an event Planner made itself (undo of a merge, a slot turned back into a task), without asking. */
     /** Brings back an occurrence of a series that removeEventQuietly cancelled (its undo). */
@@ -2948,9 +3001,15 @@ export const useStore = create((set, get) => {
       const key = `${acct}:${wid}`;
       const cached = togglProjectsCache.get(key);
       if (cached && !fresh && Date.now() - cached.at < TOGGL_PROJECTS_MS) return cached.list;
-      const list = await TG(acct).projects(wid);
-      togglProjectsCache.set(key, { at: Date.now(), list });
-      return list;
+      try {
+        const list = await TG(acct).projects(wid);
+        togglProjectsCache.set(key, { at: Date.now(), list });
+        return list;
+      } catch (e) {
+        // Toggl's hourly limit, or no connection: an older list still says whose client a project is of.
+        if (cached && !fresh) return cached.list;
+        throw e;
+      }
     },
     /** The active tasks of a Toggl project (none on a free plan, or when Toggl refuses). */
     togglTasks: (wid, pid, acct = '0') => (pid ? TG(acct).tasks(wid, pid).catch(() => []) : Promise.resolve([])),
@@ -2981,7 +3040,7 @@ export const useStore = create((set, get) => {
             const raws = await TG(acct).timeEntries(from, to);
             const byWs = {};
             for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
-              byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);
+              byWs[wid] = await togglNames(wid, acct, list);
             }
             return { acct, list, entries: mapTogglEntries(raws, list, byWs, acct) };
           } catch (e) {
@@ -3020,8 +3079,10 @@ export const useStore = create((set, get) => {
         if (!Object.keys(body).length) return true;
         const raw = await TG(entry.acct).updateEntry(entry.workspaceId, entry.togglId, body);
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === (entry.acct || '0'));
-        const byWs = { [entry.workspaceId]: await get().togglWorkspaceProjects(entry.workspaceId, { acct: entry.acct || '0' }).catch(() => []) };
-        const [updated] = mapTogglEntries([raw], list, byWs, entry.acct || '0');
+        const names = await get().togglWorkspaceProjects(entry.workspaceId, { acct: entry.acct || '0' }).catch(() => null);
+        const [mapped] = mapTogglEntries([raw], list, { [entry.workspaceId]: names || [] }, entry.acct || '0');
+        // Without the workspace's projects nothing says that it left its client: it stays where it was.
+        const updated = mapped || (names ? null : entryFromToggl(raw, entry.projectId, raw.project_id === entry.togglProjectId ? entry.togglProject : null, entry.acct || '0'));
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, updated || null), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, updated || null) } }));
         // Moved to a Toggl project outside this Planner project's scope: it leaves the list.
         if (!updated) set((s) => (s.panel?.type === 'toggl' && s.panel.id === entry.id ? { panel: null } : {}));
@@ -3047,7 +3108,9 @@ export const useStore = create((set, get) => {
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
         const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), start: start || new Date() }));
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
-        const [entry] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
+        const [mapped] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
+        // Started, but Toggl didn't give the workspace's projects: it is this project's.
+        const entry = mapped || (wsProjects.length ? null : entryFromToggl(raw, projectId, null, acct));
         if (entry) {
           // Toggl stops this account's other running timer: show that one as stopped.
           const stopOthers = (l) => l.map((e) => (e.running && e.source === 'toggl' && (e.acct || '0') === acct && e.id !== entry.id ? { ...e, running: false, end: entry.start } : e));
@@ -3071,7 +3134,8 @@ export const useStore = create((set, get) => {
         const body = { created_with: 'Planner', workspace_id: cfg.workspaceId, ...togglEntryBody({ description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), start, end }) };
         const raw = await TG(acct).startEntry(cfg.workspaceId, body);
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
-        const [entry] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
+        const [mapped] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
+        const entry = mapped || (wsProjects.length ? null : entryFromToggl(raw, projectId, null, acct));
         if (entry) set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, entry) } }));
         return true;
       } catch (e) {
@@ -3102,7 +3166,7 @@ export const useStore = create((set, get) => {
           const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
           // A project linked by its Toggl client is only found with the workspace's projects.
           const wsProjects = await get().togglWorkspaceProjects(entry.workspaceId, { acct }).catch(() => []);
-          const [back] = mapTogglEntries([raw], list, { [entry.workspaceId]: wsProjects }, acct);
+          const back = mapTogglEntries([raw], list, { [entry.workspaceId]: wsProjects }, acct)[0] || (wsProjects.length ? null : entryFromToggl(raw, entry.projectId, entry.togglProject, acct));
           const swap = (l) => replaceTogglEntry(l.filter((e) => e.id !== entry.id), back.id, back);
           if (back) set((s) => ({ togglEntries: swap(s.togglEntries), timeBoard: { ...s.timeBoard, entries: swap(s.timeBoard.entries) } }));
           return true;
@@ -3240,7 +3304,7 @@ export const useStore = create((set, get) => {
             const raws = await TG(acct).timeEntries(start, to);
             const byWs = {};
             for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
-              byWs[wid] = await get().togglWorkspaceProjects(wid, { acct }).catch(() => togglProjectsCache.get(`${acct}:${wid}`)?.list || []);
+              byWs[wid] = await togglNames(wid, acct, list);
             }
             return mapTogglEntries(raws, list, byWs, acct);
           } catch (e) {
@@ -3589,7 +3653,7 @@ export const useStore = create((set, get) => {
         const form = { type: 'stop', entryId: entry.id, end: end ? end.getTime() : null };
         const panel = then ? stopPanelThen(form, entry.id, then) : form;
         // The form that starts another timer goes on after the stop, with what was filled in.
-        if (then && fromForm && get().panel?.type === 'new' && get().panel.kind === 'timer') set({ panel });
+        if (then && fromForm && get().panel?.type === 'new' && (get().panel.shown || get().panel.kind) === 'timer') set({ panel });
         // Asked again from that same form: it stays as it is filled in.
         else if (get().panel?.type === 'stop' && get().panel.entryId === entry.id) set({ panel });
         else get().openPanel(panel);

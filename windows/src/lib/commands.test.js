@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createUndo, joinLink, rsvpAttendees, search, shortcutFor } from './commands.js';
+import { createUndo, joinLink, revertAll, rsvpAttendees, search, shortcutFor } from './commands.js';
 import { endSeriesBefore, shiftSeriesTimes, untilBefore } from './recurring.js';
 
 test('search: every word, accents ignored, title starts first', () => {
@@ -88,6 +88,9 @@ test('undo: a revert that answers false counts as not undone', async () => {
   const undo = createUndo({ now: () => 0 });
   const e = undo.push('x', async () => false);
   assert.equal(await undo.undo(e.id), false);
+  // Called off in a question: nothing was undone either.
+  const off = undo.push('z', async () => null);
+  assert.equal(await undo.undo(off.id), false);
   const ok = undo.push('y', async () => true);
   assert.equal(await undo.undo(ok.id), true);
 });
@@ -102,4 +105,15 @@ test('a task for today stays among the coming ones until the day ends', () => {
     task('running', { ps: new Date(2026, 11, 14, 14).toISOString(), pe: new Date(2026, 11, 14, 16).toISOString() }),
   ];
   assert.deepEqual(search('offerte', { tasks }, 30, now).map((r) => r.key), ['today', 'running', 'friday', 'yesterday']);
+});
+
+test('a Save in several steps is put back whole, the last step first (audit 2026-12-23, round 1)', async () => {
+  const done = [];
+  const step = (name, answer) => ({ label: name, revert: async () => (done.push(name), answer) });
+  assert.equal(await revertAll([step('title', true), step('planning', undefined)]), true);
+  assert.deepEqual(done, ['planning', 'title']);
+  // One that fails doesn't stop the others.
+  done.length = 0;
+  assert.equal(await revertAll([step('title', true), step('planning', false)]), false);
+  assert.deepEqual(done, ['planning', 'title']);
 });

@@ -62,7 +62,7 @@ test('field definitions take the live type and count what cannot be shown', () =
 
 test('values are written per Notion type, empty ones left out at start and cleared on edit', () => {
   assert.deepEqual(buildPropertyValue('rich_text', ' hoi '), { rich_text: [{ type: 'text', text: { content: 'hoi' } }] });
-  assert.deepEqual(buildPropertyValue('number', '3,5'), { number: 3 });
+  assert.deepEqual(buildPropertyValue('number', '3,5'), { number: 3.5 });
   assert.equal(buildPropertyValue('number', 'x'), null);
   assert.deepEqual(buildPropertyValue('multi_select', ['a', 'b']), { multi_select: [{ name: 'a' }, { name: 'b' }] });
   assert.deepEqual(buildPropertyValue('people', 'u1'), { people: [{ id: 'u1' }] });

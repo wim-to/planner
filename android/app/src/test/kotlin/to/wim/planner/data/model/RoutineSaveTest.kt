@@ -19,17 +19,21 @@ class RoutineSaveTest {
             RoutinePlanChange("plan", null, PlanFields(day, null, null)),
             RoutinePlanChange("unplan", m),
         )
+        val named = r.copy(name = "Vitamine D")
+        val moved = m.copy(routine = named)
         val steps = RoutineSave.steps(r, " Vitamine D ", m, "open", "done", changes)
         assertEquals(
             listOf(
                 RoutineSave.Step.Rename(r.copy(name = "Vitamine D"), r),
-                RoutineSave.Step.State(r, m, "done"),
-                RoutineSave.Step.Move(r, m, day, "09:00", 30, true),
-                RoutineSave.Step.Plan(r, day, null, null, false),
+                RoutineSave.Step.State(named, moved, "done"),
+                RoutineSave.Step.Move(named, moved, day, "09:00", 30, true),
+                RoutineSave.Step.Plan(named, day, null, null, false),
                 RoutineSave.Step.Unplan(m),
             ),
             steps,
         )
+        // A tick taken back keeps the name it had, for its undo.
+        assertEquals(RoutineSave.Step.State(r, m, "open"), RoutineSave.steps(r, "Vitamine D", m, "done", "open", emptyList()).last())
     }
 
     @Test

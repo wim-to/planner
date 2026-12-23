@@ -24,7 +24,7 @@ const GREY = '#8e8e93';
 /** The summary's key among a list's folded groups (as the phone's STATS_FOLD_KEY). */
 export const STATS_FOLD_KEY = 'summary';
 /** The comparison's words: the period's own "yesterday / last week / last month", else "the period before". */
-const PREV = { day: 'day', week: 'week', month: 'month', lastMonth: 'month' };
+const PREV = { day: 'day', week: 'week', month: 'month' };
 
 /** The period the strip sums up, as text, with its days ("Deze week · 14–20 dec"; Alle has none). */
 function PeriodLine({ tab }) {

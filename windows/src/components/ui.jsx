@@ -602,6 +602,18 @@ export function useLeaveGuard(isDirty) {
     useEffect(() => useStore.getState().setLeaveGuard(() => ref.current()), []);
 }
 
+/** A form in a panel that stays as it was filled in while another one is shown: then it and its actions are hidden. */
+export function KeptForm({ shown, children }) {
+    const foot = useContext(PanelFoot);
+    return (
+        <PanelFoot.Provider value={shown ? foot : null}>
+            <div className="panel-contents" style={shown ? undefined : { display: "none" }}>
+                {children}
+            </div>
+        </PanelFoot.Provider>
+    );
+}
+
 /**
  * A panel's actions, always in its footer and in the same order on one row: the primary action
  * first, the secondary ones next to it, then at the far end [more] (the "⋯" menu and icon actions)
@@ -635,13 +647,20 @@ function useTyped(value, onChange, show, read, complete) {
     const [text, setText] = useState(show(value));
     const focused = useRef(false);
     const justFocused = useRef(false);
+    // The field that was entered and not typed in yet.
+    const fresh = useRef(null);
     const shown = show(value);
     // `left` counts the times the field was left: the text then goes back to what the form really
     // holds, also when the form did not take what was typed (an emptied field it has no use for).
     const [left, setLeft] = useState(0);
     useEffect(() => {
-        if (!focused.current) setText(shown);
+        if (!focused.current || fresh.current) setText(shown);
     }, [shown, left]);
+    // The start typed before it moved the end: the end just entered shows its new time, and typing
+    // still replaces all of it ("9", Tab, "11" gave a wrong end, audit 2026-12-23).
+    useLayoutEffect(() => {
+        if (fresh.current && fresh.current === document.activeElement) fresh.current.select();
+    }, [text]);
     const report = (v) => {
         if (v !== null && v !== (value || "")) onChange(v);
         return v;
@@ -653,6 +672,7 @@ function useTyped(value, onChange, show, read, complete) {
         onFocus: (e) => {
             focused.current = true;
             justFocused.current = true;
+            fresh.current = e?.target || null;
             e?.target?.select?.();
         },
         /** The click that focused the field would put the caret back in the text: keep the selection. */
@@ -661,6 +681,7 @@ function useTyped(value, onChange, show, read, complete) {
             justFocused.current = false;
         },
         type: (raw) => {
+            fresh.current = null;
             setText(raw);
             if (complete(raw)) report(read(raw));
         },
@@ -668,6 +689,7 @@ function useTyped(value, onChange, show, read, complete) {
         settle: (leaving) => {
             if (leaving) {
                 focused.current = false;
+                fresh.current = null;
                 setLeft((n) => n + 1);
             }
             const v = report(read(text));

@@ -182,7 +182,8 @@ test('ClickUp: tasks per level with my assignee filter; planning from the synced
     { status: 200, data: { tasks: [{ id: 't1', name: 'Bug', status: { status: 'open', type: 'open' }, due_date: null }], last_page: true } },
     { status: 200, data: { tasks: [], last_page: true } },
     { status: 200, data: { tasks: [], last_page: true } },
-    { status: 500, data: { err: 'x' } },
+    // The other workspace doesn't know the space.
+    { status: 401, data: { err: 'x' } },
   ]);
   const cu = createClickUp(request);
   const raw = await cu.tasks({ level: 'list', id: 'L', mine: true }, { userId: 7, teams: [] });

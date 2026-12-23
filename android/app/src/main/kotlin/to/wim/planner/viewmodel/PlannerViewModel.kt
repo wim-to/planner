@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -164,8 +165,28 @@ data class ViewState(
     val tasksPanelFilter: PanelTaskFilter get() = PanelTaskFilter(tasksHidden, tasksFilter, tasksDates, tasksUnplanned)
 }
 
-/** The done tasks of the summary on top of Taken: from [since] (ms) on; [justDone] ticked off here since. */
-data class DoneTasks(val since: Long = 0, val list: List<Task> = emptyList(), val loading: Boolean = false, val loaded: Boolean = false, val justDone: Set<String> = emptySet())
+/** The done tasks of the summary on top of Taken: from [since] (ms) on; [justDone]: when (ms) a task was ticked off here. */
+data class DoneTasks(val since: Long = 0, val list: List<Task> = emptyList(), val loading: Boolean = false, val loaded: Boolean = false, val justDone: Map<String, Long> = emptyMap()) {
+    /** [task] was ticked off here [now]: it counts at once. */
+    fun with(task: Task, now: Long) = copy(list = list.filter { it.id != task.id } + task, justDone = justDone + (task.id to now))
+
+    /** Without [ids]: tasks that are open again (an undo, a status put back). */
+    fun without(ids: Set<String>) = if (list.none { it.id in ids } && justDone.keys.none { it in ids }) this else copy(list = list.filter { it.id !in ids }, justDone = justDone - ids)
+
+    /** Another start of the summary's window: only what was ticked off here stays until it is read. */
+    fun startingAt(at: Long) = copy(since = at, loading = true, list = if (since == at) list else list.filter { it.id in justDone })
+
+    /** [read] from the services: what was ticked off here in the last [JUST_DONE_MS] stays when they don't have it yet. */
+    fun read(read: List<Task>, now: Long): DoneTasks {
+        val recent = justDone.filterValues { now - it < JUST_DONE_MS }
+        return copy(list = read + list.filter { it.id in recent && read.none { x -> x.id == it.id } }, loading = false, loaded = true, justDone = recent)
+    }
+
+    companion object {
+        /** How long a task ticked off here is counted without its service saying so (as the PC). */
+        const val JUST_DONE_MS = 10 * 60_000L
+    }
+}
 
 /** Taken's grouping; [id] is what this device stores (as Windows' `tasksGroup`). */
 enum class TasksGroup(val id: String) {
@@ -377,6 +398,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 refreshJob = viewModelScope.launch { shown { reloadNow(fresh = true) } }
             }
         }
+        // A task that is open again (Ongedaan maken, its status put back) is not counted as done any more.
+        viewModelScope.launch {
+            var open: Set<String>? = null
+            repo.state.map { it.data.tasks }.distinctUntilChanged { a, b -> a === b }.collect { tasks ->
+                val now = tasks.filterNot { it.done }.mapTo(HashSet()) { it.id }
+                open?.let { was -> _doneTasks.update { it.without(now - was) } }
+                open = now
+            }
+        }
         // While several tasks are ticked off at once ([completeTasks]) their messages wait for one together.
         viewModelScope.launch { repo.notices.collect { n -> batch?.add(n) ?: _notices.emit(n) } }
         viewModelScope.launch {
@@ -512,6 +542,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         } finally {
             if (loading == from to to) loading = null
         }
+        // Tasks another device finished since count in the summary too.
+        if (fresh) _doneTasks.value.let { if (it.loaded && !it.loading) loadDoneTasks(it.since, force = true) }
         // The widgets' coming days, at most every few minutes (a no-op when the range above covers them).
         repo.refreshAhead(AHEAD_MAX_AGE_MS)
     }
@@ -838,17 +870,40 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Saves a new or changed routine ([base]: as the form opened it); [done] gets it as saved (null when it failed). */
     fun saveRoutine(r: Routine, base: Routine? = null, done: (Routine?) -> Unit = {}) {
-        write { saveRoutineNow(r, base, done) }
+        write { saveRoutineNow(r, base, done = done) }
+    }
+
+    /** A new routine, made at a time picked in the calendar: made and planned there, with one Ongedaan maken for both (as the PC). */
+    fun createRoutineAt(r: Routine, day: LocalDate, time: String?, done: (Routine?) -> Unit) {
+        write { undoTogether { tell -> saveRoutineNow(r, null, tell, done)?.let { planRoutineNow(it, day, time, null, null, tell) } } }
+    }
+
+    /** Runs [block], a Save in steps, with the `tell` its steps report to: one Ongedaan maken takes every step back, the last one first. */
+    private suspend fun undoTogether(block: suspend (tell: suspend (Notice) -> Unit) -> Unit) {
+        val said = mutableListOf<Notice>()
+        // What can't be taken back (why something wasn't planned) comes last, so it is seen.
+        val rest = mutableListOf<Notice>()
+        block { if (it.takeBack == null) rest += it else said += it }
+        val undos = said.mapNotNull { it.takeBack }
+        val all: suspend () -> Unit = { undos.asReversed().forEach { runCatching { it() } } }
+        val last = said.lastOrNull()
+        when {
+            last == null -> Unit
+            said.size == 1 -> _notices.emit(last)
+            last is Notice.RoutinePlanned && !last.unplanned && (said.first() as? Notice.RoutineSaved)?.created == true -> _notices.emit(last.copy(undo = all))
+            else -> _notices.emit(Notice.RoutineSaved("", created = false, undo = all))
+        }
+        rest.forEach { _notices.emit(it) }
     }
 
     /** [saveRoutine], waited for: the routine as saved, null when it failed ([done] hears it first). */
-    private suspend fun saveRoutineNow(r: Routine, base: Routine? = null, done: (Routine?) -> Unit = {}): Routine? {
+    private suspend fun saveRoutineNow(r: Routine, base: Routine? = null, tell: suspend (Notice) -> Unit = _notices::emit, done: (Routine?) -> Unit = {}): Routine? {
         val before = r.id?.let { id -> routineStore.state.value.list.firstOrNull { it.id == id } }
         val saved = routineWrite { routineStore.save(r, base) }
         whenOpen(done)(saved)
         // Saved or made, with Ongedaan maken (spec 4.4, as the PC): the fields go back, a new one goes.
         if (saved != null) {
-            _notices.emit(
+            tell(
                 Notice.RoutineSaved(saved.name, created = before == null) {
                     if (before != null) routineWrite { // Only what was changed here goes back, not what another device wrote since.
                         routineStore.save(base ?: before, if (base != null) r else saved) } else routineWrite { routineStore.delete(saved) }
@@ -868,15 +923,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun saveRoutineSteps(steps: List<to.wim.planner.data.model.RoutineSave.Step>) {
         write {
-            to.wim.planner.data.model.RoutineSave.inOrder(steps) { step ->
+            undoTogether { tell -> to.wim.planner.data.model.RoutineSave.inOrder(steps) { step ->
                 when (step) {
-                    is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine, step.base) != null
-                    is to.wim.planner.data.model.RoutineSave.Step.State -> setRoutineStateNow(step.routine, step.moment, step.state)
-                    is to.wim.planner.data.model.RoutineSave.Step.Unplan -> unplanRoutineNow(step.moment)
-                    is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes, step.free)
-                    is to.wim.planner.data.model.RoutineSave.Step.Plan -> planRoutineNow(step.routine, step.day, step.time, step.minutes, step.free)
+                    is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine, step.base, tell) != null
+                    is to.wim.planner.data.model.RoutineSave.Step.State -> setRoutineStateNow(step.routine, step.moment, step.state, tell)
+                    is to.wim.planner.data.model.RoutineSave.Step.Unplan -> unplanRoutineNow(step.moment, tell)
+                    is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes, step.free, tell)
+                    is to.wim.planner.data.model.RoutineSave.Step.Plan -> planRoutineNow(step.routine, step.day, step.time, step.minutes, step.free, tell)
                 }
-            }
+            } }
         }
     }
 
@@ -941,13 +996,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [planRoutine], waited for: whether it was planned. */
-    private suspend fun planRoutineNow(r: Routine, day: LocalDate, time: String?, minutes: Int?, free: Boolean?): Boolean {
+    private suspend fun planRoutineNow(r: Routine, day: LocalDate, time: String?, minutes: Int?, free: Boolean?, tell: suspend (Notice) -> Unit = _notices::emit): Boolean {
         if (routineStore.place(r).cal == null) {
-            _notices.emit(Notice.NoRoutineCalendar)
+            tell(Notice.NoRoutineCalendar)
             return false
         }
         val undo = routineCalWrite { routineStore.plan(r, day, time, minutes, free) } ?: return false
-        _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
+        tell(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
         return true
     }
 
@@ -958,13 +1013,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [dropRoutine] of a moment already there, waited for: whether it moved. */
-    private suspend fun dropRoutineNow(r: Routine, m: CalMoment, day: LocalDate, time: String?, minutes: Int?, free: Boolean?): Boolean {
+    private suspend fun dropRoutineNow(r: Routine, m: CalMoment, day: LocalDate, time: String?, minutes: Int?, free: Boolean?, tell: suspend (Notice) -> Unit = _notices::emit): Boolean {
         if (m.log?.event == null && routineStore.place(r).cal == null) {
-            _notices.emit(Notice.NoRoutineCalendar)
+            tell(Notice.NoRoutineCalendar)
             return false
         }
         val undo = routineCalWrite { routineStore.move(m, day, time, minutes, free) } ?: return false
-        _notices.emit(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
+        tell(Notice.RoutinePlanned(r.name, undo = { routineCalWrite { undo() } }))
         return true
     }
 
@@ -973,9 +1028,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { unplanRoutineNow(m) }
     }
 
-    private suspend fun unplanRoutineNow(m: CalMoment): Boolean {
+    private suspend fun unplanRoutineNow(m: CalMoment, tell: suspend (Notice) -> Unit = _notices::emit): Boolean {
         val undo = routineCalWrite { routineStore.unplan(m) } ?: return false
-        _notices.emit(Notice.RoutinePlanned(m.routine.name, unplanned = true, undo = { routineCalWrite { undo() } }))
+        tell(Notice.RoutinePlanned(m.routine.name, unplanned = true, undo = { routineCalWrite { undo() } }))
         return true
     }
 
@@ -995,10 +1050,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { setRoutineStateNow(r, m, state) }
     }
 
-    private suspend fun setRoutineStateNow(r: Routine, m: CalMoment?, state: String): Boolean {
+    private suspend fun setRoutineStateNow(r: Routine, m: CalMoment?, state: String, tell: suspend (Notice) -> Unit = _notices::emit): Boolean {
         val undo = routineWrite { routineStore.setState(r, m, state) } ?: return false
         val wrapped: suspend () -> Unit = { routineWrite { undo() } }
-        _notices.emit(if (state == "open") Notice.RoutineReopened(r.name, wrapped) else Notice.RoutineTicked(r.name, state == "skipped", wrapped))
+        tell(if (state == "open") Notice.RoutineReopened(r.name, wrapped) else Notice.RoutineTicked(r.name, state == "skipped", wrapped))
         return true
     }
 
@@ -1706,11 +1761,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun newTaskFields(projectId: String, sourceKey: String) = repo.newTaskFields(projectId, sourceKey)
 
     fun saveNotionTask(task: Task, props: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
-        write { whenOpen(onDone)(repo.updateNotionTask(task, props, updated, revert)) }
+        write { whenOpen(onDone)(repo.updateNotionTask(task, props, updated, revert).also { if (it) countDone(task, updated) }) }
     }
 
     fun saveClickUpTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject?, onDone: (Boolean) -> Unit) {
-        write { whenOpen(onDone)(repo.updateClickUpTask(task, fields, updated, revert)) }
+        write { whenOpen(onDone)(repo.updateClickUpTask(task, fields, updated, revert).also { if (it) countDone(task, updated) }) }
     }
 
     /** [writeDeadline]: [deadline] (a day or null) goes to Google too, through Google Tasks times. */
@@ -1727,11 +1782,16 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** [task] saved as [updated] with a done status: counted as one that was ticked off. */
+    private fun countDone(task: Task, updated: Task) {
+        if (updated.done && !task.done) countDone(updated)
+    }
+
     /** The summary on top of Taken counts a ticked-off task right away (Notion: at its deadline, as always). */
     private fun countDone(task: Task) {
         val now = System.currentTimeMillis()
         val done = task.copy(statusGroup = "complete", doneAt = if (task.kind == SourceKind.NOTION) null else now, edited = java.time.Instant.ofEpochMilli(now).toString())
-        _doneTasks.update { d -> d.copy(list = d.list.filter { it.id != task.id } + done, justDone = d.justDone + task.id) }
+        _doneTasks.update { it.with(done, now) }
     }
 
     /** The messages of the tasks [completeTasks] ticks off now; null when it runs not. */
@@ -1774,11 +1834,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadDoneTasks(since: Long, force: Boolean = false) {
         val cur = _doneTasks.value
         if (!force && cur.since == since && (cur.loading || cur.loaded)) return
-        _doneTasks.value = cur.copy(since = since, loading = true, list = if (cur.since == since) cur.list else cur.list.filter { it.id in cur.justDone })
+        _doneTasks.value = cur.startingAt(since)
         doneJob?.cancel()
         doneJob = viewModelScope.launch {
             val list = repo.loadDoneTasks(since, _doneTasks.value.list)
-            _doneTasks.update { d -> d.copy(list = list + d.list.filter { it.id in d.justDone && list.none { x -> x.id == it.id } }, loading = false, loaded = true) }
+            _doneTasks.update { it.read(list, System.currentTimeMillis()) }
         }
     }
 
