@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { keepTimeOnDay, openFirst, planDays, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -989,4 +989,11 @@ test('planDays: whole days count, a time or no planning is one', () => {
   assert.equal(planDays({ ps: '2026-10-24', pe: '2026-10-26' }), 3);
   assert.equal(planDays({ ps: '2026-12-07T22:00:00', pe: '2026-12-09T01:00:00' }), 1);
   assert.equal(planDays({ ps: null, pe: null }), 1);
+});
+
+test('restoreLinks: undoing "all day" gives the tasks back, except one that is in another event by now', () => {
+  const was = { cal: 'c', ev: 'e' };
+  const elsewhere = { cal: 'c', ev: 'x' };
+  assert.deepEqual(restoreLinks({ b: elsewhere }, [['a', was], ['b', was]]), { a: was, b: elsewhere });
+  assert.deepEqual(restoreLinks({}, []), {});
 });

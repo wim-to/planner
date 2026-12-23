@@ -96,24 +96,32 @@ class PlanFormTest {
     @Test
     fun `a planning that ends on a later day keeps its length`() {
         val night = PlanForm.of(Plan(at(day, 1380), at(day.plusDays(1), 60), false), zone)
-        assertEquals(PlanFields(day, 1380, 60, 1), night)
+        assertEquals(PlanFields(day, 1380, 60, 1, true), night)
         assertTrue(PlanForm.valid(night))
         assertEquals(PlanChange.None, PlanForm.change(night, night.copy(), null, null, zone))
         val moved = PlanForm.withDay(night, day.plusDays(3))
         assertEquals(PlanChange.At(Plan(at(day.plusDays(3), 1380), at(day.plusDays(4), 60), false)), PlanForm.change(night, moved, null, null, zone))
         // Another start keeps the two hours; another end is the first time that hour comes.
-        assertEquals(PlanFields(day, 1200, 1320), PlanForm.withStart(night, 1200))
-        assertEquals(PlanFields(day, 1410, 90, 1), PlanForm.withStart(night, 1410))
-        assertEquals(PlanFields(day, 1320, 1440), PlanForm.withStart(night, 1320))
-        assertEquals(PlanFields(day, 1380, 1410), PlanForm.withEnd(night, 1410))
-        assertEquals(PlanFields(day, 1380, 120, 1), PlanForm.withEnd(night, 120))
-        assertEquals(PlanFields(day, 1380, null), PlanForm.withEnd(night, null))
-        assertEquals(PlanFields(day, null, null), PlanForm.withStart(night, null))
+        assertEquals(PlanFields(day, 1200, 1320, 0, true), PlanForm.withStart(night, 1200))
+        assertEquals(PlanFields(day, 1410, 90, 1, true), PlanForm.withStart(night, 1410))
+        assertEquals(PlanFields(day, 1320, 1440, 0, true), PlanForm.withStart(night, 1320))
+        assertEquals(PlanFields(day, 1380, 1410, 0, true), PlanForm.withEnd(night, 1410))
+        assertEquals(PlanFields(day, 1380, 120, 1, true), PlanForm.withEnd(night, 120))
+        // Step by step (the time dial) past midnight and back, or cleared and picked again: nothing is lost.
+        assertEquals(night.copy(end = 15), PlanForm.withEnd(PlanForm.withEnd(PlanForm.withEnd(night, 1440), 1425), 15))
+        assertEquals(night, PlanForm.withStart(PlanForm.withStart(night, 1320), 1380))
+        val open = PlanForm.withEnd(night, null)
+        assertEquals(true, PlanForm.plan(open, zone)?.noEnd)
+        assertEquals(null, open.lastDay)
+        assertEquals(night, PlanForm.withEnd(open, 60))
+        assertEquals(null, PlanForm.withStart(night, null).lastDay)
         // Longer than a day: the last day stays when the hour changes.
         val long = PlanForm.of(Plan(at(day, 840), at(day.plusDays(2), 600), false), zone)
         assertEquals(PlanFields(day, 840, 600, 2), long)
         assertEquals(PlanFields(day, 840, 900, 2), PlanForm.withEnd(long, 900))
         assertEquals(day.plusDays(2), long.lastDay)
+        val next = PlanForm.of(Plan(at(day, 600), at(day.plusDays(1), 720), false), zone)
+        assertEquals(next, PlanForm.withEnd(PlanForm.withEnd(next, 540), 720))
     }
 
     @Test

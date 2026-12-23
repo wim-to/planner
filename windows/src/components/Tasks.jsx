@@ -1129,7 +1129,7 @@ export function TaskForm({
     const withTime = hasDeadline && deadlineHasTime(target.src);
     // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
     const startOnlyTarget = !!target && newTaskStartOnly(target.src);
-    const whenShown = startOnlyTarget && (when.end || when.days) ? withEnd(when, "") : when;
+    const whenShown = startOnlyTarget && when.end ? withEnd(when, "") : when;
     const db = target && target.src.type === "notion" ? target.src.db : null;
     const slots = target
         ? slotChoices(events, {

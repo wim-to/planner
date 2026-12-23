@@ -32,7 +32,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -1576,6 +1576,13 @@ export const useStore = create((set, get) => {
         else if (changes.start && !saved.allDay) await get().planEventTasks(ev, saved);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
+        // An all-day event lets its tasks go; undo gives back those that were left alone since.
+        const freed =
+          back && saved.allDay && !ev.allDay
+            ? Object.entries(get().planning.meetings || {})
+                .filter(([, l]) => l && l.cal === saved.calId && l.ev === saved.id)
+                .map(([key, link]) => ({ key, link, was: findTask(key) }))
+            : [];
         if (changes.repeat) {
           // Its occurrences come from Google, each with its own id: the linked tasks go to the first, and back on undo.
           const was = ev.recurrence ? instanceId(ev.id, ev.start, asDates(ev)) : ev.id;
@@ -1589,6 +1596,11 @@ export const useStore = create((set, get) => {
             const now = get().currentEvent(saved) || saved;
             // Takes back only the files added or taken out here.
             const files = back.attachments ? { attachments: rebaseAttachments(changes.attachments, back.attachments, now.attachments) } : {};
+            const links = freed.filter(({ key, was }) => {
+              const task = findTask(key);
+              return !was || !task || (task.ps === was.ps && task.pe === was.pe);
+            });
+            if (links.length) savePlanning({ ...get().planning, meetings: restoreLinks(get().planning.meetings, links.map(({ key, link }) => [key, link])) });
             return get().saveEvent(now, { ...back, ...files, noUndo: true });
           });
         }

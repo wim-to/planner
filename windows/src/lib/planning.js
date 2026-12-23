@@ -500,6 +500,11 @@ export function moveMeetingLinks(meetings, match, to) {
   return Object.fromEntries(Object.entries(meetings || {}).map(([key, link]) => [key, link && match(link) ? { ...link, ...to(link) } : link]));
 }
 
+/** Puts back the links in `links` ([key, link]) of tasks that have no other link by now. */
+export function restoreLinks(meetings, links) {
+  return { ...Object.fromEntries(links), ...meetings };
+}
+
 /** Drops a task's link; the planning stays. */
 export function unlinkFromMeeting(meetings, key) {
   const out = { ...meetings };

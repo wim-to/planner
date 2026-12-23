@@ -31,7 +31,8 @@ const withDays = (f, n) => {
 /**
  * The fields for a task's times (taskTimes): {day, start, end}; empty strings when not planned.
  * A planning that ends on a later day also has `days`, how many days later (whole days: how many
- * more there are), so saving the form or picking another day keeps its length.
+ * more there are), so saving the form or picking another day keeps its length. `night`: it runs past
+ * midnight and is shorter than a day; that stays while its hours are changed step by step.
  * `noEnd`: the task has only a start (planning.js `noEnd`), so the end stays empty.
  */
 export function fieldsOf(tt, noEnd = false) {
@@ -40,10 +41,9 @@ export function fieldsOf(tt, noEnd = false) {
     if (tt.allDay)
         return withDays({ day: ymd(tt.start), start: "", end: "" }, days - 1);
     const end = noEnd ? "" : hm(tt.end);
-    return withDays(
-        { day: ymd(tt.start), start: hm(tt.start), end },
-        noEnd ? 0 : days - (end === "00:00" ? 1 : 0),
-    );
+    const later = noEnd ? 0 : days - (end === "00:00" ? 1 : 0);
+    const f = withDays({ day: ymd(tt.start), start: hm(tt.start), end }, later);
+    return later === 1 && minutesIn(end) <= minutesIn(f.start) ? { ...f, night: true } : f;
 }
 
 /**
@@ -87,23 +87,21 @@ export function withStart(f, start) {
     if (minutes == null) return withDays({ ...f, start, end: "" }, 0);
     let end = minutesIn(start) + minutes;
     // Never past the end of the day, unless it already ended on a later one.
-    if (!f.days) end = Math.min(end, DAY_MIN);
+    if (!f.days && !f.night) end = Math.min(end, DAY_MIN);
     return withDays({ ...f, start, end: clock(end) }, Math.ceil(end / DAY_MIN) - 1);
 }
 
 /**
- * An end chosen. A planning shorter than a day ends at that hour the first time it comes (the same
- * day, or the next one when it already ran past midnight); a longer one keeps its last day.
+ * An end chosen. A planning that runs past midnight ends at that hour the first time it comes (the
+ * same day or the next one); any other keeps its last day, also while the end is being typed again.
  */
 export function withEnd(f, end) {
-    if (!end) return withDays({ ...f, end: "" }, 0);
-    if (!isTime(end) || !isTime(f.start) || !isTime(f.end) || !f.days) return { ...f, end };
-    const long = f.days > 1 || endMinutes(f.end) > minutesIn(f.start);
-    return withDays({ ...f, end }, long ? f.days : endMinutes(end) > minutesIn(f.start) ? 0 : 1);
+    if (!f.night || !isTime(end) || !isTime(f.start)) return { ...f, end };
+    return withDays({ ...f, end }, endMinutes(end) > minutesIn(f.start) ? 0 : 1);
 }
 
 /** The last day of a planning that ends later than its day, else "". */
-export const endDay = (f) => (f.days && isDay(f.day) ? ymd(addDays(parseYMD(f.day), f.days)) : "");
+export const endDay = (f) => (f.days && isDay(f.day) && (f.end || !f.start) ? ymd(addDays(parseYMD(f.day), f.days)) : "");
 
 /**
  * The time slots a task can be put into from its panel: the project's slots that have not ended,

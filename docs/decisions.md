@@ -22,11 +22,13 @@ against the tool's own schema first, and a day that doesn't exist (30 February) 
 
 A task planned from one day to a later one could be saved with its end on the first day. The forms keep
 the end day apart from the end time (`planFields.js`, `PlanForm.kt`), and moving the start moves the end along.
+A planning that runs past midnight is marked as such (`night`) while its hours are changed, so stepping back over
+midnight doesn't cut it off.
 
 ## 2026-12-23: On the PC an all-day event takes no tasks either
 
 As on the phone: an all-day event is no moment to work, so no task can be linked to it, and a meeting made
-all-day lets its tasks go.
+all-day lets its tasks go. Undo gives them back, except a task that was planned or linked elsewhere since.
 
 ## 2026-12-23: Small screens: the month scrolls, watch buttons are text only
 

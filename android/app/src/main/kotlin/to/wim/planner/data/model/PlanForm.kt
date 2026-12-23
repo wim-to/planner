@@ -9,11 +9,12 @@ import java.time.temporal.ChronoUnit
  * optional start (none = the whole day) and an optional end (none = only a start, Wim 2026-12-04),
  * in minutes of the day (24 * 60 = midnight).
  * No day = not planned. [days]: how many days after [day] it ends (whole days: how many more there
- * are), so saving the form or picking another day keeps a longer planning's length.
+ * are), so saving the form or picking another day keeps a longer planning's length. [night]: it runs
+ * past midnight and is shorter than a day; that stays while its hours are changed step by step.
  */
-data class PlanFields(val day: LocalDate?, val start: Int?, val end: Int?, val days: Int = 0) {
+data class PlanFields(val day: LocalDate?, val start: Int?, val end: Int?, val days: Int = 0, val night: Boolean = false) {
     /** The last day of a planning that ends later than its day, else null. */
-    val lastDay: LocalDate? get() = if (days > 0) day?.plusDays(days.toLong()) else null
+    val lastDay: LocalDate? get() = if (days > 0 && (end != null || start == null)) day?.plusDays(days.toLong()) else null
 }
 
 /** What "Opslaan" does with the planning, worked out from the fields and the time slot picked. */
@@ -40,7 +41,8 @@ object PlanForm {
             val end = Dates.minuteOfDay(plan.end, zone)
             // An end at midnight is the end of the day before.
             val days = ChronoUnit.DAYS.between(day, Dates.dayOf(plan.end, zone)).toInt() - if (end == 0) 1 else 0
-            PlanFields(day, Dates.minuteOfDay(plan.start, zone), if (end == 0) DAY_END else end, days.coerceAtLeast(0))
+            val start = Dates.minuteOfDay(plan.start, zone)
+            PlanFields(day, start, if (end == 0) DAY_END else end, days.coerceAtLeast(0), night = days == 1 && end in 1..start)
         }
     }
 
@@ -61,20 +63,18 @@ object PlanForm {
         if (start == null) return f.copy(start = null, end = null, days = 0)
         val length = if (f.start == null || f.end == null) 0 else f.days * DAY_END + f.end - f.start
         if (length <= 0) return f.copy(start = start, end = null, days = 0)
-        val end = (start + length).let { if (f.days == 0) it.coerceAtMost(DAY_END) else it }
+        val end = (start + length).let { if (f.days == 0 && !f.night) it.coerceAtMost(DAY_END) else it }
         val days = (end - 1) / DAY_END
         return f.copy(start = start, end = end - days * DAY_END, days = days)
     }
 
     /**
-     * An end chosen. A planning shorter than a day ends at that hour the first time it comes (the
-     * same day, or the next one when it already ran past midnight); a longer one keeps its last day.
+     * An end chosen. A planning that runs past midnight ends at that hour the first time it comes
+     * (the same day or the next one); any other keeps its last day.
      */
     fun withEnd(f: PlanFields, end: Int?): PlanFields {
-        if (end == null) return f.copy(end = null, days = 0)
-        if (f.start == null || f.end == null || f.days == 0) return f.copy(end = end)
-        val long = f.days > 1 || f.end > f.start
-        return f.copy(end = end, days = if (long) f.days else if (end > f.start) 0 else 1)
+        if (!f.night || end == null || f.start == null) return f.copy(end = end)
+        return f.copy(end = end, days = if (end > f.start) 0 else 1)
     }
 
     /** An end before or at the start is refused; no end is fine. */
