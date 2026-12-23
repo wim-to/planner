@@ -1331,7 +1331,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
         pointerGesture({
             onMove: (ev) => {
                 const y = ev.clientY - el.getBoundingClientRect().top;
-                if (minutesAt(y, hourH, 0) !== startMin) dragged = true;
+                // The day's last quarter has no later one to reach: there the distance tells.
+                if (minutesAt(y, hourH, 0) !== startMin || Math.abs(ev.clientY - e.clientY) >= hourH / 4) dragged = true;
                 endMin = selectionEnd(startMin, y, hourH);
                 setSel({ start: startMin, end: endMin });
             },
@@ -1601,7 +1602,7 @@ function Block({ block, day, hourH, now, snap }) {
         startDrag(
             e,
             isEvent
-                ? { type: "event", ev, offset, duration, overMidnight: over }
+                ? { type: "event", ev, offset, duration, overMidnight: over, grabDay: day }
                 : { type: "task", task: block.task, offset, overMidnight: over },
             { label: title, onClick: open, source: e.currentTarget },
         );

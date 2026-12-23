@@ -54,7 +54,9 @@ class TaskEditsTest {
         assertEquals(listOf("b", "new"), edits.apply(listOf(task("b")), startedAt = 50, now = 30 * min).map { it.id })
         // One that starts just after: the service's list doesn't have it yet.
         assertEquals(listOf("b", "new"), edits.apply(listOf(task("b")), startedAt = 10_000, now = 30_000).map { it.id })
-        // The list has it: once, as changed here since.
+        // The list has it, renamed on the PC meanwhile: that counts.
+        assertEquals(listOf("Elsewhere"), edits.apply(listOf(task("new", "Elsewhere")), startedAt = 10_000, now = 30_000).map { it.status })
+        // Changed here since: once, as changed.
         edits.record(200, "new", task("new", "Doing"))
         assertEquals(listOf("Doing", "Todo"), edits.apply(listOf(task("new"), task("b")), startedAt = 10_000, now = 30_000).map { it.status })
         assertEquals(listOf("b", "new"), edits.apply(listOf(task("b")), startedAt = 10_000, now = 30_000).map { it.id })

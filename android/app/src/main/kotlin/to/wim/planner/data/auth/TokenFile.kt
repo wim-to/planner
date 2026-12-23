@@ -53,11 +53,13 @@ object TokenFile {
      * that signs in next) and finishes a sign-out that Android ended halfway ([signingOut]). Neither
      * when the stored sign-ins could not be read this run ([storeOpen] false): then nobody knows
      * whether the phone is signed out, and what was loaded and what waits to be sent must stay.
+     * They also stay when the last sign-in could only be kept in memory ([lost], [TokenStore.lost]): the
+     * same account signs in again.
      */
-    fun atStart(storeOpen: Boolean, signingOut: Boolean, mainConnected: Boolean, nothingLoaded: Boolean): Start = when {
+    fun atStart(storeOpen: Boolean, signingOut: Boolean, mainConnected: Boolean, nothingLoaded: Boolean, lost: Boolean = false): Start = when {
         !storeOpen && !mainConnected -> Start.NOTHING
         signingOut -> Start.FINISH_SIGN_OUT
-        !mainConnected && !nothingLoaded -> Start.FORGET_LOADED
+        !mainConnected && !nothingLoaded && !lost -> Start.FORGET_LOADED
         else -> Start.NOTHING
     }
 

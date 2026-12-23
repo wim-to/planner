@@ -176,29 +176,62 @@ class OutboxFile(context: Context) : OutboxStorage {
  * rather than writing them unencrypted: [open] is false then, and nobody may take that for
  * "signed out" ([TokenFile]).
  */
-class EncryptedTokenStore(context: Context) : TokenStore {
+class EncryptedTokenStore(private val context: Context) : TokenStore {
+    /** What is kept while the file can't be opened. Before [prefs], which reads it. */
+    private val memory = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /**
      * Set when a sign-in or sign-out could only be kept in memory: the file then holds who was signed
      * in before, and the next start may not bring that back (a sign-out undone, or another account
-     * with this one's data). Not backed up, like the file it is about.
+     * with this one's data). Says [IN] after a sign-in, which that start then knows was lost ([lost]).
+     * Not backed up, like the file it is about.
      */
     private val stale = File(context.noBackupFilesDir, "planner_tokens.stale")
 
-    private val prefs: SharedPreferences? = openOrNull(context)
+    override var lost = false
+        private set
+
+    @Volatile private var prefs: SharedPreferences? = openOrNull()
 
     override val open: Boolean get() = prefs != null
 
-    private fun openOrNull(context: Context): SharedPreferences? {
+    @Synchronized
+    override fun reopen(): Boolean {
+        // Something was already kept in memory instead: the file is out of date ([stale]).
+        if (prefs == null && !stale.exists()) runCatching { create() }.getOrNull()?.let(::use)
+        return open
+    }
+
+    @Synchronized
+    override fun startOver() {
+        if (prefs != null) return
+        runCatching { context.deleteSharedPreferences(DataFiles.TOKENS) }
+        val fresh = runCatching { create() }.getOrNull() ?: return
+        use(fresh)
+        // The new file knows only the new sign-in: the other accounts come from the server.
+        lost = true
+        runCatching { stale.delete() }
+    }
+
+    /** From now on [file], with what was kept in memory until here. */
+    private fun use(file: SharedPreferences) {
+        file.edit { memory.forEach { (k, v) -> putString(k, v) } }
+        prefs = file
+        memory.clear()
+    }
+
+    private fun openOrNull(): SharedPreferences? {
         var tries = 0
         var deleted = false
         if (stale.exists()) {
             deleted = true
+            lost = runCatching { stale.readText() }.getOrNull() == IN
             runCatching { context.deleteSharedPreferences(DataFiles.TOKENS) }
             runCatching { stale.delete() }
         }
         while (true) {
             try {
-                return create(context)
+                return create()
             } catch (e: Throwable) {
                 tries++
                 when (TokenFile.afterFailure(e, tries, deleted)) {
@@ -213,7 +246,7 @@ class EncryptedTokenStore(context: Context) : TokenStore {
         }
     }
 
-    private fun create(context: Context): SharedPreferences {
+    private fun create(): SharedPreferences {
         val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         return EncryptedSharedPreferences.create(
             context,
@@ -223,12 +256,12 @@ class EncryptedTokenStore(context: Context) : TokenStore {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
     }
-    private val memory = HashMap<String, String>()
 
     private fun read(key: String): String? = prefs?.getString(key, null) ?: memory[key]
 
     private fun write(key: String, value: String?) {
-        if (prefs != null) prefs.edit { if (value == null) remove(key) else putString(key, value) }
+        val file = prefs
+        if (file != null) file.edit { if (value == null) remove(key) else putString(key, value) }
         else if (value == null) memory.remove(key) else memory[key] = value
     }
 
@@ -250,7 +283,6 @@ class EncryptedTokenStore(context: Context) : TokenStore {
     }
 
     override fun save(service: Service, acct: String, account: StoredAccount?) {
-        if (prefs == null) runCatching { stale.createNewFile() }
         val p = prefix(service, acct)
         write("${p}_access", account?.accessToken)
         write("${p}_refresh", account?.refreshToken)
@@ -263,6 +295,7 @@ class EncryptedTokenStore(context: Context) : TokenStore {
             val next = if (account == null) others - acct else if (acct in others) others else others + acct
             if (next != others) write("${service.id}_accts", next.joinToString(",").ifEmpty { null })
         }
+        if (prefs == null) runCatching { stale.writeText(if (load(Service.GOOGLE, Accounts.MAIN) != null) IN else "") }
     }
 
     private fun listed(service: Service): List<String> =
@@ -285,6 +318,10 @@ class EncryptedTokenStore(context: Context) : TokenStore {
 
     override fun saveUnlinks(service: Service, accts: Set<String>) =
         write("${service.id}_unlink", accts.joinToString(",").ifEmpty { null })
+
+    private companion object {
+        const val IN = "in"
+    }
 }
 
 /** [ProfileFiles] in the no-backup folder: the name and address as JSON, the photo as it came. */

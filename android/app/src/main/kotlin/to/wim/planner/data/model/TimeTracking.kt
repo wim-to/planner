@@ -97,7 +97,8 @@ object TimeTracking {
         }
         val before = current(previous, preferredId)
         val elsewhere = before?.takeIf {
-            it.projectId !in failed && !fresh(recentlyStopped[it.id]?.first) && !fresh(recentlyStarted[it.id]) &&
+            // Made offline and still waiting here: no other device can have stopped it.
+            !Outbox.isTempId(it.id) && it.projectId !in failed && !fresh(recentlyStopped[it.id]?.first) && !fresh(recentlyStarted[it.id]) &&
                 out.firstOrNull { e -> e.id == it.id }?.running != true
         }
         return Reconciled(out, elsewhere)
@@ -255,6 +256,10 @@ object TimeTracking {
         val today = Dates.at(Dates.dayOf(now, zone), minuteOfDay, zone)
         return if (today > now) Dates.at(Dates.dayOf(now, zone).minusDays(1), minuteOfDay, zone) else today
     }
+
+    /** The start of a time that is saved with its end: on [day] itself, also later than now (planned ahead). */
+    fun rangeStart(day: java.time.LocalDate, minuteOfDay: Int?, now: Long, zone: ZoneId): Long =
+        Dates.at(day, minuteOfDay ?: Dates.minuteOfDay(now, zone), zone)
 
     /**
      * "Stoppen om" of a running timer: the first moment at [minuteOfDay] after [start]. Null (left

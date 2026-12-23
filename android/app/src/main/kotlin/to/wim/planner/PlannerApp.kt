@@ -145,6 +145,7 @@ class PlannerApp : Application() {
                 signingOut = device.get(DeviceKeys.SIGNING_OUT) == "1",
                 mainConnected = demoMode || accounts.status(Service.GOOGLE, Accounts.MAIN) != AccountStatus.DISCONNECTED,
                 nothingLoaded = repository.nothingLoaded(),
+                lost = accounts.signInsLost,
             )
             when (step) {
                 TokenFile.Start.FINISH_SIGN_OUT -> finishSignOut()
@@ -331,7 +332,7 @@ class PlannerApp : Application() {
                 accounts.forgetLinked()
             }
             // Signing in again after a start that could not read the sign-ins: the same account keeps what it had.
-            repository.claim(email, sameAccountKeeps = !accounts.storeOpen)
+            repository.claim(email, sameAccountKeeps = accounts.signInsLost)
             if (kind == MainSignIn.UNKNOWN) device.clearAccountKeys()
             if (kind == MainSignIn.UNKNOWN) profile.clear()
             if (kind == MainSignIn.UNKNOWN) runCatching { Notifications.forget(this) }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -83,6 +84,11 @@ class StoppedAppTest {
     /** The slot as Google has it. */
     private var description = list('a', 'b')
     private var page = ""
+    /** What Google's list of the calendar gives. */
+    private var calendar = ""
+    /** Holds a write of the slot until it opens; [holding] tells that one waits. */
+    private var hold: java.util.concurrent.CountDownLatch? = null
+    private val holding = java.util.concurrent.CountDownLatch(1)
 
     private fun slotJson() = PlannerJson.encodeToString(
         JsonObject.serializer(),
@@ -97,6 +103,13 @@ class StoppedAppTest {
         val path = url.substringBefore('?')
         when {
             offline -> HttpResponse(0, "")
+            method == "PATCH" && path.endsWith("/events/slot") && hold != null -> {
+                holding.countDown()
+                hold?.await()
+                HttpResponse(200, slotJson())
+            }
+            method == "GET" && path.endsWith("/calendarList") && calendar.isNotEmpty() -> HttpResponse(200, """{"items":[{"id":"slots","summary":"Werk","primary":true,"accessRole":"owner"}]}""")
+            method == "GET" && path.endsWith("/calendars/slots/events") -> HttpResponse(200, """{"items":[$calendar]}""")
             method == "GET" && path.endsWith("/events/slot") -> HttpResponse(200, slotJson())
             method == "GET" && "/pages/" in path -> HttpResponse(200, page)
             method == "GET" -> HttpResponse(200, """{"items":[]}""")
@@ -227,6 +240,47 @@ class StoppedAppTest {
         repo.forgetLoaded()
         delay(1_500)
         assertTrue("slot" !in cache.readText())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a timer started offline and sent later stays when Notion's list doesn't have it yet (audit 2026-12-23)`() = runBlocking {
+        val repo = first()
+        offline = true
+        assertTrue(repo.startTimer("p", "Mail", null, null, null, emptyMap()) != null)
+        // Longer ago than a new timer is waited for.
+        val field = PlannerRepository::class.java.getDeclaredField("recentlyStarted").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val started = field.get(repo) as MutableMap<String, Long>
+        started.keys.toList().forEach { started[it] = 0L }
+        offline = false
+        repo.flushOutbox()
+        assertEquals("11111111111111111111111111111111", repo.runningEntry()?.id?.replace("-", ""))
+        val now = System.currentTimeMillis()
+        repo.refresh(now - 86_400_000L, now + 86_400_000L)
+        assertEquals("11111111111111111111111111111111", repo.runningEntry()?.id?.replace("-", ""))
+        scope.cancel()
+    }
+
+    @Test
+    fun `a load that ended during a write is shown after it (audit 2026-12-23)`() = runBlocking {
+        val repo = first()
+        val other = slotJson().replace("\"slot\"", "\"new\"").replace("Werk", "Nieuw")
+        calendar = slotJson()
+        repo.refresh(ms(0), ms(23))
+        val slot = repo.state.value.data.events.first { it.id == "slot" }
+        val gate = java.util.concurrent.CountDownLatch(1)
+        hold = gate
+        val write = scope.launch(Dispatchers.IO) { repo.moveEvent(slot, ms(11), ms(13), false) }
+        assertTrue(holding.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        // Somebody else made an event; the poll that sees it ends while the move is on its way.
+        calendar = "${slotJson()},$other"
+        repo.refresh(ms(0), ms(23))
+        gate.countDown()
+        write.join()
+        var tries = 0
+        while (repo.state.value.data.events.none { it.id == "new" } && tries++ < 100) delay(20)
+        assertTrue(repo.state.value.data.events.any { it.id == "new" })
         scope.cancel()
     }
 }

@@ -29,7 +29,7 @@ object Restore {
     }
 
     /** Whether what [r] is about is still there and not done: a task in the loaded list, a routine moment not ticked off. */
-    private fun stillDue(app: PlannerApp, r: Reminder): Boolean {
+    fun stillDue(app: PlannerApp, r: Reminder): Boolean {
         val parts = if (r.combined) r.parts else listOf(r)
         return parts.any { p -> partDue(app, p) }
     }

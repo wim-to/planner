@@ -75,12 +75,33 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
         }
 
     /** The tasks of a source (subtasks=true): open ones, or with [ClickUpSource.openOnly] off closed ones too; all pages. */
-    suspend fun tasks(source: ClickUpSource, team: String, me: String?): List<JsonObject> {
+    suspend fun tasks(source: ClickUpSource, me: String?): List<JsonObject> = sourceTasks(source, me, "")
+
+    /**
+     * The done (and closed) tasks of a source changed since [since] (ms), all pages, for the summary
+     * on top of Taken ([Stats]); also when the source loads open tasks only.
+     */
+    suspend fun doneTasks(source: ClickUpSource, me: String?, since: Long): List<JsonObject> =
+        sourceTasks(source.copy(openOnly = false), me, "&date_updated_gt=$since")
+
+    /**
+     * A source chosen on the PC or the website has no [ClickUpSource.team]: a list is then read by its
+     * own address, a space or folder in every workspace of the account (lib/clickup.js `acrossTeams`).
+     */
+    private suspend fun sourceTasks(source: ClickUpSource, me: String?, more: String): List<JsonObject> {
+        val team = if (source.level == "workspace") source.id else source.team
+        return when {
+            team != null -> pages("$base/team/$team/task?" + query(source, me) + more)
+            source.level == "list" -> pages("$base/list/${enc(source.id)}/task?" + query(source.copy(level = "workspace"), me) + more)
+            else -> acrossTeams(teams()) { pages("$base/team/${it.id}/task?" + query(source, me) + more) }
+        }
+    }
+
+    private suspend fun pages(url: String): List<JsonObject> {
         val out = mutableListOf<JsonObject>()
         var page = 0
         while (page < 20) {
-            val url = "$base/team/$team/task?" + query(source, me) + "&page=$page"
-            val r = caller.obj("GET", url)
+            val r = caller.obj("GET", "$url&page=$page")
             r.a("tasks").forEach { (it as? JsonObject)?.let(out::add) }
             // 100 tasks a page; without last_page a full page may have more.
             if (r.b("last_page") == true || r.a("tasks").size < 100) break
@@ -90,20 +111,23 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
     }
 
     /**
-     * The done (and closed) tasks of a source changed since [since] (ms), all pages, for the summary
-     * on top of Taken ([Stats]); also when the source loads open tasks only.
+     * What [read] gives for every workspace, together: one that refuses the space or folder is skipped.
+     * No connection, too many requests or a refusal by all of them is thrown.
      */
-    suspend fun doneTasks(source: ClickUpSource, team: String, me: String?, since: Long): List<JsonObject> {
-        val out = mutableListOf<JsonObject>()
-        var page = 0
-        while (page < 20) {
-            val url = "$base/team/$team/task?" + query(source.copy(openOnly = false), me) + "&date_updated_gt=$since&page=$page"
-            val r = caller.obj("GET", url)
-            r.a("tasks").forEach { (it as? JsonObject)?.let(out::add) }
-            // 100 tasks a page; without last_page a full page may have more.
-            if (r.b("last_page") == true || r.a("tasks").size < 100) break
-            page++
+    private suspend fun <T> acrossTeams(teams: List<CuNode>, read: suspend (CuNode) -> List<T>): List<T> {
+        val out = mutableListOf<T>()
+        var refused: ApiException? = null
+        var answered = false
+        for (team in teams) {
+            try {
+                out += read(team)
+                answered = true
+            } catch (e: ApiException) {
+                if (e.code == 0 || e.code == 408 || e.code == 429) throw e
+                refused = e
+            }
         }
+        refused?.takeIf { !answered }?.let { throw it }
         return out
     }
 

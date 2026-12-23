@@ -7,6 +7,7 @@ import { useStore } from '../store/useStore.js';
 import { resolveLang } from '../i18n.js';
 import { ICON } from './iconSet.jsx';
 import { ICON_GROUPS, groupIcons, iconName, isIcon, searchIcons, usedIcons } from '../lib/icons.js';
+import { keepEnter } from '../lib/uiHelpers.js';
 import { useT } from './ui.jsx';
 
 /** Icon `name` of the set at `size` px; `fallback` (a Fluent icon) for none or an unknown key. */
@@ -36,7 +37,7 @@ export function IconPicker({ value, onChange, used = [], label, color, clearable
     <div className="ip">
       <label className="ip-search">
         <Search20Regular aria-hidden="true" />
-        <input type="search" value={query} placeholder={t('icons.search')} aria-label={t('icons.search')} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" value={query} placeholder={t('icons.search')} aria-label={t('icons.search')} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => keepEnter(e)} />
       </label>
       <div className="ip-body">
         {!found && (

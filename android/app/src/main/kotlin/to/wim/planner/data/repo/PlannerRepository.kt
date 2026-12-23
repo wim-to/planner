@@ -418,6 +418,8 @@ class PlannerRepository(
     private val followed = HashSet<String>()
     /** Writes under way: a load that finishes meanwhile must not overwrite their optimistic state. */
     private var writes = 0
+    /** A load finished while something was being written and was not shown: it is done again after the write ([wrote]). */
+    private var missedLoad = false
     /** Event changes made here, applied again to a load that was under way when they were made. */
     private val eventEdits = EventEdits()
     private val taskEdits = TaskEdits()
@@ -472,7 +474,7 @@ class PlannerRepository(
         if (ob.count() == 0) return
         // The sign-ins could not be read at this start and the server hasn't listed them since: a
         // Notion or ClickUp account that seems gone may only be unknown, and its changes must wait.
-        if (!accounts.storeOpen && !linkedKnown) return
+        if (accounts.signInsLost && !linkedKnown) return
         val r = try {
             ob.flush()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -484,6 +486,11 @@ class PlannerRepository(
         r.conflicts.forEach { _notices.emit(Notice.OfflineConflict(it.label)) }
         r.gone.forEach { _notices.emit(Notice.OfflineGone(it.label)) }
         r.failed.forEach { _notices.emit(Notice.OfflineRefused(it.label, it.error)) }
+        if (r.failed.isNotEmpty() || r.gone.isNotEmpty()) {
+            // A task made here that no service took: the loads don't add it any more.
+            val queued = listOf("notion", "clickup", "gtasks").flatMap { ob.targets(it).keys }
+            taskEdits.forgetIf { id -> Outbox.TEMP in id && queued.none { it in id } }
+        }
     }
 
     /** Whether the account a queued write was made with ([acct], null = the default one) is still on this phone, connected or expired. */
@@ -551,7 +558,8 @@ class PlannerRepository(
     /** An item made offline got its real id: it replaces the temporary one everywhere in the app's data. */
     private fun remap(temp: String, real: String, service: String) {
         val id = if (service == "notion") Slots.notionId(real) ?: real else real
-        val before = _state.value.data.tasks.mapTo(HashSet()) { it.id }
+        val was = _state.value.data.tasks.map { it.id }.filterTo(HashSet()) { temp in it }
+        val names = was.mapTo(HashSet()) { it.replace(temp, id) }
         _state.update { st ->
             val text = PlannerJson.encodeToString(PlannerData.serializer(), st.data)
             if (!text.contains(temp)) return@update st
@@ -559,19 +567,20 @@ class PlannerRepository(
             st.copy(data = d, membership = membershipOf(d))
         }
         // A task made offline exists at its service from now: the loads that can't list it yet keep it.
-        val now = _state.value.data.tasks
-        val renamed = now.filter { it.id !in before }
-        if (renamed.isNotEmpty()) {
-            taskEdits.forget(before - now.mapTo(HashSet()) { it.id })
-            renamed.forEach { taskEdits.record(clock(), it.id, it, made = true) }
-        }
+        taskEdits.forget(was)
+        _state.value.data.tasks.filter { it.id in names }.forEach { taskEdits.record(clock(), it.id, it, made = true) }
         updatePlanning { doc ->
             val text = PlanningDoc.encode(doc).toString()
             if (!text.contains(temp)) doc else PlanningDoc.decode(PlannerJson.parseToJsonElement(Outbox.replaceId(text, temp, id)) as JsonObject)
         }
-        recentlyStarted.remove(temp)?.let { recentlyStarted[id] = it }
-        recentlyStopped.remove(temp)?.let { (at, e) -> recentlyStopped[id] = at to e.copy(id = id) }
-        entryEdits.rename(temp, id) { it.copy(id = id) }
+        recentlyStarted.remove(temp)
+        recentlyStopped.remove(temp)
+        // A time entry too: Notion knows it from this moment on, not from when it was made here offline.
+        _state.value.data.entries.firstOrNull { it.id == id }?.let { e ->
+            val at = clock()
+            if (e.running) recentlyStarted[id] = at else recentlyStopped[id] = at to e
+            entryEdits.sent(at, temp, e, until = at + TimeTracking.RECENT_MS)
+        }
         recompute()
         scope.launch { saveCache() }
     }
@@ -776,7 +785,7 @@ class PlannerRepository(
             )
             if (session == sessions) {
                 val shown = withEdits(data, editSeq, startedAt)
-                if (writes == 0) setLoaded(shown) { withEdits(data, editSeq, startedAt) }
+                if (writes == 0) setLoaded(shown) { withEdits(data, editSeq, startedAt) } else missedLoad = true
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed, loadedParts = LoadPart.entries.toSet()) }
                 saveCache()
                 // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
@@ -827,7 +836,7 @@ class PlannerRepository(
             onlineAt = clock(),
         )
         val shown = withEdits(data, editSeq, startedAt)
-        if (writes == 0) setData(shown, initial = false)
+        if (writes == 0) setData(shown, initial = false) else missedLoad = true
         _state.update { it.copy(errors = emptyMap(), loading = false, recentError = false, loadedParts = LoadPart.entries.toSet()) }
         saveCache()
     }
@@ -843,7 +852,7 @@ class PlannerRepository(
     /** [data] from a load with the event changes made here since it started ([editSeq]) and the task changes it can't know about ([TaskEdits]). */
     private fun withEdits(data: PlannerData, editSeq: Long, startedAt: Long): PlannerData {
         val tasks = taskEdits.apply(data.tasks, startedAt, clock())
-        val entries = entryEdits.apply(data.entries, startedAt)
+        val entries = entryEdits.apply(data.entries, startedAt, clock())
         // Stopped or saved meanwhile: also in Recent; deleted meanwhile: gone there too.
         val gone = data.entries.mapTo(HashSet()) { it.id } - entries.mapTo(HashSet()) { it.id }
         val recent = entryEdits.since(startedAt).let { since ->
@@ -857,7 +866,7 @@ class PlannerRepository(
             tasks = tasks,
             entries = entries,
             recent = recent,
-            togglRaw = togglEdits.apply(data.togglRaw, startedAt),
+            togglRaw = togglEdits.apply(data.togglRaw, startedAt, clock()),
             // "Hier verdergaan" or a timer started while this load ran.
             activeTimerId = _state.value.data.activeTimerId,
         )
@@ -1068,6 +1077,14 @@ class PlannerRepository(
         return runCatching { notion.account(acct).me() }.getOrNull()?.also { notionMeCache[key] = it }
     }
 
+    private val onlyTeams = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The workspace of a ClickUp account that has just one, null with several. Asked once per account. */
+    suspend fun onlyClickUpTeam(acct: String?): String? {
+        val key = "${acct ?: Accounts.FIRST}|${labelOf(Service.CLICKUP, acct)}"
+        return onlyTeams[key] ?: clickup.account(acct).teams().singleOrNull()?.id?.also { onlyTeams[key] = it }
+    }
+
     /** The person of a ClickUp account: as loaded last, unless another one is connected under that id now. */
     private suspend fun clickUpUser(acct: String?): CuUser? {
         val name = labelOf(Service.CLICKUP, acct)
@@ -1110,10 +1127,10 @@ class PlannerRepository(
                             }
                             is ClickUpSource -> {
                                 if (!accounts.isConnected(Service.CLICKUP, src.acct)) throw NotSignedInException(Service.CLICKUP, src.acct)
-                                val team = src.team ?: src.id
-                                val user = cuUsers[src.acct ?: Accounts.FIRST]
+                                // "Only mine" without knowing who that is would show everyone's: asked again, or an error.
+                                val user = cuUsers[src.acct ?: Accounts.FIRST] ?: if (src.mine) clickup.account(src.acct).user() else null
                                 val cuZone = zoneOf(user)
-                                val raw = clickup.account(src.acct).tasks(src, team, user?.id)
+                                val raw = clickup.account(src.acct).tasks(src, user?.id)
                                 withContext(Dispatchers.Default) {
                                     raw.mapNotNull { o ->
                                         ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
@@ -1172,8 +1189,8 @@ class PlannerRepository(
                             is ClickUpSource -> {
                                 if (!accounts.isConnected(Service.CLICKUP, src.acct)) return@runCatching emptyList()
                                 val client = clickup.account(src.acct)
-                                val user = runCatching { client.user() }.getOrNull()
-                                client.doneTasks(src, src.team ?: src.id, user?.id, since).mapNotNull { o ->
+                                val user = if (src.mine) client.user() else runCatching { client.user() }.getOrNull()
+                                client.doneTasks(src, user?.id, since).mapNotNull { o ->
                                     ClickUpClient.parseTask(o, src.copy(openOnly = false), p.id, null, zoneOf(user))?.takeIf { it.done }
                                 }
                             }
@@ -1421,6 +1438,14 @@ class PlannerRepository(
         }
     }
 
+    /** A write is over. What a load brought meanwhile was not shown: loaded once more. */
+    private fun wrote() {
+        writes--
+        if (writes > 0 || !missedLoad) return
+        missedLoad = false
+        lastWindow?.let { (from, to) -> scope.launch { refresh(from, to) } }
+    }
+
     private fun setData(data: PlannerData, initial: Boolean) {
         // Loads are placed in the phone's zone of now; a copy from the cache was placed before (start).
         if (data.zone == null) return setData(data.copy(zone = zone().id), initial)
@@ -1641,7 +1666,7 @@ class PlannerRepository(
             report(e, if (task.kind == SourceKind.NOTION) Service.NOTION else null)
             return false
         } finally {
-            writes--
+            wrote()
             recompute()
         }
     }
@@ -1912,7 +1937,7 @@ class PlannerRepository(
             return false
         } finally {
             beforeEdit.remove(e.key, e)
-            writes--
+            wrote()
         }
     }
 
@@ -2868,7 +2893,7 @@ class PlannerRepository(
             report(e, Service.NOTION)
             false
         } finally {
-            writes--
+            wrote()
         }
     }
 
@@ -2884,7 +2909,7 @@ class PlannerRepository(
             report(e, Service.CLICKUP)
             false
         } finally {
-            writes--
+            wrote()
         }
     }
 
@@ -2922,7 +2947,7 @@ class PlannerRepository(
             report(e, Service.GOOGLE)
             false
         } finally {
-            writes--
+            wrote()
         }
     }
 
@@ -2943,7 +2968,7 @@ class PlannerRepository(
             report(e, Service.GOOGLE)
             false
         } finally {
-            writes--
+            wrote()
         }
     }
 
@@ -3008,7 +3033,7 @@ class PlannerRepository(
             report(e, if (task.kind == SourceKind.NOTION) Service.NOTION else Service.CLICKUP)
             false
         } finally {
-            writes--
+            wrote()
         }
     }
 
@@ -3075,7 +3100,7 @@ class PlannerRepository(
             )
             false
         } finally {
-            writes--
+            wrote()
         }
     }
 
@@ -3873,6 +3898,7 @@ class PlannerRepository(
         contactsAt = 0
         _contacts.value = Contacts.State()
         lastWindow = null
+        missedLoad = false
         _gtaskTimes.value = null
         gttIndex = null
         gttAt = 0

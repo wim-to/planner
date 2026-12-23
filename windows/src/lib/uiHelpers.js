@@ -6,6 +6,16 @@
  */
 export const isKeyboardClick = (e) => !e.detail;
 
+/**
+ * For a field inside a form that isn't part of what the form saves (a search, an amount with its own
+ * button): Enter stays in the field instead of sending the form, and does `then` when given.
+ */
+export function keepEnter(e, then = null) {
+  if (e.key !== 'Enter' || (e.nativeEvent || e).isComposing) return;
+  e.preventDefault();
+  if (then) then();
+}
+
 /** The index a radio group moves to for a key, or -1 when the key does not move it. */
 export function radioStep(key, index, count) {
   if (count < 1) return -1;

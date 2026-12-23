@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrowsMoveCalendar, createdHasUndo, createdToastKey, isKeyboardClick, joinParts, radioStep, readableOn, tabWrap } from './uiHelpers.js';
+import { arrowsMoveCalendar, createdHasUndo, createdToastKey, isKeyboardClick, joinParts, radioStep, readableOn, tabWrap, keepEnter } from './uiHelpers.js';
 
 test('a keyboard or assistive click has no detail, a pointer click does', () => {
   assert.equal(isKeyboardClick({ detail: 0 }), true);
@@ -63,4 +63,16 @@ test('a new event, slot or timer entry is confirmed with its own toast; a task h
   assert.equal(createdHasUndo('slot'), true);
   assert.equal(createdToastKey('timer'), 'new.createdTimer');
   assert.equal(createdToastKey('task'), null);
+});
+
+test('keepEnter: Enter in a search field never sends the form around it', () => {
+  let stopped = 0;
+  let done = 0;
+  const press = (key, more) => keepEnter({ key, preventDefault: () => (stopped += 1), ...more }, () => (done += 1));
+  press('a');
+  // Enter that picks a word in an input method is not the field's Enter.
+  press('Enter', { nativeEvent: { isComposing: true } });
+  assert.deepEqual([stopped, done], [0, 0]);
+  press('Enter');
+  assert.deepEqual([stopped, done], [1, 1]);
 });

@@ -536,7 +536,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     val p = project ?: return@PanelAction
                     if (end != null) {
                         // An end: the time is saved, and the sheet waits for Notion or Toggl.
-                        val from = start ?: Dates.at(day, nowMin, model.zone)
+                        val from = TimeTracking.rangeStart(day, since, System.currentTimeMillis(), model.zone)
                         saving = true
                         val done = { ok: Boolean -> saving = false; if (ok) onDismiss() }
                         if (toggl) vm.startTogglTimer(p, description.trim(), from, choice = choice, stop = end, onDone = done)

@@ -11,7 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * device changed since the last successful sync. "Changed" = differs from [base], the document as
  * it was at that sync. The merge goes as deep as it can: objects per key, lists per
  * item, by what names the item ([idOf]); where both sides changed the same value, this device's value wins (it is
- * the last one to save). Windows and the website: windows/src/lib/merge3.js, the same rules.
+ * the last one to save). A plan's start and end, and the calendar and event of a meeting link, are
+ * one value together ([UNITS]). Windows and the website: windows/src/lib/merge3.js, the same rules.
  */
 object SyncMerge {
     fun mergeSettings(remote: JsonObject, local: JsonObject, base: JsonObject?): JsonObject =
@@ -35,11 +36,27 @@ object SyncMerge {
         else -> local
     }
 
+    /** Texts that only mean something together: a planning's start and end, the event a task is linked to. */
+    private val UNITS = listOf(listOf("ps", "pe"), listOf("cal", "ev"))
+
     private fun mergeObjects(r: JsonObject, l: JsonObject, b: JsonObject): JsonObject {
+        // Of two devices that each planned a task, one's start with the other's end is nobody's plan.
+        val whole = HashMap<String, JsonObject>()
+        for (unit in UNITS) {
+            if (listOf(r, l, b).any { x -> unit.any { k -> x[k] != null && x[k] !is JsonPrimitive } }) continue
+            val from = if (unit.all { k -> l.text(k) == b.text(k) }) r else l
+            unit.forEach { whole[it] = from }
+        }
         val out = LinkedHashMap<String, JsonElement>()
-        for (k in LinkedHashSet(r.keys + l.keys + b.keys)) merge3(r[k], l[k], b[k])?.let { out[k] = it }
+        for (k in LinkedHashSet(r.keys + l.keys + b.keys)) {
+            val from = whole[k]
+            (if (from != null) from[k] else merge3(r[k], l[k], b[k]))?.let { out[k] = it }
+        }
         return JsonObject(out)
     }
+
+    /** A missing value and null are the same: no end. */
+    private fun JsonObject.text(key: String): JsonElement? = this[key]?.takeIf { it !is JsonNull }
 
     private fun JsonObject.named(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.ifEmpty { null }

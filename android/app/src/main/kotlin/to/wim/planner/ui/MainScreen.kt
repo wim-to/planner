@@ -471,7 +471,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var newEnd by rememberSaveable { mutableStateOf<Long?>(null) }
     // A tap on the all-day row: [newAt] is that day's midnight and the new item is for the whole day.
     var newAllDay by rememberSaveable { mutableStateOf(false) }
-    var timerAt by rememberKept { mutableStateOf<Long?>(null) }
+    /** The time a new timer's form opens with: the stretch marked in the calendar, an hour after a tap. */
+    var timerAt by rememberKept { mutableStateOf<Pair<Long, Long>?>(null) }
     var pageGone by rememberSaveable { mutableStateOf(false) }
     var quickAdd by rememberKept { mutableStateOf<QuickAdd?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -755,7 +756,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     else -> QuickAdd()
                 }
             }
-            NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
+            NewKind.TIMER -> if (at == null || NewKinds.timerStartsNow(at)) newTimer = true else timerAt = NewKinds.pickedRange(at, end)
             NewKind.ROUTINE -> if (vm.routinesReady()) {
                 replacing(routineForm, routineOpen == "") {
                     routineNewAt = at?.let { a -> Dates.dayOf(a, zone).toString() + if (allDay) "" else " " + Dates.minuteOfDay(a, zone).let { m -> "%02d:%02d".format(java.util.Locale.ROOT, m / 60, m % 60) } }
@@ -1313,7 +1314,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         NewAtSheet(at, newEnd, newAllDay, if (newAllDay) NewKinds.offered(canTime, allDay = true) else kindsAt, zone, onPick = { onNew(it, at, null) }, onDismiss = { newAt = null; newEnd = null; newAllDay = false })
     }
     if (chooseNew) NewAtSheet(null, null, false, kinds, zone, onPick = { onNew(it, null, null) }, onDismiss = { chooseNew = false })
-    timerAt?.let { at -> NewTimerSheet(model, vm, onDismiss = { timerAt = null }, range = NewKinds.pickedRange(at)) }
+    timerAt?.let { range -> NewTimerSheet(model, vm, onDismiss = { timerAt = null }, range = range) }
     if (pageGone) {
         // As Time Tracker: the time entry's page was deleted in Notion (or is no longer shared).
         AlertDialog(

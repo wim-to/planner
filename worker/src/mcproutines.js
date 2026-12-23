@@ -329,8 +329,8 @@ export function routineTools({ ToolError }) {
       before = m.log || null;
       if (state === 'open') {
         if (!before || (before.state !== 'done' && before.state !== 'skipped')) throw new ToolError(`That moment of "${r.name}" is already open.`);
-        // The page goes; a planned moment's event stays (legacy pages planned first go back to Ingepland).
-        after = !before.event && before.time && !r.times.includes(before.time) ? { ...before, state: 'planned' } : null;
+        // The page goes, as in the apps; a planned moment's event stays.
+        after = null;
       } else {
         if (before && before.state === state) throw new ToolError(`That moment of "${r.name}" is already ${state}.`);
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };

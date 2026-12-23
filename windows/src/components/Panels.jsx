@@ -1778,9 +1778,10 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                 if (ev) await st.snapIntoSlot(task, ev);
             } else if (planned.kind === "unplan") await unplan(task);
             else if (planned.kind === "allDay")
-                await st.planAt(task, planned.start, 0, true, 1 + (planned.days || 0));
-            else if (planned.kind === "timed")
-                await st.planAt(task, planned.start, planned.minutes);
+{
+                // Refused: the form keeps the new day, to try again.
+                if (!(await st.planAt(task, planned.start, 0, true, 1 + (planned.days || 0)))) return;
+            } else if (planned.kind === "timed" && !(await st.planAt(task, planned.start, planned.minutes))) return;
             // What was typed while it was being sent is still to save.
             savedFields(touched.current, draft, draftRef.current);
             setDraft((d) => mergeClean(d, savedOf(st.findTask(task.key) || task), touched.current));

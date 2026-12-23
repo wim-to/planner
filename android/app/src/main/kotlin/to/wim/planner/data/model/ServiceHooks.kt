@@ -51,19 +51,27 @@ object ServiceHooks {
     val TOGGL_EVENTS = listOf("created", "updated", "deleted")
     const val TOGGL_DESCRIPTION = "Planner"
 
-    /** The ClickUp sources and Toggl workspaces of every project. */
-    fun targets(settings: PlannerSettings): List<HookTarget> {
+    /**
+     * The ClickUp sources and Toggl workspaces of every project. A source chosen on the PC or the
+     * website doesn't say its workspace: [onlyTeam] gives the one its account has. In an account with
+     * several it isn't watched; its changes come with the next load.
+     */
+    fun targets(settings: PlannerSettings, onlyTeam: (acct: String?) -> String? = { null }): List<HookTarget> {
         val out = LinkedHashSet<HookTarget>()
         for (p in settings.projects) {
             for (s in p.sources) {
                 if (s !is ClickUpSource) continue
-                val team = if (s.level == "workspace") s.id else s.team ?: continue
+                val team = if (s.level == "workspace") s.id else s.team ?: onlyTeam(s.acct) ?: continue
                 out += ClickUpHookTarget(s.acct, team, s.level, s.id)
             }
             p.toggl?.let { out += TogglHookTarget(it.acct, it.workspaceId) }
         }
         return out.toList()
     }
+
+    /** The ClickUp accounts with a source that doesn't say its workspace. */
+    fun withoutTeam(settings: PlannerSettings): Set<String?> =
+        settings.projects.flatMap { it.sources }.filterIsInstance<ClickUpSource>().filter { it.level != "workspace" && it.team == null }.mapTo(LinkedHashSet()) { it.acct }
 
     /** The address a hook of [service] sends to, from the calendar channels' address (`…/push/calendar`). */
     fun endpoint(calendarAddress: String, token: String, service: String): String =

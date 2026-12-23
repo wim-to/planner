@@ -564,8 +564,9 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     if (isNoAnswer(res)) return enqueue(service, req, d, asked, sentAt);
     if (d.action === 'create' && res && res.data && res.data.id) remember(service, res.data.id);
     // How new the item is with this change in it, so a later one that has to wait isn't held against it.
-    if (d.target && res && res.status >= 200 && res.status < 300) {
-      own.set(`${service}:${d.target}`, STAMP_MS(service, res.data && res.data[STAMPS[service]]) || now());
+    const item = d.target || (d.action === 'create' && res && res.data && res.data.id);
+    if (item && res && res.status >= 200 && res.status < 300) {
+      own.set(`${service}:${item}`, STAMP_MS(service, res.data && res.data[STAMPS[service]]) || now());
       if (own.size > 200) own.delete(own.keys().next().value);
     }
     return res;

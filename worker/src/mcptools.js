@@ -219,7 +219,8 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
 
 const PLAIN_ID = /^[A-Za-z0-9_.@#:+-]{1,300}$/;
 function checkId(value, name) {
-  if (typeof value !== 'string' || !PLAIN_ID.test(value)) throw new ToolError(`${name} is missing or not valid.`);
+  // Dots alone would name another address than the one they are put in.
+  if (typeof value !== 'string' || !PLAIN_ID.test(value) || /^\.+$/.test(value)) throw new ToolError(`${name} is missing or not valid.`);
   return value;
 }
 
@@ -801,7 +802,9 @@ async function clickUpTasks(source, project, ctx, plans, incomplete) {
     }
   }
   if (refused && !answered) throw refused;
-  return raw.map((t) => {
+  // Without include_closed ClickUp still gives the statuses of the group "done" (as the apps filter).
+  const shown = source.openOnly === false ? raw : raw.filter((t) => !['done', 'closed'].includes(t.status?.type));
+  return shown.map((t) => {
     const due = clickUpDue(t.due_date, tz);
     const plan = plans[t.id];
     const isPlanning = source.dateIs === 'planning';

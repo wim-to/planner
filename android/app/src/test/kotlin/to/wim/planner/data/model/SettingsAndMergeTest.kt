@@ -268,6 +268,18 @@ class SettingsAndMergeTest {
     }
 
     @Test
+    fun `a plan or a meeting link changed on both sides is never half of each`() {
+        val base = json("""{"plans":{"a":{"ps":"09:00","pe":"10:00"}},"meetings":{"t":{"cal":"c","ev":"1"}}}""")
+        val remote = json("""{"plans":{"a":{"ps":"14:00","pe":"15:00"},"n":{"ps":"08:00","pe":"08:30"}},"meetings":{"t":{"cal":"d","ev":"2"}}}""")
+        val local = json("""{"plans":{"a":{"ps":"09:00","pe":"11:00"},"n":{"ps":"16:00"}},"meetings":{"t":{"cal":"c","ev":"3"}}}""")
+        assertEquals(local, SyncMerge.mergePlanning(remote, local, base))
+        // Changed only over there: theirs, whole.
+        assertEquals(remote["plans"], SyncMerge.mergePlanning(remote, base, base)["plans"])
+        // The settings' list of calendars has the same name and still merges per calendar.
+        assertEquals(json("""{"cal":{"x":3,"y":2}}"""), SyncMerge.mergeSettings(json("""{"cal":{"x":1,"y":2}}"""), json("""{"cal":{"x":3,"y":1}}"""), json("""{"cal":{"x":1,"y":1}}""")))
+    }
+
+    @Test
     fun `planning document round trip`() {
         val p = PlanningDoc(mapOf("86x" to PlanValues("2026-11-28T10:00:00+01:00", null)), mapOf("clickup:86x" to MeetingLink("c", "e")))
         val back = PlanningDoc.decode(PlanningDoc.encode(p))
