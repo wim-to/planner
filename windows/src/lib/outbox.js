@@ -87,6 +87,15 @@ export function existingEventPatch(req, id) {
   return { ...req, method: 'PATCH', path: `${req.path.replace(/\/+$/, '')}/${encodeURIComponent(eventId)}`, body };
 }
 
+/** The calendar a Google request is about; null for another service's. */
+export const calendarOf = (req) => {
+  const m = /^calendars\/([^/]+)\/events/.exec(String((req && req.path) || ''));
+  return m ? dec(m[1]) : null;
+};
+const movedTo = (op) => (op.d.action === 'move' && op.req.query && op.req.query.destination) || null;
+/** An event as `eventTargets` names it. */
+export const eventKey = (calId, id) => `${calId}|${id}`;
+
 /** The clocks of a device and of Google may differ this much. */
 const CLOCK_MS = 2 * 60000;
 
@@ -414,6 +423,25 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   const tempId = () => `${TEMP}${Date.now().toString(36)}${Math.floor(random() * 1e9).toString(36)}`;
   const sameTarget = (op, service, target) => op.service === service && target != null && (op.d.target === target || op.temp === target);
 
+  /**
+   * The names of the queued writes to one item. A Google event is an id in a calendar: a meeting two
+   * accounts of one person are invited to has one id in both, and a change of one copy says nothing
+   * about the other. Read from the last write back, because a move takes the event along.
+   */
+  const writesTo = (ops, service, target, calendar) => {
+    const names = new Set();
+    let at = calendar;
+    for (const o of [...ops].reverse()) {
+      if (!sameTarget(o, service, target)) continue;
+      if (service === 'google' && at != null) {
+        if ((movedTo(o) ?? calendarOf(o.req)) !== at) continue;
+        at = calendarOf(o.req);
+      }
+      names.add(o.k);
+    }
+    return names;
+  };
+
   /** `at`: when it was asked for. `triedAt`: it was sent then, and nobody knows whether it arrived. */
   function enqueue(service, req, d, at = now(), triedAt = null) {
     load();
@@ -430,18 +458,20 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     // What the item said before this change.
     const base = d.action === 'update' ? seenBase(req.body, seen(service, d)) || baseOf(req.body, cur) : null;
     // The last queued write for the same item: merge into it where possible.
-    const idx = d.target == null ? -1 : state.ops.findLastIndex((o) => sameTarget(o, service, d.target));
+    const item = writesTo(state.ops, service, d.target, calendarOf(req));
+    const mine = (o) => item.has(o.k);
+    const idx = state.ops.findLastIndex(mine);
     const last = idx === -1 || isSending(state.ops[idx]) ? null : state.ops[idx];
     if (last && last.d.action === 'create') {
       if (d.action === 'delete' && last.tried && service !== 'google') {
         // It may exist: it is looked for when the queue is sent, and deleted when it is there.
-        state.ops = state.ops.filter((o) => isSending(o) || o.k === last.k || !sameTarget(o, service, d.target)).map((o) => (o.k === last.k ? { ...o, at, deleted: true } : o));
+        state.ops = state.ops.filter((o) => isSending(o) || o.k === last.k || !mine(o)).map((o) => (o.k === last.k ? { ...o, at, deleted: true } : o));
         return answered();
       }
       if (d.action === 'delete') {
         // Brought back after a delete that still waited: the event is there as it was, so its delete is
         // sent, after a move to the calendar it is deleted from (audit 2026-12-23).
-        state.ops = state.ops.filter((o) => isSending(o) || !sameTarget(o, service, d.target) || (last.restore && o.d.action === 'move'));
+        state.ops = state.ops.filter((o) => isSending(o) || !mine(o) || (last.restore && o.d.action === 'move'));
         // The event may exist, under the id it got here: the delete is sent then.
         if (last.tried || last.restore) push({ service, req, d, at, label: last.label || name, made: last });
         return answered();
@@ -491,12 +521,12 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     let changes = null;
     let restore = undone;
     if (d.action === 'create' && d.target && !d.own) {
-      const mine = (o) => !isSending(o) && o.d.action === 'update' && sameTarget(o, service, d.target);
-      restore = restore || state.ops.some((o) => o.d.action === 'delete' && sameTarget(o, service, d.target));
+      const changing = (o) => !isSending(o) && o.d.action === 'update' && mine(o);
+      restore = restore || state.ops.some((o) => o.d.action === 'delete' && mine(o));
       // An event brought back whose delete had arrived: the write that says so may have arrived too.
-      restore = restore || (!req.body.recurrence && state.ops.some((o) => mine(o) && o.req.body && o.req.body.status === 'confirmed'));
-      if (restore) for (const o of state.ops.filter(mine)) changes = joined(changes, { body: o.req.body, times: timesOf(o), base: o.base });
-      state.ops = state.ops.filter((o) => !mine(o));
+      restore = restore || (!req.body.recurrence && state.ops.some((o) => changing(o) && o.req.body && o.req.body.status === 'confirmed'));
+      if (restore) for (const o of state.ops.filter(changing)) changes = joined(changes, { body: o.req.body, times: timesOf(o), base: o.base });
+      state.ops = state.ops.filter((o) => !changing(o));
     }
     // Which items this window made, for when it is closed before the queue is sent.
     if (d.action === 'create') state.known = [...known];
@@ -935,6 +965,23 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     return m;
   }
 
+  /**
+   * `targets` for Google events, by calendar and id (eventKey): see writesTo. A waiting move hides the
+   * event in the calendar it leaves. Android: Outbox.eventTargets.
+   */
+  function eventTargets() {
+    load();
+    const m = new Map();
+    for (const o of state.ops) {
+      if (o.service !== 'google') continue;
+      const id = o.d.target ?? o.temp;
+      const dest = o.deleted ? null : movedTo(o);
+      m.set(eventKey(calendarOf(o.req), id), dest != null || o.deleted ? 'delete' : o.d.action);
+      if (dest != null) m.set(eventKey(dest, id), 'update');
+    }
+    return m;
+  }
+
   /** Empties the queue without sending (main sign-out: the writes belong to the account that left). */
   function clear() {
     session += 1;
@@ -945,7 +992,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     save();
   }
 
-  return { request, flush, pending, targets, clear, count: () => (load(), state.ops.length), list: () => state.ops.map((o) => ({ ...o })), flushing: () => !!flushing };
+  return { request, flush, pending, targets, eventTargets, clear, count: () => (load(), state.ops.length), list: () => state.ops.map((o) => ({ ...o })), flushing: () => !!flushing };
 }
 
 /**

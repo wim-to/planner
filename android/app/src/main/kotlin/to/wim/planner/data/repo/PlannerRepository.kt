@@ -785,6 +785,7 @@ class PlannerRepository(
             val togglRaw = LoadedSpan.merge(
                 old.togglRaw, togglLoad.raw, from - Dates.DAY, to + Dates.DAY, span, { it.start }, { it.start }, { "${it.acct}:${it.id}" },
                 keep = { !it.running && it.acct in togglLoad.stamps },
+                always = { it.running && it.acct in togglLoad.stamps },
             )
             val data = PlannerData(
                 calendars = calendars,
@@ -3116,7 +3117,7 @@ class PlannerRepository(
                     val updated = task.copy(status = done, statusGroup = "complete", statusColor = opt?.color ?: task.statusColor)
                     replaceTask(updated)
                     notionFor(task).updatePage(task.id, fwd)
-                    _notices.emit(Notice.TaskCompleted { updateNotionTask(updated, back, task) })
+                    _notices.emit(Notice.TaskCompleted { replaceOrAdd(updated); updateNotionTask(updated, back, task) })
                 }
                 else -> {
                     val list = task.listId ?: return false
@@ -3125,7 +3126,7 @@ class PlannerRepository(
                     replaceTask(updated)
                     clickupFor(task).updateTask(task.rawId, JsonObject(mapOf("status" to JsonPrimitive(done.name))))
                     val old = task.status
-                    _notices.emit(Notice.TaskCompleted(old?.let { o -> { updateClickUpTask(updated, JsonObject(mapOf("status" to JsonPrimitive(o))), task) } }))
+                    _notices.emit(Notice.TaskCompleted(old?.let { o -> { replaceOrAdd(updated); updateClickUpTask(updated, JsonObject(mapOf("status" to JsonPrimitive(o))), task) } }))
                 }
             }
             true

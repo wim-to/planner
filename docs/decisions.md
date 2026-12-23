@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-23: A waiting change belongs to an event in a calendar
+
+A meeting two Google accounts of one person are invited to has the same id in both calendars. The offline queue only
+looked at the id, so a change or delete of one copy was joined with the waiting change of the other. It now looks at the
+calendar too, and follows a move to another calendar (`writesTo`, on the PC and the phone).
+
+## 2026-12-23: A Notion task can be changed on the phone while its page can't be read
+
+Offline the task's form only showed an error. The title, the status and the planning are now filled in from the loaded
+task and saved through the offline queue; the deadline is shown and the other properties come once the page can be read.
+
 ## 2026-12-23: A whole day's reminder comes late only when the device was off
 
 A reminder about a whole day (a task planned for today, a deadline today, a birthday) never came when the device was off

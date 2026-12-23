@@ -180,4 +180,12 @@ class FacetsTest {
         assertEquals("Klant A", NotionProps.pageTitle(page))
         assertEquals("", NotionProps.pageTitle(null))
     }
+
+    @Test
+    fun `a Notion task just ticked off filters on its new status`() {
+        val t = task("t1", SourceKind.NOTION, status = "Klaar", propFacets = f("status" to "Bezig", "prop:Soort" to "Bug"))
+        assertEquals(f("src" to "notion", "status" to "Klaar", "prop:Soort" to "Bug"), Facets.taskFacets(t))
+        val none = task("t2", SourceKind.NOTION, status = "Klaar", propFacets = f("prop:Soort" to "Bug"))
+        assertEquals(f("src" to "notion", "prop:Soort" to "Bug"), Facets.taskFacets(none))
+    }
 }

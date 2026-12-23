@@ -78,8 +78,12 @@ object Facets {
     /** The facets of a task (Notion, ClickUp or Google Tasks). */
     fun taskFacets(task: Task): List<Facet> {
         val out = mutableListOf(Facet(SRC, src(task)))
-        if (task.kind == SourceKind.NOTION) return out + task.propFacets
         val status = task.status?.takeIf { it.isNotEmpty() }
+        if (task.kind == SourceKind.NOTION) {
+            // The status the task has now: one just changed here isn't in the properties read last.
+            val now = task.propFacets.map { if (it.id == STATUS && status != null) Facet(STATUS, status) else it }
+            return out + now
+        }
         if (status != null) out += Facet(STATUS, status) else if (task.done) out += Facet(STATUS, DONE_VALUE)
         task.priority?.takeIf { it.isNotEmpty() }?.let { out += Facet(PRIORITY, it) }
         task.tags.forEach { out += Facet(TAGS, it) }

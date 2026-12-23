@@ -587,6 +587,7 @@ export default {
   'common.back': 'Indietro',
   'settings.calendars': 'Calendari',
   'settings.calError': 'Impossibile caricare i calendari: {error}',
+  'calendar.noAccess': 'Planner non può leggere il tuo Google Calendar. Accedi di nuovo e seleziona l’autorizzazione per il calendario.',
   'settings.calColor': 'Colore di {name}',
   'calendar.colorFailed': 'Impossibile salvare il colore in Google: {error}',
   'settings.calsMine': 'I miei calendari',

@@ -81,4 +81,13 @@ class LoadedSpanTest {
     @Test fun aFailedLoadKeepsItemsRunningIntoTheStretch() {
         assertEquals(listOf("long"), kept(listOf(Item("long", 15 * d, 21 * d), Item("ended", 15 * d, 20 * d)), 20 * d, 27 * d))
     }
+
+    @Test fun aRunningTimerFarAwayStaysUntilItsOwnDaysAreAsked() {
+        val timer = Item("t", 300 * d, 300 * d, running = true)
+        fun load(loaded: List<Item>, from: Long, to: Long) =
+            LoadedSpan.merge(listOf(timer), loaded, from, to, from to to, { it.start }, { it.end }, { it.id }, keep = { !it.running }, always = { it.running })
+        assertEquals(listOf(timer), load(emptyList(), 0, 40 * d))
+        assertEquals(emptyList<Item>(), load(emptyList(), 290 * d, 310 * d))
+        assertEquals(listOf(false), load(listOf(timer.copy(running = false)), 0, 40 * d).map { it.running })
+    }
 }

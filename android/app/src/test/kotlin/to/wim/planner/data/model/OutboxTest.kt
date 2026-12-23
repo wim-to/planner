@@ -750,4 +750,29 @@ class OutboxTest {
         asking.join()
         assertEquals(1, ob.count())
     }
+
+    /** A meeting two accounts of one person are invited to: one id, a copy in each calendar (audit round 5, 2026-12-23). */
+    @Test
+    fun `one meeting in two calendars is two items`() = runBlocking {
+        val storage = MemStorage()
+        val ob = Outbox(storage, FakeSend { _, _, _ -> offline }.send)
+        fun ops() = PlannerJson.decodeFromString(OutboxState.serializer(), storage.text!!).ops
+        ob.request("google", req("PATCH", "calendars/a/events/e1", """{"summary":"In A"}"""))
+        ob.request("google", req("PATCH", "calendars/b/events/e1", """{"location":"In B"}"""))
+        assertEquals(listOf("""{"summary":"In A"}""", """{"location":"In B"}"""), ops().map { it.req.body.toString() })
+        ob.request("google", req("PATCH", "calendars/a/events/e1", """{"summary":"Again"}"""))
+        assertEquals(listOf("""{"summary":"Again"}""", """{"location":"In B"}"""), ops().map { it.req.body.toString() })
+        ob.request("google", req("DELETE", "calendars/b/events/e1"))
+        assertEquals(mapOf("a|e1" to "update", "b|e1" to "delete"), ob.eventTargets())
+    }
+
+    @Test
+    fun `a moved event stays one item`() = runBlocking {
+        val ob = Outbox(MemStorage(), FakeSend { _, _, _ -> offline }.send)
+        ob.request("google", req("PATCH", "calendars/a/events/e1", """{"summary":"x"}"""))
+        ob.request("google", req("POST", "calendars/a/events/e1/move", query = mapOf("destination" to "b")))
+        assertEquals(mapOf("a|e1" to "delete", "b|e1" to "update"), ob.eventTargets())
+        ob.request("google", req("DELETE", "calendars/b/events/e1"))
+        assertEquals("delete", ob.eventTargets()["b|e1"])
+    }
 }

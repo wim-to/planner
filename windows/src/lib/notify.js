@@ -419,6 +419,9 @@ export function rememberTarget(targets, id, target, keep = CLICK_TARGETS_KEPT) {
   return targets;
 }
 
+/** A clock that skipped this long: the PC slept. A hidden tab's timers run only about once a minute, which is no sleep. */
+export const SLEPT_MS = 5 * 60000;
+
 /**
  * Keeps one timer per scheduled notification; call with each new schedule. `show(item)` fires.
  * Items already shown (by id) are not shown again.
@@ -455,6 +458,9 @@ export function createNotifier({ show, setTimer = setTimeout, clearTimer = clear
           sig,
           h: setTimer(() => {
             timers.delete(item.id);
+            // The PC slept over it: what is still worth saying comes after the load (buildSchedule's late
+            // ones), not a meeting that is over or was moved. A long-running timer is still running.
+            if (item.when && now() - item.at > SLEPT_MS) return;
             shown.set(item.id, item.at);
             show(item);
           }, Math.max(0, item.at - now())),

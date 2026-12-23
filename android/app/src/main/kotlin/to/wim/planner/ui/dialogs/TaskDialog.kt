@@ -144,6 +144,8 @@ private class TaskForm(private var task: Task, private var cuDueMinute: Int?) {
     var schema by mutableStateOf<NotionSchema?>(null)
     var loaded by mutableStateOf(false)
     var failed by mutableStateOf(false)
+    /** Notion: the page couldn't be read now (offline): the title, status and planning come from the loaded task. */
+    var partial by mutableStateOf(false)
     val before = mutableStateMapOf<String, Any?>()
     val values = mutableStateMapOf<String, Any?>()
     /** The page's dates as Notion has them, with their end (the rows show the start). */
@@ -221,6 +223,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var schema by form::schema
     var loaded by form::loaded
     var failed by form::failed
+    var partial by form::partial
     val before = form.before
     val values = form.values
     var users by form::users
@@ -260,22 +263,32 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     LaunchedEffect(task.id, attempt) {
         // After a rotation the loaded choices are still here, and so is what was typed.
-        if (loaded && !failed) return@LaunchedEffect
+        if (loaded && !failed && !partial) return@LaunchedEffect
         loaded = false
         failed = false
         if (task.kind == SourceKind.NOTION) {
             val sc = vm.repo.schemaFor(task)
             val page = vm.repo.notionPage(task)
-            if (sc == null || page == null) {
+            if (sc == null) {
                 failed = true
+            } else if (page == null) {
+                schema = sc
+                sc.statusProp?.takeIf { p -> !partial && sc.props.any { it.name == p && it.type in TaskProps.EDITABLE } }?.let { p ->
+                    before[p] = task.status
+                    values[p] = task.status
+                }
+                partial = true
             } else {
                 schema = sc
+                // What was already changed while the page couldn't be read stays.
+                val typed = values.filter { (k, v) -> v != before[k] }
+                partial = false
                 form.page = page.o("properties")
                 sc.props.filter { it.type in TaskProps.EDITABLE && it.name != task.planProp }.forEach { p ->
                     val v = TaskProps.read(p.type, page.o("properties").o(p.name))
                     before[p.name] = v
                     if (p.type == "date") page.o("properties").o(p.name).o("date")?.let { form.dates[p.name] = it }
-                    values[p.name] = v
+                    values[p.name] = if (p.name in typed) typed[p.name] else v
                 }
                 form.relations = sc.props.filter { it.type == "relation" }.map { p ->
                     p.name to NotionProps.relationIds(page.o("properties").o(p.name)).map(Facets::pageKey)
@@ -356,7 +369,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             if (fwd.isEmpty()) return done(task)
             val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
             val opt = schema?.statusOptions?.firstOrNull { it.name == st }
-            val dl = task.deadlineProp?.let { values[it] as? String }
+            val dl = task.deadlineProp?.let { if (it in values.keys) values[it] as? String else task.deadlineFull ?: task.deadline }
             val updated = task.copy(
                 title = title,
                 status = st,
@@ -494,7 +507,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         task, model, planDraft, slots, meeting,
                         deadline = dlDay,
                         moreSlots = moreSlots,
-                        hasDeadline = dlProp != null,
+                        hasDeadline = dlProp != null || (partial && task.deadline != null),
+                        deadlineEditable = !partial,
                         onDeadline = { d, m -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, m, zone) } },
                         ownMinutes = { vm.repo.ownMinutes(task) },
                         deadlineMinute = dlMin,
@@ -538,6 +552,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         when {
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            partial -> LoadFailed(stringResource(R.string.task_load_partial), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
                 body?.let { b -> PageBody(b, stringResource(R.string.task_read_more_notion)) { context.openWeb(task.url) } }
                 // Every other property in one card, in the order of the database's first view (the status

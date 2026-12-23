@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -310,6 +312,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var pickingNote by rememberSaveable { mutableStateOf(false) }
     var guests by rememberSaveable(stateSaver = GuestListSaver) { mutableStateOf(existing?.let { Guests.of(it.attendees) }.orEmpty()) }
     var guestText by rememberSaveable { mutableStateOf("") }
+    /** What was typed as a guest and is no address: it is shown under the field and nothing is saved. */
+    var guestInvalid by rememberSaveable { mutableStateOf("") }
     var rights by rememberSaveable(stateSaver = RightsSaver) { mutableStateOf(existing?.rights ?: GuestRights()) }
     var visibility by rememberSaveable { mutableStateOf(existing?.visibility ?: EventExtras.DEFAULT) }
     val hadCall = EventExtras.hasCall(existing)
@@ -399,7 +403,15 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
 
     fun save() {
         // An address still in the field counts too.
-        val finalGuests = if (editGuests) Guests.add(guests, guestText, ownAddresses, knownGuests).list else guests
+        val typed = Guests.add(guests, if (editGuests && statusType == null) guestText else "", ownAddresses, knownGuests)
+        if (typed.rest.isNotEmpty()) {
+            // No address: saving would leave that guest out without a word.
+            guests = typed.list
+            guestText = typed.rest
+            guestInvalid = typed.rest
+            return
+        }
+        val finalGuests = typed.list
         val changedGuests = editGuests && Guests.changed(existing?.let { Guests.of(it.attendees) }.orEmpty(), finalGuests)
         val status = StatusEvents.Settings(autoDecline, declineMessage, place, placeLabel, existing?.declineMode, existing?.chatStatus)
         // Another day or time chosen for an imported series: the days in its rule move along.
@@ -684,7 +696,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormDivider()
             if (editGuests && statusType == null) {
                 TileGroup {
-                    GuestEditor(guests, { guests = it }, guestText, { guestText = it }, ownAddresses, knownGuests, contacts.reauth) {
+                    GuestEditor(guests, { guests = it }, guestText, { guestText = it }, guestInvalid, { guestInvalid = it }, ownAddresses, knownGuests, contacts.reauth) {
                         context.openWeb(vm.signInUrl(Service.GOOGLE))
                     }
                     if (guests.isNotEmpty()) GuestRightsRows(rights) { rights = it }
@@ -1212,14 +1224,15 @@ private val GuestListSaver = listSaver<List<Guest>, String>(
  * [reauth]: the Google sign-in lacks the contacts scopes; [onSignIn] signs in to Google again.
  */
 @Composable
-private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, text: String, onText: (String) -> Unit, own: List<String>, known: List<Guest>, reauth: Boolean, onSignIn: () -> Unit) {
-    var invalid by rememberSaveable { mutableStateOf("") }
+private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, text: String, onText: (String) -> Unit, invalid: String, onInvalid: (String) -> Unit, own: List<String>, known: List<Guest>, reauth: Boolean, onSignIn: () -> Unit) {
+    val shown = remember { BringIntoViewRequester() }
+    LaunchedEffect(invalid) { if (invalid.isNotEmpty()) shown.bringIntoView() }
     fun commit(value: String) {
         if (value.isBlank()) return
         val r = Guests.add(guests, value, own, known)
         if (r.list.size != guests.size) onChange(r.list)
         onText(r.rest)
-        invalid = r.rest
+        onInvalid(r.rest)
     }
     FormRow(Icons.Outlined.Groups, top = guests.isNotEmpty()) {
         Column(Modifier.weight(1f)) {
@@ -1263,7 +1276,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
             PlainField(
                 text,
                 { v ->
-                    invalid = ""
+                    onInvalid("")
                     if (v.contains(',') || v.contains(';')) commit(v) else onText(v)
                 },
                 stringResource(R.string.guests_add),
@@ -1274,7 +1287,7 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
         }
     }
     if (invalid.isNotEmpty()) {
-        Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.guest_invalid, invalid)) }
+        Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.guest_invalid, invalid), Modifier.bringIntoViewRequester(shown)) }
     }
     if (reauth) {
         Row(Modifier.fillMaxWidth().tile(LocalTileColor.current).padding(start = FormIndent, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {

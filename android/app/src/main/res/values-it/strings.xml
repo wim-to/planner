@@ -159,6 +159,7 @@
     <string name="planning">Pianificazione</string>
     <string name="task_properties">Proprietà</string>
     <string name="task_load_failed">Impossibile caricare l’attività.</string>
+    <string name="task_load_partial">Impossibile caricare le altre proprietà.</string>
     <string name="schema_failed">Impossibile caricare i campi del database.</string>
     <string name="open_in_notion">Apri in Notion</string>
     <string name="open_in_clickup">Apri in ClickUp</string>
@@ -427,7 +428,7 @@
     <string name="notice_task_deleted">Attività eliminata</string>
     <string name="open_in_gtasks">Apri in Google Tasks</string>
     <string name="error_prop_missing">«%1$s» non esiste più in %2$s. Scegli un’altra proprietà data nelle impostazioni.</string>
-    <string name="error_google_scope">Accedi di nuovo a Google per usare Google Tasks</string>
+    <string name="error_google_scope">Accedi di nuovo a Google e seleziona tutte le autorizzazioni</string>
     <string name="place_planner">Planner</string>
 
     <!-- Notifications -->

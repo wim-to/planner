@@ -291,9 +291,11 @@ export function Calendar() {
 function LoadBanner() {
     const t = useT();
     const calError = useStore((s) => s.calError);
+    const accountErrors = useStore((s) => s.calAccountErrors);
+    const reauth = useStore((s) => s.calReauth);
     const eventErrors = useStore((s) => s.eventErrors);
     const [busy, setBusy] = useState(false);
-    const error = calError || Object.values(eventErrors || {})[0];
+    const error = calError || Object.values(accountErrors || {})[0] || Object.values(eventErrors || {})[0];
     if (!error) return null;
     const retry = async () => {
         setBusy(true);
@@ -311,6 +313,15 @@ function LoadBanner() {
             >
                 {t("cal.loadError", { error })}
             </span>
+            {reauth && (
+                <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => useStore.getState().signIn("google", { add: reauth === "extra" })}
+                >
+                    {t("account.signInAgain")}
+                </button>
+            )}
             <button
                 type="button"
                 className="btn small"
@@ -1079,7 +1090,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
         };
         const run = {
             open,
-            timer: () => s.startTimer(timer),
+            timer: () => s.startEventTimer(timer),
             openGoogle: () => s.platform.openExternal(ev.htmlLink),
             delete: () => s.deleteEvent(ev),
         };
@@ -1679,7 +1690,7 @@ function Block({ block, day, hourH, now, snap }) {
         const label = { open: t("menu.open"), timer: t("menu.timer"), openGoogle: t("event.openGoogle"), delete: t("common.delete"), split: t("menu.split"), fit: t("menu.fit") };
         const run = {
             open: () => openPanel({ type: "event", calId: ev.calId, id: ev.id }),
-            timer: () => s.startTimer(timer),
+            timer: () => s.startEventTimer(timer),
             openGoogle: () => s.platform.openExternal(ev.htmlLink),
             delete: () => s.deleteEvent(ev),
             split: () => s.splitSlot(ev),

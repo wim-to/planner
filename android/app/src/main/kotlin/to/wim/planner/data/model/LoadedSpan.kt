@@ -28,7 +28,9 @@ object LoadedSpan {
     /**
      * [loaded] (what [from, to) gave now) plus what [old] had outside it and still inside [span]:
      * an old item that overlaps [from, to) or that was loaded again ([key]) gives way to the new
-     * load; [keep] leaves out old items that must come from the new load only (a running timer).
+     * load; [keep] leaves out old items that must come from the new load only (a running timer);
+     * [always] keeps an item that started outside [from, to), however far away: this load wasn't
+     * asked for it (a running Toggl timer).
      */
     fun <T> merge(
         old: List<T>,
@@ -40,11 +42,13 @@ object LoadedSpan {
         end: (T) -> Long,
         key: (T) -> String,
         keep: (T) -> Boolean = { true },
+        always: (T) -> Boolean = { false },
     ): List<T> {
         val keys = loaded.mapTo(HashSet(), key)
         val kept = old.filter { o ->
             val s = start(o)
             val e = maxOf(end(o), s + 1)
+            if (always(o)) return@filter key(o) !in keys && (s < from || s >= to)
             keep(o) && key(o) !in keys && (e <= from || s >= to) && e > span.first && s < span.second
         }
         return kept + loaded

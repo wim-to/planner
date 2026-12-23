@@ -223,6 +223,28 @@ class Outbox(
     private fun sameTarget(op: OutboxOp, service: String, target: String?) =
         op.service == service && target != null && (op.d.target == target || op.temp == target)
 
+    /** Where a queued write leaves its Google event: a move's destination, else the calendar it is in. */
+    private fun calendarAfter(o: OutboxOp): String? = (if (o.d.action == "move") o.req.query["destination"] else null) ?: calendarOf(o.req.path)
+
+    /**
+     * The numbers of the queued writes to one item. A Google event is an id in a calendar: a meeting
+     * two accounts of one person are invited to has one id in both, and a change of one copy says
+     * nothing about the other. Read from the last write back, because a move takes the event along.
+     */
+    private fun writesTo(ops: List<OutboxOp>, service: String, target: String?, calendar: String?): Set<Int> {
+        val out = HashSet<Int>()
+        var at = calendar
+        for (o in ops.asReversed()) {
+            if (!sameTarget(o, service, target)) continue
+            if (service == "google" && at != null) {
+                if (calendarAfter(o) != at) continue
+                at = calendarOf(o.req.path)
+            }
+            out += o.n
+        }
+        return out
+    }
+
     /** The service and request for a full [url] under one of [bases], or null when no queue covers it. */
     fun route(method: String, url: String, body: JsonElement?): Pair<String, OutboxRequest>? {
         val (service, req) = route(bases, url) ?: return null
@@ -250,7 +272,8 @@ class Outbox(
         // What the item said before this change.
         val base = if (d.action == "update") OutboxFields.seenBase(req.body, seen(service, d)) ?: OutboxFields.base(req.body, cur) else null
         // The last queued write for the same item: merge into it where possible.
-        val idx = if (d.target == null) -1 else state.ops.indexOfLast { sameTarget(it, service, d.target) }
+        val item = writesTo(state.ops, service, d.target, calendarOf(req.path))
+        val idx = state.ops.indexOfLast { it.n in item }
         val last = if (idx == -1 || state.ops[idx].n == inflight) null else state.ops[idx]
         val ops = state.ops.toMutableList()
         // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
@@ -261,7 +284,7 @@ class Outbox(
                 val look = last.tried != null && service != "google"
                 // Brought back after a delete that still waited: the event is there as it was, so its
                 // delete is sent, after a move to the calendar it is deleted from (audit 2026-12-23).
-                val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || !sameTarget(it, service, d.target) || (last.restore && it.d.action == "move") }
+                val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || it.n !in item || (last.restore && it.d.action == "move") }
                     .map { if (look && it.n == last.n) it.copy(at = at, deleted = true) else it }
                 state = state.copy(ops = rest)
                 if ((last.tried != null || last.restore) && !look) push(OutboxOp(0, service, req, d, at, null, last.label.ifEmpty { name }, made = last))
@@ -315,8 +338,8 @@ class Outbox(
         // delete). When the event turns out to be there, only those are written (`changes`).
         var changes: OutboxChanges? = null
         if (d.action == "create" && d.target != null && !d.own) {
-            restore = restore || ops.any { it.d.action == "delete" && sameTarget(it, service, d.target) }
-            fun mine(o: OutboxOp) = o.n != inflight && o.d.action == "update" && sameTarget(o, service, d.target)
+            restore = restore || ops.any { it.d.action == "delete" && it.n in item }
+            fun mine(o: OutboxOp) = o.n != inflight && o.d.action == "update" && o.n in item
             // An event brought back whose delete had arrived: the write that says so may have arrived too.
             restore = restore || ((req.body as? JsonObject)?.containsKey("recurrence") != true && ops.any { mine(it) && (it.req.body as? JsonObject).s("status") == "confirmed" })
             if (restore) for (o in ops.filter(::mine)) changes = joined(changes, OutboxChanges(mergeBodies(null, o.req.body), timesOf(o), o.base))
@@ -852,7 +875,7 @@ class Outbox(
         for (o in state.ops) {
             if (o.service != "google") continue
             val id = o.d.target ?: o.temp ?: continue
-            val cal = EVENT_CALENDAR.find(o.req.path)?.groupValues?.get(1)?.let(::dec) ?: continue
+            val cal = calendarOf(o.req.path) ?: continue
             val dest = if (o.d.action == "move") o.req.query["destination"] else null
             if (dest != null && !o.deleted) {
                 m["$cal|$id"] = "delete"
@@ -868,6 +891,9 @@ class Outbox(
         const val TEMP = "local-"
 
         private val EVENT_CALENDAR = Regex("^calendars/([^/]+)/")
+
+        /** The calendar a Google request is about; null for another service's. */
+        fun calendarOf(path: String?): String? = path?.let { EVENT_CALENDAR.find(it) }?.groupValues?.get(1)?.let(::dec)
 
         private const val SETTLE_MS = 5000L
 

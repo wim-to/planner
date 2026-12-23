@@ -159,6 +159,7 @@
     <string name="planning">Planung</string>
     <string name="task_properties">Eigenschaften</string>
     <string name="task_load_failed">Die Aufgabe konnte nicht geladen werden.</string>
+    <string name="task_load_partial">Die anderen Eigenschaften konnten nicht geladen werden.</string>
     <string name="schema_failed">Die Felder der Datenbank konnten nicht geladen werden.</string>
     <string name="open_in_notion">In Notion öffnen</string>
     <string name="open_in_clickup">In ClickUp öffnen</string>
@@ -422,7 +423,7 @@
     <string name="notice_task_deleted">Aufgabe gelöscht</string>
     <string name="open_in_gtasks">In Google Tasks öffnen</string>
     <string name="error_prop_missing">„%1$s“ gibt es in %2$s nicht mehr. Wähle in den Einstellungen eine andere Datumseigenschaft.</string>
-    <string name="error_google_scope">Melde dich erneut bei Google an, um Google Tasks zu nutzen</string>
+    <string name="error_google_scope">Melde dich erneut bei Google an und erlaube alle Zugriffe</string>
     <string name="place_planner">Planner</string>
 
     <!-- Notifications -->
