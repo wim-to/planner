@@ -3,7 +3,8 @@
 // synced). Only what this device changed since `base` is put on top of `remote`, as deep as it
 // goes: objects per key, lists per item, by what names the item (`idOf`). Where both
 // changed the same value, this device's value wins (it is the last one to save). A value that is
-// missing (`undefined`) is a removed key. Android: data/model/SyncMerge.kt, the same rules.
+// missing (`undefined`) is a removed key. A plan's start and end, and the calendar and event of a
+// meeting link, are one value together (UNITS). Android: data/model/SyncMerge.kt, the same rules.
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -46,10 +47,20 @@ function isIdList(v) {
   return ids.every((x) => x !== null) && new Set(ids).size === ids.length;
 }
 
+/** Texts that only mean something together: a planning's start and end, the event a task is linked to. */
+const UNITS = [['ps', 'pe'], ['cal', 'ev']];
+
 function mergeObjects(r, l, b) {
+  // Of two devices that each planned a task, one's start with the other's end is nobody's plan.
+  const whole = new Map();
+  for (const unit of UNITS) {
+    if ([r, l, b].some((x) => unit.some((k) => x[k] != null && typeof x[k] === 'object'))) continue;
+    const from = unit.every((k) => (l[k] ?? null) === (b[k] ?? null)) ? r : l;
+    for (const k of unit) whole.set(k, from);
+  }
   const out = {};
   for (const k of new Set([...Object.keys(r), ...Object.keys(l), ...Object.keys(b)])) {
-    const v = merge3(r[k], l[k], b[k]);
+    const v = whole.has(k) ? whole.get(k)[k] : merge3(r[k], l[k], b[k]);
     if (v !== undefined) out[k] = v;
   }
   return out;

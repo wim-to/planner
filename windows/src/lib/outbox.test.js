@@ -240,6 +240,27 @@ test('flush: our own earlier write is not a change made elsewhere', async () => 
   assert.equal(r.conflicts.length, 0);
 });
 
+test('flush: what was made here just before is not a change made elsewhere', async () => {
+  let online = true;
+  let t = 1000;
+  // This device's clock is some minutes behind Notion's.
+  const stamp = new Date(300000).toISOString();
+  const f = fakeSend((s, req) => {
+    if (!online) return offline();
+    return { status: 200, data: { id: 'p1', properties: { Naam: { id: 't', type: 'title', title: [] } }, last_edited_time: req.method === 'PATCH' ? new Date(t).toISOString() : stamp } };
+  });
+  const ob = createOutbox({ storage: memStorage(), send: f.send, now: () => t });
+  await ob.request('notion', { method: 'POST', path: 'pages', body: { parent: { database_id: 'd' }, properties: {} } });
+  online = false;
+  t = 1200;
+  await ob.request('notion', { method: 'PATCH', path: 'pages/p1', body: { properties: { Naam: { title: [{ type: 'text', text: { content: 'x' } }] } } } });
+  online = true;
+  t = 5000;
+  const r = await ob.flush();
+  assert.equal(r.sent, 1);
+  assert.equal(r.conflicts.length, 0);
+});
+
 test('flush: gone items drop the change; a delete of a gone item counts as done', async () => {
   let online = false;
   const f = fakeSend(() => (online ? { status: 404, data: {} } : offline()));

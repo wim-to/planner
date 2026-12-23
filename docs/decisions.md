@@ -1,5 +1,23 @@
 # Technical decisions
 
+## 2026-12-23: What belongs together merges as one value
+
+Settings and planning changed on two devices at the same time are merged field by field. A task's planned start
+and end, and the calendar and event of a meeting link, are now one value in that merge (`merge3.js`, `SyncMerge`):
+apart they could become a start from one device with the end of the other, or a link to an event that doesn't
+exist. The last one saved wins whole. The stored format stays the same.
+
+## 2026-12-23: Sign-ins the phone can't read are tried again, and kept apart from signing out
+
+Android's keystore can fail for a moment. The phone now tries to read its sign-ins again with every refresh in the
+background. Somebody who signs in while they stay unreadable gets a new file (before, that sign-in was gone at the
+next start), and the same account keeps what was loaded and what still had to be sent.
+
+## 2026-12-23: The PC keeps a changed task over an older answer, as the phone does
+
+Notion's list can lag behind a change for a moment. A task's new day, title or status is laid over every load
+until two minutes after it was saved (`taskEdits.js`, as `TaskEdits` on Android), so it no longer jumps back.
+
 ## 2026-12-23: The website's privacy page is made from PRIVACY.md
 
 The page had fallen behind (Google Tasks times, the watch, what an assistant can do). `windows/scripts/privacy.mjs`

@@ -35,3 +35,15 @@ test('deepEqual ignores key order', () => {
   assert.equal(deepEqual({ a: 1, b: [1, { c: 2, d: 3 }] }, { b: [1, { d: 3, c: 2 }], a: 1 }), true);
   assert.equal(deepEqual({ a: 1 }, { a: 1, b: 2 }), false);
 });
+
+test('a plan or a meeting link changed on both sides is never half of each', () => {
+  const base = { plans: { a: { ps: '09:00', pe: '10:00' } }, meetings: { t: { cal: 'c', ev: '1', o: 0 } } };
+  // The other device moved it, this one only made it longer.
+  const remote = { plans: { a: { ps: '14:00', pe: '15:00' }, n: { ps: '08:00', pe: '08:30' } }, meetings: { t: { cal: 'd', ev: '2' } } };
+  const local = { plans: { a: { ps: '09:00', pe: '11:00' }, n: { ps: '16:00' } }, meetings: { t: { cal: 'c', ev: '3', o: 0 } } };
+  assert.deepEqual(merge3(remote, local, base), { plans: { a: { ps: '09:00', pe: '11:00' }, n: { ps: '16:00' } }, meetings: { t: { cal: 'c', ev: '3' } } });
+  // Changed only over there: theirs, whole; what this version doesn't know stays.
+  assert.deepEqual(merge3({ a: { ps: '14:00', pe: '15:00', x: 1 } }, { a: { ps: '09:00', pe: null } }, { a: { ps: '09:00' } }), { a: { ps: '14:00', pe: '15:00', x: 1 } });
+  // The settings' list of calendars has the same name and still merges per calendar.
+  assert.deepEqual(merge3({ cal: { x: 1, y: 2 } }, { cal: { x: 3, y: 1 } }, { cal: { x: 1, y: 1 } }), { cal: { x: 3, y: 2 } });
+});

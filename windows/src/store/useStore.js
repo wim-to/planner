@@ -385,6 +385,16 @@ export const useStore = create((set, get) => {
       return { tasks };
     });
   };
+  /**
+   * A change the service took: shown, and laid over the loads that don't know it yet (Notion's query
+   * catches up a little later, so the poll just after put the old day back; audit 2026-12-23).
+   * `put`: the fields, or a function of the task.
+   */
+  const savedTask = (key, put) => {
+    taskEdits.record(key, put);
+    const task = findTask(key);
+    patchTask(key, typeof put === 'function' ? (task ? put(task) : {}) : put);
+  };
   const allTasks = () => Object.values(get().tasks).flatMap((v) => v.list);
   /** Takes a deleted or ticked-off task out of the lists; loads don't bring it back (lib/taskEdits.js). */
   const dropTask = (task) => {
@@ -2015,10 +2025,18 @@ export const useStore = create((set, get) => {
       }
       const prev = { ps: task.ps, pe: task.pe };
       patchTask(task.key, { ps, pe });
+      // Saved: kept over older answers, and shown again when a load brought the old day meanwhile. Planned
+      // again before this answer came, that newer day stays in view.
+      const planned = (fields) => {
+        taskEdits.record(task.key, fields);
+        const shown = findTask(task.key)?.ps;
+        if (shown === ps || shown === prev.ps) patchTask(task.key, fields);
+      };
       try {
         if (task.planWhere === 'notion' || (!task.planWhere && task.src === 'notion')) {
           if (!task.planningProp) throw new Error(t('task.noPlanningProp'));
           await N(task.acct).update(task.id, { [task.planningProp]: dateValue(ps, pe) });
+          planned({ ps, pe });
         } else if (task.planWhere === 'service') {
           // The service's one date is the planning: a day, or the start moment.
           if (task.src === 'gtasks') {
@@ -2036,9 +2054,12 @@ export const useStore = create((set, get) => {
               delete planning.plans[task.id];
               savePlanning(planning);
             }
-            patchTask(task.key, !ps || isDateOnly(ps) ? { serviceDate: ps || null, pe: null, gTime: null } : { serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
+            planned(!ps || isDateOnly(ps) ? { ps, serviceDate: ps || null, pe: null, gTime: null } : { ps, serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
           }
-          else await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
+          else {
+            await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
+            planned({ ps, pe });
+          }
         } else {
           const planning = structuredClone(get().planning);
           if (ps) planning.plans[task.id] = { ps, pe: pe || null };
@@ -2159,9 +2180,12 @@ export const useStore = create((set, get) => {
         const patch = { ...changes };
         delete patch.props;
         delete patch.undo;
-        if (changes.props || Object.keys(dates).length) patch.properties = withProperties(task.properties, { ...changes.props, ...dates });
-        if (changes.status !== undefined) patch.status = { ...(task.status || {}), name: changes.status };
-        patchTask(task.key, patch);
+        const hasProps = changes.props || Object.keys(dates).length;
+        savedTask(task.key, (x) => ({
+          ...patch,
+          ...(hasProps && { properties: withProperties(x.properties, { ...changes.props, ...dates }) }),
+          ...(changes.status !== undefined && { status: { ...(x.status || {}), name: changes.status } }),
+        }));
         // "Ongedaan maken": the task panel passes what puts every saved field back (lib/undoEdits.js);
         // a status changed elsewhere (a board's menu) goes back on its own.
         const undo = changes.noUndo ? null : changes.undo !== undefined ? changes.undo : changes.status !== undefined && task.status ? { status: task.status.name } : null;

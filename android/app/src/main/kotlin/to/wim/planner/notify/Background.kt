@@ -15,6 +15,7 @@ import to.wim.planner.health.HealthSync
 import to.wim.planner.PlannerApp
 import to.wim.planner.R
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.model.DeviceNotify
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.repo.DeviceKeys
@@ -91,8 +92,8 @@ object Background {
     /** Reschedules the reminders, shows or hides the timer notification, refreshes the widgets. */
     suspend fun update(app: PlannerApp) {
         // The sign-ins could not be read at this start: the reminders, widgets and watch stay as they
-        // were, not as for a phone that signed out.
-        if (app.accounts.signInUnknown) return
+        // were, not as for a phone that signed out. The keystore may work again by now.
+        if (app.accounts.signInUnknown && !app.accounts.reopen()) return
         val repo = app.repository
         // The coming days too, not only the range the app last showed.
         val withAhead = repo.withAhead(repo.state.value)
@@ -117,7 +118,9 @@ object Background {
         fun oneEach(list: List<Reminder>) = Reminders.combine(list.sortedBy { it.at }) { id -> settings.project(id)?.name }
         // A routine's reminder that never showed (the phone was off) comes now, while its moment is still open.
         // A snoozed routine moment doesn't repeat ("Blijven herinneren") before its snooze is over.
-        val snoozed = Alarms.snoozed(app).map { it.reminder to it.time }
+        // What was done or ticked off since doesn't come back on the watch either. It stays kept: an undo makes
+        // it due again, and [ReminderReceiver] looks once more when it goes off.
+        val snoozed = Alarms.snoozed(app).filter { Restore.stillDue(app, it.reminder) }.map { it.reminder to it.time }
         val coming = NotifyRestore.withoutSnoozed(routineReminders(2 * Dates.DAY), snoozed)
         val late = routines?.let {
             val local = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)
@@ -174,6 +177,7 @@ object Background {
      */
     suspend fun refresh(app: PlannerApp, toggl: Boolean = false) {
         app.ensureStarted()
+        if (app.accounts.signInUnknown) app.accounts.reopen()
         if (!app.accounts.isConnected(Service.GOOGLE)) return
         app.repository.syncDocs()
         if (!app.foreground && app.routines.ready()) {
@@ -208,7 +212,12 @@ object Background {
         if (!app.accounts.isConnected(Service.GOOGLE)) return
         app.calendarWatcher?.let { w -> runCatching { w.ensure(app.repository.watchTargets()) } }
         val hooks = app.hookWatcher ?: return
-        val targets = ServiceHooks.targets(app.repository.settings.value).filter {
+        val settings = app.repository.settings.value
+        val teams = ServiceHooks.withoutTeam(settings).filter { app.accounts.isConnected(Service.CLICKUP, it) }.associateWith { acct ->
+            // No answer: nothing is made or removed now, the hooks that are there stay.
+            runSuspendCatching { app.repository.onlyClickUpTeam(acct) }.getOrElse { return }
+        }
+        val targets = ServiceHooks.targets(settings) { teams[it] }.filter {
             when (it) {
                 is ClickUpHookTarget -> app.accounts.isConnected(Service.CLICKUP, it.acct)
                 is TogglHookTarget -> app.accounts.isConnected(Service.TOGGL, it.acct)

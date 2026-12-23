@@ -52,3 +52,19 @@ test("timesWithDone: a repeating occurrence deleted or ticked off here doesn't c
   assert.equal(timesWithDone(times, 'a2').a2.done, true);
   assert.equal(timesWithDone(times, 'nope'), times);
 });
+
+test('two changes of a task right after each other are both kept over an older answer', () => {
+  const edits = createTaskEdits();
+  edits.record('a', { title: 'Nieuw' }, 100);
+  edits.record('a', { deadline: '2026-12-24' }, 200);
+  const [a] = edits.apply([task('a')], 300, 400);
+  assert.equal(a.title, 'Nieuw');
+  assert.equal(a.deadline, '2026-12-24');
+});
+
+test('a change of one property leaves the others as the load gives them', () => {
+  const edits = createTaskEdits();
+  edits.record('a', (x) => ({ properties: { ...x.properties, Prio: 'Hoog' } }), 100);
+  const [a] = edits.apply([{ ...task('a'), properties: { Prio: 'Laag', Wie: 'Elders' } }], 300, 400);
+  assert.deepEqual(a.properties, { Prio: 'Hoog', Wie: 'Elders' });
+});

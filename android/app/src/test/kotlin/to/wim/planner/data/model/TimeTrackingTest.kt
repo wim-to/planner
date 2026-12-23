@@ -394,6 +394,8 @@ class TimeTrackingTest {
     @Test
     fun `a picked start day is that day at the time, never later than now`() {
         val now = on("2026-11-28", "10:30")
+        // With an end it is a time on that day, not a timer that started before midnight.
+        assertEquals(on("2026-11-28", "23:00"), TimeTracking.rangeStart(LocalDate.parse("2026-11-28"), 23 * 60, now, zone))
         assertEquals(on("2026-11-26", "14:00"), TimeTracking.startAt(14 * 60, now, zone, LocalDate.parse("2026-11-26")))
         assertEquals(on("2026-11-26", "10:30"), TimeTracking.startAt(null, now, zone, LocalDate.parse("2026-11-26")))
         assertEquals(now, TimeTracking.startAt(null, now, zone, LocalDate.parse("2026-11-30")))

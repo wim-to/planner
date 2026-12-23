@@ -40,7 +40,7 @@ import { TickCircle } from './TickCircle.jsx';
 import { startDrag } from '../dnd.js';
 import { useContextMenu } from './BlockMenu.jsx';
 import { routineMenu } from '../lib/contextMenus.js';
-import { isKeyboardClick } from '../lib/uiHelpers.js';
+import { isKeyboardClick, keepEnter } from '../lib/uiHelpers.js';
 import { parseYMD, ymd } from '../lib/dates.js';
 import { catSettings, isEventLog, routinePlace } from '../lib/routineEvents.js';
 
@@ -749,25 +749,19 @@ function SupplyCard({ routine: r }) {
         )}
       </div>
       {other != null && (
-        <form
-          className="row"
-          style={{ gap: 8, alignItems: 'flex-end', marginTop: 8 }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (amount > 0) addOther();
-          }}
-        >
+        // No form of its own: it sits in the panel's form, and a form in a form sends the outer one.
+        <div className="row" style={{ gap: 8, alignItems: 'flex-end', marginTop: 8 }}>
           <label className="field grow">
             <span>{t('routines.restockAmount')}</span>
-            <input type="text" inputMode="decimal" value={other} onChange={(e) => setOther(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 10))} />
+            <input type="text" inputMode="decimal" value={other} onChange={(e) => setOther(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 10))} onKeyDown={(e) => keepEnter(e, () => !busy && amount > 0 && addOther())} />
           </label>
           <button type="button" className="btn small" onClick={() => setOther(null)}>
             {t('common.cancel')}
           </button>
-          <button type="submit" className="btn small primary" disabled={busy || !(amount > 0)} aria-busy={busy || undefined}>
+          <button type="button" className="btn small primary" disabled={busy || !(amount > 0)} aria-busy={busy || undefined} onClick={addOther}>
             {t('routines.restockAdd')}
           </button>
-        </form>
+        </div>
       )}
     </FormCard>
   );
@@ -992,9 +986,11 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const changes = planChanges(start.rows, draft.rows);
   const planInvalid = draft.rows.some((x) => planOf(x.when).kind === 'invalid');
   const planDirty = changes.length > 0;
-  const fieldsDirty = editing && !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(routine));
-  const dirty = !editing && (planDirty || draft.state !== start.state || (draft.title.trim() && draft.title !== start.title));
-  useLeaveGuard(() => fieldsDirty || dirty);
+  const fieldsDirty = editing && !!routine && (name !== opened.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(normalizeRoutine(opened)));
+  const draftDirty = planDirty || draft.state !== start.state || !!(draft.title.trim() && draft.title !== start.title);
+  const dirty = !editing && draftDirty;
+  // Also what was changed on the page before Bewerken was opened.
+  useLeaveGuard(() => fieldsDirty || draftDirty);
   if (!routine || !r) {
     return (
       <SidePanel title={t('kind.routine')} onClose={onClose}>

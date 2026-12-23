@@ -38,6 +38,12 @@ class TaskEdits(private val lagMs: Long = LAG_MS, private val keepMs: Long = KEE
         list.removeAll { it.id in ids }
     }
 
+    /** The changes of tasks that no longer exist anywhere, told by their id. */
+    @Synchronized
+    fun forgetIf(gone: (String) -> Boolean) {
+        list.removeAll { gone(it.id) }
+    }
+
     @Synchronized
     fun clear() {
         list.clear()
@@ -55,12 +61,17 @@ class TaskEdits(private val lagMs: Long = LAG_MS, private val keepMs: Long = KEE
          * [tasks] with the latest of [edits] per task (an undo after a delete puts it back): a task
          * that is gone leaves, a changed one is shown as changed. A changed task the load doesn't have
          * isn't added (its service decides what exists), except one that was made here among these
-         * [edits]: the load started before it was made, or its service doesn't list it yet.
+         * [edits]: the load started before it was made, or its service doesn't list it yet. A load
+         * that does have a task made here counts: it can hold what another device changed since.
          */
         fun apply(tasks: List<Task>, edits: List<TaskEdit>): List<Task> {
             if (edits.isEmpty()) return tasks
             val last = edits.associateBy { it.id }
-            val out = tasks.mapNotNull { t -> last[t.id]?.let { it.put } ?: t.takeIf { t.id !in last } }
+            val out = tasks.mapNotNull { t ->
+                val edit = last[t.id]
+                // A task made here that the load does have: the load knows it, and what changed since.
+                if (edit == null || edit.made) t else edit.put
+            }
             val made = edits.filter { it.made }.mapTo(LinkedHashSet()) { it.id }
             if (made.isEmpty()) return out
             val have = tasks.mapTo(HashSet()) { it.id }

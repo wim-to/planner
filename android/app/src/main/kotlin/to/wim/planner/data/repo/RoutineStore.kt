@@ -1139,22 +1139,21 @@ class RoutineStore(
             throw RoutineWriteException(e)
         }
         val done = mutableListOf<AutoTick>()
-        if (routine.isCount) return tickTurns.of(routine).withLock {
-            for ((day, us) in units.groupBy { it.day }) {
+        // One at a time with a tap on the same routine, which may be making the page of this moment.
+        tickTurns.of(routine).withLock {
+            if (routine.isCount) for ((day, us) in units.groupBy { it.day }) {
                 val before = freshLog(routine, Routines.dayEntry(routine, day, _state.value.logs))
                 val base = before ?: RoutineLog("", routine.key, day.toString(), null, "done", 0)
                 val after = base.copy(count = base.count + us.size, hc = base.hc + us.map { it.key }, label = label(us.last()))
                 val id = writeLog(routine, before, after)
                 done += AutoTick(routine, us, label(us.last()), undoOf(routine, before, after, id))
+            } else for (u in units) {
+                val m = HealthLinks.openMoment(routine, u.day, _state.value.all, now()) ?: continue
+                val before = m.log
+                val after = (before ?: RoutineLog("", routine.key, u.day.toString(), m.time, "done", 1)).copy(state = "done", hc = before?.hc.orEmpty() + u.key, label = label(u))
+                val id = writeLog(routine, before, after)
+                done += AutoTick(routine, listOf(u), label(u), undoOf(routine, before, after, id))
             }
-            done
-        }
-        for (u in units) {
-            val m = HealthLinks.openMoment(routine, u.day, _state.value.all, now()) ?: continue
-            val before = m.log
-            val after = (before ?: RoutineLog("", routine.key, u.day.toString(), m.time, "done", 1)).copy(state = "done", hc = before?.hc.orEmpty() + u.key, label = label(u))
-            val id = writeLog(routine, before, after)
-            done += AutoTick(routine, listOf(u), label(u), undoOf(routine, before, after, id))
         }
         return done
     }

@@ -65,4 +65,73 @@ class TokenFileTest {
         closed.save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null))
         assertFalse(Accounts(closed, FakeAuthApi()).signInUnknown)
     }
+
+    /** A store the keystore keeps shut until [works]. */
+    private class ShutStore(val inner: MemoryTokenStore = MemoryTokenStore()) : TokenStore by inner {
+        var works = false
+        var startedOver = false
+        override var open = false
+        override var lost = false
+        override fun load(service: Service, acct: String) = if (open || startedOver) inner.load(service, acct) else null
+        override fun accts(service: Service) = if (open || startedOver) inner.accts(service) else emptyList()
+        override fun reopen(): Boolean {
+            if (works) open = true
+            return open
+        }
+        override fun startOver() {
+            startedOver = true
+        }
+    }
+
+    @Test
+    fun `sign-ins the keystore could not read at the start come back when it works again`() {
+        val store = ShutStore()
+        store.inner.save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null))
+        val accounts = Accounts(store, FakeAuthApi())
+        assertFalse(accounts.reopen())
+        assertTrue(accounts.signInUnknown)
+        assertTrue(accounts.signInsLost)
+        store.works = true
+        assertTrue(accounts.reopen())
+        assertFalse(accounts.signInUnknown)
+        assertTrue(accounts.isConnected(Service.GOOGLE))
+        assertFalse(accounts.signInsLost)
+    }
+
+    @Test
+    fun `signing in while the sign-ins stay unreadable makes a new file`() = kotlinx.coroutines.runBlocking {
+        val store = ShutStore()
+        val accounts = Accounts(store, FakeAuthApi())
+        assertTrue(accounts.completeNativeSignIn("code"))
+        assertTrue(store.startedOver)
+        assertTrue(accounts.isConnected(Service.GOOGLE))
+    }
+
+    @Test
+    fun `a sign-in that was only kept in memory is not a sign-out at the next start`() {
+        val store = ShutStore().apply {
+            open = true
+            lost = true
+        }
+        assertTrue(Accounts(store, FakeAuthApi()).signInsLost)
+        assertEquals(TokenFile.Start.NOTHING, TokenFile.atStart(storeOpen = true, signingOut = false, mainConnected = false, nothingLoaded = false, lost = true))
+        assertEquals(TokenFile.Start.FINISH_SIGN_OUT, TokenFile.atStart(storeOpen = true, signingOut = true, mainConnected = false, nothingLoaded = false, lost = true))
+    }
+
+    @Test
+    fun `the missing sign-ins are settled once the server listed them, not before`() = kotlinx.coroutines.runBlocking {
+        var settled = 0
+        val store = object : TokenStore by MemoryTokenStore().apply({ save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null)) }) {
+            override fun settled() {
+                settled++
+            }
+        }
+        val server = FakeTokenServer().apply { offline = true }
+        val accounts = Accounts(store, FakeAuthApi(), server = server)
+        accounts.syncServer()
+        assertEquals(0, settled)
+        server.offline = false
+        assertTrue(accounts.syncServer())
+        assertEquals(1, settled)
+    }
 }

@@ -104,8 +104,8 @@ object NewKinds {
     /** A new event's usual length in minutes: a picked time, and a project dropped from the drawer (Wim, 2026-12-16). */
     const val DEFAULT_MINUTES = 60
 
-    /** The range a picked time stands for: one hour from [start], as a new event. */
-    fun pickedRange(start: Long): Pair<Long, Long> = start to start + DEFAULT_MINUTES * Dates.MINUTE
+    /** The range a picked time stands for: up to [end] when a stretch was marked, else one hour from [start], as a new event. */
+    fun pickedRange(start: Long, end: Long? = null): Pair<Long, Long> = start to (end ?: (start + DEFAULT_MINUTES * Dates.MINUTE))
 
     /** Property types the new-task form offers besides title and deadline: simple ones Notion can write without a lookup. */
     val TASK_FIELD_TYPES = listOf("status", "select", "multi_select", "checkbox", "number", "rich_text", "url", "email", "phone_number", "date", "relation")

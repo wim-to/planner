@@ -91,6 +91,14 @@ object Alarms {
     /** The snooze of [id] went off (or is no longer needed). */
     fun unsnooze(ctx: Context, id: String) = change(ctx, KEY_SNOOZED) { list -> list.filter { it.reminder.id != id } }
 
+    /** The snooze of [id] is no longer needed: its alarm goes too. */
+    fun dropSnooze(ctx: Context, id: String) {
+        unsnooze(ctx, id)
+        val i = Intent(ctx, ReminderReceiver::class.java).setAction(SNOOZE_PREFIX + id)
+        ctx.getSystemService(AlarmManager::class.java)
+            ?.cancel(PendingIntent.getBroadcast(ctx, (SNOOZE_PREFIX + id).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+    }
+
     /** The alarm that shows [r] again at [at], through [ReminderReceiver]; its own action, so rescheduling the regular alarms never cancels it. */
     private fun setSnooze(ctx: Context, r: Reminder, at: Long) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
@@ -124,12 +132,7 @@ object Alarms {
 
     /** Signing out: the snoozes and the reminders to come belong to the account that leaves. */
     fun forget(ctx: Context) {
-        val am = ctx.getSystemService(AlarmManager::class.java)
-        for (k in snoozed(ctx)) {
-            val i = Intent(ctx, ReminderReceiver::class.java).setAction(SNOOZE_PREFIX + k.reminder.id)
-            am?.cancel(PendingIntent.getBroadcast(ctx, (SNOOZE_PREFIX + k.reminder.id).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        }
-        change(ctx, KEY_SNOOZED) { emptyList() }
+        snoozed(ctx).forEach { dropSnooze(ctx, it.reminder.id) }
         change(ctx, KEY_SHOWING) { emptyList() }
         schedule(ctx, emptyList())
     }

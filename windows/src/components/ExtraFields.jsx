@@ -5,6 +5,7 @@ import { ChevronDown16Regular, ErrorCircle16Regular, Search16Regular } from '@fl
 import { matches, searchable } from '../lib/optionSearch.js';
 import { useStore } from '../store/useStore.js';
 import { knownPeople, pagePeople, peopleOptions } from '../lib/people.js';
+import { keepEnter } from '../lib/uiHelpers.js';
 import { propIcon } from './fieldIcons.jsx';
 import { DateInput, RequiredMark, TimeInput, useLayer, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
@@ -88,7 +89,7 @@ export function MultiSelect({ id, labelId, options, value, onChange, onCommit, i
         <ChevronDown16Regular aria-hidden="true" style={{ flex: 'none' }} />
       </button>
       {open && (
-        <div className={`multi-pop${search ? ' select-pop' : ''}`} role="group" aria-labelledby={labelId} ref={pop}>
+        <div className={`multi-pop${search ? ' select-pop' : ''}`} role="group" aria-labelledby={labelId} ref={pop} onKeyDown={(e) => keepEnter(e)}>
           {search && (
             <span className="select-search">
               <Search16Regular aria-hidden="true" />

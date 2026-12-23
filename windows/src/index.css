@@ -115,6 +115,15 @@ button:disabled,
     outline-offset: 2px;
     border-radius: var(--r-s);
 }
+/* Inside something that cuts off what sticks out: the ring is drawn on the inside. */
+.period-btn:focus-visible,
+.day-line button:focus-visible,
+.timer-chip button:focus-visible,
+.view-seg .seg button:focus-visible,
+.card button.body:focus-visible,
+.routine-open:focus-visible {
+    outline-offset: -2px;
+}
 a {
     color: var(--accent-text);
 }
@@ -319,7 +328,9 @@ select.input {
     font-weight: 600;
 }
 /* A dropdown's own wrapper is a span too: it keeps the text style of the value. */
-.field > .multi-menu {
+.field > .multi-menu,
+.field > .date-input,
+.field > .row {
     font-size: inherit;
     font-weight: inherit;
 }
@@ -5410,6 +5421,20 @@ button.tick-circle:focus-visible .tick-hover {
 .tick-inner svg {
     width: 16px;
     height: 16px;
+}
+/* A finger's 44 px, around the 32 px that shows. */
+@media (pointer: coarse) {
+    button.tick-circle {
+        position: relative;
+    }
+    button.tick-circle::after {
+        content: "";
+        position: absolute;
+        inset: -6px;
+    }
+    .add-select {
+        min-height: 44px;
+    }
 }
 /* Centred on the card, as a routine's row on the Routines board and the phone's task and routine
    rows (Wim, 2026-12-21: level with the first line looked too low beside the routines). */

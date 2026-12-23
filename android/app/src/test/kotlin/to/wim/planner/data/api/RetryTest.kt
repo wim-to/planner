@@ -45,7 +45,7 @@ class RetryTest {
         fun page(n: Int) = HttpResponse(200, """{"tasks":[${(1..n).joinToString(",") { """{"id":"t$it"}""" }}]}""")
         val answers = mutableListOf(page(100), page(3))
         val http = FakeHttp { _, _, _, _ -> answers.removeAt(0) }
-        val tasks = ClickUpClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.CLICKUP)).tasks(ClickUpSource("list", "L", "List"), "1", null)
+        val tasks = ClickUpClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.CLICKUP)).tasks(ClickUpSource("list", "L", "List"), null)
         assertEquals(103, tasks.size)
     }
 }

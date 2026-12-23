@@ -19,7 +19,8 @@ import to.wim.planner.widget.Widgets
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
-        if (intent.action?.startsWith(Alarms.SNOOZE_PREFIX) == true) Alarms.unsnooze(context, r.id)
+        val snoozed = intent.action?.startsWith(Alarms.SNOOZE_PREFIX) == true
+        if (snoozed) Alarms.unsnooze(context, r.id)
         // A combined reminder stands for its parts too, so none of them comes late on its own.
         Reminders.shownIds(r).forEach { Alarms.markFired(context, it) }
         if (!Notifications.canShow(context)) return
@@ -30,6 +31,8 @@ class ReminderReceiver : BroadcastReceiver() {
         app.appScope.launch {
             try {
                 app.ensureStarted()
+                // Done or ticked off since it was snoozed.
+                if (snoozed && !Restore.stillDue(app, r)) return@launch
                 // Whatever goes wrong with its buttons, the reminder itself still shows.
                 val buttons = runCatching { QuickActionReceiver.actionsFor(app, r) }.getOrDefault(Notifications.Buttons(emptyList()))
                 // The watch's copy gets the same buttons, those that work there (Wim, 2026-12-18).
@@ -159,11 +162,12 @@ class ClockReceiver : BroadcastReceiver() {
 
 /** The periodic background refresh (~15 min) and the one-off refresh after a calendar changed elsewhere. */
 class RefreshJob : JobService() {
-    private var job: Job? = null
+    /** Per job id: the periodic refresh and the one-off run in this same service, at times together. */
+    private val jobs = HashMap<Int, Job>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext as PlannerApp
-        job = app.appScope.launch {
+        jobs[params.jobId] = app.appScope.launch {
             var toggl = params.extras.getBoolean(Alarms.EXTRA_TOGGL)
             var ok = true
             Background.gate.start()
@@ -182,7 +186,7 @@ class RefreshJob : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        job?.cancel()
+        jobs.remove(params.jobId)?.cancel()
         return true
     }
 }

@@ -89,7 +89,8 @@ value. What a newer version of the app stores and this one doesn't know goes bac
 default this version adds is no change of the device (2026-12-22). Where both devices changed the same value,
 the device that saves last wins (Wim, 2026-12-06: no change of another device may be lost
 otherwise). A pull never goes back to an older copy than the device last had (the server's reads
-can lag a moment behind its saves). Windows/web: `lib/merge3.js`; Android: `SyncMerge`. The `planning`
+can lag a moment behind its saves). A task's planned start and end (`ps`, `pe`) and a meeting link's calendar and event (`cal`, `ev`) are one
+value in the merge. Windows/web: `lib/merge3.js`; Android: `SyncMerge`. The `planning`
 document is `{ updatedAt, plans: {…}, meetings: { "<notion|clickup>:<taskId>": { cal, ev, o? } } }`
 (section 4); `o` (Wim, 2026-11-29) is an optional order number inside the meeting: apps that
 don't know it ignore it, and a link without it sorts after the numbered ones. Device-only state (window size, current view and date, dock

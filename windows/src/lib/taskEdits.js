@@ -13,18 +13,19 @@ export const KEEP_MS = 10 * 60 * 1000;
 const MAX = 200;
 
 /**
- * `list` with the latest of `edits` ({key, put}) per task: a task with `put` null is gone (deleted, or
- * ticked off and out of the lists), else shown as `put` changes it. A changed task the load
+ * `list` with `edits` ({key, put}, the oldest first) laid over it: a task with `put` null is gone
+ * (deleted, or ticked off and out of the lists) until a later change puts it back, else shown as
+ * every `put` changes it (the fields, or a function of the task). A changed task the load
  * doesn't give isn't added (its service decides what exists).
  */
 export function applyTaskEdits(list, edits) {
   if (!edits.length) return list;
-  // The latest change of a task counts (an undo after a delete puts it back).
-  const last = new Map(edits.map((e) => [e.key, e]));
   return list.flatMap((x) => {
-    const e = last.get(x.key);
-    if (!e) return [x];
-    return e.put ? [{ ...x, ...e.put }] : [];
+    const mine = edits.filter((e) => e.key === x.key);
+    if (!mine.length) return [x];
+    // The latest change of a task counts (an undo after a delete puts it back).
+    if (!mine[mine.length - 1].put) return [];
+    return [mine.reduce((y, { put }) => (put ? { ...y, ...(typeof put === 'function' ? put(y) : put) } : y), x)];
   });
 }
 

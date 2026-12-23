@@ -15,9 +15,9 @@ class ListEditsTest {
     fun `a change made during a load stays, one made before it doesn't`() {
         val e = edits()
         e.record(100, listOf(a), listOf(a.copy(text = "edited")))
-        assertEquals(listOf(a.copy(text = "edited"), b), e.apply(listOf(a, b), 100))
+        assertEquals(listOf(a.copy(text = "edited"), b), e.apply(listOf(a, b), 100, 200))
         val loaded = listOf(a, b)
-        assertSame(loaded, e.apply(loaded, 101))
+        assertSame(loaded, e.apply(loaded, 101, 200))
     }
 
     @Test
@@ -25,8 +25,8 @@ class ListEditsTest {
         val e = edits()
         e.record(100, listOf(a), listOf(a, b))
         e.record(110, listOf(a, b), listOf(b))
-        assertEquals(listOf(b), e.apply(listOf(a), 90))
-        assertEquals("the load has it already: once", listOf(b), e.apply(listOf(b), 90))
+        assertEquals(listOf(b), e.apply(listOf(a), 90, 200))
+        assertEquals("the load has it already: once", listOf(b), e.apply(listOf(b), 90, 200))
     }
 
     @Test
@@ -34,14 +34,14 @@ class ListEditsTest {
         val e = edits()
         e.record(100, emptyList(), listOf(b))
         e.record(120, listOf(b), listOf(b.copy(text = "later")))
-        assertEquals(listOf(a, b.copy(text = "later")), e.apply(listOf(a), 90))
+        assertEquals(listOf(a, b.copy(text = "later")), e.apply(listOf(a), 90, 200))
     }
 
     @Test
     fun `an edited item the load no longer has stays gone`() {
         val e = edits()
         e.record(100, listOf(a), listOf(a.copy(text = "edited")))
-        assertEquals(emptyList<Item>(), e.apply(emptyList(), 90))
+        assertEquals(emptyList<Item>(), e.apply(emptyList(), 90, 200))
     }
 
     @Test
@@ -49,9 +49,9 @@ class ListEditsTest {
         val e = edits()
         val edited = a.copy(text = "edited")
         e.record(100, listOf(a), listOf(edited))
-        assertEquals(listOf(a), e.apply(listOf(a), 105))
+        assertEquals(listOf(a), e.apply(listOf(a), 105, 200))
         e.saved(110, edited)
-        assertEquals(listOf(edited), e.apply(listOf(a), 105))
+        assertEquals(listOf(edited), e.apply(listOf(a), 105, 200))
         assertEquals(listOf(edited), e.since(105))
     }
 
@@ -59,8 +59,16 @@ class ListEditsTest {
     fun `an item made offline is found under its real id`() {
         val e = edits()
         e.record(100, emptyList(), listOf(Item("tmp", "new")))
-        e.rename("tmp", "real") { it.copy(id = "real") }
-        assertEquals(listOf(Item("real", "new")), e.apply(listOf(Item("real", "old")), 90))
-        assertEquals(listOf(Item("real", "new")), e.apply(emptyList(), 90))
+        // Hours later it is sent: the load that sent it started before it had its real id.
+        e.sent(5_000, "tmp", Item("real", "new"), until = 65_000)
+        assertEquals(listOf(Item("real", "new")), e.apply(emptyList(), 4_990, 5_100))
+        // For a minute its service's own list may miss it; one that has it counts.
+        assertEquals(listOf(Item("real", "new")), e.apply(emptyList(), 6_000, 6_100))
+        assertEquals(listOf(Item("real", "changed")), e.apply(listOf(Item("real", "changed")), 6_000, 6_100))
+        assertEquals(emptyList<Item>(), e.apply(emptyList(), 70_000, 70_100))
+        // Deleted here in that minute: gone.
+        e.record(7_000, listOf(Item("real", "new")), emptyList())
+        assertEquals(emptyList<Item>(), e.apply(listOf(Item("real", "new")), 6_900, 7_100))
+        assertEquals(emptyList<Item>(), e.apply(emptyList(), 7_050, 7_100))
     }
 }

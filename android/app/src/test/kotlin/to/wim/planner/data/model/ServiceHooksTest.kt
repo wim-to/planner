@@ -28,6 +28,9 @@ class ServiceHooksTest {
             listOf(ClickUpHookTarget("x", "9", "list", "11"), ClickUpHookTarget(null, "9", "workspace", "9"), TogglHookTarget("t", 77)),
             ServiceHooks.targets(settings),
         )
+        // Chosen on the PC: the account's one workspace is where it is.
+        assertEquals(setOf<String?>(null), ServiceHooks.withoutTeam(settings))
+        assertTrue(ClickUpHookTarget(null, "9", "space", "5") in ServiceHooks.targets(settings) { "9" })
     }
 
     @Test

@@ -35,6 +35,21 @@ interface TokenStore {
      */
     val open: Boolean get() = true
 
+    /**
+     * True when the sign-ins went missing without a sign-out (the last ones could only be kept in
+     * memory), also in the runs after it until [settled]: what was loaded and what waits to be sent stays for the same account.
+     */
+    val lost: Boolean get() = false
+
+    /** Nothing is missing any more: the server listed the other accounts, or somebody signed out. */
+    fun settled() = Unit
+
+    /** Tries once more to read the stored sign-ins ([open] false). True when they are read now. */
+    fun reopen(): Boolean = open
+
+    /** Somebody signs in while the stored sign-ins stay unreadable: they make way for new ones. */
+    fun startOver() = Unit
+
     fun load(service: Service, acct: String = Accounts.defaultAcct(service)): StoredAccount?
 
     fun save(service: Service, acct: String, account: StoredAccount?)
@@ -117,11 +132,21 @@ class Accounts(
     /** False when this run could not read the stored sign-ins ([TokenStore.open]): "not connected" then doesn't mean signed out. */
     val storeOpen: Boolean get() = store.open
 
+    /** This phone's own sign-ins went missing without a sign-out: the same account signing in again keeps what is here. */
+    val signInsLost: Boolean get() = !store.open || store.lost
+
     /**
      * True when nobody can say whether this phone is signed in: the stored sign-ins could not be read
      * this run and nobody signed in since. Nothing that belongs to a sign-out may happen then.
      */
     val signInUnknown: Boolean get() = !store.open && status(Service.GOOGLE, MAIN) == AccountStatus.DISCONNECTED
+
+    /** Reads the stored sign-ins after all when that failed at the start ([signInUnknown]): the keystore may only have failed for a moment. */
+    fun reopen(): Boolean {
+        if (store.open || !store.reopen()) return store.open
+        Service.entries.forEach(::publish)
+        return true
+    }
 
     /** Changes with every main account that leaves or comes: an answer asked for before belongs to the old one. */
     @Volatile var session = 0
@@ -253,6 +278,7 @@ class Accounts(
     /** Keeps a sign-in this phone holds itself (the main Google account, or a local account without a server). */
     private suspend fun keepLocal(service: Service, tokens: Tokens) {
         val acct = defaultAcct(service)
+        reopen()
         val previous = store.load(service, acct)
         val other = otherMain(service, previous?.label, tokens.workspaceName)
         if (other != null) {
@@ -267,6 +293,8 @@ class Accounts(
                 session++
                 beforeMainSignIn(kind, tokens.workspaceName)
             }
+            // Kept in memory only, this sign-in would be gone at the next start.
+            if (!store.open) store.startOver()
         }
         save(service, acct, tokens, previous)
         _events.emit(AccountEvent.SignedIn(service))
@@ -439,6 +467,7 @@ class Accounts(
                 syncing = false
             }
             _serverProblem.value = problem
+            if (problem == null) store.settled()
             problem == null
         }
         val events = synchronized(deferred) { deferred.toList().also { deferred.clear() } }

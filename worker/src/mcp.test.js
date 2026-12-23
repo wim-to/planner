@@ -945,6 +945,10 @@ test('list_tasks says so when the ClickUp workspace of a space could not be read
   const fine = await clickUpSpace({ t1: wrong, t2: task });
   assert.deepEqual(fine.data.tasks.map((t) => t.title), ['Bellen']);
   assert.equal(fine.data.problems, undefined);
+  // "Open tasks only": a status of ClickUp's group "done" comes along in the answer and is left out.
+  const done = { id: 'c2', name: 'Klaar', status: { status: 'klaar', type: 'done' } };
+  const open = await clickUpSpace({ t1: wrong, t2: () => [200, { tasks: [...task()[1].tasks, done], last_page: true }] });
+  assert.deepEqual(open.data.tasks.map((t) => t.title), ['Bellen']);
 });
 
 test('two projects that share one time database list each entry once', async () => {

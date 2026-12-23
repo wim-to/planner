@@ -55,6 +55,36 @@ class ApiClientsTest {
     }
 
     @Test
+    fun `clickup sources chosen on the PC have no workspace and still load`() = runBlocking {
+        val store = MemoryTokenStore().apply { save(Service.CLICKUP, StoredAccount("pk", null, null)) }
+        val api = "https://api.clickup.com/api/v2"
+        var limit = false
+        val http = FakeHttp { _, url, _, _ ->
+            when {
+                url == "$api/team" -> HttpResponse(200, """{"teams":[{"id":"8","name":"Ander"},{"id":"9","name":"Werk"}]}""")
+                "/team/8/" in url -> HttpResponse(if (limit) 429 else 404, "{}")
+                else -> HttpResponse(200, """{"tasks":[{"id":"t"}],"last_page":true}""")
+            }
+        }
+        val client = ClickUpClient(ServiceCaller(http, Accounts(store, FakeAuthApi()), Service.CLICKUP, authHeader = { "Authorization" to it }))
+        fun asked() = http.requests.map { it.removePrefix("GET $api/").removeSuffix(" pk") }.also { http.requests.clear() }
+
+        assertEquals(1, client.tasks(ClickUpSource("list", "11", "L"), null).size)
+        assertEquals(listOf("list/11/task?include_closed=false&subtasks=true&page=0"), asked())
+        assertEquals(1, client.doneTasks(ClickUpSource("list", "11", "L", mine = true), "7", 1000).size)
+        assertEquals(listOf("list/11/task?include_closed=true&subtasks=true&assignees%5B%5D=7&date_updated_gt=1000&page=0"), asked())
+        // A space is in one of the workspaces: the one that refuses is skipped.
+        assertEquals(1, client.tasks(ClickUpSource("space", "5", "S"), null).size)
+        assertEquals("team/9/task?include_closed=false&subtasks=true&space_ids%5B%5D=5&page=0", asked().last())
+        // Known: asked there, as before.
+        client.tasks(ClickUpSource("list", "11", "L", team = "9"), null)
+        assertEquals(listOf("team/9/task?include_closed=false&subtasks=true&list_ids%5B%5D=11&page=0"), asked())
+        // Too many requests is not "no tasks".
+        limit = true
+        assertEquals(429, (runCatching { client.tasks(ClickUpSource("space", "5", "S"), null) }.exceptionOrNull() as ApiException).code)
+    }
+
+    @Test
     fun `a clickup task is deleted with DELETE on the task`() = runBlocking {
         val store = MemoryTokenStore().apply { save(Service.CLICKUP, StoredAccount("pk", null, null)) }
         val http = FakeHttp { _, _, _, _ -> HttpResponse(200, "{}") }

@@ -145,6 +145,7 @@ class PlannerApp : Application() {
                 signingOut = device.get(DeviceKeys.SIGNING_OUT) == "1",
                 mainConnected = demoMode || accounts.status(Service.GOOGLE, Accounts.MAIN) != AccountStatus.DISCONNECTED,
                 nothingLoaded = repository.nothingLoaded(),
+                lost = accounts.signInsLost,
             )
             when (step) {
                 TokenFile.Start.FINISH_SIGN_OUT -> finishSignOut()
@@ -331,10 +332,19 @@ class PlannerApp : Application() {
                 accounts.forgetLinked()
             }
             // Signing in again after a start that could not read the sign-ins: the same account keeps what it had.
-            repository.claim(email, sameAccountKeeps = !accounts.storeOpen)
-            if (kind == MainSignIn.UNKNOWN) device.clearAccountKeys()
-            if (kind == MainSignIn.UNKNOWN) profile.clear()
-            if (kind == MainSignIn.UNKNOWN) runCatching { Notifications.forget(this) }
+            val lost = accounts.signInsLost
+            val same = repository.claim(email, sameAccountKeeps = lost)
+            // Somebody else after sign-ins that went missing: no sign-out took the first one's things away.
+            val other = lost && !same
+            if (other && kind != MainSignIn.UNKNOWN) {
+                routines.clear()
+                routinesCache.write("")
+            }
+            if (kind == MainSignIn.UNKNOWN || other) {
+                device.clearAccountKeys()
+                profile.clear()
+                runCatching { Notifications.forget(this) }
+            }
         }
         // Registered while signed in with Google (settings sync); again after every Google sign-in.
         // Demo mode has no real account to register with the Planner server.
