@@ -334,6 +334,19 @@ class RoutineStoreTest {
         assertEquals(emptyList<JsonObject>(), past(cal))
     }
 
+    @Test fun `deleting a routine takes the moments planned later along, not the past ones`() = runBlocking {
+        val cal = FakeCalendar(zone)
+        val s = store(calendar = cal)
+        val r = withRoutine(s, Routine(name = "Wandelen", times = emptyList()))
+        val today = nowAt.toLocalDate()
+        s.plan(r, today.minusDays(1), "10:00")
+        s.plan(r, today, "10:00")
+        s.plan(r, today.plusDays(9), "10:00")
+        s.delete(r)
+        assertEquals(1, cal.events.size)
+        assertEquals(listOf(today.minusDays(1).toString()), s.state.value.events.map { it.day })
+    }
+
     @Test fun `status back to open removes the page, the event stays`() = runBlocking {
         val cal = FakeCalendar(zone)
         val s = store(calendar = cal)

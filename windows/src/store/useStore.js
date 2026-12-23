@@ -48,7 +48,7 @@ import { guestsChanged, guestsOf, mergeAttendees } from '../lib/guests.js';
 import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contacts.js';
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, followingTimes, hasCount, isFirst, occurrenceBody, scopeQuestion, moveRecurrence, seriesZone, shiftSeriesTimes, splitRecurrence, withSkipped } from '../lib/recurring.js';
-import { formatStock, momentStates, normalizeRoutinesFilter, remapRoutines, routineReminders } from '../lib/routines.js';
+import { formatStock, normalizeRoutinesFilter, reminderState, remapRoutines, routineReminders } from '../lib/routines.js';
 import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
@@ -1849,8 +1849,8 @@ export const useStore = create((set, get) => {
       // A routine's reminder missed while the PC slept or Planner was closed comes now, while its moment is still open.
       const stillOpen = (x) => {
         const r = s.routines.list.find((y) => y.id === x.target.id);
-        const m = r && momentStates(r, new Date(`${x.day}T00:00:00`), s.routineLogs(), new Date(now)).find((y) => y.time === x.time);
-        return m?.state === 'open' || m?.state === 'planned';
+        const state = r && reminderState(r, x.day, x.time, s.routineLogs(), new Date(now));
+        return state === 'open' || state === 'planned';
       };
       const routineItems = routinesOn
         ? [...coming, ...lateRoutines(remindersFrom(now - LATE_ROUTINE_MS, LATE_ROUTINE_MS).filter((r) => !r.supply && !r.count).map((r) => ({ ...toItem(r), day: r.day, time: r.time })), coming, fired, now, stillOpen, since)]

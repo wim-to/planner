@@ -18,6 +18,7 @@ import to.wim.planner.watch.WatchCalendar
 import to.wim.planner.watch.WatchTarget
 import to.wim.planner.watch.WatchTimer
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
@@ -241,21 +242,21 @@ object WatchData {
     }
 
     /** The watch's Routines page from the widget's rows ([Routines.widgetRows]), each with [Routines.rowDetail]. */
-    fun routines(rows: List<WidgetRoutine>, today: String, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
+    fun routines(rows: List<WidgetRoutine>, today: String, now: LocalDateTime, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), progress: (Int, Int) -> String): List<WatchRoutine> = rows.map { row ->
         WatchRoutine(
             row.routine.key, row.routine.name, row.routine.icon, Routines.rowDetail(row, today, progress), row.finished, row.count != null,
             // The colour of its project, else of its category, as on the phone (TickMarks.routineColor).
             late = Routines.rowLate(row), color = RoutineEvents.place(row.routine, cats, projects).color,
             // How far its tick circle is filled (TickMarks.routine).
             progress = TickMarks.routine(row).progress,
-            line = Routines.rowLine(row, today, progress).takeIf { it != Routines.rowDetail(row, today, progress) },
+            line = Routines.rowLine(row, today, now, progress).takeIf { it != Routines.rowDetail(row, today, progress) },
         )
     }
 
     /** The watch's Routines page in the Routines tab's sections ([Routines.widgetSections]), each row with its section. */
-    fun routineSections(sections: List<Pair<String, List<WidgetRoutine>>>, today: String, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), dueNow: (Routine) -> Boolean = { true }, progress: (Int, Int) -> String): List<WatchRoutine> =
+    fun routineSections(sections: List<Pair<String, List<WidgetRoutine>>>, today: String, now: LocalDateTime, cats: Map<String, RoutineCat> = emptyMap(), projects: List<Project> = emptyList(), dueNow: (Routine) -> Boolean = { true }, progress: (Int, Int) -> String): List<WatchRoutine> =
         sections.flatMap { (group, rows) ->
-            routines(rows, today, cats, projects, progress).mapIndexed { i, r ->
+            routines(rows, today, now, cats, projects, progress).mapIndexed { i, r ->
                 // A "2x per month" routine isn't today's until its next time is due (WatchRoutine.due).
                 val due = group == WatchRoutine.TODAY || group == WatchRoutine.DAY || dueNow(rows[i].routine)
                 r.copy(group = group, due = due)

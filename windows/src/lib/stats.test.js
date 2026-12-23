@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STATS_MAX, STATS_PERIODS, doneSince, normalizeStatsPeriod, statsDates, statsPeriodsOf, statsTasks, foldParts, normalizeRoutinesPeriod, periodDays, periodDaysText, routineScopeSplit, routineStats, statsWindow, taskDoneSince, taskOverview, taskPeriod, taskScopeSplit, timeScopeSplit, timeStats } from './stats.js';
 import { normalizeRoutine } from './routines.js';
-import { ymd } from './dates.js';
+import { addDays, ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -254,6 +254,11 @@ test('Routines: a count routine counts in times, the week still running too; a c
   // "0 of 2" as the routine's own row says, not "0 of 0" while the week runs (Wim, 2026-12-16).
   assert.deepEqual(s.parts.find((p) => p.key === 'Sport'), { key: 'Sport', value: 0, done: 0, total: 2 });
   const one = routineStats([sport], [{ routine: 's1', day: '2026-12-14', time: null, state: 'done', count: 3 }], statsWindow({ kind: 'week' }, NOW, 1), NOW, 1);
+  // Of the week still running nothing is missed yet; of last week two (audit 2026-12-23, round 2).
+  assert.equal(routineStats([sport], logs, statsWindow({ kind: 'week' }, NOW, 1), NOW, 1).missed, 0);
+  const ended = (r) => routineStats([r], [], { from: addDays(NOW, -7), to: addDays(NOW, -6), prevFrom: addDays(NOW, -8), prevTo: addDays(NOW, -7) }, NOW, 1).missed;
+  assert.equal(ended(sport), 2);
+  assert.equal(ended({ ...sport, created: '2026-12-13' }), 0);
   // Three times done of two: the share stops at the target.
   assert.equal(one.done, 2);
   assert.equal(one.total, 2);

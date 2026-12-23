@@ -5,7 +5,7 @@
 import { addDays, dayStart, parseAny, parseYMD, ymd } from './dates.js';
 import { normalizeListPeriod, normalizePeriod, periodRange } from './timePeriod.js';
 import { entryMinutes } from './timeGroups.js';
-import { momentStates, countProgress, isDue, unplannedOnly } from './routines.js';
+import { beforeCreated, momentStates, countProgress, isDue, unplannedOnly } from './routines.js';
 import { RANGE_OF_KIND, datesOn, kindOfRange, normalizeDates, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
 import { withoutInvoiced } from './timeTracking.js';
 
@@ -217,11 +217,13 @@ export function taskDoneSince(dates, now = new Date(), weekStart = 1) {
 
 /**
  * Done and due moments of one routine between two days (inclusive `fromDay`, exclusive `toDay`),
- * up to now: a count routine counts its times per period ("1 of 2"), the one going on too.
+ * up to now: a count routine counts its times per period ("1 of 2"), the one going on too, of which
+ * nothing is `missed` yet.
  */
 function routineShare(r, logs, fromDay, toDay, now, weekStart) {
   let done = 0;
   let total = 0;
+  let missed = 0;
   const last = new Date(Math.min(toDay.getTime(), addDays(dayStart(now), 1).getTime()));
   if (r.repeat === 'count') {
     const seen = new Set();
@@ -231,10 +233,14 @@ function routineShare(r, logs, fromDay, toDay, now, weekStart) {
       const p = countProgress(r, d, logs, weekStart);
       if (seen.has(p.from)) continue;
       seen.add(p.from);
+      const over = p.to <= ymd(now);
+      if (over && beforeCreated(r, p)) continue;
+      const did = Math.min(p.done, p.target);
       total += p.target;
-      done += Math.min(p.done, p.target);
+      done += did;
+      if (over) missed += p.target - did;
     }
-    return { done, total };
+    return { done, total, missed };
   }
   for (let d = new Date(fromDay); d < last; d = addDays(d, 1)) {
     if (!isDue(r, d)) continue;
@@ -245,7 +251,7 @@ function routineShare(r, logs, fromDay, toDay, now, weekStart) {
       if (s.state === 'done') done += 1;
     }
   }
-  return { done, total };
+  return { done, total, missed: total - done };
 }
 
 const pct = (d, t) => (t ? Math.round((d / t) * 100) : null);
@@ -262,8 +268,8 @@ export function routineStats(routines, logs, win, now = new Date(), weekStart = 
   const floor = new Date(Math.max(parseYMD(first).getTime(), addDays(dayStart(now), -366).getTime()));
   const sum = (a, b, list = active) => list.reduce((acc, r) => {
     const s = routineShare(r, logs, dayStart(a < floor && !win.prevFrom ? floor : a), dayStart(b), now, weekStart);
-    return { done: acc.done + s.done, total: acc.total + s.total };
-  }, { done: 0, total: 0 });
+    return { done: acc.done + s.done, total: acc.total + s.total, missed: acc.missed + s.missed };
+  }, { done: 0, total: 0, missed: 0 });
   const cur = sum(win.from, win.to);
   // The stretch before: whole days up to the same weekday/day of month as today.
   const prevEnd = win.prevFrom ? addDays(dayStart(win.prevTo), win.prevTo > dayStart(win.prevTo) ? 1 : 0) : null;
@@ -283,7 +289,7 @@ export function routineStats(routines, logs, win, now = new Date(), weekStart = 
     const total = rest.reduce((n, p) => n + p.total, 0);
     shown.push({ key: 'other', value: done, done, total, keys: rest.map((p) => p.key) });
   }
-  return { value: pct(cur.done, cur.total), prev: before ? pct(before.done, before.total) : null, done: cur.done, total: cur.total, parts: shown };
+  return { value: pct(cur.done, cur.total), prev: before ? pct(before.done, before.total) : null, done: cur.done, total: cur.total, missed: cur.missed, parts: shown };
 }
 
 /** The window as days for the time queries: from the stretch before (or the period) on. */

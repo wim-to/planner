@@ -23,10 +23,8 @@ data class TimeStats(val value: Long, val prev: Long?, val invoiced: Long, val p
 /** Taken: open tasks of the list, done of the period (null without bounds), late, planned and per project. */
 data class TaskOverview(val value: Int, val done: Int?, val total: Int?, val late: Int, val planned: Int, val unplanned: Int, val parts: List<StatsPart>)
 
-/** Routines: percent done, before, moments done of [total], and per category (value = done, total = moments). */
-data class RoutineStats(val value: Int?, val prev: Int?, val done: Int = 0, val total: Int = 0, val parts: List<StatsPart>) {
-    val missed: Int get() = total - done
-}
+/** Routines: percent done, before, moments done of [total], [missed] (what is still to do now isn't), and per category (value = done, total = moments). */
+data class RoutineStats(val value: Int?, val prev: Int?, val done: Int = 0, val total: Int = 0, val parts: List<StatsPart>, val missed: Int = 0)
 
 /**
  * The summary on top of Routines, Taken and Tijd (Wim, 2026-12-14; spec section 6, "Overzicht
@@ -177,9 +175,18 @@ object Stats {
         return if (first != null && first.isBefore(back)) first else back
     }
 
-    /** Done and counted moments of one routine on the days [fromDay, toDay), up to now. */
-    private fun share(r: Routine, logs: List<RoutineLog>, fromDay: LocalDate, toDay: LocalDate, now: LocalDateTime, weekStart: Int): Pair<Int, Int> {
+    /** Moments done, counted and missed. */
+    private data class Share(val done: Int, val total: Int, val missed: Int) {
+        operator fun plus(o: Share) = Share(done + o.done, total + o.total, missed + o.missed)
+    }
+
+    /**
+     * The moments of one routine on the days [fromDay, toDay), up to now. Of a count routine's period
+     * that is still going nothing is missed yet.
+     */
+    private fun share(r: Routine, logs: List<RoutineLog>, fromDay: LocalDate, toDay: LocalDate, now: LocalDateTime, weekStart: Int): Share {
         var done = 0
+        var missed = 0
         var total = 0
         val today = now.toLocalDate()
         val last = minOf(toDay, today.plusDays(1))
@@ -192,10 +199,14 @@ object Stats {
                 val p = Routines.countProgress(r, d, logs, weekStart)
                 d = d.plusDays(1)
                 if (!seen.add(p.from)) continue
+                val over = p.to <= today.toString()
+                if (over && Routines.beforeCreated(r, p)) continue
+                val did = minOf(p.done, p.target)
                 total += p.target
-                done += minOf(p.done, p.target)
+                done += did
+                if (over) missed += p.target - did
             }
-            return done to total
+            return Share(done, total, missed)
         }
         while (d.isBefore(last)) {
             if (Routines.isDue(r, d)) {
@@ -208,7 +219,7 @@ object Stats {
             }
             d = d.plusDays(1)
         }
-        return done to total
+        return Share(done, total, total - done)
     }
 
     private fun pct(done: Int, total: Int): Int? = if (total == 0) null else Math.round(done * 100.0 / total).toInt()
@@ -223,8 +234,8 @@ object Stats {
         // Alle: from the first logged day on (at most a year back), not from the year 2000.
         val first = logs.mapNotNull { runCatching { LocalDate.parse(it.day) }.getOrNull() }.minOrNull() ?: now.toLocalDate()
         val floor = maxOf(first, now.toLocalDate().minusDays(366))
-        fun sum(a: LocalDate, b: LocalDate, list: List<Routine> = active): Pair<Int, Int> =
-            list.fold(0 to 0) { acc, r -> share(r, logs, a, b, now, weekStart).let { (d, t) -> acc.first + d to acc.second + t } }
+        fun sum(a: LocalDate, b: LocalDate, list: List<Routine> = active): Share =
+            list.fold(Share(0, 0, 0)) { acc, r -> acc + share(r, logs, a, b, now, weekStart) }
         val start = w.from.toLocalDate().let { if (w.prevFrom == null && it.isBefore(floor)) floor else it }
         val cur = sum(start, w.to.toLocalDate())
         val before = w.prevFrom?.let { pf ->
@@ -242,7 +253,7 @@ object Stats {
         val rest = if (parts.size > MAX) parts.drop(MAX - 1) else emptyList()
         val shown = (if (rest.isEmpty()) parts else parts.take(MAX - 1)).map { (k, d, t) -> StatsPart(k, d.toLong(), t) }
         val other = if (rest.isEmpty()) emptyList() else listOf(StatsPart(OTHER, rest.sumOf { it.second }.toLong(), rest.sumOf { it.third }, rest.map { it.first }))
-        return RoutineStats(pct(cur.first, cur.second), before?.let { pct(it.first, it.second) }, cur.first, cur.second, shown + other)
+        return RoutineStats(pct(cur.done, cur.total), before?.let { pct(it.done, it.total) }, cur.done, cur.total, shown + other, cur.missed)
     }
 
     /**

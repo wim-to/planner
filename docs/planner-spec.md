@@ -1047,7 +1047,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   routine_history gives it as `checked_off_at`. Missed moments are never stored: a moment is missed on a
   past day, or 60 minutes after its time, or once the next moment of the day has come.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
-  small label with its state; **Gedaan** and **Overslaan** act on the next open moment), **Per
+  small label with its state; **Gedaan** and **Overslaan** act on the moment whose time has come or
+  comes within the hour, else on the last one missed (08:00 ticked at 09:10 is 08:00, not 20:00),
+  else on the next one, as does the status in a routine's panel; audit 2026-12-23, round 2), **Per
   dag**, **Deze week**, **Deze maand** (the counted routines with a bar and "1 van 3", and +1; the
   week starts on `weekStart`) and **Gepauzeerd** (Hervatten). Gedaan, +1 and Overslaan never ask:
   a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully

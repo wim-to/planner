@@ -68,7 +68,7 @@ object WatchSync {
         val settings = app.repository.settings.value
         val dueNow = { r: to.wim.planner.data.model.Routine -> to.wim.planner.data.model.Routines.countDueNow(r, st.all, now.toLocalDate(), settings.weekStart) }
         // Each routine in its own project's colour (routines come from every project's routine databases), under the Routines tab's headings.
-        return WatchData.routineSections(sections, words.getString(R.string.routine_today), settings.routines?.cats.orEmpty(), settings.projects, dueNow) { done, target -> words.getString(R.string.routine_progress, done, target) }
+        return WatchData.routineSections(sections, words.getString(R.string.routine_today), now, settings.routines?.cats.orEmpty(), settings.projects, dueNow) { done, target -> words.getString(R.string.routine_progress, done, target) }
     }
 
     /** The routines and their log when Routines is set up and loaded; null otherwise. */

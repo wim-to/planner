@@ -33,7 +33,7 @@ import { PlanInputs } from './Tasks.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { categorySections, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, formatStock, grid, momentStates, normalizeRoutine, normalizeRoutinesFilter, overview, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow } from '../lib/routines.js';
+import { categorySections, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, FIRST_TIME, formatStock, grid, normalizeRoutine, normalizeRoutinesFilter, overview, panelMoment, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow, withRepeat } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
@@ -575,7 +575,7 @@ function RoutineFields({ value: r, onChange, name, onName, place = null }) {
       </FormCard>
       <FormCard title={t('routines.repeatTitle')}>
         <Field label={t('routines.repeatLabel')}>
-          <Select value={r.repeat} onChange={(v) => set({ repeat: v, days: v === 'days' && !r.days.length ? [1, 2, 3, 4, 5] : r.days })} options={REPEATS.map((k) => [k, t(`routines.repeat.${k}`)])} />
+          <Select value={r.repeat} onChange={(v) => onChange(withRepeat(r, v))} options={REPEATS.map((k) => [k, t(`routines.repeat.${k}`)])} />
         </Field>
         {r.repeat === 'days' && (
           <div className="day-toggles" role="group" aria-label={t('routines.days')}>
@@ -626,7 +626,7 @@ function RoutineFields({ value: r, onChange, name, onName, place = null }) {
             ))}
             {!times.length && <p className="muted small" style={{ margin: 0 }}>{t('routines.noTimes')}</p>}
             <div className="row">
-              <button type="button" className="btn small" onClick={() => set({ times: [...times, times.length ? times[times.length - 1] : '08:00'] })}>
+              <button type="button" className="btn small" onClick={() => set({ times: [...times, times.length ? times[times.length - 1] : FIRST_TIME] })}>
                 <Add16Regular />
                 {t('routines.addTime')}
               </button>
@@ -789,7 +789,7 @@ const valid = (r, name) => name.trim() && (r.repeat !== 'days' || r.days.length)
 export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null, allDay = false }) {
   const t = useT();
   const ready = useStore((s) => s.routinesReady());
-  const [r, setR] = useState(() => normalizeRoutine({ times: ['08:00'] }));
+  const [r, setR] = useState(() => normalizeRoutine({ times: [FIRST_TIME] }));
   const [busy, run] = useBusy();
   // A new routine goes into one of the projects' routine databases; a choice only when there are several.
   useStore((s) => s.settings);
@@ -904,11 +904,6 @@ function RoutineStats({ routine: r }) {
   );
 }
 
-/** The moment a routine's panel is about: the one it was opened from, else the next planned one from today, else none. */
-function panelMoment(routine, moment, logs, now) {
-  if (moment) return moment;
-  return plannedAhead(routine, logs, now, 1)[0] || null;
-}
 
 /** The page a moment was ticked off on, or null. */
 const tickedLog = (m, logs) => logs.find((l) => !isEventLog(l) && l.state !== 'planned' && l.routine === m.routine.id.replace(/-/g, '') && l.day === m.day && (l.time || null) === (m.time || null));
@@ -924,15 +919,8 @@ function whenOf(m) {
   return { day: m.day, start: m.time, end: end >= 1440 ? '00:00' : `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` };
 }
 
-/** The status of the moment the panel is about (or today's next one): open, done or skipped. */
-function stateOf(routine, m, logs, now) {
-  if (m && (m.state === 'done' || m.state === 'skipped')) return m.state;
-  if (m) return 'open';
-  const next = momentStates(routine, now, logs, now);
-  const n = next.find((x) => x.state !== 'done' && x.state !== 'skipped');
-  if (n) return 'open';
-  return next.length ? next[next.length - 1].state : 'open';
-}
+/** The status of the moment the panel is about: open, done or skipped. */
+const stateOf = (m) => (m && (m.state === 'done' || m.state === 'skipped') ? m.state : 'open');
 
 let rowSeq = 0;
 /** A new, empty row of the Planning card (Moment toevoegen), busy or free as the category says. */
@@ -979,7 +967,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const [start, setStart] = useState(() => {
     const now = new Date(nowMs);
     const m = routine ? panelMoment(routine, moment, logs, now) : null;
-    return { m, title: routine ? routine.name : '', state: routine ? stateOf(routine, m, logs, now) : 'open', rows: routine ? planRows(routine, moment, logs, now, place, focusPlan && !moment) : [] };
+    return { m, title: routine ? routine.name : '', state: routine ? stateOf(m) : 'open', rows: routine ? planRows(routine, moment, logs, now, place, focusPlan && !moment) : [] };
   });
   const [draft, setDraft] = useState(start);
   const edit = (patch) => setDraft((d) => ({ ...d, ...patch }));

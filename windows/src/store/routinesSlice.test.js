@@ -238,6 +238,21 @@ test('deleting a routine takes its past out of the calendar too', async () => {
   assert.deepEqual(c.past(), []);
 });
 
+test('deleting a routine takes the moments planned later along, not the past ones (audit 2026-12-23, round 2)', async () => {
+  const shared = sharedNotion();
+  const removed = [];
+  const s = store({ ...shared.notion, archive: async () => {} }, { google: () => ({ remove: async (cal, id) => removed.push(id), event: async () => null }) });
+  await s.get().loadRoutines();
+  const [r] = s.get().routines.list;
+  const ev = (id, days) => {
+    const start = new Date(Date.now() + days * 86400000);
+    return { calId: 'cal@x', id, routineId: 'aaaabbbb', start, end: new Date(+start + 900000), allDay: false };
+  };
+  s.get().events = [ev('old', -2), ev('soon', 2), ev('far', 40), { ...ev('series', 3), recurringEventId: 's' }];
+  assert.equal(await s.get().deleteRoutine(r), true);
+  assert.deepEqual(removed.filter((id) => !id.startsWith('rt')), ['soon', 'far']);
+});
+
 test('offline, a routine paused and resumed is back in the calendar', async () => {
   const c = await withCalendar();
   c.setOffline(true);
@@ -516,4 +531,29 @@ test('a pair of databases that cannot be read keeps its routines, and the others
   gone.delete('db2');
   await s.get().loadRoutines();
   assert.equal(s.get().routines.error, null);
+});
+
+test('ticking or skipping a moment planned in Google Calendar makes its page, and undo removes it (audit 2026-12-23, round 2)', async () => {
+  const day = ymd(new Date());
+  const shared = sharedNotion();
+  const s = store(shared.notion);
+  let undo = null;
+  s.get().pushUndo = (label, fn) => (undo = fn);
+  await s.get().loadRoutines();
+  const [r] = s.get().routines.list;
+  s.get().events = [{ calId: 'cal@x', id: 'e1', routineId: 'aaaabbbb', start: new Date(`${day}T08:00:00`), end: new Date(`${day}T08:15:00`), allDay: false }];
+  const planned = () => s.get().routineLogs().find((l) => l.event);
+  assert.equal(planned().id, 'ev:cal@x|e1');
+  const L = VOCABS.nl.log;
+  const m = { routine: r, day, time: '08:00', state: 'planned', log: planned() };
+  const ways = [() => s.get().tickRoutine(r), () => s.get().tickRoutine(r, { state: 'skipped' }), () => s.get().tickMoment(m), () => s.get().setRoutineState(r, m, 'done'), () => s.get().setRoutineState(r, m, 'skipped')];
+  for (const way of ways) {
+    assert.equal(await way(), true);
+    assert.equal(shared.logs.length, 1);
+    assert.equal(shared.logs[0].properties[L.moment].date.start.slice(0, 16), `${day}T08:00`);
+    assert.match(planned().state, /done|skipped/);
+    await undo();
+    assert.equal(shared.logs.length, 0);
+    assert.equal(planned().state, 'planned');
+  }
 });

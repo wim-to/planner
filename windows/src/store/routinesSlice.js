@@ -11,7 +11,7 @@ import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, serie
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { LOG_DAYS, SUPPLY_KEYS, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 const EMPTY = { list: [], logs: [], loading: false, error: null, loaded: false };
@@ -186,14 +186,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   async function writeLog(routine, before0, after0) {
     // A planned moment in Google Calendar has no page: ticking it off makes one, going back to
     // planned removes the page (the event stays).
-    const strip = (x) => {
-      if (!x || isEventLog(x)) return null;
-      const { event: _event, ...rest } = x;
-      return rest;
-    };
-    const before = strip(before0);
-    const after = strip(after0);
-    if (!before && !after) return before0 ? before0.id : null;
+    const strip = ({ event: _event, ...rest }) => rest;
+    const before = before0 && !isEventLog(before0) ? strip(before0) : null;
+    let after = after0 ? strip(after0) : null;
+    if (after && isEventLog(after)) after = after.state === 'planned' ? null : { ...after, id: undefined };
+    if (!before && !after) return null;
     const c = confOf(routine);
     const n = N(c.acct);
     const id = before ? before.id : tempId();
@@ -557,7 +554,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
           return saved;
         }
         const page = await n.create(c.db, routineProps(r, columnsOf(c), v));
-        const saved = { ...r, id: page.id, url: page.url || '' };
+        const saved = { ...r, id: page.id, url: page.url || '', created: ymd(new Date()) };
         writing(saved.id)();
         setList((list) => [...list.filter((x) => x.id !== saved.id), saved]);
         await syncSeries(null, saved);
@@ -593,13 +590,24 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const n = N(c.acct);
       const list = get().routines.list;
       const logs = get().routines.logs;
+      const planned = plannedAhead(routine, allLogs(), new Date(), Infinity).filter((m) => m.log.event && !evOf(m)?.recurringEventId);
       const done = writing(routine.id);
       set((s) => ({ routines: { ...s.routines, list: s.routines.list.filter((x) => x.id !== routine.id), logs: s.routines.logs.filter((l) => l.routine !== routine.id.replace(/-/g, '')) } }));
       try {
         const pages = await n.queryAll(c.log, routineLogQuery(routine.id, (await names(n, c)).log));
         for (const p of pages) if (!p.archived) await n.archive(p.id);
         await n.archive(routine.id);
+        // The moments planned from today on leave the calendar with it (audit 2026-12-23, round 2).
+        for (const m of planned) {
+          const { calId, id } = m.log.event;
+          try {
+            await google().remove(calId, id, 'none');
+          } catch (e) {
+            if (!e || (e.status !== 404 && e.status !== 410)) toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+          }
+        }
         await syncSeries(routine, null);
+        if (planned.length) await get().loadEvents({ quiet: true });
         toast(t('routines.deleted', { name: routine.name }));
         return true;
       } catch (e) {
@@ -630,7 +638,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         after = before ? { ...before, count: before.count + 1 } : { routine: routine.id.replace(/-/g, ''), day: ymd(on), time: null, state: 'done', count: 1 };
       } else {
         const states = momentStates(routine, now, logs, now);
-        const m = time !== undefined ? states.find((s) => s.time === time) : nextMoment(states);
+        const m = time !== undefined ? states.find((s) => s.time === time) : nextMoment(states, now);
         if (!m || m.state === state) return false;
         before = m.log || null;
         after = { ...(before || { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: m.time, count: 1 }), state };
@@ -753,7 +761,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const logs = allLogs();
       let m = moment;
       if (!m) {
-        const next = nextMoment(momentStates(routine, now, logs, now));
+        const next = nextMoment(momentStates(routine, now, logs, now), now);
         m = next ? { routine, day: ymd(now), time: next.time, state: next.state, log: next.log || null } : null;
       }
       if (state === 'open') {

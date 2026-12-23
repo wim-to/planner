@@ -87,12 +87,12 @@ object NotifyRestore {
     /**
      * The state of [r]'s routine moment at [now] ("open", "planned", "missed", "done", "skipped"):
      * [GONE] when its routine is gone or paused, null when [r] is no routine moment or the moment
-     * isn't one of the routine's own times.
+     * isn't there any more.
      */
     fun momentState(r: Reminder, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime): String? {
         val (key, day, time) = Reminders.routineMoment(r.id) ?: return null
         val routine = routines.firstOrNull { it.key == key }?.takeIf { !it.paused } ?: return GONE
-        return Routines.momentStates(routine, LocalDate.parse(day), logs, now).firstOrNull { it.time == time }?.state
+        return Routines.reminderState(routine, LocalDate.parse(day), time, logs, now)
     }
 
     /** [momentState] of a routine that is gone or paused. */
