@@ -811,6 +811,12 @@ export function resizeEnd(startMinutes, pointerMinutes, step = 15) {
   return Math.min(1440, Math.max(startMinutes + step, Math.round(pointerMinutes / step) * step));
 }
 
+/**
+ * The end (minutes of the day) of a stretch selected on the empty grid from `startMinutes` with the
+ * pointer `y` px below the top of the day: as for a block's bottom edge, so it can end at midnight.
+ */
+export const selectionEnd = (startMinutes, y, hourHeight, step = 15) => resizeEnd(startMinutes, (y / hourHeight) * 60, step);
+
 /** Start minutes for a dropped block of `duration` minutes, kept inside the day. */
 export function snapStart(minutes, duration, step = 15) {
   const s = Math.round(minutes / step) * step;

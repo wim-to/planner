@@ -282,6 +282,12 @@ test('epochOf: wall clock in a time zone, also across summer time; a skipped hou
   assert.equal(epochOf('2026-11-16', null, 'Europe/Brussels'), Date.UTC(2026, 10, 15, 23) / 1000);
   assert.equal(epochOf('2026-03-29', '02:30', 'Europe/Brussels'), null);
   assert.equal(epochOf('nope', null, 'UTC'), null);
+  // A day or a time that doesn't exist is no other day or time.
+  assert.equal(epochOf('2026-02-30', null, 'Europe/Brussels'), null);
+  assert.equal(epochOf('2026-13-01', '10:00', 'UTC'), null);
+  assert.equal(epochOf('2026-12-24', '25:99', 'UTC'), null);
+  assert.equal(epochOf('2026-12-24', '24:00', 'UTC'), null);
+  assert.equal(epochOf('2028-02-29', '23:59', 'UTC'), Date.UTC(2028, 1, 29, 23, 59) / 1000);
 });
 
 test('decodeSync keeps versions and the cursor for writing; findTask takes either id', () => {

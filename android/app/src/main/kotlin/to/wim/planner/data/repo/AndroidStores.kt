@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
+import to.wim.planner.data.auth.TokenFile
 import to.wim.planner.data.auth.TokenStore
 import to.wim.planner.data.model.OutboxStorage
 import to.wim.planner.data.model.PlannerJson
@@ -169,20 +170,50 @@ class OutboxFile(context: Context) : OutboxStorage {
 }
 
 /**
- * Sign-ins in EncryptedSharedPreferences (key in the Android keystore). If the keystore fails,
- * tokens are kept in memory only (the user signs in again after a restart) rather than written
- * unencrypted.
+ * Sign-ins in EncryptedSharedPreferences (key in the Android keystore). A file that can never be
+ * read again (restored from another phone, or its key is lost) is started over. When the keystore
+ * fails for another reason the file stays as it is, and this run keeps tokens in memory only
+ * rather than writing them unencrypted: [open] is false then, and nobody may take that for
+ * "signed out" ([TokenFile]).
  */
 class EncryptedTokenStore(context: Context) : TokenStore {
-    private val prefs: SharedPreferences? = runCatching { open(context) }.getOrElse {
-        // A file the keystore can no longer read (restored or key lost): start it over.
-        runCatching {
-            context.deleteSharedPreferences(DataFiles.TOKENS)
-            open(context)
-        }.getOrNull()
+    /**
+     * Set when a sign-in or sign-out could only be kept in memory: the file then holds who was signed
+     * in before, and the next start may not bring that back (a sign-out undone, or another account
+     * with this one's data). Not backed up, like the file it is about.
+     */
+    private val stale = File(context.noBackupFilesDir, "planner_tokens.stale")
+
+    private val prefs: SharedPreferences? = openOrNull(context)
+
+    override val open: Boolean get() = prefs != null
+
+    private fun openOrNull(context: Context): SharedPreferences? {
+        var tries = 0
+        var deleted = false
+        if (stale.exists()) {
+            deleted = true
+            runCatching { context.deleteSharedPreferences(DataFiles.TOKENS) }
+            runCatching { stale.delete() }
+        }
+        while (true) {
+            try {
+                return create(context)
+            } catch (e: Throwable) {
+                tries++
+                when (TokenFile.afterFailure(e, tries, deleted)) {
+                    TokenFile.Step.DELETE -> {
+                        deleted = true
+                        runCatching { context.deleteSharedPreferences(DataFiles.TOKENS) }
+                    }
+                    TokenFile.Step.RETRY -> Unit
+                    TokenFile.Step.MEMORY -> return null
+                }
+            }
+        }
     }
 
-    private fun open(context: Context): SharedPreferences {
+    private fun create(context: Context): SharedPreferences {
         val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         return EncryptedSharedPreferences.create(
             context,
@@ -219,6 +250,7 @@ class EncryptedTokenStore(context: Context) : TokenStore {
     }
 
     override fun save(service: Service, acct: String, account: StoredAccount?) {
+        if (prefs == null) runCatching { stale.createNewFile() }
         val p = prefix(service, acct)
         write("${p}_access", account?.accessToken)
         write("${p}_refresh", account?.refreshToken)

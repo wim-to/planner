@@ -82,7 +82,7 @@ export function totalsOf(entries, projects) {
 }
 
 export function timeTools(h) {
-  const { ToolError, TOGGL_API, NOTION_API, projectsOf, findProject, toMoment, isDay, nextDay, timeSetup, notionEntryOut } = h;
+  const { ToolError, TOGGL_API, NOTION_API, projectsOf, findProject, toMoment, isDay, nextDay, dayLater, timeSetup, notionEntryOut } = h;
   const enc = encodeURIComponent;
   const acctOf = (cfg) => (cfg && cfg.acct) || '0';
   const togglProjects = (settings) => projectsOf(settings).filter((p) => p.toggl && Number.isInteger(p.toggl.workspaceId));
@@ -219,7 +219,7 @@ export function timeTools(h) {
       const data = await ctx.call('notion', `${NOTION_API}databases/${enc(cfg.db)}/query`, { method: 'POST', token, body });
       for (const pg of data.results || []) {
         if (pg.archived || pg.in_trash) continue;
-        const e = notionEntryOut(pg, cfg, project);
+        const e = notionEntryOut(pg, cfg, project, tz);
         if (!e.start) continue;
         const s = Date.parse(e.start);
         const end = e.running ? ctx.now : Date.parse(e.end || e.start);
@@ -238,16 +238,25 @@ export function timeTools(h) {
     const settings = await ctx.settings();
     const tz = await ctx.timeZone();
     const from = toMoment(args.start, tz, 'start');
-    const to = args.end ? toMoment(isDay(args.end) ? nextDay(args.end) : args.end, tz, 'end') : from + DAY;
+    const to = args.end ? toMoment(isDay(args.end) ? nextDay(args.end) : args.end, tz, 'end') : dayLater(from, tz);
     if (to <= from) throw new ToolError('end must be after start.');
     if (to - from > 62 * DAY) throw new ToolError('Ask for at most two months at once.');
     const chosen = args.project ? [findProject(settings, args.project)] : projectsOf(settings).filter((p) => (p.time && p.time.db) || p.toggl);
     if (args.project && !(chosen[0].time && chosen[0].time.db) && !chosen[0].toggl) throw new ToolError(`"${chosen[0].name}" has no time tracking in Planner.`);
     const entries = [];
     const problems = [];
+    // Projects can share one time database, and nothing in an entry says whose it is: it is read once
+    // and its entries count for the first project (as a running timer does, mcptools.js allRunning).
+    const read = new Map();
     for (const project of chosen.filter((p) => p.time && p.time.db)) {
+      const database = `${acctOf(project.time)}:${String(project.time.db).replace(/-/g, '').toLowerCase()}`;
+      if (read.has(database)) {
+        problems.push(`${project.name}: shares its time database with ${read.get(database)}, so its entries are listed under ${read.get(database)}.`);
+        continue;
+      }
       try {
         entries.push(...(await notionEntries(project, from, to, ctx, tz, problems)));
+        read.set(database, project.name);
       } catch (error) {
         if (args.project || !(error instanceof ToolError)) throw error;
         problems.push(`${project.name}: ${error.message}`);

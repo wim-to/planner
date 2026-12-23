@@ -463,6 +463,47 @@ class OutboxTest {
         assertEquals(listOf("e1" to "delete", "e2" to "update"), ob.targets("google").toList())
     }
 
+    @Test
+    fun `an event that sits in two calendars - a waiting change to one copy leaves the other as loaded`() = runBlocking {
+        // An invitation between two accounts of one person: Google gives both copies the same id.
+        data class Ev(val cal: String, val id: String, val v: Int) {
+            val key get() = "$cal|$id"
+        }
+        val ob = Outbox(MemStorage(), FakeSend { _, _, _ -> offline }.send)
+        ob.request("google", req("PATCH", "calendars/work%40x.be/events/e1", """{"summary":"x"}"""))
+        assertEquals(mapOf("work@x.be|e1" to "update"), ob.eventTargets())
+        val loaded = listOf(Ev("work@x.be", "e1", 1), Ev("home@x.be", "e1", 1), Ev("home@x.be", "e2", 1))
+        val local = listOf(Ev("work@x.be", "e1", 2), Ev("home@x.be", "e1", 1), Ev("home@x.be", "e2", 1))
+        assertEquals(
+            listOf(Ev("work@x.be", "e1", 2), Ev("home@x.be", "e1", 1), Ev("home@x.be", "e2", 1)),
+            Outbox.keepLocal(loaded, local, ob.eventTargets()) { it.key },
+        )
+        // Deleted in one calendar: the other calendar's copy stays.
+        ob.request("google", req("DELETE", "calendars/work%40x.be/events/e1"))
+        assertEquals(listOf(Ev("home@x.be", "e1", 1), Ev("home@x.be", "e2", 1)), Outbox.keepLocal(loaded, local.drop(1), ob.eventTargets()) { it.key })
+    }
+
+    @Test
+    fun `event targets - a waiting move shows the event in the calendar it goes to only`() = runBlocking {
+        data class Ev(val cal: String, val id: String) {
+            val key get() = "$cal|$id"
+        }
+        val ob = Outbox(MemStorage(), FakeSend { _, _, _ -> offline }.send)
+        ob.request("google", req("POST", "calendars/a/events/e2/move", query = mapOf("destination" to "b")))
+        ob.request("google", req("POST", "calendars/a/events", """{"id":"new1","summary":"x"}"""))
+        ob.request("notion", req("PATCH", "pages/p1", """{"properties":{}}"""))
+        assertEquals(mapOf("a|e2" to "delete", "b|e2" to "update", "a|new1" to "create"), ob.eventTargets())
+        // Google still has it in the calendar it leaves; this phone already shows it in the other.
+        val out = Outbox.keepLocal(listOf(Ev("a", "e2"), Ev("a", "e3")), listOf(Ev("b", "e2"), Ev("a", "e3"), Ev("a", "new1")), ob.eventTargets()) { it.key }
+        assertEquals(listOf(Ev("a", "e3"), Ev("b", "e2"), Ev("a", "new1")), out)
+        // Changed again where it is now, then moved back.
+        ob.request("google", req("PATCH", "calendars/b/events/e2", """{"summary":"y"}"""))
+        assertEquals("update", ob.eventTargets()["b|e2"])
+        ob.request("google", req("POST", "calendars/b/events/e2/move", query = mapOf("destination" to "a")))
+        assertEquals("update", ob.eventTargets()["a|e2"])
+        assertEquals("delete", ob.eventTargets()["b|e2"])
+    }
+
     // ------------------------------------------------------------ Android only
 
     @Test

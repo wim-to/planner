@@ -26,7 +26,7 @@ import {
 import { pushLayer } from "../lib/layers.js";
 import { radioStep, readableOn, tabWrap } from "../lib/uiHelpers.js";
 import { isDay } from "../lib/planFields.js";
-import { splitLinks } from "../lib/links.js";
+import { showsAsLinks, splitLinks } from "../lib/links.js";
 import { FOLD_LISTS } from "../lib/fold.js";
 
 export function useT() {
@@ -150,7 +150,7 @@ export function LinkTextArea({ value, onChange, rows, label, readOnly = false })
     const [editing, setEditing] = useState(false);
     const [focusNext, setFocusNext] = useState(false);
     const parts = splitLinks(value);
-    const showing = readOnly || (!editing && parts.some((p) => p.url));
+    const showing = showsAsLinks(value, { readOnly, typing: editing });
     if (showing) {
         const edit = () => {
             if (readOnly) return;
@@ -206,6 +206,8 @@ export function LinkTextArea({ value, onChange, rows, label, readOnly = false })
             value={value}
             autoFocus={focusNext}
             onFocus={(e) => {
+                // Typed in from here on: an address that appears must not swap the field for the link view.
+                setEditing(true);
                 if (!focusNext) return;
                 setFocusNext(false);
                 const end = e.target.value.length;

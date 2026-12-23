@@ -340,6 +340,8 @@ export function epochOf(date, time, tz) {
   const t = time == null ? [0, 0] : /^(\d{2}):(\d{2})$/.exec(time)?.slice(1).map(Number);
   if (!d || !t) return null;
   const wall = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), t[0], t[1]);
+  // A day or time that doesn't exist (30 February, 25:99) would come out as another one.
+  if (new Date(wall).toISOString().slice(0, 16) !== `${date}T${time == null ? '00:00' : time}`) return null;
   try {
     let at = wall - zoneOffset(wall, tz) * 60000;
     at = wall - zoneOffset(at, tz) * 60000;

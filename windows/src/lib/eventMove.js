@@ -16,8 +16,12 @@ export const shiftDays = (ev, n) => ({ start: addDays(ev.start, n), end: addDays
  */
 export const dropAllDay = (ev, grabDay, dropDay) => shiftDays(ev, daysBetween(grabDay, dropDay));
 
-/** A timed event dropped on a whole day: the same times on that day. */
-export const dropOnDay = (ev, day) => shiftDays(ev, daysBetween(ev.start, day));
+/**
+ * A timed event dropped on a whole day: the same times on that day. One that runs over midnight
+ * and was picked up on its second day (`grabDay`) moves as many days as the pointer did, so a drop
+ * on the day it was picked up on leaves it where it is.
+ */
+export const dropOnDay = (ev, day, grabDay = null) => shiftDays(ev, daysBetween(grabDay || ev.start, day));
 
 /**
  * The day under the pointer in a bar that starts on `firstDay` and covers `span` days, with the

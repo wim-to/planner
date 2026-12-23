@@ -1,9 +1,16 @@
 // What a list shows when it has nothing to show: still loading, not set up yet, hidden by the
 // filters, or really empty. And one message instead of the same error for every source.
 
+/**
+ * Whether "nothing is set up yet" can be said: not while the synced settings are pulled for the
+ * first time on this device (`settingsPending`: a new browser or PC with a slow connection), when
+ * the projects may still come. Once that pull has an answer, or none (offline), it can.
+ */
+export const setupState = (settingsPending) => (settingsPending ? 'loading' : 'setup');
+
 /** Taken with no card to show: 'loading' | 'setup' | 'filtered' | 'allPlanned' | 'empty'. */
-export function taskListState({ loading, hasSources, filtersOn, unplanned = false }) {
-  if (!hasSources) return 'setup';
+export function taskListState({ loading, hasSources, filtersOn, unplanned = false, settingsPending = false }) {
+  if (!hasSources) return setupState(settingsPending);
   if (loading) return 'loading';
   // Niet ingepland is a view choice, not a filter: with nothing left to plan, say so (Wissen keeps it).
   return filtersOn ? 'filtered' : unplanned ? 'allPlanned' : 'empty';
@@ -23,8 +30,8 @@ export function searchState({ query, found, loading, failed }) {
 }
 
 /** Tijd with no entry to show: 'setup' | 'loading' | 'filtered' | 'empty'. */
-export function timeBoardState({ tracking, loading, filtersOn }) {
-  if (!tracking) return 'setup';
+export function timeBoardState({ tracking, loading, filtersOn, settingsPending = false }) {
+  if (!tracking) return setupState(settingsPending);
   if (loading) return 'loading';
   return filtersOn ? 'filtered' : 'empty';
 }

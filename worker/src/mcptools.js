@@ -14,6 +14,7 @@ import { routineTools } from './mcproutines.js';
 import { taskTools } from './mcptasks.js';
 import { timeTools, togglAuth } from './mcptime.js';
 import { patchTimes } from '../../windows/src/lib/google.js';
+import { isFallbackTitle } from '../../windows/src/lib/timeTracking.js';
 import { sourceFields } from '../../windows/src/lib/settings.js';
 
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
@@ -91,6 +92,12 @@ export function toMoment(value, tz, name = 'date') {
     if (Number.isFinite(ms)) return ms;
   }
   throw new ToolError(`${name} must be a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDTHH:MM, optionally with an offset), not "${text}".`);
+}
+
+/** The same wall-clock time one day later in a time zone: 23 or 25 hours on when the clock changes that day. */
+export function dayLater(ms, tz) {
+  const z = zonedParts(ms, tz);
+  return zonedEpoch(z.y, z.m, z.d + 1, z.h, z.mi, tz, z.s);
 }
 
 /** The day after a YYYY-MM-DD day. */
@@ -441,7 +448,7 @@ async function pages(read) {
 async function listEvents(args, ctx) {
   const tz = await ctx.timeZone();
   const from = toMoment(args.start, tz, 'start');
-  const to = args.end ? toMoment(isDay(args.end) ? nextDay(args.end) : args.end, tz, 'end') : from + DAY;
+  const to = args.end ? toMoment(isDay(args.end) ? nextDay(args.end) : args.end, tz, 'end') : dayLater(from, tz);
   if (to <= from) throw new ToolError('end must be after start.');
   if (to - from > 62 * DAY) throw new ToolError('Ask for at most two months at once.');
   const calendars = await ctx.calendars();
@@ -564,7 +571,8 @@ async function updateEvent(args, ctx) {
       const days = Math.round((Date.parse(current.end.date) - Date.parse(current.start.date)) / DAY);
       end = new Date(Date.parse(`${String(start).slice(0, 10)}T00:00:00Z`) + (Math.max(1, days) - 1) * DAY).toISOString().slice(0, 10);
     }
-    if (!end && !args.start) end = wasDay ? eventOut(current, entry.id).end : current.end.dateTime;
+    // An all-day event made timed runs to the end of its last day: Google's own end, the day after at 00:00.
+    if (!end && !args.start) end = wasDay ? (allDay === false ? current.end.date : eventOut(current, entry.id).end) : current.end.dateTime;
     Object.assign(body, eventTimes({ start, end, all_day: allDay }, tz));
   }
   if (!Object.keys(body).length) throw new ToolError('Nothing to change.');
@@ -770,6 +778,8 @@ async function clickUpTasks(source, project, ctx, plans, incomplete) {
     for (const team of teams) paths.push(`team/${enc(team.id)}/task?${source.level === 'space' ? 'space_ids[]' : 'project_ids[]'}=${enc(source.id)}`);
   }
   const raw = [];
+  let answered = 0;
+  let refused = null;
   for (const path of paths) {
     try {
       const sep = path.includes('?') ? '&' : '?';
@@ -782,10 +792,15 @@ async function clickUpTasks(source, project, ctx, plans, incomplete) {
       });
       raw.push(...items);
       if (more) incomplete();
+      answered += 1;
     } catch (error) {
-      if (paths.length === 1) throw error;
+      // A space or folder is in one workspace: the others don't know it. Anything else (too many
+      // calls, a failure at ClickUp) is no empty list.
+      if (paths.length === 1 || !(error instanceof ToolError) || ![400, 401, 403, 404].includes(error.status)) throw error;
+      refused = error;
     }
   }
+  if (refused && !answered) throw refused;
   return raw.map((t) => {
     const due = clickUpDue(t.due_date, tz);
     const plan = plans[t.id];
@@ -946,10 +961,31 @@ async function timeSetup(project, ctx) {
   const db = await ctx.call('notion', `${NOTION_API}databases/${enc(cfg.db)}`, { token });
   const props = db.properties || {};
   const statusType = props[cfg.status]?.type === 'select' ? 'select' : 'status';
-  return { cfg, token, props, statusType };
+  // Only for reading a date title (entryDescription): a timer is read without Google too.
+  const tz = await ctx.timeZone().catch(() => null);
+  return { cfg, token, props, statusType, tz };
 }
 
-function entryOut(page, cfg, project) {
+/**
+ * An entry's description: its title, but the date title Time Tracker gave an entry without one
+ * reads as empty, as in the apps (timeTracking.js isFallbackTitle). The day is the entry's start in
+ * the person's time zone, or as Notion writes it.
+ */
+function entryDescription(page, cfg, tz) {
+  const p = page.properties || {};
+  const title = plain(p[cfg.title]?.title);
+  const start = String(p[cfg.date]?.date?.start || '');
+  const days = [];
+  if (isDay(start.slice(0, 10))) days.push(start.slice(0, 10).split('-').map(Number));
+  const ms = Date.parse(start);
+  if (tz && !isDay(start) && Number.isFinite(ms)) {
+    const z = zonedParts(ms, tz);
+    days.push([z.y, z.m, z.d]);
+  }
+  return days.some(([y, m, d]) => isFallbackTitle(title, new Date(y, m - 1, d))) ? '' : title;
+}
+
+function entryOut(page, cfg, project, tz) {
   const p = page.properties || {};
   const date = p[cfg.date]?.date;
   const status = p[cfg.status]?.status?.name ?? p[cfg.status]?.select?.name ?? '';
@@ -958,7 +994,7 @@ function entryOut(page, cfg, project) {
     project_id: project.id,
     project: project.name || '',
     source: 'notion',
-    description: plain(p[cfg.title]?.title),
+    description: entryDescription(page, cfg, tz),
     start: date?.start || null,
     end: date?.end || null,
     running: status === cfg.running && !!date?.start,
@@ -1001,7 +1037,7 @@ async function allRunning(ctx, settings, projectKey, unread = []) {
 }
 
 /** A running timer as Claude sees it. */
-const runningOut = (item, ctx) => (item.kind === 'toggl' ? time().togglOut(item, ctx.now) : entryOut(item.page, item.setup.cfg, item.project));
+const runningOut = (item, ctx) => (item.kind === 'toggl' ? time().togglOut(item, ctx.now) : entryOut(item.page, item.setup.cfg, item.project, item.setup.tz));
 
 /** Says which projects' timers couldn't be read, so an empty list isn't taken for "nothing runs". */
 const notRead = (unread) => (unread.length ? { problems: [`The running timers of ${[...new Set(unread)].join(', ')} could not be read: one may be running there.`] } : {});
@@ -1014,9 +1050,9 @@ async function getRunningTimers(args, ctx) {
 }
 
 /** What blocks stopping an entry, as a sentence, or null (timeTracking.js stopBlocker). */
-export function stopProblem(cfg, page, description) {
+export function stopProblem(cfg, page, description, tz) {
   const p = page.properties || {};
-  const text = description !== undefined ? String(description || '') : plain(p[cfg.title]?.title);
+  const text = description !== undefined ? String(description || '') : entryDescription(page, cfg, tz);
   if (cfg.descriptionRequired && !text.trim()) return 'This project needs a description before a timer stops. Give one with description.';
   const missing = (Array.isArray(cfg.extraProps) ? cfg.extraProps : [])
     .filter((ep) => ep && typeof ep === 'object' && ep.required)
@@ -1031,9 +1067,9 @@ export const stoppedStatus = (cfg) => (cfg.invoiceOnStop === true && cfg.invoice
 
 async function stopOne({ page, setup, project }, ctx, { description, endMs }) {
   const { cfg, token, statusType } = setup;
-  const problem = stopProblem(cfg, page, description);
-  if (problem) throw new ToolError(`${project.name}: ${problem}`);
   const tz = await ctx.timeZone();
+  const problem = stopProblem(cfg, page, description, tz);
+  if (problem) throw new ToolError(`${project.name}: ${problem}`);
   const start = Date.parse(page.properties[cfg.date].date.start);
   if (endMs < start) throw new ToolError(`end is before the timer started (${offsetIso(start, tz)}).`);
   const r = roundEntry(start, endMs, cfg.roundingMinutes || 0);
@@ -1044,7 +1080,7 @@ async function stopOne({ page, setup, project }, ctx, { description, endMs }) {
   if (description !== undefined) props[cfg.title] = titleValue(description);
   const updated = await ctx.call('notion', `${NOTION_API}pages/${enc(page.id)}`, { method: 'PATCH', token, body: { properties: props } });
   await notifyTimer(ctx.env, ctx.sub, { event: 'stopped', entryId: page.id }, ctx.fetchImpl, ctx.now).catch(() => null);
-  return entryOut(updated, cfg, project);
+  return entryOut(updated, cfg, project, tz);
 }
 
 /** Stops one running timer, Notion or Toggl. */
@@ -1098,7 +1134,7 @@ async function startTimer(args, ctx) {
     // The apps switch from one timer; of several, which one stops is the person's choice (or a colleague's timer).
     if (running.length > 1) throw new ToolError(`${running.length} timers are running (get_running_timers shows them). Stop the one to switch from with stop_timer and its entry_id, then start with keep_running.`);
     for (const item of running) {
-      const problem = item.kind === 'notion' ? stopProblem(item.setup.cfg, item.page, undefined) : null;
+      const problem = item.kind === 'notion' ? stopProblem(item.setup.cfg, item.page, undefined, item.setup.tz) : null;
       if (problem) throw new ToolError(`The running timer of ${item.project.name} can't stop yet: ${problem} Or start with keep_running.`);
     }
     for (const item of running) {
@@ -1182,7 +1218,8 @@ const HELPERS = {
   isDay: (v) => isDay(v),
   nextDay: (d) => nextDay(d),
   timeSetup: (project, ctx) => timeSetup(project, ctx),
-  notionEntryOut: (page, cfg, project) => entryOut(page, cfg, project),
+  notionEntryOut: (page, cfg, project, tz) => entryOut(page, cfg, project, tz),
+  dayLater,
 };
 let timeParts = null;
 /** The time tools and Toggl helpers (mcptime.js), made once. */

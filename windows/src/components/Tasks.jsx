@@ -602,6 +602,7 @@ export function TaskList({ board = false, routines = !board, drawer = null }) {
         onDrop: (_pt, p) => (p.type === "routine" ? useStore.getState().unplanRoutine(p.moment) : unplan(p.task)),
     });
     const hasSources = projects.some((p) => p.sources.length);
+    const settingsPending = useStore((s) => s.settingsPending);
     const filtersOn = useStore(
         (s) =>
             filterActive(s.device.tasksHidden, s.settings.projects) ||
@@ -628,6 +629,7 @@ export function TaskList({ board = false, routines = !board, drawer = null }) {
                         hasSources,
                         filtersOn,
                         unplanned,
+                        settingsPending,
                     })}
                 />
             )}

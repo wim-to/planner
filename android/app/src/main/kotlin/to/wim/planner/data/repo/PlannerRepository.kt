@@ -463,10 +463,16 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- offline changes
 
+    /** The server listed this account's Notion and ClickUp sign-ins in this run ([Accounts.syncServer]). */
+    @Volatile private var linkedKnown = false
+
     /** Sends the changes made offline and tells what came of them (snackbars). */
     suspend fun flushOutbox() {
         val ob = outbox ?: return
         if (ob.count() == 0) return
+        // The sign-ins could not be read at this start and the server hasn't listed them since: a
+        // Notion or ClickUp account that seems gone may only be unknown, and its changes must wait.
+        if (!accounts.storeOpen && !linkedKnown) return
         val r = try {
             ob.flush()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -545,11 +551,19 @@ class PlannerRepository(
     /** An item made offline got its real id: it replaces the temporary one everywhere in the app's data. */
     private fun remap(temp: String, real: String, service: String) {
         val id = if (service == "notion") Slots.notionId(real) ?: real else real
+        val before = _state.value.data.tasks.mapTo(HashSet()) { it.id }
         _state.update { st ->
             val text = PlannerJson.encodeToString(PlannerData.serializer(), st.data)
             if (!text.contains(temp)) return@update st
             val d = PlannerJson.decodeFromString(PlannerData.serializer(), Outbox.replaceId(text, temp, id))
             st.copy(data = d, membership = membershipOf(d))
+        }
+        // A task made offline exists at its service from now: the loads that can't list it yet keep it.
+        val now = _state.value.data.tasks
+        val renamed = now.filter { it.id !in before }
+        if (renamed.isNotEmpty()) {
+            taskEdits.forget(before - now.mapTo(HashSet()) { it.id })
+            renamed.forEach { taskEdits.record(clock(), it.id, it, made = true) }
         }
         updatePlanning { doc ->
             val text = PlanningDoc.encode(doc).toString()
@@ -568,7 +582,7 @@ class PlannerRepository(
         if (ob.count() == 0) return Triple(events, tasks, entries)
         val local = _state.value.data
         val notionTargets = ob.targets("notion").mapKeys { (k, _) -> Slots.notionId(k) ?: k }
-        val ev = Outbox.keepLocal(events, local.events, ob.targets("google")) { if (it.onDevice) null else it.id }
+        val ev = Outbox.keepLocal(events, local.events, ob.eventTargets()) { if (it.onDevice) null else it.key }
         var t = Outbox.keepLocal(tasks, local.tasks, notionTargets) { if (it.kind == SourceKind.NOTION) it.id else null }
         t = Outbox.keepLocal(t, local.tasks, ob.targets("clickup")) { if (it.kind == SourceKind.CLICKUP) it.rawId else null }
         t = Outbox.keepLocal(t, local.tasks, ob.targets("gtasks")) { if (it.kind == SourceKind.GTASKS) it.rawId else null }
@@ -610,7 +624,7 @@ class PlannerRepository(
     suspend fun syncDocs() {
         if (!accounts.isConnected(Service.GOOGLE)) return
         val session = sessions
-        runSuspendCatching { accounts.syncServer() }
+        if (runSuspendCatching { accounts.syncServer() }.getOrNull() == true) linkedKnown = true
         try {
             // A change made here while the sync ran stays on screen: its own sync follows (updateSettings).
             val settingsWas = _settings.value
@@ -874,7 +888,7 @@ class PlannerRepository(
         val (calendars, phone) = loadCalendars(old, errors)
         val loaded = loadEvents(calendars, phone, _settings.value, from, to, old.copy(events = old.eventsAhead, rangeFrom = from, rangeTo = to), errors)
         val events = outbox?.takeIf { it.count() > 0 }?.let { ob ->
-            Outbox.keepLocal(loaded, old.eventsAhead, ob.targets("google")) { if (it.onDevice) null else it.id }
+            Outbox.keepLocal(loaded, old.eventsAhead, ob.eventTargets()) { if (it.onDevice) null else it.key }
         } ?: loaded
         if (session != sessions) return@withLock
         val edits = eventEdits.since(editSeq)
@@ -2719,8 +2733,10 @@ class PlannerRepository(
                 }
             }
             if (task != null) {
+                // A load under way, or one whose service doesn't list the task yet, doesn't take it away again.
+                taskEdits.record(clock(), task.id, task, made = true)
                 _state.update { st ->
-                    val d = st.data.copy(tasks = st.data.tasks + task)
+                    val d = st.data.copy(tasks = st.data.tasks.filter { it.id != task.id } + task)
                     st.copy(data = d, membership = membershipOf(d))
                 }
             }
@@ -3822,15 +3838,18 @@ class PlannerRepository(
     /**
      * The account with address [email] signs in on a phone without one: nothing loaded stays, and
      * neither do documents of another account that Android put back from a backup ([DocSyncer.claim]).
+     * [sameAccountKeeps]: the phone only seemed to have no account (its sign-ins could not be read at
+     * this start), so the account both documents are known to be of keeps what was loaded and what waits.
      */
-    suspend fun claim(email: String?) {
+    suspend fun claim(email: String?, sameAccountKeeps: Boolean = false) {
         sessions++
         settingsJob?.cancel()
         planningJob?.cancel()
         val who = DocSyncer.ownerOf(email)
+        val same = sameAccountKeeps && who != null && settingsSync.owner() == who && planningSync.owner() == who
         if (settingsSync.claim(who)) _settings.value = PlannerSettings()
         if (planningSync.claim(who)) _planning.value = PlanningDoc()
-        forgetLoaded()
+        if (!same) forgetLoaded()
     }
 
     /**

@@ -49,6 +49,7 @@ import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.AuthClient
 import to.wim.planner.data.auth.MainSignIn
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.auth.TokenFile
 import to.wim.planner.data.repo.CacheFile
 import to.wim.planner.data.repo.CalendarWatcher
 import to.wim.planner.data.repo.DeviceWatchStore
@@ -137,10 +138,19 @@ class PlannerApp : Application() {
             // The routines as loaded last, for the databases chosen in the settings just read.
             routines.restore(routinesCache.read())
             started = true
-            // A sign-out that Android ended halfway is finished first.
-            if (device.get(DeviceKeys.SIGNING_OUT) == "1") finishSignOut()
-            // Without a Google account nothing that was loaded may stay for the next one.
-            else if (!demoMode && accounts.status(Service.GOOGLE, Accounts.MAIN) == AccountStatus.DISCONNECTED && !repository.nothingLoaded()) repository.forgetLoaded()
+            // A sign-out that Android ended halfway is finished first; without a Google account nothing
+            // that was loaded may stay for the next one. Not when the sign-ins could not be read ([TokenFile.atStart]).
+            val step = TokenFile.atStart(
+                storeOpen = accounts.storeOpen,
+                signingOut = device.get(DeviceKeys.SIGNING_OUT) == "1",
+                mainConnected = demoMode || accounts.status(Service.GOOGLE, Accounts.MAIN) != AccountStatus.DISCONNECTED,
+                nothingLoaded = repository.nothingLoaded(),
+            )
+            when (step) {
+                TokenFile.Start.FINISH_SIGN_OUT -> finishSignOut()
+                TokenFile.Start.FORGET_LOADED -> repository.forgetLoaded()
+                TokenFile.Start.NOTHING -> Unit
+            }
         }
     }
 
@@ -320,7 +330,8 @@ class PlannerApp : Application() {
                 routinesCache.write("")
                 accounts.forgetLinked()
             }
-            repository.claim(email)
+            // Signing in again after a start that could not read the sign-ins: the same account keeps what it had.
+            repository.claim(email, sameAccountKeeps = !accounts.storeOpen)
             if (kind == MainSignIn.UNKNOWN) device.clearAccountKeys()
             if (kind == MainSignIn.UNKNOWN) profile.clear()
             if (kind == MainSignIn.UNKNOWN) runCatching { Notifications.forget(this) }
@@ -329,7 +340,8 @@ class PlannerApp : Application() {
         // Demo mode has no real account to register with the Planner server.
         if (demo == null) {
             appScope.launch {
-                runCatching { pushRegistrar.update() }
+                // Not while nobody knows whether the phone is signed in: it would leave the list for timer notifications.
+                if (!accounts.signInUnknown) runCatching { pushRegistrar.update() }
                 // The calendars' push channels, made or renewed now and at every background refresh.
                 Background.watchCalendars(this@PlannerApp)
             }

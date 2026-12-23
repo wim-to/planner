@@ -39,6 +39,7 @@ import {
     blockMenu,
     atMinutes,
     resizeEnd,
+    selectionEnd,
     dayBlocks,
     eventsLoadedOn,
     dropStart,
@@ -76,6 +77,7 @@ import {
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
+import { pointerGesture } from "../lib/pointerGesture.js";
 import { dwelt, edgeStep } from "../lib/edgeScroll.js";
 import {
     canDragEvent,
@@ -150,7 +152,7 @@ const dayDrop = (day, planAt, keepTime = false) => ({
         if (p.type === "event") {
             const to = p.ev.allDay
                 ? dropAllDay(p.ev, p.grabDay || p.ev.start, day)
-                : dropOnDay(p.ev, day);
+                : dropOnDay(p.ev, day, p.grabDay);
             if (to.start.getTime() !== new Date(p.ev.start).getTime())
                 st.saveEvent(p.ev, to);
             return;
@@ -1325,35 +1327,25 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
         // A click (no drag) picks a moment: a task made from it has only a start (Wim, 2026-12-04).
         let dragged = false;
         setSel({ start: startMin, end: endMin });
-        const move = (ev) => {
-            const m = minutesAt(
-                ev.clientY - el.getBoundingClientRect().top,
-                hourH,
-                0,
-            );
-            if (m !== startMin) dragged = true;
-            endMin = Math.max(m, startMin + 15);
-            setSel({ start: startMin, end: endMin });
-        };
-        const done = () => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", up);
-            window.removeEventListener("pointercancel", done);
-            setSel(null);
-        };
-        const up = () => {
-            done();
-            openPanel({
-                type: "new",
-                start: atMinutes(day, startMin).getTime(),
-                end: atMinutes(day, endMin).getTime(),
-                moment: !dragged,
-            });
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-        // A cancelled pointer (the system took it over) drops the selection and opens nothing.
-        window.addEventListener("pointercancel", done);
+        // Escape, or a cancelled pointer (the system took it over), drops the selection and opens nothing.
+        pointerGesture({
+            onMove: (ev) => {
+                const y = ev.clientY - el.getBoundingClientRect().top;
+                if (minutesAt(y, hourH, 0) !== startMin) dragged = true;
+                endMin = selectionEnd(startMin, y, hourH);
+                setSel({ start: startMin, end: endMin });
+            },
+            onDone: () => {
+                setSel(null);
+                openPanel({
+                    type: "new",
+                    start: atMinutes(day, startMin).getTime(),
+                    end: atMinutes(day, endMin).getTime(),
+                    moment: !dragged,
+                });
+            },
+            onCancel: () => setSel(null),
+        });
     };
 
     const dayEntries = entries.filter(
@@ -1621,35 +1613,32 @@ function Block({ block, day, hourH, now, snap }) {
         if (e.button !== 0) return;
         e.stopPropagation();
         e.preventDefault();
-        const top = blockRef.current.getBoundingClientRect().top;
         let to = block.end;
-        const move = (m) => {
-            to = resizeEnd(
-                block.start,
-                block.start + ((m.clientY - top) / hourH) * 60,
-            );
-            setResizeTo(to);
-        };
-        const done = () => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", up);
-            window.removeEventListener("pointercancel", done);
-            setResizeTo(null);
-        };
-        const up = () => {
-            done();
-            if (to !== block.end)
-                saveEvent(ev, {
-                    start: ev.start,
-                    end: new Date(ev.end.getTime() + (to - block.end) * 60000),
-                    allDay: false,
-                });
-        };
         setResizeTo(to);
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-        // A cancelled pointer changes nothing.
-        window.addEventListener("pointercancel", done);
+        // Escape, or a cancelled pointer, changes nothing.
+        pointerGesture({
+            onMove: (m) => {
+                // Read at every move: the hours may have scrolled under the pointer.
+                const el = blockRef.current;
+                if (!el) return;
+                to = resizeEnd(
+                    block.start,
+                    block.start +
+                        ((m.clientY - el.getBoundingClientRect().top) / hourH) * 60,
+                );
+                setResizeTo(to);
+            },
+            onDone: () => {
+                setResizeTo(null);
+                if (to !== block.end)
+                    saveEvent(ev, {
+                        start: ev.start,
+                        end: new Date(ev.end.getTime() + (to - block.end) * 60000),
+                        allDay: false,
+                    });
+            },
+            onCancel: () => setResizeTo(null),
+        });
     };
     // An open task, and a time slot or meeting holding open tasks, stay active until the end of
     // their day and fade after it (Wim, 2026-12-12); a task brought to today doesn't fade.

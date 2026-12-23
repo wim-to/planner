@@ -46,6 +46,7 @@ const ENDPOINTS = [
   { service: 'notion', method: 'PATCH', rx: /^pages\/([^/]+)$/, action: 'update', stamp: 'last_edited_time' },
   { service: 'clickup', method: 'POST', rx: /^list\/([^/]+)\/task$/, action: 'create' },
   { service: 'clickup', method: 'PUT', rx: /^task\/([^/]+)$/, action: 'update', stamp: 'date_updated' },
+  { service: 'clickup', method: 'DELETE', rx: /^task\/([^/]+)$/, action: 'delete', stamp: 'date_updated' },
 ];
 
 const dec = (s) => {
@@ -331,6 +332,8 @@ const isGone = (service, item) => !!item && (service === 'google' ? item.status 
 function deleteRequest(service, req, id) {
   const acct = req.acct ? { acct: req.acct } : {};
   if (service === 'notion') return { method: 'PATCH', path: `pages/${id}`, body: { archived: true }, ...acct };
+  // A ClickUp task is made in a list and deleted by its own id.
+  if (service === 'clickup') return { method: 'DELETE', path: `task/${encodeURIComponent(id)}`, ...acct };
   return { method: 'DELETE', path: `${req.path}/${encodeURIComponent(id)}`, ...acct };
 }
 

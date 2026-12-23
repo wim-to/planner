@@ -4053,3 +4053,24 @@ around in someone's Drive. Only the server gets the token: it reads the files' n
 because Google would end the whole sign-in with it. The website opens the picker in a small window, so
 a half-filled event isn't lost. Google asks for consent at every choice; that comes with this picker.
 No new dependency or Android permission.
+
+## 2026-12-23: What the full audit by Fable changed
+
+One round (`docs/audit/2026-12-23-full/report.md`). The choices in it:
+
+- **Notion's workspace is asked from Notion, not taken from the app.** The list of accounts per Notion
+  workspace (for change messages) took the workspace an app sent. Anyone with a Google account could
+  put themselves on another workspace's list and push its real members off it (20 places). The server
+  now asks Notion (`GET /v1/users/me`) with the sign-in's own token. No new address (`api.notion.com`)
+  and nothing new stored: the sign-in carries a mark that it was checked.
+- **A ClickUp or Toggl sign-in is no longer deleted on an app's word.** `POST /tokens/<service>/refresh`
+  deleted it at once; the server now asks the service itself, twice, minutes apart, as for Notion and Google.
+- **The phone's sign-in file is only started over when it can never be read again.** Any error opening it
+  deleted it, which signed the phone out and threw away what waited to be sent. After a passing keystore
+  error the phone now leaves everything as it is for that start. A sign-in or sign-out made during such a
+  start is remembered (a small file outside the backup) so the old file can't bring back who was signed in before.
+- **The PC's "network door" takes Toggl's API token out of every answer**, so the page never sees a token.
+- **CI: a fork's branch named `claude/…` is tested like any other pull request** (found in Clauder's audit).
+- `CLAUDE.md` now names `people.googleapis.com` (contacts, read only), which the apps used and
+  `PRIVACY.md` described already.
+

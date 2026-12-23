@@ -29,6 +29,12 @@ data class StoredAccount(
  * "0" or a server id for the others). The Android implementation uses EncryptedSharedPreferences.
  */
 interface TokenStore {
+    /**
+     * False when the stored sign-ins could not be read this run (the Android keystore failed): what
+     * [load] answers then says nothing about who is signed in, and what is saved is gone at the next start.
+     */
+    val open: Boolean get() = true
+
     fun load(service: Service, acct: String = Accounts.defaultAcct(service)): StoredAccount?
 
     fun save(service: Service, acct: String, account: StoredAccount?)
@@ -108,6 +114,15 @@ class Accounts(
      */
     var beforeMainSignIn: suspend (MainSignIn, email: String?) -> Unit = { _, _ -> }
 
+    /** False when this run could not read the stored sign-ins ([TokenStore.open]): "not connected" then doesn't mean signed out. */
+    val storeOpen: Boolean get() = store.open
+
+    /**
+     * True when nobody can say whether this phone is signed in: the stored sign-ins could not be read
+     * this run and nobody signed in since. Nothing that belongs to a sign-out may happen then.
+     */
+    val signInUnknown: Boolean get() = !store.open && status(Service.GOOGLE, MAIN) == AccountStatus.DISCONNECTED
+
     /** Changes with every main account that leaves or comes: an answer asked for before belongs to the old one. */
     @Volatile var session = 0
         private set
@@ -177,6 +192,11 @@ class Accounts(
     suspend fun completeSignIn(serviceId: String?, code: String?, state: String?, error: String?) {
         val service = Service.of(serviceId) ?: return
         val pending = store.loadVerifier(service)
+        // Any app can open the app link. Only the answer that names this sign-in (the server's state
+        // always carries its challenge) ends the sign-in that waits here.
+        val asked = AuthServer.challengeOf(state)
+        val mine = pending?.let { Pkce.challengeFor(it.removePrefix(EXTRA_MARK)) }
+        if (pending != null && asked != mine) return
         store.saveVerifier(service, null)
         val extra = pending?.startsWith(EXTRA_MARK) == true
         val verifier = pending?.removePrefix(EXTRA_MARK)
@@ -632,7 +652,7 @@ class Accounts(
             return signed.takeUnless { it.trim().equals(incoming.trim(), ignoreCase = true) }
         }
 
-        private const val EXTRA_MARK = "+"
+        internal const val EXTRA_MARK = "+"
 
         val LINKED = listOf(Service.NOTION, Service.CLICKUP, Service.TOGGL)
 

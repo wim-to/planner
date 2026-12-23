@@ -43,6 +43,15 @@ class RecurrenceTest {
     }
 
     @Test
+    fun `a count that is used up leaves the occurrence itself, as on Windows`() {
+        // The inputs of windows/src/lib/recurring.test.js ("never less than the instance itself").
+        val rule = listOf("RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=MO", "EXDATE:20261130T090000Z")
+        assertEquals(listOf("RRULE:FREQ=WEEKLY;COUNT=6;BYDAY=MO"), Recurrence.continueFrom(rule, before = 4))
+        assertEquals(listOf("RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=MO"), Recurrence.continueFrom(rule, before = 0))
+        assertEquals(listOf("RRULE:FREQ=WEEKLY;COUNT=1;BYDAY=MO"), Recurrence.continueFrom(rule, before = 12))
+    }
+
+    @Test
     fun `occurrences before the split are counted, deleted ones included`() {
         val week = 7 * Dates.DAY
         val starts = (0 until 10).map { start - 3 * week + it * week }

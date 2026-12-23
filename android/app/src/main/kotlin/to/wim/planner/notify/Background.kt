@@ -90,6 +90,9 @@ object Background {
 
     /** Reschedules the reminders, shows or hides the timer notification, refreshes the widgets. */
     suspend fun update(app: PlannerApp) {
+        // The sign-ins could not be read at this start: the reminders, widgets and watch stay as they
+        // were, not as for a phone that signed out.
+        if (app.accounts.signInUnknown) return
         val repo = app.repository
         // The coming days too, not only the range the app last showed.
         val withAhead = repo.withAhead(repo.state.value)

@@ -49,3 +49,16 @@ test('only your own events on a writable calendar drag, never a birthday', () =>
   assert.equal(canDragEvent({ organizerSelf: true, hasGuests: false }, false), false);
   assert.equal(canDragEvent({ organizerSelf: true, eventType: 'birthday' }, true), false);
 });
+
+test('a timed event over midnight moves by the day it was picked up on', () => {
+  // Monday 22:00 to Tuesday 02:00.
+  const ev = { start: at(2026, 12, 14, 22), end: at(2026, 12, 15, 2), allDay: false };
+  const tue = at(2026, 12, 15);
+  // Picked up on its Tuesday part and put back there: it stays.
+  assert.deepEqual(dropOnDay(ev, tue, tue), { start: ev.start, end: ev.end });
+  // Picked up on Tuesday, dropped on Wednesday: one day later, not two.
+  assert.deepEqual(dropOnDay(ev, at(2026, 12, 16), tue), { start: at(2026, 12, 15, 22), end: at(2026, 12, 16, 2) });
+  // Picked up on its first day, or without a known day: it starts on the day it is dropped on.
+  assert.deepEqual(dropOnDay(ev, tue, at(2026, 12, 14)), { start: at(2026, 12, 15, 22), end: at(2026, 12, 16, 2) });
+  assert.deepEqual(dropOnDay(ev, tue), { start: at(2026, 12, 15, 22), end: at(2026, 12, 16, 2) });
+});
