@@ -53,6 +53,7 @@ export default {
   'search.placeholder': 'Zoek een taak of afspraak',
   'search.results': 'Resultaten',
   'search.none': 'Niets gevonden.',
+  'search.incomplete': 'Niets gevonden. Niet alles kon geladen worden.',
   'search.task': 'Taak',
   'search.event': 'Afspraak',
 

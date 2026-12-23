@@ -7,11 +7,11 @@ import android.graphics.RectF
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import to.wim.planner.data.model.TickMarks
 import to.wim.planner.data.model.TickState
+import to.wim.planner.ui.components.readableOn
 
 /**
  * The app's tick circle (ui/components/TickCircle.kt) as a bitmap for a widget, which can only show
@@ -41,7 +41,7 @@ object TickBitmaps {
         if (k.done) {
             canvas.drawCircle(size / 2f, size / 2f, size / 2f, fill)
             val check = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = if (color.luminance() > 0.5f) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                this.color = readableOn(color).toArgb()
                 style = Paint.Style.FILL
             }
             // The phone's 18dp check in a 26dp circle.

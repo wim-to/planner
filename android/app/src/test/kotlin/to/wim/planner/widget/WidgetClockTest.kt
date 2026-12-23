@@ -35,4 +35,11 @@ class WidgetClockTest {
         assertEquals(1, WidgetClock.lines(44f, 32f))
         assertEquals(1, WidgetClock.lines(10f, 16f))
     }
+
+    @Test
+    fun `text in a place of a fixed size grows to 1,3 times at most`() {
+        assertEquals(12f, WidgetClock.capped(12f, 1f), 0.01f)
+        assertEquals(12f, WidgetClock.capped(12f, 1.3f), 0.01f)
+        assertEquals(12f * 1.3f, WidgetClock.capped(12f, 2f) * 2f, 0.01f)
+    }
 }

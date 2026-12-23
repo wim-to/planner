@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+    endDay,
     fieldsOf,
     isDay,
     newTaskPlan,
@@ -10,6 +11,7 @@ import {
     slotChoicesMore,
     typedDay,
     withDay,
+    withEnd,
     withStart,
 } from "./planFields.js";
 
@@ -255,4 +257,44 @@ test("newTaskPlan: nothing, a whole day, a time, a slot, or null while invalid",
         ps: "2026-12-10T09:00:00+01:00",
         pe: "2026-12-10T11:00:00+01:00",
     });
+});
+
+// A planning over midnight or several days could not be saved, or shrank to one day (audit 2026-12-22).
+test("a planning that ends on a later day keeps its length", () => {
+    const day = "2026-12-28";
+    const night = fieldsOf({ start: new Date(2026, 11, 28, 23), end: new Date(2026, 11, 29, 1), allDay: false });
+    assert.deepEqual(night, { day, start: "23:00", end: "01:00", days: 1, night: true });
+    assert.equal(planOf(night).minutes, 120);
+    assert.equal(planChange(night, { ...night }).kind, "none");
+    assert.deepEqual(planChange(night, withDay(night, "2026-12-30")), { kind: "timed", start: new Date(2026, 11, 30, 23), minutes: 120 });
+    assert.deepEqual(withStart(night, "20:00"), { day, start: "20:00", end: "22:00", night: true });
+    assert.deepEqual(withStart(night, "22:00"), { day, start: "22:00", end: "00:00", night: true });
+    assert.deepEqual(withStart(night, "23:30"), { day, start: "23:30", end: "01:30", days: 1, night: true });
+    assert.deepEqual(withEnd(night, "23:30"), { day, start: "23:00", end: "23:30", night: true });
+    assert.deepEqual(withEnd(night, "02:00"), { day, start: "23:00", end: "02:00", days: 1, night: true });
+    // Step by step (arrow keys, the time dial) past midnight and back, or typed again: nothing is lost.
+    assert.deepEqual(withEnd(withEnd(withEnd(night, "00:00"), "23:45"), "00:15"), { ...night, end: "00:15" });
+    assert.deepEqual(withStart(withStart(night, "22:00"), "23:00"), night);
+    assert.deepEqual(planOf(withEnd(night, "")), { kind: "timed", start: new Date(2026, 11, 28, 23), minutes: null });
+    assert.deepEqual(withEnd(withEnd(night, ""), "01:00"), night);
+    assert.deepEqual(withDay(night, ""), { day: "", start: "", end: "" });
+    const long = fieldsOf({ start: new Date(2026, 11, 28, 14), end: new Date(2026, 11, 30, 10), allDay: false });
+    assert.deepEqual(withEnd(long, "15:00"), { ...long, end: "15:00" });
+    assert.deepEqual(withEnd(withEnd(long, ""), "10:00"), long);
+    assert.equal(endDay(long), "2026-12-30");
+    assert.equal(endDay(withEnd(long, "")), "");
+    const next = fieldsOf({ start: new Date(2026, 11, 28, 10), end: new Date(2026, 11, 29, 12), allDay: false });
+    assert.deepEqual(withEnd(withEnd(next, "09:00"), "12:00"), next);
+    assert.equal(endDay({ day, start: "", end: "" }), "");
+    // Until midnight is the same day.
+    assert.deepEqual(fieldsOf({ start: new Date(2026, 11, 28, 23), end: new Date(2026, 11, 29), allDay: false }), { day, start: "23:00", end: "00:00" });
+});
+
+test("whole days keep how many they are on another day", () => {
+    const saved = fieldsOf({ start: new Date(2026, 11, 7), end: new Date(2026, 11, 10), allDay: true });
+    assert.deepEqual(saved, { day: "2026-12-07", start: "", end: "", days: 2 });
+    const moved = withDay(saved, "2026-12-08");
+    assert.deepEqual(planChange(saved, moved), { kind: "allDay", start: new Date(2026, 11, 8), days: 2 });
+    assert.deepEqual(newTaskPlan(moved), { ps: "2026-12-08", pe: "2026-12-10" });
+    assert.deepEqual(newTaskPlan({ day: "2026-12-08", start: "", end: "" }), { ps: "2026-12-08", pe: null });
 });

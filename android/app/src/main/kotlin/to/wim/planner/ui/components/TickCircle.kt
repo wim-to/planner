@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +51,8 @@ fun TickCircle(
             },
         contentAlignment = Alignment.Center,
     ) {
+        // A dark project colour would vanish on a dark card: the ring is lightened there, as on the PC.
+        val ring = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) lerp(color, Color.White, 0.4f) else color
         Canvas(Modifier.size(26.dp)) {
             val stroke = 2.dp.toPx()
             val r = size.minDimension / 2f
@@ -58,13 +62,19 @@ fun TickCircle(
                 if (progress > 0f) {
                     drawArc(color.copy(alpha = 0.35f), -90f, 360f * progress.coerceIn(0f, 1f), useCenter = true, topLeft = Offset.Zero, size = Size(size.width, size.height))
                 }
-                drawCircle(color, r - stroke / 2f, style = Stroke(stroke))
+                drawCircle(ring, r - stroke / 2f, style = Stroke(stroke))
             }
         }
         if (done) {
-            Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = if (color.luminance() > 0.5f) Color.Black else Color.White)
+            Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = readableOn(color))
         } else {
             inner?.invoke()
         }
     }
+}
+
+/** Black or white, whichever reads best on [color], as the PC's readableOn: black wins above a luminance of about 0.18. */
+fun readableOn(color: Color): Color {
+    val l = color.luminance() + 0.05f
+    return if (l * l > 0.0525f) Color.Black else Color.White
 }

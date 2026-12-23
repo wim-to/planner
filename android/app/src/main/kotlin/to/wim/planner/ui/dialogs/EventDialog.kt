@@ -260,7 +260,11 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         mutableStateOf(existing?.calendarId ?: if (isSlot) SlotCalendar.of(model.settings.project(slotInfo?.projectId ?: (target as? EventTarget.New)?.project) ?: model.settings.projects.firstOrNull(), model.data.calendars).orEmpty() else (writable.firstOrNull { it.primary } ?: writable.firstOrNull())?.id.orEmpty())
     }
     // A new whole-day event starts free, as in Google Calendar (Wim, 2026-12-09); until busy/free is chosen it follows Hele dag.
-    var free by rememberSaveable { mutableStateOf(existing?.free ?: (!isSlot && NewKinds.defaultFree(allDay0))) }
+    var free by rememberSaveable {
+        // A new slot starts busy or free as its project says, before the form counts what was changed in it.
+        val first = (target as? EventTarget.New)?.project?.let(model.settings::project) ?: model.settings.projects.firstOrNull()
+        mutableStateOf(existing?.free ?: if (isSlot) first?.slotFree ?: false else NewKinds.defaultFree(allDay0))
+    }
     var freeChosen by rememberSaveable { mutableStateOf(false) }
     var location by rememberSaveable { mutableStateOf(existing?.location ?: imported?.location.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(existing?.description ?: imported?.description.orEmpty()) }
@@ -367,7 +371,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         val newEnd = newStart + (endMs - startMs).coerceAtLeast(if (allDay) Dates.DAY else 0L)
         day = Dates.dayOf(newStart, clock).toString()
         startMin = Dates.minuteOfDay(newStart, clock)
-        endDay = Dates.dayOf(if (allDay) newEnd - 1 else newEnd, clock).toString()
+        // Whole days move by days: a day on which the clock changes isn't 24 hours.
+        endDay = (if (allDay) Dates.dayOf(newStart, clock).plusDays(java.time.temporal.ChronoUnit.DAYS.between(d, maxOf(d, ed))) else Dates.dayOf(newEnd, clock)).toString()
         endMin = Dates.minuteOfDay(newEnd, clock)
     }
 

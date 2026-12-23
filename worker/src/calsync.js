@@ -296,12 +296,16 @@ export function jobGroups(jobs) {
 
 const daysOf = (job) => Math.max(1, parseInt(job.SYNC_DAYS, 10) || 90);
 
+const RETRY_MINUTES = 30;
+
 /** Whether a scheduled run is due for an account (one minute of slack for the cron's timing). */
 export function isDue(calsync, state, now) {
   const frequency = Number(calsync && calsync.frequency) || 0;
   if (!FREQUENCIES.includes(frequency) || frequency === 0 || !state || !state.rt) return false;
   if (state.result && state.result.incomplete) return true;
-  return !state.lastRun || now - state.lastRun >= frequency * 60 * 1000 - 60 * 1000;
+  // A run Google didn't answer is tried again within half an hour, not only the next day.
+  const wait = state.result && state.result.error === 'service_error' ? Math.min(frequency, RETRY_MINUTES) : frequency;
+  return !state.lastRun || now - state.lastRun >= wait * 60 * 1000 - 60 * 1000;
 }
 
 class BudgetSpent extends Error {}

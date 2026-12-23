@@ -60,12 +60,15 @@ private const val DAY_END = 24 * 60
 private enum class WhenPart { DAY, START, END }
 
 /**
- * "Za 6 dec, 10:00–11:00": a day with its optional start and end, as the Wanneer rows show it.
+ * "Za 6 dec, 10:00–11:00": a day with its optional start and end, as the Wanneer rows show it. One
+ * that ends on a later day names that day too: "Za 6 dec – ma 8 dec", "Za 6 dec, 23:00 – zo 7 dec, 01:00".
  * [noEnd]: the end is not shown (a service that keeps only a start).
  */
 fun whenText(f: PlanFields, empty: String, noEnd: Boolean = false): String {
     val day = f.day ?: return empty
-    val start = f.start ?: return Format.dayMedium(day)
+    val last = f.lastDay?.takeIf { !noEnd }?.let { " – " + Format.dayMedium(it) } ?: ""
+    val start = f.start ?: return Format.dayMedium(day) + last
+    if (last.isNotEmpty() && f.end != null) return Format.dayMedium(day) + ", " + Format.minuteLabel(start) + last + ", " + Format.minuteLabel(f.end % DAY_END)
     val end = f.end?.takeIf { !noEnd }?.let { "–" + Format.minuteLabel(it % DAY_END) } ?: ""
     return Format.dayMedium(day) + ", " + Format.minuteLabel(start) + end
 }
@@ -216,7 +219,7 @@ fun WhenPickerDialog(
             part = WhenPart.DAY
         }
         WhenPart.END -> if (rules.endRequired) null else (rules.noEnd ?: stringResource(R.string.no_end)) to {
-            f = f.copy(end = null)
+            f = PlanForm.withEnd(f, null)
             part = WhenPart.START
         }
     }
@@ -323,7 +326,7 @@ private fun WhenPickerContent(
             val ts = rememberTimePickerState(m / 60, m % 60, is24Hour = Format.timeFormat != "12h")
             LaunchedEffect(ts.hour, ts.minute) {
                 val v = (ts.hour * 60 + ts.minute).let { if (it == 0) DAY_END else it }
-                if (f.end != null && v != f.end) onChange(f.copy(end = v))
+                if (f.end != null && v != f.end) onChange(PlanForm.withEnd(f, v))
             }
             TimePicker(ts, Modifier.padding(top = 16.dp), layoutType = TimePickerLayoutType.Vertical)
         }

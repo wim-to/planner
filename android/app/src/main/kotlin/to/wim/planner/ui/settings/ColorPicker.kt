@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -155,7 +154,7 @@ private fun Swatch(color: Color, on: Boolean, name: String, onClick: () -> Unit)
         Box(contentAlignment = Alignment.Center) {
             ColorDot(color, size = 32)
             // The chosen colour carries a check, so it doesn't rely on colour alone.
-            if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (color.luminance() > 0.45f) Color.Black else Color.White)
+            if (on) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = to.wim.planner.ui.components.readableOn(color))
         }
     }
 }

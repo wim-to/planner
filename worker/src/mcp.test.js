@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
+import { wrongArgument } from './mcp.js';
 import { sealMcp } from './mcpauth.js';
 import { storageKey } from './sync.js';
 import { seal, tokenKey } from './tokens.js';
@@ -761,6 +762,37 @@ test('a time without an offset is the person\'s own, also in a calendar with ano
   assert.equal(fake.calls.find((c) => c.method === 'POST').body.start.dateTime, '2026-12-09T14:00:00+01:00');
   const guests = await updateWith({ ...TIMED, attendees: [{ email: 'a@b.c' }] }, { title: 'New' });
   assert.match(guests.result.data.note, /not notified/);
+});
+
+test('a choice or on/off value outside the schema is refused before anything is changed', async () => {
+  const schema = { properties: { state: { type: 'string', enum: ['done', 'missed'] }, all_day: { type: 'boolean' }, n: { type: 'integer' } } };
+  assert.match(wrongArgument(schema, { state: 'Done' }), /state must be one of: done, missed/);
+  assert.match(wrongArgument(schema, { all_day: 'false' }), /true or false/);
+  assert.equal(wrongArgument(schema, { state: null, n: '3', other: 1 }), null);
+  const { env, token } = await setup();
+  const fake = fakeServices(GOOGLE);
+  const refused = await callTool(env, token, fake.fetchImpl, 'mark_routine', { routine: 'x', state: 'Missed' });
+  assert.equal(refused.isError, true);
+  assert.equal(fake.calls.length, 0);
+});
+
+test('list_events names a calendar it could not read and lists the others', async () => {
+  const { env, token } = await setup();
+  const fake = fakeServices({
+    ...GOOGLE,
+    [`GET ${CAL}users/me/calendarList?`]: () => [200, { items: calendarList()[1].items.map((c) => ({ ...c, selected: true })) }],
+    [`GET ${CAL}calendars/me%40gmail.com/events?`]: () => [200, { items: [{ id: 'e1', summary: 'e1', start: { dateTime: '2026-12-08T10:00:00+01:00' }, end: { dateTime: '2026-12-08T11:00:00+01:00' } }] }],
+  });
+  const both = await callTool(env, token, fake.fetchImpl, 'list_events', { start: '2026-12-08', calendar_ids: ['me@gmail.com', 'holidays'] });
+  assert.equal(both.isError, false, both.text);
+  assert.deepEqual(both.data.events.map((e) => e.title), ['e1']);
+  assert.match(both.data.problems[0], /^Holidays could not be read.*404/);
+  assert.equal((await callTool(env, token, fake.fetchImpl, 'list_events', { start: '2026-12-08', calendar_ids: ['holidays'] })).isError, true);
+});
+
+test('a day or time that does not exist is refused', () => {
+  for (const bad of ['2026-02-30', '2026-13-01', '2026-02-30T10:00', '2026-12-08T25:00', '2026-12-08T10:75', '2026-02-30T10:00:00Z']) assert.throws(() => toMoment(bad, TZ), bad);
+  assert.ok(toMoment('2028-02-29', TZ));
 });
 
 test('list_events and list_tasks read every page and say when something is missing', async () => {

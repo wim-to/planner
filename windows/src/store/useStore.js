@@ -32,7 +32,7 @@ import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, p
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
-import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
+import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
@@ -1576,6 +1576,13 @@ export const useStore = create((set, get) => {
         else if (changes.start && !saved.allDay) await get().planEventTasks(ev, saved);
         // "Ongedaan maken" after a drag or Opslaan: the changed fields go back (lib/undoEdits.js).
         const back = changes.noUndo ? null : eventRevert(ev, changes);
+        // An all-day event lets its tasks go; undo gives back those that were left alone since.
+        const freed =
+          back && saved.allDay && !ev.allDay
+            ? Object.entries(get().planning.meetings || {})
+                .filter(([, l]) => l && l.cal === saved.calId && l.ev === saved.id)
+                .map(([key, link]) => ({ key, link, was: findTask(key) }))
+            : [];
         if (changes.repeat) {
           // Its occurrences come from Google, each with its own id: the linked tasks go to the first, and back on undo.
           const was = ev.recurrence ? instanceId(ev.id, ev.start, asDates(ev)) : ev.id;
@@ -1589,6 +1596,11 @@ export const useStore = create((set, get) => {
             const now = get().currentEvent(saved) || saved;
             // Takes back only the files added or taken out here.
             const files = back.attachments ? { attachments: rebaseAttachments(changes.attachments, back.attachments, now.attachments) } : {};
+            const links = freed.filter(({ key, was }) => {
+              const task = findTask(key);
+              return !was || !task || (task.ps === was.ps && task.pe === was.pe);
+            });
+            if (links.length) savePlanning({ ...get().planning, meetings: restoreLinks(get().planning.meetings, links.map(({ key, link }) => [key, link])) });
             return get().saveEvent(now, { ...back, ...files, noUndo: true });
           });
         }
@@ -2031,9 +2043,9 @@ export const useStore = create((set, get) => {
      * Plans a task at a time or day of its own (a drop on the grid, the task panel): it also
      * leaves the slot and meeting it was in, so it stands on its own (Android: planTask without a host).
      */
-    /** `minutes` null: only a start, no end. */
-    async planAt(task, start, minutes, allDay = false) {
-      const r = allDay ? planRange(start, null, true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
+    /** `minutes` null: only a start, no end. `days`: how many whole days, with `allDay`. */
+    async planAt(task, start, minutes, allDay = false, days = 1) {
+      const r = allDay ? planRange(start, addDays(start, days), true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
       const before = get().captureUndo([task.key]);
       const now = get().hostsOf(task);
       // Planned at another time inside its slot's or event's window it stays in it (Wim, 2026-12-19
@@ -3125,6 +3137,7 @@ export const useStore = create((set, get) => {
       set((s) => ({ recent: { ...s.recent, loading: true } }));
       let error = null;
       const same = sessionGate.mark();
+      const startedAt = Date.now();
       const lists = await Promise.all(
         projects.map(async (p) => {
           try {
@@ -3139,7 +3152,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (!same()) return;
-      set({ recent: { list: mergeRecent([withQueued('notion', lists.flat(), [...get().recent.list, ...get().entries])]), loading: false, error } });
+      set({ recent: { list: mergeRecent([withQueued('notion', entryEdits.apply(lists.flat(), startedAt), [...get().recent.list, ...get().entries])]), loading: false, error } });
     },
     /**
      * The Tijd tab's entries: every Notion time database and Toggl Track project, queried for the
@@ -3159,6 +3172,7 @@ export const useStore = create((set, get) => {
       const wider = s.timeBoard.from != null && from.getTime() <= s.timeBoard.from && to.getTime() >= s.timeBoard.to;
       const keep = sameKey || wider;
       const before = s.timeBoard.entries;
+      const startedAt = Date.now();
       set((x) => ({ timeBoard: { ...x.timeBoard, key, from: from.getTime(), to: to.getTime(), loading: true, entries: keep ? x.timeBoard.entries : [], errors: keep ? x.timeBoard.errors : {} } }));
       const errors = {};
       const lists = await Promise.all(
@@ -3199,7 +3213,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (get().timeBoard.key !== key) return;
-      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
+      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(lists.flat(), startedAt), get().entries), ...togglLists.flat()], loading: false, errors } });
       await get().loadLinkedTasks({ fresh: force });
     },
     /** Tijd on Alle: load the next months further back. */
@@ -3685,7 +3699,7 @@ export const useStore = create((set, get) => {
         return true;
       } catch (e) {
         if (isPageGone(e)) {
-          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((x) => x.id !== entry.id) }, panel: withoutEntry(s.panel, entry) }));
+          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((x) => x.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((x) => x.id !== entry.id) }, panel: withoutEntry(s.panel, entry) }));
           return true;
         }
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');

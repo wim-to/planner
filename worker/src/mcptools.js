@@ -5,6 +5,7 @@
 // The rules follow docs/planner-spec.md (task sources, the time database, rounding) and the
 // Windows app's lib/ (notion.js, clickup.js, gtasks.js, timeTracking.js). See docs/mcp.md.
 
+import { isDay } from './days.js';
 import { retryWait } from './retry.js';
 import { readDoc } from './sync.js';
 import { serviceAccounts, serviceToken } from './tokens.js';
@@ -13,6 +14,7 @@ import { routineTools } from './mcproutines.js';
 import { taskTools } from './mcptasks.js';
 import { timeTools, togglAuth } from './mcptime.js';
 import { patchTimes } from '../../windows/src/lib/google.js';
+import { sourceFields } from '../../windows/src/lib/settings.js';
 
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 export const TASKS_API = 'https://www.googleapis.com/tasks/v1/';
@@ -37,9 +39,10 @@ export class ToolError extends Error {}
 export class AuthError extends Error {}
 
 const enc = encodeURIComponent;
+/** Why something could not be read, for the answer. */
+const reason = (error) => (error instanceof ToolError ? error.message : 'the service gave no usable answer. Try again in a moment.');
 const p2 = (n) => String(n).padStart(2, '0');
 const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
-const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 // ---------------------------------------------------------------------------------------------
 // Dates and time zones
@@ -78,11 +81,12 @@ export function offsetIso(ms, tz) {
 export function toMoment(value, tz, name = 'date') {
   const text = String(value ?? '').trim();
   const local = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?$/.exec(text);
-  if (local) {
+  const real = isDay(text.slice(0, 10)) && !/[T ](24:(?!00)|2[5-9]|[3-9]\d|\d\d:[6-9])/.test(text);
+  if (local && real) {
     const [, y, m, d, h = '0', mi = '0', s = '0'] = local;
     return zonedEpoch(+y, +m, +d, +h, +mi, tz, +s);
   }
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+  if (real && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
     const ms = Date.parse(text);
     if (Number.isFinite(ms)) return ms;
   }
@@ -175,6 +179,8 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
         const primary = await ctx.google('users/me/calendarList/primary');
         return primary.timeZone || 'UTC';
       }),
+    /** The extra Google accounts `calendars` could not read, as sentences for the answer. */
+    unread: [],
     /** Every calendar of every Google account: Map id -> {entry, account}. A calendar belongs to the account that owns it, else to the first that lists it. */
     calendars: () =>
       once('calendars', async () => {
@@ -186,6 +192,7 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
             items = (await ctx.call('google', `${CALENDAR_API}users/me/calendarList?maxResults=250`, { token })).items || [];
           } catch (error) {
             if (account.acct === 'main') throw error;
+            ctx.unread.push(`The calendars of ${account.label || 'an extra Google account'} could not be read, so its events are missing: ${reason(error)}`);
             continue;
           }
           for (const entry of items) {
@@ -217,7 +224,7 @@ async function calendarOf(ctx, calendarId) {
     if (main) return main;
   }
   const found = calendars.get(checkId(id, 'calendar_id'));
-  if (!found) throw new ToolError(`There is no calendar "${id}". list_calendars shows the ones Planner can use.`);
+  if (!found) throw new ToolError([`There is no calendar "${id}". list_calendars shows the ones Planner can use.`, ...ctx.unread].join(' '));
   return found;
 }
 
@@ -259,6 +266,8 @@ export function parseSlot(description) {
     .replace(/<\/?(p|div|li|ol|ul)[^<>]*>/gi, '\n')
     .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
     .replace(/<[^<>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
   let project = null;
   const tasks = [];
@@ -412,6 +421,7 @@ async function listCalendars(args, ctx) {
       shown_in_planner: calendarShown(entry, settings),
       ...(slotUsers(settings, entry.id).length ? { time_slots_of: slotUsers(settings, entry.id) } : {}),
     })),
+    ...(ctx.unread.length ? { problems: ctx.unread } : {}),
   };
 }
 
@@ -446,21 +456,38 @@ async function listEvents(args, ctx) {
   if (chosen.length > MAX_CALENDARS) throw new ToolError(`That is ${chosen.length} calendars; ask for at most ${MAX_CALENDARS} with calendar_ids.`);
   const query = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), maxResults: '2500' });
   if (typeof args.query === 'string' && args.query.trim()) query.set('q', args.query.trim().slice(0, 200));
-  const problems = [];
+  const problems = [...ctx.unread];
+  const failed = [];
+  const readCalendar = async ({ entry, account }, name) => {
+    const token = await account.token();
+    const { items, more } = await pages(async (pageToken) => {
+      const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events?${query}${pageToken ? `&pageToken=${enc(pageToken)}` : ''}`, { token });
+      return { items: data.items || [], next: data.nextPageToken };
+    });
+    if (more) problems.push(`${name}: not all events are listed. Ask for a shorter period.`);
+    return items.filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id, eventProjects(settings)), calendar: name }));
+  };
+  // One calendar that can't be read is named in the answer; the others are still listed.
   const lists = await Promise.all(
-    chosen.map(async ({ entry, account }) => {
-      const token = await account.token();
-      const name = entry.summaryOverride || entry.summary || entry.id;
-      const { items, more } = await pages(async (pageToken) => {
-        const data = await ctx.call('google', `${CALENDAR_API}calendars/${enc(entry.id)}/events?${query}${pageToken ? `&pageToken=${enc(pageToken)}` : ''}`, { token });
-        return { items: data.items || [], next: data.nextPageToken };
-      });
-      if (more) problems.push(`${name}: not all events are listed. Ask for a shorter period.`);
-      return items.filter((e) => e.status !== 'cancelled').map((e) => ({ ...eventOut(e, entry.id, eventProjects(settings)), calendar: name }));
+    chosen.map(async (cal) => {
+      const name = cal.entry.summaryOverride || cal.entry.summary || cal.entry.id;
+      try {
+        return await readCalendar(cal, name);
+      } catch (error) {
+        if (error instanceof AuthError) throw error;
+        failed.push(error);
+        problems.push(`${name} could not be read, so its events are missing: ${reason(error)}`);
+        return [];
+      }
     }),
   );
+  if (failed.length && failed.length === chosen.length) throw failed[0];
   const startKey = (e) => (e.all_day ? toMoment(e.start, tz) : Date.parse(e.start));
-  const events = lists.flat().sort((a, b) => startKey(a) - startKey(b));
+  const events = lists
+    .flat()
+    .map((e) => [startKey(e), e])
+    .sort((a, b) => a[0] - b[0])
+    .map(([, e]) => e);
   return { time_zone: tz, events, ...(problems.length ? { problems } : {}) };
 }
 
@@ -642,8 +669,6 @@ async function listProjects(args, ctx) {
 }
 
 const COMPLETE_RE = /^(complete|completed|done|voltooid|klaar|afgerond)$/i;
-const PLAN_RE = /plan|gepland|inplan|schedul|werkdatum|do date/i;
-const DEADLINE_RE = /deadline|due|vervaldatum|einddatum|uiterlijk/i;
 
 /** The groups that mean "done": by name, else the last of Notion's three (notion.js completeGroups). */
 export function completeGroups(groups) {
@@ -665,16 +690,7 @@ export function notionStatus(db) {
 /** A Notion source's planning and deadline properties (settings.js sourceFields). */
 export function notionFields(source, db) {
   const dates = Object.entries(db.properties || {}).filter(([, p]) => p.type === 'date').map(([n]) => n);
-  const pick = (name) => (name && dates.includes(name) ? name : null);
-  if (source.manual) {
-    const planning = pick(source.planning);
-    const deadline = pick(source.deadline) !== planning ? pick(source.deadline) : null;
-    return { planning, deadline };
-  }
-  const planning = pick(source.planning) || dates.find((n) => PLAN_RE.test(n)) || null;
-  let deadline = pick(source.deadline) || dates.find((n) => DEADLINE_RE.test(n)) || null;
-  if (deadline === planning) deadline = null;
-  return { planning, deadline };
+  return sourceFields(source, dates);
 }
 
 const titleOf = (properties) => {

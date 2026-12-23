@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeLoadErrors, taskListState, timeBoardState } from './emptyStates.js';
+import { mergeLoadErrors, taskListState, timeBoardState, numbersUnknown, searchState } from './emptyStates.js';
 
 test('Taken: the setup hint only without sources, never while loading or filtered', () => {
   assert.equal(taskListState({ loading: true, hasSources: false, filtersOn: false }), 'setup');
@@ -34,4 +34,16 @@ test('one source, or one that needs a new sign-in, keeps its own line', () => {
   const r = mergeLoadErrors([{ text: 'A' }, { text: 'Meld je opnieuw aan', reauth: true }], 2);
   assert.equal(r.all, false);
   assert.equal(r.errors.length, 2);
+});
+
+test('a summary says nothing it does not know, and the search is empty only when all was loaded', () => {
+  assert.equal(numbersUnknown({ count: 0, loading: true, failed: false }), true);
+  assert.equal(numbersUnknown({ count: 0, loading: false, failed: true }), true);
+  assert.equal(numbersUnknown({ count: 0, loading: false, failed: false }), false);
+  assert.equal(numbersUnknown({ count: 3, loading: true, failed: true }), false);
+  assert.equal(searchState({ query: ' ', found: 0, loading: true }), null);
+  assert.equal(searchState({ query: 'a', found: 2, loading: true }), null);
+  assert.equal(searchState({ query: 'a', found: 0, loading: true, failed: true }), 'loading');
+  assert.equal(searchState({ query: 'a', found: 0, loading: false, failed: true }), 'failed');
+  assert.equal(searchState({ query: 'a', found: 0, loading: false, failed: false }), 'none');
 });

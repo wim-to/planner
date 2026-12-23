@@ -53,6 +53,7 @@ export default {
   'search.placeholder': 'Cerca un’attività o un evento',
   'search.results': 'Risultati',
   'search.none': 'Nessun risultato.',
+  'search.incomplete': 'Nessun risultato. Non è stato possibile caricare tutto.',
   'search.task': 'Attività',
   'search.event': 'Evento',
 

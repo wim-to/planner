@@ -168,7 +168,7 @@ internal fun DotIcon(hex: String?) {
 @Composable
 private fun CreateButton(enabled: Boolean, onClick: () -> Unit) {
     EdgeButton(onClick = onClick, enabled = enabled) {
-        Text(stringResource(R.string.create))
+        EdgeLabel(stringResource(R.string.create))
     }
 }
 

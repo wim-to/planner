@@ -9,6 +9,7 @@ import { useEffect, useMemo } from 'react';
 import { ArrowDown12Regular, ArrowUp12Regular, CalendarLtr12Regular, CalendarLtr16Regular, ChevronDown16Regular, ChevronUp16Regular, Options20Regular, ReceiptMoney16Regular, Warning16Regular } from '@fluentui/react-icons';
 import { STATS_PERIOD_FIELD, useStore } from '../store/useStore.js';
 import { FOLD_MEDIA, IconButton, useDuration, useFolded, useLocale, useMedia, useT } from './ui.jsx';
+import { numbersUnknown } from '../lib/emptyStates.js';
 import { periodLabel, useStatsPeriod } from './TabTop.jsx';
 import { STATS_FILTER_FIELD, statsEntryList, statsFilterOn, statsRoutineList, statsTaskList } from '../lib/statsFilter.js';
 import { invoicingUsed } from '../lib/timeTracking.js';
@@ -182,11 +183,12 @@ export function TimeStats({ entries, facetsOf, goals = null, below = null }) {
     [entries, own, facetsOf, projects, period, weekStart, now],
   );
   const byId = (id) => projects.find((p) => p.id === id);
+  const unknown = useStore((st) => numbersUnknown({ count: entries.length, loading: st.timeBoard.loading, failed: Object.keys(st.timeBoard.errors).length > 0 }));
   return (
     <Strip
       tab="time"
-      value={dur(s.value)}
-      compare={<Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={dur} />}
+      value={unknown ? '–' : dur(s.value)}
+      compare={unknown ? null : <Compare value={Math.round(s.value)} prev={s.prev == null ? null : Math.round(s.prev)} kind={period.kind} fmt={dur} />}
       foot={
         invoicingUsed(projects) && s.value > 0 ? (
           <span className="stats-side">
@@ -237,10 +239,13 @@ export function TaskStats({ tasks: all }) {
     return taskOverview(statsTasks(statsTaskList(all, own), dates, now, weekStart).filter((x) => !x.done), finished, projects, dates, now, weekStart);
   }, [done, tasks, own, all, projects, dates, weekStart, hour]);
   const byId = (id) => projects.find((p) => p.id === id);
+  const google = useStore((st) => st.accounts.google.connected && !st.loadParts.tasks);
+  const sources = Object.values(tasks);
+  const unknown = numbersUnknown({ count: all.length, loading: sources.some((x) => x.loading) || (google && !sources.length), failed: sources.some((x) => x.error) });
   return (
     <Strip
       tab="tasks"
-      value={s.value}
+      value={unknown ? '–' : s.value}
       unit={t('stats.open')}
       detail={<Detail main={s.done != null && s.total ? t('stats.doneOf', { a: s.done, b: s.total }) : null} red={s.late ? t('stats.overdue', { n: s.late }) : null} />}
       foot={

@@ -119,7 +119,10 @@ export function statsWindow(period, now = new Date(), weekStart = 1) {
     : kind === 'custom' ? addDays(from, -Math.round((to - from) / 86400000))
     : addDays(from, -7);
   const going = now >= from && now < to;
-  const prevTo = going ? new Date(Math.min(prevFrom.getTime() + (now - from), from.getTime())) : from;
+  // The same day of the period and the same time on the clock, also when the clock changed in between.
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - from) / 86400000);
+  const point = new Date(prevFrom.getFullYear(), prevFrom.getMonth(), prevFrom.getDate() + days, now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+  const prevTo = going ? new Date(Math.min(point.getTime(), from.getTime())) : from;
   return { from, to, prevFrom, prevTo };
 }
 

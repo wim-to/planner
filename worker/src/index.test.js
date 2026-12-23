@@ -38,6 +38,32 @@ async function startState(service, params) {
   return { location, state: location.searchParams.get('state') };
 }
 
+/** The code as the app gets it for `state`: sealed by /callback. */
+async function handed(service, state, code = 'c') {
+  const response = await handleRequest(get(`/auth/${service}/callback?code=${code}&state=${encodeURIComponent(state)}`), env);
+  const location = response.headers.get('Location');
+  if (location) return new URL(location).searchParams.get('code');
+  return new URL(/planner:\/\/auth[^"'<\s]+/.exec(await response.text())[0].replace(/&amp;/g, '&')).searchParams.get('code');
+}
+
+test('a caught code can only be redeemed by the app that began the sign-in', async () => {
+  const mine = await startState('google', `platform=android&challenge=${await challengeFor(VERIFIER)}`);
+  const evil = 'e'.repeat(64);
+  const theirs = await startState('google', `platform=android&challenge=${await challengeFor(evil)}`);
+  const google = fakeService(200, { access_token: 'x' });
+  const caught = await handed('google', mine.state);
+  const redeem = (body, service = 'google') => handleRequest(post(`/auth/${service}/token`, body), env, google.fetchImpl);
+  assert.equal((await redeem({ code: caught, state: theirs.state, verifier: evil })).status, 400);
+  // Passing it through the callback again doesn't bind it to the other sign-in.
+  const again = await handed('google', theirs.state, caught);
+  assert.equal((await redeem({ code: again, state: theirs.state, verifier: evil })).status, 200);
+  assert.equal(new URLSearchParams(google.calls[0].init.body).get('code'), caught, 'Google gets the sealed text, which is no code of its own');
+  assert.equal((await redeem({ code: 'c', state: mine.state, verifier: VERIFIER })).status, 400, 'a code that did not come through the callback');
+  assert.equal(google.calls.length, 1);
+  assert.ok(!caught.includes('.c.') && !atob(caught.split('.').pop().replace(/-/g, '+').replace(/_/g, '/')).includes('"code"'), 'the code itself is not readable');
+  assert.equal((await redeem({ code: caught, state: mine.state, verifier: VERIFIER })).status, 200);
+});
+
 test('start sends the browser to Google with the calendar scopes, offline access and a signed state', async () => {
   const challenge = await challengeFor(VERIFIER);
   const { location, state } = await startState('google', `platform=web&challenge=${challenge}`);
@@ -101,7 +127,8 @@ test('callback hands the code back to the web page on the same address', async (
   const target = new URL(response.headers.get('Location'));
   assert.equal(target.origin + target.pathname, `${ORIGIN}/`);
   assert.equal(target.searchParams.get('service'), 'google');
-  assert.equal(target.searchParams.get('code'), 'the-code');
+  assert.ok(target.searchParams.get('code'));
+  assert.notEqual(target.searchParams.get('code'), 'the-code');
   assert.equal(target.searchParams.get('state'), state);
 });
 
@@ -149,7 +176,7 @@ test('Google token swap sends a form with the client secret and returns the toke
     scope: GOOGLE_SCOPES.join(' '),
     id_token: 'not-passed-on',
   });
-  const response = await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }), env, google.fetchImpl);
+  const response = await handleRequest(post('/auth/google/token', { code: await handed('google', state), state, verifier: VERIFIER }), env, google.fetchImpl);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.access_token, 'ya29.access');
@@ -167,7 +194,7 @@ test('Google token swap sends a form with the client secret and returns the toke
 test('Notion token swap uses basic auth and keeps the workspace name', async () => {
   const { state } = await startState('notion', `platform=android&challenge=${await challengeFor(VERIFIER)}`);
   const notion = fakeService(200, { access_token: 'ntn', refresh_token: 'nrt', workspace_id: 'w', workspace_name: 'Werk', owner: {} });
-  const response = await handleRequest(post('/auth/notion/token', { code: 'c', state, verifier: VERIFIER }), env, notion.fetchImpl);
+  const response = await handleRequest(post('/auth/notion/token', { code: await handed('notion', state), state, verifier: VERIFIER }), env, notion.fetchImpl);
   const body = await response.json();
   assert.equal(body.workspace_name, 'Werk');
   assert.equal(body.owner, undefined);
@@ -178,7 +205,7 @@ test('Notion token swap uses basic auth and keeps the workspace name', async () 
 test('ClickUp token swap sends the secret as query parameters', async () => {
   const { state } = await startState('clickup', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
   const clickup = fakeService(200, { access_token: 'cu-token' });
-  const response = await handleRequest(post('/auth/clickup/token', { code: 'c', state, verifier: VERIFIER }), env, clickup.fetchImpl);
+  const response = await handleRequest(post('/auth/clickup/token', { code: await handed('clickup', state), state, verifier: VERIFIER }), env, clickup.fetchImpl);
   assert.equal((await response.json()).access_token, 'cu-token');
   const url = new URL(clickup.calls[0].url);
   assert.equal(url.origin + url.pathname, 'https://api.clickup.com/api/v2/oauth/token');
@@ -192,7 +219,7 @@ test('token refuses a wrong verifier or a state for another service without call
   const wrong = await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: 'b'.repeat(64) }), env, google.fetchImpl);
   assert.equal(wrong.status, 400);
   assert.equal((await wrong.json()).error, 'invalid_grant');
-  const other = await handleRequest(post('/auth/notion/token', { code: 'c', state, verifier: VERIFIER }), env, google.fetchImpl);
+  const other = await handleRequest(post('/auth/notion/token', { code: await handed('google', state), state, verifier: VERIFIER }), env, google.fetchImpl);
   assert.equal(other.status, 400);
   assert.equal(google.calls.length, 0);
 });
@@ -200,13 +227,13 @@ test('token refuses a wrong verifier or a state for another service without call
 test('token passes on a used code as invalid_grant and service trouble as 502', async () => {
   const { state } = await startState('google', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
   const used = await handleRequest(
-    post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }),
+    post('/auth/google/token', { code: await handed('google', state), state, verifier: VERIFIER }),
     env,
     fakeService(400, { error: 'invalid_grant' }).fetchImpl,
   );
   assert.equal(used.status, 400);
   assert.equal((await used.json()).error, 'invalid_grant');
-  const down = await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }), env, fakeService(503, {}).fetchImpl);
+  const down = await handleRequest(post('/auth/google/token', { code: await handed('google', state), state, verifier: VERIFIER }), env, fakeService(503, {}).fetchImpl);
   assert.equal(down.status, 502);
 });
 
@@ -273,7 +300,7 @@ const idToken = (payload) => `h.${Buffer.from(JSON.stringify(payload)).toString(
 test('Google token answers carry the account e-mail from the ID token, never the ID token itself', async () => {
   const { state } = await startState('google', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
   const google = fakeService(200, { access_token: 'ya29', refresh_token: '1//r', expires_in: 3599, id_token: idToken({ sub: '42', email: 'zoë@example.com' }) });
-  const swapped = await (await handleRequest(post('/auth/google/token', { code: 'c', state, verifier: VERIFIER }), env, google.fetchImpl)).json();
+  const swapped = await (await handleRequest(post('/auth/google/token', { code: await handed('google', state), state, verifier: VERIFIER }), env, google.fetchImpl)).json();
   assert.equal(swapped.email, 'zoë@example.com');
   assert.equal(swapped.id_token, undefined);
   const renewed = await (await handleRequest(post('/auth/google/refresh', { refresh_token: '1//r' }), env, google.fetchImpl)).json();
@@ -306,7 +333,7 @@ test('only a real refusal is a 400: rate limits are 429 and every other failure 
 
   const { state } = await startState('clickup', `platform=web&challenge=${await challengeFor(VERIFIER)}`);
   const swap = async (status, body) => {
-    const response = await handleRequest(post('/auth/clickup/token', { code: 'c', state, verifier: VERIFIER }), env, fakeService(status, body).fetchImpl);
+    const response = await handleRequest(post('/auth/clickup/token', { code: await handed('clickup', state), state, verifier: VERIFIER }), env, fakeService(status, body).fetchImpl);
     return [response.status, (await response.json()).error];
   };
   assert.deepEqual(await swap(400, { err: 'Code already used', ECODE: 'OAUTH_014' }), [400, 'invalid_grant']);

@@ -18,6 +18,12 @@ const start = async (extra) => {
   return { status: response.status, location, state: location?.searchParams.get('state') };
 };
 
+/** The code as the app gets it for `state`: sealed by /callback. */
+async function handed(state) {
+  const html = await (await get(`/auth/google/callback?code=C&state=${encodeURIComponent(state)}`)).text();
+  return JSON.parse(/postMessage\((.*?)\);setTimeout/.exec(html)[1]).code;
+}
+
 /** Google: the token, one readable file and one it refuses. */
 function google() {
   const calls = [];
@@ -49,7 +55,7 @@ test('the answer goes back to the app as "drive", never as a sign-in', async () 
   assert.deepEqual([back.searchParams.get('service'), back.searchParams.get('picked_file_ids')], ['drive', `${DOC},${PDF}`]);
   const phone = await start('platform=android&pick=1');
   const html = await (await get(`/auth/google/callback?code=C&picked_file_ids=${DOC}&state=${phone.state}`)).text();
-  assert.match(html, /planner:\/\/auth\?service=drive&amp;code=C/);
+  assert.match(html, /planner:\/\/auth\?service=drive&amp;code=[\w.-]{40}/);
 });
 
 test('the website gets the answer from the small window, and no value can break out of its script', async () => {
@@ -60,13 +66,15 @@ test('the website gets the answer from the small window, and no value can break 
   assert.match(response.headers.get('Content-Security-Policy'), new RegExp(`script-src 'nonce-${nonce}'`));
   assert.equal(html.split('</script>').length, 2);
   const sent = JSON.parse(/postMessage\((.*?)\);setTimeout/.exec(html)[1]);
-  assert.deepEqual(sent, { challenge: await challengeFor(VERIFIER), code: '</script><b>', state: web.state, error: null, picked_file_ids: DOC });
+  const { code, ...rest } = sent;
+  assert.match(code, /^[\w.-]+$/);
+  assert.deepEqual(rest, { challenge: await challengeFor(VERIFIER), state: web.state, error: null, picked_file_ids: DOC });
 });
 
 test('the chosen files come back with their name; one Google does not show keeps its link', async () => {
   const { state } = await start('platform=web&pick=1');
   const { calls, fetchImpl } = google();
-  const response = await post('/auth/google/files', { code: 'C', state, verifier: VERIFIER, picked: `${DOC},${PDF},../x` }, fetchImpl);
+  const response = await post('/auth/google/files', { code: await handed(state), state, verifier: VERIFIER, picked: `${DOC},${PDF},../x` }, fetchImpl);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     files: [

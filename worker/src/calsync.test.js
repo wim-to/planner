@@ -107,6 +107,8 @@ test('a run is due after its frequency, right away when the last one stopped ear
   assert.equal(isDue({ frequency: 15 }, state, now), true);
   assert.equal(isDue({ frequency: 30 }, state, now), false);
   assert.equal(isDue({ frequency: 60 }, { ...state, result: { incomplete: true } }, now), true);
+  assert.equal(isDue({ frequency: 1440 }, { ...state, result: { error: 'service_error' } }, state.lastRun + 31 * 60000), true, 'a failed daily run is tried again soon');
+  assert.equal(isDue({ frequency: 1440 }, { ...state, result: { error: 'service_error' } }, state.lastRun + 15 * 60000), false);
   assert.equal(isDue({ frequency: 0 }, state, now), false);
   assert.equal(isDue({ frequency: 15 }, { lastRun: 0 }, now), false);
 });

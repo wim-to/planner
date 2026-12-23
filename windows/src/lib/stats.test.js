@@ -71,6 +71,14 @@ test('this week is compared with last week up to the same moment', () => {
   assert.equal(ymd(doneSince(w)), '2026-12-07');
 });
 
+test('the same moment before is by the clock, also when the clock changed in between', () => {
+  // Summer time ended on Sunday 25 October 2026.
+  const w = statsWindow({ kind: 'week' }, new Date(2026, 9, 26, 10, 0), 1);
+  assert.deepEqual(w.prevTo, new Date(2026, 9, 19, 10, 0));
+  const sunday = statsWindow({ kind: 'week' }, new Date(2026, 9, 25, 10, 0), 1);
+  assert.deepEqual(sunday.prevTo, new Date(2026, 9, 18, 10, 0));
+});
+
 test('a month goes back a month, a day a day; Altijd has nothing to compare with', () => {
   const m = statsWindow({ kind: 'month' }, NOW, 1);
   assert.equal(ymd(m.prevFrom), '2026-11-01');

@@ -3758,12 +3758,13 @@ class PlannerRepository(
      */
     suspend fun resumeEntry(entry: TimeEntry): Boolean = inTurn(entry.id) {
         val cfg = _settings.value.project(entry.projectId)?.time ?: return@inTurn false
-        val running = entry.copy(running = true, end = null)
+        // Its text and fields as they were saved with the stop, not as they were before it.
+        fun runs(e: TimeEntry) = e.copy(running = true, start = entry.start, end = null, status = entry.status, invoiced = entry.invoiced)
         try {
             notionOf(cfg).updatePage(entry.id, TimeTracking.resumeProperties(cfg, statusType(cfg), entry.start, zone()))
             recentlyStopped.remove(entry.id)
             recentlyStarted[entry.id] = clock()
-            replaceEntries { list -> list.map { if (it.id == entry.id) running else it } }
+            replaceEntries { list -> list.map { if (it.id == entry.id) runs(it) else it } }
             _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
             true
         } catch (e: Exception) {

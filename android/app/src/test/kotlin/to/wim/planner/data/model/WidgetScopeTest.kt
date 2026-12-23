@@ -30,6 +30,13 @@ class WidgetScopeTest {
     }
 
     @Test
+    fun `a running timer of a hidden project stays, its stopped entries don't`() {
+        val s = WidgetScope().withProject("p2", false)
+        val running = TimeEntry("e1", "p2", "x", start = 0, running = true)
+        assertEquals(listOf("e1"), s.entries(listOf(running, TimeEntry("e2", "p2", "y", start = 0, end = 1))).map { it.id })
+    }
+
+    @Test
     fun `the key is per widget`() {
         assertEquals("widget_42", WidgetScope.key(42))
     }

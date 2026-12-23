@@ -65,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -328,8 +329,8 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
             Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = stringResource(R.string.action_edit)) { onOpenEntry(e) }.padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // With large text the three buttons leave the title too little room: the length joins the line under it.
-            val large = LocalDensity.current.fontScale > LARGE_TEXT
+            // With large text or on a narrow phone the three buttons leave the title too little room: the length joins the line under it.
+            val large = LocalDensity.current.fontScale > LARGE_TEXT || LocalConfiguration.current.screenWidthDp < 360
             val length = Format.duration(minutes, hour)
             // By date a block mixes projects: each entry shows its project's colour (#170).
             if (showProject) {

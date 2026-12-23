@@ -16,7 +16,7 @@ planner/
 ├── .gitignore                        Build outputs (windows/dist, web/dist, release/), keystores, .env
 ├── CLAUDE.md                         Rules for Claude Code sessions
 ├── LICENSE                           Copyright notice: all rights reserved, no open-source licence
-├── PRIVACY.md                        Privacy policy (same text as web/public/privacy.html)
+├── PRIVACY.md                        Privacy policy (web/public/privacy.html is made from it)
 ├── README.md
 ├── docs/                             planner-spec.md is the product specification for every platform
 ├── testers/                          AI testers (docs/testing.md): AGENT_BRIEF.md, personas.json, run_agent.sh,
@@ -48,6 +48,7 @@ planner/
 │   ├── electron-builder.dev.cjs      Dev installer: same build, installs as "Planner Dev" with its own NSIS guid
 │   ├── eslint.config.js              Lint rules (the UI may not import Node.js/Electron)
 │   ├── scripts/smoke-test-installer.ps1  CI: install, start and uninstall the installer on Windows
+│   ├── scripts/privacy.mjs           Makes web/public/privacy.html from PRIVACY.md; its test fails when they differ
 │   ├── scripts/screenshots.mjs       Screenshot run: starts the app and walks through it over the DevTools Protocol (testing.md)
 │   ├── scripts/screenshots-lib.mjs   Its testable parts (find the page, match labels, the report table), with screenshots-lib.test.mjs
 │   ├── electron/                     Main process; every file but main.cjs/preload.cjs is Electron-free and unit tested

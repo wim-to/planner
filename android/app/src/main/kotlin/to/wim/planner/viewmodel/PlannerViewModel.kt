@@ -47,6 +47,7 @@ import to.wim.planner.data.model.ImportedEvent
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.LoadedSpan
 import to.wim.planner.data.model.Plan
+import to.wim.planner.data.model.PlanForm
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PlanningDoc
@@ -1620,8 +1621,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { repo.dropProject(projectId, start, minutes) }
     }
 
+    /** Whole days keep how many they are, as an all-day event does. */
     fun planAllDay(task: Task, day: LocalDate) {
-        planTask(task, Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(1), zone), true))
+        val days = PlanForm.wholeDays(Planning.planOf(task, zone), zone).toLong()
+        planTask(task, Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(days), zone), true))
     }
 
     fun unplan(task: Task) = planTask(task, null)
