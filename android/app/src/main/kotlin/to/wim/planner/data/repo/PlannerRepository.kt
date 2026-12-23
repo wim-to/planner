@@ -3865,8 +3865,9 @@ class PlannerRepository(
      * neither do documents of another account that Android put back from a backup ([DocSyncer.claim]).
      * [sameAccountKeeps]: the phone only seemed to have no account (its sign-ins could not be read at
      * this start), so the account both documents are known to be of keeps what was loaded and what waits.
+     * True when it is that same account.
      */
-    suspend fun claim(email: String?, sameAccountKeeps: Boolean = false) {
+    suspend fun claim(email: String?, sameAccountKeeps: Boolean = false): Boolean {
         sessions++
         settingsJob?.cancel()
         planningJob?.cancel()
@@ -3875,6 +3876,7 @@ class PlannerRepository(
         if (settingsSync.claim(who)) _settings.value = PlannerSettings()
         if (planningSync.claim(who)) _planning.value = PlanningDoc()
         if (!same) forgetLoaded()
+        return same
     }
 
     /**

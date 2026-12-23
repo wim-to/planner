@@ -2025,11 +2025,18 @@ export const useStore = create((set, get) => {
       }
       const prev = { ps: task.ps, pe: task.pe };
       patchTask(task.key, { ps, pe });
+      // Saved: kept over older answers, and shown again when a load brought the old day meanwhile. Planned
+      // again before this answer came, that newer day stays in view.
+      const planned = (fields) => {
+        taskEdits.record(task.key, fields);
+        const shown = findTask(task.key)?.ps;
+        if (shown === ps || shown === prev.ps) patchTask(task.key, fields);
+      };
       try {
         if (task.planWhere === 'notion' || (!task.planWhere && task.src === 'notion')) {
           if (!task.planningProp) throw new Error(t('task.noPlanningProp'));
           await N(task.acct).update(task.id, { [task.planningProp]: dateValue(ps, pe) });
-          savedTask(task.key, { ps, pe });
+          planned({ ps, pe });
         } else if (task.planWhere === 'service') {
           // The service's one date is the planning: a day, or the start moment.
           if (task.src === 'gtasks') {
@@ -2047,11 +2054,11 @@ export const useStore = create((set, get) => {
               delete planning.plans[task.id];
               savePlanning(planning);
             }
-            savedTask(task.key, !ps || isDateOnly(ps) ? { ps, serviceDate: ps || null, pe: null, gTime: null } : { ps, serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
+            planned(!ps || isDateOnly(ps) ? { ps, serviceDate: ps || null, pe: null, gTime: null } : { ps, serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
           }
           else {
             await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
-            savedTask(task.key, { ps, pe });
+            planned({ ps, pe });
           }
         } else {
           const planning = structuredClone(get().planning);

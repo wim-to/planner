@@ -116,11 +116,11 @@ object Background {
         }.orEmpty()
         // Tasks of the same project and routines of the same category at the same moment: one notification.
         fun oneEach(list: List<Reminder>) = Reminders.combine(list.sortedBy { it.at }) { id -> settings.project(id)?.name }
-        // What was done, ticked off or taken away since it was snoozed doesn't come back, here or on the watch.
-        Alarms.snoozed(app).filterNot { Restore.stillDue(app, it.reminder) }.forEach { Alarms.dropSnooze(app, it.reminder.id) }
         // A routine's reminder that never showed (the phone was off) comes now, while its moment is still open.
         // A snoozed routine moment doesn't repeat ("Blijven herinneren") before its snooze is over.
-        val snoozed = Alarms.snoozed(app).map { it.reminder to it.time }
+        // What was done or ticked off since doesn't come back on the watch either. It stays kept: an undo makes
+        // it due again, and [ReminderReceiver] looks once more when it goes off.
+        val snoozed = Alarms.snoozed(app).filter { Restore.stillDue(app, it.reminder) }.map { it.reminder to it.time }
         val coming = NotifyRestore.withoutSnoozed(routineReminders(2 * Dates.DAY), snoozed)
         val late = routines?.let {
             val local = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone)

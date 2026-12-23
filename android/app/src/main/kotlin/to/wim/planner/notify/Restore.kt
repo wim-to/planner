@@ -1,6 +1,7 @@
 package to.wim.planner.notify
 
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.NotifyRestore
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.Reminders
@@ -37,6 +38,8 @@ object Restore {
     private fun partDue(app: PlannerApp, r: Reminder): Boolean {
         if (r.target.startsWith("task:")) {
             val tasks = app.repository.state.value.data.tasks
+            // Made offline and sent since: it has its real id now.
+            if (Outbox.TEMP in r.target && tasks.none { "task:${it.id}" == r.target }) return true
             return tasks.isEmpty() || tasks.any { "task:${it.id}" == r.target && !it.done }
         }
         if (Reminders.routineMoment(r.id) == null) return true

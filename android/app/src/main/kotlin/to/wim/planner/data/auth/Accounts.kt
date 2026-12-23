@@ -36,10 +36,13 @@ interface TokenStore {
     val open: Boolean get() = true
 
     /**
-     * True when this run started without the sign-ins because the last ones could only be kept in
-     * memory: nobody signed out, so what was loaded and what waits to be sent stays for the same account.
+     * True when the sign-ins went missing without a sign-out (the last ones could only be kept in
+     * memory), also in the runs after it until [settled]: what was loaded and what waits to be sent stays for the same account.
      */
     val lost: Boolean get() = false
+
+    /** Nothing is missing any more: the server listed the other accounts, or somebody signed out. */
+    fun settled() = Unit
 
     /** Tries once more to read the stored sign-ins ([open] false). True when they are read now. */
     fun reopen(): Boolean = open
@@ -464,6 +467,7 @@ class Accounts(
                 syncing = false
             }
             _serverProblem.value = problem
+            if (problem == null) store.settled()
             problem == null
         }
         val events = synchronized(deferred) { deferred.toList().also { deferred.clear() } }

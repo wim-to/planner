@@ -986,7 +986,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const changes = planChanges(start.rows, draft.rows);
   const planInvalid = draft.rows.some((x) => planOf(x.when).kind === 'invalid');
   const planDirty = changes.length > 0;
-  const fieldsDirty = editing && !!routine && (name !== routine.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(normalizeRoutine(routine)));
+  const fieldsDirty = editing && !!routine && (name !== opened.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(normalizeRoutine(opened)));
   const draftDirty = planDirty || draft.state !== start.state || !!(draft.title.trim() && draft.title !== start.title);
   const dirty = !editing && draftDirty;
   // Also what was changed on the page before Bewerken was opened.

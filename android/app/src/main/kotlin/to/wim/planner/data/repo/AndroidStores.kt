@@ -188,8 +188,19 @@ class EncryptedTokenStore(private val context: Context) : TokenStore {
      */
     private val stale = File(context.noBackupFilesDir, "planner_tokens.stale")
 
-    override var lost = false
-        private set
+    /** Holds [lost] over restarts: Android may stop the app before the user signs in again or the server answered. */
+    private val missing = File(context.noBackupFilesDir, "planner_tokens.lost")
+
+    @Volatile
+    override var lost = missing.exists()
+        private set(value) {
+            field = value
+            runCatching { if (value) missing.createNewFile() else missing.delete() }
+        }
+
+    override fun settled() {
+        if (lost) lost = false
+    }
 
     @Volatile private var prefs: SharedPreferences? = openOrNull()
 
@@ -295,6 +306,7 @@ class EncryptedTokenStore(private val context: Context) : TokenStore {
             val next = if (account == null) others - acct else if (acct in others) others else others + acct
             if (next != others) write("${service.id}_accts", next.joinToString(",").ifEmpty { null })
         }
+        if (account == null && service == Service.GOOGLE && acct == Accounts.MAIN) settled()
         if (prefs == null) runCatching { stale.writeText(if (load(Service.GOOGLE, Accounts.MAIN) != null) IN else "") }
     }
 

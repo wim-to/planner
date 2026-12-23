@@ -117,4 +117,21 @@ class TokenFileTest {
         assertEquals(TokenFile.Start.NOTHING, TokenFile.atStart(storeOpen = true, signingOut = false, mainConnected = false, nothingLoaded = false, lost = true))
         assertEquals(TokenFile.Start.FINISH_SIGN_OUT, TokenFile.atStart(storeOpen = true, signingOut = true, mainConnected = false, nothingLoaded = false, lost = true))
     }
+
+    @Test
+    fun `the missing sign-ins are settled once the server listed them, not before`() = kotlinx.coroutines.runBlocking {
+        var settled = 0
+        val store = object : TokenStore by MemoryTokenStore().apply({ save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null)) }) {
+            override fun settled() {
+                settled++
+            }
+        }
+        val server = FakeTokenServer().apply { offline = true }
+        val accounts = Accounts(store, FakeAuthApi(), server = server)
+        accounts.syncServer()
+        assertEquals(0, settled)
+        server.offline = false
+        assertTrue(accounts.syncServer())
+        assertEquals(1, settled)
+    }
 }

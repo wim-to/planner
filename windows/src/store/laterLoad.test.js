@@ -36,6 +36,7 @@ const page = {
   },
 };
 let refuse = false;
+let slow = 0;
 const accounts = async () => ({
   google: { connected: true }, notion: { connected: true }, clickup: { connected: false }, toggl: { connected: false },
   list: { google: [{ acct: 'main', name: 'a@x.com', main: true }], notion: [{ acct: '0', name: 'W' }], clickup: [], toggl: [] },
@@ -49,6 +50,7 @@ const platform = {
   async request(service, req) {
     const path = String(req.path);
     if (service !== 'notion') return ok({ items: [] });
+    if (req.method === 'PATCH' && slow) await new Promise((r) => setTimeout(r, slow));
     if (req.method === 'PATCH') return refuse ? { status: 400, data: { message: 'no' } } : ok({ ...page, last_edited_time: new Date().toISOString() });
     if (path.endsWith('/query')) return ok({ results: [structuredClone(page)], has_more: false });
     if (path.startsWith('databases/')) return ok(schema);
@@ -81,4 +83,16 @@ test('a change Notion refuses is not kept', async () => {
   assert.equal(await s().setPlanning(only(), '2026-12-28', null), false);
   await s().loadTasks({ quiet: true });
   assert.equal(only().ps, '2026-12-24');
+});
+
+test('planned again before the first answer: the task stays on the newest day', async () => {
+  refuse = false;
+  slow = 30;
+  const seen = [];
+  const stop = useStore.subscribe(() => seen.at(-1) !== only().ps && seen.push(only().ps));
+  const first = s().setPlanning(only(), '2026-12-29', null);
+  const second = s().setPlanning(only(), '2026-12-30', null);
+  await Promise.all([first, second]);
+  stop();
+  assert.deepEqual(seen, ['2026-12-29', '2026-12-30']);
 });
