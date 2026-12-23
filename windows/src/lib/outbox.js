@@ -28,7 +28,7 @@
 //   when it is there; deleting such an item offline deletes the one that was made after all.
 // - Writes to one item that are sent straight away go one after another, so an older one that gets
 //   no answer never ends up over a newer one.
-import { baseOf, fieldKey, fieldTimes, fieldsOf, holds, onlyFields, sameField, sameMoment, sameProperty, seenBase, settle } from './outboxFields.js';
+import { baseOf, fieldKey, fieldTimes, fieldsOf, holds, madeBy, onlyFields, sameField, sameMoment, sameProperty, seenBase, settle, triedAgain } from './outboxFields.js';
 import { SESSION_ENDED } from './sessionGate.js';
 
 const TEMP = 'local-';
@@ -856,10 +856,10 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       }
     }
     // Kept before it is sent: a window that closes before the answer leaves a try behind. An event
-    // keeps its first try: that is the one that made it, whatever was sent under its id later.
+    // keeps every try that said something else: any of them may be the one that made it (madeBy).
     const before = op.tried;
     const google = op.service === 'google';
-    op = update(op, (o) => ({ ...o, tried: o.tried && google && d.action === 'create' ? o.tried : { at: now(), body: o.req.body || {} } })) || op;
+    op = update(op, (o) => ({ ...o, tried: o.tried && google && d.action === 'create' ? triedAgain(o.tried, o.req.body || {}, now()) : { at: now(), body: o.req.body || {} } })) || op;
     let res = await send(op.service, op.req);
     if (google && d.action === 'create' && res.status === 409) {
       // It is there: an earlier try made it and its answer was lost, or a delete that was undone
@@ -881,7 +881,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         return;
       }
       if (!cancelled) {
-        adopt({ ...op, tried: before }, { ...there.data, id: d.target }, report, done);
+        adopt({ ...op, tried: madeBy(op.service, before, there.data) }, { ...there.data, id: d.target }, report, done);
         return;
       }
       // Deleted here and brought back: as a whole.

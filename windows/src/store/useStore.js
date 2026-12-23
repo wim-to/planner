@@ -34,7 +34,7 @@ import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from 
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { createJustSent } from '../lib/justSent.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
+import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, ownTimer, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -81,6 +81,8 @@ const sessionGate = createSessionGate();
 const leaveGuard = createLeaveGuard();
 let notifier = null;
 /** The reminders shown lately on this device ({id: time}), so one missed while Planner was closed comes late, once. */
+// Pages of 100 entries read for the Time tab's period: a year or all of them passes ten.
+const PERIOD_PAGES = 100;
 const FIRED_KEY = 'planner.notifyFired';
 const readFired = () => {
   try {
@@ -2969,7 +2971,7 @@ export const useStore = create((set, get) => {
               ],
             };
             const pages = await timeN(p).queryAll(cfg.db, { filter }, 5);
-            loaded.push(...pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
+            loaded.push(...pages.filter((pg) => !pg.archived && ownTimer(pg, cfg)).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
           } catch (e) {
             timeErrors[p.id] = errText(e);
           }
@@ -3258,7 +3260,7 @@ export const useStore = create((set, get) => {
             const schema = await get().schemaFor(p.time.db);
             const statusType = (schema.props.find((x) => x.name === p.time.status) || {}).type || 'status';
             const pages = await timeN(p).query(p.time.db, recentQuery(p.time, statusType));
-            return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id));
+            return pages.filter((pg) => !pg.archived && ownTimer(pg, p.time)).map((pg) => entryFromPage(pg, p.time, p.id));
           } catch (e) {
             error = errText(e);
             return get().recent.list.filter((x) => x.projectId === p.id);
@@ -3292,8 +3294,8 @@ export const useStore = create((set, get) => {
       const lists = await Promise.all(
         get().timeProjects().map(async (p) => {
           try {
-            const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), 10);
-            return pages.filter((pg) => !pg.archived).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
+            const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), PERIOD_PAGES);
+            return pages.filter((pg) => !pg.archived && ownTimer(pg, p.time)).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
           } catch (e) {
             errors[p.id] = errText(e);
             return get().timeBoard.entries.filter((x) => x.projectId === p.id);

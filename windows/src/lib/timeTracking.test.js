@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart, ownTimer, losesTimer } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -475,4 +475,35 @@ test('a running timer never starts later than now (audit 2026-12-23, round 1)', 
   // Picked for tomorrow and so shown as now: a time typed is today's.
   const next = new Date(2026, 10, 28, 9, 0);
   assert.equal(+pickedStart(next, now, new Date(2026, 10, 29, 18, 0), now), +next);
+});
+
+test("another person's running timer in a shared database is not an entry here (audit 2026-12-23)", () => {
+  const cfg = { title: 'Naam', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', extraProps: [{ propName: 'Wie', type: 'people', defaultValue: 'aaaa-1' }] };
+  const page = (status, people) => ({ id: 'p', properties: { Naam: { title: [] }, Datum: { date: { start: '2026-12-23T09:00:00Z' } }, Status: { status: { name: status } }, Wie: { people } } });
+  assert.equal(ownTimer(page('Loopt', [{ id: 'bbbb2' }]), cfg), false);
+  assert.equal(ownTimer(page('Loopt', [{ id: 'aaaa1' }]), cfg), true);
+  assert.equal(ownTimer(page('Loopt', [{ id: 'bbbb2' }, { id: 'aaaa1' }]), cfg), true);
+  assert.equal(ownTimer(page('Loopt', []), cfg), true, 'nobody filled in');
+  assert.equal(ownTimer(page('Klaar', [{ id: 'bbbb2' }]), cfg), true, 'a stopped entry stays in the lists');
+  assert.equal(ownTimer(page('Loopt', [{ id: 'bbbb2' }]), { ...cfg, extraProps: [{ propName: 'Wie', type: 'people', defaultValue: null }] }), true, 'no default: nobody is known as the one here');
+});
+
+test('running and stopped with one status: an entry with an end has stopped (audit 2026-12-23)', () => {
+  const cfg = { title: 'Naam', date: 'Datum', status: 'Status', running: 'Bezig', done: 'Bezig' };
+  const page = (end) => ({ id: 'p', properties: { Datum: { date: { start: '2026-12-23T09:00:00Z', end } }, Status: { select: { name: 'Bezig' } } } });
+  assert.equal(entryFromPage(page(null), cfg, 'P').running, true);
+  assert.equal(entryFromPage(page('2026-12-23T10:00:00Z'), cfg, 'P').running, false);
+  assert.equal(entryFromPage(page('2026-12-23T10:00:00Z'), { ...cfg, done: 'Klaar' }, 'P').running, true);
+});
+
+test('a project with a running timer keeps the place it is tracked in (audit 2026-12-23)', () => {
+  const P = { id: 'P', time: { db: 'a' } };
+  const G = { id: 'G', toggl: { id: 1 } };
+  const on = [{ projectId: 'P', running: true }];
+  assert.equal(losesTimer([P, G], [G], on), true, 'deleted');
+  assert.equal(losesTimer([P, G], [{ ...P, time: null }, G], on), true, 'time tracking off');
+  assert.equal(losesTimer([P, G], [{ ...P, time: { db: 'b' } }, G], on), true, 'another database');
+  assert.equal(losesTimer([P, G], [{ ...P, name: 'x' }], on), false);
+  assert.equal(losesTimer([P, G], [G], [{ projectId: 'P', running: false }]), false);
+  assert.equal(losesTimer([P, G], [P], [{ projectId: 'G', running: true, source: 'toggl' }]), true);
 });

@@ -587,6 +587,7 @@
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Fülle in der App die Pflichtfelder aus, um diesen Timer zu stoppen.</string>
     <string name="notice_timer_stopped_elsewhere">Der Timer wurde auf einem anderen Gerät gestoppt.</string>
+    <string name="notice_timer_project_runs">Ein Timer dieses Projekts läuft noch. Stoppe ihn zuerst.</string>
     <string name="page_gone_title">Seite in Notion nicht gefunden</string>
     <string name="page_gone_body">Der Zeiteintrag konnte nicht gespeichert werden: Die Seite wurde gelöscht oder ist nicht mehr zugänglich.</string>
     <string name="page_gone_hint">Stelle die Seite aus dem Papierkorb von Notion wieder her oder erstelle sie neu, wenn du den Eintrag brauchst.</string>

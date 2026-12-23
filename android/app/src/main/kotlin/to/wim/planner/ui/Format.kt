@@ -236,6 +236,7 @@ object Format {
         Notice.TimerAlreadyRunning -> res.getString(R.string.notice_timer_already_running)
         Notice.EntryDeleted -> res.getString(R.string.notice_entry_deleted)
         is Notice.TimerSaved -> res.getString(R.string.notice_timer_saved)
+        Notice.TimerProjectRuns -> res.getString(R.string.notice_timer_project_runs)
         Notice.TimerStoppedElsewhere -> res.getString(R.string.notice_timer_stopped_elsewhere)
         Notice.PageGone -> res.getString(R.string.page_gone_title)
         is Notice.StopFailed -> res.getString(R.string.timer_stop_failed)

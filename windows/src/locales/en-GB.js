@@ -814,6 +814,7 @@ export default {
   'timer.stopped': 'Timer stopped',
   'timer.entryDeleted': 'Time entry deleted',
   'timer.stoppedElsewhere': 'The timer was stopped on another device.',
+  'timer.projectRuns': 'A timer of this project is still running. Stop it first.',
   'timer.stopFailed': 'Timer not stopped: {error}',
   'timer.pageGoneTitle': 'Page not found in Notion',
   'timer.pageGoneBody': 'The time entry could not be saved: the page was deleted or is no longer accessible.',

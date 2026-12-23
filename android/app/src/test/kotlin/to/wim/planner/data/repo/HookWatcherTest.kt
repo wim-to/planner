@@ -122,4 +122,22 @@ class HookWatcherTest {
         f.watcher.ensure(listOf(list))
         assertEquals(listOf("cu list 9", "cu create 9 11"), f.calls)
     }
+
+    /** Audit 2026-12-23: the hooks stayed at ClickUp and Toggl after a sign-out of them or a deletion. */
+    @Test
+    fun `the hooks go before an account is disconnected or its data deleted`() = runBlocking {
+        val f = Fake()
+        f.watcher.ensure(listOf(list, toggl))
+        f.watcher.forget(ServiceHooks.TOGGL, "0")
+        assertEquals(0, f.tg[77]!!.size)
+        assertEquals(1, f.cu["9"]!!.size)
+        f.watcher.forget()
+        assertEquals(0, f.cu["9"]!!.size)
+        assertEquals(emptyList<HookPlace>(), f.state.places)
+        f.watcher.ensure(listOf(list))
+        assertEquals("still used: made again", 1, f.cu["9"]!!.size)
+        f.offline = true
+        f.watcher.forget()
+        assertEquals("tried again later", 1, f.state.places.size)
+    }
 }

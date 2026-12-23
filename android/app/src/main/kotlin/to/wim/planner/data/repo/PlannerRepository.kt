@@ -1243,9 +1243,7 @@ class PlannerRepository(
                         ),
                     )
                     val running = jsonOf("property" to cfg.status, statusType to mapOf("equals" to cfg.running))
-                    client.query(cfg.db, jsonOf("or" to listOf(inRange, running)), maxPages = 5).mapNotNull {
-                        TimeTracking.parseEntry(it, cfg, p.id, z)
-                    }
+                    TimeTracking.parseEntries(client.query(cfg.db, jsonOf("or" to listOf(inRange, running)), maxPages = 5), cfg, p.id, z)
                 } catch (e: Exception) {
                     errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
                     failed += p.id
@@ -1275,7 +1273,7 @@ class PlannerRepository(
                 try {
                     if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
                     val type = statusType(cfg)
-                    notion.account(cfg.acct).query(cfg.db, TimeTracking.recentFilter(cfg, type), TimeTracking.recentSorts(cfg), maxPages = 1).mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
+                    TimeTracking.parseEntries(notion.account(cfg.acct).query(cfg.db, TimeTracking.recentFilter(cfg, type), TimeTracking.recentSorts(cfg), maxPages = 1), cfg, p.id, z)
                 } catch (e: Exception) {
                     failed = true
                     old.filter { it.projectId == p.id }
@@ -1311,8 +1309,7 @@ class PlannerRepository(
                 val cfg = p.time!!
                 try {
                     if (!accounts.isConnected(Service.NOTION, cfg.acct)) throw NotSignedInException(Service.NOTION, cfg.acct)
-                    notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = 10)
-                        .mapNotNull { TimeTracking.parseEntry(it, cfg, p.id, z) }
+                    TimeTracking.parseEntries(notion.account(cfg.acct).query(cfg.db, TimePeriods.filter(cfg, firstDay, endDay), TimePeriods.sorts(cfg), maxPages = TimePeriods.PAGES), cfg, p.id, z)
                 } catch (e: Exception) {
                     errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
                     previous.filter { it.projectId == p.id && !it.readOnly }

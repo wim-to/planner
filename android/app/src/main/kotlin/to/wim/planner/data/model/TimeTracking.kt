@@ -463,6 +463,39 @@ object TimeTracking {
     }
 
     /**
+     * Whether a page read from the time database may be shown as [entry] here: all but another person's
+     * running timer. In a database shared with others, a running entry whose person field holds only
+     * other people than that field's default here is theirs: starting or stopping one here must not
+     * touch it. Windows `ownTimer`.
+     */
+    fun ownTimer(page: JsonObject, entry: TimeEntry, cfg: TimeConfig): Boolean = !entry.running || cfg.extraProps.none { ep ->
+        val me = personId(ep.defaultValue?.substringBefore(','))
+        val people = (page.o("properties").o(ep.propName)?.get("people") as? JsonArray).orEmpty().map { personId((it as? JsonObject).s("id")) }
+        me.isNotEmpty() && people.isNotEmpty() && me !in people
+    }
+
+    /**
+     * Whether the projects [after] leave a timer of [entries] that runs now without the place it is
+     * tracked in: its project deleted, or that project's time tracking off or somewhere else. Planner
+     * could no longer show or stop it. Windows `losesTimer`.
+     */
+    fun losesTimer(before: List<Project>, after: List<Project>, entries: List<TimeEntry>): Boolean = entries.any { e ->
+        val was = before.firstOrNull { it.id == e.projectId }
+        val now = after.firstOrNull { it.id == e.projectId }
+        when {
+            !e.running || was == null -> false
+            e.readOnly -> was.toggl != null && now?.toggl == null
+            else -> was.time != null && was.time.db != now?.time?.db
+        }
+    }
+
+    private fun personId(id: String?): String = id.orEmpty().trim().replace("-", "").lowercase()
+
+    /** The entries of the pages a query of the time database gave ([parseEntry], [ownTimer]). */
+    fun parseEntries(pages: List<JsonObject>, cfg: TimeConfig, projectId: String, zone: ZoneId): List<TimeEntry> =
+        pages.mapNotNull { pg -> parseEntry(pg, cfg, projectId, zone)?.takeIf { ownTimer(pg, it, cfg) } }
+
+    /**
      * Reads a page of the time-entries database (Notion API page object). It runs only while its
      * status is the running one, as on Windows: a page without a status is a stopped entry.
      */
@@ -474,7 +507,8 @@ object TimeTracking {
         val end = Dates.parse(date.s("end"), zone)
         val statusProp = props.o(cfg.status)
         val status = statusProp?.o("status")?.s("name") ?: statusProp?.o("select")?.s("name")
-        val running = status == cfg.running
+        // Where running and stopped share one status, an entry with an end has stopped.
+        val running = status == cfg.running && !(cfg.running == cfg.done && end != null)
         val title = NotionProps.plainText(props.o(cfg.title))
         return TimeEntry(
             id = Slots.notionId(id) ?: id,

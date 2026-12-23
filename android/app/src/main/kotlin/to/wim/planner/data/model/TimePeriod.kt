@@ -60,6 +60,9 @@ data class TimeColumns(val columns: List<TimeColumn>, val total: Long)
  * often wider than the calendar's range.
  */
 object TimePeriods {
+    /** Pages of 100 entries read for a period: a year or all of them (Altijd) passes ten. */
+    const val PAGES = 100
+
     private val ALL_FROM: LocalDate = LocalDate.of(2000, 1, 1)
     private val ALL_TO: LocalDate = LocalDate.of(2100, 1, 1)
 

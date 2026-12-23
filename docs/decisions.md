@@ -1,5 +1,34 @@
 # Technical decisions
 
+## 2026-12-23: Somebody else's running timer isn't yours
+
+In a Notion time database shared with colleagues, their running timers showed as your own, and starting a timer
+stopped theirs. When the project's time tracking has a person field with a default (you), a running entry that
+names only other people is now left alone, on the PC, the phone and by the assistant. Their stopped entries stay in the
+lists. Without such a field Planner can't tell whose timer it is: Notion says which connection made a page, and that
+is not reliably a person.
+
+## 2026-12-23: A project keeps its time tracking while its timer runs
+
+Deleting the project, switching its time tracking off or choosing another database left a timer that nothing could stop
+any more. Planner now asks to stop the timer first.
+
+## 2026-12-23: An event remembers every try that made it
+
+The offline queue kept only the first try of a new event. When a later try was the one that arrived, a change back to
+the first text was taken for "already there". Every try that said something else is kept, and the one the
+event says most of counts as the one that made it (`madeBy`).
+
+## 2026-12-23: Place suggestions have a limit per account
+
+Every suggestion costs money on the server's Google Maps key and any signed-in account could ask without end. An account now
+gets 100 a minute, counted in the memory of its own Durable Object: nothing is stored. A daily ceiling is set in Google Cloud.
+
+## 2026-12-23: Change messages stop when their account goes
+
+The phone takes its webhooks at ClickUp and Toggl away before it disconnects that account or deletes the server's data;
+afterwards the sign-in needed for it is gone. Signing out leaves them: another phone may use them.
+
 ## 2026-12-23: One timer at a time, Notion and Toggl together
 
 Starting a Toggl timer while a Notion timer ran (or the other way around, or in another Toggl account) let both run, and

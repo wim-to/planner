@@ -85,6 +85,9 @@ sealed interface Notice {
     /** The running timer was stopped on another device (or in another app). */
     data object TimerStoppedElsewhere : Notice
 
+    /** A project with a running timer can't be deleted or lose its time tracking. */
+    data object TimerProjectRuns : Notice
+
     /** A time entry's page is gone in Notion (deleted or no longer shared): "Pagina niet gevonden in Notion". */
     data object PageGone : Notice
 

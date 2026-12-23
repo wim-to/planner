@@ -104,6 +104,22 @@ export function sameField(service, path, body, item, zones = true) {
 /** The item says everything of `body` that can be compared. */
 export const holds = (service, body, item) => fieldsOf(body).every((p) => sameField(service, p, body, item) !== false);
 
+/**
+ * Which try made `item`: the one it says most of, the first of equals. An event keeps every try of
+ * its create that said something else (`tried.later`), because any of them may be the one that arrived.
+ */
+export function madeBy(service, tried, item) {
+  if (!tried || !tried.later) return tried;
+  const says = (t) => fieldsOf(t.body).filter((p) => sameField(service, p, t.body, item) === true).length;
+  return [tried, ...tried.later].reduce((best, t) => (says(t) > says(best) ? t : best));
+}
+
+/** `tried` with one more try of the same create at `ms`; one that says the same as an earlier one adds nothing. */
+export function triedAgain(tried, body, ms) {
+  const all = [tried, ...(tried.later || [])];
+  return all.some((t) => JSON.stringify(t.body) === JSON.stringify(body)) ? tried : { ...tried, later: [...(tried.later || []), { at: ms, body }] };
+}
+
 /** What `item` says now about the fields of `body`, null for one that it doesn't have; null when the item isn't known. */
 export function baseOf(body, item) {
   if (!item) return null;

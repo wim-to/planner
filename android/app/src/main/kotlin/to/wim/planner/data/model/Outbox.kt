@@ -62,9 +62,16 @@ data class OutboxWrite(
     val recheck: String? = null,
 )
 
-/** A write that was sent at [at] with [body] without anyone knowing whether it arrived. */
+/** A write that was sent at [at] with [body] without anyone knowing whether it arrived; [later]: the tries of an event's create that said something else. */
 @Serializable
-data class OutboxTry(val at: Long, val body: JsonElement? = null)
+data class OutboxTry(val at: Long, val body: JsonElement? = null, val later: List<OutboxTry> = emptyList()) {
+    /** One more try of the same create; one that says the same as an earlier one adds nothing. */
+    fun again(body: JsonElement?, ms: Long): OutboxTry = if (this.body == body || later.any { it.body == body }) this else copy(later = later + OutboxTry(ms, body))
+
+    /** Which of the tries made [item]: the one it says most of, the first of equals. */
+    fun madeBy(service: String, item: JsonObject?): OutboxTry =
+        (listOf(this) + later).maxBy { t -> OutboxFields.of(t.body).count { OutboxFields.same(service, it, t.body, item) == true } }
+}
 
 /** The changes of an event that waited when it was put back whole (Undo of a delete): all that is written when it turns out to be there. */
 @Serializable
@@ -755,10 +762,10 @@ class Outbox(
             }
         }
         // Kept before it is sent: an app that is stopped before the answer leaves a try behind. An
-        // event keeps its first try: that is the one that made it, whatever was sent under its id later.
+        // event keeps every try that said something else: any of them may be the one that made it.
         val before = op.tried
         val event = op.service == "google" && d.action == "create"
-        op = update(op) { if (it.tried != null && event) it else it.copy(tried = OutboxTry(now(), it.req.body)) } ?: return
+        op = update(op) { it.copy(tried = if (it.tried != null && event) it.tried.again(it.req.body, now()) else OutboxTry(now(), it.req.body)) } ?: return
         var res = trySend(op.service, op.req)
         if (event && res.status == 409) {
             // It is there: an earlier try made it and its answer was lost, or a delete that was undone
@@ -781,7 +788,7 @@ class Outbox(
                 return
             }
             if (!cancelled) {
-                adopt(op, before, item ?: JsonObject(emptyMap()), id, report, done)
+                adopt(op.copy(tried = before?.madeBy(op.service, item)), before?.madeBy(op.service, item), item ?: JsonObject(emptyMap()), id, report, done)
                 return
             }
             // Deleted here and brought back: as a whole.

@@ -1513,7 +1513,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 container.signOutMain()
                 forgetAccountView()
             } else {
-                accounts.disconnect(service, acct ?: Accounts.defaultAcct(service))
+                container.disconnect(service, acct ?: Accounts.defaultAcct(service))
                 reload(fresh = true)
             }
         }
@@ -1641,6 +1641,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(transform: (PlannerSettings) -> PlannerSettings) {
         val before = settings.value
+        val st = repo.state.value
+        if (TimeTracking.losesTimer(before.projects, transform(before).projects, st.data.entries + listOfNotNull(st.data.running) + st.toggl)) {
+            emit(Notice.TimerProjectRuns)
+            return
+        }
         repo.updateSettings(transform)
         val after = settings.value
         if (before.projects != after.projects || before.cal != after.cal ) reload(fresh = true)

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
 import { placeLabel, toSuggestions } from './places.js';
+import { memoryWriters } from './testkit.js';
+import { PLACES_PER_MINUTE } from './writer.js';
 
 const SESSION = '3519edfe-0f75-4a30-bfe4-7cbd89340b2c';
 const env = (extra = {}) => ({ GOOGLE_CLIENT_ID: 'gid', PLACES_API_KEY: 'maps-key', ...extra });
@@ -117,4 +119,19 @@ test('refused: no sign-in, no key, bad input, other methods', async () => {
 test('Google out of quota: busy; other failures: places_failed', async () => {
   assert.equal((await handleRequest(post('autocomplete', { input: 'x', session: SESSION }), env(), google({ auto: [429, {}] }).fetchImpl)).status, 429);
   assert.equal((await handleRequest(post('autocomplete', { input: 'x', session: SESSION }), env(), google({ auto: [403, {}] }).fetchImpl)).status, 502);
+});
+
+test('one account may ask so many suggestions a minute, others are not held up (audit 2026-12-23)', async () => {
+  let now = 1_800_000_000_000;
+  const e = env({ SYNC: { get: async () => null, put: async () => {}, delete: async () => {} } });
+  e.WRITER = memoryWriters(e, { clock: () => now });
+  const { fetchImpl, calls } = google();
+  const ask = async (token) => (await handleRequest(post('autocomplete', { input: 'Kerk', session: SESSION }, token), e, fetchImpl)).status;
+  for (let i = 0; i < PLACES_PER_MINUTE; i += 1) assert.equal(await ask('good-1'), 200);
+  const sent = calls.filter((c) => c.url.includes('places.googleapis')).length;
+  assert.equal(await ask('good-1'), 429);
+  assert.equal(calls.filter((c) => c.url.includes('places.googleapis')).length, sent, 'nothing reached Google');
+  assert.equal(await ask('good-2'), 200);
+  now += 60_000;
+  assert.equal(await ask('good-1'), 200);
 });

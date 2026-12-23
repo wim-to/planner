@@ -4,6 +4,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import to.wim.planner.data.api.ApiException
+import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.model.ClickUpHookTarget
 import to.wim.planner.data.model.CuHook
 import to.wim.planner.data.model.HookTarget
@@ -99,6 +100,29 @@ class HookWatcher(private val api: HookApi, private val store: HookStore, privat
             return@withLock
         }
         store.save(HookState(ServiceHooks.signature(targets, at.token), now, at, kept))
+    }
+
+    /**
+     * Takes our hooks away while the sign-ins still work: of one account ([service], [acct]) that is
+     * about to be disconnected, or of all of them before the account's data is deleted. What doesn't
+     * go now stays on the list and is tried again by [ensure].
+     */
+    suspend fun forget(service: String? = null, acct: String? = null) = mutex.withLock {
+        val state = store.load()
+        val at = state.at ?: return@withLock
+        val kept = state.places.filterNot { place ->
+            if (service != null && (place.service != service || (place.acct ?: Accounts.FIRST) != (acct ?: Accounts.FIRST))) return@filterNot false
+            try {
+                when (place.service) {
+                    ServiceHooks.CLICKUP -> clickup(place, emptyList(), ServiceHooks.endpoint(at.address, at.token, ServiceHooks.CLICKUP))
+                    ServiceHooks.TOGGL -> toggl(place, false, ServiceHooks.endpoint(at.address, at.token, ServiceHooks.TOGGL))
+                }
+                true
+            } catch (_: ApiException) {
+                false
+            }
+        }
+        store.save(state.copy(signature = null, places = kept))
     }
 
     private suspend fun clickup(place: HookPlace, wanted: List<ClickUpHookTarget>, endpoint: String) {

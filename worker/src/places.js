@@ -9,10 +9,12 @@
 // Only a signed-in Planner user (the main Google sign-in, as for /sync/) may ask. One typing session
 // shares one `session` token: Google bills the suggestions of a session that ends with a pick as one
 // Place Details call, and asks only for the address (an Essentials field). Without the secret
-// PLACES_API_KEY the answer is 503 not_configured, and the apps simply show no suggestions.
+// PLACES_API_KEY the answer is 503 not_configured, and the apps simply show no suggestions. Every
+// question costs the owner of that key money, so an account may ask PLACES_PER_MINUTE (writer.js).
 // Nothing is stored.
 
 import { googleUser } from './sync.js';
+import { askWriter } from './writerclient.js';
 
 const BASE = 'https://places.googleapis.com/v1/';
 const MAX_INPUT = 200;
@@ -84,6 +86,10 @@ export async function handlePlaces(request, env, fetchImpl = fetch) {
   const body = await readJson(request);
   const session = str(body.session);
   if (!SESSION_RE.test(session)) return json(400, { error: 'invalid_request' });
+  if (env.WRITER) {
+    const answer = await askWriter(env, sub, { op: 'places', sub });
+    if (answer && answer.status === 429) return json(429, { error: 'busy' });
+  }
   const headers = { 'Content-Type': 'application/json', 'X-Goog-Api-Key': env.PLACES_API_KEY };
 
   if (path === 'autocomplete') {

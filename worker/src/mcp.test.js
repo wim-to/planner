@@ -1101,3 +1101,29 @@ test('plan_task says the date is set when only Planner\'s own note of it could n
   const own = await callTool(env, token, taskServices().fetchImpl, 'plan_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', date: '2026-12-12' });
   assert.equal(own.isError, true);
 });
+
+test("a timed event made all-day lands on the person's own days (audit 2026-12-23)", async () => {
+  const late = { id: 'e1', summary: 'A', start: { dateTime: '2026-12-09T23:30:00Z' }, end: { dateTime: '2026-12-10T00:30:00Z' } };
+  const days = (b) => [b.start.date, b.end.date];
+  assert.deepEqual(days((await updateWith(late, { all_day: true })).sent), ['2026-12-10', '2026-12-11'], '00:30 to 01:30 in Brussels');
+  const midnight = { ...late, start: { dateTime: '2026-12-10T20:00:00+01:00' }, end: { dateTime: '2026-12-11T00:00:00+01:00' } };
+  assert.deepEqual(days((await updateWith(midnight, { all_day: true })).sent), ['2026-12-10', '2026-12-11'], 'an end at midnight is no extra day');
+  const trip = { ...late, start: { dateTime: '2026-12-10T20:00:00+01:00' }, end: { dateTime: '2026-12-12T10:00:00+01:00' } };
+  assert.deepEqual(days((await updateWith(trip, { all_day: true, start: '2026-12-20' })).sent), ['2026-12-20', '2026-12-23'], 'moved it keeps its days');
+  assert.deepEqual(days((await updateWith(trip, { all_day: true, end: '2026-12-11' })).sent), ['2026-12-10', '2026-12-12']);
+});
+
+test("another person's running timer in a shared database is neither shown nor stopped (audit 2026-12-23)", async () => {
+  const { env, token } = await setup();
+  const settings = structuredClone(SETTINGS);
+  settings.projects[0].time.extraProps = [{ propName: 'Wie', type: 'people', defaultValue: 'aaaa-1' }];
+  await env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: settings }));
+  const entry = (id, who) => ({ id, properties: { Naam: { title: [] }, Datum: { date: { start: '2026-12-08T09:00:00Z' } }, Status: { status: { name: 'Loopt' } }, Wie: { people: [{ id: who }] } } });
+  const fake = fakeServices({
+    ...GOOGLE,
+    'GET https://api.notion.com/v1/databases/db-time': () => [200, { properties: { Status: { type: 'status' } } }],
+    'POST https://api.notion.com/v1/databases/db-time/query': () => [200, { results: [entry('theirs', 'bbbb2'), entry('mine', 'aaaa1')] }],
+  });
+  const running = await callTool(env, token, fake.fetchImpl, 'get_running_timers');
+  assert.deepEqual(running.data.running.map((e) => e.entry_id), ['mine']);
+});
