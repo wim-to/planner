@@ -52,7 +52,7 @@ const platform = {
       if (path === 'pages/p1' && method === 'PATCH') {
         await wait(slowWrite.shift() || 0);
         notion.push(req.body.properties);
-        const typed = Object.fromEntries(Object.entries(req.body.properties).map(([k, v]) => [k, { ...page.properties[k], ...v }]));
+        const typed = Object.fromEntries(Object.entries(req.body.properties || {}).map(([k, v]) => [k, { ...page.properties[k], ...v }]));
         page = { ...page, properties: { ...page.properties, ...typed } };
         return ok(page);
       }
@@ -205,6 +205,35 @@ test('a load asked before the form saved its text does not bring the old text ba
   await wait(5);
   await s().loadNotionTime();
   assert.equal(s().entries.find((e) => e.id === entry.id).description, 'From the phone');
+});
+
+test('the opdracht chosen on a running timer is saved like its other fields', async () => {
+  const entry = entryOf();
+  useStore.setState((st) => ({ settings: { ...st.settings, projects: st.settings.projects.map((p) => ({ ...p, time: { ...p.time, opdracht: 'Opdracht' } })) } }));
+  assert.equal(await s().autoSaveEntry(entry, { opdrachtId: 'o1' }), true);
+  assert.deepEqual(notion.at(-1), { Opdracht: { relation: [{ id: 'o1' }] } });
+  assert.deepEqual(s().entries.find((e) => e.id === entry.id).opdrachtIds, ['o1']);
+});
+
+test('a deleted timer stays away while Notion still answers it', async () => {
+  const entry = entryOf();
+  const { ask } = s();
+  useStore.setState({ ask: async () => true });
+  assert.equal(await s().deleteEntry(entry), true);
+  await s().loadNotionTime();
+  assert.deepEqual(s().entries, []);
+  useStore.setState({ ask });
+});
+
+test('a task that another device put in another meeting keeps that meeting when its old one is gone', async () => {
+  const before = s().planning;
+  const { unlinkMeeting } = s();
+  const dropped = [];
+  useStore.setState({ events: [], eventErrors: {}, calendars: [{ id: 'work' }], planning: { ...before, meetings: { 'notion:t1': { cal: 'work', ev: 'gone' } } }, unlinkMeeting: (k) => dropped.push(k) });
+  // The planning can't be read now: the link stays until it is known.
+  await s().reconcileMeetings();
+  assert.deepEqual(dropped, []);
+  useStore.setState({ planning: before, unlinkMeeting });
 });
 
 test('Stop pressed while an edit of the start is still being checked keeps its end', async () => {

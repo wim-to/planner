@@ -66,8 +66,8 @@ export function createToggl(request) {
 
 /**
  * The PUT body for an edited entry (spec: `{description, project_id, start, stop, duration}`, ISO
- * times in UTC, duration in seconds = stop - start). A running entry keeps `stop: null` (and
- * Toggl's running duration -1): only its description, project and start change.
+ * times in UTC, duration in seconds = stop - start). A running entry's stop and duration are left
+ * out: it may have been stopped elsewhere since it was loaded, and naming them would open it again.
  */
 export function togglEntryBody({ description, projectId = null, taskId = null, billable, start, end = null, running = false }) {
   const body = {
@@ -77,8 +77,22 @@ export function togglEntryBody({ description, projectId = null, taskId = null, b
     ...(typeof billable === 'boolean' ? { billable } : {}),
     start: start.toISOString().replace(/\.\d{3}Z$/, 'Z'),
   };
-  if (running) return { ...body, stop: null, duration: -1 };
+  if (running) return body;
   return { ...body, stop: end.toISOString().replace(/\.\d{3}Z$/, 'Z'), duration: Math.max(0, Math.round((end - start) / 1000)) };
+}
+
+/** What is sent together: a task belongs to its project, and an end needs its start and duration. */
+const TOGGL_GROUPS = [['description'], ['project_id', 'task_id'], ['billable'], ['start', 'stop', 'duration']];
+
+/**
+ * The body of an edit with only what differs from the entry the form was filled from: the rest may
+ * have changed in Toggl since (Toggl is loaded every few minutes). Empty when nothing changed.
+ */
+export function togglChanges(entry, edit) {
+  const body = togglEntryBody({ ...edit, running: entry.running });
+  const was = togglEntryBody({ description: entry.description, projectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: !!entry.billable, start: entry.start, end: entry.end, running: entry.running });
+  const changed = TOGGL_GROUPS.filter((keys) => keys.some((k) => k in body && body[k] !== was[k])).flat();
+  return Object.fromEntries(Object.entries(body).filter(([k]) => changed.includes(k)));
 }
 
 /** What the form of a Toggl entry shows; a running one has no end yet. */

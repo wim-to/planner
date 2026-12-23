@@ -1247,15 +1247,18 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     }
 
     importList?.let { list ->
-        ImportSheet(
-            events = list,
-            calendars = to.wim.planner.data.model.CalendarOrder.sort(state.data.calendars.filter { it.writable }, settings),
-            colorOf = { settings.cal[it.id]?.color ?: it.color },
-            zone = zone,
-            onOpen = { e -> importList = null; openTarget(EventTarget.New(e.start, false, e.end, imported = e)) },
-            onAdd = { calId, chosen -> vm.addImported(calId, chosen) { left -> importList = left.ifEmpty { null } } },
-            onDismiss = { importList = null },
-        )
+        // Keyed: what is left after some failed is a new list, with its own ticks and button.
+        key(list) {
+            ImportSheet(
+                events = list,
+                calendars = to.wim.planner.data.model.CalendarOrder.sort(state.data.calendars.filter { it.writable }, settings),
+                colorOf = { settings.cal[it.id]?.color ?: it.color },
+                zone = zone,
+                onOpen = { e -> importList = null; openTarget(EventTarget.New(e.start, false, e.end, imported = e)) },
+                onAdd = { calId, chosen -> vm.addImported(calId, chosen) { left -> importList = left.ifEmpty { null } } },
+                onDismiss = { importList = null },
+            )
+        }
     }
     eventTarget?.let {
         // Keyed: a reminder tapped while a form is open starts a fresh one, never the typed text over

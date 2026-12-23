@@ -259,12 +259,13 @@ class TwoDevicesTest {
     }
 
     @Test
-    fun `a Toggl timer is stopped first, then its edit is saved with the end it got`() = runBlocking {
+    fun `a Toggl timer is stopped first, then its edit is saved and the end Toggl gave it stays`() = runBlocking {
         val (repo, _) = shown()
         val open = TimeEntry("toggl:7", "p", "Old", ms(9), null, running = true, togglWorkspaceId = 1L, readOnly = true)
         assertTrue(repo.stopTogglTimer(open, TogglEdit("New", null, ms(9), null)) != null)
         assertEquals(listOf("PATCH", "PUT"), sent.map { it.first.substringBefore(' ') })
-        assertEquals("2026-12-22T09:00:00Z", sent.last().second?.s("stop"))
+        // Only what was changed: the end is the one Toggl gave it.
+        assertEquals(setOf("description"), sent.last().second?.keys)
         assertEquals("New", sent.last().second?.s("description"))
         scope.cancel()
     }

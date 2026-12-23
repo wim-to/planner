@@ -2546,6 +2546,9 @@ function TimePanel({ id, onClose }) {
         } else if (key === "start") {
             patch = { start: f.start };
             sent = f.start;
+        } else if (key === "opdrachtId") {
+            patch = { opdrachtId: f.opdrachtId || null };
+            sent = f.opdrachtId;
         } else {
             const name = key.slice(2);
             patch = { extraValues: { [name]: f.extra[name] } };
@@ -2558,7 +2561,9 @@ function TimePanel({ id, onClose }) {
                     ? now.description === sent
                     : key === "start"
                       ? now.start === sent
-                      : now.extra[key.slice(2)] === sent;
+                      : key === "opdrachtId"
+                        ? now.opdrachtId === sent
+                        : now.extra[key.slice(2)] === sent;
             if (same) dirty.current.delete(key);
         }
     };
@@ -2590,7 +2595,10 @@ function TimePanel({ id, onClose }) {
             later("start", EXTRA_AUTOSAVE_DELAY_MS);
         }
         if ("end" in patch) dirty.current.add("end");
-        if ("opdrachtId" in patch) dirty.current.add("opdrachtId");
+        if ("opdrachtId" in patch) {
+            dirty.current.add("opdrachtId");
+            later("opdrachtId", EXTRA_AUTOSAVE_DELAY_MS);
+        }
     };
     const changeExtra = (name, value) => {
         setForm((f) => ({ ...f, extra: { ...f.extra, [name]: value } }));

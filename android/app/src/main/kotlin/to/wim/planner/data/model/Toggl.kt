@@ -174,10 +174,23 @@ object Toggl {
 
     /**
      * The body of `PUT workspaces/{wid}/time_entries/{id}`: times in UTC ISO (whole seconds),
-     * `duration` in seconds = stop - start. A running entry keeps `stop: null` (and Toggl's
-     * running duration, -1): only its description, project and start change.
+     * `duration` in seconds = stop - start. A running entry's stop and duration are left out: it may
+     * have been stopped elsewhere since it was loaded, and naming them would open it again. With [was]
+     * (the entry the form was filled from) only what differs from it is sent: the rest may have
+     * changed in Toggl since. Empty when nothing changed. Web: togglChanges.
      */
-    fun editBody(edit: TogglEdit, running: Boolean): JsonObject {
+    fun editBody(edit: TogglEdit, running: Boolean, was: TogglEdit? = null): JsonObject {
+        val body = fullBody(edit, running)
+        if (was == null) return body
+        val old = fullBody(was, running)
+        val changed = EDIT_GROUPS.filter { keys -> keys.any { it in body && body[it] != old[it] } }.flatten()
+        return JsonObject(body.filterKeys { it in changed })
+    }
+
+    /** What is sent together: a task belongs to its project, and an end needs its start and duration. */
+    private val EDIT_GROUPS = listOf(listOf("description"), listOf("project_id", "task_id"), listOf("billable"), listOf("start", "stop", "duration"))
+
+    private fun fullBody(edit: TogglEdit, running: Boolean): JsonObject {
         val start = edit.start / 1000 * 1000
         val stop = if (running) null else edit.stop?.let { it / 1000 * 1000 }?.coerceAtLeast(start)
         return jsonOf(
@@ -186,8 +199,7 @@ object Toggl {
             "task_id" to taskIdFor(edit.projectId, edit.taskId),
             *billablePair(edit.billable),
             "start" to iso(start),
-            "stop" to stop?.let(::iso),
-            "duration" to if (stop == null) -1L else (stop - start) / 1000,
+            *if (stop == null) emptyArray() else arrayOf("stop" to iso(stop), "duration" to (stop - start) / 1000),
         )
     }
 

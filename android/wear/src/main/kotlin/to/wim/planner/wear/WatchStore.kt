@@ -79,6 +79,11 @@ object WatchStore {
         current(context)
         state.value = snap
         runCatching { File(context.filesDir, FILE).writeBytes(bytes) }
+        // Signed out on the phone: what it reminded of goes too.
+        if (!snap.signedIn) {
+            Notices.clear(context)
+            WatchAlarms.clear(context)
+        }
         Surfaces.update(context)
     }
 

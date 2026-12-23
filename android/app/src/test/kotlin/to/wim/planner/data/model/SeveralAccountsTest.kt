@@ -119,10 +119,22 @@ class TogglEditTest {
     }
 
     @Test
+    fun `an edit sends only what changed, so what changed in Toggl meanwhile stays`() {
+        val was = TogglEdit("Mail", 3, start, start + 3_600_000, null, true)
+        assertEquals(emptySet<String>(), Toggl.editBody(was, false, was).keys)
+        assertEquals(setOf("description"), Toggl.editBody(was.copy(description = "Post"), false, was).keys)
+        assertEquals(setOf("project_id", "task_id"), Toggl.editBody(was.copy(projectId = 4, taskId = 7), false, was).keys)
+        assertEquals(setOf("start", "stop", "duration"), Toggl.editBody(was.copy(stop = start + 1_800_000), false, was).keys)
+        assertEquals(setOf("description"), Toggl.editBody(was.copy(description = "Post"), true, was).keys)
+        assertEquals(setOf("start"), Toggl.editBody(was.copy(start = start - 60_000), true, was).keys)
+    }
+
+    @Test
     fun `a running entry keeps running and no project is null`() {
         val body = Toggl.editBody(TogglEdit("x", null, start, start + 60_000), running = true)
-        assertEquals("null", body["stop"].toString())
-        assertEquals("-1", body["duration"].toString())
+        // Not named: it may have been stopped elsewhere since it was loaded.
+        assertFalse("stop" in body)
+        assertFalse("duration" in body)
         assertEquals("null", body["project_id"].toString())
         assertEquals("null", Toggl.editBody(TogglEdit("x", 0, start, start + 1000), false)["project_id"].toString())
     }

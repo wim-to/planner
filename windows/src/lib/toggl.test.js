@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createToggl, followForm, togglForm, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startBillable, startProjectId, togglEditProblem, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
+import { createToggl, followForm, togglForm, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startBillable, startProjectId, togglEditProblem, togglChanges, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
 
 test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () => {
   assert.deepEqual(normalizeToggl({ workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: 9, extra: 1 }), { workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: null, name: null, extra: 1 });
@@ -93,7 +93,7 @@ test('an edit: UTC times, the duration is stop minus start, a running entry keep
   const start = new Date('2026-11-30T08:15:00+01:00');
   const end = new Date('2026-11-30T09:45:30+01:00');
   assert.deepEqual(togglEntryBody({ description: ' Site ', projectId: 11, start, end }), { description: 'Site', project_id: 11, task_id: null, start: '2026-11-30T07:15:00Z', stop: '2026-11-30T08:45:30Z', duration: 5430 });
-  assert.deepEqual(togglEntryBody({ description: '', projectId: null, start, end: null, running: true }), { description: '', project_id: null, task_id: null, start: '2026-11-30T07:15:00Z', stop: null, duration: -1 });
+  assert.deepEqual(togglEntryBody({ description: '', projectId: null, start, end: null, running: true }), { description: '', project_id: null, task_id: null, start: '2026-11-30T07:15:00Z' }, 'no stop or duration: it may have been stopped elsewhere');
   assert.equal(togglEntryBody({ description: 'x', projectId: '', start, end }).project_id, null, 'no project');
   assert.equal(togglEditProblem({ start, end, running: false }), null);
   assert.equal(togglEditProblem({ start: end, end: start, running: false }), 'end');
@@ -168,4 +168,18 @@ test('an open form follows its entry where nothing was typed (audit 2026-12-22, 
 test('a timer started again after a stop keeps its tags', () => {
   assert.deepEqual(togglStartBody({ workspaceId: 5, description: 'x', tags: ['invoice'] }).tags, ['invoice']);
   assert.ok(!('tags' in togglStartBody({ workspaceId: 5, description: 'x' })));
+});
+
+test('an edit sends only what changed, so what changed in Toggl meanwhile stays', () => {
+  const start = new Date('2026-12-22T09:00:00Z');
+  const end = new Date('2026-12-22T10:00:00Z');
+  const entry = { description: 'Mail', togglProjectId: 3, togglTaskId: null, billable: true, start, end, running: false };
+  const same = { description: 'Mail', projectId: 3, taskId: null, billable: true, start, end };
+  assert.deepEqual(togglChanges(entry, same), {});
+  assert.deepEqual(togglChanges(entry, { ...same, description: 'Post' }), { description: 'Post' });
+  assert.deepEqual(togglChanges(entry, { ...same, projectId: 4, taskId: 7 }), { project_id: 4, task_id: 7 });
+  assert.deepEqual(togglChanges(entry, { ...same, end: new Date('2026-12-22T09:30:00Z') }), { start: '2026-12-22T09:00:00Z', stop: '2026-12-22T09:30:00Z', duration: 1800 });
+  const running = { ...entry, end: null, running: true };
+  assert.deepEqual(togglChanges(running, { ...same, description: 'Post', end: null }), { description: 'Post' });
+  assert.deepEqual(togglChanges(running, { ...same, start: new Date('2026-12-22T08:00:00Z'), end: null }), { start: '2026-12-22T08:00:00Z' });
 });

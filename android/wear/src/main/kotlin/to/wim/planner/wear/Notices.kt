@@ -161,6 +161,9 @@ object Notices {
     private const val EXTRA_PARTS = "to.wim.planner.parts"
     private const val EXTRA_ID = "to.wim.planner.id"
 
+    /** Takes every reminder away (signed out on the phone). */
+    fun clear(context: Context) = NotificationManagerCompat.from(context.applicationContext).cancelAll()
+
     /** What the phone gets when [n] is taken away here: its own id and every reminder it stands for. */
     fun dismissIds(n: WatchNotice): List<String> = (ReminderRules.ids(n) + n.id).distinct()
 

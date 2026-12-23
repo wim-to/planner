@@ -14,6 +14,7 @@ import to.wim.planner.data.auth.MemoryTokenStore
 import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.model.PlannerJson
+import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglEdit
 
 class AccountClientsTest {
@@ -50,7 +51,7 @@ class AccountClientsTest {
             sent = body
             HttpResponse(200, """{"id":7,"workspace_id":5,"project_id":null,"description":"x","start":"2025-11-29T08:00:00Z","stop":"2025-11-29T09:00:00Z","duration":3600}""")
         }
-        val e = toggl(http).account("a0123456789").updateEntry(5, 7, TogglEdit("x", null, 1_764_403_200_000, 1_764_406_800_000), false, "a0123456789")
+        val e = toggl(http).account("a0123456789").updateEntry(5, 7, Toggl.editBody(TogglEdit("x", null, 1_764_403_200_000, 1_764_406_800_000), false), "a0123456789")
         assertEquals("a0123456789", e.acct)
         assertEquals(1_764_406_800_000, e.end)
         assertEquals("3600", PlannerJson.parseToJsonElement(sent!!).jsonObject["duration"].toString())

@@ -236,7 +236,8 @@ function mergeExpired(fresh, local, expiredAccts = []) {
   for (const item of local) {
     if (out.some((a) => a.acct === item.acct)) continue;
     if (!item.expired && !expiredAccts.includes(item.acct)) continue;
-    if (item.name && names.has(item.name)) continue;
+    // Another one with the same name only counts as this one when the server doesn't name this one as ended.
+    if (item.name && names.has(item.name) && !expiredAccts.includes(item.acct)) continue;
     out.push({ acct: item.acct, accessToken: null, expiresAt: null, name: item.name || '', workspaceId: item.workspaceId || null, expired: true });
   }
   return out;
