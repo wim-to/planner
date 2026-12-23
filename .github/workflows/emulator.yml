@@ -200,11 +200,38 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Get the results
+      # By name, each into its own folder: a pattern that finds one artifact unpacks it without its folder.
+      - name: Get the results (emulator-results)
+        if: needs.flows.result != 'skipped'
+        continue-on-error: true
         uses: actions/download-artifact@v7
         with:
-          pattern: "*-results*"
-          path: results
+          name: emulator-results
+          path: results/emulator-results
+
+      - name: Get the results (wear-results)
+        if: needs.wear.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: wear-results
+          path: results/wear-results
+
+      - name: Get the results (notify-results-37.0)
+        if: needs.notify.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: notify-results-37.0
+          path: results/notify-results-37.0
+
+      - name: Get the results (notify-results-37.2)
+        if: needs.notify.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: notify-results-37.2
+          path: results/notify-results-37.2
 
       - name: Publish the results to branches
         env:

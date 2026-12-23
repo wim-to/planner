@@ -1,5 +1,28 @@
 # Technical decisions
 
+## 2026-12-22: What a load brings never undoes a timer changed meanwhile (phone)
+
+A refresh takes seconds. A timer started, stopped or edited in that time wasn't in its answer and came back or
+disappeared. `ListEdits` keeps what Planner changed in the time entries (Notion and Toggl) for ten minutes and
+lays it over a load that started before the change. It is noted before it shows, and cleared at sign-out.
+
+## 2026-12-22: The watch only takes a reminder's button from its own notifications
+
+`MainActivity` of the watch app has to be open to other apps (tiles, the app list). What a reminder's button
+or a complication does goes through `TapActivity`, an alias other apps can't open. A start from a tile only
+counts when the phone offers it; an old tile opens the list of what can be started.
+
+## 2026-12-22: Workflows of others are pinned, test runs can't write
+
+Actions that aren't GitHub's own are pinned to a commit (with the version in a comment, so Dependabot still updates
+them). The emulator tests and AI testers run with a read-only token; a last job without code from the
+branch publishes the results.
+
+## 2026-12-22: Google being unavailable is no sign-out and no "not set up"
+
+When Google can't check a sign-in now (429 or 5xx) the server answers 502 `service_error`. Before, it was a 401
+(the apps asked to sign in again). Not a 503: the apps read that as "not set up here".
+
 ## 2026-12-22: A changed "Altijd inplannen" routine keeps its past in the calendar
 
 A routine's series has a fixed id, so writing it again made it start today and its past blocks went. The

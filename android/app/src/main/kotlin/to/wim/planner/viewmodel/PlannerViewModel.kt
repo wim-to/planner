@@ -2045,8 +2045,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * is the entry restarted (its Toggl project). The Tijd tab shows it at once.
      */
     fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, open: Boolean = true, onDone: (Boolean) -> Unit = {}) {
-        // A second tap before the first timer shows would start two.
-        if (!oneAtATime.take(startKey)) return
+        // A second tap before the first timer shows would start two. Saving past time ([stop]) starts none.
+        val starts = stop == null
+        if (starts && !oneAtATime.take(startKey)) return onDone(false)
         write {
             try {
                 val started = repo.startTogglTimer(projectId, description, start, from, choice, stop)
@@ -2057,7 +2058,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 whenOpen(onDone)(started != null)
             } finally {
-                oneAtATime.release(startKey)
+                if (starts) oneAtATime.release(startKey)
             }
         }
     }

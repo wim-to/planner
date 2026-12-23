@@ -50,7 +50,7 @@ function forgetChecked(sub) {
 /** Remembers checked tokens for a few minutes so every save doesn't ask Google again. */
 const checked = new Map();
 
-/** Google can't check a sign-in now: no reason to say that the sign-in is wrong (index.js answers 503). */
+/** Google can't check a sign-in now: no reason to say that the sign-in is wrong (index.js answers 502). */
 export class GoogleUnavailable extends Error {}
 
 /** The Google account id behind a bearer token, or null when the token isn't a valid Planner token. */

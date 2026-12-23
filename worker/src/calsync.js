@@ -545,15 +545,15 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
     const page = await env.SYNC.list({ prefix: 'cs:u:', cursor });
     for (const { name } of page.keys) {
       const sub = name.slice('cs:u:'.length);
-      accounts.push({ sub, state: await readState(env, sub) });
+      accounts.push({ sub, lastRun: (await readState(env, sub)).lastRun || 0 });
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
   // The longest waiting first, so a budget that runs out never skips the same accounts every time.
-  accounts.sort((a, b) => (a.state.lastRun || 0) - (b.state.lastRun || 0));
+  accounts.sort((a, b) => a.lastRun - b.lastRun);
   let ran = 0;
   let budget = budgetOf(env);
-  for (const { sub, state } of accounts) {
+  for (const { sub } of accounts) {
     if (budget < 5) return { ran };
     let calsync;
     try {
@@ -562,6 +562,8 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
       // Its settings can't be read now: the next tick tries again, the accounts after it go on.
       continue;
     }
+    // Read now, not with the list: the sync may have been turned off during the runs before this one.
+    const state = await readState(env, sub);
     if (!isDue(calsync, state, now)) continue;
     const refreshToken = await unseal(state.rt, env.STATE_SECRET);
     let renewed;

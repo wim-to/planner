@@ -3156,32 +3156,26 @@ class PlannerRepository(
 
     /** Changes the entries; the same change reaches the copy of an entry in "Recent". */
     private fun replaceEntries(transform: (List<TimeEntry>) -> List<TimeEntry>) {
-        var before = emptyList<TimeEntry>()
-        var after = emptyList<TimeEntry>()
         _state.update { st ->
             val entries = transform(st.data.entries)
-            before = st.data.entries
-            after = entries
+            // Noted before it shows: a load that lands in between lays it over what it brings ([setLoaded]).
+            entryEdits.record(clock(), st.data.entries, entries)
             val byId = entries.associateBy { it.id }
             val ids = st.data.entries.map { it.id }.toSet()
             // An entry dropped from the list (deleted, gone) leaves Recent too; an edited one is updated there.
             val recent = st.data.recent.mapNotNull { r -> byId[r.id] ?: r.takeIf { it.id !in ids } }
             st.copy(data = st.data.copy(entries = entries, recent = recent))
         }
-        entryEdits.record(clock(), before, after)
     }
 
     /** Changes the loaded Toggl entries and what is shown of them. */
     private fun replaceToggl(transform: (List<TogglRawEntry>) -> List<TogglRawEntry>) {
-        var before = emptyList<TogglRawEntry>()
-        var after = emptyList<TogglRawEntry>()
         _state.update { st ->
-            before = st.data.togglRaw
-            after = transform(before)
+            val after = transform(st.data.togglRaw)
+            togglEdits.record(clock(), st.data.togglRaw, after)
             val d = st.data.copy(togglRaw = after)
             st.copy(data = d, toggl = togglOf(d))
         }
-        togglEdits.record(clock(), before, after)
     }
 
     private suspend fun statusType(cfg: TimeConfig): String {
@@ -3460,7 +3454,8 @@ class PlannerRepository(
                 TimeTracking.editProperties(cfg, description, updated.start, end, opdrachtId, z, extra, writeDate = times, dateFormat = _settings.value.dateFormat)
             }
             notionOf(cfg).updatePage(entry.id, props)
-            entryEdits.saved(clock(), updated)
+            // Deleted here meanwhile, or signed out: nothing to keep.
+            if (_state.value.data.entries.any { it.id == entry.id }) entryEdits.saved(clock(), updated)
             if (stopping) {
                 recentlyStarted.remove(entry.id)
                 recentlyStopped[entry.id] = clock() to updated

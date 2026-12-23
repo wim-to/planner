@@ -557,8 +557,10 @@ test('complete_task completes a Google task and a ClickUp task', async () => {
 
 test('a task whose source can not be reached is not called unknown', async () => {
   const { env, token } = await setup();
-  const down = taskServices({ 'GET https://www.googleapis.com/tasks/v1/lists/list1/tasks/t1': () => [403, { error: { message: 'gone' } }] });
+  const down = taskServices({ 'GET https://www.googleapis.com/tasks/v1/lists/list1/tasks/t1': () => [404, { error: { message: 'gone' } }] });
   assert.match((await callTool(env, token, down.fetchImpl, 'complete_task', { task_id: 'gtasks:t1' })).text, /has no task/);
+  const refused = taskServices({ 'GET https://www.googleapis.com/tasks/v1/lists/list1/tasks/t1': () => [403, { error: { message: 'no access' } }] });
+  assert.match((await callTool(env, token, refused.fetchImpl, 'complete_task', { task_id: 'gtasks:t1' })).text, /Google answered 403/);
   await env.SYNC.delete(tokenKey('1234', 'notion'));
   const signedOut = await callTool(env, token, taskServices().fetchImpl, 'complete_task', { task_id: 'notion:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' });
   assert.equal(signedOut.isError, true);

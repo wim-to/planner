@@ -584,6 +584,21 @@ test('a budget too small for every account goes to the one waiting longest', asy
   for (const sub of ['1', '2', '3']) assert.ok(kept(e, sub).lastRun, sub);
 });
 
+test('an account that turns the sync off during another one\'s run is left alone', async () => {
+  const e = env();
+  const google = fakeGoogle({ dest: [], work: [] });
+  for (const sub of ['1', '2']) {
+    e.SYNC.map.set(storageKey(sub, 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+    e.SYNC.map.set(stateKey(sub), JSON.stringify({ rt: await seal('rt-1', e.STATE_SECRET) }));
+  }
+  const fetchImpl = (input, init) => {
+    e.SYNC.map.delete(stateKey('2'));
+    return google.fetchImpl(input, init);
+  };
+  assert.deepEqual(await scheduledCalsync(e, fetchImpl, NOW), { ran: 1 });
+  assert.ok(![...e.SYNC.map.keys()].some((k) => k.startsWith('cs:') && k.endsWith(':2')), [...e.SYNC.map.keys()].join());
+});
+
 test('clearing lists a series once and says so when Google refuses to remove a copy', async () => {
   const [start, end] = [new Date(Date.now() + 3600 * 1000).toISOString(), new Date(Date.now() + 7200 * 1000).toISOString()];
   const cals = { dest: ['a', 'b'].map((id) => ({ id, description: `${TAG} ${id}@google.com`, start: { dateTime: start }, end: { dateTime: end } })) };

@@ -254,7 +254,9 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 action != null && action.startsWith("quick:") && opened.notice != null -> phone.quick(snap, opened.notice, action.removePrefix("quick:"))
                 action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
                 action != null && action.startsWith("start:") -> {
-                    WatchView.offered(snap, action)?.let { phone.start(snap, StartRequest(it.kind, it.id, it.title)) }
+                    val start = WatchView.offered(snap, action)
+                    // A tile from before the last news: what can be started now, instead of nothing.
+                    if (start != null) phone.start(snap, StartRequest(start.kind, start.id, start.title)) else nav.navigate(Routes.START)
                 }
             }
         }

@@ -136,7 +136,7 @@ export function taskTools(h) {
     let failed = null;
     const elsewhere = (error) => {
       if (!(error instanceof ToolError)) return false;
-      if (![400, 401, 403, 404].includes(error.status)) failed ||= error;
+      if (![400, 404].includes(error.status)) failed ||= error;
       return true;
     };
     if (text.startsWith('notion:')) {

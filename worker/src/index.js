@@ -163,7 +163,8 @@ export async function handleRequest(request, env, fetchImpl = fetch, options = {
     return await route(request, env, fetchImpl, options);
   } catch (error) {
     if (isTimeout(error)) return json(504, { error: 'timeout' });
-    if (error instanceof GoogleUnavailable) return json(503, { error: 'service_error' });
+    // Not a 503: the apps read that as "not set up here" and stop asking (lib/places.js, Places.kt).
+    if (error instanceof GoogleUnavailable) return json(502, { error: 'service_error' });
     throw error;
   }
 }
