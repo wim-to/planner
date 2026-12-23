@@ -117,6 +117,19 @@ class RecurrenceTest {
     }
 
     @Test
+    fun `a series in another time zone becomes days, also past the clock change here`() {
+        // Thursday 23:30 in Tokyo, which has no summer time; the one of 29 October falls after the change here.
+        fun ms(s: String) = java.time.Instant.parse(s).toEpochMilli()
+        val tokyo = java.time.ZoneId.of("Asia/Tokyo")
+        val rule = listOf("RRULE:FREQ=WEEKLY;BYDAY=WE,TH;UNTIL=20261029T143000Z", "EXDATE:20261028T143000Z")
+        assertEquals(
+            listOf("RRULE:FREQ=WEEKLY;BYDAY=WE,TH;UNTIL=20261029", "EXDATE;VALUE=DATE:20261028"),
+            Recurrence.move(rule, ms("2026-10-08T14:30:00Z"), at("2026-10-08", 0), true, tokyo, zone),
+        )
+        assertEquals(at("2026-10-08", 0), Recurrence.movedStart(rule, ms("2026-10-08T14:30:00Z"), ms("2026-10-29T14:30:00Z"), at("2026-10-29", 0), true, tokyo, zone))
+    }
+
+    @Test
     fun `the end of a moved series moves along, so it keeps as many occurrences`() {
         fun move(rule: String, from: Long, to: Long, allDay: Boolean = false) = Recurrence.move(listOf("RRULE:$rule"), from, to, allDay, zone).single().removePrefix("RRULE:")
         val from = at("2026-11-02")

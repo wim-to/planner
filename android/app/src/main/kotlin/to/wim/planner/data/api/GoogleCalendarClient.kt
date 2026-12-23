@@ -334,7 +334,7 @@ class GoogleCalendarClient(
             if (!status) out.putAll(extras(d))
             if (!status && d.free != e.free) out["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
             if (status && d.statusType != null && d.status != StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel)) {
-                out.putAll(StatusEvents.props(e.eventType, d.status))
+                out.putAll(StatusEvents.props(e.eventType, d.status, edit = true))
             }
             return out
         }

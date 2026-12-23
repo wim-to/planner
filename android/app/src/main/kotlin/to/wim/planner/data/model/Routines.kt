@@ -49,6 +49,8 @@ data class Routine(
     val projectId: String? = null,
     /** When its page was last changed in Notion (ISO), as loaded; "" when that isn't known. */
     val edited: String = "",
+    /** The day its page was made ("YYYY-MM-DD"): nothing was missed before it; null when that isn't known. */
+    val created: String? = null,
 ) {
     val isCount: Boolean get() = repeat == "count"
 
@@ -418,8 +420,10 @@ object Routines {
         fun text(name: String) = plain(p.o(name).a("rich_text"))
         val repeat = RoutineNames.optionKey({ it.repeat }, p.o(c.repeat).o("select").s("name"), "daily")
         val days = p.o(c.days).a("multi_select").map { RoutineNames.dayNumber((it as? JsonObject).s("name")) }.filter { it > 0 }
+        val created = page.s("created_time")?.let { t -> runCatching { java.time.Instant.parse(t).atZone(zone).toLocalDate().toString() }.getOrNull() }
         return normalize(
             Routine(
+                created = created,
                 id = page.s("id"),
                 url = page.s("url").orEmpty(),
                 edited = page.s("last_edited_time").orEmpty(),
@@ -430,7 +434,7 @@ object Routines {
                 days = days,
                 every = p.o(c.every).i("number") ?: 2,
                 // An "every X days" page without a start day (made before Planner filled it in): from the day it was made.
-                from = p.o(c.from).o("date").s("start")?.take(10) ?: page.s("created_time")?.takeIf { repeat == "every" }?.let { t -> runCatching { java.time.Instant.parse(t).atZone(zone).toLocalDate().toString() }.getOrNull() },
+                from = p.o(c.from).o("date").s("start")?.take(10) ?: created.takeIf { repeat == "every" },
                 count = p.o(c.count).i("number") ?: 1,
                 period = RoutineNames.optionKey({ it.period }, p.o(c.period).o("select").s("name"), "day"),
                 always = p.o(c.always).b("checkbox") ?: false,
@@ -781,12 +785,15 @@ object Routines {
 
     /**
      * Each moment of [r] on [day] with its state. A log entry goes to the moment with its own time,
-     * else to the first moment left. [logs] are any routines' entries of any day.
+     * else to the nearest moment left (the pill of 20:00 planned at 21:00 is not the one of 08:00),
+     * one without a time to the first. [logs] are any routines' entries of any day.
      */
     fun momentStates(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): List<MomentState> {
         val key = day.toString()
-        val moments = momentsOn(r, day)
         val left = logsOf(r, logs).filter { it.day == key }.toMutableList()
+        // A new routine doesn't start with weeks of missed moments (audit 2026-12-23, round 2).
+        val today = now.toLocalDate().toString()
+        val moments = if (r.created != null && key < r.created && key < today && left.isEmpty()) emptyList() else momentsOn(r, day)
         fun take(time: String?): RoutineLog? {
             val i = left.indexOfFirst { it.time == time }
             return if (i >= 0) left.removeAt(i) else null
@@ -795,8 +802,19 @@ object Routines {
         // A second page of a moment ticked on two devices is not another moment's (audit 2026-12-22, round 14).
         fun ticked(l: RoutineLog) = l.state == "done" || l.state == "skipped"
         left.removeAll { l -> ticked(l) && picked.any { it != null && ticked(it) && it.time == l.time } }
-        moments.indices.forEach { i -> if (picked[i] == null && left.isNotEmpty()) picked[i] = left.removeAt(0) }
-        val today = now.toLocalDate().toString()
+        while (left.isNotEmpty()) {
+            var best: Triple<Int, RoutineLog, Int>? = null
+            moments.forEachIndexed { i, time ->
+                if (picked[i] == null) for (l in left) {
+                    val at = l.time
+                    val far = if (at != null && time != null) kotlin.math.abs(minutes(at) - minutes(time)) else 1440
+                    if (best.let { it == null || far < it.third }) best = Triple(i, l, far)
+                }
+            }
+            val (i, l) = best ?: break
+            picked[i] = l
+            left.remove(l)
+        }
         val nowMin = now.hour * 60 + now.minute
         return moments.mapIndexed { i, time ->
             val log = picked[i]
@@ -838,6 +856,9 @@ object Routines {
         val done = logsOf(r, logs).filter { it.state == "done" && it.day >= from && it.day < to }.sumOf { it.count }
         return CountProgress(done, r.count, from, to)
     }
+
+    /** Whether a count routine's period [p] began before the routine was made, its target not reached: nothing was missed. */
+    fun beforeCreated(r: Routine, p: CountProgress): Boolean = r.created != null && p.from < r.created && p.done < p.target
 
     /**
      * The day a count routine's next time is due in the period that holds [now], spread evenly over
@@ -922,7 +943,7 @@ object Routines {
             val stop = today.minusDays(days.toLong()).toString()
             while (day.toString() >= stop && total < 400) {
                 val p = countProgress(r, day, logs, weekStart)
-                if (p.from < stop) break
+                if (p.from < stop || beforeCreated(r, p)) break
                 total += 1
                 if (p.done >= p.target) done += 1
                 day = LocalDate.parse(p.from).minusDays(1)
@@ -1171,6 +1192,24 @@ object Routines {
     }
 
     /**
+     * The moment the status on [r]'s screen is about: the one it was opened from ([moment]), else
+     * today's: the one a tick is about ([nextMoment]), the last one when all are done, or one planned
+     * today. Never one of a later day: "Gedaan" is about now. Null: nothing today (a tick is then
+     * logged at the current time). Windows: panelMoment.
+     */
+    fun panelMoment(r: Routine, moment: CalMoment?, logs: List<RoutineLog>, now: LocalDateTime): CalMoment? {
+        if (moment != null) return moment
+        val day = now.toLocalDate()
+        if (!r.isCount) {
+            val states = momentStates(r, day, logs, now)
+            val m = nextMoment(states, now) ?: states.lastOrNull()
+            // A tick writes the moment planned at a time of its own on that time.
+            if (m != null) return CalMoment("rt:" + (m.log?.id ?: "${r.id}|$day|${m.time.orEmpty()}"), day.toString(), r, m.log?.time ?: m.time, m.state, m.log)
+        }
+        return plannedAhead(r, logs, day, 1).firstOrNull { it.day == day.toString() }
+    }
+
+    /**
      * What a widget row opens: routine [r] ("routine:<id>"), with [m] at that moment in the
      * calendar ("routine:<id>/<day>/<time>", no time: the whole day), as a task row opens its task.
      */
@@ -1301,14 +1340,14 @@ object Routines {
 
     /**
      * A row's second line where room is short (the watch): as [rowDetail] with one moment or a
-     * counted one; with several moments the next one's time and how many are done or skipped
+     * counted one; with several moments the time of the one a tick is about ([nextMoment]) and how many are done or skipped
      * ("20:00 · 1 van 3"), only the count once none is left.
      */
-    fun rowLine(row: WidgetRoutine, today: String, progress: (Int, Int) -> String): String {
+    fun rowLine(row: WidgetRoutine, today: String, now: LocalDateTime, progress: (Int, Int) -> String): String {
         if (row.count != null || row.states.size <= 1) return rowDetail(row, today, progress)
         val settled = row.states.count { it.state == "done" || it.state == "skipped" }
         val count = progress(settled, row.states.size)
-        val next = nextMoment(row.states) ?: return count
+        val next = nextMoment(row.states, now) ?: return count
         return (next.time ?: today) + " · " + count
     }
 
@@ -1333,8 +1372,41 @@ object Routines {
      */
     fun calendarPast(state: String): Boolean = state == "done" || state == "skipped" || state == "missed"
 
-    fun nextMoment(states: List<MomentState>): MomentState? =
-        states.firstOrNull { it.state == "open" || it.state == "planned" } ?: states.firstOrNull { it.state == "missed" }
+    /**
+     * The moment of today a tick-off [now] is about, or null when all are done: the one whose time
+     * has come (or without a time), else one that comes within [MISSED_AFTER_MIN], else the last one
+     * missed (the pill of 08:00 ticked at 09:10 is not the one of 20:00), else the first still to
+     * come. A planned moment counts at its time in the calendar. Windows: nextMoment.
+     */
+    fun nextMoment(states: List<MomentState>, now: LocalDateTime): MomentState? {
+        fun at(s: MomentState): Int = (s.log?.time?.takeIf { s.state == "planned" } ?: s.time)?.let { minutes(it) } ?: 0
+        val first = states.filter { it.state == "open" || it.state == "planned" }.minByOrNull { at(it) }
+        if (first != null && at(first) <= now.hour * 60 + now.minute + MISSED_AFTER_MIN) return first
+        return states.lastOrNull { it.state == "missed" } ?: first
+    }
+
+    /**
+     * How a reminder's moment ([time] on [day]) of [r] stands now, by the time it reminds at: a moment
+     * planned at another time or day reminds at that one. Null: no such moment (any more).
+     * Windows: reminderState.
+     */
+    fun reminderState(r: Routine, day: LocalDate, time: String?, logs: List<RoutineLog>, now: LocalDateTime): String? =
+        momentStates(r, day, logs, now).firstOrNull { (it.log?.time ?: it.time) == time }?.state
+            ?: calendarMoments(listOf(r), logs, day, now).firstOrNull { it.time == time }?.state
+
+    /** The time a new routine's form starts with. */
+    const val FIRST_TIME = "08:00"
+
+    /** [r] with another "Herhalen": the form's first time ([FIRST_TIME]) is no reminder time of a counted routine. Windows: withRepeat. */
+    fun withRepeat(r: Routine, repeat: String): Routine = r.copy(
+        repeat = repeat,
+        days = if (repeat == "days" && r.days.isEmpty()) listOf(1, 2, 3, 4, 5) else r.days,
+        times = when {
+            repeat == "count" && !r.isCount && r.times == listOf(FIRST_TIME) -> emptyList()
+            repeat != "count" && r.isCount && r.times.isEmpty() -> listOf(FIRST_TIME)
+            else -> r.times
+        },
+    )
 
     /** "+01:00" for noon of [day] in [zone]. */
     fun zoneOffset(day: LocalDate, zone: ZoneId): String {

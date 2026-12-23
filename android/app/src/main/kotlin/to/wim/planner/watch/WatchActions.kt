@@ -31,9 +31,14 @@ object WatchActions {
                 val running = repo.runningEntry()
                 // The watch asked "switch?" first; without that the running timer stays.
                 if (running != null && !action.switch) return answer(false, WatchResult.FAILED)
+                // The watch doesn't show Toggl's timers, so the phone asks for those.
+                if (repo.timerRuns() && !action.switch) return answer(false, WatchResult.ON_PHONE)
                 // Stops the running timer; only called once it is clear that the new one can start
                 // (audit 2026-12-22, round 11). Answers the problem, or null.
-                suspend fun stopRunning(): String? = running?.let { problemOf(Background.stopTimer(app, it.id)) }
+                suspend fun stopRunning(): String? {
+                    for (t in repo.state.value.toggl.filter { it.running }) repo.stopTogglTimer(t, quiet = true) ?: return WatchResult.ON_PHONE
+                    return running?.let { problemOf(Background.stopTimer(app, it.id)) }
+                }
                 val target = action.target ?: return answer(false, WatchResult.GONE)
                 if (action.kind == WatchStart.ENTRY) {
                     val entry = (data.recent + data.entries).firstOrNull { it.id == target } ?: return answer(false, WatchResult.GONE)

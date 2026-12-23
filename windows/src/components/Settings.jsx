@@ -2,6 +2,7 @@
 // Calendars (with calendar sync), Accounts (with this PC's own settings and the backup), AI
 // assistants, Notifications and Appearance. Everything except accounts and the Windows settings is
 // in the synced settings document. Orders are set with the arrows on the rows (MoveArrows.jsx).
+import { translate } from '../i18n.js';
 import { notionChoices } from '../lib/taskCompletion.js';
 import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react';
 import {
@@ -56,7 +57,7 @@ import { taskSourceKey } from '../lib/drawerFilter.js';
 import { countOn, deviceNotifyOf, effectiveNotify, listOn, withListOn } from '../lib/deviceNotify.js';
 import { calendarsShown, connectedServices, notifyParts, routineCategories } from '../lib/settingsOverview.js';
 import { EVENT_COLORS, FREQUENCIES, needsReauth, newJob, newSource, normalizeCalsync, tagForDestination } from '../lib/calsync.js';
-import { detectTimeConfig, timeFieldOptions, invoicingChoices, withInvoicing, withStatus, withTaskLink } from '../lib/timeTracking.js';
+import { detectTimeConfig, losesTimer, timeFieldOptions, invoicingChoices, withInvoicing, withStatus, withTaskLink } from '../lib/timeTracking.js';
 import { detectNotesConfig, notesFieldOptions } from '../lib/meetingNotes.js';
 import { MAX_EXTRA_PROPS, coerceInputValue, defaultString, extraPropChoices } from '../lib/extraFields.js';
 import { ExtraInput } from './ExtraFields.jsx';
@@ -929,7 +930,20 @@ function Calendars() {
   );
 }
 
-const updateProject = (id, fn) => useStore.getState().updateSettings((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? fn(structuredClone(p)) : p)) }));
+/** Whether the projects as `fn` makes them leave a running timer behind ("Stop it first"): then nothing changes. */
+function strandsTimer(fn) {
+  const { settings, entries, togglEntries, timeProjects, togglProjects, toast } = useStore.getState();
+  // Without its account Planner can't stop it anyway.
+  const connected = new Set([...timeProjects(), ...togglProjects()].map((p) => p.id));
+  if (!losesTimer(settings.projects, fn(settings.projects), [...entries, ...togglEntries].filter((e) => connected.has(e.projectId)))) return false;
+  toast(translate(settings.lang, 'timer.projectRuns'), 'error');
+  return true;
+}
+
+const updateProject = (id, fn) => {
+  const change = (projects) => projects.map((p) => (p.id === id ? fn(structuredClone(p)) : p));
+  if (!strandsTimer(change)) useStore.getState().updateSettings((s) => ({ ...s, projects: change(s.projects) }));
+};
 
 export function ProjectEditor({ project: p, onDeleted, compact = false, focusName = false }) {
   const t = useT();
@@ -959,6 +973,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
   const openSub = useContext(OpenSub);
   const { ask, updateSettings, loadTasks } = useStore.getState();
   const remove = async () => {
+    if (strandsTimer((projects) => projects.filter((x) => x.id !== p.id))) return;
     const ok = await ask({ title: t('settings.deleteProjectTitle', { name: p.name }), body: t('settings.deleteProjectBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
     if (!ok) return;
     updateSettings((s) => ({ ...s, projects: s.projects.filter((x) => x.id !== p.id) }));
@@ -2747,6 +2762,7 @@ function Backup() {
       toast(t('backup.bad'), 'error');
       return;
     }
+    if (strandsTimer(() => data.projects)) return;
     const ok = await ask({ title: t('backup.confirmTitle'), body: t('backup.confirmBody'), options: [{ value: true, label: t('backup.import'), primary: true }], cancel: true });
     if (!ok) return;
     updateSettings(() => data);

@@ -347,7 +347,7 @@ export function routineTools({ ToolError }) {
     } else {
       const states = momentStates(r, d.now, d.logs, d.now);
       if (!states.length) throw new ToolError(`"${r.name}" isn't due today.${d.problems.map((p) => ` ${p}`).join('')}`);
-      const m = args.time ? states.find((s) => s.time === args.time) : state === 'open' ? [...states].reverse().find((s) => s.state === 'done' || s.state === 'skipped') : nextMoment(states);
+      const m = args.time ? states.find((s) => s.time === args.time) : state === 'open' ? [...states].reverse().find((s) => s.state === 'done' || s.state === 'skipped') : nextMoment(states, d.now);
       if (!m) throw new ToolError(args.time ? `"${r.name}" has no moment at ${args.time} today.` : `Every moment of "${r.name}" today is already ${state === 'open' ? 'open' : 'done or skipped'}.`);
       before = m.log || null;
       if (state === 'open') {

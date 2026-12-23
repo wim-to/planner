@@ -587,6 +587,8 @@
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Vul de verplichte velden in de app in om deze timer te stoppen.</string>
     <string name="notice_timer_stopped_elsewhere">De timer is op een ander toestel gestopt.</string>
+    <string name="notice_timer_project_runs">Een timer van dit project loopt nog. Stop die eerst.</string>
+    <string name="notice_timer_toggl_runs">De Toggl-timer kon niet worden gestopt. Die loopt nog.</string>
     <string name="page_gone_title">Pagina niet gevonden in Notion</string>
     <string name="page_gone_body">De tijdregistratie kon niet opgeslagen worden: de pagina is verwijderd of niet meer toegankelijk.</string>
     <string name="page_gone_hint">Zet de pagina terug vanuit de Notion-prullenbak, of maak ze opnieuw aan als je de registratie nodig hebt.</string>

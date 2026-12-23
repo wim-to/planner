@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, clearPlanRow,
+  rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, reminderState, withRepeat, FIRST_TIME, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
   packRoutinesCache, unpackRoutinesCache, keepWaitingLogs,
 } from './routines.js';
@@ -159,6 +159,85 @@ test('grid: 28 days, oldest first, ending today', () => {
   assert.equal(grid(water, [done('r2', 14, null, 3)], at('14T10:00'))[27].state, 'done');
 });
 
+test('a tick goes to the moment it is about: come, coming within the hour, missed, still to come (audit 2026-12-23, round 2)', () => {
+  const next = (hhmm, logs = [], r = pills) => nextMoment(momentStates(r, at('14T10:00'), logs, at(`14T${hhmm}`)), at(`14T${hhmm}`))?.time;
+  // 08:00 and 20:00: before breakfast, at it, too late for it, and around the evening's.
+  assert.equal(next('06:00'), '08:00');
+  assert.equal(next('08:30'), '08:00');
+  assert.equal(next('09:10'), '08:00');
+  assert.equal(next('18:59'), '08:00');
+  assert.equal(next('19:00'), '20:00');
+  assert.equal(next('21:30'), '20:00');
+  assert.equal(next('09:10', [done('r1', 14, '08:00')]), '20:00');
+  assert.equal(next('21:30', [done('r1', 14, '20:00')]), '08:00');
+  // Several missed: the last one first.
+  const three = normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00', '12:00', '20:00'] });
+  assert.equal(next('15:00', [], three), '12:00');
+  // Planned at another time: that time counts.
+  const moved = [{ id: 'ev:c|1', routine: 'r1', day: '2026-12-14', time: '10:00', state: 'planned', count: 1 }];
+  assert.equal(next('09:10', moved), '08:00');
+  assert.equal(momentStates(pills, at('14T10:00'), moved, at('14T09:10'))[0].state, 'planned');
+});
+
+test('a moment planned at another time is the nearest one, not the first (audit 2026-12-23, round 2)', () => {
+  const plan = (time, state = 'planned') => ({ id: `ev:c|${time}`, routine: 'r1', day: '2026-12-14', time, state, count: 1 });
+  const states = (logs, now = '14T07:00') => momentStates(pills, at('14T10:00'), logs, at(now)).map((s) => `${s.time} ${s.state} ${s.log?.time || '-'}`);
+  assert.deepEqual(states([plan('21:00')]), ['08:00 open -', '20:00 planned 21:00']);
+  assert.deepEqual(states([plan('21:00'), plan('09:00')]), ['08:00 planned 09:00', '20:00 planned 21:00']);
+  // Both nearer to the evening: the nearest is the evening's, the other one the morning's.
+  assert.deepEqual(states([plan('18:00'), plan('21:00')]), ['08:00 planned 18:00', '20:00 planned 21:00']);
+  assert.deepEqual(states([plan('21:00', 'done')], '14T22:00'), ['08:00 missed -', '20:00 done 21:00']);
+  assert.deepEqual(states([plan(null)]), ['08:00 planned -', '20:00 open -']);
+});
+
+test("the panel's status is about today, never about a moment planned later (audit 2026-12-23, round 2)", () => {
+  const plan = (d, time) => ({ id: `ev:c|${d}${time}`, routine: 'r1', day: `2026-12-${d}`, time, state: 'planned', count: 1 });
+  const m = (logs, now, r = pills) => {
+    const x = panelMoment(r, null, logs, at(now));
+    return x && `${x.day.slice(8)} ${x.time} ${x.state}`;
+  };
+  assert.equal(m([plan(15, '08:00')], '14T08:10'), '14 08:00 open');
+  assert.equal(m([done('r1', 14, '08:00'), done('r1', 14, '20:00'), plan(15, '08:00')], '14T21:00'), '14 20:00 done');
+  assert.equal(m([plan(14, '21:00')], '14T21:05'), '14 21:00 planned');
+  const mondays = normalizeRoutine({ id: 'r1', name: 'Pillen', repeat: 'days', days: [1], times: ['08:00'] });
+  assert.equal(m([plan(17, '08:00')], '16T08:00', mondays), null);
+  assert.equal(m([plan(16, '09:00')], '16T08:00', mondays), '16 09:00 planned');
+  const opened = { id: 'x' };
+  assert.equal(panelMoment(pills, opened, [], at('14T08:00')), opened);
+});
+
+test('nothing was missed before a routine was made (audit 2026-12-23, round 2)', () => {
+  const fresh = { ...pills, created: '2026-12-13' };
+  const g = grid(fresh, [], at('14T07:00')).map((x) => x.state);
+  assert.deepEqual(g.slice(-3), ['none', 'missed', 'open']);
+  assert.ok(g.slice(0, 26).every((s) => s === 'none'));
+  assert.deepEqual(rate(fresh, [], at('14T10:00')), { done: 0, total: 2 });
+  // What was logged before still counts (a routine moved from another database).
+  assert.deepEqual(rate(fresh, [done('r1', 10, '08:00')], at('14T10:00')), { done: 1, total: 4 });
+  // Twice a week, made on a Thursday: that week was no missed one.
+  const gym = normalizeRoutine({ id: 'r3', name: 'Sport', repeat: 'count', count: 2, period: 'week', created: '2026-12-03' });
+  assert.deepEqual(rate(gym, [], at('14T10:00')), { done: 0, total: 1 });
+  assert.equal(routineFromPage({ id: 'x', created_time: '2026-12-10T12:00:00.000Z', properties: {} }).created, '2026-12-10');
+});
+
+test('a late reminder looks at the moment by the time it reminds at (audit 2026-12-23, round 2)', () => {
+  const plan = (d, time) => ({ id: `ev:c|${d}${time}`, routine: 'r1', day: `2026-12-${d}`, time, state: 'planned', count: 1 });
+  assert.equal(reminderState(pills, '2026-12-14', '09:30', [plan(14, '09:30')], at('14T09:45')), 'planned');
+  assert.equal(reminderState(pills, '2026-12-14', '08:00', [plan(14, '09:30')], at('14T09:45')), null);
+  const mondays = normalizeRoutine({ id: 'r1', name: 'Pillen', repeat: 'days', days: [1], times: ['08:00'] });
+  assert.equal(reminderState(mondays, '2026-12-16', '10:00', [plan(16, '10:00')], at('16T10:20')), 'planned');
+  assert.equal(reminderState(pills, '2026-12-14', '08:00', [done('r1', 14, '08:00')], at('14T08:30')), 'done');
+});
+
+test("a counted routine doesn't keep the form's first time as its reminder (audit 2026-12-23, round 2)", () => {
+  const start = normalizeRoutine({ times: [FIRST_TIME] });
+  const count = withRepeat(start, 'count');
+  assert.deepEqual([count.repeat, count.times], ['count', []]);
+  assert.deepEqual(withRepeat(count, 'days').times, [FIRST_TIME]);
+  assert.deepEqual(withRepeat({ ...start, times: ['08:00', '20:00'] }, 'count').times, ['08:00', '20:00']);
+  assert.deepEqual(withRepeat({ ...count, times: ['21:00'] }, 'daily').times, ['21:00']);
+});
+
 test('overview: today by first time, counts by period, paused apart; next moment to tick', () => {
   const late = normalizeRoutine({ id: 'r4', name: 'Backup', times: ['21:00'] });
   const anytime = normalizeRoutine({ id: 'r5', name: 'Lezen' });
@@ -168,7 +247,7 @@ test('overview: today by first time, counts by period, paused apart; next moment
   assert.deepEqual(o.day.map((x) => x.routine.name), ['Water']);
   assert.deepEqual(o.week.map((x) => x.routine.name), ['Sporten']);
   assert.deepEqual(o.paused.map((r) => r.name), ['Oud']);
-  assert.equal(nextMoment(o.today[0].states).time, '20:00');
+  assert.equal(nextMoment(o.today[0].states, at('14T10:00')).time, '08:00');
   assert.equal(nextMoment([{ time: '08:00', state: 'done' }]), null);
   assert.equal(zoneOffset(at('14T10:00')), '+01:00');
 });

@@ -165,6 +165,15 @@ test('notes in the description of a slot stay', async () => {
   assert.deepEqual(keysNow(), ['a', 'b', 'c'].map(key));
 });
 
+test('no time slot picked takes a task out of it, also at a time inside it', async () => {
+  const { ev, task } = await slotOf(['a', 'b', 'c']);
+  const at = new Date(ev.start);
+  await s().planAt(task('a'), at, 15);
+  assert.deepEqual(keysNow(), ['a', 'b', 'c'].map(key));
+  await s().planAt(task('a'), at, 15, false, 1, undefined, true);
+  assert.deepEqual(keysNow(), ['b', 'c'].map(key));
+});
+
 test('a refused delete leaves the task in its slot', async () => {
   const { task } = await slotOf(['a', 'b', 'c']);
   refuseDelete = true;

@@ -9,6 +9,7 @@
 //   {op: 'get', key}              -> {value}
 //   {op: 'set', key, value}       value null: deletes
 //   {op: 'tokens', sub, ...}      a request for the sign-ins (tokens.js, tokensRoute)
+//   {op: 'places', sub}           -> 200, or 429 after PLACES_PER_MINUTE in this minute (counted in memory, never kept)
 //   {op: 'serviceAccounts' | 'serviceToken' | 'removeTokens', sub, ...}  the same functions of tokens.js
 
 import { AccountStore, isAccountKey } from './accountstore.js';
@@ -20,6 +21,9 @@ import { WRITER_HEADER, WRITER_VERSION } from './writerclient.js';
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
+/** More than anyone types: the place suggestions one account may ask per minute. */
+export const PLACES_PER_MINUTE = 100;
+
 export class AccountWriter {
   /** Cloudflare passes `ctx` and `env`; the rest is for the tests. */
   constructor(ctx, env, { fetchImpl = withTimeout(fetch), wait, clock = Date.now } = {}) {
@@ -27,6 +31,7 @@ export class AccountWriter {
     this.fetchImpl = fetchImpl;
     this.wait = wait;
     this.queues = new Map();
+    this.places = { minute: 0, count: 0 };
     // What the rest of the worker's code sees: this storage in place of KV, and no writer to ask.
     this.env = { ...env, SYNC: this.store, WRITER: undefined, lock: (name, work) => this.lock(name, work) };
   }
@@ -63,6 +68,12 @@ export class AccountWriter {
       return json(200, {});
     }
     if (typeof sub !== 'string' || !sub) return null;
+    if (op === 'places') {
+      const minute = Math.floor(this.store.clock() / 60_000);
+      if (this.places.minute !== minute) this.places = { minute, count: 0 };
+      this.places.count += 1;
+      return this.places.count > PLACES_PER_MINUTE ? json(429, { error: 'busy' }) : json(200, {});
+    }
     if (op === 'tokens') return tokensRoute(this.env, sub, message, this.fetchImpl, message.now, this.wait);
     if (op === 'serviceAccounts') return json(200, { accounts: await serviceAccounts(this.env, sub, message.service) });
     if (op === 'serviceToken') return json(200, { token: await serviceToken(this.env, sub, message.service, message.acct, this.fetchImpl, message.now, this.wait) });

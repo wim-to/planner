@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { accountKnown, accountOf, changedAfter, createOutbox, describe, isMadeFrom, lookupRequest, isGoogleRateLimit, isTempId, isTransient, queueKey, mergeBodies, newEventId, optimisticAnswer, overlay, packDates, readProperties, replaceId, unpackDates } from './outbox.js';
 import { fromGoogle, toGoogleRaw } from './google.js';
+import { madeBy } from './outboxFields.js';
 
 function memStorage() {
   const m = {};
@@ -443,6 +444,34 @@ test('flush: a Google insert already made (409) still gets the change made while
   assert.equal(patch.body.start.dateTime, '2026-12-07T19:40:00+01:00');
   // Only what changed since the try that made it: the rest may have been changed elsewhere.
   assert.deepEqual(Object.keys(patch.body), ['start']);
+});
+
+test('flush: an event made by its second try, then changed back, gets the last title (audit 2026-12-23)', async () => {
+  let mode = 'offline';
+  let event = null;
+  const f = fakeSend((s, req) => {
+    if (mode === 'offline') return offline();
+    if (req.method === 'POST') {
+      if (event) return { status: 409, data: {} };
+      event = { ...req.body, updated: new Date().toISOString() };
+      return mode === 'lost' ? offline() : { status: 200, data: event };
+    }
+    if (req.method === 'PATCH') event = { ...event, ...req.body };
+    return { status: 200, data: event };
+  });
+  const ob = createOutbox({ storage: memStorage(), send: f.send });
+  const made = await ob.request('google', { method: 'POST', path: 'calendars/c/events', body: { summary: 'Overleg', location: 'Gent' } });
+  const rename = (summary) => ob.request('google', { method: 'PATCH', path: `calendars/c/events/${made.data.id}`, body: { summary } });
+  await rename('Middag');
+  mode = 'lost';
+  await ob.flush();
+  assert.equal(event.summary, 'Middag', 'this try arrived, its answer did not');
+  mode = 'offline';
+  await rename('Overleg');
+  mode = 'online';
+  const r = await ob.flush();
+  assert.deepEqual([r.sent, r.conflicts.length, r.remaining], [1, 0, 0]);
+  assert.equal(event.summary, 'Overleg');
 });
 
 test('flush: a Google insert already made (409) and since deleted in Google is reported gone', async () => {
@@ -1114,4 +1143,11 @@ test('a ClickUp task made and deleted offline: never made, or deleted when it ha
     assert.equal(c.calls.some((x) => x.startsWith('POST')), false, 'never made (again)');
     assert.equal(c.calls.includes('DELETE task/t1'), arrived);
   }
+});
+
+test('which try made the event: one that emptied fields does not win from the one that arrived (audit 2026-12-23)', () => {
+  const first = { at: 1, body: { summary: 'Overleg' } };
+  const later = { at: 2, body: { summary: 'Nieuw', description: '', location: '' } };
+  assert.equal(madeBy('google', { ...first, later: [later] }, { id: 'e', summary: 'Overleg' }).body.summary, 'Overleg');
+  assert.equal(madeBy('google', { ...first, later: [later] }, { id: 'e', summary: 'Nieuw' }).body.summary, 'Nieuw');
 });

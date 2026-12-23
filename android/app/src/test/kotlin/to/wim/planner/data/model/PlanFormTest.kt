@@ -76,7 +76,7 @@ class PlanFormTest {
         val inSlot = PlanForm.of(Plan(s.start, s.end, false), zone)
         assertEquals(PlanChange.None, PlanForm.change(inSlot, inSlot, s.key, s, zone))
         // Out of it with the same times: still a planning of its own, which takes it out.
-        assertEquals(PlanChange.At(Plan(s.start, s.end, false)), PlanForm.change(inSlot, inSlot, s.key, null, zone))
+        assertEquals(PlanChange.At(Plan(s.start, s.end, false), leave = true), PlanForm.change(inSlot, inSlot, s.key, null, zone))
     }
 
     @Test

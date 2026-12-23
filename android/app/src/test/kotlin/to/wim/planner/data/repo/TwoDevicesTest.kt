@@ -109,6 +109,8 @@ class TwoDevicesTest {
     /** What Google answers about the event "slot2". */
     private var other = HttpResponse(404, "{}")
     private var refuseNew = false
+    /** What Toggl answers about entry 7, when a test says so. */
+    private var toggl: HttpResponse? = null
     private var noAnswer = false
 
     private val http = FakeHttp { method, url, _, body ->
@@ -116,6 +118,7 @@ class TwoDevicesTest {
         when {
             offline -> HttpResponse(0, "")
             path.endsWith("/events/slot2") -> other
+            toggl != null && "/time_entries/7" in path -> toggl!!
             method == "GET" && path.endsWith("/events/lunch") -> HttpResponse(200, """{"id":"lunch","attendees":[{"email":"me@x.be","self":true},{"email":"ann@x.be"},{"email":"bob@x.be","optional":true}]}""")
             noAnswer -> HttpResponse(0, "")
             refuseNew && method == "POST" && path.endsWith("/events") -> HttpResponse(403, "{}")
@@ -244,6 +247,27 @@ class TwoDevicesTest {
     }
 
     @Test
+    fun `no time slot picked takes a task out of it, also at a time inside it`() = runBlocking {
+        val (repo, _) = withOther(HttpResponse(404, "{}"))
+        description = list('a', 'b', 'c')
+        val a = repo.state.value.data.tasks.first()
+        assertTrue(repo.planTask(a, Plan(ms(10), ms(11), false)))
+        assertEquals(listOf(id('a'), id('b'), id('c')), tasksNow())
+        assertTrue(repo.planTask(repo.state.value.data.tasks.first { it.id == a.id }, Plan(ms(10), ms(11), false), leave = true))
+        assertEquals(listOf(id('b'), id('c')), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a deleted task leaves its time slot`() = runBlocking {
+        val (repo, _) = withOther(HttpResponse(404, "{}"))
+        description = list('a', 'b', 'c')
+        assertTrue(repo.deleteTask(repo.state.value.data.tasks.first()))
+        assertEquals(listOf(id('b'), id('c')), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
     fun `two tasks to a new slot that Google refuses leaves the old slot as it was`() = runBlocking {
         val (repo, _) = withOther(HttpResponse(404, "{}"))
         refuseNew = true
@@ -267,6 +291,20 @@ class TwoDevicesTest {
         // Only what was changed: the end is the one Toggl gave it.
         assertEquals(setOf("description"), sent.last().second?.keys)
         assertEquals("New", sent.last().second?.s("description"))
+        scope.cancel()
+    }
+
+    @Test
+    fun `a Toggl timer that ended elsewhere counts as stopped, one Toggl can't stop runs on (audit 2026-12-23)`() = runBlocking {
+        val open = TimeEntry("toggl:7", "p", "Old", ms(9), null, running = true, togglWorkspaceId = 1L, readOnly = true)
+        val (repo, _) = shown()
+        for ((code, stops) in listOf(404 to true, 409 to true, 402 to false)) {
+            toggl = HttpResponse(code, "{}")
+            assertEquals("$code", stops, repo.stopTogglTimer(open, quiet = true)?.running == false)
+        }
+        // What was typed with the stop isn't saved: the form keeps it.
+        toggl = HttpResponse(409, "{}")
+        assertEquals(null, repo.stopTogglTimer(open, TogglEdit("New", null, ms(9), null)))
         scope.cancel()
     }
 

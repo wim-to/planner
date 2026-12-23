@@ -814,6 +814,8 @@ export default {
   'timer.stopped': 'Timer fermato',
   'timer.entryDeleted': 'Voce di tempo eliminata',
   'timer.stoppedElsewhere': 'Il timer è stato fermato su un altro dispositivo.',
+  'timer.projectRuns': 'Un timer di questo progetto è ancora in corso. Fermalo prima.',
+  'timer.togglRuns': 'Il timer di Toggl non è stato fermato. È ancora in corso.',
   'timer.stopFailed': 'Timer non fermato: {error}',
   'timer.pageGoneTitle': 'Pagina non trovata in Notion',
   'timer.pageGoneBody': 'Impossibile salvare la voce di tempo: la pagina è stata eliminata o non è più accessibile.',

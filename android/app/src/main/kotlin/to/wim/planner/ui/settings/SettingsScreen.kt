@@ -257,7 +257,7 @@ fun SettingsScreen(
             confirm = stringResource(R.string.action_import),
             onConfirm = {
                 importing = null
-                vm.emit(if (vm.repo.importSettings(text)) Notice.SettingsImported else Notice.ImportFailed)
+                vm.repo.importSettings(text)?.let { vm.emit(if (it) Notice.SettingsImported else Notice.ImportFailed) }
             },
             onDismiss = { importing = null },
         )
@@ -1702,7 +1702,9 @@ private fun AccountsSection(
     if (signOut) {
         // What still waits is sent now; the number that is left counts down while the question stands.
         LaunchedEffect(Unit) { vm.sendWaiting() }
-        val waiting by vm.waiting.collectAsState()
+        val queued by vm.waiting.collectAsState()
+        val unsent by vm.unsent.collectAsState()
+        val waiting = queued + unsent
         ConfirmDialog(
             title = stringResource(R.string.sign_out_title),
             text = stringResource(R.string.sign_out_body) + if (waiting > 0) "\n\n" + pluralStringResource(R.plurals.sign_out_unsent, waiting, waiting) else "",
@@ -1889,7 +1891,9 @@ private fun GoogleAccountPage(vm: PlannerViewModel, acct: String, googleAccounts
     if (forget) {
         // What waits goes to its own service first; what can't be sent is lost with the sign-out.
         LaunchedEffect(Unit) { vm.sendWaiting() }
-        val waiting by vm.waiting.collectAsState()
+        val queued by vm.waiting.collectAsState()
+        val unsent by vm.unsent.collectAsState()
+        val waiting = queued + unsent
         ConfirmDialog(
             title = stringResource(R.string.forget_title),
             text = stringResource(R.string.forget_body) + if (waiting > 0) "\n\n" + pluralStringResource(R.plurals.sign_out_unsent, waiting, waiting) else "",

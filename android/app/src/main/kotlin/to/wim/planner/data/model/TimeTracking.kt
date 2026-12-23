@@ -287,17 +287,25 @@ object TimeTracking {
      */
     fun <T> follow(shown: T, seen: T, now: T): T = if (shown == seen) now else shown
 
+    /** The start of an entry that began at [start0] as edited to [day] and [startMin]; unchanged it keeps its seconds. */
+    fun editedStart(start0: Long, day: java.time.LocalDate, startMin: Int, zone: ZoneId): Long =
+        if (day == Dates.dayOf(start0, zone) && startMin == Dates.minuteOfDay(start0, zone)) start0 else Dates.at(day, startMin, zone)
+
     /**
      * The end of a logged entry ([start0] to [end0]) as edited to [day], [startMin] and [endMin]. The
      * form has one day, the start's: an entry over midnight keeps the day it ended on, and an end
-     * before the start is the next day. Null when the end is the start.
+     * before the start is the next day. An end that was not changed keeps its seconds. Null when the
+     * end is the start, or when an entry without an end was not changed.
      */
     fun editedEnd(start0: Long, end0: Long?, day: java.time.LocalDate, startMin: Int, endMin: Int, zone: ZoneId): Long? {
         val from = Dates.dayOf(start0, zone)
         val to = end0?.let { Dates.dayOf(it, zone) }
-        if (to != null && to > from && day == from && endMin == Dates.minuteOfDay(end0, zone)) return Dates.at(to, endMin, zone)
+        val sameStart = day == from && startMin == Dates.minuteOfDay(start0, zone)
+        if (end0 != null && sameStart && endMin == Dates.minuteOfDay(end0, zone)) return end0
+        if (to != null && to > from && day == from && endMin == Dates.minuteOfDay(end0, zone)) return end0
         if (endMin == startMin) return null
-        return Dates.at(if (endMin > startMin) day else day.plusDays(1), endMin, zone)
+        val end = Dates.at(if (endMin > startMin) day else day.plusDays(1), endMin, zone)
+        return if (end0 != null && end0 / Dates.MINUTE == end / Dates.MINUTE) end0 else end
     }
 
     private fun statusValue(type: String, name: String): JsonElement =
@@ -455,6 +463,43 @@ object TimeTracking {
     }
 
     /**
+     * Whether a page read from the time database may be shown as [entry] here: all but another person's
+     * running timer. In a database shared with others, a running entry whose person fields all hold only
+     * other people than their defaults here is theirs: starting or stopping one here must not touch it.
+     * The timer this device started or goes on with ([mine], an id) always stays. Windows `ownTimer`.
+     */
+    fun ownTimer(page: JsonObject, entry: TimeEntry, cfg: TimeConfig, mine: String? = null): Boolean {
+        if (!entry.running || (mine != null && entry.id == mine)) return true
+        val named = cfg.extraProps.map { ep ->
+            personId(ep.defaultValue?.substringBefore(',')) to (page.o("properties").o(ep.propName)?.get("people") as? JsonArray).orEmpty().map { personId((it as? JsonObject).s("id")) }
+        }.filter { (me, people) -> me.isNotEmpty() && people.isNotEmpty() }
+        return named.isEmpty() || named.any { (me, people) -> me in people }
+    }
+
+    /**
+     * Whether the projects [after] leave a timer of [entries] that runs now without the place it is
+     * tracked in: its project deleted, or that project's time tracking off or somewhere else. Planner
+     * could no longer show or stop it. Windows `losesTimer`.
+     */
+    fun losesTimer(before: List<Project>, after: List<Project>, entries: List<TimeEntry>): Boolean = entries.any { e ->
+        val was = before.firstOrNull { it.id == e.projectId }
+        val now = after.firstOrNull { it.id == e.projectId }
+        when {
+            !e.running || was == null -> false
+            e.readOnly -> was.toggl != null && was.toggl.place() != now?.toggl?.place()
+            else -> was.time != null && was.time.db != now?.time?.db
+        }
+    }
+
+    private fun TogglConfig.place() = listOf(acct ?: "0", workspaceId, scope, id)
+
+    private fun personId(id: String?): String = id.orEmpty().trim().replace("-", "").lowercase()
+
+    /** The entries of the pages a query of the time database gave ([parseEntry], [ownTimer]). */
+    fun parseEntries(pages: List<JsonObject>, cfg: TimeConfig, projectId: String, zone: ZoneId, mine: String? = null): List<TimeEntry> =
+        pages.mapNotNull { pg -> parseEntry(pg, cfg, projectId, zone)?.takeIf { ownTimer(pg, it, cfg, mine) } }
+
+    /**
      * Reads a page of the time-entries database (Notion API page object). It runs only while its
      * status is the running one, as on Windows: a page without a status is a stopped entry.
      */
@@ -466,7 +511,8 @@ object TimeTracking {
         val end = Dates.parse(date.s("end"), zone)
         val statusProp = props.o(cfg.status)
         val status = statusProp?.o("status")?.s("name") ?: statusProp?.o("select")?.s("name")
-        val running = status == cfg.running
+        // Where running and stopped share one status, an entry with an end has stopped.
+        val running = status == cfg.running && !(cfg.running == cfg.done && end != null)
         val title = NotionProps.plainText(props.o(cfg.title))
         return TimeEntry(
             id = Slots.notionId(id) ?: id,

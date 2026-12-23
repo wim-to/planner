@@ -72,7 +72,7 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     // The day picked for a running timer's start ([TimeTracking.pickedDay]).
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
-    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.end ?: model.now, zone)) }
+    var endMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.end ?: if (running) model.now else entry.start, zone)) }
     var projectId by rememberSaveable { mutableLongStateOf(entry.togglProjectId ?: 0L) }
     var taskId by rememberSaveable { mutableLongStateOf(entry.togglTaskId ?: 0L) }
     var billable by rememberSaveable { mutableStateOf(entry.billable ?: false) }
@@ -106,10 +106,10 @@ fun TogglEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewMode
     val tick by vm.now.collectAsState()
 
     val d = LocalDate.parse(day)
-    val start = Dates.at(d, startMin, zone)
+    val start = TimeTracking.editedStart(entry.start, d, startMin, zone)
     val end = if (running) null else TimeTracking.editedEnd(entry.start, entry.end, d, startMin, endMin, zone) ?: start
     val edit = TogglEdit(description, projectId.takeIf { it > 0 }, start, end, taskId.takeIf { it > 0 }, billable)
-    val valid = Toggl.validEdit(edit, running) && (!running || start <= tick)
+    val valid = (Toggl.validEdit(edit, running) || (start == entry.start && end == (entry.end ?: entry.start))) && (!running || start <= tick)
     val save = {
         saving = true
         vm.saveTogglEntry(entry, edit) { ok ->

@@ -38,6 +38,9 @@ test('the fields Google asks of each status event', () => {
   assert.deepEqual(statusProps('workingLocation', { place: 'office', placeLabel: ' Gent ' }), { workingLocationProperties: { type: 'officeLocation', officeLocation: { label: 'Gent' } } });
   assert.deepEqual(statusProps('workingLocation', { place: 'custom', placeLabel: '' }), { workingLocationProperties: { type: 'customLocation', customLocation: {} } });
   assert.deepEqual(statusProps('default', {}), {});
+  // On an event that exists a text that was emptied is written as empty (audit 2026-12-23).
+  assert.deepEqual(statusProps('outOfOffice', {}, true), { outOfOfficeProperties: { autoDeclineMode: 'declineNone', declineMessage: null } });
+  assert.deepEqual(statusProps('workingLocation', { place: 'office' }, true), { workingLocationProperties: { type: 'officeLocation', officeLocation: { label: null } } });
   assert.deepEqual(statusFixed('outOfOffice'), { eventType: 'outOfOffice', transparency: 'opaque' });
   assert.deepEqual(statusFixed('workingLocation'), { eventType: 'workingLocation', transparency: 'transparent', visibility: 'public' });
 });

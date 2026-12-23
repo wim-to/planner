@@ -409,6 +409,37 @@ class OutboxTest {
         assertEquals(setOf("start"), body.keys)
     }
 
+    @Test
+    fun `flush - an event made by its second try, then changed back, gets the last title (audit 2026-12-23)`() = runBlocking {
+        var mode = "offline"
+        var event: JsonObject? = null
+        val f = FakeSend { _, r, _ ->
+            val now = event
+            when {
+                mode == "offline" -> offline
+                r.method == "POST" && now != null -> OutboxResponse(409, json("{}"))
+                r.method == "GET" -> OutboxResponse(200, now)
+                else -> {
+                    val next = JsonObject(now.orEmpty() + (r.body as JsonObject) + ("updated" to JsonPrimitive(java.time.Instant.now().toString())))
+                    event = next
+                    if (mode == "lost") offline else OutboxResponse(200, next)
+                }
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send)
+        val id = (ob.request("google", req("POST", "calendars/c/events", """{"summary":"Overleg","location":"Gent"}""")).data as JsonObject).s("id")!!
+        ob.request("google", req("PATCH", "calendars/c/events/$id", """{"summary":"Middag"}"""))
+        mode = "lost"
+        ob.flush()
+        assertEquals("Middag", event.s("summary"))
+        mode = "offline"
+        ob.request("google", req("PATCH", "calendars/c/events/$id", """{"summary":"Overleg"}"""))
+        mode = "online"
+        val r = ob.flush()
+        assertEquals(listOf(1, 0, 0), listOf(r.sent, r.conflicts.size, r.remaining))
+        assertEquals("Overleg", event.s("summary"))
+    }
+
     /** Found by the audit of 2026-12-22 (round 12). */
     @Test
     fun `flush - an Altijd inplannen series ended elsewhere since isn't brought back`() = runBlocking {

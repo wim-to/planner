@@ -205,6 +205,74 @@ class RoutinesTest {
         assertEquals("done", Routines.grid(water, listOf(done("r2", 14, count = 3)), at(14, 10))[27].state)
     }
 
+    @Test fun `a tick goes to the moment it is about - come, coming within the hour, missed, still to come`() {
+        fun next(h: Int, m: Int = 0, logs: List<RoutineLog> = emptyList(), r: Routine = pills) =
+            Routines.nextMoment(Routines.momentStates(r, day(14), logs, at(14, h, m)), at(14, h, m))?.time
+        assertEquals("08:00", next(6))
+        assertEquals("08:00", next(8, 30))
+        assertEquals("08:00", next(9, 10))
+        assertEquals("08:00", next(18, 59))
+        assertEquals("20:00", next(19))
+        assertEquals("20:00", next(21, 30))
+        assertEquals("20:00", next(9, 10, listOf(done("r1", 14, "08:00"))))
+        assertEquals("08:00", next(21, 30, listOf(done("r1", 14, "20:00"))))
+        // Several missed: the last one first.
+        assertEquals("12:00", next(15, r = pills.copy(times = listOf("08:00", "12:00", "20:00"))))
+    }
+
+    @Test fun `a moment planned at another time is the nearest one, not the first`() {
+        fun plan(time: String?, state: String = "planned") = RoutineLog("ev:c|$time", "r1", "2026-12-14", time, state, 1)
+        fun states(h: Int, vararg logs: RoutineLog) = Routines.momentStates(pills, day(14), logs.toList(), at(14, h)).map { "${it.time} ${it.state} ${it.log?.time ?: "-"}" }
+        assertEquals(listOf("08:00 open -", "20:00 planned 21:00"), states(7, plan("21:00")))
+        assertEquals(listOf("08:00 planned 09:00", "20:00 planned 21:00"), states(7, plan("21:00"), plan("09:00")))
+        assertEquals(listOf("08:00 planned 18:00", "20:00 planned 21:00"), states(7, plan("18:00"), plan("21:00")))
+        assertEquals(listOf("08:00 missed -", "20:00 done 21:00"), states(22, plan("21:00", "done")))
+        assertEquals(listOf("08:00 planned -", "20:00 open -"), states(7, plan(null)))
+    }
+
+    @Test fun `the status on the routine's screen is about today, never about a moment planned later`() {
+        fun plan(d: Int, time: String) = RoutineLog("ev:c|$d$time", "r1", "2026-12-$d", time, "planned", 1)
+        fun m(now: java.time.LocalDateTime, vararg logs: RoutineLog, r: Routine = pills) =
+            Routines.panelMoment(r, null, logs.toList(), now)?.let { "${it.day.drop(8)} ${it.time} ${it.state}" }
+        assertEquals("14 08:00 open", m(at(14, 8, 10), plan(15, "08:00")))
+        assertEquals("14 20:00 done", m(at(14, 21), done("r1", 14, "08:00"), done("r1", 14, "20:00"), plan(15, "08:00")))
+        assertEquals("14 21:00 planned", m(at(14, 21, 5), plan(14, "21:00")))
+        val mondays = Routines.normalize(Routine(id = "r1", name = "Pillen", repeat = "days", days = listOf(1), times = listOf("08:00")))
+        assertNull(m(at(16, 8), plan(17, "08:00"), r = mondays))
+        assertEquals("16 09:00 planned", m(at(16, 8), plan(16, "09:00"), r = mondays))
+    }
+
+    @Test fun `nothing was missed before a routine was made`() {
+        val fresh = pills.copy(created = "2026-12-13")
+        val g = Routines.grid(fresh, emptyList(), at(14, 7)).map { it.state }
+        assertEquals(listOf("none", "missed", "open"), g.takeLast(3))
+        assertTrue(g.take(26).all { it == "none" })
+        assertEquals(0 to 2, Routines.rate(fresh, emptyList(), at(14, 10)))
+        // What was logged before still counts (a routine moved from another database).
+        assertEquals(1 to 4, Routines.rate(fresh, listOf(done("r1", 10, "08:00")), at(14, 10)))
+        // Twice a week, made on a Thursday: that week was no missed one.
+        val gym = Routines.normalize(Routine(id = "r3", name = "Sport", repeat = "count", count = 2, period = "week", created = "2026-12-03"))
+        assertEquals(0 to 1, Routines.rate(gym, emptyList(), at(14, 10)))
+    }
+
+    @Test fun `a late reminder looks at the moment by the time it reminds at`() {
+        fun plan(d: Int, time: String) = RoutineLog("ev:c|$d$time", "r1", "2026-12-$d", time, "planned", 1)
+        assertEquals("planned", Routines.reminderState(pills, day(14), "09:30", listOf(plan(14, "09:30")), at(14, 9, 45)))
+        assertNull(Routines.reminderState(pills, day(14), "08:00", listOf(plan(14, "09:30")), at(14, 9, 45)))
+        val mondays = Routines.normalize(Routine(id = "r1", name = "Pillen", repeat = "days", days = listOf(1), times = listOf("08:00")))
+        assertEquals("planned", Routines.reminderState(mondays, day(16), "10:00", listOf(plan(16, "10:00")), at(16, 10, 20)))
+        assertEquals("done", Routines.reminderState(pills, day(14), "08:00", listOf(done("r1", 14, "08:00")), at(14, 8, 30)))
+    }
+
+    @Test fun `a counted routine doesn't keep the form's first time as its reminder`() {
+        val start = Routine(times = listOf(Routines.FIRST_TIME))
+        val count = Routines.withRepeat(start, "count")
+        assertEquals("count" to emptyList<String>(), count.repeat to count.times)
+        assertEquals(listOf(Routines.FIRST_TIME), Routines.withRepeat(count, "days").times)
+        assertEquals(listOf("08:00", "20:00"), Routines.withRepeat(start.copy(times = listOf("08:00", "20:00")), "count").times)
+        assertEquals(listOf("21:00"), Routines.withRepeat(count.copy(times = listOf("21:00")), "daily").times)
+    }
+
     @Test fun `overview - today by first time, counts by period, paused apart, next moment to tick`() {
         val late = Routines.normalize(Routine(id = "r4", name = "Backup", times = listOf("21:00")))
         val anytime = Routines.normalize(Routine(id = "r5", name = "Lezen"))
@@ -214,8 +282,8 @@ class RoutinesTest {
         assertEquals(listOf("Water"), o.day.map { it.routine.name })
         assertEquals(listOf("Sporten"), o.week.map { it.routine.name })
         assertEquals(listOf("Oud"), o.paused.map { it.name })
-        assertEquals("20:00", Routines.nextMoment(o.today[0].states)!!.time)
-        assertNull(Routines.nextMoment(listOf(MomentState("08:00", "done"))))
+        assertEquals("08:00", Routines.nextMoment(o.today[0].states, at(14, 10))!!.time)
+        assertNull(Routines.nextMoment(listOf(MomentState("08:00", "done")), at(14, 10)))
         assertEquals("+01:00", Routines.zoneOffset(day(14), ZoneId.of("Europe/Brussels")))
     }
 
@@ -241,19 +309,19 @@ class RoutinesTest {
     @Test fun `watch - rows with their second line in the phone's words`() {
         val logs = listOf(done("r1", 14, "08:00"), done("r2", 14, count = 3))
         val rows = Routines.widgetRows(Routines.overview(listOf(pills, water), logs, at(14, 9)))
-        val list = WatchData.routines(rows, "vandaag") { d, t -> "$d van $t" }
+        val list = WatchData.routines(rows, "vandaag", at(14, 9)) { d, t -> "$d van $t" }
         assertEquals(listOf("Pillen" to "✓ 08:00  20:00", "Water" to "3 van 8"), list.map { it.name to it.detail })
         assertEquals(listOf(false, true), list.map { it.count })
         // The icon takes the category's colour (Wim, 2026-12-14); none without one.
         val med = Routines.widgetRows(Routines.overview(listOf(pills.copy(category = "Medicatie"), water), logs, at(14, 9)))
-        val tinted = WatchData.routines(med, "vandaag", mapOf("Medicatie" to RoutineCat(color = "#e67c73"))) { d, t -> "$d van $t" }
+        val tinted = WatchData.routines(med, "vandaag", at(14, 9), mapOf("Medicatie" to RoutineCat(color = "#e67c73"))) { d, t -> "$d van $t" }
         assertEquals(listOf("#e67c73", null), tinted.map { it.color })
         // A routine of a project's routine databases takes that project's colour when its category has
         // none of its own (Wim, 2026-12-16: the category's own colour wins), as on the phone.
         val mine = Routines.widgetRows(Routines.overview(listOf(pills.copy(category = "Medicatie", projectId = "p1"), water), logs, at(14, 9)))
-        val own = WatchData.routines(mine, "vandaag", mapOf("Medicatie" to RoutineCat()), listOf(Project("p1", "Thuis", "#33b679"))) { d, t -> "$d van $t" }
+        val own = WatchData.routines(mine, "vandaag", at(14, 9), mapOf("Medicatie" to RoutineCat()), listOf(Project("p1", "Thuis", "#33b679"))) { d, t -> "$d van $t" }
         assertEquals(listOf("#33b679", null), own.map { it.color })
-        val tintedOwn = WatchData.routines(mine, "vandaag", mapOf("Medicatie" to RoutineCat(color = "#e67c73")), listOf(Project("p1", "Thuis", "#33b679"))) { d, t -> "$d van $t" }
+        val tintedOwn = WatchData.routines(mine, "vandaag", at(14, 9), mapOf("Medicatie" to RoutineCat(color = "#e67c73")), listOf(Project("p1", "Thuis", "#33b679"))) { d, t -> "$d van $t" }
         assertEquals("#e67c73", tintedOwn.first().color)
         // How far each tick circle is filled: one of two moments, 3 of 8.
         assertEquals(listOf(0.5f, 3f / 8f), own.map { it.progress })
@@ -264,11 +332,11 @@ class RoutinesTest {
         val sections = Routines.widgetSections(Routines.overview(listOf(pills, water, sport), logs, at(14, 9)))
         // Today, then the counted ones per day and week; finished ones last in their section.
         assertEquals(listOf("today" to listOf("Pillen"), "day" to listOf("Water"), "week" to listOf("Sporten")), sections.map { (k, rows) -> k to rows.map { it.routine.name } })
-        val list = WatchData.routineSections(sections, "vandaag") { d, t -> "$d van $t" }
+        val list = WatchData.routineSections(sections, "vandaag", at(14, 9)) { d, t -> "$d van $t" }
         assertEquals(listOf("today", "day", "week"), list.map { it.group })
         // Today's and the per-day ones are due; a weekly one only when its next time is due.
         assertEquals(listOf(true, true, true), list.map { it.due })
-        val notYet = WatchData.routineSections(sections, "vandaag", dueNow = { false }) { d, t -> "$d van $t" }
+        val notYet = WatchData.routineSections(sections, "vandaag", at(14, 9), dueNow = { false }) { d, t -> "$d van $t" }
         assertEquals(listOf(true, true, false), notYet.map { it.due })
         // Several moments: the next one and how many are done, so it fits on one line.
         assertEquals("20:00 · 1 van 2", list[0].line)
@@ -276,9 +344,11 @@ class RoutinesTest {
         // One moment or a counted one: the detail as it is.
         assertNull(list[1].line)
         val row = WidgetRoutine(pills, listOf(MomentState("08:00", "done"), MomentState("20:00", "skipped")), finished = true)
-        assertEquals("2 van 2", Routines.rowLine(row, "vandaag") { d, t -> "$d van $t" })
+        assertEquals("2 van 2", Routines.rowLine(row, "vandaag", at(14, 21)) { d, t -> "$d van $t" })
         val late = WidgetRoutine(pills, listOf(MomentState("08:00", "missed"), MomentState("20:00", "open")))
-        assertEquals("20:00 · 0 van 2", Routines.rowLine(late, "vandaag") { d, t -> "$d van $t" })
+        // The time a tick is about: the one missed, until the next one comes near.
+        assertEquals("08:00 · 0 van 2", Routines.rowLine(late, "vandaag", at(14, 12)) { d, t -> "$d van $t" })
+        assertEquals("20:00 · 0 van 2", Routines.rowLine(late, "vandaag", at(14, 19)) { d, t -> "$d van $t" })
         // No section left empty.
         assertEquals(listOf("day"), Routines.widgetSections(Routines.overview(listOf(water), logs, at(14, 9))).map { it.first })
     }

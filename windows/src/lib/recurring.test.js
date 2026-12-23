@@ -265,3 +265,15 @@ test('from the first occurrence on is the whole series', async () => {
   await deleteSeries({ event: async () => series, remove: async (_c, id) => removed.push(id) }, ev, 'following', 'none', 'gone');
   assert.deepEqual(removed, ['s']);
 });
+
+test('a series in another time zone becomes days: the clock change here takes no occurrence along (audit 2026-12-23)', () => {
+  // Thursday 23:30 in Tokyo, which has no summer time; the one of 29 October falls after the change here.
+  const thu = new Date('2026-10-08T14:30:00Z');
+  const rule = ['RRULE:FREQ=WEEKLY;BYDAY=WE,TH;UNTIL=20261029T143000Z', 'EXDATE:20261028T143000Z'];
+  const day = new Date(2026, 9, 8);
+  assert.deepEqual(moveRecurrence(rule, thu, day, true, 'Asia/Tokyo'), ['RRULE:FREQ=WEEKLY;BYDAY=WE,TH;UNTIL=20261029', 'EXDATE;VALUE=DATE:20261028']);
+  const series = { start: thu, end: new Date(+thu + 3600000), timeZone: 'Asia/Tokyo', recurrence: rule };
+  const late = new Date('2026-10-29T14:30:00Z');
+  const { start } = shiftSeriesTimes(series, { start: late, originalStart: late }, new Date(2026, 9, 29), new Date(2026, 9, 30), true);
+  assert.deepEqual(start, day);
+});

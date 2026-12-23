@@ -600,6 +600,8 @@
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Remplissez les champs obligatoires dans l’app pour arrêter ce minuteur.</string>
     <string name="notice_timer_stopped_elsewhere">Le minuteur a été arrêté sur un autre appareil.</string>
+    <string name="notice_timer_project_runs">Un minuteur de ce projet tourne encore. Arrêtez-le d’abord.</string>
+    <string name="notice_timer_toggl_runs">Le minuteur Toggl n’a pas pu être arrêté. Il tourne encore.</string>
     <string name="page_gone_title">Page introuvable dans Notion</string>
     <string name="page_gone_body">Impossible d’enregistrer la saisie de temps : la page a été supprimée ou n’est plus accessible.</string>
     <string name="page_gone_hint">Restaurez la page depuis la corbeille de Notion, ou recréez-la si vous avez besoin de la saisie.</string>

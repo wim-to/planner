@@ -1,5 +1,6 @@
 package to.wim.planner.data.model
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +45,24 @@ class TimeTrackingTest {
         assertNull(edit(d, 60, 60))
         // A forgotten timer of several days.
         assertEquals(ms(30, "09:00"), TimeTracking.editedEnd(ms(28, "08:00"), ms(30, "09:00"), d, 8 * 60, 9 * 60, zone))
+    }
+
+    @Test
+    fun `a time that was not changed keeps its seconds`() {
+        val d = LocalDate.of(2026, 11, 28)
+        val ms = { hms: String -> Dates.parse("2026-11-28T$hms", zone)!! }
+        val start = ms("09:00:20")
+        val end = ms("09:41:50")
+        assertEquals(start, TimeTracking.editedStart(start, d, 9 * 60, zone))
+        assertEquals(ms("09:01:00"), TimeTracking.editedStart(start, d, 9 * 60 + 1, zone))
+        assertEquals(end, TimeTracking.editedEnd(start, end, d, 9 * 60, 9 * 60 + 41, zone))
+        assertEquals(end, TimeTracking.editedEnd(start, end, d, 8 * 60, 9 * 60 + 41, zone))
+        assertEquals(ms("09:42:00"), TimeTracking.editedEnd(start, end, d, 9 * 60, 9 * 60 + 42, zone))
+        // Within one minute, and an end equal to the start: as they are.
+        assertEquals(ms("09:00:50"), TimeTracking.editedEnd(start, ms("09:00:50"), d, 9 * 60, 9 * 60, zone))
+        assertEquals(start, TimeTracking.editedEnd(start, start, d, 9 * 60, 9 * 60, zone))
+        // No end in Notion and none picked.
+        assertNull(TimeTracking.editedEnd(start, null, d, 9 * 60, 9 * 60, zone))
     }
 
     @Test
@@ -611,5 +630,48 @@ class TimeTrackingTest {
         val now = at("12:00")
         assertEquals("a", TimeTracking.reconcile(listOf(ended, other), listOf(shown, other), emptySet(), emptyMap(), emptyMap(), now, "a").stoppedElsewhere?.id)
         assertNull(TimeTracking.reconcile(listOf(ended, other), listOf(shown, other), emptySet(), emptyMap(), emptyMap(), now, "b").stoppedElsewhere)
+    }
+
+    private fun page(status: String, people: String = "", end: String? = null) = PlannerJson.parseToJsonElement(
+        """{"id":"p","properties":{"Naam":{"title":[]},"Datum":{"date":{"start":"2026-12-23T09:00:00Z"${end?.let { ",\"end\":\"$it\"" }.orEmpty()}}},"Status":{"status":{"name":"$status"}},"Wie":{"people":[$people]}}}""",
+    ) as JsonObject
+
+    @Test
+    fun `another person's running timer in a shared database is not an entry here (audit 2026-12-23)`() {
+        val shared = cfg.copy(extraProps = listOf(ExtraProp("Wie", "people", defaultValue = "aaaa-1")))
+        val shown = { pg: JsonObject, c: TimeConfig -> TimeTracking.parseEntries(listOf(pg), c, "P", java.time.ZoneOffset.UTC).size }
+        assertEquals(0, shown(page("Bezig", """{"id":"bbbb2"}"""), shared))
+        assertEquals(1, shown(page("Bezig", """{"id":"aaaa1"}"""), shared))
+        assertEquals(1, shown(page("Bezig", """{"id":"bbbb2"},{"id":"aaaa1"}"""), shared))
+        assertEquals("nobody filled in", 1, shown(page("Bezig"), shared))
+        assertEquals("stopped", 1, shown(page("Klaar", """{"id":"bbbb2"}"""), shared))
+        assertEquals("the timer of this device", 1, TimeTracking.parseEntries(listOf(page("Bezig", """{"id":"bbbb2"}""")), shared, "P", java.time.ZoneOffset.UTC, "p").size)
+        assertEquals("no default", 1, shown(page("Bezig", """{"id":"bbbb2"}"""), cfg))
+    }
+
+    @Test
+    fun `running and stopped with one status - an entry with an end has stopped (audit 2026-12-23)`() {
+        val same = cfg.copy(done = "Bezig")
+        val runs = { end: String?, c: TimeConfig -> TimeTracking.parseEntry(page("Bezig", end = end), c, "P", java.time.ZoneOffset.UTC)!!.running }
+        assertEquals(true, runs(null, same))
+        assertEquals(false, runs("2026-12-23T10:00:00Z", same))
+        assertEquals(true, runs("2026-12-23T10:00:00Z", cfg))
+    }
+
+    @Test
+    fun `a project with a running timer keeps the place it is tracked in (audit 2026-12-23)`() {
+        val p = Project("P", "Werk", "#123456", time = cfg)
+        val other = Project("Q", "Thuis", "#123456")
+        val on = listOf(TimeEntry(id = "e", projectId = "P", description = "", start = 1, end = null, running = true))
+        assertEquals(true, TimeTracking.losesTimer(listOf(p, other), listOf(other), on))
+        assertEquals(true, TimeTracking.losesTimer(listOf(p), listOf(p.copy(time = null)), on))
+        assertEquals(true, TimeTracking.losesTimer(listOf(p), listOf(p.copy(time = cfg.copy(db = "x"))), on))
+        assertEquals(false, TimeTracking.losesTimer(listOf(p), listOf(p.copy(name = "x")), on))
+        val toggl = other.copy(toggl = TogglConfig(1, "W", "workspace"))
+        val runs = on.map { it.copy(projectId = "Q", readOnly = true) }
+        assertEquals(false, TimeTracking.losesTimer(listOf(toggl), listOf(toggl.copy(name = "x")), runs))
+        assertEquals("another workspace", true, TimeTracking.losesTimer(listOf(toggl), listOf(toggl.copy(toggl = toggl.toggl!!.copy(workspaceId = 2))), runs))
+        assertEquals("another account", true, TimeTracking.losesTimer(listOf(toggl), listOf(toggl.copy(toggl = toggl.toggl!!.copy(acct = "abc123"))), runs))
+        assertEquals(false, TimeTracking.losesTimer(listOf(p), emptyList(), on.map { it.copy(running = false) }))
     }
 }

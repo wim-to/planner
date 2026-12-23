@@ -13,6 +13,12 @@ export function savedFields(dirty, sent, now) {
   for (const k of [...dirty]) if (sent[k] === now[k]) dirty.delete(k);
 }
 
+/**
+ * Whether an entry's times were changed in its form. Unchanged ones are neither checked nor written:
+ * an entry that ends as it starts, or has no end, can still get another title.
+ */
+export const timesEdited = (form, entry) => +form.start !== +entry.start || (!entry.running && +form.end !== +(entry.end || entry.start));
+
 const dayNumber = (d) => Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000);
 
 /** Days between the start's and the end's calendar day (0 on the same day). */

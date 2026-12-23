@@ -771,7 +771,7 @@ class RoutineStore(
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }
-        val saved = r.copy(id = page.s("id"), url = page.s("url").orEmpty())
+        val saved = r.copy(id = page.s("id"), url = page.s("url").orEmpty(), created = now().toLocalDate().toString())
         saved.id?.let(::writing)
         setList { list -> list.filter { it.id != saved.id } + saved }
         saved.id?.let(::written)
@@ -797,6 +797,11 @@ class RoutineStore(
             throw RoutineWriteException(e)
         } finally {
             written(id)
+        }
+        // The moments planned from today on leave the calendar with it (audit 2026-12-23, round 2).
+        for (m in Routines.plannedAhead(routine, before.all, now().toLocalDate(), Int.MAX_VALUE)) {
+            val ev = m.log?.event?.takeIf { !it.recurring } ?: continue
+            runCatching { cal().delete(ev.calId, ev.id) }.onSuccess { dropEvent(ev.calId, ev.id) }
         }
         runCatching { syncSeries(routine, null) }
     }
@@ -835,7 +840,7 @@ class RoutineStore(
             after = before?.copy(count = before.count + 1) ?: RoutineLog("", routine.key, day.toString(), null, "done", 1)
         } else {
             val states = Routines.momentStates(routine, day, logs, now)
-            val m = (if (pick) states.firstOrNull { it.time == time } else Routines.nextMoment(states)) ?: return null
+            val m = (if (pick) states.firstOrNull { it.time == time } else Routines.nextMoment(states, now)) ?: return null
             if (m.state == state) return null
             before = m.log
             after = (before ?: RoutineLog("", routine.key, day.toString(), m.time, state, 1)).copy(state = state)

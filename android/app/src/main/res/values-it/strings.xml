@@ -600,6 +600,8 @@
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Compila i campi obbligatori nell’app per fermare questo timer.</string>
     <string name="notice_timer_stopped_elsewhere">Il timer è stato fermato su un altro dispositivo.</string>
+    <string name="notice_timer_project_runs">Un timer di questo progetto è ancora in corso. Fermalo prima.</string>
+    <string name="notice_timer_toggl_runs">Il timer di Toggl non è stato fermato. È ancora in corso.</string>
     <string name="page_gone_title">Pagina non trovata in Notion</string>
     <string name="page_gone_body">Impossibile salvare la voce di tempo: la pagina è stata eliminata o non è più accessibile.</string>
     <string name="page_gone_hint">Ripristina la pagina dal cestino di Notion, o ricreala se ti serve la voce.</string>

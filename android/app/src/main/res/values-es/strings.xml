@@ -600,6 +600,8 @@
     <!-- Extra fields and timer reliability -->
     <string name="timer_needs_fields">Rellena los campos obligatorios en la app para detener este temporizador.</string>
     <string name="notice_timer_stopped_elsewhere">El temporizador se detuvo en otro dispositivo.</string>
+    <string name="notice_timer_project_runs">Un temporizador de este proyecto sigue en marcha. Detenlo primero.</string>
+    <string name="notice_timer_toggl_runs">El temporizador de Toggl no se pudo detener. Sigue en marcha.</string>
     <string name="page_gone_title">Página no encontrada en Notion</string>
     <string name="page_gone_body">No se pudo guardar el registro de tiempo: la página se eliminó o ya no es accesible.</string>
     <string name="page_gone_hint">Restaura la página desde la papelera de Notion o vuelve a crearla si necesitas el registro.</string>

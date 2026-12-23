@@ -88,6 +88,8 @@ export function normalizeRoutine(r = {}) {
     ...(typeof r.projectId === 'string' ? { projectId: r.projectId } : {}),
     // When its page was last changed in Notion, as loaded.
     ...(r.edited ? { edited: r.edited } : {}),
+    // The day its page was made: nothing was missed before it.
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(r.created || '') ? { created: r.created } : {}),
   };
 }
 
@@ -190,7 +192,9 @@ export function routineFromPage(page, v = vocabOfPage('routines', page), dayOf =
   const text = (name) => plain(p[name]?.rich_text);
   const days = (p[P.days]?.multi_select || []).map((o) => dayNumber(o.name)).filter((d) => d > 0);
   const repeat = optionKey('repeat', p[P.repeat]?.select?.name, 'daily');
+  const created = Date.parse(page.created_time) ? dayOf(Date.parse(page.created_time)) : null;
   return normalizeRoutine({
+    created,
     id: page.id,
     url: page.url,
     edited: page.last_edited_time || null,
@@ -201,7 +205,7 @@ export function routineFromPage(page, v = vocabOfPage('routines', page), dayOf =
     days,
     every: p[P.every]?.number,
     // An "every X days" page without a start day (made before Planner filled it in): from the day it was made.
-    from: p[P.from]?.date?.start?.slice(0, 10) || (repeat === 'every' && Date.parse(page.created_time) && dayOf(Date.parse(page.created_time))) || null,
+    from: p[P.from]?.date?.start?.slice(0, 10) || (repeat === 'every' && created) || null,
     count: p[P.count]?.number,
     period: optionKey('period', p[P.period]?.select?.name, 'day'),
     always: !!p[P.always]?.checkbox,
@@ -440,13 +444,16 @@ const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5
 /**
  * Each moment of [routine] on [day] with its state: done, skipped, planned (in the calendar, not done
  * yet), missed (a past day, or more than MISSED_AFTER_MIN after its time, or the next moment has
- * come) or open. A log entry goes to the moment with its own time, else to the first moment left.
+ * come) or open. A log entry goes to the moment with its own time, else to the nearest moment left
+ * (the pill of 20:00 planned at 21:00 is not the one of 08:00), one without a time to the first.
  * [logs] are the routine's entries (any day).
  */
 export function momentStates(routine, day, logs, now = new Date()) {
   const key = ymd(day);
-  const moments = momentsOn(routine, day);
   const entries = logs.filter((l) => sameId(l.routine, routine.id) && l.day === key);
+  // A new routine doesn't start with weeks of missed moments (audit 2026-12-23, round 2).
+  const today = ymd(now);
+  const moments = routine.created && key < routine.created && key < today && !entries.length ? [] : momentsOn(routine, day);
   const left = [...entries];
   const take = (time) => {
     const i = left.findIndex((l) => l.time === time);
@@ -456,10 +463,19 @@ export function momentStates(routine, day, logs, now = new Date()) {
   // A second page of a moment ticked on two devices is not another moment's (audit 2026-12-22, round 14).
   const ticked = (l) => l.state === 'done' || l.state === 'skipped';
   const spare = left.filter((l) => !(ticked(l) && picked.some((p) => p && ticked(p) && p.time === l.time)));
-  moments.forEach((_, i) => {
-    if (!picked[i] && spare.length) picked[i] = spare.shift();
-  });
-  const today = ymd(now);
+  for (;;) {
+    let best = null;
+    moments.forEach((time, i) => {
+      if (picked[i]) return;
+      for (const l of spare) {
+        const far = l.time && time ? Math.abs(minutes(l.time) - minutes(time)) : 1440;
+        if (!best || far < best.far) best = { i, l, far };
+      }
+    });
+    if (!best) break;
+    picked[best.i] = best.l;
+    spare.splice(spare.indexOf(best.l), 1);
+  }
   const nowMin = now.getHours() * 60 + now.getMinutes();
   return moments.map((time, i) => {
     const log = picked[i];
@@ -485,6 +501,9 @@ export function countProgress(routine, day, logs, weekStart = 1) {
     .reduce((n, l) => n + l.count, 0);
   return { done, target: routine.count, from, to };
 }
+
+/** Whether a count routine's period [p] (countProgress) began before the routine was made, its target not reached: nothing was missed. */
+export const beforeCreated = (routine, p) => !!routine.created && p.from < routine.created && p.done < p.target;
 
 /**
  * The day ("YYYY-MM-DD") a count routine's next time is due in the period that holds [now], spread
@@ -570,7 +589,7 @@ export function rate(routine, logs, now = new Date(), days = 30, weekStart = 1) 
     const stop = ymd(addDays(now, -days));
     while (ymd(day) >= stop && total < 400) {
       const p = countProgress(routine, day, logs, weekStart);
-      if (p.from < stop) break;
+      if (p.from < stop || beforeCreated(routine, p)) break;
       total += 1;
       if (p.done >= p.target) done += 1;
       day = addDays(parseYmd(p.from), -1);
@@ -804,9 +823,21 @@ export function planSections(routines, logs, group = 'period', now = new Date(),
   ].filter((s) => s.routines.length);
 }
 
-/** The moment a tick-off now goes to: the first open, planned or missed moment of today, or null when all are done. */
-export function nextMoment(states) {
-  return states.find((s) => s.state === 'open' || s.state === 'planned') || states.find((s) => s.state === 'missed') || null;
+/**
+ * The moment of today a tick-off [now] is about, or null when all are done: the one whose time has
+ * come (or without a time), else one that comes within MISSED_AFTER_MIN, else the last one missed (the
+ * pill of 08:00 ticked at 09:10 is not the one of 20:00), else the first still to come. A planned
+ * moment counts at its time in the calendar. Android: Routines.nextMoment.
+ */
+export function nextMoment(states, now = new Date()) {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const at = (s) => {
+    const time = (s.state === 'planned' && s.log?.time) || s.time;
+    return time ? minutes(time) : 0;
+  };
+  const left = states.filter((s) => s.state === 'open' || s.state === 'planned').sort((a, b) => at(a) - at(b));
+  if (left.length && at(left[0]) <= nowMin + MISSED_AFTER_MIN) return left[0];
+  return states.findLast((s) => s.state === 'missed') || left[0] || null;
 }
 
 /** "+01:00" for [date] in this device's time zone. */
@@ -875,6 +906,24 @@ export function plannedAhead(routine, logs, now = new Date(), max = 5) {
 }
 
 /**
+ * The moment the status in a routine's panel is about: the one it was opened from ([moment]), else
+ * today's: the one a tick is about (nextMoment), the last one when all are done, or one planned
+ * today. Never one of a later day: "Gedaan" is about now. Null: nothing today (a tick is then logged
+ * at the current time). Android: Routines.panelMoment.
+ */
+export function panelMoment(routine, moment, logs, now = new Date()) {
+  if (moment) return moment;
+  const day = ymd(now);
+  if (routine.repeat !== 'count') {
+    const states = momentStates(routine, now, logs, now);
+    const m = nextMoment(states, now) || states[states.length - 1];
+    // A tick writes the moment planned at a time of its own on that time.
+    if (m) return { id: `rt:${m.log?.id || `${routine.id}|${day}|${m.time || ''}`}`, day, routine, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null };
+  }
+  return plannedAhead(routine, logs, now, 1).find((m) => m.day === day) || null;
+}
+
+/**
  * What Opslaan does with a routine's Planning card, which holds every moment planned from today
  * (Wim, 2026-12-14: an "X keer per …" routine is planned more than once). `start`: the planned
  * moments the card showed; `entries`: its rows now, each `{ m, when: { day, start, end }, free }`
@@ -930,6 +979,9 @@ export const countLeft = (r, day, logs, weekStart = 1) => {
 
 /** When a count routine reminds without a time of its own. */
 export const COUNT_REMIND_AT = '20:00';
+
+/** The time a new routine's form starts with. */
+export const FIRST_TIME = '08:00';
 
 /**
  * The routine reminders due in [now, now + horizonMs): [{id, at, routine, day, time}], sorted by
@@ -989,6 +1041,27 @@ export function routineReminders(routines, logs, now = new Date(), horizonMs = 2
     }
   }
   return out.sort((a, b) => a.at - b.at || a.routine.name.localeCompare(b.routine.name));
+}
+
+/**
+ * How a reminder's moment ([time] on [day], "YYYY-MM-DD") of [routine] stands now, by the time it
+ * reminds at: a moment planned at another time or day reminds at that one. Null: no such moment (any
+ * more). Android: Routines.reminderState.
+ */
+export function reminderState(routine, day, time, logs, now = new Date()) {
+  const on = parseYmd(day);
+  const own = momentStates(routine, on, logs, now).find((m) => ((m.log && m.log.time) || m.time) === time);
+  return (own || calendarMoments([routine], logs, on, now).find((m) => m.time === time))?.state || null;
+}
+
+/** Routine [r] with another "Herhalen": the form's first time (08:00) is no reminder time of a counted routine. Android: Routines.withRepeat. */
+export function withRepeat(r, repeat) {
+  const days = repeat === 'days' && !r.days.length ? [1, 2, 3, 4, 5] : r.days;
+  const first = r.times.length === 1 && r.times[0] === FIRST_TIME;
+  let times = r.times;
+  if (repeat === 'count' && r.repeat !== 'count' && first) times = [];
+  if (repeat !== 'count' && r.repeat === 'count' && !times.length) times = [FIRST_TIME];
+  return { ...r, repeat, days, times };
 }
 
 /**

@@ -8,6 +8,7 @@ import { taskKey } from './planning.js';
 import { pagePeople } from './people.js';
 import { DATE_FORMATS, formatDate } from './format.js';
 import { withoutHidden } from './projectFilter.js';
+import { acctOf } from './settings.js';
 
 /** The date title Time Tracker gave an entry without description; Planner reads it as empty. */
 export const fallbackTitle = (start, dateFormat = DATE_FORMATS[0]) => formatDate(start, dateFormat);
@@ -249,6 +250,49 @@ export function notionMoment(value) {
   return day ? new Date(+day[1], +day[2] - 1, +day[3]) : new Date(value);
 }
 
+const personId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
+
+/** Whether a page's entry runs. Where running and stopped share one status, an entry with an end has stopped. */
+function pageRuns(p, cfg) {
+  const date = p[cfg.date]?.date;
+  const status = p[cfg.status]?.status?.name ?? p[cfg.status]?.select?.name ?? '';
+  return !!date?.start && status === cfg.running && !(cfg.running === cfg.done && date.end);
+}
+
+/**
+ * Whether a page of the time database may be shown as an entry here: all but another person's running
+ * timer. In a database shared with others, a running entry whose person fields all hold only other
+ * people than their defaults here is theirs: starting or stopping one here must not touch it. The
+ * timer this device started or goes on with (`mine`, an id) always stays. Android
+ * `TimeTracking.ownTimer`, the server's mcptools.js ownTimer.
+ */
+export function ownTimer(page, cfg, mine = null) {
+  const p = page.properties || {};
+  if (!pageRuns(p, cfg) || (mine && page.id === mine)) return true;
+  const named = (cfg.extraProps || [])
+    .map((ep) => ({ me: personId(String(ep.defaultValue || '').split(',')[0].trim()), people: p[ep.propName]?.people || [] }))
+    .filter((f) => f.me && f.people.length > 0);
+  return !named.length || named.some((f) => f.people.some((u) => personId(u && u.id) === f.me));
+}
+
+/**
+ * Whether the projects `after` leave a timer of `entries` that runs now without the place it is
+ * tracked in: its project deleted, or that project's time tracking off or somewhere else. Planner
+ * could no longer show or stop it. Android `TimeTracking.losesTimer`.
+ */
+export function losesTimer(before, after, entries) {
+  return entries.some((e) => {
+    if (!e.running) return false;
+    const [was, now] = [before, after].map((list) => list.find((p) => p.id === e.projectId));
+    if (!was) return false;
+    if (e.source === 'toggl') {
+      const place = (x) => x && [acctOf(x), x.workspaceId, x.scope, x.id ?? null].join('|');
+      return !!was.toggl && place(was.toggl) !== place(now?.toggl);
+    }
+    return !!was.time && was.time.db !== now?.time?.db;
+  });
+}
+
 /** A time entry from a Notion page. */
 export function entryFromPage(page, cfg, projectId) {
   const p = page.properties || {};
@@ -257,6 +301,7 @@ export function entryFromPage(page, cfg, projectId) {
   const ids = (name) => (name && p[name]?.relation ? p[name].relation.map((r) => r.id) : []);
   const start = date?.start ? notionMoment(date.start) : null;
   const title = plain(p[cfg.title]?.title);
+  const running = pageRuns(p, cfg);
   return {
     id: page.id,
     projectId,
@@ -264,11 +309,11 @@ export function entryFromPage(page, cfg, projectId) {
     description: isFallbackTitle(title, start) ? '' : title,
     start,
     end: date?.end ? notionMoment(date.end) : null,
-    running: statusName === cfg.running && !!date?.start,
+    running,
     // Its own status: a filter on Tijd (Wim, 2026-12-06).
     status: statusName,
     // "Gefactureerd" (Wim, 2026-12-08): Tijd's filter can leave these out.
-    invoiced: !!cfg.invoiced && statusName === cfg.invoiced && !(statusName === cfg.running && !!date?.start),
+    invoiced: !!cfg.invoiced && statusName === cfg.invoiced && !running,
     taskIds: ids(cfg.taskRelation),
     opdrachtIds: ids(cfg.opdracht),
     extraValues: extraValuesFromPage(page, cfg.extraProps),

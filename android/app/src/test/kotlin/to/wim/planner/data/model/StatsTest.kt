@@ -181,6 +181,11 @@ class StatsTest {
         val s = Stats.routines(listOf(sport), logs, week, now, 1)
         assertEquals(listOf(StatsPart("Sport", 1, 2)), s.parts)
         assertEquals(50, s.value)
+        // Of the week still running nothing is missed yet; of an ended one what is left (audit 2026-12-23, round 2).
+        assertEquals(0, s.missed)
+        fun ended(r: Routine) = Stats.routines(listOf(r), emptyList(), Stats.window(TimePeriod(TimePeriod.Kind.LAST_WEEK), now, 1), now, 1).missed
+        assertEquals(2, ended(sport))
+        assertEquals(0, ended(sport.copy(created = "2026-12-12")))
     }
 
     @Test

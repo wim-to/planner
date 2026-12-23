@@ -814,6 +814,8 @@ export default {
   'timer.stopped': 'Timer gestopt',
   'timer.entryDeleted': 'Tijdregistratie verwijderd',
   'timer.stoppedElsewhere': 'De timer is op een ander toestel gestopt.',
+  'timer.projectRuns': 'Een timer van dit project loopt nog. Stop die eerst.',
+  'timer.togglRuns': 'De Toggl-timer kon niet worden gestopt. Die loopt nog.',
   'timer.stopFailed': 'Timer niet gestopt: {error}',
   'timer.pageGoneTitle': 'Pagina niet gevonden in Notion',
   'timer.pageGoneBody': 'De tijdregistratie kon niet opgeslagen worden: de pagina is verwijderd of niet meer toegankelijk.',

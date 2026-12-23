@@ -218,6 +218,7 @@ import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.QuickActions
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.SeriesScope
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimePeriods
@@ -259,6 +260,7 @@ import to.wim.planner.ui.dialogs.NewTimerSheet
 import to.wim.planner.ui.dialogs.QuickAdd
 import to.wim.planner.ui.dialogs.TaskDialog
 import to.wim.planner.ui.dialogs.TaskSheet
+import to.wim.planner.ui.dialogs.ScopeDialog
 import to.wim.planner.ui.dialogs.TimeEntryDialog
 import to.wim.planner.ui.dialogs.TimerPromptDialog
 import to.wim.planner.ui.dialogs.TogglEntryDialog
@@ -511,6 +513,13 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
     var moveAsk by rememberKept { mutableStateOf<Triple<CalEvent, Long, Long>?>(null) }
+    var moveScope by rememberKept { mutableStateOf<SeriesScope?>(null) }
+    // A repeating event asks which ones move, one with guests whether to tell them (as in its form and on the PC).
+    val moveEvent = { e: CalEvent, start: Long, end: Long ->
+        val may = e.organizerSelf && state.data.calendars.any { it.id == e.calendarId && it.writable }
+        moveScope = if (may && e.recurringEventId != null) null else SeriesScope.THIS
+        if (may && (e.recurringEventId != null || e.guests.isNotEmpty())) moveAsk = Triple(e, start, end) else vm.moveEvent(e, start, false, end)
+    }
 
     // Notifications, widgets, launcher shortcuts and the share sheet open a panel here.
     LaunchedEffect(target, state.data, routinesNow.loaded) {
@@ -702,7 +711,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     else -> null
                 }
                 if (times != null && times.first != e.start) {
-                    if (e.guests.isNotEmpty()) moveAsk = Triple(e, times.first, times.second) else vm.moveEvent(e, times.first, false, times.second)
+                    moveEvent(e, times.first, times.second)
                 }
             }
         }
@@ -928,7 +937,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 onCreateAllDay = { day -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true },
                                 onOpenDay = vm::openDay,
                                 onBlockAction = blockAction,
-                                onResizeEvent = { e, end -> if (e.guests.isNotEmpty()) moveAsk = Triple(e, e.start, end) else vm.resizeEvent(e, end, false) },
+                                onResizeEvent = { e, end -> moveEvent(e, e.start, end) },
                                 onResizeMoment = { m, minutes -> vm.dropRoutine(m.routine, m, java.time.LocalDate.parse(m.day), m.time, minutes) },
                                 onStep = vm::step,
                                 onShift = vm::shiftDays,
@@ -1406,15 +1415,17 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     // Last, so the question lies over the open form.
     replaceAsk?.let { open -> DiscardDialog(onDiscard = { replaceAsk = null; open() }, onKeep = { replaceAsk = null }) }
     moveAsk?.let { (e, start, end) ->
-        // A move keeps the length; a resize keeps the start.
-        val save = { notify: Boolean -> if (start == e.start) vm.resizeEvent(e, end, notify) else vm.moveEvent(e, start, notify, end) }
-        AlertDialog(
+        val save = { notify: Boolean, scope: SeriesScope -> moveAsk = null; vm.moveEvent(e, start, notify, end, scope) }
+        val scope = moveScope
+        if (scope == null) {
+            ScopeDialog(onPick = { if (e.guests.isEmpty()) save(false, it) else moveScope = it }, onDismiss = { moveAsk = null })
+        } else AlertDialog(
             onDismissRequest = { moveAsk = null },
             title = { Text(stringResource(R.string.notify_guests_title)) },
             text = { Text(stringResource(R.string.notify_guests_body)) },
             // Email on the confirm side, as when guests are invited and as Google Calendar (AI testers, 2026-12-19).
-            confirmButton = { TextButton(onClick = { moveAsk = null; save(true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
-            dismissButton = { TextButton(onClick = { moveAsk = null; save(false) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
+            confirmButton = { TextButton(onClick = { save(true, scope) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_yes)) } },
+            dismissButton = { TextButton(onClick = { save(false, scope) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.notify_guests_no)) } },
         )
     }
 }

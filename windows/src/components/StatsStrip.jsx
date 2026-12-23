@@ -276,7 +276,7 @@ export function RoutinesOverview({ routines: all }) {
   const now = useStore((s) => s.now);
   const routines = useMemo(() => statsRoutineList(all, own), [all, own]);
   const s = useMemo(() => routineStats(routines, logs, statsWindow(period, new Date(now), weekStart), new Date(now), weekStart), [routines, logs, period, now, weekStart]);
-  const missed = s.total - s.done;
+  const { missed } = s;
   const low = routines.filter((r) => !r.paused && supplyLow(r)).map((r) => r.name);
   return (
     <Strip

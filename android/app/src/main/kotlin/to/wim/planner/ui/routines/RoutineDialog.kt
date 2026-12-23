@@ -117,7 +117,7 @@ fun RoutineDialog(
     val context = androidx.compose.ui.platform.LocalContext.current
     val state by vm.routines.collectAsState()
     val stored = id?.let { k -> state.list.firstOrNull { it.id == k } }
-    val start = remember(id) { stored ?: Routine(times = listOf("08:00")) }
+    val start = remember(id) { stored ?: Routine(times = listOf(Routines.FIRST_TIME)) }
     var r by rememberKept(id) { mutableStateOf(start) }
     // The routine as the fields opened with it: only what differs from it is saved.
     var opened by rememberKept(id) { mutableStateOf(start) }
@@ -194,10 +194,6 @@ fun RoutineDialog(
     }
 }
 
-/** The moment the routine screen is about: the one opened from the calendar, else the next one planned. Windows: panelMoment. */
-private fun panelMoment(r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, today: LocalDate): CalMoment? =
-    moment ?: Routines.plannedAhead(r, logs, today, 1).firstOrNull()
-
 private var rowSeq = 0
 
 /** A new, empty row of the Planning card (Moment toevoegen), busy or free as the category says. Windows: emptyRow. */
@@ -222,13 +218,8 @@ private fun whenOf(m: CalMoment?): PlanFields {
     return PlanFields(LocalDate.parse(m.day), start, start + min)
 }
 
-/** The status of the moment the screen is about (or today's next one): open, done or skipped. Windows: stateOf. */
-private fun stateOf(r: Routine, m: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, now: java.time.LocalDateTime): String {
-    if (m != null) return if (m.state == "done" || m.state == "skipped") m.state else "open"
-    val states = Routines.momentStates(r, now.toLocalDate(), logs, now)
-    if (states.any { it.state != "done" && it.state != "skipped" }) return "open"
-    return states.lastOrNull()?.state ?: "open"
-}
+/** The status of the moment the screen is about: open, done or skipped. Windows: stateOf. */
+private fun stateOf(m: CalMoment?): String = m?.state?.takeIf { it == "done" || it == "skipped" } ?: "open"
 
 /**
  * A routine's own screen, in the order of a task's (Wim, 2026-12-14): its title, the status
@@ -253,8 +244,8 @@ private fun RoutinePanel(
     val state by vm.routines.collectAsState()
     val now = remember { vm.routineNow() }
     // What the screen shows when opened; the draft starts from it and Opslaan writes the difference.
-    val startM = remember(stored.id, moment) { panelMoment(stored, moment, state.all, now.toLocalDate()) }
-    val startState = rememberKept(stored.id, moment?.id) { stateOf(stored, startM, state.all, now) }
+    val startM = remember(stored.id, moment) { Routines.panelMoment(stored, moment, state.all, now) }
+    val startState = rememberKept(stored.id, moment?.id) { stateOf(startM) }
     val place = vm.routinePlace(stored)
     // The Planning card: the moment it was opened from and every one planned from today (Wim, 2026-12-14: several per routine).
     val startRows = rememberKept(stored.id, moment?.id) { planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null) }
@@ -388,7 +379,7 @@ private fun RoutineFields(r: Routine, used: List<String>, minutesHint: Int, onCh
             value = repeatName(r.repeat),
             options = Routines.REPEATS,
             optionLabel = { repeatName(it) },
-            onChoose = { v -> onChange(r.copy(repeat = v, days = if (v == "days" && r.days.isEmpty()) listOf(1, 2, 3, 4, 5) else r.days)) },
+            onChoose = { v -> onChange(Routines.withRepeat(r, v)) },
             selected = r.repeat,
         )
         when (r.repeat) {
@@ -439,7 +430,7 @@ private fun RoutineFields(r: Routine, used: List<String>, minutesHint: Int, onCh
             if (r.times.isEmpty()) {
                 Tile { Text(stringResource(R.string.routine_no_times), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            AddRow(stringResource(R.string.routine_add_time)) { onChange(r.copy(times = r.times + (r.times.lastOrNull() ?: "08:00"))) }
+            AddRow(stringResource(R.string.routine_add_time)) { onChange(r.copy(times = r.times + (r.times.lastOrNull() ?: Routines.FIRST_TIME))) }
         }
         if (r.repeat != "count" && r.times.isNotEmpty()) {
             SwitchRow(stringResource(R.string.routine_always), r.always, { onChange(r.copy(always = it)) }, subtitle = stringResource(R.string.routine_always_hint))

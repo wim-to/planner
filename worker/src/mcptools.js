@@ -570,6 +570,16 @@ async function updateEvent(args, ctx) {
     const wasDay = !!current.start?.date;
     const allDay = typeof args.all_day === 'boolean' ? args.all_day : args.start ? undefined : wasDay;
     let { start, end } = args;
+    if (!wasDay && allDay === true) {
+      // A timed event made all-day: on the days it covers for this person, and moved it keeps that many.
+      const [from, to] = [current.start.dateTime, current.end.dateTime].map((iso) => Date.parse(iso));
+      const dayAt = (ms) => offsetIso(ms, tz).slice(0, 10);
+      const span = Date.parse(dayAt(Math.max(from, to - 1))) - Date.parse(dayAt(from));
+      if (!start) start = dayAt(from);
+      else if (!isDay(start)) start = dayAt(toMoment(start, tz, 'start'));
+      if (!end) end = args.start ? new Date(Date.parse(start) + span).toISOString().slice(0, 10) : dayAt(Math.max(from, to - 1));
+      else if (!isDay(end)) end = dayAt(Math.max(Date.parse(`${start}T00:00:00Z`) - 14 * 60 * MIN, toMoment(end, tz, 'end') - 1));
+    }
     if (!wasDay && allDay !== true && isDay(end)) {
       // Only a day for the end of a timed event: it keeps its times, and on one day its length.
       const [from, to] = [current.start.dateTime, current.end.dateTime].map((iso) => Date.parse(iso));
@@ -1018,10 +1028,26 @@ function entryOut(page, cfg, project, tz) {
     description: entryDescription(page, cfg, tz),
     start: date?.start || null,
     end: date?.end || null,
-    running: status === cfg.running && !!date?.start,
+    running: status === cfg.running && !!date?.start && !(cfg.running === cfg.done && date.end),
     ...(cfg.taskRelation && p[cfg.taskRelation]?.relation?.length ? { task_ids: p[cfg.taskRelation].relation.map((r) => `notion:${r.id}`) } : {}),
     link: page.url || null,
   };
+}
+
+const personId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
+
+/**
+ * Whether a running entry is this person's own (timeTracking.js ownTimer): in a time database shared
+ * with others, an entry whose person fields all hold only other people than their defaults here is theirs.
+ * Where running and stopped share one status, an entry with an end has stopped.
+ */
+function ownTimer(page, cfg) {
+  const p = page.properties || {};
+  if (cfg.running && cfg.running === cfg.done && p[cfg.date]?.date?.end) return false;
+  const named = (Array.isArray(cfg.extraProps) ? cfg.extraProps : [])
+    .map((ep) => ({ me: personId(String((ep && ep.defaultValue) || '').split(',')[0].trim()), people: p[extraName(ep)]?.people || [] }))
+    .filter((f) => f.me && f.people.length > 0);
+  return !named.length || named.some((f) => f.people.some((u) => personId(u && u.id) === f.me));
 }
 
 /** The running entries of one project: [{page, setup}]. */
@@ -1033,7 +1059,7 @@ async function runningOf(project, ctx) {
     token,
     body: { page_size: 20, filter: { property: cfg.status, [statusType]: { equals: cfg.running } }, sorts: [{ property: cfg.date, direction: 'descending' }] },
   });
-  return (data.results || []).filter((pg) => !pg.archived && !pg.in_trash && pg.properties?.[cfg.date]?.date?.start).map((page) => ({ page, setup, project }));
+  return (data.results || []).filter((pg) => !pg.archived && !pg.in_trash && pg.properties?.[cfg.date]?.date?.start && ownTimer(pg, cfg)).map((page) => ({ page, setup, project }));
 }
 
 const timeProjects = (settings) => projectsOf(settings).filter((p) => p.time && p.time.db);

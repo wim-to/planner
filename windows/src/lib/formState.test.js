@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daySpan, isMultiDay, lastDay, mergeClean, onDay, rangeProblem, savedFields, showsEndDate, toAllDay, toTimed } from './formState.js';
+import { timesEdited, daySpan, isMultiDay, lastDay, mergeClean, onDay, rangeProblem, savedFields, showsEndDate, toAllDay, toTimed } from './formState.js';
 
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m);
 
@@ -74,4 +74,15 @@ test('"Hele dag" ticked keeps every day, unticked gives the days and times back 
   assert.deepEqual(toTimed({ start: at(3), end: at(6) }, { start: at(3, 22), end: at(5, 9) }), { start: at(3, 22), end: at(5, 9), allDay: false });
   // One day, with times that run past midnight.
   assert.deepEqual(toTimed({ start: at(3), end: at(4) }, { start: at(1, 22), end: at(2, 1) }), { start: at(3, 22), end: at(4, 1), allDay: false });
+});
+
+test('timesEdited: only a time that differs from the entry counts, an entry without an end shows its start', () => {
+  const start = new Date(2026, 11, 23, 9, 0);
+  const end = new Date(2026, 11, 23, 10, 0);
+  const later = new Date(2026, 11, 23, 11, 0);
+  assert.equal(timesEdited({ start, end: start }, { start, end: null, running: false }), false);
+  assert.equal(timesEdited({ start, end: start }, { start, end: start, running: false }), false);
+  assert.equal(timesEdited({ start, end: later }, { start, end, running: false }), true);
+  assert.equal(timesEdited({ start: later, end }, { start, end, running: false }), true);
+  assert.equal(timesEdited({ start, end: later }, { start, end: null, running: true }), false);
 });

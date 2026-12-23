@@ -62,6 +62,18 @@ class DocSyncerTest {
     }
 
     @Test
+    fun `a change the server doesn't have yet counts until it is sent (audit 2026-12-23)`() = runBlocking {
+        val sync = syncer(FakeServer(SyncedDoc(3, json("""{"theme":"dark"}"""))), MemoryState())
+        assertEquals(false, sync.dirty())
+        sync.sync()
+        assertEquals(false, sync.dirty())
+        sync.update(json("""{"theme":"light"}"""))
+        assertEquals(true, sync.dirty())
+        sync.sync()
+        assertEquals(false, sync.dirty())
+    }
+
+    @Test
     fun `a local change is pushed with the base and becomes the new base`() = runBlocking {
         val server = FakeServer(SyncedDoc(3, json("""{"theme":"dark"}""")))
         val store = MemoryState()

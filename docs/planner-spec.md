@@ -95,7 +95,7 @@ document is `{ updatedAt, plans: {…}, meetings: { "<notion|clickup>:<taskId>":
 (section 4); `o` (Wim, 2026-11-29) is an optional order number inside the meeting: apps that
 don't know it ignore it, and a link without it sorts after the numbered ones. Device-only state (window size, current view and date, dock
 height, panel widths, the Google sign-in) is NOT in the synced document. Settings also offers
-"Exporteren"/"Importeren" (JSON) as a backup, and an "AI assistants" page (Claude, ChatGPT or any MCP client; Wim, 2026-12-08) with the MCP server's address
+"Exporteren"/"Importeren" (JSON, the same file on the PC and the phone) as a backup, and an "AI assistants" page (Claude, ChatGPT or any MCP client; Wim, 2026-12-08) with the MCP server's address
 (copy button), and the three steps to add it in Claude (no button to Claude itself; Wim, 2026-12-12)
 (docs/mcp.md; Windows/web `lib/claude.js`, Android `ClaudeConnector`).
 
@@ -686,7 +686,10 @@ slot, else its `plannerProject`.
 
 A timer is a page in the project's Notion time-entries database (section 3, `time`), with the
 same properties as Time Tracker for Notion, so either app adopts the other's running timer; a
-project may track time in Toggl Track instead (section 3, "Toggl Track"). A timer started,
+project may track time in Toggl Track instead (section 3, "Toggl Track"). In a database shared with
+others, a running entry whose person field names only other people than that field's default here is
+theirs: it isn't shown, stopped or counted as running (`ownTimer`, 2026-12-23). A project whose timer
+runs can't be deleted and keeps its time tracking until the timer is stopped. A timer started,
 changed or stopped on Windows or the website reaches the phones within seconds through the
 Planner server's push (Firebase Cloud Messaging, `/push`, `docs/sign-in-setup.md`). The screens
 and actions are in section 6 (Tijd, the timer panel, notifications).
@@ -1047,7 +1050,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   routine_history gives it as `checked_off_at`. Missed moments are never stored: a moment is missed on a
   past day, or 60 minutes after its time, or once the next moment of the day has come.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
-  small label with its state; **Gedaan** and **Overslaan** act on the next open moment), **Per
+  small label with its state; **Gedaan** and **Overslaan** act on the moment whose time has come or
+  comes within the hour, else on the last one missed (08:00 ticked at 09:10 is 08:00, not 20:00),
+  else on the next one, as does the status in a routine's panel; audit 2026-12-23, round 2), **Per
   dag**, **Deze week**, **Deze maand** (the counted routines with a bar and "1 van 3", and +1; the
   week starts on `weekStart`) and **Gepauzeerd** (Hervatten). Gedaan, +1 and Overslaan never ask:
   a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully
@@ -2001,7 +2006,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     landmarks, name over the rest of the address, with "Google Maps" under the list as Google's terms
     ask; a tap writes "Name, address" as Google Calendar shows a place; free text stays possible;
     asked through the Planner server's `/places/` with one session per typing session, nothing
-    stored; without the server's key there are no suggestions and the field is plain text; same
+    stored, at most 100 questions a minute per account; without the server's key there are no suggestions and the field is plain text; same
     field on new and existing events, on Windows and the website too; a map button beside a filled-in
     place, also on an event you can't change, opens it in Google Maps: a search for its text, the
     Google Maps app when installed, or the address itself when the place is a `https://` link;
@@ -2297,7 +2302,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      - Every finished save, create, delete, stop or answer is confirmed with a short toast/snackbar
        ("Afspraak opgeslagen", "Afspraak verwijderd", "Timer gestopt", "Tijdregistratie verwijderd",
        "Antwoord verstuurd", ...). Errors stay in a toast/snackbar with Opnieuw proberen where a
-       retry helps. "Timer wisselen" says it once, "Timer gewisseld" when the new timer runs (not
+       retry helps. "Timer wisselen" is also asked between Notion and Toggl and between two Toggl accounts: one timer
+       runs at a time, so no minute is counted twice (audit 2026-12-23, both apps; within one Toggl account Toggl stops the old one itself).
+       A Toggl timer that can't be stopped now (offline, Toggl's limit) doesn't block the new one: Planner says it still runs. It says it once, "Timer gewisseld" when the new timer runs (not
 "Timer gestopt" first). "Timer gestopt" has Ongedaan maken: the timer runs on from its own
        start (Notion: the same entry gets its start back, no end and the running status; Toggl, which
        can't restart an entry, starts the same timer anew from that start and drops the stopped one;

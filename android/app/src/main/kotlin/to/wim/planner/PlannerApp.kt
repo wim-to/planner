@@ -22,6 +22,8 @@ import androidx.glance.appwidget.updateAll
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.widget.TasksWidget
 import to.wim.planner.data.api.ClickUpClient
+import to.wim.planner.data.model.ServiceHooks
+import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.data.api.ClickUpIdentity
 import to.wim.planner.data.api.TogglClient
 import to.wim.planner.data.api.DrivePicker
@@ -126,6 +128,7 @@ class PlannerApp : Application() {
     /** True while an activity is in front: the background refresh then leaves the loaded range alone. */
     @Volatile var foreground = false
 
+    private val hooksMs = 8_000L
     private var demoMode = false
     private val startLock = Mutex()
     private var started = false
@@ -172,8 +175,17 @@ class PlannerApp : Application() {
      * when the server didn't do it: nothing changes here then.
      */
     suspend fun deleteServerData() {
+        // The change messages of ClickUp and Toggl stop too, while their sign-ins still work.
+        runCatching { withTimeoutOrNull(hooksMs) { hookWatcher?.forget() } }
         syncClient.deleteAll()
         signOutMain()
+    }
+
+    /** Disconnects another account than the main one, its change messages first. */
+    suspend fun disconnect(service: Service, acct: String) {
+        val hooks = if (service == Service.CLICKUP) ServiceHooks.CLICKUP else if (service == Service.TOGGL) ServiceHooks.TOGGL else null
+        if (hooks != null) runCatching { withTimeoutOrNull(hooksMs) { hookWatcher?.forget(hooks, acct) } }
+        accounts.disconnect(service, acct)
     }
 
     private suspend fun finishSignOut() {
