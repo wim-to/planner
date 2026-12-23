@@ -3761,6 +3761,8 @@ export const useStore = create((set, get) => {
         }
         const r = roundEntry(entry.start, stopEnd, cfg.roundingMinutes);
         const stopped = { ...entry, description: desc, start: r.start, end: r.end, running: false, status: stoppedStatus(cfg) || entry.status, invoiced: !!(cfg.invoiced && stoppedStatus(cfg) === cfg.invoiced), opdrachtIds: opdracht && !entry.opdrachtIds.includes(opdracht) ? [opdracht] : entry.opdrachtIds, extraValues: { ...entry.extraValues, ...(extraValues || {}) }, ...seenAfter(page, project) };
+        // Its start was changed elsewhere since the list was read: a late list may still have the one before.
+        if (+known.start !== +entry.start) entryEdits.saved(known, entry);
         entryEdits.saved(entry, stopped);
         recentlyStarted.delete(entry.id);
         recentlyStopped.set(entry.id, { at: Date.now(), entry: stopped });

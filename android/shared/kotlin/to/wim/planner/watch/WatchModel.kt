@@ -421,6 +421,8 @@ data class WatchNotice(
      * its dismissal id ([WatchCodec.dismissalId]). 0 from a phone app before 3.11.2.
      */
     val at: Long = 0,
+    /** Shown already, with other words now (its event was moved): it comes without a sound. */
+    val quiet: Boolean = false,
 ) {
     companion object {
         const val SNOOZE = "SNOOZE"
@@ -497,9 +499,9 @@ object ReminderRules {
      * holds back (no exact alarms, asleep) must not be lost when a newer list comes in meanwhile; its
      * alarm in the past goes off at once. The phone keeps its copy off the watch for those too.
      */
-    fun due(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
+    fun due(list: List<WatchReminder>, now: Long, shownFor: (String) -> Long? = { null }, shownAt: (String) -> Long?): List<WatchReminder> =
         list.distinctBy { it.notice.id }
-            .filter { it.at > now || showOwn(it.at, now, shownAt(it.notice, shownAt)) }
+            .filter { it.at > now || showOwn(it.at, now, shownAt(it.notice, shownFor, shownAt)) }
             .sortedBy { it.at }
             .take(MAX)
 
@@ -518,8 +520,8 @@ object ReminderRules {
      * alarm goes off these show with it: Android lets an app's alarms through only now and then
      * while the watch sleeps, so two reminders at the same minute can't wait for their own.
      */
-    fun toShow(list: List<WatchReminder>, now: Long, shownAt: (String) -> Long?): List<WatchReminder> =
-        list.distinctBy { it.notice.id }.filter { it.at <= now && showOwn(it.at, now, shownAt(it.notice, shownAt)) }.sortedBy { it.at }
+    fun toShow(list: List<WatchReminder>, now: Long, shownFor: (String) -> Long? = { null }, shownAt: (String) -> Long?): List<WatchReminder> =
+        list.distinctBy { it.notice.id }.filter { it.at <= now && showOwn(it.at, now, shownAt(it.notice, shownFor, shownAt)) }.sortedBy { it.at }
 
     /**
      * The watch's own alarm for a reminder due at [at] went off at [now]: show it, unless it is long
@@ -567,9 +569,11 @@ object ReminderRules {
      * times; null when one of them didn't. The phone and the watch can combine the same moment's
      * reminders differently (one side knows a reminder more, so "grp:…" on one side is a single
      * reminder on the other): the parts, not the notice's own id, tell whether it already showed.
+     * One of an event that was moved since ([shownFor]: the start it showed with) didn't show yet.
      */
-    fun shownAt(n: WatchNotice, shownAt: (String) -> Long?): Long? =
-        ids(n).map { shownAt(it) ?: return null }.minOrNull()
+    fun shownAt(n: WatchNotice, shownFor: (String) -> Long? = { null }, shownAt: (String) -> Long?): Long? =
+        if (n.kind == WatchNotice.EVENT && n.parts.isEmpty() && shownFor(n.id).let { it != null && it != n.whenMs }) null
+        else ids(n).map { shownAt(it) ?: return null }.minOrNull()
 
     /**
      * A notification for the reminders [new] makes a showing one for [old] superfluous: everything

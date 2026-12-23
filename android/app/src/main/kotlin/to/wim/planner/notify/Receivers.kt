@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.watch.WatchSync
@@ -36,7 +37,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 // Whatever goes wrong with its buttons, the reminder itself still shows.
                 val buttons = runCatching { QuickActionReceiver.actionsFor(app, r) }.getOrDefault(Notifications.Buttons(emptyList()))
                 // The watch's copy gets the same buttons, those that work there (Wim, 2026-12-18).
-                val notice = WatchData.notice(r, Notifications.reminderText(context, r), Notifications.reminderTitle(context, r), buttons.actions.map { it.name }, Alarms.encode(r))
+                val notice = notice(context, r, buttons)
                 // Or the watch has its own alarm for it (also when the phone can't reach it now).
                 val onWatch = runCatching { WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id, r.parts.map { it.id }) }.getOrDefault(false)
                 if (!runCatching { Notifications.showReminder(context, r, onWatch, buttons) }.getOrDefault(false)) {
@@ -50,6 +51,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_REMINDER = "reminder"
+
+        /** [r] as the watch shows it. */
+        fun notice(context: Context, r: Reminder, buttons: Notifications.Buttons) =
+            WatchData.notice(r, Notifications.reminderText(context, r), Notifications.reminderTitle(context, r), buttons.actions.map { it.name }, Alarms.encode(r))
     }
 }
 

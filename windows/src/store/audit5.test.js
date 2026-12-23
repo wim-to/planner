@@ -109,3 +109,21 @@ test('a Google task moved to a time and right after to another day has that day 
   assert.equal(google.at(-1)[0], 'gtasktimes', 'the time goes too, which only that service can do');
   assert.match(JSON.stringify(google.at(-1)[1]), /2026-12-25/);
 });
+
+test('a stop of a timer whose start was changed elsewhere stays stopped while Notion lags', async () => {
+  const from = (minutes) => new Date(Math.floor(Date.now() / 60000) * 60000 - minutes * 60000).toISOString();
+  const pageAt = (start) => ({ id: 'e2', url: 'u', last_edited_time: from(1), properties: { Name: { type: 'title', title: [text('werk')] }, Datum: { type: 'date', date: { start, end: null } }, Status: { type: 'status', status: { name: 'Loopt' } } } });
+  useStore.setState((st) => ({ undoEntry: null, entries: [], settings: { ...st.settings, projects: [{ id: 'P', name: 'P', sources: [], time: { db: 'd', title: 'Name', date: 'Datum', status: 'Status', running: 'Loopt', done: 'Klaar', roundingMinutes: 0, extraProps: [] } }] } }));
+  const before = pageAt(from(60));
+  page = before;
+  await s().loadTime();
+  const entry = () => s().entries.find((x) => x.id === 'e2');
+  assert.equal(entry().running, true);
+  page = pageAt(from(50));
+  await s().stopTimer(entry(), {});
+  assert.equal(entry().running, false);
+  page = before;
+  await s().loadTimeBoard();
+  const shown = s().timeBoard.entries.find((x) => x.id === 'e2');
+  assert.equal(shown.running, false);
+});

@@ -91,7 +91,7 @@ object WatchAlarms {
         val app = context.applicationContext
         val am = app.getSystemService(AlarmManager::class.java) ?: return
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val due = if (Notices.canShow(app)) ReminderRules.due(stored(app), now) { Notices.shownAt(app, it) } else emptyList()
+        val due = if (Notices.canShow(app)) ReminderRules.due(stored(app), now, { Notices.shownFor(app, it) }) { Notices.shownAt(app, it) } else emptyList()
         val ids = due.map { it.notice.id }.toSet()
         (prefs.getStringSet(KEY_IDS, emptySet()).orEmpty() - ids).forEach { am.cancel(pending(app, it)) }
         for (r in due) {
@@ -115,7 +115,7 @@ object WatchAlarms {
         val due = synchronized(lock) {
             val list = stored(app)
             if (list.none { it.notice.id == id }) return
-            ReminderRules.toShow(list, now) { Notices.shownAt(app, it) }
+            ReminderRules.toShow(list, now, { Notices.shownFor(app, it) }) { Notices.shownAt(app, it) }
         }
         // One that fails to show doesn't keep the others back.
         due.forEach { runCatching { Notices.showOwn(app, it, now) } }

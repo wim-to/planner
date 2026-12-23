@@ -3617,9 +3617,11 @@ class PlannerRepository(
             val all = JsonObject(kept + back.orEmpty().filterKeys { it in kept || it in extraValues.orEmpty() })
             val seen = seenAfter(notionOf(cfg).updatePage(entry.id, all), cfg, entry)
             val saved = if (seen != null) updated.copy(seen = seen) else updated
+            // Signed out meanwhile: nothing to keep for the next account.
+            if (session != signOuts) return true
             if (seen != null) replaceEntries { list -> list.map { if (it.id == entry.id) it.copy(seen = seen) else it } }
-            // Deleted here meanwhile, or signed out: nothing to keep.
-            if (session == signOuts && !entryEdits.isDeleted(entry.id)) entrySaved(base, saved)
+            // Deleted here meanwhile: nothing to keep.
+            if (!entryEdits.isDeleted(entry.id)) entrySaved(base, saved)
             if (stopping) {
                 recentlyStarted.remove(entry.id)
                 recentlyStopped[entry.id] = clock() to saved

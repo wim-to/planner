@@ -1,6 +1,7 @@
 package to.wim.planner.notify
 
 import to.wim.planner.PlannerApp
+import kotlinx.coroutines.launch
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.NotifyRestore
 import to.wim.planner.data.model.Reminder
@@ -42,9 +43,14 @@ object Restore {
             if (now == null) {
                 Notifications.cancelReminder(app, k.reminder.id.hashCode())
                 gone += Notifications.dismissIds(k.reminder)
-            } else if (now != k.reminder) QuickActionReceiver.show(app, now)
+            } else if (now != k.reminder) {
+                val watchHasOwn = QuickActionReceiver.localOnly(app, now.id.hashCode())
+                QuickActionReceiver.show(app, now)
+                if (watchHasOwn) app.appScope.launch { WatchSync.notice(app, ReminderReceiver.notice(app, now, QuickActionReceiver.actionsFor(app, now)).copy(quiet = true)) }
+            }
         }
-        WatchSync.dismiss(app, gone)
+        // On its own: a refresh that a newer one takes over must not take the message to the watch along.
+        if (gone.isNotEmpty()) app.appScope.launch { WatchSync.dismiss(app, gone) }
     }
 
     /** [r] as it still stands: itself, with the new time of its event that was moved, or null when it is over. */
@@ -71,7 +77,8 @@ object Restore {
             return NotifyRestore.eventStands(r, data.eventsAhead) { !failed && it >= data.rangeFrom && it < data.rangeTo }
         }
         // A running timer is in every load, whenever it started: one that isn't there was stopped or deleted.
-        if (r.target.startsWith("time:")) return data.updatedAt == null || Outbox.TEMP in r.target || data.entries.any { "time:${it.id}" == r.target && it.running }
+        // Started offline and sent since: it has its real id now.
+        if (r.target.startsWith("time:")) return data.entries.firstOrNull { "time:${it.id}" == r.target }?.running ?: (data.updatedAt == null || Outbox.TEMP in r.target)
         if (Reminders.routineMoment(r.id) == null) return true
         val st = app.routines.state.value
         if (!st.loaded) return true

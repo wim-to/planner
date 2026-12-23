@@ -40,6 +40,11 @@ file didn't bring everything back; a Google task moved twice quickly could keep 
 wasn't recognized when it held a mention; the reminder of an event that moved a little vanished instead of saying the
 new time; reminders of a low supply or a count stayed after it was put right.
 
+Two more reviewers read those fixes. Nothing critical or high; one medium point (the watch kept the old time of a
+moved event) and five low ones, all fixed: a moved event could leave the watch without its new reminder, a timer
+started and stopped offline kept its reminder, the watch could miss that a reminder was taken away, a stop during a
+sign-out, and a stopped timer shown as running for a moment on the PC.
+
 ## Checked and sound
 
 Accounts can't reach each other's data; sign-in and consent for assistants; the server's proxy; repeating events and
