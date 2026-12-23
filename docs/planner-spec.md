@@ -597,7 +597,8 @@ running entries as stopped (Toggl stops them itself).
   clients are not offered); edits: `PUT workspaces/{wid}/time_entries/{id}` with
   `{description, project_id, start, stop, duration}` (ISO times in UTC; `duration` in seconds =
   stop − start), only the fields that differ from the entry the form was filled from, and never the
-  `stop` and `duration` of a running entry: it may have been stopped or changed in Toggl since) and `DELETE workspaces/{wid}/time_entries/{id}`; start: `POST
+  `stop` and `duration` of a running entry: it may have been stopped or changed in Toggl since; a new entry
+  that gets no answer is looked up in Toggl's own list, so it isn't made twice) and `DELETE workspaces/{wid}/time_entries/{id}`; start: `POST
   workspaces/{wid}/time_entries` with `{created_with: "Planner", workspace_id, description,
   project_id, start, duration: -1}`; stop: `PATCH workspaces/{wid}/time_entries/{id}/stop`.
 - **Loading**: one `me/time_entries` call per connected Toggl account used by a project, for the
@@ -1056,7 +1057,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   dag**, **Deze week**, **Deze maand** (the counted routines with a bar and "1 van 3", and +1; the
   week starts on `weekStart`) and **Gepauzeerd** (Hervatten). Gedaan, +1 and Overslaan never ask:
   a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully
-  done in a row; today counts once done and never breaks it; skipped days neither break nor add),
+  done in a row; today counts once done and never breaks it, also not with a moment that is late; skipped days
+  neither break nor add, and a skipped moment leaves the day to its other moments),
   the share done in the last 30 days (today left out), a 4-week grid (an amount per day or a few of the
   day's moments: half filled) and the last entries; a paused routine is counted up to its last entry, so a pause
   never reads as missed days; with

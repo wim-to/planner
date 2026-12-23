@@ -1045,3 +1045,14 @@ test('a task link in a title is no task of its own, and a list under the tasks s
   const next = slotDescription('Werk', [{ title: 'b', url: 'https://app.clickup.com/t/86b' }]);
   assert.equal(withSlotNotes(`${text}\n\nMeenemen:\n1. Laptop\n2. Lader`, next), `${next}\n\nMeenemen:\n1. Laptop\n2. Lader`);
 });
+
+test("somebody's own numbered notes under a project time's tasks stay (audit 2026-12-23, round 8)", () => {
+  const list = (...n) => slotDescription('Acme', n.map((x) => ({ title: x, url: `https://app.clickup.com/t/${x}`, minutes: 30 })));
+  const notes = '\n\nAfspraken:\n3. Factuur sturen\n4. Jan bellen';
+  assert.equal(withSlotNotes(`${list('a', 'b')}${notes}`, list('b')), `${list('b')}${notes}`);
+  assert.equal(withSlotNotes(`${list()}\n\nAgenda:\n1. Offerte\n2. Planning`, list('a')), `${list('a')}\n\nAgenda:\n1. Offerte\n2. Planning`);
+  assert.equal(withSlotNotes(`${list('a', 'b')}\n3. Bel Jan`, list('b')), `${list('b')}\n\n3. Bel Jan`);
+  // As Google can give it back: a paragraph per line, so a blank line between each.
+  const html = list('a', 'b', 'c').split('\n').map((x) => `<p>${x}</p>`).join('');
+  assert.equal(withSlotNotes(`${html}<p>Zelf</p>`, list('b')), `${list('b')}\n\nZelf`);
+});

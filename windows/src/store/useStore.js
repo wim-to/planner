@@ -15,7 +15,7 @@ import { changeZone, ownZone, rebaseAttachments, rezone, rightsBody, seriesInZon
 import { validZone } from '../lib/zones.js';
 import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
-import { accountKnown, accountName, calendarOf, createOutbox, eventKey, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
+import { accountKnown, accountName, calendarOf, createOutbox, eventKey, isNoAnswer, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { doneSince, normalizeRoutinesPeriod, normalizeStatsPeriod, statsPeriodsOf, statsWindow } from '../lib/stats.js';
 import { createNotion, dateProps, dateValue, isMultiSource, keepDateEnd, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
@@ -54,7 +54,7 @@ import { SLEPT_MS, buildSchedule, lateRoutines, LATE_ROUTINE_MS, markRun, firedI
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
-import { createToggl, entryFromToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, entryFromToggl, isMadeFrom, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
@@ -1785,7 +1785,7 @@ export const useStore = create((set, get) => {
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
         get().pushUndo(t('note.created'), async () => {
           await n.archive(page.id);
-          await get().setMeetingNote(get().currentEvent(saved) || saved, before, { noUndo: true });
+          return get().setMeetingNote(get().currentEvent(saved) || saved, before, { noUndo: true });
         });
         return saved;
       });
@@ -1845,9 +1845,10 @@ export const useStore = create((set, get) => {
 
     /** Ongedaan maken of a new event: it goes again without asking; guests hear of it only when they were invited. */
     async removeCreated(ev, sendUpdates = 'none') {
-      await get().eventWrite(async () => {
+      return get().eventWrite(async () => {
         await api.google.remove(ev.calId, ev.id, sendUpdates);
         set((s) => ({ events: withoutCreated(s.events, ev) }));
+        return true;
       });
     },
 
@@ -1877,7 +1878,12 @@ export const useStore = create((set, get) => {
       const e = get().undoEntry;
       set({ undoEntry: null });
       if (!e) return;
-      if (!(await undo.undo(e.id))) return;
+      try {
+        if (!(await undo.undo(e.id))) return;
+      } catch (error) {
+        toast(t('toast.saveFailed', { error: errText(error) }), 'error');
+        return;
+      }
       // Like every finished action, the undo itself is confirmed (AI testers, 2026-12-11; Android too).
       toast(t('undo.done'));
     },
@@ -2482,6 +2488,7 @@ export const useStore = create((set, get) => {
                 patchTask(task.key, { done: false, status: before });
                 taskEdits.record(task.key, { done: false, status: before });
               }
+              return ok;
             });
         }
         // Taken's summary strip counts it at once (a Notion task still at its deadline, lib/stats.js).
@@ -2901,13 +2908,14 @@ export const useStore = create((set, get) => {
       const meetings = Object.fromEntries([...all].map((k) => [k, get().planning.meetings[k] || null]));
       return { keys, slots, tasks, meetings };
     },
-    /** Puts back what captureUndo saw; `made`: slots made since, which are deleted. */
+    /** Puts back what captureUndo saw; `made`: slots made since, which are deleted. False when a part of it failed (and said so). */
     async restoreUndo(snap, made = []) {
-      for (const ev of made) if (get().currentEvent(ev)) await get().removeEventQuietly(ev);
+      let ok = true;
+      for (const ev of made) if (get().currentEvent(ev) && !(await get().removeEventQuietly(ev))) ok = false;
       for (const ev of snap.slots) {
         const cur = get().currentEvent(ev);
         if (cur) {
-          await inTurn(ev.id, () => get().eventWrite(async () => {
+          const back = await inTurn(ev.id, () => get().eventWrite(async () => {
             // A task another device added since stays.
             const now = await freshSlot(cur);
             const mine = new Set([...parseSlot(ev.description).keys, ...(snap.keys || [])]);
@@ -2916,12 +2924,14 @@ export const useStore = create((set, get) => {
             const description = added.length ? withSlotNotes(ev.description, slotDescription(name, [...get().slotItems(ev), ...added])) : ev.description;
             const saved = await api.google.patch(ev.calId, ev.id, { description, ...toGoogleTimes(ev.start, ev.end, false) }, 'none');
             set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+            return saved;
           }));
-        } else await get().reviveEvent(ev, [], { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) });
+          if (!back) ok = false;
+        } else if (!(await get().reviveEvent(ev, [], { description: ev.description, ...toGoogleTimes(ev.start, ev.end, false) }))) ok = false;
       }
       for (const x of snap.tasks) {
         const task = findTask(x.key);
-        if (task && (task.ps !== x.ps || task.pe !== x.pe)) await get().setPlanning(task, x.ps, x.pe);
+        if (task && (task.ps !== x.ps || task.pe !== x.pe) && !(await get().setPlanning(task, x.ps, x.pe))) ok = false;
       }
       const meetings = { ...get().planning.meetings };
       let changed = false;
@@ -2935,6 +2945,7 @@ export const useStore = create((set, get) => {
         const planning = { ...get().planning, meetings };
         savePlanning(planning);
       }
+      return ok;
     },
 
     /**
@@ -3286,6 +3297,23 @@ export const useStore = create((set, get) => {
         return false;
       }
     },
+    /**
+     * Makes the Toggl entry `body`. Toggl has no offline queue: when no answer comes, its own list
+     * says whether it was made, else a second try would count the time twice (audit 2026-12-23, round 8).
+     */
+    async makeTogglEntry(acct, workspaceId, body) {
+      const known = new Set([...get().togglEntries, ...get().timeBoard.entries].map((x) => x.togglId));
+      try {
+        return await TG(acct).startEntry(workspaceId, body);
+      } catch (e) {
+        if (!isNoAnswer(e)) throw e;
+        const at = new Date(body.start).getTime();
+        const list = await TG(acct).timeEntries(new Date(at - 60000), new Date(Math.max(at, Date.now()) + 60000)).catch(() => []);
+        const made = list.find((x) => !known.has(x.id) && isMadeFrom(body, x));
+        if (!made) throw e;
+        return made;
+      }
+    },
     /** The timer of an event's or slot's menu (lib/eventTimer.js), in the service its project tracks its time in. */
     startEventTimer(timer) {
       const project = get().settings.projects.find((p) => p.id === timer.projectId);
@@ -3315,7 +3343,7 @@ export const useStore = create((set, get) => {
       try {
         const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
-        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), tags, start: start || new Date() }));
+        const raw = await get().makeTogglEntry(acct, cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), tags, start: start || new Date() }));
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
         const [mapped] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
         // Started, but Toggl didn't give the workspace's projects: it is this project's.
@@ -3348,7 +3376,7 @@ export const useStore = create((set, get) => {
         const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
         const body = { created_with: 'Planner', workspace_id: cfg.workspaceId, ...togglEntryBody({ description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), start, end }) };
-        const raw = await TG(acct).startEntry(cfg.workspaceId, body);
+        const raw = await get().makeTogglEntry(acct, cfg.workspaceId, body);
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
         const [mapped] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
         const entry = mapped || (wsProjects.length ? null : entryFromToggl(raw, projectId, null, acct));
@@ -3372,7 +3400,7 @@ export const useStore = create((set, get) => {
         const acct = acctOf(cfg);
         try {
           const body = togglStartBody({ workspaceId: entry.workspaceId, description: entry.description || '', projectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: typeof entry.billable === 'boolean' ? entry.billable : undefined, tags: entry.tags || [], start: new Date(entry.start) });
-          const raw = await TG(acct).startEntry(entry.workspaceId, body);
+          const raw = await get().makeTogglEntry(acct, entry.workspaceId, body);
           try {
             await TG(entry.acct).deleteEntry(entry.workspaceId, entry.togglId);
           } catch (e) {

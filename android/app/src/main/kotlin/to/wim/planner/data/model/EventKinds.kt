@@ -15,7 +15,7 @@ object EventKinds {
         e.eventType == StatusEvents.FOCUS -> Kind.FOCUS
         e.eventType == StatusEvents.WORK_LOCATION -> Kind.LOCATION
         Slots.isSlot(e, settings) -> Kind.SLOT
-        e.guests.isNotEmpty() -> Kind.MEETING
+        e.withOthers -> Kind.MEETING
         else -> Kind.EVENT
     }
 

@@ -117,6 +117,13 @@ object Toggl {
         )
     }
 
+    /** Whether [raw], from Toggl's own list, is what a try to make [body] made: the same text, project, start and (when it has one) end. */
+    fun isMadeFrom(body: JsonObject, raw: TogglRawEntry): Boolean {
+        fun at(key: String) = body.s(key)?.let { java.time.Instant.parse(it).epochSecond }
+        return raw.workspaceId == body.s("workspace_id")?.toLongOrNull() && raw.description == body.s("description").orEmpty() &&
+            (raw.projectId ?: 0L) == (body.s("project_id")?.toLongOrNull() ?: 0L) && raw.start / 1000 == at("start") && raw.end?.let { it / 1000 } == at("stop")
+    }
+
     /** A task only belongs to a project: null without one. */
     private fun taskIdFor(projectId: Long?, taskId: Long?): Long? = taskId?.takeIf { it > 0 && projectId != null && projectId > 0 }
 

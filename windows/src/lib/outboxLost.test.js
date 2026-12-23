@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { fromGoogle, toGoogleRaw } from './google.js';
 import { noteFields } from './meetingNotes.js';
 import { taskFromPage } from './notion.js';
-import { createOutbox } from './outbox.js';
+import { createOutbox, isLikelyFrom } from './outbox.js';
+import { withPair } from './outboxFields.js';
 import { parseSlot, slotDescription } from './planning.js';
 
 const mem = () => { const m = {}; return { get: (k) => (k in m ? structuredClone(m[k]) : null), set: (k, v) => (v == null ? delete m[k] : (m[k] = structuredClone(v))) }; };
@@ -400,4 +401,15 @@ test('Undo of a delete that had arrived, its answer lost: text typed elsewhere b
   await ob.request('google', { method: 'POST', path: P, body: { id: 'e1', summary: 'Old', description: '', status: 'confirmed', ...ev(9) } });
   w.lose = () => null; w.t += 60000; await ob.flush();
   assert.equal(w.items.get('e1').description, 'typed on the phone');
+});
+test('another entry at the same moment is not what a lost create made (audit 2026-12-23, round 8)', () => {
+  const props = (title) => ({ Name: { type: 'title', title: [{ plain_text: title, text: { content: title } }] }, Date: { type: 'date', date: { start: '2026-12-21T11:00:00+01:00' } } });
+  const body = { properties: { Name: { title: [{ text: { content: 'Mail' } }] }, Date: { date: { start: '2026-12-21T11:00:00+01:00' } } } };
+  const item = (title, edited) => ({ id: 'x', created_time: '2026-12-21T10:00:00.000Z', last_edited_time: edited, properties: props(title) });
+  assert.equal(isLikelyFrom('notion', body, item('Bellen', '2026-12-21T10:00:00.000Z')), false);
+  assert.equal(isLikelyFrom('notion', body, item('Mail', '2026-12-21T10:00:00.000Z')), true);
+  assert.equal(isLikelyFrom('notion', body, item('Bellen', '2026-12-21T10:20:00.000Z')), true);
+});
+test('a ClickUp date and whether it has a time stay together (audit 2026-12-23, round 8)', () => {
+  assert.deepEqual([withPair(['due_date']), withPair(['start_date_time']), withPair(['name']), withPair(['start', 'x'])], [[['due_date'], ['due_date_time']], [['start_date'], ['start_date_time']], [['name']], [['start', 'x']]]);
 });

@@ -651,3 +651,12 @@ test('"every n days" without a start day counts from the day it was made, else t
   assert.equal(isDue(r, day(13)), true);
   assert.equal(isDue(r, day(14)), false);
 });
+
+test('a skipped moment leaves the rest of the day, and today never breaks the streak (audit 2026-12-23, round 8)', () => {
+  const skip = (d, time) => ({ ...done('r1', d, time), state: 'skipped' });
+  const logs = [done('r1', 12, '08:00'), done('r1', 12, '20:00'), done('r1', 13, '08:00'), skip(13, '20:00')];
+  assert.equal(streak(pills, logs, at('14T07:00')), 2);
+  // 08:00 today is missed by now: yesterday's streak still stands.
+  assert.equal(streak(pills, logs, at('14T19:00')), 2);
+  assert.equal(streak(pills, logs, at('15T07:00')), 0);
+});

@@ -28,6 +28,10 @@ object OutboxFields {
     /** Fields that only make sense together. */
     private val PAIRS = listOf(listOf("start", "end"), listOf("due_date", "due_date_time"), listOf("start_date", "start_date_time"))
 
+    /** The fields that go along with the one at [path], itself included: a date and whether it has a time. */
+    fun withPair(path: List<String>): List<List<String>> =
+        (if (path.size == 1) PAIRS.firstOrNull { path[0] in it } else null)?.map { listOf(it) } ?: listOf(path)
+
     /** The fields of a body, as paths: Notion per property, an event's hidden properties per key. */
     fun of(body: JsonElement?): List<List<String>> = (body as? JsonObject).orEmpty().flatMap { (k, v) ->
         when (k) {

@@ -44,3 +44,10 @@ test('a < in one title and a > in a later one hide no tasks; a link in a title i
     ],
   });
 });
+
+test('a server on the way that gives up says the change may have been made; a read just failed (audit 2026-12-23, round 8)', async () => {
+  const ctx = makeContext({ env: {}, sub: 'me', googleToken: 'g', sleep: async () => {}, fetchImpl: async () => new Response('<html>', { status: 502 }) });
+  await assert.rejects(ctx.call('google', 'https://www.googleapis.com/calendar/v3/x', { method: 'POST', token: 'g', body: {} }), /may/);
+  await assert.rejects(ctx.call('google', 'https://www.googleapis.com/calendar/v3/x', { token: 'g' }), /502/);
+  await assert.rejects(ctx.call('notion', 'https://api.notion.com/v1/databases/x/query', { method: 'POST', token: 't', body: {} }), /502/);
+});

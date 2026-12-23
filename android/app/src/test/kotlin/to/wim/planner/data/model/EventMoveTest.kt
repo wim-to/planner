@@ -63,4 +63,12 @@ class EventMoveTest {
         assertFalse(EventMove.canDrag(e.copy(eventType = "birthday"), writable = true))
         assertFalse(EventMove.canDrag(e.copy(organizerSelf = false, attendees = listOf(Attendee("a@b.c"))), writable = true))
     }
+
+    @Test
+    fun `an invitation whose guest list is hidden can't be dragged (audit 2026-12-23, round 8)`() {
+        val e = CalEvent("c", "e", "Overleg", start = 0, end = 3_600_000, attendees = listOf(Attendee("me@x.be", self = true)))
+        assertFalse(EventMove.canDrag(e.copy(organizerSelf = false), writable = true))
+        assertTrue(EventMove.canDrag(e, writable = true))
+        assertTrue(EventMove.canDrag(e.copy(organizerSelf = false, attendees = emptyList()), writable = true))
+    }
 }

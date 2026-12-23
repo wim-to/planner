@@ -338,4 +338,14 @@ class TogglThrottleTest {
         assertEquals(toggl, Toggl.barTimer(null, listOf(stopped, toggl)))
         assertNull(Toggl.barTimer(null, listOf(stopped, TimeEntry("xyz", "p", "c", 1000, running = true))))
     }
+
+    @Test
+    fun `an entry of Toggl's list is recognized as what a lost try made (audit 2026-12-23, round 8)`() {
+        val start = 1_764_752_400_400
+        val made = TogglRawEntry(1, 7, 42, "Mail", 1_764_752_400_000, null, true)
+        val body = Toggl.startBody(7, "Mail", 42, start)
+        assertTrue(Toggl.isMadeFrom(body, made))
+        for (other in listOf(made.copy(description = "x"), made.copy(projectId = null), made.copy(workspaceId = 8), made.copy(start = start + 60_000), made.copy(end = start + 60_000))) assertFalse(Toggl.isMadeFrom(body, other))
+        assertTrue(Toggl.isMadeFrom(Toggl.startBody(7, "", null, start, stop = start + 60_000), made.copy(projectId = null, description = "", end = start + 60_000)))
+    }
 }

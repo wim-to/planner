@@ -72,7 +72,7 @@ object ClickUpDetails {
                     lines += NotionBlocks.Line(NotionBlocks.Kind.Todo, strip(it[2]), checked = it[1] != " ")
                 }
                 ITEM.matches(s) -> lines += NotionBlocks.Line(NotionBlocks.Kind.Item, strip(ITEM.find(s)!!.groupValues[1]))
-                NUMBER.matches(s) -> NUMBER.find(s)!!.groupValues.let {
+                NUMBER.matches(s) && NUMBER.find(s)!!.groupValues[1].toIntOrNull() != null -> NUMBER.find(s)!!.groupValues.let {
                     lines += NotionBlocks.Line(NotionBlocks.Kind.Number, strip(it[2]), n = it[1].toInt())
                 }
                 QUOTE.matches(s) -> lines += NotionBlocks.Line(NotionBlocks.Kind.Quote, strip(QUOTE.find(s)!!.groupValues[1]))

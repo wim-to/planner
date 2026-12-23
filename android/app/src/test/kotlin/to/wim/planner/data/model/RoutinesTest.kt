@@ -820,4 +820,13 @@ class RoutinesTest {
         assertFalse(Routines.calendarPast("planned"))
         assertFalse(Routines.calendarPast("open"))
     }
+
+    @Test fun `a skipped moment leaves the rest of the day, and today never breaks the streak (audit 2026-12-23, round 8)`() {
+        val logs = listOf(done("r1", 12, "08:00"), done("r1", 12, "20:00"), done("r1", 13, "08:00"), done("r1", 13, "20:00", state = "skipped"))
+        assertEquals("done", Routines.dayState(pills, day(13), logs, at(14, 7)))
+        assertEquals(2, Routines.streak(pills, logs, at(14, 7)))
+        // 08:00 today is missed by now: yesterday's streak still stands.
+        assertEquals(2, Routines.streak(pills, logs, at(14, 19)))
+        assertEquals(0, Routines.streak(pills, logs, at(15, 7)))
+    }
 }

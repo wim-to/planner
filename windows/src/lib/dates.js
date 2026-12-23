@@ -118,9 +118,12 @@ export function periodTitle(view, anchor, days, locale, short = false, now = new
 /**
  * The end of an item whose start moves to `newStart`, the item staying as long as it was. Counted
  * in days and minutes on the clock, not in elapsed time: an all-day event moved onto the day the
- * clock changes still ends at midnight, not an hour before or after it.
+ * clock changes still ends at midnight, not an hour before or after it. An end that was typed first
+ * (still before the start) stays once the new start comes before it; a time that was too early on
+ * the start's own day moves along to another day.
  */
 export function shiftEnd(start, end, newStart) {
+  if (end < start && newStart < end && (ymd(newStart) === ymd(start) || ymd(end) !== ymd(start))) return end;
   const days = Math.round((new Date(end.getFullYear(), end.getMonth(), end.getDate()) - new Date(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000);
   const minutes = end.getHours() * 60 + end.getMinutes() - (start.getHours() * 60 + start.getMinutes());
   return new Date(newStart.getFullYear(), newStart.getMonth(), newStart.getDate() + days, newStart.getHours(), newStart.getMinutes() + minutes);

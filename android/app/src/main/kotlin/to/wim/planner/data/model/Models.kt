@@ -115,6 +115,9 @@ data class CalEvent(
     /** From a calendar on the phone (read only), not from Google Calendar. */
     val onDevice: Boolean get() = DeviceCalendars.isDevice(calendarId)
     val guests: List<Attendee> get() = attendees.filter { !it.self && !it.resource }
+
+    /** A meeting: it has guests, or somebody else's event names only you (an organizer can hide the guest list). */
+    val withOthers: Boolean get() = guests.isNotEmpty() || (!organizerSelf && attendees.any { !it.resource })
     /** Declined by you, or by the calendar's owner when it is another account's calendar you see (its id is that address). */
     val declined: Boolean get() = attendees.any { (it.self || it.email.equals(calendarId, ignoreCase = true)) && it.response == "declined" }
 

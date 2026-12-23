@@ -911,12 +911,14 @@ object Routines {
     fun dayState(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): String {
         if (day > now.toLocalDate()) return "future"
         val states = momentStates(r, day, logs, now)
+        // What was skipped doesn't count: the rest of the day tells how it went.
+        val counted = states.filter { it.state != "skipped" }
         return when {
             states.isEmpty() -> "none"
-            states.all { it.state == "done" } -> "done"
-            states.all { it.state == "skipped" } -> "skipped"
-            states.any { it.state == "done" } -> if (states.any { it.state == "missed" }) "partial" else "open"
-            states.any { it.state == "missed" } -> "missed"
+            counted.isEmpty() -> "skipped"
+            counted.all { it.state == "done" } -> "done"
+            counted.any { it.state == "done" } -> if (counted.any { it.state == "missed" }) "partial" else "open"
+            counted.any { it.state == "missed" } -> "missed"
             else -> "open"
         }
     }
@@ -937,7 +939,7 @@ object Routines {
 
     /**
      * Due days (count routines: periods) in a row that were fully done, back from today. Today counts
-     * once done and never breaks it while still going; a skipped day neither breaks nor adds.
+     * once done and never breaks it, also not with a moment that is late; a skipped day neither breaks nor adds.
      */
     fun streak(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): Int {
         val today = now.toLocalDate()
@@ -963,8 +965,7 @@ object Routines {
             when (dayState(on(day), day, logs, now)) {
                 "done" -> n += 1
                 "none", "skipped" -> Unit
-                "open" -> if (i != 0L) return n
-                else -> return n
+                else -> if (i != 0L) return n
             }
         }
         return n

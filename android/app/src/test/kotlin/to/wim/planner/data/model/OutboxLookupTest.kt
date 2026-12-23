@@ -340,4 +340,15 @@ class OutboxLookupTest {
         assertEquals(200, ob.request("notion", patch(id, """{"properties":{"Status":{"status":{"name":"Klaar"}}}}""")).status)
         assertEquals("Klaar", n.pages[0].o("properties").o("Status").o("status").s("name"))
     }
+
+    @Test
+    fun `another entry at the same moment is not what a lost create made (audit 2026-12-23, round 8)`() {
+        val body = json("""{"properties":{"Name":{"title":[{"text":{"content":"Mail"}}]},"Date":{"date":{"start":"2026-12-21T11:00:00+01:00"}}}}""")
+        fun item(title: String, edited: String) = json("""{"id":"x","created_time":"2026-12-21T10:00:00.000Z","last_edited_time":"2026-12-21T10:$edited:00.000Z","properties":{"Name":{"type":"title","title":[{"plain_text":"$title","text":{"content":"$title"}}]},"Date":{"type":"date","date":{"start":"2026-12-21T11:00:00+01:00"}}}}""")
+        assertFalse(OutboxLookup.isLikelyFrom("notion", body, item("Bellen", "00")))
+        assertTrue(OutboxLookup.isLikelyFrom("notion", body, item("Mail", "00")))
+        assertTrue(OutboxLookup.isLikelyFrom("notion", body, item("Bellen", "20")))
+        assertEquals(listOf(listOf("due_date"), listOf("due_date_time")), OutboxFields.withPair(listOf("due_date")))
+        assertEquals(listOf(listOf("name")), OutboxFields.withPair(listOf("name")))
+    }
 }

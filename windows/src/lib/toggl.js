@@ -81,6 +81,12 @@ export function togglEntryBody({ description, projectId = null, taskId = null, b
   return { ...body, stop: end.toISOString().replace(/\.\d{3}Z$/, 'Z'), duration: Math.max(0, Math.round((end - start) / 1000)) };
 }
 
+/** Whether the entry `raw` of Toggl's list is what a try to make `body` made: the same text, project, start and (when it has one) end. */
+export function isMadeFrom(body, raw) {
+  const at = (x) => (x ? Math.floor(new Date(x).getTime() / 1000) : null);
+  return !!raw && !raw.server_deleted_at && raw.workspace_id === body.workspace_id && String(raw.description || '') === String(body.description || '') && (raw.project_id || null) === (body.project_id || null) && at(raw.start) === at(body.start) && at(raw.stop) === at(body.stop);
+}
+
 /** What is sent together: a task belongs to its project, and an end needs its start and duration. */
 const TOGGL_GROUPS = [['description'], ['project_id', 'task_id'], ['billable'], ['start', 'stop', 'duration']];
 

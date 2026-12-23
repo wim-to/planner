@@ -20,6 +20,9 @@ export function LocationInput({ value, onChange, disabled = false }) {
     const picked = useRef("");
     // Answers that arrive after a newer question (or after a pick) are dropped.
     const asked = useRef(0);
+    // The text as it is now: a place's full address, answered later, only replaces the picked text.
+    const text = useRef(value);
+    text.current = value;
     const places = () => useStore.getState().placesApi();
 
     useEffect(() => {
@@ -48,6 +51,7 @@ export function LocationInput({ value, onChange, disabled = false }) {
         const api = places();
         if (!api) return;
         const location = await api.pick(s);
+        if (text.current !== s.text) return;
         picked.current = location;
         onChange(location);
     };

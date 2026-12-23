@@ -1961,7 +1961,7 @@ function ExtraPropsEditor({ cfg, schema, set }) {
           <Select
             label={t('extra.property')}
             value={ep.propName}
-            onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, propName: v, type: typeOf(v) } : x)))}
+            onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, propName: v, type: typeOf(v), defaultValue: null } : x)))}
             options={[...(choices.some((c) => c.name === ep.propName) ? [] : [[ep.propName, ep.propName]]), ...choices.filter((c) => c.name === ep.propName || !list.some((x) => x.propName === c.name)).map((c) => [c.name, c.name])]}
           />
           <Check label={t('extra.required')} checked={ep.required === true} onChange={(v) => update(list.map((x, j) => (j === i ? { ...x, required: v } : x)))} />

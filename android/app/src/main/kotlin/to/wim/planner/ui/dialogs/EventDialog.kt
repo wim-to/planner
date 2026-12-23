@@ -81,6 +81,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -244,7 +245,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val canRemind = if (existing == null) !isSlot else EventReminders.canSet(model.data.calendars.firstOrNull { it.id == existing.calendarId }?.writable == true, isSlot, StatusEvents.isStatus(existing), existing.onDevice)
     val canSave = canEdit || canStyle || canRemind
     // Guests are edited only on your own events (an invitation keeps its list and RSVP), never on a slot.
-    val editGuests = canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.guests?.isNotEmpty() == true)
+    val editGuests = canEdit && !isSlot && existing?.let(StatusEvents::isStatus) != true && Guests.canEdit(existing == null, existing?.organizerSelf ?: true, existing?.withOthers == true)
     val context = LocalContext.current
     // Its own time zone: the date and times in the form are on that clock ([EventExtras]). An event
     // you can't change, a slot and a status event show this phone's times.
@@ -375,7 +376,10 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
 
     // Moving the start keeps the length, as in Google Calendar.
     fun moveStart(newStart: Long) {
-        val newEnd = newStart + (endMs - startMs).coerceAtLeast(if (allDay) Dates.DAY else 0L)
+        // An end that was typed first (still before the start) stays once the new start comes before it;
+        // a time that was too early on the start's own day moves along to another day.
+        val typedFirst = !allDay && endMs < startMs && newStart < endMs && (Dates.dayOf(newStart, clock) == d || ed != d)
+        val newEnd = if (typedFirst) endMs else newStart + if (allDay) (endMs - startMs).coerceAtLeast(Dates.DAY) else endMs - startMs
         day = Dates.dayOf(newStart, clock).toString()
         startMin = Dates.minuteOfDay(newStart, clock)
         // Whole days move by days: a day on which the clock changes isn't 24 hours.
@@ -506,7 +510,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 val kind = when {
                     StatusEvents.isStatus(existing) -> BlockMenu.Kind.STATUS
                     isSlot -> BlockMenu.Kind.SLOT
-                    existing.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
+                    existing.withOthers -> BlockMenu.Kind.MEETING
                     else -> BlockMenu.Kind.EVENT
                 }
                 val actions = BlockMenu.actions(kind, existing.allDay, canEdit && !existing.onDevice, model.state.membership.members[existing.key].orEmpty().size)
@@ -1324,6 +1328,7 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val context = LocalContext.current
+    val text by rememberUpdatedState(value)
     // A newer text cancels the question before it (and its answer).
     LaunchedEffect(value, typing, enabled) {
         if (!typing || !enabled || search == null || !Places.shouldSearch(value, picked)) {
@@ -1370,6 +1375,8 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
                 if (search != null) {
                     scope.launch {
                         val place = search.pick(s)
+                        // Typed on (or another place picked) meanwhile: that stays.
+                        if (text != s.text) return@launch
                         picked = place
                         onChange(place)
                     }

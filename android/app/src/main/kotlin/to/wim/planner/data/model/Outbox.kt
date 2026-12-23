@@ -539,7 +539,7 @@ class Outbox(
                 val ours = tried != null && (op.d.own || op.service != "google")
                 val body = when {
                     mine.restore -> mine.changes?.body ?: JsonObject(emptyMap())
-                    ours -> OutboxFields.only(full) { OutboxFields.at(full, it) != OutboxFields.at(tried?.body, it) }
+                    ours -> OutboxFields.only(full) { p -> OutboxFields.withPair(p).any { OutboxFields.at(full, it) != OutboxFields.at(tried?.body, it) } }
                     else -> full
                 }
                 times = timesOf(mine) + mine.changes?.times.orEmpty()
@@ -924,7 +924,7 @@ class Outbox(
         private const val IDS_MAX = 50
 
         /** No answer, or one from a server on the way (Cloudflare's own codes are 520-524) that says nothing about the write: it may have been done. */
-        private val NO_ANSWER = setOf(0, 408, 502, 503, 504, 520, 521, 522, 523, 524)
+        val NO_ANSWER = setOf(0, 408, 502, 503, 504, 520, 521, 522, 523, 524)
 
         /** Mails to the guests: the widest of two writes that become one. */
         private val MAILS = listOf("none", "externalOnly", "all")

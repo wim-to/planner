@@ -138,3 +138,12 @@ test('todayInView: only when the shown days or month hold today', () => {
   assert.equal(todayInView('month', at(2027, 0, 1), 1, today), false);
   assert.equal(todayInView('month', at(2025, 11, 1), 1, today), false);
 });
+
+test('an end typed before the start stays once the new start comes before it (audit 2026-12-23, round 8)', () => {
+  const d = (h) => new Date(2026, 11, 4, h);
+  assert.equal(shiftEnd(d(14), d(11), d(10)).getTime(), d(11).getTime());
+  assert.equal(shiftEnd(d(14), d(15), d(10)).getTime(), d(11).getTime());
+  // A time too early on the same day moves along to another day; an end on an earlier day stays.
+  assert.equal(shiftEnd(d(10), d(9), new Date(2026, 11, 3, 10)).getTime(), new Date(2026, 11, 3, 9).getTime());
+  assert.equal(shiftEnd(d(10), new Date(2026, 11, 2, 11), new Date(2026, 11, 2, 10)).getTime(), new Date(2026, 11, 2, 11).getTime());
+});
