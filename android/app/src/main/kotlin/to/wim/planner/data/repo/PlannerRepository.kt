@@ -1442,14 +1442,14 @@ class PlannerRepository(
      * planned outside its slot is no longer in it, and nothing plans it back (Wim, 2026-12-19).
      */
     private suspend fun followMovedHosts(from: Long, to: Long) {
-        // Taken out of the meeting on another device? Without an answer nothing is moved: the task's new
-        // time would be lost (audit 2026-12-22, round 12).
+        // Taken out of the meeting, or put in another one, on another device? Without an answer nothing is
+        // moved or unlinked: the task's new time or link would be lost (audit 2026-12-22, round 12).
         val shown = _state.value.membership
-        val sure = (shown.corrections.isEmpty() && shown.missing.isEmpty()) || freshLinks()
+        val sure = (shown.corrections.isEmpty() && shown.missing.isEmpty() && shown.drop.isEmpty()) || freshLinks()
         val m = _state.value.membership
         val z = zone()
-        m.drop.forEach { dropLink(it) }
         if (!sure) return
+        m.drop.forEach { key -> _planning.value.meetings[key]?.let { dropLink(key, it) } }
         for ((key, link) in MembershipRules.checkable(m.missing, _state.value.data.calendars.map { it.id })) {
             val t = _state.value.data.tasks.firstOrNull { it.meetingKey == key } ?: continue
             val p = Planning.planOf(t, z)
@@ -1460,7 +1460,7 @@ class PlannerRepository(
                 continue
             }
             when {
-                ev == null || ev.declined || ev.allDay -> dropLink(key)
+                ev == null || ev.declined || ev.allDay -> dropLink(key, link)
                 // Without a planning it is out of the meeting (MembershipRules): not planned back.
                 p == null -> Unit
                 !Slots.inWindow(p, Planning.noEnd(t), ev.start, ev.end) -> planTask(t, Plan(ev.start, ev.end, false), keepHosts = true, quiet = true)
@@ -1481,7 +1481,9 @@ class PlannerRepository(
         return true
     }
 
-    private fun dropLink(key: String) = updatePlanning { it.copy(meetings = it.meetings - key) }
+    /** Takes [key] out of its meeting; with [link] not when it was put in another one meanwhile. */
+    private fun dropLink(key: String, link: MeetingLink? = null) =
+        updatePlanning { if (link == null || it.meetings[key] == link) it.copy(meetings = it.meetings - key) else it }
 
     // ---------------------------------------------------------------- planning tasks
 
@@ -3673,8 +3675,11 @@ class PlannerRepository(
         val acct = entry.togglAcct ?: Accounts.FIRST
         if (!Toggl.validEdit(edit, entry.running)) return false
         return try {
-            val updated = toggl.account(acct).updateEntry(workspace, id, edit, entry.running, acct)
-            replaceToggl { Toggl.replace(it, updated) }
+            val body = Toggl.editBody(edit, entry.running, UndoEdits.togglEdit(entry))
+            if (body.isNotEmpty()) {
+                val updated = toggl.account(acct).updateEntry(workspace, id, body, acct)
+                replaceToggl { Toggl.replace(it, updated) }
+            }
             if (!quiet) {
                 val undo: (suspend () -> Unit)? = if (entry.running) null else {
                     {

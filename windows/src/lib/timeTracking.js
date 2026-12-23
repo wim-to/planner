@@ -406,7 +406,8 @@ export function dropStale(recent, now = Date.now()) {
 
 /**
  * What was saved in a timer's form while a load was under way, laid over that load's answer: it was
- * asked before the save, and its old text would come back in the open form.
+ * asked before the save, and its old text would come back in the open form. `put` answers null for a
+ * deleted entry; an `at` in the future also covers loads that start until then.
  */
 export function createEntryEdits() {
   let edits = [];
@@ -416,7 +417,7 @@ export function createEntryEdits() {
     },
     apply(list, startedAt) {
       const during = edits.filter((e) => e.at >= startedAt);
-      return during.length ? list.map((x) => during.reduce((e, { id, put }) => (id === x.id ? put(e) : e), x)) : list;
+      return during.length ? list.map((x) => during.reduce((e, { id, put }) => (e && id === x.id ? put(e) : e), x)).filter(Boolean) : list;
     },
     clear() {
       edits = [];

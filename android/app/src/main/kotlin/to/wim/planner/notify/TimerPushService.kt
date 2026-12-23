@@ -15,6 +15,7 @@ import to.wim.planner.data.repo.DevicePrefs
 import to.wim.planner.data.repo.PushTokens
 import to.wim.planner.data.repo.RegisteredPushToken
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Push messages from the Planner server (worker/src/push.js): a timer started, changed or stopped
@@ -72,7 +73,12 @@ class FirebasePushTokens : PushTokens {
     override suspend fun delete() {
         val messaging = FirebaseMessaging.getInstance()
         messaging.isAutoInitEnabled = false
-        suspendCancellableCoroutine { cont -> messaging.deleteToken().addOnCompleteListener { cont.resume(Unit) } }
+        suspendCancellableCoroutine { cont ->
+            messaging.deleteToken().addOnCompleteListener { task ->
+                // A failure is told: without a connection it is tried again later (PushRegistrar).
+                if (task.isSuccessful) cont.resume(Unit) else cont.resumeWithException(task.exception ?: java.io.IOException("deleteToken"))
+            }
+        }
     }
 }
 

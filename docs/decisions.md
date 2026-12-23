@@ -1,5 +1,18 @@
 # Technical decisions
 
+## 2026-12-23: An edit of a Toggl entry sends only what was changed
+
+Toggl is loaded every few minutes, and a save wrote every field from that copy: a timer stopped elsewhere
+was sent as still running, and an end or project changed in Toggl was put back. Now only what differs from
+the entry the form was filled from is sent (`togglChanges`, `Toggl.editBody`), and never the stop or
+duration of a running timer.
+
+## 2026-12-23: A link to a meeting is only dropped with the latest planning
+
+A meeting that is gone, declined or all day takes its tasks' links along. Another device may have put the task
+in another meeting meanwhile, so the planning is fetched first and only the same link is dropped. Without an
+answer the link stays until the next load.
+
 ## 2026-12-22: What a load brings never undoes a timer changed meanwhile (phone)
 
 A refresh takes seconds. A timer started, stopped or edited in that time wasn't in its answer and came back or

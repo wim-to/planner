@@ -62,6 +62,11 @@ test('expired accounts stay listed until connected again under the same name', (
   );
 });
 
+test('an ended account with the same name as another one still shows that it ended', () => {
+  const list = mergeExpired([{ acct: '0', name: 'Notion' }], [{ acct: '0', name: 'Notion' }, { acct: 'aaaaaaaaaaa', name: 'Notion' }], ['aaaaaaaaaaa']);
+  assert.deepEqual(list.map((a) => [a.acct, !!a.expired]), [['0', false], ['aaaaaaaaaaa', true]]);
+});
+
 test('sign-in: opens the start page, catches the callback and redeems the code', async () => {
   const tokens = memTokens();
   const posted = [];

@@ -588,8 +588,8 @@ running entries as stopped (Toggl stops them itself).
   stopped entry that comes without `stop` ends `duration` seconds after its `start`; archived
   clients are not offered); edits: `PUT workspaces/{wid}/time_entries/{id}` with
   `{description, project_id, start, stop, duration}` (ISO times in UTC; `duration` in seconds =
-  stop − start; a running entry keeps `stop: null` and only its description, project and start
-  change) and `DELETE workspaces/{wid}/time_entries/{id}`; start: `POST
+  stop − start), only the fields that differ from the entry the form was filled from, and never the
+  `stop` and `duration` of a running entry: it may have been stopped or changed in Toggl since) and `DELETE workspaces/{wid}/time_entries/{id}`; start: `POST
   workspaces/{wid}/time_entries` with `{created_with: "Planner", workspace_id, description,
   project_id, start, duration: -1}`; stop: `PATCH workspaces/{wid}/time_entries/{id}/stop`.
 - **Loading**: one `me/time_entries` call per connected Toggl account used by a project, for the

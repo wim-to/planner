@@ -65,6 +65,15 @@ object WatchAlarms {
         }
     }
 
+    /** Forgets every reminder, also one that is due now (signed out on the phone). */
+    fun clear(context: Context, now: Long = System.currentTimeMillis()) {
+        val app = context.applicationContext
+        synchronized(lock) {
+            file(app).delete()
+            scheduleLocked(app, now)
+        }
+    }
+
     /** The last list the phone sent; empty before the first. */
     fun stored(context: Context): List<WatchReminder> {
         return runCatching { WatchCodec.reminders(file(context).readFully()) }.getOrNull()?.list.orEmpty()

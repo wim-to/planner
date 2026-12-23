@@ -33,7 +33,7 @@ import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing } from '../lib/timeTracking.js';
+import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -52,7 +52,7 @@ import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, sta
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
-import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
+import { createToggl, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { intlLocale, resolveLang, translate } from '../i18n.js';
 import { parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
@@ -2303,8 +2303,9 @@ export const useStore = create((set, get) => {
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(ps ? { due: dueToGoogle(ps) } : {}) });
           if (created && created.id) made = taskKey('gtasks', created.id);
           // A planned time goes to Google through Google Tasks times, never into Planner's plans.
-          if (ps && !isDateOnly(ps) && created && created.id && !isTempId(created.id)) {
-            if (get().gtaskTimes?.connected) {
+          if (ps && !isDateOnly(ps) && created && created.id) {
+            // Made offline: the task waits here with its day; its time can't wait along.
+            if (get().gtaskTimes?.connected && !isTempId(created.id)) {
               await api.gtasktimes.setTime(created.id, ymd(parseAny(ps)), hm(parseAny(ps)), Intl.DateTimeFormat().resolvedOptions().timeZone).catch((e) => toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error'));
               await get().loadGtaskTimes(true);
             } else toast(t('gtt.timeNotSaved'), 'error');
@@ -2819,14 +2820,14 @@ export const useStore = create((set, get) => {
           }
         }
         const check = checkMeetingLink(ev, task);
+        if (check.action !== 'drop' && !(check.action === 'move' && task)) continue;
+        // Taken out of the meeting, or put in another one, on another device? Without an answer nothing
+        // is done: its new time or link would be lost (audit 2026-12-22, round 12).
+        if (!(sure ??= await docs.planning.pull())) continue;
+        const at = get().planning.meetings[key];
+        if (!at || at.cal !== link.cal || at.ev !== link.ev) continue;
         if (check.action === 'drop') get().unlinkMeeting(key);
-        else if (check.action === 'move' && task) {
-          // Taken out of the meeting on another device? Without an answer it isn't moved: its new time
-          // would be lost (audit 2026-12-22, round 12).
-          if (!(sure ??= await docs.planning.pull())) continue;
-          const at = get().planning.meetings[key];
-          if (at && at.cal === link.cal && at.ev === link.ev) await get().setPlanning(task, check.ps, check.pe);
-        }
+        else await get().setPlanning(task, check.ps, check.pe);
       }
     },
 
@@ -2966,7 +2967,8 @@ export const useStore = create((set, get) => {
      */
     async saveTogglEntry(entry, { description, togglProjectId, taskId = null, billable, start, end, noUndo = false }) {
       try {
-        const body = togglEntryBody({ description, projectId: togglProjectId, taskId, billable, start, end, running: entry.running });
+        const body = togglChanges(entry, { description, projectId: togglProjectId, taskId, billable, start, end });
+        if (!Object.keys(body).length) return true;
         const raw = await TG(entry.acct).updateEntry(entry.workspaceId, entry.togglId, body);
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === (entry.acct || '0'));
         const byWs = { [entry.workspaceId]: await get().togglWorkspaceProjects(entry.workspaceId, { acct: entry.acct || '0' }).catch(() => []) };
@@ -3619,15 +3621,15 @@ export const useStore = create((set, get) => {
     autoSaveEntry(entry, fields) {
       return inTurn(entry.id, () => get().autoSaveEntryNow(entry, fields));
     },
-    async autoSaveEntryNow(entry, { description, start, extraValues }) {
+    async autoSaveEntryNow(entry, { description, start, opdrachtId, extraValues }) {
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (!project || !project.time) return false;
       const stopped = await stoppedSince(project, entry, start);
-      if (stopped) return saveStopped(stopped, { description, extraValues, noUndo: true });
+      if (stopped) return saveStopped(stopped, { description, opdrachtId, extraValues, noUndo: true });
       try {
         const extra = extraValues ? extraProperties((await get().extraTypes(project)).defs, extraValues, { clear: true }) : {};
-        await timeN(project).update(entry.id, editProperties(project.time, { description, start, extra }));
-        const put = (e) => ({ ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) });
+        await timeN(project).update(entry.id, editProperties(project.time, { description, start, opdrachtId, extra }));
+        const put = (e) => ({ ...e, ...(description !== undefined ? { description: description.trim() } : {}), ...(start ? { start } : {}), ...(opdrachtId === undefined ? {} : { opdrachtIds: opdrachtId ? [opdrachtId] : [] }), ...(extraValues ? { extraValues: { ...e.extraValues, ...extraValues } } : {}) });
         entryEdits.record(entry.id, put);
         editShown((e) => (e.id === entry.id ? put(e) : e));
         return true;
@@ -3675,6 +3677,8 @@ export const useStore = create((set, get) => {
       try {
         await timeN(entry.projectId).archive(entry.id);
         recentlyStarted.delete(entry.id);
+        // Notion's query still answers it for a moment.
+        entryEdits.record(entry.id, () => null, Date.now() + RECENT_MS);
         if (entry.running) timerPush?.stopped(entry.id);
         set((s) => ({ entries: s.entries.filter((e) => e.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((e) => e.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((e) => e.id !== entry.id) }, panel: withoutEntry(s.panel, entry) }));
         toast(t('timer.entryDeleted'));

@@ -8,7 +8,6 @@ import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.ServiceHooks
 import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.TogglClientRef
-import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.TogglHook
 import to.wim.planner.data.model.TogglMe
 import to.wim.planner.data.model.TogglProject
@@ -80,8 +79,8 @@ class TogglClient(
     }
 
     /** Saves an edit ([Toggl.editBody]); the answer is the entry as Toggl now has it. */
-    suspend fun updateEntry(workspace: Long, id: Long, edit: TogglEdit, running: Boolean, acct: String = "0"): TogglRawEntry =
-        Toggl.parseEntry(caller.obj("PUT", "${base}workspaces/$workspace/time_entries/$id", Toggl.editBody(edit, running)), acct)
+    suspend fun updateEntry(workspace: Long, id: Long, body: JsonObject, acct: String = "0"): TogglRawEntry =
+        Toggl.parseEntry(caller.obj("PUT", "${base}workspaces/$workspace/time_entries/$id", body), acct)
             ?: throw ApiException(Service.TOGGL, 200, "invalid answer")
 
     /** Starts a timer ([Toggl.startBody]); the answer is the running entry. */
