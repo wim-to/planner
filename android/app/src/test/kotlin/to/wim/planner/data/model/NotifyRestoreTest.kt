@@ -98,7 +98,7 @@ class NotifyRestoreTest {
         val other = CalEvent("c", "o", "y", start = at(12), end = at(13))
         assertTrue(NotifyRestore.eventStands(r, listOf(e, other)) { true })
         assertFalse("moved", NotifyRestore.eventStands(r, listOf(e.copy(start = at(14), end = at(15)))) { true })
-        assertFalse("declined", NotifyRestore.eventStands(r, listOf(e.copy(attendees = listOf(Attendee("me@x.be", self = true, status = "declined"))))) { true })
+        assertFalse("declined", NotifyRestore.eventStands(r, listOf(e.copy(attendees = listOf(Attendee("me@x.be", self = true, response = "declined"))))) { true })
         assertFalse("deleted", NotifyRestore.eventStands(r, listOf(other)) { true })
         assertTrue("not loaded", NotifyRestore.eventStands(r, listOf(other)) { false })
         assertTrue("nothing loaded", NotifyRestore.eventStands(r, emptyList()) { true })

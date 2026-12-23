@@ -1,5 +1,23 @@
 # Technical decisions
 
+## 2026-12-23: A form writes only what was changed in it, beside what Notion holds
+
+The form that asks for missing fields at Stop wrote every field back as it was when the form opened, over a text changed on
+another device meanwhile. It now hands over only what was typed. A Notion field can also hold more than Planner shows
+(a second relation or person, a mention or a link in a text): `keepRest` / `KeepRest` puts the changed part in place and
+leaves the rest. Undo writes the whole field back. A file stored in Notion itself has an address that expires, so it is never written back.
+
+## 2026-12-23: One write at a time per task
+
+Two quick moves of the same task could reach Notion or Google in the wrong order, and a refusal put back a day that was
+never stored. Moves of one task now wait for each other, on the PC and the phone, and a refusal goes back to the last
+day the service has. A slot takes a task only when the task's own service accepted the time.
+
+## 2026-12-23: A reminder goes when its event or timer is gone
+
+On the phone a reminder of an event that was moved, declined or deleted elsewhere, or of a timer that was stopped, stayed until it was
+swiped away. It now goes at the next refresh. While the day of the event isn't loaded, or the event was made offline, it stays.
+
 ## 2026-12-23: Somebody else's running timer isn't yours
 
 In a Notion time database shared with colleagues, their running timers showed as your own, and starting a timer

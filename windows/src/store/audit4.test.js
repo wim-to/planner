@@ -241,3 +241,16 @@ test("an empty field here, filled on the phone, is not emptied by the stop", asy
   const patch = notion.find((x) => x[0] === "PATCH");
   assert.equal("Note" in patch[2].properties, false);
 });
+
+// Audit 2026-12-23, round 3: the stop form hands over only what was typed in it.
+test("the stop form filled in here keeps a text and an extra field changed on the phone meanwhile", async () => {
+  const NOTE = { propName: "Note", type: "rich_text", required: false, defaultValue: null };
+  const entry = withExtra([REQ, NOTE], { Client: "", Note: "old" });
+  page = pageX(null, "from phone");
+  page.properties.Name.title = [{ plain_text: "new text" }];
+  assert.equal(await s().stopTimer(entry, { description: undefined, opdrachtId: undefined, end: null, extraValues: { Client: "Acme" } }), true);
+  const { properties } = notion.find((x) => x[0] === "PATCH")[2];
+  assert.equal("Name" in properties, false);
+  assert.equal("Note" in properties, false);
+  assert.deepEqual(properties.Client, { select: { name: "Acme" } });
+});
