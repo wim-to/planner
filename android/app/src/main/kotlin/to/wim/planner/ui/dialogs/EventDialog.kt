@@ -314,6 +314,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     var guestText by rememberSaveable { mutableStateOf("") }
     /** What was typed as a guest and is no address: it is shown under the field and nothing is saved. */
     var guestInvalid by rememberSaveable { mutableStateOf("") }
+    // How often Save was refused for it: each time the message scrolls into view again.
+    var guestRefused by remember { mutableIntStateOf(0) }
     var rights by rememberSaveable(stateSaver = RightsSaver) { mutableStateOf(existing?.rights ?: GuestRights()) }
     var visibility by rememberSaveable { mutableStateOf(existing?.visibility ?: EventExtras.DEFAULT) }
     val hadCall = EventExtras.hasCall(existing)
@@ -409,6 +411,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             guests = typed.list
             guestText = typed.rest
             guestInvalid = typed.rest
+            guestRefused++
             return
         }
         val finalGuests = typed.list
@@ -696,7 +699,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             FormDivider()
             if (editGuests && statusType == null) {
                 TileGroup {
-                    GuestEditor(guests, { guests = it }, guestText, { guestText = it }, guestInvalid, { guestInvalid = it }, ownAddresses, knownGuests, contacts.reauth) {
+                    GuestEditor(guests, { guests = it }, guestText, { guestText = it }, guestInvalid, { guestInvalid = it }, guestRefused, ownAddresses, knownGuests, contacts.reauth) {
                         context.openWeb(vm.signInUrl(Service.GOOGLE))
                     }
                     if (guests.isNotEmpty()) GuestRightsRows(rights) { rights = it }
@@ -1224,9 +1227,9 @@ private val GuestListSaver = listSaver<List<Guest>, String>(
  * [reauth]: the Google sign-in lacks the contacts scopes; [onSignIn] signs in to Google again.
  */
 @Composable
-private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, text: String, onText: (String) -> Unit, invalid: String, onInvalid: (String) -> Unit, own: List<String>, known: List<Guest>, reauth: Boolean, onSignIn: () -> Unit) {
+private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, text: String, onText: (String) -> Unit, invalid: String, onInvalid: (String) -> Unit, refused: Int, own: List<String>, known: List<Guest>, reauth: Boolean, onSignIn: () -> Unit) {
     val shown = remember { BringIntoViewRequester() }
-    LaunchedEffect(invalid) { if (invalid.isNotEmpty()) shown.bringIntoView() }
+    LaunchedEffect(invalid, refused) { if (invalid.isNotEmpty()) shown.bringIntoView() }
     fun commit(value: String) {
         if (value.isBlank()) return
         val r = Guests.add(guests, value, own, known)

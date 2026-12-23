@@ -775,4 +775,42 @@ class OutboxTest {
         ob.request("google", req("DELETE", "calendars/b/events/e1"))
         assertEquals("delete", ob.eventTargets()["b|e1"])
     }
+
+    @Test
+    fun `a change made here to one copy of a meeting says nothing about the other copy`() = runBlocking {
+        for (writeToA in listOf(false, true)) {
+            var online = true
+            // Somebody else changed copy b after the delete was asked for; copy a was written here even later.
+            val f = FakeSend { _, r, _ ->
+                if (!online) offline else ok("""{"id":"e1","summary":"x","updated":"${iso(if ("calendars/b/" in r.path) 500_000 else 900_000)}"}""")
+            }
+            val ob = Outbox(MemStorage(), f.send, now = { 1000 })
+            if (writeToA) ob.request("google", req("PATCH", "calendars/a/events/e1", """{"summary":"In A"}"""))
+            online = false
+            ob.request("google", req("DELETE", "calendars/b/events/e1"))
+            online = true
+            f.calls.clear()
+            assertEquals(1, ob.flush().conflicts.size)
+            assertEquals(0, f.calls.count { it.req.method == "DELETE" })
+        }
+    }
+
+    @Test
+    fun `what somebody else changed before an offline move still holds after it`() = runBlocking {
+        var online = false
+        val f = FakeSend { _, r, _ ->
+            when {
+                !online -> offline
+                r.method == "GET" -> ok("""{"id":"e1","summary":"Theirs","updated":"${iso(if ("calendars/a/" in r.path) 500_000 else 900_000)}"}""")
+                else -> ok("""{"id":"e1","summary":"Theirs","updated":"${iso(900_000)}"}""")
+            }
+        }
+        val ob = Outbox(MemStorage(), f.send, now = { 1000 })
+        ob.request("google", req("POST", "calendars/a/events/e1/move", query = mapOf("destination" to "b")))
+        ob.request("google", req("PATCH", "calendars/b/events/e1", """{"summary":"Mine"}"""))
+        online = true
+        f.calls.clear()
+        assertEquals(1, ob.flush().conflicts.size)
+        assertEquals(0, f.calls.count { it.req.method == "PATCH" })
+    }
 }

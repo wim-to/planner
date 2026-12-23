@@ -96,6 +96,15 @@ const movedTo = (op) => (op.d.action === 'move' && op.req.query && op.req.query.
 /** An event as `eventTargets` names it. */
 export const eventKey = (calId, id) => `${calId}|${id}`;
 
+/**
+ * What `written`, `elsewhere` and `own` name an item by: a Google event by its calendar too, because a
+ * meeting two accounts of one person are invited to has one id in both. `after`: where a move leaves it.
+ */
+const stampKey = (service, req, id, after = false) => {
+  const cal = service === 'google' ? (after && req.query && /\/move$/.test(req.path) && req.query.destination) || calendarOf(req) : null;
+  return `${service}:${cal ? eventKey(cal, id) : id}`;
+};
+
 /** The clocks of a device and of Google may differ this much. */
 const CLOCK_MS = 2 * 60000;
 
@@ -446,7 +455,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
   function enqueue(service, req, d, at = now(), triedAt = null) {
     load();
     const cur = d.target ? current(service, d) : null;
-    const key = `${service}:${d.target}`;
+    const key = stampKey(service, req, d.target);
     if (own.has(key)) state.written[key] = Math.max(state.written[key] || 0, own.get(key));
     const name = label(service, req, d) || '';
     let temp = null;
@@ -598,7 +607,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     // How new the item is with this change in it, so a later one that has to wait isn't held against it.
     const item = d.target || (d.action === 'create' && res && res.data && res.data.id);
     if (item && res && res.status >= 200 && res.status < 300) {
-      own.set(`${service}:${item}`, STAMP_MS(service, res.data && res.data[STAMPS[service]]) || now());
+      own.set(stampKey(service, req, item, true), STAMP_MS(service, res.data && res.data[STAMPS[service]]) || now());
       if (own.size > 200) own.delete(own.keys().next().value);
     }
     return res;
@@ -737,7 +746,9 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
    */
   const newerThan = (op, item, times) => {
     if ((op.own || op.made) && isUntouched(op.service, item)) return () => false;
-    const keys = [`${op.service}:${item && item.id}`, `${op.service}:${op.d.target}`];
+    const ids = [item && item.id, op.d.target];
+    // Kept by an older version: without the calendar.
+    const keys = [...ids.map((id) => stampKey(op.service, op.req, id)), ...ids.map((id) => `${op.service}:${id}`)];
     const stamp = STAMP_MS(op.service, item && item[STAMPS[op.service]]);
     const own = Math.max(...keys.map((k) => state.written[k] || 0));
     const arrived = op.tried && op.tried.body && holds(op.service, op.tried.body, item) ? op.tried.at + TRY_MS : 0;
@@ -786,7 +797,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     }
     remap(op, item.id, item);
     // The item as it was found is this device's own write, not a change made elsewhere.
-    state.written[`${op.service}:${item.id}`] = STAMP_MS(op.service, item[STAMPS[op.service]]) || now();
+    state.written[stampKey(op.service, mine.req, item.id)] = STAMP_MS(op.service, item[STAMPS[op.service]]) || now();
     save();
   }
 
@@ -943,7 +954,13 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const realId = op.d.action === 'create' ? data.id || op.d.target : op.d.target;
     if (op.d.action === 'create' && realId) remember(op.service, realId);
     remap(op, realId, data);
-    if (realId) state.written[`${op.service}:${realId}`] = STAMP_MS(op.service, data[STAMPS[op.service]]) || now();
+    if (realId) {
+      const key = stampKey(op.service, op.req, realId, true);
+      state.written[key] = STAMP_MS(op.service, data[STAMPS[op.service]]) || now();
+      // A move takes along what is known of changes made elsewhere.
+      const from = state.elsewhere[stampKey(op.service, op.req, realId)];
+      if (from) state.elsewhere[key] = Math.max(state.elsewhere[key] || 0, from);
+    }
     save();
   }
 

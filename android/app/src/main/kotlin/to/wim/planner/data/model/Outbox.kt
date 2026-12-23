@@ -106,7 +106,7 @@ data class OutboxOp(
 )
 
 /**
- * The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms), [ids] the temporary ids and the
+ * The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms, a Google event as "google:calendar|id"), [ids] the temporary ids and the
  * real ones they became, [elsewhere] when an item was last changed elsewhere and [known] the items made here.
  */
 @Serializable
@@ -255,7 +255,7 @@ class Outbox(
     /** [at]: when it was asked for. [triedAt]: it was sent then, and nobody knows whether it arrived. */
     private fun enqueue(service: String, req: OutboxRequest, d: OutboxWrite, at: Long, triedAt: Long? = null): OutboxResponse {
         synchronized(lock) {
-            val key = "$service:${d.target}"
+            val key = stampKey(service, req, d.target)
             own[key]?.let { state = state.copy(written = state.written + (key to maxOf(state.written[key] ?: 0, it))) }
             val answer = enqueueLocked(service, req, d, at, triedAt?.let { OutboxTry(it, req.body) })
             save()
@@ -433,7 +433,7 @@ class Outbox(
         if (d.action == "create") data.s("id")?.let { remember(service, it) }
         if (d.target != null && res.status in 200..299) {
             synchronized(lock) {
-                own["$service:${d.target}"] = stampMs(STAMPS[service]?.let { data?.get(it) }) ?: now()
+                own[stampKey(service, r, d.target, after = true)] = stampMs(STAMPS[service]?.let { data?.get(it) }) ?: now()
                 if (own.size > KNOWN_MAX) own.remove(own.keys.first())
             }
         }
@@ -503,7 +503,9 @@ class Outbox(
      */
     private fun newerThan(op: OutboxOp, item: JsonObject?, times: Map<String, Long>): (List<String>, Boolean) -> Boolean = synchronized(lock) {
         if ((op.d.own || op.made != null) && isUntouched(op.service, item)) return { _, _ -> false }
-        val keys = listOf("${op.service}:${item.s("id")}", "${op.service}:${op.d.target}")
+        val ids = listOf(item.s("id"), op.d.target)
+        // Kept by an older version: without the calendar.
+        val keys = ids.map { stampKey(op.service, op.req, it) } + ids.map { "${op.service}:$it" }
         val stamp = stampMs(STAMPS[op.service]?.let { item?.get(it) })
         val own = keys.maxOf { state.written[it] ?: 0 }
         val tried = op.tried
@@ -564,7 +566,7 @@ class Outbox(
         synchronized(lock) {
             // The item as it was found is this phone's own write, not a change made elsewhere.
             val stamp = stampMs(STAMPS[op.service]?.let { item[it] })
-            state = state.copy(written = state.written + ("${op.service}:$id" to (stamp ?: now())))
+            state = state.copy(written = state.written + (stampKey(op.service, op.req, id) to (stamp ?: now())))
             save()
         }
     }
@@ -629,7 +631,15 @@ class Outbox(
         remap(op, realId, data)
         val stamp = stampMs(STAMPS[op.service]?.let { data?.get(it) })
         synchronized(lock) {
-            if (realId != null) state = state.copy(written = state.written + ("${op.service}:$realId" to (stamp ?: now())))
+            if (realId != null) {
+                val key = stampKey(op.service, op.req, realId, after = true)
+                // A move takes along what is known of changes made elsewhere.
+                val from = state.elsewhere[stampKey(op.service, op.req, realId)]
+                state = state.copy(
+                    written = state.written + (key to (stamp ?: now())),
+                    elsewhere = if (from == null) state.elsewhere else state.elsewhere + (key to maxOf(from, state.elsewhere[key] ?: 0)),
+                )
+            }
             save()
         }
     }
@@ -894,6 +904,17 @@ class Outbox(
 
         /** The calendar a Google request is about; null for another service's. */
         fun calendarOf(path: String?): String? = path?.let { EVENT_CALENDAR.find(it) }?.groupValues?.get(1)?.let(::dec)
+
+        /**
+         * What [OutboxState.written] and [OutboxState.elsewhere] name an item by: a Google event by its
+         * calendar too, because a meeting two accounts of one person are invited to has one id in both.
+         * [after]: where a move leaves it.
+         */
+        private fun stampKey(service: String, req: OutboxRequest, id: String?, after: Boolean = false): String {
+            val moved = if (after && req.path.endsWith("/move")) req.query["destination"] else null
+            val cal = if (service == "google") moved ?: calendarOf(req.path) else null
+            return if (cal == null) "$service:$id" else "$service:$cal|$id"
+        }
 
         private const val SETTLE_MS = 5000L
 

@@ -5,7 +5,7 @@ import { createOutbox, eventKey } from './outbox.js';
 import { taskFacets } from './facets.js';
 import { mergeLoaded } from './loadedSpan.js';
 import { leaveField } from './layers.js';
-import { createNotifier, SLEPT_MS } from './notify.js';
+import { buildSchedule, createNotifier, sleptThrough, SLEPT_MS } from './notify.js';
 
 function queue(start = {}) {
   const m = {};
@@ -86,14 +86,97 @@ test('closing a panel leaves the field somebody is typing in, and no other', () 
   assert.equal(left, 1);
 });
 
-test('a reminder that fires after the PC slept is left to the load; a long-running timer is not', () => {
-  let now = 0;
+test('a reminder the PC slept through: only what is over, or comes after the load, is left out', () => {
+  const MIN = 60000;
+  const at = 0;
+  const now = SLEPT_MS + 1;
+  const left = (x) => sleptThrough({ at, ...x }, now);
+  // A meeting that is over, one that lies ahead (it comes after the load), one that has begun and one about to begin.
+  assert.equal(left({ when: 2 * MIN, over: 4 * MIN }), true);
+  assert.equal(left({ when: 30 * MIN, over: 60 * MIN }), true);
+  assert.equal(left({ when: 4 * MIN, over: 60 * MIN }), false);
+  assert.equal(left({ when: 6 * MIN, over: 60 * MIN }), false);
+  // Nothing brings these back: a whole day, a deadline, a routine, a long-running timer.
+  for (const x of [{ when: -9 * 60 * MIN, allDay: true, over: 0 }, { kind: 'deadline', when: MIN }, { kind: 'routineCount', when: 1 }, { kind: 'longRunning' }]) assert.equal(left(x), false);
+  // Several at once: shown when one of them is still worth it.
+  const past = { when: MIN, over: 2 * MIN };
+  assert.equal(left({ when: MIN, parts: [past, past] }), true);
+  assert.equal(left({ when: MIN, parts: [past, { when: MIN, allDay: true }] }), false);
+  // In time: always.
+  assert.equal(sleptThrough({ at, ...past }, SLEPT_MS), false);
+});
+
+test('the reminders carry when a meeting or planned hours are over; the timer uses it', () => {
+  const d = (m) => new Date(2026, 11, 23, 9, m);
+  const cal = [{ id: 'a', defaultReminders: [{ method: 'popup', minutes: 10 }] }];
+  const ev = (id, x) => ({ id, calId: 'a', title: id, start: d(30), end: d(45), reminders: { useDefault: true }, ...x });
+  const items = buildSchedule({ events: [ev('timed'), ev('day', { allDay: true, start: new Date(2026, 11, 24), end: new Date(2026, 11, 25) })], calendars: cal, notify: {}, now: d(0).getTime() });
+  assert.deepEqual(items.map((x) => [x.title, x.over]), [['timed', d(45).getTime()], ['day', 0]]);
+  let now = d(0).getTime();
   const timers = [];
   const shown = [];
-  const n = createNotifier({ show: (x) => shown.push(x.id), setTimer: (f) => timers.push(f), clearTimer() {}, now: () => now });
-  const plan = n.schedule || n.update || n;
-  plan([{ id: 'meeting', at: 60000, when: 120000, title: 'a' }, { id: 'timer', at: 60000, title: 'b' }, { id: 'soon', at: SLEPT_MS + 60000, when: 1, title: 'c' }]);
-  now = 60000 + SLEPT_MS + 1;
-  timers.forEach((f) => f());
-  assert.deepEqual(shown, ['timer', 'soon']);
+  const n = createNotifier({ show: (x) => shown.push(x.title), setTimer: (f) => timers.push(f), clearTimer() {}, now: () => now });
+  n.update(items);
+  now = d(50).getTime();
+  timers[0]();
+  now = items[1].at + 2 * SLEPT_MS;
+  timers[1]();
+  assert.deepEqual(shown, ['day']);
+});
+
+test('a change made here to one copy of a meeting says nothing about the other copy', async () => {
+  const at = Date.now();
+  const stamp = (ms) => new Date(ms).toISOString();
+  const run = async (first) => {
+    const m = {};
+    let up = true;
+    const calls = [];
+    const box = createOutbox({
+      storage: { get: (k) => (k in m ? structuredClone(m[k]) : null), set: (k, v) => (v == null ? delete m[k] : (m[k] = structuredClone(v))) },
+      send: async (service, req) => {
+        if (!up) return { status: 0, data: { error: 'Failed to fetch' } };
+        const method = req.method || 'GET';
+        if (method !== 'GET') calls.push(`${method} ${req.path}`);
+        // Somebody else changed copy b an hour after this device's delete was asked for; copy a was written here even later.
+        const inB = req.path.startsWith('calendars/b/');
+        return { status: 200, data: { id: 'e1', summary: 'x', created: stamp(at - 9e8), updated: stamp(at + (inB ? 36e5 : 72e5)) } };
+      },
+    });
+    if (first) await box.request(...google('PATCH', 'a', '/e1', { summary: 'In A' }));
+    up = false;
+    await box.request(...google('DELETE', 'b', '/e1'));
+    up = true;
+    const report = await box.flush();
+    return [calls.filter((c) => c.startsWith('DELETE')), report.conflicts.length];
+  };
+  assert.deepEqual(await run(false), [[], 1]);
+  assert.deepEqual(await run(true), [[], 1]);
+});
+
+test('a database with two status properties: only the one the task uses follows a change made here', () => {
+  const task = { src: 'notion', status: { name: 'Klaar' }, statusProp: 'Status', properties: { Fase: { type: 'status', status: { name: 'Test' } }, Status: { type: 'status', status: { name: 'Bezig' } } } };
+  assert.deepEqual(taskFacets(task).map((f) => f[1]), ['notion', 'Test', 'Klaar']);
+});
+
+test('what somebody else changed before an offline move still holds after it', async () => {
+  const m = {};
+  let up = false;
+  const calls = [];
+  const at = Date.now();
+  const stamp = (ms) => new Date(ms).toISOString();
+  const box = createOutbox({
+    storage: { get: (k) => (k in m ? structuredClone(m[k]) : null), set: (k, v) => (v == null ? delete m[k] : (m[k] = structuredClone(v))) },
+    send: async (service, req) => {
+      if (!up) return { status: 0, data: { error: 'Failed to fetch' } };
+      const method = req.method || 'GET';
+      calls.push(method);
+      return { status: 200, data: { id: 'e1', summary: 'Theirs', created: stamp(at - 9e8), updated: stamp(at + (method === 'GET' && req.path.startsWith('calendars/a/') ? 36e5 : 72e5)) } };
+    },
+  });
+  await box.request(...google('POST', 'a', '/e1/move', null, { destination: 'b' }));
+  await box.request(...google('PATCH', 'b', '/e1', { summary: 'Mine' }));
+  up = true;
+  const report = await box.flush();
+  assert.equal(report.conflicts.length, 1);
+  assert.equal(calls.filter((c) => c === 'PATCH').length, 0);
 });

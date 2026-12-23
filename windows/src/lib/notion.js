@@ -150,6 +150,7 @@ export function taskFromPage(page, { schema, fields, projectId, status }) {
     edited: page.last_edited_time || null,
     status: statusProp ? { name: statusProp.name, color: statusProp.color || 'default' } : null,
     done: !!(statusProp && status.done.includes(statusProp.name)),
+    statusProp: (status && status.name) || null,
     planningProp: fields.planning,
     deadlineProp: fields.deadline,
     properties: p,

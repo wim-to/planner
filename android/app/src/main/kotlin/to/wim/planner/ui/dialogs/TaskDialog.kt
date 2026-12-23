@@ -363,7 +363,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             val title = gtTitle.trim().ifEmpty { task.title }
             val titleProp = schema?.titleProp?.takeIf { it.isNotEmpty() && title != task.title }
             val texts = types.filterValues { it == "rich_text" }.keys + listOfNotNull(titleProp)
-            val was = form.page?.let { p -> JsonObject(p.filterKeys { it in texts }) }
+            // Not read (offline): the title as it was last read keeps its links, when it is still this title.
+            val seen = task.seen.o("properties")?.takeIf { p -> schema?.titleProp?.let { NotionProps.plainText(p.o(it)) } == task.title }
+            val was = (form.page ?: seen)?.let { p -> JsonObject(p.filterKeys { it in texts }) }
             val fwd = KeepRest.keep(if (titleProp != null) JsonObject(props + (titleProp to TaskProps.title(title))) else props, was)
             val back = JsonObject((if (titleProp != null) undo + (titleProp to TaskProps.title(task.title)) else undo) + KeepRest.restored(fwd.keys, was))
             if (fwd.isEmpty()) return done(task)
@@ -429,7 +431,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         // Every kind of task can be deleted (Wim, 2026-12-05), except a repeating Google task only Google's sync service shows; Notion keeps the page in its trash.
         onDelete = if (task.kind == SourceKind.GTASKS && task.gOnly) null else ({ confirmDelete = true }),
         // Ticking off, after "Taak voltooien?", for every source that can hold it (Wim, 2026-12-06).
-        secondary = if (vm.canComplete(task)) PanelAction(stringResource(R.string.action_complete), enabled = !saving) { confirmComplete = true } else null,
+        secondary = if (vm.canComplete(task)) PanelAction(stringResource(R.string.action_complete), enabled = !saving && (loaded || attempt == 0)) { confirmComplete = true } else null,
         actions = { IconTooltip(stringResource(
             when (task.kind) {
                 SourceKind.NOTION -> R.string.open_in_notion
@@ -514,7 +516,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         deadlineMinute = dlMin,
                         withTime = true,
                         planAccess = planAccess,
-                        openPicker = planFirst,
+                        openPicker = planFirst && attempt == 0,
                     )
                 }
                 SourceKind.GTASKS -> WhenSection(
@@ -527,11 +529,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     planAccess = planAccess,
                     deadlineEditable = gtDueEditable,
                     hint = whenHint,
-                    openPicker = planFirst,
+                    openPicker = planFirst && attempt == 0,
                 )
                 SourceKind.CLICKUP -> WhenSection(
                     task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { d, m -> cuDue = d; cuDueMin = m }, { vm.repo.ownMinutes(task) }, cuDueMin, true, planAccess,
-                    openPicker = planFirst,
+                    openPicker = planFirst && attempt == 0,
                     moreSlots = moreSlots,
                     extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
                         {

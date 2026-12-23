@@ -928,6 +928,8 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
+      // An extra account that didn't answer a moment ago is asked again; one that must sign in again isn't.
+      if (Object.keys(get().calAccountErrors).length && !get().calReauth) await get().loadCalendars();
       await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
       get().ensureRoutineSeries();
       get().migratePlannedRoutines();
@@ -2411,6 +2413,8 @@ export const useStore = create((set, get) => {
      */
     async completeTask(task, { noUndo = false, status = null } = {}) {
       if (task.gOnly || task.done) return false;
+      // Where Ongedaan maken puts it back; a load while it is sent can already leave it out.
+      const sid = Object.keys(get().tasks).find((k) => get().tasks[k].list.some((x) => x.key === task.key));
       try {
         if (task.src === 'gtasks') {
           await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
@@ -2439,7 +2443,6 @@ export const useStore = create((set, get) => {
             await CU(task.acct).update(task.id, { status: st.name });
             done = { ...(task.status || {}), name: st.name, color: st.color || (task.status && task.status.color) };
           }
-          const sid = Object.keys(get().tasks).find((k) => get().tasks[k].list.some((x) => x.key === task.key));
           patchTask(task.key, { status: done, done: true });
           taskEdits.record(task.key, { status: done, done: true });
           const before = task.status;
@@ -3212,9 +3215,10 @@ export const useStore = create((set, get) => {
           // A refused call keeps what is shown.
           if (res.error) for (const p of res.list) errors[p.id] = res.error;
           else {
-            // This account's entries of the weeks loaded before stay next to the new ones.
+            // This account's entries of the weeks loaded before stay next to the new ones. Toggl runs one
+            // timer at a time: another one running means the one shown was stopped.
             const mine = entries.filter((e) => (e.acct || '0') === res.acct);
-            const kept = mergeLoaded(mine, res.entries, from, to, spanAfter(from, to, fresh), { always: (e) => e.running });
+            const kept = mergeLoaded(mine, res.entries, from, to, spanAfter(from, to, fresh), { always: (e) => e.running && !res.entries.some((x) => x.running) });
             entries = [...entries.filter((e) => (e.acct || '0') !== res.acct), ...kept];
           }
         }

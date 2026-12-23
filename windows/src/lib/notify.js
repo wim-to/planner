@@ -231,7 +231,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     for (const ev of events) {
       if (ev.eventType === 'birthday' || ev.eventType === 'workingLocation' || !isVisible(ev.calId, ev) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
       for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
-        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, until: ev.allDay ? dayAfter(ev.start) : 0, target: { type: 'event', calId: ev.calId, id: ev.id } });
+        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, over: ev.allDay ? 0 : ev.end?.getTime() || 0, until: ev.allDay ? dayAfter(ev.start) : 0, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
     }
   }
@@ -248,7 +248,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     if (task.done || !projectNotify(task.projectId)) continue;
     if (n.taskPlanning && task.ps) {
       const tt = taskTimes(task);
-      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, until: tt.allDay ? dayAfter(tt.start) : 0, group: task.projectId, target: { type: 'task', key: task.key } });
+      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, over: tt.allDay ? 0 : tt.end?.getTime() || 0, until: tt.allDay ? dayAfter(tt.start) : 0, group: task.projectId, target: { type: 'task', key: task.key } });
       if (tt) {
         for (let day = dayStart(new Date(now)); day.getTime() < end; day = addDays(day, 1)) {
           if (carriesOver(task, day)) add({ id: `late:${task.key}:${task.ps}:${ymd(day)}`, at: allDayMoment(day, n.allDayTime, 0), kind: 'overdue', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, until: dayAfter(day), group: task.projectId, target: { type: 'task', key: task.key } });
@@ -422,6 +422,22 @@ export function rememberTarget(targets, id, target, keep = CLICK_TARGETS_KEPT) {
 /** A clock that skipped this long: the PC slept. A hidden tab's timers run only about once a minute, which is no sleep. */
 export const SLEPT_MS = 5 * 60000;
 
+/** Longer than the load after a sleep takes. */
+const LOAD_MS = 2 * 60000;
+
+/**
+ * Whether a reminder whose moment the PC slept through is left out when its timer fires at last: a
+ * meeting or a task's planned hours ([over], when they end) that are over, or that still lie ahead
+ * by more than a load takes: those come after the load ([buildSchedule]'s late ones), so a moved
+ * meeting doesn't show its old time. Everything else (a whole day, a deadline, a routine, a long timer)
+ * shows: nothing brings it back. A combined one is only left out when all its parts are.
+ */
+export function sleptThrough(item, now) {
+  if (now - item.at <= SLEPT_MS) return false;
+  if (item.parts) return item.parts.every((p) => sleptThrough({ ...p, at: item.at }, now));
+  return !!item.over && (item.over <= now || item.when - now > LOAD_MS);
+}
+
 /**
  * Keeps one timer per scheduled notification; call with each new schedule. `show(item)` fires.
  * Items already shown (by id) are not shown again.
@@ -432,7 +448,7 @@ export function createNotifier({ show, setTimer = setTimeout, clearTimer = clear
   // id → the time it showed for.
   const shown = new Map();
   // What the notification says and opens: a timer set for an older version is set again.
-  const sigOf = (item) => JSON.stringify([item.title, item.when, item.allDay, item.kind, item.left, item.hours, item.target, (item.parts || []).map((p) => [p.id, p.title])]);
+  const sigOf = (item) => JSON.stringify([item.title, item.when, item.over, item.allDay, item.kind, item.left, item.hours, item.target, (item.parts || []).map((p) => [p.id, p.title])]);
   return {
     update(schedule) {
       const ids = new Set(schedule.map((s) => s.id));
@@ -458,9 +474,7 @@ export function createNotifier({ show, setTimer = setTimeout, clearTimer = clear
           sig,
           h: setTimer(() => {
             timers.delete(item.id);
-            // The PC slept over it: what is still worth saying comes after the load (buildSchedule's late
-            // ones), not a meeting that is over or was moved. A long-running timer is still running.
-            if (item.when && now() - item.at > SLEPT_MS) return;
+            if (sleptThrough(item, now())) return;
             shown.set(item.id, item.at);
             show(item);
           }, Math.max(0, item.at - now())),

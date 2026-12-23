@@ -23,6 +23,22 @@ or timer, a routine, an account, a setting, a reminder, a screen), without earli
 | PC, website | Escape in the location's suggestions closed the whole panel. `LocationInput.jsx` | Fixed: only the suggestions |
 | Website | On a narrow tablet or a very narrow phone the account button slid off the bar beside a running timer. `index.css` | Fixed |
 
+## What the second look at these repairs found
+
+Two other reviewers went over the repairs before they were merged. One repair was wrong in a serious way; it never reached a release.
+
+| Where | Finding | Status |
+|---|---|---|
+| PC, website | The repair of the reminders after a sleep also swallowed the ones nothing brings back: whole days, deadlines, birthdays, a routine's count or supply, and a meeting that had just begun. `notify.js` | Fixed: only timed plans that are over, or that come after the load, are left out |
+| PC, phone | Of a meeting in two calendars, a change made here to one copy still counted for the other when looking whether somebody else had changed it. `outbox.js`, `Outbox.kt` | Fixed: also remembered by calendar |
+| PC, phone | A Toggl timer stopped elsewhere kept running on screen beside its successor. `useStore.js`, `PlannerRepository.kt` | Fixed when another one runs; else it goes when its own week is loaded |
+| PC, website | The message about an extra Google account stayed after a passing failure. `useStore.js` | Fixed: asked again every minute |
+| PC, phone | In a database with two status properties both followed the new status in the filter. `facets.js`, `Facets.kt` | Fixed |
+| Phone | A title changed while the page couldn't be read lost its links and bold. `TaskDialog.kt` | Fixed |
+| Phone | Saving again with the same wrong guest address didn't show the message. `EventDialog.kt` | Fixed |
+| Phone | "Try again" on a task opened the planning picker again, and Complete during it dropped typed text. `TaskDialog.kt` | Fixed |
+| PC, phone | Undo of a tick could still lose the task to a load that ran meanwhile. `useStore.js`, `PlannerRepository.kt` | Fixed |
+
 ## Not checked, and what remains
 
 - Real Google, Notion, ClickUp and Toggl accounts, a real phone, watch or Windows PC; no emulator run.

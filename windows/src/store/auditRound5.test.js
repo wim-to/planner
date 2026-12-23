@@ -48,8 +48,12 @@ test('an extra Google account whose calendars cannot be read says so, by name', 
   assert.equal(s().calReauth, 'extra');
   assert.match(s().calAccountErrors.second, /^b@x\.com: /);
   assert.doesNotMatch(s().calAccountErrors.second, /scopes/);
-  lists.second = { status: 200, data: { items: [] } };
+  lists.second = { status: 503, data: { error: 'Backend' } };
   await s().loadCalendars();
+  assert.deepEqual([Object.keys(s().calAccountErrors), s().calReauth], [['second'], null]);
+  lists.second = { status: 200, data: { items: [] } };
+  // A failure that passes clears by itself with the next minute's look.
+  await s().poll();
   assert.deepEqual([s().calAccountErrors, s().calReauth], [{}, null]);
 });
 

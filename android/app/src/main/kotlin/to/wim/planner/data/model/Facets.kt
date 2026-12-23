@@ -81,8 +81,10 @@ object Facets {
         val status = task.status?.takeIf { it.isNotEmpty() }
         if (task.kind == SourceKind.NOTION) {
             // The status the task has now: one just changed here isn't in the properties read last.
-            val now = task.propFacets.map { if (it.id == STATUS && status != null) Facet(STATUS, status) else it }
-            return out + now
+            // A database can have more than one status property: only the task's own one follows.
+            val was = task.seen.o("properties")?.values?.firstNotNullOfOrNull { (it as? JsonObject).o("status").s("name") }
+            val at = task.propFacets.indexOfFirst { it.id == STATUS && (was == null || it.value == was) }
+            return out + task.propFacets.mapIndexed { i, f -> if (i == at && status != null) Facet(STATUS, status) else f }
         }
         if (status != null) out += Facet(STATUS, status) else if (task.done) out += Facet(STATUS, DONE_VALUE)
         task.priority?.takeIf { it.isNotEmpty() }?.let { out += Facet(PRIORITY, it) }
