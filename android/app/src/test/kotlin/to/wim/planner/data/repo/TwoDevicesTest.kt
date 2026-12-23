@@ -302,6 +302,9 @@ class TwoDevicesTest {
             toggl = HttpResponse(code, "{}")
             assertEquals("$code", stops, repo.stopTogglTimer(open, quiet = true)?.running == false)
         }
+        // What was typed with the stop isn't saved: the form keeps it.
+        toggl = HttpResponse(409, "{}")
+        assertEquals(null, repo.stopTogglTimer(open, TogglEdit("New", null, ms(9), null)))
         scope.cancel()
     }
 

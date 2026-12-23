@@ -879,7 +879,7 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
       touched.current = false;
       onClose();
       // "Timer wisselen?": the timer that was asked for starts now that this one is stopped.
-      if (then?.toggl) await startTogglTimer({ ...then.toggl, switched: true });
+      if (then?.toggl) await startTogglTimer({ ...then.toggl, switched: true, stopped: entry });
       else if (then) await startTimer({ ...then, switched: true });
     });
   };

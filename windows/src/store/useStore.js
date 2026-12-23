@@ -3105,7 +3105,7 @@ export const useStore = create((set, get) => {
      * wisselen?"). The answer goes into the lists; Toggl is not loaded again.
      */
     startTogglTimer: oneAtATime(async (args) => {
-      const { projectId, description = '', togglProjectId, taskId = null, billable, tags = [], start, switched = false, fromForm = false } = args;
+      const { projectId, description = '', togglProjectId, taskId = null, billable, tags = [], start, switched = false, stopped = null, fromForm = false } = args;
       const project = get().settings.projects.find((p) => p.id === projectId);
       const cfg = project && project.toggl;
       if (!cfg) return false;
@@ -3135,7 +3135,8 @@ export const useStore = create((set, get) => {
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
         // Toggl has no offline queue: the Notion timer that made way can run on.
-        if (current) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(current));
+        const madeWay = current || stopped;
+        if (madeWay) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(madeWay));
         return false;
       }
     }),
@@ -3224,7 +3225,8 @@ export const useStore = create((set, get) => {
         if (e.status === 404 || e.status === 409) {
           const ended = e.status === 404 ? null : { ...entry, running: false, end: new Date() };
           set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, ended), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, ended) } }));
-          get().loadToggl({ force: true });
+          // Not now: a list read before a new timer starts would take that one away again.
+          togglLast.delete(entry.acct || '0');
           if (!quiet) toast(t('timer.stoppedElsewhere'));
           return true;
         }

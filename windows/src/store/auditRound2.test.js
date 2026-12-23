@@ -131,4 +131,9 @@ test('a Toggl timer that Toggl refuses offers the Notion timer back', async () =
   assert.equal(undos.length, 1);
   await undos[0]();
   assert.equal(undos[1], 'n1');
+  // The same when the Notion timer was stopped in its panel first.
+  given({});
+  await s().startTogglTimer({ projectId: 'T', description: 'Nieuw', switched: true, stopped: notionTimer });
+  await undos[2]();
+  assert.equal(undos[3], 'n1');
 });

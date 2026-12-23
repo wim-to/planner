@@ -12,8 +12,7 @@ is not reliably a person.
 
 Deleting the project, switching its time tracking off or choosing another database left a timer that nothing could stop
 any more. Planner now asks to stop the timer first, also when an imported settings file would do it. Another Toggl
-workspace or account counts too. It asks nothing when another project uses the same database, or when the account isn't
-connected (the timer couldn't be stopped then either).
+workspace or account counts too. It asks nothing when the account isn't connected: the timer couldn't be stopped then either.
 
 ## 2026-12-23: An event remembers every try that made it
 

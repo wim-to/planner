@@ -487,8 +487,7 @@ object TimeTracking {
         when {
             !e.running || was == null -> false
             e.readOnly -> was.toggl != null && was.toggl.place() != now?.toggl?.place()
-            // Another project with the same database still shows it.
-            else -> was.time != null && after.none { it.time?.db == was.time.db }
+            else -> was.time != null && was.time.db != now?.time?.db
         }
     }
 

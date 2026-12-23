@@ -3803,7 +3803,7 @@ class PlannerRepository(
     /**
      * Stops a running Toggl timer now, then writes [edit] on it with the end it got: written before the
      * stop it would open an entry that was stopped elsewhere again (audit 2026-12-22, round 16).
-     * Answers the stopped entry, or null when it runs on. One that already ended in Toggl counts as stopped.
+     * Answers the stopped entry, or null when it runs on or [edit] isn't saved. One that already ended in Toggl counts as stopped.
      */
     suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null, quiet: Boolean = false): TimeEntry? {
         val entry = running
@@ -3830,6 +3830,8 @@ class PlannerRepository(
                 val end = maxOf(entry.start, clock())
                 replaceToggl { list -> if (code == 404) Toggl.remove(list, id) else list.map { if (it.id == id && it.acct == acct) it.copy(running = false, end = end) else it } }
                 if (!quiet) _notices.emit(Notice.TimerStoppedElsewhere)
+                // What was typed isn't saved yet: the form stays open with it.
+                if (edit != null) return null
                 return entry.copy(running = false, end = end)
             }
             if (!quiet) report(e, Service.TOGGL)

@@ -36,9 +36,8 @@ object WatchActions {
                 // Stops the running timer; only called once it is clear that the new one can start
                 // (audit 2026-12-22, round 11). Answers the problem, or null.
                 suspend fun stopRunning(): String? {
-                    running?.let { problemOf(Background.stopTimer(app, it.id)) }?.let { return it }
-                    for (t in repo.state.value.toggl.filter { it.running }) repo.stopTogglTimer(t, quiet = true)
-                    return null
+                    for (t in repo.state.value.toggl.filter { it.running }) repo.stopTogglTimer(t, quiet = true) ?: return WatchResult.ON_PHONE
+                    return running?.let { problemOf(Background.stopTimer(app, it.id)) }
                 }
                 val target = action.target ?: return answer(false, WatchResult.GONE)
                 if (action.kind == WatchStart.ENTRY) {

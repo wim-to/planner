@@ -289,8 +289,7 @@ export function losesTimer(before, after, entries) {
       const place = (x) => x && [acctOf(x), x.workspaceId, x.scope, x.id ?? null].join('|');
       return !!was.toggl && place(was.toggl) !== place(now?.toggl);
     }
-    // Another project with the same database still shows it.
-    return !!was.time && !after.some((p) => p.time && p.time.db === was.time.db);
+    return !!was.time && was.time.db !== now?.time?.db;
   });
 }
 

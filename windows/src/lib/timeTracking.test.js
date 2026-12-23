@@ -515,5 +515,4 @@ test('a project with a running timer keeps the place it is tracked in (audit 202
   assert.equal(losesTimer([P, G], [P, { ...G, name: 'x', toggl: { ...G.toggl, name: 'y' } }], toggl), false);
   assert.equal(losesTimer([P, G], [P, { ...G, toggl: { id: 1, workspaceId: 2 } }], toggl), true, 'another workspace');
   assert.equal(losesTimer([P, G], [P, { ...G, toggl: { id: 1, acct: 'a0123456789' } }], toggl), true, 'another account');
-  assert.equal(losesTimer([P, { id: 'Q', time: { db: 'a' } }], [{ id: 'Q', time: { db: 'a' } }], on), false, 'another project has the same database');
 });
