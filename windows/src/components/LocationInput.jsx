@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useStore } from "../store/useStore.js";
 import { DEBOUNCE_MS, shouldSearch } from "../lib/places.js";
 import { FIELD_ICON } from "./fieldIcons.jsx";
-import { IconButton, useT } from "./ui.jsx";
+import { IconButton, useLayer, useT } from "./ui.jsx";
 import { Map16Regular } from "@fluentui/react-icons";
 import { placeUrl } from "../lib/maps.js";
 
@@ -63,15 +63,16 @@ export function LocationInput({ value, onChange, disabled = false }) {
         } else if (e.key === "Enter" && sel >= 0) {
             e.preventDefault();
             choose(list[sel]);
-        } else if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            setList([]);
-            setTyping(false);
         }
     };
 
     const open = list.length > 0;
+    // Escape closes the list before the panel it is in (lib/layers.js).
+    useLayer(() => {
+        asked.current += 1;
+        setList([]);
+        setTyping(false);
+    }, open);
     return (
         <div className="field location-field">
             <label className="field-label row" htmlFor={`${id}-input`}>

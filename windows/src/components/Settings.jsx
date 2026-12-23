@@ -157,6 +157,7 @@ export function Settings({ onClose, start = null }) {
   return (
     <SidePanel
       className="settings-panel"
+      savesTyped
       title={sub ? subTitle(sub) : titleOf(current)}
       onClose={onClose}
       onBack={current || sub ? back : null}
@@ -605,23 +606,35 @@ export function CalendarList() {
   const all = useStore((s) => s.calendars);
   const settings = useStore((s) => s.settings);
   const calError = useStore((s) => s.calError);
+  const accountErrors = useStore((s) => s.calAccountErrors);
   const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
   if (calError) return <p className="error-line">{t('settings.calError', { error: calError })}</p>;
   if (!all.length) return <p className="muted">{t('common.loading')}</p>;
+  const failed = Object.values(accountErrors).map((error) => <p key={error} className="error-line">{t('settings.calError', { error })}</p>);
   // Every calendar under its own account (Wim, 2026-12-12), the compact ones too, in the user's
   // order (Volgorde): the ordinary calendars first, then the compact ones in the Compact order.
   const groups = calendarsByAccount(all, googleAccounts, settings.calOrder || []);
   const rank = entryRank(settings);
   const rows = (list) => [...list.filter((c) => !compactOn(settings, c.id)), ...list.filter((c) => compactOn(settings, c.id)).sort((a, b) => rank(a.id) - rank(b.id))];
   if (groups.length > 1) {
-    return groups.map((g) => (
-      <div key={g.acct} className="stack" style={{ gap: 6 }}>
-        <h3 className="section-title">{g.name || t('service.google')}</h3>
-        <CalendarRows calendars={rows(g.calendars)} />
-      </div>
-    ));
+    return (
+      <>
+        {failed}
+        {groups.map((g) => (
+          <div key={g.acct} className="stack" style={{ gap: 6 }}>
+            <h3 className="section-title">{g.name || t('service.google')}</h3>
+            <CalendarRows calendars={rows(g.calendars)} />
+          </div>
+        ))}
+      </>
+    );
   }
-  return <CalendarRows calendars={rows(groups[0]?.calendars || [])} />;
+  return (
+    <>
+      {failed}
+      <CalendarRows calendars={rows(groups[0]?.calendars || [])} />
+    </>
+  );
 }
 
 /** Shows or hides calendar `id` in the whole app (Settings › Agenda's), and reloads the events. */
@@ -872,6 +885,7 @@ function Calendars() {
   const calendars = useStore((s) => s.calendars);
   const calColor = useStore((s) => s.calColor);
   const calError = useStore((s) => s.calError);
+  const accountErrors = useStore((s) => s.calAccountErrors);
   const events = useStore((s) => s.events);
   const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
   const loadCalendars = useStore((s) => s.loadCalendars);
@@ -900,6 +914,7 @@ function Calendars() {
   return (
     <Section id="s-cals" title={t('settings.calendars')}>
       {calError && <p className="error-line">{t('settings.calError', { error: calError })}</p>}
+      {!calError && Object.values(accountErrors).map((error) => <p key={error} className="error-line">{t('settings.calError', { error })}</p>)}
       {!calError && !calendars.length && <p className="muted">{t('common.loading')}</p>}
       {plain.length > 0 && (
         <div className="list">
@@ -991,7 +1006,7 @@ export function ProjectEditor({ project: p, onDeleted, compact = false, focusNam
     <div className="sub">
       <div className="grid2">
         <Field label={t('settings.projectName')}>
-          <input ref={nameRef} className="input" defaultValue={p.name} onFocus={() => (nameSeen.current = nameRef.current.value)} onBlur={saveName} />
+          <input ref={nameRef} className="input" defaultValue={p.name} onFocus={() => (nameSeen.current = nameRef.current.value)} onBlur={saveName} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
         </Field>
         <div className="field">
           <span>{t('settings.projectColor')}</span>

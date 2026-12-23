@@ -284,9 +284,10 @@ function calendarOptions(calendars, accounts) {
 
 /**
  * "Gasten toevoegen": chips for the guests, an address field (Enter, comma or semicolon adds it)
- * and suggestions from the guests of the loaded events and your Google Contacts.
+ * and suggestions from the guests of the loaded events and your Google Contacts. `onUnread(true)`
+ * while the field holds something that is no address: saving then would leave that guest out.
  */
-function GuestEditor({ guests, onChange, own, rights, onRights }) {
+function GuestEditor({ guests, onChange, own, rights, onRights, onUnread }) {
     const t = useT();
     const events = useStore((s) => s.events);
     const contacts = useStore((s) => s.contacts);
@@ -299,6 +300,10 @@ function GuestEditor({ guests, onChange, own, rights, onRights }) {
     );
     const [text, setText] = useState("");
     const [error, setError] = useState("");
+    useEffect(() => {
+        onUnread(!!error);
+        return () => onUnread(false);
+    }, [error, onUnread]);
     const listId = useId();
     const suggestions = suggestGuests(known, text, { exclude: guests, own });
     const commit = (value) => {
@@ -713,6 +718,7 @@ function EventPanel({ calId, id, onClose }) {
     formRef.current = form;
     // The block menu's actions, also here (the calendar opens them with a right-click).
     const [more, setMore] = useState(null);
+    const [guestUnread, setGuestUnread] = useState(false);
     const moreBtn = useRef(null);
     const [busy, run] = useBusy();
     // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
@@ -844,7 +850,7 @@ function EventPanel({ calId, id, onClose }) {
     const repeatable = canEdit && !isSlot && !ev.routineId && !["birthday", "fromGmail"].includes(ev.eventType) && (!seriesId || !!series);
     const kept = repeatable && (seriesId ? seriesRepeat(series, ev, form.allDay || form.zone === zoneOf(ev) ? form.start : rezone(form.start, form.zone, zoneOf(series)), asDates(series, form.allDay)) : { value: NO_REPEAT, start: onZone(form, form.zone).start });
     const newRepeat = repeatable && repeat && !sameRepeat(repeat, kept.value, kept.start) ? repeat : null;
-    const problem = canEdit ? rangeProblem(form) || (newRepeat && repeatProblem(newRepeat, kept.start)) : null;
+    const problem = canEdit ? rangeProblem(form) || (newRepeat && repeatProblem(newRepeat, kept.start)) || guestUnread : null;
     // Only what was changed here: a change made elsewhere since loading stays.
     const collectChanges = () => {
         const changes = { calId: form.calId };
@@ -1211,6 +1217,7 @@ function EventPanel({ calId, id, onClose }) {
                     guests={form.guests}
                     onChange={(guests) => edit({ guests })}
                     own={own}
+                    onUnread={setGuestUnread}
                     rights={form.guestRights}
                     onRights={(guestRights) => edit({ guestRights })}
                 />
@@ -3145,7 +3152,8 @@ function TimeForm({
     const canCall = kind === "event" && !status && canMeet(calendars.find((c) => c.id === calId));
     const slotProjectId =
         (settings.projects.find((p) => p.name === projectName) || {}).id || null;
-    const problem = rangeProblem(when) || (kind === "event" && repeatProblem(repeat, repeatStart));
+    const [guestUnread, setGuestUnread] = useState(false);
+    const problem = rangeProblem(when) || (kind === "event" && repeatProblem(repeat, repeatStart)) || guestUnread;
     const submit = (e) => {
         e.preventDefault();
         if (!problem) run(create);
@@ -3382,6 +3390,7 @@ function TimeForm({
                             guests={guests}
                             onChange={setGuests}
                             own={ownAddresses(calId)}
+                            onUnread={setGuestUnread}
                             rights={guestRights}
                             onRights={setGuestRights}
                         />

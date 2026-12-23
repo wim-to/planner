@@ -15,7 +15,7 @@ import { changeZone, ownZone, rebaseAttachments, rezone, rightsBody, seriesInZon
 import { validZone } from '../lib/zones.js';
 import { asDates, createGoogle, isBirthdays, isNetworkError, isScopeError, toGoogleRaw, toGoogleTimes, withAccount } from '../lib/google.js';
 import { isStatus, statusFixed, statusProps, statusTimes } from '../lib/statusEvents.js';
-import { accountKnown, accountName, createOutbox, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
+import { accountKnown, accountName, calendarOf, createOutbox, eventKey, isTempId, overlay, packDates, replaceId, unpackDates } from '../lib/outbox.js';
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { doneSince, normalizeRoutinesPeriod, normalizeStatsPeriod, statsPeriodsOf, statsWindow } from '../lib/stats.js';
 import { createNotion, dateProps, dateValue, isMultiSource, keepDateEnd, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
@@ -50,7 +50,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, followingTimes, hasCount, isFirst, occurrenceBody, scopeQuestion, moveRecurrence, seriesZone, shiftSeriesTimes, splitRecurrence, withSkipped } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, reminderState, remapRoutines, routineReminders } from '../lib/routines.js';
-import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, markRun, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
+import { SLEPT_MS, buildSchedule, lateRoutines, LATE_ROUTINE_MS, markRun, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
@@ -263,6 +263,8 @@ export const useStore = create((set, get) => {
   };
   // A request that never reached the service gets one translated line instead of the browser's own text ("Failed to fetch").
   const errText = (e) => (isSessionEnded(e) ? SESSION_ENDED : isNetworkError(e) ? t('error.offline') : isMultiSource(e) ? t('error.multiSource') : rawErrText(e));
+  /** Why Google's calendars could not be read; without the permission, what to do about it. */
+  const calErrText = (e) => (isScopeError(e) ? t('calendar.noAccess') : errText(e));
   const signInFailedText = (service, error) => {
     const reason = signInReason(error);
     const vars = { service: t(`service.${service}`), reason };
@@ -448,6 +450,11 @@ export const useStore = create((set, get) => {
     const entry = { ...task, done: true, justDone: true, doneAt: task.src === 'notion' ? null : String(now.getTime()), edited: now.toISOString() };
     set((s) => ({ doneTasks: { ...s.doneTasks, list: [...s.doneTasks.list.filter((x) => x.key !== task.key), ...(done ? [entry] : [])] } }));
   };
+  /** Puts a task whose tick is undone back in the list it was in: a load meanwhile left it out as done. */
+  const putBack = (task, sid) => {
+    tasksGuard.wrote();
+    set((s) => (s.tasks[sid] && !s.tasks[sid].list.some((x) => x.key === task.key) ? { tasks: { ...s.tasks, [sid]: { ...s.tasks[sid], list: [...s.tasks[sid].list, task] } } } : {}));
+  };
   /** Takes a deleted or ticked-off task out of the lists; loads don't bring it back (lib/taskEdits.js). */
   const dropTask = (task) => {
     taskEdits.record(task.key);
@@ -493,10 +500,12 @@ export const useStore = create((set, get) => {
     return view === 'schedule' ? { ...r, end: addDays(r.start, s.scheduleLen) } : r;
   };
   // For the outbox: the item as this device has it (raw, for the answer to a queued change) and its name.
-  const currentRaw = (service, id) => {
+  const currentRaw = (service, { target: id, check }) => {
     if (!id) return null;
     if (service === 'google') {
-      const ev = get().events.find((x) => x.id === id);
+      // The same meeting can be in two calendars, under one id.
+      const calId = calendarOf({ path: check });
+      const ev = get().events.find((x) => x.id === id && x.calId === calId) || get().events.find((x) => x.id === id);
       return ev ? toGoogleRaw(ev) : null;
     }
     if (service === 'notion') {
@@ -526,6 +535,7 @@ export const useStore = create((set, get) => {
     return body.name || body.title || '';
   };
   // Loaded items keep the local version while a write for them waits in the outbox.
+  const withQueuedEvents = (loaded, local) => (outbox ? overlay(loaded, local, outbox.eventTargets(), (x) => eventKey(x.calId, x.id)) : loaded);
   const withQueued = (service, loaded, local) => (outbox ? overlay(loaded, local, outbox.targets(service)) : loaded);
 
   // Everything loads for the whole month(s) around what is shown (see loadWindow); `ahead` reaches
@@ -568,6 +578,8 @@ export const useStore = create((set, get) => {
     signingIn: null,
     calendars: [],
     calError: null,
+    calAccountErrors: {},
+    calReauth: null,
     events: [],
     eventErrors: {},
     loadingEvents: false,
@@ -735,7 +747,7 @@ export const useStore = create((set, get) => {
       outbox = createOutbox({
         storage: platform.storage,
         send,
-        current: (service, d) => currentRaw(service, d.target),
+        current: (service, d) => currentRaw(service, d),
         seen: (service, d) => seenRaw(service, d.target),
         label: (service, req, d) => labelOf(service, req, d.target),
         onChange: (pending) => set({ pending }),
@@ -867,8 +879,7 @@ export const useStore = create((set, get) => {
         // The PC slept (or the tab was frozen): the data is loaded again and the reminders planned
         // again, so what was missed comes late ([buildSchedule]'s fired).
         const tickAt = Date.now();
-        // Five minutes: a hidden tab's timers run only about once a minute, which is no sleep.
-        const slept = tickAt - lastTickAt > 5 * 60000;
+        const slept = tickAt - lastTickAt > SLEPT_MS;
         lastTickAt = tickAt;
         // Loaded first: what changed elsewhere meanwhile (a moved meeting, a routine ticked off on
         // the phone) must not come late. Planned again after it either way.
@@ -917,6 +928,8 @@ export const useStore = create((set, get) => {
       if (!get().accounts.google.connected) return;
       await get().flushOutbox();
       await Promise.all([docs.settings.pull(), docs.planning.pull()]);
+      // An extra account that didn't answer a moment ago is asked again; one that must sign in again isn't.
+      if (Object.keys(get().calAccountErrors).length && !get().calReauth) await get().loadCalendars();
       await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
       get().ensureRoutineSeries();
       get().migratePlannedRoutines();
@@ -1121,6 +1134,8 @@ export const useStore = create((set, get) => {
         gtaskTimes: null,
         calendars: [],
         calError: null,
+        calAccountErrors: {},
+        calReauth: null,
         events: [],
         eventErrors: {},
         loadingEvents: false,
@@ -1284,7 +1299,7 @@ export const useStore = create((set, get) => {
     /**
      * Every Google account's calendar list (the main account first): a calendar is read and written
      * with the account that owns it, else the first account that lists it. An extra account that
-     * fails keeps its calendars.
+     * fails keeps its calendars, and says so (`calAccountErrors`, by account).
      */
     async loadCalendars() {
       const extra = (get().accounts.list?.google || []).filter((a) => !a.main && !a.expired);
@@ -1293,12 +1308,13 @@ export const useStore = create((set, get) => {
       const [mainResult, ...extraResults] = await Promise.all([undefined, ...extra.map((a) => a.acct)].map((acct) => api.google.calendars(acct).then((calendars) => ({ calendars }), (error) => ({ error }))));
       if (!same()) return;
       if (mainResult.error) {
-        set({ calError: errText(mainResult.error) });
+        set({ calError: calErrText(mainResult.error), calReauth: isScopeError(mainResult.error) ? 'main' : null });
         return;
       }
       const lists = [{ acct: 'main', calendars: mainResult.calendars }, ...extra.map((a, i) => ({ acct: a.acct, calendars: extraResults[i].error ? before.filter((c) => c.acct === a.acct) : extraResults[i].calendars }))];
+      const calAccountErrors = Object.fromEntries(extra.flatMap((a, i) => (extraResults[i].error ? [[a.acct, `${a.name || t('service.google')}: ${calErrText(extraResults[i].error)}`]] : [])));
       // The birthdays calendar is named in the app's language (Google names it after nothing).
-      set({ calendars: mergeAccountCalendars(lists).map((c) => (c.birthdays ? { ...c, name: t('calendar.birthdays') } : c)), calError: null });
+      set({ calendars: mergeAccountCalendars(lists).map((c) => (c.birthdays ? { ...c, name: t('calendar.birthdays') } : c)), calError: null, calAccountErrors, calReauth: extraResults.some((r) => isScopeError(r.error)) ? 'extra' : null });
       saveCache();
     },
     calOn(id) {
@@ -1378,7 +1394,7 @@ export const useStore = create((set, get) => {
       }
       const span = spanAfter(from, to, fresh);
       const all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key: (e) => `${e.calId}|${e.id}` });
-      set({ events: withQueued('google', all, get().events), eventErrors, loadingEvents: false, loadedRange: span });
+      set({ events: withQueuedEvents(all, get().events), eventErrors, loadingEvents: false, loadedRange: span });
       triedAt.events = Date.now();
     },
 
@@ -2397,6 +2413,8 @@ export const useStore = create((set, get) => {
      */
     async completeTask(task, { noUndo = false, status = null } = {}) {
       if (task.gOnly || task.done) return false;
+      // Where Ongedaan maken puts it back; a load while it is sent can already leave it out.
+      const sid = Object.keys(get().tasks).find((k) => get().tasks[k].list.some((x) => x.key === task.key));
       try {
         if (task.src === 'gtasks') {
           await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
@@ -2433,6 +2451,7 @@ export const useStore = create((set, get) => {
               const cur = findTask(task.key) || { ...task, status: done, done: true };
               const ok = await get().updateTask(cur, { status: before.name, noUndo: true });
               if (ok) {
+                putBack({ ...cur, done: false, status: before }, sid);
                 patchTask(task.key, { done: false, status: before });
                 taskEdits.record(task.key, { done: false, status: before });
               }
@@ -3196,9 +3215,10 @@ export const useStore = create((set, get) => {
           // A refused call keeps what is shown.
           if (res.error) for (const p of res.list) errors[p.id] = res.error;
           else {
-            // This account's entries of the weeks loaded before stay next to the new ones.
+            // This account's entries of the weeks loaded before stay next to the new ones. Toggl runs one
+            // timer at a time: another one running means the one shown was stopped.
             const mine = entries.filter((e) => (e.acct || '0') === res.acct);
-            const kept = mergeLoaded(mine, res.entries, from, to, spanAfter(from, to, fresh), { keep: (e) => !e.running });
+            const kept = mergeLoaded(mine, res.entries, from, to, spanAfter(from, to, fresh), { always: (e) => e.running && !res.entries.some((x) => x.running) });
             entries = [...entries.filter((e) => (e.acct || '0') !== res.acct), ...kept];
           }
         }
@@ -3230,6 +3250,12 @@ export const useStore = create((set, get) => {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
       }
+    },
+    /** The timer of an event's or slot's menu (lib/eventTimer.js), in the service its project tracks its time in. */
+    startEventTimer(timer) {
+      const project = get().settings.projects.find((p) => p.id === timer.projectId);
+      if (project && !project.time && project.toggl) return get().startTogglTimer({ projectId: timer.projectId, description: timer.description });
+      return get().startTimer(timer);
     },
     /**
      * Starts a Toggl timer for a Planner project with Toggl (a running Toggl timer of that account

@@ -180,4 +180,16 @@ class FacetsTest {
         assertEquals("Klant A", NotionProps.pageTitle(page))
         assertEquals("", NotionProps.pageTitle(null))
     }
+
+    @Test
+    fun `a Notion task just ticked off filters on its new status`() {
+        val t = task("t1", SourceKind.NOTION, status = "Klaar", propFacets = f("status" to "Bezig", "prop:Soort" to "Bug"))
+        assertEquals(f("src" to "notion", "status" to "Klaar", "prop:Soort" to "Bug"), Facets.taskFacets(t))
+        // Two status properties: only the task's own one follows.
+        val two = task("t3", SourceKind.NOTION, status = "Klaar", propFacets = f("status" to "Test", "status" to "Bezig"))
+            .copy(seen = kotlinx.serialization.json.Json.parseToJsonElement("""{"properties":{"Status":{"type":"status","status":{"name":"Bezig"}}}}""").jsonObject)
+        assertEquals(f("src" to "notion", "status" to "Test", "status" to "Klaar"), Facets.taskFacets(two))
+        val none = task("t2", SourceKind.NOTION, status = "Klaar", propFacets = f("prop:Soort" to "Bug"))
+        assertEquals(f("src" to "notion", "prop:Soort" to "Bug"), Facets.taskFacets(none))
+    }
 }

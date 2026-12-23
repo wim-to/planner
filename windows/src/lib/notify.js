@@ -231,7 +231,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     for (const ev of events) {
       if (ev.eventType === 'birthday' || ev.eventType === 'workingLocation' || !isVisible(ev.calId, ev) || !calNotify(ev.calId) || ev.status === 'cancelled' || ev.selfDeclined) continue;
       for (const minutes of eventReminderMinutes(ev, defaults[ev.calId])) {
-        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, until: ev.allDay ? dayAfter(ev.start) : 0, target: { type: 'event', calId: ev.calId, id: ev.id } });
+        add({ id: `ev:${ev.calId}:${ev.id}:${minutes}`, at: new Date(ev.start.getTime() - minutes * MIN), kind: 'event', title: ev.title, when: ev.start.getTime(), allDay: ev.allDay, over: ev.allDay ? 0 : ev.end?.getTime() || 0, until: ev.allDay ? dayAfter(ev.start) : 0, target: { type: 'event', calId: ev.calId, id: ev.id } });
       }
     }
   }
@@ -248,7 +248,7 @@ export function buildSchedule({ events = [], tasks = [], entries = [], calendars
     if (task.done || !projectNotify(task.projectId)) continue;
     if (n.taskPlanning && task.ps) {
       const tt = taskTimes(task);
-      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, until: tt.allDay ? dayAfter(tt.start) : 0, group: task.projectId, target: { type: 'task', key: task.key } });
+      if (tt) add({ id: `plan:${task.key}:${task.ps}`, at: tt.allDay ? allDayMoment(tt.start, n.allDayTime, n.lead) : new Date(tt.start.getTime() - n.lead * MIN), kind: 'planning', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, over: tt.allDay ? 0 : tt.end?.getTime() || 0, until: tt.allDay ? dayAfter(tt.start) : 0, group: task.projectId, target: { type: 'task', key: task.key } });
       if (tt) {
         for (let day = dayStart(new Date(now)); day.getTime() < end; day = addDays(day, 1)) {
           if (carriesOver(task, day)) add({ id: `late:${task.key}:${task.ps}:${ymd(day)}`, at: allDayMoment(day, n.allDayTime, 0), kind: 'overdue', title: task.title, when: tt.start.getTime(), allDay: tt.allDay, until: dayAfter(day), group: task.projectId, target: { type: 'task', key: task.key } });
@@ -419,6 +419,22 @@ export function rememberTarget(targets, id, target, keep = CLICK_TARGETS_KEPT) {
   return targets;
 }
 
+/** A clock that skipped this long: the PC slept. A hidden tab's timers run only about once a minute, which is no sleep. */
+export const SLEPT_MS = 5 * 60000;
+
+/**
+ * Whether a reminder whose moment the PC slept through is left out when its timer fires at last: only
+ * a meeting or a task's planned hours that are over by now ([over], when they end). Everything else
+ * shows, also when it may have moved meanwhile: a reminder too many beats one that never comes, and
+ * [buildSchedule]'s late ones don't bring back everything (one that showed before the meeting moved,
+ * one of more than a day ago). A combined one is only left out when all its parts are.
+ */
+export function sleptThrough(item, now) {
+  if (now - item.at <= SLEPT_MS) return false;
+  if (item.parts) return item.parts.every((p) => sleptThrough({ ...p, at: item.at }, now));
+  return !!item.over && item.over > item.when && item.over <= now;
+}
+
 /**
  * Keeps one timer per scheduled notification; call with each new schedule. `show(item)` fires.
  * Items already shown (by id) are not shown again.
@@ -429,7 +445,7 @@ export function createNotifier({ show, setTimer = setTimeout, clearTimer = clear
   // id → the time it showed for.
   const shown = new Map();
   // What the notification says and opens: a timer set for an older version is set again.
-  const sigOf = (item) => JSON.stringify([item.title, item.when, item.allDay, item.kind, item.left, item.hours, item.target, (item.parts || []).map((p) => [p.id, p.title])]);
+  const sigOf = (item) => JSON.stringify([item.title, item.when, item.over, item.allDay, item.kind, item.left, item.hours, item.target, (item.parts || []).map((p) => [p.id, p.title])]);
   return {
     update(schedule) {
       const ids = new Set(schedule.map((s) => s.id));
@@ -455,6 +471,7 @@ export function createNotifier({ show, setTimer = setTimeout, clearTimer = clear
           sig,
           h: setTimer(() => {
             timers.delete(item.id);
+            if (sleptThrough(item, now())) return;
             shown.set(item.id, item.at);
             show(item);
           }, Math.max(0, item.at - now())),

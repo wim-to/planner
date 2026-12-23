@@ -587,6 +587,7 @@ export default {
   'common.back': 'Retour',
   'settings.calendars': 'Agendas',
   'settings.calError': 'Impossible de charger les agendas : {error}',
+  'calendar.noAccess': 'Planner n’a pas accès à votre Google Agenda. Reconnectez-vous et cochez l’autorisation pour l’agenda.',
   'settings.calColor': 'Couleur de {name}',
   'calendar.colorFailed': 'La couleur n’a pas pu être enregistrée dans Google : {error}',
   'settings.calsMine': 'Mes agendas',

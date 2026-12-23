@@ -13,6 +13,14 @@ export function pushLayer(close) {
   };
 }
 
+/**
+ * Lets the field somebody is typing in go before its panel closes: Settings saves a text when its
+ * field is left, and a field that disappears with its panel never says that it was left.
+ */
+export function leaveField(panel, active) {
+  if (panel && active && active !== panel && panel.contains(active)) active.blur();
+}
+
 /** Closes the topmost layer. False when nothing is open. */
 export function closeTopLayer() {
   const layer = stack[stack.length - 1];

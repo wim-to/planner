@@ -23,7 +23,7 @@ import {
     parseDay,
     stepClock,
 } from "../lib/format.js";
-import { pushLayer } from "../lib/layers.js";
+import { leaveField, pushLayer } from "../lib/layers.js";
 import { radioStep, readableOn, tabWrap } from "../lib/uiHelpers.js";
 import { isDay } from "../lib/planFields.js";
 import { showsAsLinks, splitLinks } from "../lib/links.js";
@@ -510,6 +510,7 @@ export function SidePanel({
     onBack = null,
     backLabel = "",
     closeLabel = null,
+    savesTyped = false,
 }) {
     const t = useT();
     const ref = useRef(null);
@@ -528,7 +529,10 @@ export function SidePanel({
     // Closed by hand (the cross, Escape): a form with unsaved changes asks first (lib/leaveGuard.js).
     const closeByHand = () => useStore.getState().leavePanel(onClose);
     // Inside a page of the panel (Settings), Escape and the arrow go back to its list first.
-    useLayer(onBack || closeByHand);
+    useLayer(() => {
+        if (savesTyped) leaveField(ref.current, document.activeElement);
+        (onBack || closeByHand)();
+    });
     const paged = !!onBack;
     const wasPaged = useRef(paged);
     useEffect(() => {

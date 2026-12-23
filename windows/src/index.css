@@ -3428,6 +3428,34 @@ kbd {
         width: 40px;
     }
 }
+/* The narrowest phones: the filter button of the lists fits beside a running timer too. */
+@media (pointer: coarse) and (max-width: 359px) {
+    .topbar {
+        padding-inline: 4px;
+    }
+    .topbar .icon-btn {
+        width: 36px;
+    }
+    .topbar > .timer-chip .pulse {
+        display: none;
+    }
+}
+/* The same just above a phone's width, where the tabs join the bar: the account button stays inside. */
+@media (pointer: coarse) and (min-width: 600px) and (max-width: 699px) {
+    .topbar {
+        column-gap: 2px;
+        padding-inline: 8px;
+    }
+    .topbar > .icon-btn,
+    .topbar > .list-actions .icon-btn {
+        width: 40px;
+    }
+}
+@media (pointer: coarse) and (min-width: 600px) and (max-width: 619px) {
+    .topbar > .brand {
+        display: none;
+    }
+}
 @media (min-width: 600px) {
     .only-phone {
         display: none !important;

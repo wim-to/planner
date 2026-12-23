@@ -144,6 +144,8 @@ private class TaskForm(private var task: Task, private var cuDueMinute: Int?) {
     var schema by mutableStateOf<NotionSchema?>(null)
     var loaded by mutableStateOf(false)
     var failed by mutableStateOf(false)
+    /** Notion: the page couldn't be read now (offline): the title, status and planning come from the loaded task. */
+    var partial by mutableStateOf(false)
     val before = mutableStateMapOf<String, Any?>()
     val values = mutableStateMapOf<String, Any?>()
     /** The page's dates as Notion has them, with their end (the rows show the start). */
@@ -221,6 +223,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var schema by form::schema
     var loaded by form::loaded
     var failed by form::failed
+    var partial by form::partial
     val before = form.before
     val values = form.values
     var users by form::users
@@ -260,22 +263,32 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
 
     LaunchedEffect(task.id, attempt) {
         // After a rotation the loaded choices are still here, and so is what was typed.
-        if (loaded && !failed) return@LaunchedEffect
+        if (loaded && !failed && !partial) return@LaunchedEffect
         loaded = false
         failed = false
         if (task.kind == SourceKind.NOTION) {
             val sc = vm.repo.schemaFor(task)
             val page = vm.repo.notionPage(task)
-            if (sc == null || page == null) {
+            if (sc == null) {
                 failed = true
+            } else if (page == null) {
+                schema = sc
+                sc.statusProp?.takeIf { p -> !partial && sc.props.any { it.name == p && it.type in TaskProps.EDITABLE } }?.let { p ->
+                    before[p] = task.status
+                    values[p] = task.status
+                }
+                partial = true
             } else {
                 schema = sc
+                // What was already changed while the page couldn't be read stays.
+                val typed = values.filter { (k, v) -> v != before[k] }
+                partial = false
                 form.page = page.o("properties")
                 sc.props.filter { it.type in TaskProps.EDITABLE && it.name != task.planProp }.forEach { p ->
                     val v = TaskProps.read(p.type, page.o("properties").o(p.name))
                     before[p.name] = v
                     if (p.type == "date") page.o("properties").o(p.name).o("date")?.let { form.dates[p.name] = it }
-                    values[p.name] = v
+                    values[p.name] = if (p.name in typed) typed[p.name] else v
                 }
                 form.relations = sc.props.filter { it.type == "relation" }.map { p ->
                     p.name to NotionProps.relationIds(page.o("properties").o(p.name)).map(Facets::pageKey)
@@ -350,13 +363,15 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             val title = gtTitle.trim().ifEmpty { task.title }
             val titleProp = schema?.titleProp?.takeIf { it.isNotEmpty() && title != task.title }
             val texts = types.filterValues { it == "rich_text" }.keys + listOfNotNull(titleProp)
-            val was = form.page?.let { p -> JsonObject(p.filterKeys { it in texts }) }
+            // Not read (offline): the title as it was last read keeps its links, when it is still this title.
+            val seen = task.seen.o("properties")?.takeIf { p -> schema?.titleProp?.let { NotionProps.plainText(p.o(it)) } == task.title }
+            val was = (form.page ?: seen)?.let { p -> JsonObject(p.filterKeys { it in texts }) }
             val fwd = KeepRest.keep(if (titleProp != null) JsonObject(props + (titleProp to TaskProps.title(title))) else props, was)
             val back = JsonObject((if (titleProp != null) undo + (titleProp to TaskProps.title(task.title)) else undo) + KeepRest.restored(fwd.keys, was))
             if (fwd.isEmpty()) return done(task)
             val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
             val opt = schema?.statusOptions?.firstOrNull { it.name == st }
-            val dl = task.deadlineProp?.let { values[it] as? String }
+            val dl = task.deadlineProp?.let { if (it in values.keys) values[it] as? String else task.deadlineFull ?: task.deadline }
             val updated = task.copy(
                 title = title,
                 status = st,
@@ -416,7 +431,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         // Every kind of task can be deleted (Wim, 2026-12-05), except a repeating Google task only Google's sync service shows; Notion keeps the page in its trash.
         onDelete = if (task.kind == SourceKind.GTASKS && task.gOnly) null else ({ confirmDelete = true }),
         // Ticking off, after "Taak voltooien?", for every source that can hold it (Wim, 2026-12-06).
-        secondary = if (vm.canComplete(task)) PanelAction(stringResource(R.string.action_complete), enabled = !saving) { confirmComplete = true } else null,
+        secondary = if (vm.canComplete(task)) PanelAction(stringResource(R.string.action_complete), enabled = !saving && (loaded || attempt == 0)) { confirmComplete = true } else null,
         actions = { IconTooltip(stringResource(
             when (task.kind) {
                 SourceKind.NOTION -> R.string.open_in_notion
@@ -494,13 +509,14 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                         task, model, planDraft, slots, meeting,
                         deadline = dlDay,
                         moreSlots = moreSlots,
-                        hasDeadline = dlProp != null,
+                        hasDeadline = dlProp != null || (partial && task.deadline != null),
+                        deadlineEditable = !partial,
                         onDeadline = { d, m -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, m, zone) } },
                         ownMinutes = { vm.repo.ownMinutes(task) },
                         deadlineMinute = dlMin,
                         withTime = true,
                         planAccess = planAccess,
-                        openPicker = planFirst,
+                        openPicker = planFirst && attempt == 0,
                     )
                 }
                 SourceKind.GTASKS -> WhenSection(
@@ -513,11 +529,11 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                     planAccess = planAccess,
                     deadlineEditable = gtDueEditable,
                     hint = whenHint,
-                    openPicker = planFirst,
+                    openPicker = planFirst && attempt == 0,
                 )
                 SourceKind.CLICKUP -> WhenSection(
                     task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { d, m -> cuDue = d; cuDueMin = m }, { vm.repo.ownMinutes(task) }, cuDueMin, true, planAccess,
-                    openPicker = planFirst,
+                    openPicker = planFirst && attempt == 0,
                     moreSlots = moreSlots,
                     extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
                         {
@@ -538,6 +554,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
         when {
             !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            partial -> LoadFailed(stringResource(R.string.task_load_partial), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->
                 body?.let { b -> PageBody(b, stringResource(R.string.task_read_more_notion)) { context.openWeb(task.url) } }
                 // Every other property in one card, in the order of the database's first view (the status

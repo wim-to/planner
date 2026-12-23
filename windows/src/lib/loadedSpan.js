@@ -35,7 +35,7 @@ export function loadedSpan(old, from, to, maxDays = MAX_DAYS) {
  * `keep` leaves out old items that must come from the new load only (a running timer). Items
  * without an end count by their start.
  */
-export function mergeLoaded(old, loaded, from, to, span, { key = (x) => x.id, keep = () => true } = {}) {
+export function mergeLoaded(old, loaded, from, to, span, { key = (x) => x.id, keep = () => true, always = () => false } = {}) {
   const f = ms(from);
   const t = ms(to);
   const keys = new Set(loaded.map(key));
@@ -43,6 +43,8 @@ export function mergeLoaded(old, loaded, from, to, span, { key = (x) => x.id, ke
     const s = ms(o.start);
     if (s == null || Number.isNaN(s)) return false;
     const e = Math.max(o.end ? ms(o.end) : s, s + 1);
+    // Not asked for by this load, however far away it started: a running timer.
+    if (always(o)) return !keys.has(key(o)) && (s < f || s >= t);
     return keep(o) && !keys.has(key(o)) && (e <= f || s >= t) && e > ms(span.from) && s < ms(span.to);
   });
   return [...kept, ...loaded];

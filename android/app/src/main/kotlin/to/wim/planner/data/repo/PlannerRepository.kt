@@ -785,6 +785,8 @@ class PlannerRepository(
             val togglRaw = LoadedSpan.merge(
                 old.togglRaw, togglLoad.raw, from - Dates.DAY, to + Dates.DAY, span, { it.start }, { it.start }, { "${it.acct}:${it.id}" },
                 keep = { !it.running && it.acct in togglLoad.stamps },
+                // Toggl runs one timer at a time: another one running means the one shown was stopped.
+                always = { e -> e.running && e.acct in togglLoad.stamps && togglLoad.raw.none { it.running && it.acct == e.acct } },
             )
             val data = PlannerData(
                 calendars = calendars,
@@ -3116,7 +3118,7 @@ class PlannerRepository(
                     val updated = task.copy(status = done, statusGroup = "complete", statusColor = opt?.color ?: task.statusColor)
                     replaceTask(updated)
                     notionFor(task).updatePage(task.id, fwd)
-                    _notices.emit(Notice.TaskCompleted { updateNotionTask(updated, back, task) })
+                    _notices.emit(Notice.TaskCompleted { replaceOrAdd(updated); updateNotionTask(updated, back, task) })
                 }
                 else -> {
                     val list = task.listId ?: return false
@@ -3125,7 +3127,7 @@ class PlannerRepository(
                     replaceTask(updated)
                     clickupFor(task).updateTask(task.rawId, JsonObject(mapOf("status" to JsonPrimitive(done.name))))
                     val old = task.status
-                    _notices.emit(Notice.TaskCompleted(old?.let { o -> { updateClickUpTask(updated, JsonObject(mapOf("status" to JsonPrimitive(o))), task) } }))
+                    _notices.emit(Notice.TaskCompleted(old?.let { o -> { replaceOrAdd(updated); updateClickUpTask(updated, JsonObject(mapOf("status" to JsonPrimitive(o))), task) } }))
                 }
             }
             true
@@ -3149,6 +3151,8 @@ class PlannerRepository(
 
     /** Puts [task] back as it was, also when it had left the lists. */
     private fun replaceOrAdd(task: Task) {
+        // A load that doesn't list it yet (it was complete a moment ago) keeps it.
+        if (_state.value.data.tasks.none { it.id == task.id }) taskEdits.record(clock(), task.id, task, made = true)
         taskEdits.record(clock(), task.id, task)
         _state.update { st ->
             val tasks = if (st.data.tasks.any { it.id == task.id }) st.data.tasks.map { if (it.id == task.id) task else it } else st.data.tasks + task

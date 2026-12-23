@@ -159,6 +159,7 @@
     <string name="planning">Planification</string>
     <string name="task_properties">Propriétés</string>
     <string name="task_load_failed">Impossible de charger la tâche.</string>
+    <string name="task_load_partial">Impossible de charger les autres propriétés.</string>
     <string name="schema_failed">Impossible de charger les champs de la base de données.</string>
     <string name="open_in_notion">Ouvrir dans Notion</string>
     <string name="open_in_clickup">Ouvrir dans ClickUp</string>
@@ -427,7 +428,7 @@
     <string name="notice_task_deleted">Tâche supprimée</string>
     <string name="open_in_gtasks">Ouvrir dans Google Tasks</string>
     <string name="error_prop_missing">« %1$s » n’existe plus dans %2$s. Choisissez une autre propriété de date dans les paramètres.</string>
-    <string name="error_google_scope">Reconnectez-vous à Google pour utiliser Google Tasks</string>
+    <string name="error_google_scope">Reconnectez-vous à Google et cochez toutes les autorisations</string>
     <string name="place_planner">Planner</string>
 
     <!-- Notifications -->

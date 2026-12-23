@@ -159,6 +159,7 @@
     <string name="planning">Planning</string>
     <string name="task_properties">Eigenschappen</string>
     <string name="task_load_failed">De taak kon niet geladen worden.</string>
+    <string name="task_load_partial">De andere eigenschappen konden niet geladen worden.</string>
     <string name="schema_failed">De velden van de database konden niet geladen worden.</string>
     <string name="open_in_notion">Openen in Notion</string>
     <string name="open_in_clickup">Openen in ClickUp</string>
@@ -422,7 +423,7 @@
     <string name="notice_task_deleted">Taak verwijderd</string>
     <string name="open_in_gtasks">Openen in Google Tasks</string>
     <string name="error_prop_missing">“%1$s” bestaat niet meer in %2$s. Kies een andere datumeigenschap in Instellingen.</string>
-    <string name="error_google_scope">Meld je opnieuw aan bij Google om Google Tasks te gebruiken</string>
+    <string name="error_google_scope">Meld je opnieuw aan bij Google en vink alle toestemmingen aan</string>
     <string name="place_planner">Planner</string>
 
     <!-- Notifications -->

@@ -37,7 +37,16 @@ export const DONE_VALUE = '__done';
 /** The facets of a task (Notion, ClickUp or Google Tasks). */
 export function taskFacets(task) {
   const out = [['src', task.src]];
-  if (task.src === 'notion') return [...out, ...notionFacets(task.properties)];
+  if (task.src === 'notion') {
+    // The status as Planner shows it: just ticked off or changed here, the page's properties still have
+    // the old one until the next load. A database can have more than one status property: only the
+    // task's own one follows.
+    const props = task.properties || {};
+    const status = task.status && task.status.name;
+    const name = task.statusProp || Object.keys(props).find((k) => props[k]?.type === 'status');
+    const own = status && props[name]?.type === 'status' ? { ...props, [name]: { ...props[name], status: { name: status } } } : props;
+    return [...out, ...notionFacets(own)];
+  }
   if (task.status && task.status.name) out.push(['status', task.status.name]);
   else if (task.done) out.push(['status', DONE_VALUE]);
   if (task.priority) out.push(['priority', task.priority]);

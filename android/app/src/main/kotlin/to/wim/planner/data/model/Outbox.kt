@@ -106,7 +106,7 @@ data class OutboxOp(
 )
 
 /**
- * The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms), [ids] the temporary ids and the
+ * The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms, a Google event as "google:calendar|id"), [ids] the temporary ids and the
  * real ones they became, [elsewhere] when an item was last changed elsewhere and [known] the items made here.
  */
 @Serializable
@@ -223,6 +223,28 @@ class Outbox(
     private fun sameTarget(op: OutboxOp, service: String, target: String?) =
         op.service == service && target != null && (op.d.target == target || op.temp == target)
 
+    /** Where a queued write leaves its Google event: a move's destination, else the calendar it is in. */
+    private fun calendarAfter(o: OutboxOp): String? = (if (o.d.action == "move") o.req.query["destination"] else null) ?: calendarOf(o.req.path)
+
+    /**
+     * The numbers of the queued writes to one item. A Google event is an id in a calendar: a meeting
+     * two accounts of one person are invited to has one id in both, and a change of one copy says
+     * nothing about the other. Read from the last write back, because a move takes the event along.
+     */
+    private fun writesTo(ops: List<OutboxOp>, service: String, target: String?, calendar: String?): Set<Int> {
+        val out = HashSet<Int>()
+        var at = calendar
+        for (o in ops.asReversed()) {
+            if (!sameTarget(o, service, target)) continue
+            if (service == "google" && at != null) {
+                if (calendarAfter(o) != at) continue
+                at = calendarOf(o.req.path)
+            }
+            out += o.n
+        }
+        return out
+    }
+
     /** The service and request for a full [url] under one of [bases], or null when no queue covers it. */
     fun route(method: String, url: String, body: JsonElement?): Pair<String, OutboxRequest>? {
         val (service, req) = route(bases, url) ?: return null
@@ -233,7 +255,7 @@ class Outbox(
     /** [at]: when it was asked for. [triedAt]: it was sent then, and nobody knows whether it arrived. */
     private fun enqueue(service: String, req: OutboxRequest, d: OutboxWrite, at: Long, triedAt: Long? = null): OutboxResponse {
         synchronized(lock) {
-            val key = "$service:${d.target}"
+            val key = stampKey(service, req, d.target)
             own[key]?.let { state = state.copy(written = state.written + (key to maxOf(state.written[key] ?: 0, it))) }
             val answer = enqueueLocked(service, req, d, at, triedAt?.let { OutboxTry(it, req.body) })
             save()
@@ -250,7 +272,8 @@ class Outbox(
         // What the item said before this change.
         val base = if (d.action == "update") OutboxFields.seenBase(req.body, seen(service, d)) ?: OutboxFields.base(req.body, cur) else null
         // The last queued write for the same item: merge into it where possible.
-        val idx = if (d.target == null) -1 else state.ops.indexOfLast { sameTarget(it, service, d.target) }
+        val item = writesTo(state.ops, service, d.target, calendarOf(req.path))
+        val idx = state.ops.indexOfLast { it.n in item }
         val last = if (idx == -1 || state.ops[idx].n == inflight) null else state.ops[idx]
         val ops = state.ops.toMutableList()
         // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
@@ -261,7 +284,7 @@ class Outbox(
                 val look = last.tried != null && service != "google"
                 // Brought back after a delete that still waited: the event is there as it was, so its
                 // delete is sent, after a move to the calendar it is deleted from (audit 2026-12-23).
-                val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || !sameTarget(it, service, d.target) || (last.restore && it.d.action == "move") }
+                val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || it.n !in item || (last.restore && it.d.action == "move") }
                     .map { if (look && it.n == last.n) it.copy(at = at, deleted = true) else it }
                 state = state.copy(ops = rest)
                 if ((last.tried != null || last.restore) && !look) push(OutboxOp(0, service, req, d, at, null, last.label.ifEmpty { name }, made = last))
@@ -315,8 +338,8 @@ class Outbox(
         // delete). When the event turns out to be there, only those are written (`changes`).
         var changes: OutboxChanges? = null
         if (d.action == "create" && d.target != null && !d.own) {
-            restore = restore || ops.any { it.d.action == "delete" && sameTarget(it, service, d.target) }
-            fun mine(o: OutboxOp) = o.n != inflight && o.d.action == "update" && sameTarget(o, service, d.target)
+            restore = restore || ops.any { it.d.action == "delete" && it.n in item }
+            fun mine(o: OutboxOp) = o.n != inflight && o.d.action == "update" && o.n in item
             // An event brought back whose delete had arrived: the write that says so may have arrived too.
             restore = restore || ((req.body as? JsonObject)?.containsKey("recurrence") != true && ops.any { mine(it) && (it.req.body as? JsonObject).s("status") == "confirmed" })
             if (restore) for (o in ops.filter(::mine)) changes = joined(changes, OutboxChanges(mergeBodies(null, o.req.body), timesOf(o), o.base))
@@ -410,7 +433,7 @@ class Outbox(
         if (d.action == "create") data.s("id")?.let { remember(service, it) }
         if (d.target != null && res.status in 200..299) {
             synchronized(lock) {
-                own["$service:${d.target}"] = stampMs(STAMPS[service]?.let { data?.get(it) }) ?: now()
+                own[stampKey(service, r, d.target, after = true)] = stampMs(STAMPS[service]?.let { data?.get(it) }) ?: now()
                 if (own.size > KNOWN_MAX) own.remove(own.keys.first())
             }
         }
@@ -480,7 +503,9 @@ class Outbox(
      */
     private fun newerThan(op: OutboxOp, item: JsonObject?, times: Map<String, Long>): (List<String>, Boolean) -> Boolean = synchronized(lock) {
         if ((op.d.own || op.made != null) && isUntouched(op.service, item)) return { _, _ -> false }
-        val keys = listOf("${op.service}:${item.s("id")}", "${op.service}:${op.d.target}")
+        val ids = listOf(item.s("id"), op.d.target)
+        // Kept by an older version: without the calendar.
+        val keys = ids.map { stampKey(op.service, op.req, it) } + ids.map { "${op.service}:$it" }
         val stamp = stampMs(STAMPS[op.service]?.let { item?.get(it) })
         val own = keys.maxOf { state.written[it] ?: 0 }
         val tried = op.tried
@@ -541,7 +566,7 @@ class Outbox(
         synchronized(lock) {
             // The item as it was found is this phone's own write, not a change made elsewhere.
             val stamp = stampMs(STAMPS[op.service]?.let { item[it] })
-            state = state.copy(written = state.written + ("${op.service}:$id" to (stamp ?: now())))
+            state = state.copy(written = state.written + (stampKey(op.service, op.req, id) to (stamp ?: now())))
             save()
         }
     }
@@ -606,7 +631,15 @@ class Outbox(
         remap(op, realId, data)
         val stamp = stampMs(STAMPS[op.service]?.let { data?.get(it) })
         synchronized(lock) {
-            if (realId != null) state = state.copy(written = state.written + ("${op.service}:$realId" to (stamp ?: now())))
+            if (realId != null) {
+                val key = stampKey(op.service, op.req, realId, after = true)
+                // A move takes along what is known of changes made elsewhere.
+                val from = state.elsewhere[stampKey(op.service, op.req, realId)]
+                state = state.copy(
+                    written = state.written + (key to (stamp ?: now())),
+                    elsewhere = if (from == null) state.elsewhere else state.elsewhere + (key to maxOf(from, state.elsewhere[key] ?: 0)),
+                )
+            }
             save()
         }
     }
@@ -852,7 +885,7 @@ class Outbox(
         for (o in state.ops) {
             if (o.service != "google") continue
             val id = o.d.target ?: o.temp ?: continue
-            val cal = EVENT_CALENDAR.find(o.req.path)?.groupValues?.get(1)?.let(::dec) ?: continue
+            val cal = calendarOf(o.req.path) ?: continue
             val dest = if (o.d.action == "move") o.req.query["destination"] else null
             if (dest != null && !o.deleted) {
                 m["$cal|$id"] = "delete"
@@ -868,6 +901,20 @@ class Outbox(
         const val TEMP = "local-"
 
         private val EVENT_CALENDAR = Regex("^calendars/([^/]+)/")
+
+        /** The calendar a Google request is about; null for another service's. */
+        fun calendarOf(path: String?): String? = path?.let { EVENT_CALENDAR.find(it) }?.groupValues?.get(1)?.let(::dec)
+
+        /**
+         * What [OutboxState.written] and [OutboxState.elsewhere] name an item by: a Google event by its
+         * calendar too, because a meeting two accounts of one person are invited to has one id in both.
+         * [after]: where a move leaves it.
+         */
+        private fun stampKey(service: String, req: OutboxRequest, id: String?, after: Boolean = false): String {
+            val moved = if (after && req.path.endsWith("/move")) req.query["destination"] else null
+            val cal = if (service == "google") moved ?: calendarOf(req.path) else null
+            return if (cal == null) "$service:$id" else "$service:$cal|$id"
+        }
 
         private const val SETTLE_MS = 5000L
 
