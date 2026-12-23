@@ -184,3 +184,14 @@ test('a routine is written to its own databases and planned in its project\'s ca
   assert.equal(restock.left, 15);
   assert.equal(c.writes[0].token, 'tok0');
 });
+
+test('planned routines on a later page of the calendar count too', async () => {
+  const { ctx } = fakeCtx({ routines: [walk] });
+  const inner = ctx.call;
+  ctx.call = async (service, url, init) => {
+    if (!url.includes('/events?')) return inner(service, url, init);
+    return url.includes('pageToken=p%2F2') ? { items: [event] } : { items: [], nextPageToken: 'p/2' };
+  };
+  const r = (await tools.list_routines.run({}, ctx)).routines[0];
+  assert.equal(r.planned_now, true);
+});

@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -222,9 +223,9 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
         val snapshot by WatchStore.snapshot.collectAsState()
         val nav = rememberSwipeDismissableNavController()
         val page = remember { mutableIntStateOf(0) }
-        val draft = remember { Draft() }
+        val draft = rememberSaveable(saver = Draft.Saver) { Draft() }
         // The form a picker belongs to: a task's day can also be none.
-        var forTask by remember { mutableStateOf(false) }
+        var forTask by rememberSaveable { mutableStateOf(false) }
         val back: () -> Unit = { nav.popBackStack() }
         val created: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
 
@@ -253,11 +254,9 @@ fun PlannerWearApp(request: MutableState<MainActivity.Opened?>, notifications: N
                 action != null && action.startsWith("quick:") && opened.notice != null -> phone.quick(snap, opened.notice, action.removePrefix("quick:"))
                 action == MainActivity.ACTION_STOP -> snap?.running?.let { phone.stop(it.entryId) }
                 action != null && action.startsWith("start:") -> {
-                    val parts = action.split(":", limit = 3)
-                    if (parts.size == 3) {
-                        val title = snap?.starts?.firstOrNull { it.kind == parts[1] && it.id == parts[2] }?.title.orEmpty()
-                        phone.start(snap, StartRequest(parts[1], parts[2], title))
-                    }
+                    val start = WatchView.offered(snap, action)
+                    // A tile from before the last news: what can be started now, instead of nothing.
+                    if (start != null) phone.start(snap, StartRequest(start.kind, start.id, start.title)) else nav.navigate(Routes.START)
                 }
             }
         }

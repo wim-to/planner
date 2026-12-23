@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -373,7 +374,7 @@ private fun RoutinePanel(
 
 private fun toMinute(hhmm: String) = hhmm.take(2).toIntOrNull()?.times(60)?.plus(hhmm.substring(3).toIntOrNull() ?: 0) ?: 480
 
-private fun toHhmm(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
+private fun toHhmm(minute: Int) = "%02d:%02d".format(java.util.Locale.ROOT, minute / 60, minute % 60)
 
 /**
  * The fields of a routine after its name, project and category, as the PC's RoutineFields: how often,
@@ -603,7 +604,7 @@ private fun Stepper(title: String, value: Int, range: IntRange, onChange: (Int) 
         IconButton(onClick = { onChange((value - 1).coerceIn(range)) }, enabled = value > range.first) {
             Icon(Icons.Rounded.Remove, stringResource(R.string.routine_less, title))
         }
-        Text(value.toString(), Modifier.width(32.dp).semantics { contentDescription = "$title: $value" }, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(value.toString(), Modifier.widthIn(min = 32.dp).semantics { contentDescription = "$title: $value" }, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         IconButton(onClick = { onChange((value + 1).coerceIn(range)) }, enabled = value < range.last) {
             Icon(Icons.Rounded.Add, stringResource(R.string.routine_more, title))
         }

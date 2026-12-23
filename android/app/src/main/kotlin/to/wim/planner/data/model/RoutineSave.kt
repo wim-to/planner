@@ -29,7 +29,7 @@ object RoutineSave {
             val p = c.plan
             val d = p?.day
             val minutes = if (p?.start != null && p.end != null) (p.end - p.start).takeIf { it > 0 } else null
-            val time = p?.start?.let { "%02d:%02d".format(it / 60, it % 60) }
+            val time = p?.start?.let { "%02d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60) }
             when {
                 c.op == "unplan" || d == null -> c.m?.let { out += Step.Unplan(it) }
                 c.m != null -> out += Step.Move(stored, c.m, d, time, minutes, c.free)

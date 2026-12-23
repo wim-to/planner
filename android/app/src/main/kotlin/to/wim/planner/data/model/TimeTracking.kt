@@ -83,6 +83,7 @@ object TimeTracking {
         recentlyStarted: Map<String, Long>,
         recentlyStopped: Map<String, Pair<Long, TimeEntry>>,
         now: Long,
+        preferredId: String? = null,
     ): Reconciled {
         fun fresh(at: Long?) = at != null && now - at < RECENT_MS
         val out = loaded.map { e -> recentlyStopped[e.id]?.takeIf { e.running && fresh(it.first) }?.second ?: e }.toMutableList()
@@ -94,7 +95,7 @@ object TimeTracking {
                 ids += e.id
             }
         }
-        val before = current(previous)
+        val before = current(previous, preferredId)
         val elsewhere = before?.takeIf {
             it.projectId !in failed && !fresh(recentlyStopped[it.id]?.first) && !fresh(recentlyStarted[it.id]) &&
                 out.firstOrNull { e -> e.id == it.id }?.running != true
@@ -198,6 +199,10 @@ object TimeTracking {
      */
     fun taskMissing(cfg: TimeConfig?, taskId: String?): Boolean =
         cfg != null && cfg.taskRequired && cfg.taskRelation != null && taskId.isNullOrBlank()
+
+    /** A timer can't start without a form: its project asks for a description or a task it doesn't have ([taskId] a Notion task page). */
+    fun needsForm(cfg: TimeConfig, description: String, taskId: String?): Boolean =
+        (cfg.descriptionRequired && description.isBlank()) || taskMissing(cfg, taskId)
 
     /**
      * ▶ on a task whose timer already runs ([running], same project and task, starting now): a

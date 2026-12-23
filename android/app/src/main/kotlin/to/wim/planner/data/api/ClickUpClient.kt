@@ -189,6 +189,16 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
         fun dueDay(dueMs: Long?, zone: ZoneId): LocalDate? = dueMs?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
 
         /**
+         * A due date with a time as that moment, null for a whole day. ClickUp doesn't say which it is
+         * in what it answers: a whole day is 00:00 or 04:00 in the account's [zone] (as `dueFromClickUp`
+         * in lib/clickup.js).
+         */
+        fun dueMoment(dueMs: Long?, zone: ZoneId): String? {
+            val at = dueMs?.let { Instant.ofEpochMilli(it).atZone(zone) } ?: return null
+            return if (at.minute == 0 && (at.hour == 0 || at.hour == 4)) null else Dates.offsetIso(dueMs, zone)
+        }
+
+        /**
          * Fields to set the due date to a planning ([TaskSource.PLANNING] sources): a whole day, or the
          * start moment of a timed one.
          */
@@ -224,8 +234,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             if ((type == "closed" || type == "done") && source.openOnly) return null
             val due = o.l("due_date")
             val dueDay = dueDay(due, accountZone)
-            // A due moment stays a moment: a deadline with a time, or a planning that is placed in the calendar.
-            val moment = if (due != null && o.b("due_date_time") == true) Dates.offsetIso(due, accountZone) else null
+            val moment = dueMoment(due, accountZone)
             return Task(
                 id = "cu:$id",
                 kind = SourceKind.CLICKUP,

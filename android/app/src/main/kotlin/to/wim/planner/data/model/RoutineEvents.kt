@@ -153,7 +153,7 @@ object RoutineEvents {
     fun calendars(cats: Map<String, RoutineCat>, projects: List<Project> = emptyList()): Set<String> =
         cats.values.mapNotNull { it.cal }.toSet() + projects.filter { !it.routineCats.isNullOrEmpty() }.mapNotNull { it.slotCal }
 
-    private fun hm(t: LocalTime) = "%02d:%02d".format(t.hour, t.minute)
+    private fun hm(t: LocalTime) = "%02d:%02d".format(java.util.Locale.ROOT, t.hour, t.minute)
 
     /** The planned moments that events hold, as log entries of state Ingepland (id "ev:<calId>|<eventId>"). */
     fun eventLogs(events: List<CalEvent>, zone: ZoneId): List<RoutineLog> = events.mapNotNull { ev ->

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenuItem
 import to.wim.planner.data.model.ListReorder
+import to.wim.planner.data.model.runSuspendCatching
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import to.wim.planner.ui.components.MoveArrows
@@ -413,7 +414,7 @@ private fun TogglSetUp(vm: PlannerViewModel, googleConnected: Boolean, togglConn
         if (!togglConnected) return@LaunchedEffect
         loadFailed = false
         val acct = vm.accountLists.value[Service.TOGGL].orEmpty().firstOrNull { it.status == AccountStatus.CONNECTED }?.acct
-        runCatching { vm.repo.togglWorkspaces(acct) }
+        runSuspendCatching { vm.repo.togglWorkspaces(acct) }
             .onSuccess { list -> list.firstOrNull()?.let { ready(TogglConfig(it.id, it.name, TogglConfig.WORKSPACE, acct = stored(acct))) } ?: run { loadFailed = true } }
             .onFailure { loadFailed = true }
     }
@@ -482,14 +483,14 @@ private fun TogglConfigEditor(g: TogglConfig, vm: PlannerViewModel, accounts: Li
     LaunchedEffect(attempt) {
         if (workspaces != null) return@LaunchedEffect
         spacesFailed = false
-        runCatching { connected.flatMap { a -> vm.repo.togglWorkspaces(a.acct).map { a.acct to it } } }
+        runSuspendCatching { connected.flatMap { a -> vm.repo.togglWorkspaces(a.acct).map { a.acct to it } } }
             .onSuccess { workspaces = it }.onFailure { spacesFailed = true }
     }
     LaunchedEffect(g.workspaceId, g.acct, scope, attempt) {
         listFailed = false
         when (scope) {
-            TogglConfig.CLIENT -> if (clients == null) runCatching { vm.repo.togglClients(g.workspaceId, g.acct) }.onSuccess { clients = it }.onFailure { listFailed = true }
-            TogglConfig.PROJECT -> if (projects == null) runCatching { vm.repo.togglProjects(g.workspaceId, g.acct) }.onSuccess { projects = it }.onFailure { listFailed = true }
+            TogglConfig.CLIENT -> if (clients == null) runSuspendCatching { vm.repo.togglClients(g.workspaceId, g.acct) }.onSuccess { clients = it; listFailed = false }.onFailure { listFailed = true }
+            TogglConfig.PROJECT -> if (projects == null) runSuspendCatching { vm.repo.togglProjects(g.workspaceId, g.acct) }.onSuccess { projects = it; listFailed = false }.onFailure { listFailed = true }
         }
     }
     SourceCard(
@@ -1020,7 +1021,7 @@ fun DatabasePicker(
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(query, accounts, attempt) {
         kotlinx.coroutines.delay(300)
-        runCatching { accounts.map { a -> a to search(query, a.acct) } }
+        runSuspendCatching { accounts.map { a -> a to search(query, a.acct) } }
             .onSuccess { hits = it; failed = false }.onFailure { failed = true }
     }
     InputSheet(
@@ -1069,7 +1070,7 @@ private fun ClickUpPicker(vm: PlannerViewModel, onPick: (CuNode, String) -> Unit
         scope.launch {
             val here = path.lastOrNull()
             val a = acct
-            runCatching {
+            runSuspendCatching {
                 when (here?.level) {
                     null -> accounts.flatMap { x -> vm.repo.clickUpTeams(x.acct).map { x.acct to it } }
                     "workspace" -> vm.repo.clickUpSpaces(here.id, a).map { a to it }
@@ -1128,8 +1129,8 @@ private fun GoogleTasksPicker(vm: PlannerViewModel, onPick: (GTaskList, String) 
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(accounts, attempt) {
         failed = false
-        runCatching { accounts.map { a -> a to vm.repo.googleTaskLists(a.acct) } }
-            .onSuccess { lists = it }
+        runSuspendCatching { accounts.map { a -> a to vm.repo.googleTaskLists(a.acct) } }
+            .onSuccess { lists = it; failed = false }
             .onFailure { scopeMissing = GoogleScope.isScopeError(it); failed = true }
     }
     InputSheet(

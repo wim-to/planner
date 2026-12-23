@@ -29,7 +29,7 @@ import { appRedirect, authorizeUrl, challengeFor, exchangeToken, GOOGLE_SCOPES, 
 import { pickedFiles, pickedIds } from './drive.js';
 import { messagePage, pickedPage } from './page.js';
 import { handleProxy } from './proxy.js';
-import { handleSync } from './sync.js';
+import { GoogleUnavailable, handleSync } from './sync.js';
 import { AccountWriter } from './writer.js';
 import { handleCalsync, scheduledCalsync } from './calsync.js';
 import { handleForget } from './forget.js';
@@ -163,6 +163,8 @@ export async function handleRequest(request, env, fetchImpl = fetch, options = {
     return await route(request, env, fetchImpl, options);
   } catch (error) {
     if (isTimeout(error)) return json(504, { error: 'timeout' });
+    // Not a 503: the apps read that as "not set up here" and stop asking (lib/places.js, Places.kt).
+    if (error instanceof GoogleUnavailable) return json(502, { error: 'service_error' });
     throw error;
   }
 }

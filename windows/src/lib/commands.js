@@ -1,4 +1,5 @@
 // Search, keyboard shortcuts and undo (spec section 6, "Also in this release" 1, 2, 4).
+import { addDays, isDateOnly, parseAny } from './dates.js';
 
 /** Case- and accent-insensitive text for matching. */
 export const fold = (s) =>
@@ -38,9 +39,12 @@ export function search(query, { tasks = [], events = [] }, limit = 30, now = Dat
 /** Sort key: upcoming or running first (soonest first), then past ones (latest first), undated last. */
 function nearness(r, now) {
   if (r.when == null) return Number.MAX_SAFE_INTEGER;
-  const at = new Date(r.when).getTime();
-  if (Number.isNaN(at)) return Number.MAX_SAFE_INTEGER;
-  const end = r.item && r.item.end ? new Date(r.item.end).getTime() : at;
+  // A day without a time ("2026-12-22", a deadline or a planned day) lasts until the end of that day here.
+  const from = parseAny(r.when instanceof Date ? r.when.toISOString() : r.when);
+  if (!from || Number.isNaN(from.getTime())) return Number.MAX_SAFE_INTEGER;
+  const at = from.getTime();
+  const until = r.item && (r.type === 'task' ? r.when === r.item.ps && r.item.pe : r.item.end);
+  const end = until ? new Date(until).getTime() : isDateOnly(r.when) ? addDays(from, 1).getTime() - 1 : at;
   return end >= now ? at - now : 1e15 + (now - at);
 }
 

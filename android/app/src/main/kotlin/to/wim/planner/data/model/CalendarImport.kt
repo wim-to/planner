@@ -124,6 +124,8 @@ object CalendarImport {
 
     private fun duration(value: String?): Long? {
         val g = DURATION.matchEntire(value?.trim().orEmpty())?.groupValues ?: return null
+        // Longer than six digits is no length at all: the event then has none.
+        if (g.drop(2).any { it.length > 6 }) return null
         fun n(i: Int) = g[i].ifEmpty { "0" }.toLong()
         val ms = ((n(2) * 7 + n(3)) * 24 + n(4)) * HOUR + n(5) * 60_000 + n(6) * 1000
         return if (g[1] == "-") -ms else ms

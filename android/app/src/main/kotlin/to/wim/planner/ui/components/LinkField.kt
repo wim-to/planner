@@ -66,7 +66,7 @@ fun LinkField(
                 .heightIn(min = 48.dp)
                 .clickable(enabled = enabled, onClickLabel = placeholder) { editing = true }
                 .padding(vertical = 16.dp)
-                .semantics { contentDescription = placeholder },
+                .semantics { contentDescription = "$placeholder: $text" },
         ) {
             Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, minLines = minLines)
         }

@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import to.wim.planner.watch.WatchItem
 import to.wim.planner.watch.WatchSnapshot
+import to.wim.planner.watch.WatchStart
 import to.wim.planner.watch.WatchTask
 
 /*
@@ -246,6 +247,17 @@ object WatchView {
             ids += item.taskIds
         }
         return ids.mapNotNull { byId[it] }
+    }
+
+    /**
+     * The start a tile's button asks for ("start:kind:id"), or null when the watch doesn't offer it
+     * (any more). Another app can open the watch app with such a text too: it can never start more
+     * than what is on the timer tile and the start list.
+     */
+    fun offered(s: WatchSnapshot?, action: String): WatchStart? {
+        val parts = action.split(":", limit = 3)
+        if (parts.size != 3) return null
+        return s?.starts?.firstOrNull { it.kind == parts[1] && it.id == parts[2] }
     }
 
     /** The colour the phone gives what has none of its own (Common.kt hexColor). */

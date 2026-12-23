@@ -337,6 +337,17 @@ private val NAV_PLACES = listOf(
     NavPlace(MainTab.TIME, R.string.time, Icons.Outlined.Timer, Icons.Filled.FilledTimer),
 )
 
+/** The largest text scale the places' names follow: larger, "Kalender" broke in two and pushed its icon out of the bar. */
+private const val NAV_MAX_SCALE = 1.3f
+
+@Composable
+private fun NavLabel(label: Int) {
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(NAV_MAX_SCALE))) {
+        Text(stringResource(label), maxLines = 1, softWrap = false)
+    }
+}
+
 /** The bottom navigation on a phone: Calendar, Tasks, Routines, Time. */
 @Composable
 private fun PlannerNavBar(main: MainTab, onChoose: (MainTab) -> Unit) {
@@ -347,7 +358,7 @@ private fun PlannerNavBar(main: MainTab, onChoose: (MainTab) -> Unit) {
                 selected = on,
                 onClick = { onChoose(p.tab) },
                 icon = { Icon(if (on) p.selectedIcon else p.icon, null) },
-                label = { Text(stringResource(p.label)) },
+                label = { NavLabel(p.label) },
             )
         }
     }
@@ -364,7 +375,7 @@ private fun PlannerNavRail(main: MainTab, onChoose: (MainTab) -> Unit) {
                 selected = on,
                 onClick = { onChoose(p.tab) },
                 icon = { Icon(if (on) p.selectedIcon else p.icon, null) },
-                label = { Text(stringResource(p.label)) },
+                label = { NavLabel(p.label) },
             )
         }
         Spacer(Modifier.weight(1f))
@@ -661,7 +672,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             is DragItem.RoutineItem -> when (hit) {
                 is DropHit.Time -> {
                     val at = java.time.Instant.ofEpochMilli(hit.start).atZone(zone)
-                    vm.dropRoutine(item.routine, item.moment, at.toLocalDate(), "%02d:%02d".format(at.hour, at.minute))
+                    vm.dropRoutine(item.routine, item.moment, at.toLocalDate(), "%02d:%02d".format(java.util.Locale.ROOT, at.hour, at.minute))
                 }
                 is DropHit.AllDay -> vm.dropRoutine(item.routine, item.moment, hit.day, null)
                 is DropHit.Day -> vm.dropRoutine(item.routine, item.moment, hit.day, item.moment?.time)
@@ -747,7 +758,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             NewKind.TIMER -> if (NewKinds.timerStartsNow(at)) newTimer = true else timerAt = at
             NewKind.ROUTINE -> if (vm.routinesReady()) {
                 replacing(routineForm, routineOpen == "") {
-                    routineNewAt = at?.let { a -> Dates.dayOf(a, zone).toString() + if (allDay) "" else " " + Dates.minuteOfDay(a, zone).let { m -> "%02d:%02d".format(m / 60, m % 60) } }
+                    routineNewAt = at?.let { a -> Dates.dayOf(a, zone).toString() + if (allDay) "" else " " + Dates.minuteOfDay(a, zone).let { m -> "%02d:%02d".format(java.util.Locale.ROOT, m / 60, m % 60) } }
                     routineOpen = ""
                 }
             } else {

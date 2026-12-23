@@ -207,4 +207,10 @@ class CalendarImportTest {
         assertTrue(CalendarImport.isIcsName("Uitnodiging.ICS"))
         assertFalse(CalendarImport.isIcsName("foto.png"))
     }
+
+    @Test
+    fun `a length of dozens of digits doesn't stop the import`() {
+        val text = listOf("BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:x", "DTSTART:20261208T100000Z", "DURATION:PT99999999999999999999H", "END:VEVENT", "END:VCALENDAR").joinToString("\r\n")
+        assertEquals(1, CalendarImport.parseIcs(text, ZoneId.of("Europe/Brussels")).size)
+    }
 }

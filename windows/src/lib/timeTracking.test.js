@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -447,4 +447,13 @@ test('undoing a stop writes the old start, no end and the running status', () =>
 test("the start of a running timer is changed without an end", () => {
   assert.deepEqual(editedTimes({ start: 1, end: 2 }, true), { start: 1 });
   assert.deepEqual(editedTimes({ start: 1, end: 2 }, false), { start: 1, end: 2 });
+});
+
+test('a running Toggl timer is shown when none of Planner runs', () => {
+  const start = new Date(2026, 11, 22, 9);
+  const toggl = { id: 'toggl:1', source: 'toggl', running: true, start };
+  const own = { id: 'n', running: true, start };
+  assert.equal(shownRunning({ entries: [], activeTimerId: null, togglEntries: [{ ...toggl, running: false }, toggl] }), toggl);
+  assert.equal(shownRunning({ entries: [own], activeTimerId: null, togglEntries: [toggl] }), own);
+  assert.equal(shownRunning({ entries: [], activeTimerId: null, togglEntries: [] }), null);
 });

@@ -305,7 +305,7 @@ object Routines {
     fun parseTimes(text: String?): List<String> = TIME.findAll(text.orEmpty()).mapNotNull { m ->
         val h = m.groupValues[1].toInt()
         val min = m.groupValues[2].toInt()
-        if (h < 24 && min < 60) "%02d:%02d".format(h, min) else null
+        if (h < 24 && min < 60) "%02d:%02d".format(java.util.Locale.ROOT, h, min) else null
     }.toSortedSet().toList()
 
     /** [r] with every field valid (what the form and the rules work with). */
@@ -605,7 +605,7 @@ object Routines {
     fun missingProps(log: Boolean, props: List<Pair<String, String>>, fallback: RoutineVocab = NL): List<String> {
         val v = RoutineNames.detect(log, props.map { it.first }, fallback)
         val want = if (log) logDbProps("x", v) else routinesDbProps(v)
-        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category) + v.props.supply
+        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category, v.props.minutes) + v.props.supply
         val have = props.toMap()
         return want.entries.filter { it.key !in optional }.filter { (name, conf) ->
             val type = (conf as JsonObject).keys.first()
@@ -773,7 +773,7 @@ object Routines {
     /** "HH:MM" [length] minutes after [hhmm], past midnight from 00:00 again: where a planned moment ends. */
     fun endTime(hhmm: String, length: Int): String {
         val m = Math.floorMod(minutes(hhmm) + length, 1440)
-        return "%02d:%02d".format(m / 60, m % 60)
+        return "%02d:%02d".format(java.util.Locale.ROOT, m / 60, m % 60)
     }
 
     /**

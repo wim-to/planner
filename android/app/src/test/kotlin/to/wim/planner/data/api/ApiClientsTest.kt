@@ -313,4 +313,18 @@ class ApiClientsTest {
         assertTrue(http.requests[1].startsWith("POST https://api.notion.com/v1/databases "))
         assertTrue(bodies[1]!!.contains("\"page_id\":\"aabb\""))
     }
+
+    @Test
+    fun `a ClickUp due date with a time keeps it, though ClickUp's answer doesn't say it has one`() {
+        val zone = java.time.ZoneId.of("Europe/Brussels")
+        fun due(h: Int, m: Int) = LocalDate.parse("2026-12-24").atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("2026-12-24T14:30:00+01:00", ClickUpClient.dueMoment(due(14, 30), zone))
+        assertNull(ClickUpClient.dueMoment(due(4, 0), zone))
+        assertNull(ClickUpClient.dueMoment(due(0, 0), zone))
+        assertNull(ClickUpClient.dueMoment(null, zone))
+        val o = kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"x","name":"n","status":{"status":"open","type":"open"},"due_date":"${due(14, 30)}"}""") as kotlinx.serialization.json.JsonObject
+        val task = ClickUpClient.parseTask(o, to.wim.planner.data.model.ClickUpSource("1", "list", "2"), "p", null, zone)!!
+        assertEquals("2026-12-24", task.deadline)
+        assertEquals("2026-12-24T14:30:00+01:00", task.deadlineFull)
+    }
 }

@@ -633,6 +633,7 @@ function CalendarRow({ cal: c, entry, sub, lead, types, children }) {
   const t = useT();
   const openSub = useContext(OpenSub);
   const calOn = useStore((s) => s.calOn);
+  const Row = openSub ? 'button' : 'div';
   const key = entry || c.id;
   return (
     <div className="list-row">
@@ -641,7 +642,8 @@ function CalendarRow({ cal: c, entry, sub, lead, types, children }) {
       ) : (
         <input type="checkbox" className="list-row-check" aria-label={t('settings.calShow', { name: c.name })} checked={calOn(c.id)} onChange={(e) => setCalOn(c.id, e.target.checked)} />
       )}
-      <button type="button" id={calRowId(key)} className="list-row-open" onClick={() => openSub && openSub({ kind: 'calendar', calId: c.id, title: c.name }, calRowId(key))}>
+      {/* The setup screen has no pages to open: there the row only shows its calendar. */}
+      <Row {...(openSub ? { type: 'button', id: calRowId(key), onClick: () => openSub({ kind: 'calendar', calId: c.id, title: c.name }, calRowId(key)) } : {})} className="list-row-open">
         {lead}
         <span className="grow setting-row-text">
           <span className="ellipsis">{sub ? sub.title : c.name}</span>
@@ -649,8 +651,8 @@ function CalendarRow({ cal: c, entry, sub, lead, types, children }) {
         </span>
         {types && types.length > 0 && <span className="cal-types">{types}</span>}
         <CalendarRole cal={c} />
-        <ChevronRight16Regular aria-hidden="true" />
-      </button>
+        {openSub && <ChevronRight16Regular aria-hidden="true" />}
+      </Row>
       {children}
     </div>
   );
@@ -2724,7 +2726,7 @@ function ClaudeConnector() {
 
 function Backup() {
   const t = useT();
-  const { ask, updateSettings, toast, loadTasks, loadEvents } = useStore.getState();
+  const { ask, updateSettings, toast, loadTasks, loadEvents, loadTime, loadRecent, loadRoutines } = useStore.getState();
   const file = useRef(null);
   const doExport = () => {
     const blob = new Blob([exportSettings(useStore.getState().settings)], { type: 'application/json' });
@@ -2750,6 +2752,9 @@ function Backup() {
     updateSettings(() => data);
     loadTasks();
     loadEvents({ quiet: true, fresh: true });
+    loadTime({ fresh: true });
+    loadRecent();
+    loadRoutines();
     toast(t('backup.done'));
   };
   return (

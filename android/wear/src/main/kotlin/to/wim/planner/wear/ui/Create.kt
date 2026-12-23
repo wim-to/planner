@@ -22,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,10 +96,26 @@ class Draft {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private companion object {
-        const val PREFS = "new_item"
-        const val LAST_CALENDAR = "calendar"
-        const val LAST_TARGET = "target"
+    companion object {
+        private const val PREFS = "new_item"
+        private const val LAST_CALENDAR = "calendar"
+        private const val LAST_TARGET = "target"
+
+        /** Wear OS closes an app in the background, also while its own keyboard is open: the form is kept. */
+        val Saver: Saver<Draft, Any> = listSaver(
+            save = { listOf(it.title, it.day?.toString(), it.time.toString(), it.minutes, it.calendar, it.target, it.asked) },
+            restore = { kept ->
+                Draft().apply {
+                    title = kept[0] as String
+                    day = (kept[1] as String?)?.let(LocalDate::parse)
+                    time = LocalTime.parse(kept[2] as String)
+                    minutes = kept[3] as Int
+                    calendar = kept[4] as String?
+                    target = kept[5] as String?
+                    asked = kept[6] as Boolean
+                }
+            },
+        )
     }
 }
 

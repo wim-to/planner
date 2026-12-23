@@ -195,3 +195,11 @@ test('the first calendar link in a text', () => {
   assert.equal(isIcsName('Uitnodiging.ICS'), true);
   assert.equal(isIcsName('foto.png'), false);
 });
+
+test('a length no calendar can hold is ignored', () => {
+  const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', 'SUMMARY:Lang', 'DTSTART:20261222T090000Z', 'DURATION:P99999999999999999999D', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const events = parseIcs(ics);
+  assert.equal(events.length, 1);
+  assert.equal(Number.isNaN(events[0].end.getTime()), false);
+  assert.ok(events[0].end > events[0].start);
+});

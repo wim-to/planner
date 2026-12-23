@@ -109,7 +109,7 @@ object Notices {
             else -> CH_TASKS to R.drawable.ic_notify_task
         }
         val code = n.id.hashCode()
-        val open = Intent(app, MainActivity::class.java)
+        val open = MainActivity.tap(app)
             .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.NOTICE + n.target)
             // A tap takes the phone's copy away too.
             .putExtra(MainActivity.EXTRA_NOTICE, WatchCodec.encode(n))
@@ -138,7 +138,7 @@ object Notices {
             .apply {
                 if (n.reminder != null) {
                     WatchNotice.onWatch(n.actions).forEach { button ->
-                        val tap = Intent(app, MainActivity::class.java)
+                        val tap = MainActivity.tap(app)
                             .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.NOTICE + n.target)
                             .putExtra(MainActivity.EXTRA_ACTION, MainActivity.quick(button))
                             .putExtra(MainActivity.EXTRA_NOTICE, WatchCodec.encode(n))

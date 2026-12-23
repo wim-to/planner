@@ -55,8 +55,8 @@ object Slots {
     fun plainText(description: String): String = description
         .replace(Regex("(?i)<br\\s*/?>"), "\n")
         .replace(Regex("(?i)</(p|div|li)>"), "\n")
-        .replace(Regex("<a [^>]*href=\"([^\"]*)\"[^>]*>"), " $1 ")
-        .replace(Regex("<[^>]+>"), " ")
+        .replace(Regex("<a [^<>]*href=\"([^\"<>]*)\"[^<>]*>"), " $1 ")
+        .replace(Regex("<[^<>]+>"), " ")
         .replace("&nbsp;", " ")
         .replace("&amp;", "&")
         .replace("&lt;", "<")
@@ -268,7 +268,7 @@ object Slots {
         return format(projectName, all.map { it.title to it.url }, all.map { it.minutes })
     }
 
-    private val MARKUP = Regex("(?i)</?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\\b[^>]*>")
+    private val MARKUP = Regex("(?i)</?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\\b[^<>]*>")
 
     /**
      * Planner's own lines of a slot ([block], from [format]) in the [description] the event has now:
@@ -278,9 +278,9 @@ object Slots {
         // Edited in Google Calendar, the description is HTML.
         val text = if (!MARKUP.containsMatchIn(description)) description else description
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
-            .replace(Regex("(?i)</?(p|div|li|ol|ul)\\b[^>]*>"), "\n")
-            .replace(Regex("(?i)<a [^>]*href=\"([^\"]*)\"[^>]*>[^<]*</a>"), "$1")
-            .replace(Regex("<[^>]+>"), "")
+            .replace(Regex("(?i)</?(p|div|li|ol|ul)\\b[^<>]*>"), "\n")
+            .replace(Regex("(?i)<a [^<>]*href=\"([^\"<>]*)\"[^<>]*>[^<]*</a>"), "$1")
+            .replace(Regex("<[^<>]+>"), "")
             .replace("&nbsp;", " ")
             .replace("&lt;", "<")
             .replace("&gt;", ">")

@@ -90,8 +90,8 @@ object WidgetData {
         val start = Dates.startOfDay(day, zone)
         val end = Dates.startOfDay(day.plusDays(1), zone)
         val raw = items.filter { !it.allDay && it.start < end && it.end > start }.map { a ->
-            val from = ((maxOf(a.start, start) - start) / Dates.MINUTE).toInt()
-            val to = ((minOf(a.end, end) - start) / Dates.MINUTE).toInt()
+            val from = Dates.minuteOn(day, a.start, zone)
+            val to = Dates.minuteOn(day, a.end, zone)
             Block(a, from, maxOf(to, minOf(from + MIN_BLOCK_MINUTES, 24 * 60)))
         }.sortedWith(compareBy({ it.from }, { -it.to }))
         return lanes(raw)

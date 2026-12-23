@@ -341,6 +341,9 @@ export function currentRunning(entries, preferredId = null) {
   return best;
 }
 
+/** The timer to show and stop anywhere (top bar, mini timer, tray): Planner's own, else a running Toggl timer. */
+export const shownRunning = ({ entries, activeTimerId, togglEntries }) => currentRunning(entries, activeTimerId) || togglEntries.find((e) => e.running) || null;
+
 /** Every running entry, the newest first: "Lopende timers" shows them when there is more than one. */
 export function runningTimers(entries) {
   return entries.filter((e) => e.running && e.start).sort((a, b) => b.start - a.start);

@@ -5,12 +5,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -82,6 +84,7 @@ import to.wim.planner.data.model.Planning
 import to.wim.planner.data.model.PanelTaskFilter
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.ScheduleInput
+import to.wim.planner.data.model.SourceKind
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskGrouping
 import to.wim.planner.data.model.TimeEntry
@@ -100,6 +103,7 @@ import to.wim.planner.watch.RoutineIcons
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
+import to.wim.planner.watch.WatchActions
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.DarkColors
@@ -142,7 +146,8 @@ object Widgets {
     private suspend fun draw(ctx: Context, widget: GlanceAppWidget, receiver: Class<*>) {
         val ids = runCatching { AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, receiver)) }.getOrNull() ?: return
         val glance = GlanceAppWidgetManager(ctx)
-        for (id in ids) draw(ctx, widget, glance.getGlanceIdBy(id))
+        // A widget removed just now has no id any more; the others are still drawn.
+        for (id in ids) runCatching { glance.getGlanceIdBy(id) }.getOrNull()?.let { draw(ctx, widget, it) }
     }
 
     /** Draws one placed widget now; Glance's own (postponable) update only if that fails. */
@@ -301,14 +306,16 @@ private fun Muted(text: String) {
     Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 2)
 }
 
-/** A running timer that ticks by itself (a Chronometer, no refresh every second). */
+/** A running timer that ticks by itself (a Chronometer, no refresh every second), on one line in [width] by [height] dp. */
 @Composable
-private fun Chrono(e: TimeEntry, large: Boolean = false) {
+private fun Chrono(e: TimeEntry, width: Float, large: Boolean = false, height: Float = Float.MAX_VALUE) {
     val ctx = LocalContext.current
     val rv = RemoteViews(ctx.packageName, if (large) R.layout.widget_chronometer_large else R.layout.widget_chronometer)
     val elapsed = System.currentTimeMillis() - e.start
     // h:mm:ss like the timer bar; the service redraws the widget when the first hour is reached.
     rv.setChronometer(R.id.chronometer, SystemClock.elapsedRealtime() - elapsed, WidgetClock.format(elapsed), true)
+    val chars = if (elapsed >= 10 * 3_600_000L) 8 else 7
+    rv.setTextViewTextSize(R.id.chronometer, TypedValue.COMPLEX_UNIT_DIP, WidgetClock.size(width, chars, minOf((if (large) 30f else 18f) * ctx.resources.configuration.fontScale, height / 1.35f)))
     // A RemoteViews text takes the launcher's colour otherwise, which can be dark on a dark widget.
     // Android 12+: a light and a dark colour, so it switches with the phone as the rest does.
     val onSurface = GlanceTheme.colors.onSurface
@@ -488,11 +495,13 @@ private fun PlayButton(action: androidx.glance.action.Action, label: String, siz
 @Composable
 private fun TaskTimer(t: Task, settings: PlannerSettings, run: TimeEntry?) {
     val ctx = LocalContext.current
-    if (settings.project(t.projectId)?.time?.ready != true) return
+    val cfg = settings.project(t.projectId)?.time?.takeIf { it.ready } ?: return
     if (run != null && t.id in run.taskIds) {
         StopButton(run, label = ctx.getString(R.string.timer_stop_this, t.title))
     } else {
-        val play = if (run != null) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
+        // Another timer runs, or this one needs something filled in first: the app asks.
+        val asks = run != null || TimeTracking.needsForm(cfg, t.title, t.id.takeIf { t.kind == SourceKind.NOTION })
+        val play = if (asks) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
         PlayButton(play, ctx.getString(R.string.timer_start_for, t.title))
     }
 }
@@ -934,12 +943,12 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
 private val TASK = ActionParameters.Key<String>("task")
 private val ENTRY = ActionParameters.Key<String>("entry")
 
-/** Play on a task (no other timer running): start it right away. */
+/** Play on a task (no other timer running): start it right away, with its fields' default values, as in the app. */
 class StartTimerAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val app = started(context)
         val task = app.repository.state.value.data.tasks.firstOrNull { it.id == parameters[TASK] } ?: return
-        app.repository.startOnce { if (app.repository.runningEntry() == null) app.repository.startTimer(task.projectId, task.title, task, null) }
+        app.repository.startOnce { if (app.repository.runningEntry() == null) WatchActions.startChecked(app, task.projectId, task.title, task) }
     }
 }
 
@@ -992,19 +1001,27 @@ internal fun NowContent(st: PlannerState, settings: PlannerSettings, now: Long) 
     val wide = size.width >= 250.dp
     val tall = size.height >= 96.dp
     val next = Agenda.next(now, input(st), st.membership, settings, zone)
+    // What fits under each other at the phone's text size: the clock and what comes next go first.
+    val line = 16f * ctx.resources.configuration.fontScale
+    val height = size.height.value - 24f
+    val lines = WidgetClock.lines(height + 4f, line)
+    // Two cells wide: a smaller button, so the clock stays on one line.
+    val narrow = size.width < 130.dp
+    val button = if (narrow) 40.dp else 52.dp
+    val gap = if (narrow) 6.dp else 10.dp
     Frame {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (run != null) {
-                StopButton(run, size = 52.dp)
-                Spacer(GlanceModifier.width(10.dp))
+                StopButton(run, size = button)
+                Spacer(GlanceModifier.width(gap))
                 val project = settings.project(run.projectId)
                 Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (lines > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(project?.color))) {}
                         Spacer(GlanceModifier.width(6.dp))
                         Text(run.description.ifBlank { project?.name.orEmpty() }, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
                     }
-                    Chrono(run, large = tall)
+                    Chrono(run, size.width.value - 24f - (button + gap).value - (if (wide) 12f + nextWidth(size.width).value else if (narrow) 10f else 0f), large = tall, height = height - (if (lines > 1) line else 0f))
                 }
             } else {
                 PlayButton(Widgets.open(ctx, "new:timer"), ctx.getString(R.string.timer_start), size = 52.dp, strong = true)
@@ -1034,7 +1051,7 @@ internal fun NowContent(st: PlannerState, settings: PlannerSettings, now: Long) 
             }
             if (wide) {
                 Spacer(GlanceModifier.width(12.dp))
-                NextBlock(next, today)
+                NextBlock(next, today, nextWidth(size.width), lines)
             }
         }
     }
@@ -1046,7 +1063,11 @@ private fun RecentChip(e: TimeEntry, settings: PlannerSettings) {
     val ctx = LocalContext.current
     Row(
         GlanceModifier.height(32.dp).cornerRadius(16.dp).background(GlanceTheme.colors.secondaryContainer).padding(horizontal = 10.dp)
-            .clickable(actionRunCallback<RestartTimerAction>(actionParametersOf(ENTRY to e.id))),
+            .clickable(
+                // Something its project asks for is missing: the form.
+                if (settings.project(e.projectId)?.time?.let { TimeTracking.needsForm(it, e.description, e.taskIds.firstOrNull()) } == true) Widgets.open(ctx, "new:timer")
+                else actionRunCallback<RestartTimerAction>(actionParametersOf(ENTRY to e.id)),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tint(settings.project(e.projectId)?.color))) {}
@@ -1055,19 +1076,22 @@ private fun RecentChip(e: TimeEntry, settings: PlannerSettings) {
     }
 }
 
-/** What comes next, beside the timer: "Volgende", its title and when. */
+/** How wide [NextBlock] is: narrower on a widget four cells wide, where the running clock needs the room. */
+private fun nextWidth(widget: Dp): Dp = if (widget < 320.dp) 88.dp else 112.dp
+
+/** What comes next, beside the timer: "Volgende", its title and when; with fewer [lines] its title goes first, then when. */
 @Composable
-private fun NextBlock(next: AgendaItem?, today: LocalDate) {
+private fun NextBlock(next: AgendaItem?, today: LocalDate, width: Dp, lines: Int) {
     val ctx = LocalContext.current
-    Column(GlanceModifier.width(112.dp).clickable(if (next != null) Widgets.open(ctx, targetOf(next)) else Widgets.openApp(ctx))) {
-        Text(ctx.getString(R.string.widget_next), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+    Column(GlanceModifier.width(width).clickable(if (next != null) Widgets.open(ctx, targetOf(next)) else Widgets.openApp(ctx))) {
+        if (lines > 2) Text(ctx.getString(R.string.widget_next), style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         if (next == null) {
             Text(ctx.getString(R.string.widget_nothing_next), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
         } else {
             Text(next.title.ifBlank { ctx.getString(R.string.no_title) }, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             val day = Dates.dayOf(next.start, zone)
             val time = Format.range(next)
-            Text(if (day == today) time else Format.dayMedium(day) + " " + time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
+            if (lines > 1) Text(if (day == today) time else Format.dayMedium(day) + " " + time, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
     }
 }
@@ -1152,7 +1176,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
                         // The label just under its hour's line, so labels never run into each other.
                         At(0f, y((from + i) * 60)) {
                             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                Text("%02d".format(from + i), GlanceModifier.width(LABEL_DP.dp), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp), maxLines = 1)
+                                Text("%02d".format(java.util.Locale.ROOT, from + i), GlanceModifier.width(LABEL_DP.dp), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp), maxLines = 1)
                                 Box(GlanceModifier.defaultWeight().height(1.dp).background(GlanceTheme.colors.surfaceVariant)) {}
                             }
                         }
@@ -1434,7 +1458,7 @@ internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long,
                         StopButton(run)
                         Spacer(GlanceModifier.width(6.dp))
                         Column(GlanceModifier.defaultWeight().clickable(Widgets.open(ctx, "time:${run.id}"))) {
-                            Chrono(run)
+                            Chrono(run, left - MIN_TAP.value - 6f)
                         }
                     } else {
                         PlayButton(Widgets.open(ctx, "new:timer"), ctx.getString(R.string.timer_start))

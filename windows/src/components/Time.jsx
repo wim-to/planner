@@ -10,7 +10,7 @@ import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
 import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { projectFoldKey } from '../lib/fold.js';
-import { currentRunning, recentList, runningTimers, taskMissing } from '../lib/timeTracking.js';
+import { currentRunning, recentList, runningTimers, shownRunning, taskMissing } from '../lib/timeTracking.js';
 import { normalizeStatsPeriod, timeScopeSplit } from '../lib/stats.js';
 import { Select } from './Select.jsx';
 import { groupByProject } from '../lib/timeGroups.js';
@@ -32,11 +32,9 @@ import { createdToastKey, joinParts } from '../lib/uiHelpers.js';
 /** The running timer in the top bar (description, clock, stop). Nothing when no timer runs: "+" starts one. */
 export function TimerChip() {
   const t = useT();
-  // Planner's own running timer, else a running Toggl timer.
-  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId) || s.togglEntries.find((e) => e.running) || null);
+  const running = useStore(shownRunning);
   const color = useStore((s) => (running ? (s.settings.projects.find((p) => p.id === running.projectId) || {}).color : undefined));
-  const stopTimer = useStore((s) => s.stopTimer);
-  const stopTogglTimer = useStore((s) => s.stopTogglTimer);
+  const stopShown = useStore((s) => s.stopShown);
   const openPanel = useStore((s) => s.openPanel);
   const [, tick] = useState(0);
   useEffect(() => {
@@ -52,7 +50,7 @@ export function TimerChip() {
         <span className="ellipsis hide-phone chip-desc" style={{ maxWidth: 140 }}>{running.description || t('event.untitled')}</span>
         <span>{clock(Date.now() - running.start.getTime())}</span>
       </button>
-      <IconButton label={t('timer.stop')} onClick={() => (running.source === 'toggl' ? stopTogglTimer(running) : stopTimer(running))}>
+      <IconButton label={t('timer.stop')} onClick={() => stopShown()}>
         <Stop16Filled />
       </IconButton>
     </div>
@@ -546,11 +544,11 @@ export function useGoalRows() {
 /** The Windows mini timer: a small window (always on top when chosen) with only the timer, as Time Tracker. */
 export function MiniTimer() {
   const t = useT();
-  const running = useStore((s) => currentRunning(s.entries, s.activeTimerId));
+  const running = useStore(shownRunning);
   const project = useStore((s) => (running ? s.settings.projects.find((p) => p.id === running.projectId) : null));
   const google = useStore((s) => s.accounts.google.connected);
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
-  const { stopTimer, openPanel, refreshNow, platform } = useStore.getState();
+  const { stopShown, openPanel, refreshNow, platform } = useStore.getState();
   const [, tick] = useState(0);
   useEffect(() => {
     if (!running) return undefined;
@@ -583,7 +581,7 @@ export function MiniTimer() {
                 <span className="mini-time">{clock(Date.now() - running.start.getTime())}</span>
               </span>
             </button>
-            <button type="button" className="btn primary" onClick={() => stopTimer(running)}>
+            <button type="button" className="btn primary" onClick={() => stopShown()}>
               <Stop16Filled /> {t('timer.stop')}
             </button>
           </div>
@@ -853,7 +851,7 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
     }
   }, [info, asked, entry.extraValues]);
   const missing = info ? missingRequired(info.defs, extra) : [];
-  const needDesc = project && project.time.descriptionRequired;
+  const needDesc = project && project.time && project.time.descriptionRequired;
   // Once the asked fields show, the first of them gets the focus: that is what the stop waits for
   // (the title was focused, AI testers 2026-12-19).
   const firstAsked = asked && asked.length > 0;
@@ -881,7 +879,7 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
       <PanelForm id="stop-form" onSubmit={submit}>
         <TitleInput label={t('event.name')} placeholder={t('event.titleHint')} value={description} required={needDesc} onChange={(v) => { touched.current = true; setDescription(v); }} />
         <p className="muted" style={{ margin: 0 }}>{t('timer.stopNeeds')}</p>
-        {project && project.time.opdracht && (
+        {project && project.time && project.time.opdracht && (
           <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')} required>
             <Select value={opdracht} onChange={(v) => { touched.current = true; setOpdracht(v); }} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>

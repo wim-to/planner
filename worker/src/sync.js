@@ -50,6 +50,9 @@ function forgetChecked(sub) {
 /** Remembers checked tokens for a few minutes so every save doesn't ask Google again. */
 const checked = new Map();
 
+/** Google can't check a sign-in now: no reason to say that the sign-in is wrong (index.js answers 502). */
+export class GoogleUnavailable extends Error {}
+
 /** The Google account id behind a bearer token, or null when the token isn't a valid Planner token. */
 export async function googleUser(request, env, fetchImpl, now = Date.now()) {
   const match = /^Bearer\s+(\S+)$/.exec(request.headers.get('Authorization') || '');
@@ -58,6 +61,7 @@ export async function googleUser(request, env, fetchImpl, now = Date.now()) {
   const hit = checked.get(token);
   if (hit && hit.until > now) return hit.sub;
   const response = await fetchImpl(TOKENINFO + encodeURIComponent(token));
+  if (response.status >= 500 || response.status === 429) throw new GoogleUnavailable();
   if (!response.ok) return null;
   const info = await response.json().catch(() => ({}));
   const clientId = env.GOOGLE_CLIENT_ID;

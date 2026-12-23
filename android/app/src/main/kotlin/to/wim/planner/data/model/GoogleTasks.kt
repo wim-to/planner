@@ -54,7 +54,7 @@ object GoogleTasks {
         val y = d.i("year") ?: return null
         val m = d.i("month")?.takeIf { it in 1..12 } ?: return null
         val day = d.i("day")?.takeIf { it in 1..31 } ?: return null
-        return "%04d-%02d-%02d".format(y, m, day)
+        return "%04d-%02d-%02d".format(java.util.Locale.ROOT, y, m, day)
     }
 
     /** `<YYYY-MM-DD>T00:00:00.000Z` for a day, as Google wants it. */

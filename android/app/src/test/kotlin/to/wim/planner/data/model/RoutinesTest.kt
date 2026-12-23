@@ -535,6 +535,8 @@ class RoutinesTest {
         assertNull(Routines.fromPage(jsonOf("id" to "p1", "properties" to asRead(Routines.props(r)))).supply)
         fun schema(props: JsonObject) = props.map { (name, conf) -> name to (conf as JsonObject).keys.first() }
         assertEquals(emptyList<String>(), Routines.missingProps(false, schema(Routines.routinesDbProps()).filter { it.first !in RoutineNames.NL.props.supply }))
+        // Databases made before the length column existed (routines made then had none) stay usable.
+        assertEquals(emptyList<String>(), Routines.missingProps(false, schema(Routines.routinesDbProps()).filter { it.first != RoutineNames.NL.props.minutes }))
     }
 
     @Test fun `supply - a low supply reminds once a day, at the first time, even without Herinneren`() {

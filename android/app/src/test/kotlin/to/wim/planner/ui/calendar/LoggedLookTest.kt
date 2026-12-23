@@ -15,5 +15,10 @@ class LoggedLookTest {
     fun `only a column too narrow for icon and length drops the icon`() {
         assertEquals(LoggedLook(icon = false, closedUp = true), LoggedLook.of(36f))
         assertEquals(true, LoggedLook.of(LoggedLook.ICON_BELOW).icon)
+        // German's "2Std.30" (about 38 dp) in a week of 45 dp a day.
+        assertEquals(LoggedLook(icon = false, closedUp = true), LoggedLook.of(45f, 42f, 38f))
+        assertEquals(LoggedLook(icon = true, closedUp = true), LoggedLook.of(52f, 42f, 38f))
+        // Large text in a wider column.
+        assertEquals(LoggedLook(icon = true, closedUp = true), LoggedLook.of(100f, 90f, 80f))
     }
 }

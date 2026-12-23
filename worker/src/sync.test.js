@@ -219,3 +219,11 @@ test('the writer refuses what is not a question for it, and a failing storage do
   storage.put = put;
   assert.equal((await post({ key: 'u:a1:settings', data: { a: 1 }, base: 0 })).status, 200);
 });
+
+test('Google that cannot check a sign-in now is not a wrong sign-in', async () => {
+  for (const status of [500, 503, 429]) {
+    const request = new Request('https://planner.wim.to/sync/settings', { headers: { Authorization: 'Bearer good-9' } });
+    const response = await handleRequest(request, { SYNC: { get: async () => null }, GOOGLE_CLIENT_ID: 'gid' }, async () => new Response('{}', { status }));
+    assert.equal(response.status, 502);
+  }
+});

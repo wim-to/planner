@@ -131,7 +131,14 @@ export function createCalsyncClient(request) {
     async clear(calendarId, maxRounds = 50) {
       let deleted = 0;
       for (let i = 0; i < maxRounds; i += 1) {
-        const r = await call('POST', 'clear', { calendarId });
+        let r;
+        try {
+          r = await call('POST', 'clear', { calendarId });
+        } catch (error) {
+          // What went in the rounds before is gone, whatever Google says of the rest.
+          if (deleted) return { deleted, more: true };
+          throw error;
+        }
         deleted += r.deleted || 0;
         if (!r.more) return { deleted, more: false };
       }

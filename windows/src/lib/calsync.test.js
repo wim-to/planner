@@ -60,3 +60,10 @@ test('the app-side calls: token, status, run, clear repeated while more', async 
     ['calsync', 'POST', 'clear', { calendarId: 'dest' }],
   ]);
 });
+
+test('clearing keeps its count when a later round fails', async () => {
+  const run = (answers) => createCalsyncClient(async () => answers.shift()).clear('dest');
+  const failed = { status: 502, data: { error: 'calendar_unreachable' } };
+  assert.deepEqual(await run([{ status: 200, data: { deleted: 4, more: true } }, failed]), { deleted: 4, more: true });
+  await assert.rejects(run([failed]));
+});
