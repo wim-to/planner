@@ -185,8 +185,8 @@ stands in the form by its name.
 | Address | What |
 |---|---|
 | `GET /auth/<google\|notion\|clickup>/start?platform=<web\|windows\|android\|android-debug>&challenge=…[&port=…]` | Starts a sign-in. Windows also sends the local `port` it listens on. |
-| `GET /auth/<service>/callback` | The service comes back here; the worker passes `service`, `code` and `state` on to `/` (web), `http://127.0.0.1:<port>/callback` (Windows) or `planner://auth` / `planner-debug://auth` (Android). |
-| `POST /auth/<service>/token` `{code, state, verifier}` | Swaps the code for tokens. |
+| `GET /auth/<service>/callback` | The service comes back here; the worker passes `service`, `code` (sealed, for this sign-in only) and `state` on to `/` (web), `http://127.0.0.1:<port>/callback` (Windows) or `planner://auth` / `planner-debug://auth` (Android). |
+| `POST /auth/<service>/token` `{code, state, verifier}` | Opens the sealed code (only for the same service and the verifier of that sign-in) and swaps it for tokens. |
 | `GET /auth/google/start?…&pick=1` | Google's file picker instead of a sign-in; the callback comes back with `service=drive` and `picked_file_ids`. The website gets it in a small window that passes it on and closes. |
 | `POST /auth/google/files` `{code, state, verifier, picked}` | Reads the name, link and kind of the picked files (at most 25) with a Google token that is used once, not kept and not handed out (`src/drive.js`). |
 | `GET`/`POST /auth/google/native` `{code}` | Android's one-tap sign-in: `GET` answers the web client id and the scopes, `POST` swaps the one-time code from Google Play services for tokens (no redirect address). |

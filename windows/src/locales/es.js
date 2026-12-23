@@ -53,6 +53,7 @@ export default {
   'search.placeholder': 'Busca una tarea o un evento',
   'search.results': 'Resultados',
   'search.none': 'No se ha encontrado nada.',
+  'search.incomplete': 'No se ha encontrado nada. No se ha podido cargar todo.',
   'search.task': 'Tarea',
   'search.event': 'Evento',
 

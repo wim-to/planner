@@ -37,7 +37,7 @@ import { handleTokens } from './tokens.js';
 import { handlePush } from './push.js';
 import { handleGtaskTimes } from './gtasktimes.js';
 import { handlePlaces } from './places.js';
-import { handleMcpAuth, mcpCallback } from './mcpauth.js';
+import { handleMcpAuth, mcpCallback, sealMcp, unsealMcp } from './mcpauth.js';
 import { handleMcp } from './mcp.js';
 import { isTimeout, withTimeout } from './timeout.js';
 
@@ -56,6 +56,9 @@ async function readJson(request) {
   }
 }
 
+/** The kind of a sign-in code sealed for the app that began the sign-in. */
+const APP_CODE = 'app-code';
+
 async function handleAuth(request, env, service, action, fetchImpl) {
   const url = new URL(request.url);
   const language = request.headers.get('Accept-Language');
@@ -73,6 +76,10 @@ async function handleAuth(request, env, service, action, fetchImpl) {
     if (!data || data.s !== service) return messagePage(400, 'expired', language);
     // A sign-in for Claude (mcpauth.js): the worker itself redeems Google's code.
     if (data.p === 'mcp') return service === 'google' ? mcpCallback(request, env, data, fetchImpl) : messagePage(400, 'badRequest', language);
+    // The app gets the code sealed for the verifier this sign-in began with. Another app that catches the
+    // address can't redeem it with a sign-in of its own (a phone lets any app register `planner://`).
+    const code = url.searchParams.get('code');
+    if (code) url.searchParams.set('code', await sealMcp({ t: APP_CODE, code, s: service, c: data.c, exp: data.exp }, env.STATE_SECRET));
     // The website opened the picker in a small window: that page hands the answer to the website and closes.
     if (data.f && data.p === 'web') return pickedPage(data.c, url.searchParams, language);
     const target = appRedirect(data, url.searchParams, url.origin);
@@ -84,12 +91,15 @@ async function handleAuth(request, env, service, action, fetchImpl) {
 
   // `files`: the same as a sign-in's `token`, for an answer of the file picker. Neither takes the other's.
   if (request.method === 'POST' && (action === 'token' || (action === 'files' && service === 'google'))) {
-    const { code, state, verifier, picked } = await readJson(request);
+    const { code: sealed, state, verifier, picked } = await readJson(request);
     const data = await verifyState(state, env.STATE_SECRET);
-    if (!data || data.s !== service || data.p === 'mcp' || (data.f === 1) !== (action === 'files') || typeof code !== 'string' || typeof verifier !== 'string') {
+    if (!data || data.s !== service || data.p === 'mcp' || (data.f === 1) !== (action === 'files') || typeof sealed !== 'string' || typeof verifier !== 'string') {
       return json(400, { error: 'invalid_request' });
     }
     if ((await challengeFor(verifier)) !== data.c) return json(400, { error: 'invalid_grant' });
+    const kept = await unsealMcp(sealed, APP_CODE, env.STATE_SECRET);
+    if (!kept || kept.s !== service || kept.c !== data.c) return json(400, { error: 'invalid_grant' });
+    const { code } = kept;
     if (action === 'files') {
       const files = await pickedFiles(env, { code, ids: pickedIds(picked), redirectUri }, fetchImpl);
       return json(files.status, files.body);

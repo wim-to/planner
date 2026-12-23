@@ -30,6 +30,20 @@ const rpcResult = (id, result) => ({ jsonrpc: '2.0', id, result });
 /** A tool's answer: its result as JSON text, or the problem as an error result Claude can read. */
 const toolText = (value, isError = false) => ({ resultType: 'complete', content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }], ...(isError ? { isError: true } : {}) });
 
+/**
+ * What is wrong with a choice or an on/off value in a tool's arguments, or null: not every client
+ * keeps to the tool's schema, and a tool that guesses would change the wrong thing.
+ */
+export function wrongArgument(schema, args) {
+  for (const [name, rule] of Object.entries(schema.properties || {})) {
+    const value = args[name];
+    if (value === undefined || value === null) continue;
+    if (rule.enum && !rule.enum.includes(value)) return `${name} must be one of: ${rule.enum.join(', ')}.`;
+    if (rule.type === 'boolean' && typeof value !== 'boolean') return `${name} must be true or false.`;
+  }
+  return null;
+}
+
 /** One JSON-RPC message. Returns the response object, or null for a notification. Throws AuthError. */
 export async function answer(message, user, { env, fetchImpl, now, wait }) {
   if (!message || typeof message !== 'object' || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
@@ -62,6 +76,8 @@ export async function answer(message, user, { env, fetchImpl, now, wait }) {
       const tool = TOOLS.find((t) => t.name === params.name);
       if (!tool) return rpcError(id, -32602, `Unknown tool: ${String(params.name).slice(0, 100)}`);
       const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
+      const wrong = wrongArgument(tool.inputSchema, args);
+      if (wrong) return rpcResult(id, toolText(wrong, true));
       const ctx = makeContext({ env, sub: user.sub, googleToken: user.googleToken, fetchImpl, now, wait });
       try {
         return rpcResult(id, toolText(await tool.run(args, ctx)));

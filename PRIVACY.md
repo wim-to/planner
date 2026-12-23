@@ -1,8 +1,8 @@
 # Privacy policy
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-23_
 
-Planner (web, Windows and Android) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. Timer notifications on Android go through Google's Firebase Cloud Messaging (see below). The website counts visits with Cloudflare Web Analytics (see below). The same text is on the website: `web/public/privacy.html` (https://planner.wim.to/privacy.html).
+Planner (web, Windows, Android and Wear OS) plans your Notion and ClickUp tasks in your Google Calendar and tracks your time in Notion. The apps have no analytics, advertising or crash reporting. Timer notifications on Android go through Google's Firebase Cloud Messaging (see below). The website counts visits with Cloudflare Web Analytics (see below). The same text is on the website: https://planner.wim.to/privacy.html.
 
 ## What Planner reads and changes
 
@@ -31,7 +31,7 @@ A small Cloudflare Worker run for this app (`worker/`).
 - *Timer notifications on the phone:* each Android phone signed in with Google gives the server its push address (a Firebase Cloud Messaging token), which it keeps under your Google account, at most 10 per account. When you start, change, stop or discard a timer on Windows or the website, that device sends the timer (its Notion page ID, project, start time, description and linked task and opdracht IDs) to the server, which passes it on to your phones through Firebase and does not keep it. Signing out of Google on the phone removes its push address.
 - *Calendar changes:* so the phone shows a change to your Google calendars at once, the Android app asks Google Calendar to tell Planner's server when a calendar it shows changes (a push channel, renewed weekly). Google's note only names the channel and that something changed, never what; the server passes `calendar changed` on to your phones through Firebase and keeps nothing. The channel carries your Google account ID with a signature, so the server knows whose phones to tell.
 - *Task and time changes:* in the same way, the Android app makes a webhook named "Planner" at ClickUp for each ClickUp list, folder, space or workspace your projects read, and at Toggl Track for each Toggl workspace a project uses, with your own ClickUp and Toggl sign-ins. ClickUp and Toggl then send the changed task or time entry to Planner's server, which reads only the address (your Google account ID with a signature) and passes `tasks changed` or `time changed` on to your phones; the content is not kept. When a project stops using a source, its webhook is removed. Notion sends changes in the workspaces Planner's connection can see to the server; Notion's message names the workspace and the changed page, and the server keeps, per Notion workspace, which Google accounts have a Notion sign-in there, so it can tell their phones `tasks changed`. Signing out of Notion takes your account off that list. Notion's one-time setup code is shown on the server for half an hour.
-- *AI assistants (only if you connect Planner to one):* when you add Planner as a connector in Claude (claude.ai, the Claude apps or Claude Code, see `docs/mcp.md`), ChatGPT or another assistant you allow on Planner's own consent page, you sign in with your main Google account and Claude can then ask the server, through the address `/mcp`, to read your calendars, events, projects, tasks, routines, running timers and tracked time and to create, change or delete events, answer invitations, tick off and plan tasks, tick off and plan routines and start or stop timers, with your own sign-ins (your Google sign-in and the Notion, ClickUp, Toggl and extra Google sign-ins the server keeps). The server passes the answers to Claude and keeps nothing new for this (a task's planning that Planner keeps itself, and a done status you choose, go into your synced planning and settings documents, as when you do it in the app): Claude gets your Google access and renewal tokens sealed (encrypted) so that only the server can open them. What the assistant does with the answers is under its own privacy policy ([Anthropic's](https://www.anthropic.com/legal/privacy) for Claude, [OpenAI's](https://openai.com/policies/privacy-policy) for ChatGPT). The same applies to ChatGPT wherever this paragraph says Claude. Removing the connector in Claude, or Planner's access in your Google Account, ends it.
+- *AI assistants (only if you connect Planner to one):* when you add Planner as a connector in Claude (claude.ai, the Claude apps or Claude Code, see `docs/mcp.md`), ChatGPT or another assistant you allow on Planner's own consent page, you sign in with your main Google account and the assistant can then ask the server, through the address `/mcp`, to read your calendars, events, projects, tasks, routines, running timers and tracked time and to create, change or delete events, answer invitations, tick off and plan tasks, tick off and plan routines and start or stop timers, with your own sign-ins (your Google sign-in and the Notion, ClickUp, Toggl and extra Google sign-ins the server keeps). The server passes the answers to Claude and keeps nothing new for this (a task's planning that Planner keeps itself, and a done status you choose, go into your synced planning and settings documents, as when you do it in the app): Claude gets your Google access and renewal tokens sealed (encrypted) so that only the server can open them. What the assistant does with the answers is under its own privacy policy ([Anthropic's](https://www.anthropic.com/legal/privacy) for Claude, [OpenAI's](https://openai.com/policies/privacy-policy) for ChatGPT). The same applies to ChatGPT wherever this paragraph says Claude. Removing the connector in Claude, or Planner's access in your Google Account, ends it.
 - *Visit counts (website only):* the website at planner.wim.to uses Cloudflare Web Analytics, which counts page views and load times without cookies and without following you across sites. It sees no tasks, events or sign-ins. The Windows and Android apps don't use it.
 - Cloudflare, which runs it, sees the requests like any web host does (for example your IP address), under [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
@@ -71,12 +71,13 @@ pass-through.
   again within moments when one of your Google calendars changes (see *Calendar changes* above).
 - **Calendars on this phone** (off unless you turn it on in Settings): Planner then reads the
   calendars stored on your phone, such as a local calendar or another account's, to show them
-  next to your Google calendars. It only reads them, never changes them, and sends nothing from
-  them anywhere: they stay on the phone, apart from the copy of what was last loaded.
+  next to your Google calendars. It only reads them and never changes them. They stay on the phone,
+  with the copy of what was last loaded, and go to one other place: your own paired watch, when the
+  watch app is on it (see *Wear OS watch* below).
 - **Health Connect** (only when you link a routine to it): Planner reads, on the phone only, the
   workouts (type, start and end), steps, water, mindfulness sessions or sleep (start and end) that
-  apps such as your watch or a fitness app saved in Health Connect, for yesterday and today, and only
-  the kind a linked routine needs. It never writes to Health Connect. When one counts, Planner ticks
+  apps such as your watch or a fitness app saved in Health Connect, for the last 30 days, or up to
+  120 days back when you also allow reading the history, and only the kind a linked routine needs. It never writes to Health Connect. When one counts, Planner ticks
   the routine off in your own Notion log, with what counted ("Hardlopen, 32 min") and Health
   Connect's ids of those records, so they count once. The phone also keeps which records counted
   for 7 days. Nothing else from Health Connect leaves the phone, and it is never sent to Planner's
@@ -105,7 +106,7 @@ The watch app only works next to Planner on your phone. It never goes online its
 sign-in.
 
 - **Between phone and watch:** the phone sends the watch what it shows (the coming week of
-  your calendar, with each event's calendar, project, description, guests and your answer, the tasks in Taken, the running timer and today's time entries) over Wear OS's own
+  your calendar, also the phone's own calendars when you turned those on, with each event's calendar, project, description, guests and your answer, the tasks in Taken, your routines, the running timer and today's time entries) over Wear OS's own
   connection between paired devices (Google Play services' Data Layer). Each reminder the phone
   shows goes to the watch the same way (its title and time), so the watch shows it itself, and so do the coming four days' reminders, so the watch can show them at their time while the phone is out of reach; the watch tells the phone which ones it will show. A tap on the watch
   (start or stop a timer, tick off a task, answer an invitation, a new appointment or task with what you said or typed

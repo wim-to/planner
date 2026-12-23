@@ -91,4 +91,38 @@ class PlanFormTest {
         assertTrue("x" in more)
         assertTrue(more.none { it in setOf("a", "b", "c") })
     }
+
+    /** A planning over midnight or several days could not be saved, or shrank to one day (audit 2026-12-22). */
+    @Test
+    fun `a planning that ends on a later day keeps its length`() {
+        val night = PlanForm.of(Plan(at(day, 1380), at(day.plusDays(1), 60), false), zone)
+        assertEquals(PlanFields(day, 1380, 60, 1), night)
+        assertTrue(PlanForm.valid(night))
+        assertEquals(PlanChange.None, PlanForm.change(night, night.copy(), null, null, zone))
+        val moved = PlanForm.withDay(night, day.plusDays(3))
+        assertEquals(PlanChange.At(Plan(at(day.plusDays(3), 1380), at(day.plusDays(4), 60), false)), PlanForm.change(night, moved, null, null, zone))
+        // Another start keeps the two hours; another end is the first time that hour comes.
+        assertEquals(PlanFields(day, 1200, 1320), PlanForm.withStart(night, 1200))
+        assertEquals(PlanFields(day, 1410, 90, 1), PlanForm.withStart(night, 1410))
+        assertEquals(PlanFields(day, 1320, 1440), PlanForm.withStart(night, 1320))
+        assertEquals(PlanFields(day, 1380, 1410), PlanForm.withEnd(night, 1410))
+        assertEquals(PlanFields(day, 1380, 120, 1), PlanForm.withEnd(night, 120))
+        assertEquals(PlanFields(day, 1380, null), PlanForm.withEnd(night, null))
+        assertEquals(PlanFields(day, null, null), PlanForm.withStart(night, null))
+        // Longer than a day: the last day stays when the hour changes.
+        val long = PlanForm.of(Plan(at(day, 840), at(day.plusDays(2), 600), false), zone)
+        assertEquals(PlanFields(day, 840, 600, 2), long)
+        assertEquals(PlanFields(day, 840, 900, 2), PlanForm.withEnd(long, 900))
+        assertEquals(day.plusDays(2), long.lastDay)
+    }
+
+    @Test
+    fun `whole days keep how many they are on another day`() {
+        val plan = Plan(Dates.startOfDay(day, zone), Dates.startOfDay(day.plusDays(3), zone), true)
+        val saved = PlanForm.of(plan, zone)
+        assertEquals(PlanFields(day, null, null, 2), saved)
+        assertEquals(3, PlanForm.wholeDays(plan, zone))
+        val moved = PlanForm.change(saved, PlanForm.withDay(saved, day.plusDays(1)), null, null, zone)
+        assertEquals(PlanChange.At(Plan(Dates.startOfDay(day.plusDays(1), zone), Dates.startOfDay(day.plusDays(4), zone), true)), moved)
+    }
 }

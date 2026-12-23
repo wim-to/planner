@@ -3576,10 +3576,10 @@ kbd {
 }
 /* The + row at the end of a linked list (docs/design.md, "Linked lists"): the + and its label in
    the accent's text colour, the whole row opens the list of tasks to add. */
-.add-row {
+.list-row.add-row {
     color: var(--accent-text);
 }
-.add-row > svg {
+.list-row.add-row > svg {
     flex: none;
 }
 .add-select {
@@ -3603,7 +3603,7 @@ kbd {
     color: var(--text);
     background: var(--surface);
 }
-.add-row:hover {
+.list-row.add-row:hover {
     background: var(--surface-2);
 }
 .tabs > .icon-btn {
@@ -4702,6 +4702,10 @@ fieldset > legend.section-title {
     flex-wrap: wrap;
     gap: 0 40px;
 }
+.stats-legend > li {
+    min-width: 0;
+    max-width: 100%;
+}
 .stats-part {
     display: flex;
     align-items: center;
@@ -5366,6 +5370,10 @@ button.tick-circle {
     stroke: var(--c, var(--accent));
     stroke-width: 1.5;
 }
+/* A dark project colour would vanish on the dark cards: the ring is lightened there. */
+:root[data-theme="dark"] .tick-line {
+    stroke: color-mix(in srgb, var(--c, var(--accent)) 60%, #ffffff);
+}
 button.tick-circle:hover:not(:disabled) .tick-line {
     stroke-width: 2;
 }
@@ -5485,4 +5493,9 @@ button.tick-circle:focus-visible .tick-hover {
     gap: 12px;
     padding: 24px;
     text-align: center;
+}
+/* A long board draws only the cards in view (500 tasks took a third of a second on every tab switch). */
+.board-view .cols .card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 84px;
 }

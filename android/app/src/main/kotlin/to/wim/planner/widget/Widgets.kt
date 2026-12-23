@@ -1308,8 +1308,8 @@ private fun WeekRows(days: List<LocalDate>, agenda: Map<LocalDate, List<AgendaIt
             val past = d < today
             Row(GlanceModifier.fillMaxWidth().defaultWeight().clickable(Widgets.open(ctx, "day:$d")), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.width(36.dp)) {
-                    Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
-                    Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = dateText(11f), fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
+                    Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = dateText(15f), fontWeight = FontWeight.Bold), maxLines = 1)
                 }
                 Column(GlanceModifier.defaultWeight()) {
                     val load = items.filter { !it.allDay }.sumOf { ((it.end - it.start) / Dates.MINUTE).coerceAtLeast(0) }
@@ -1352,9 +1352,9 @@ private fun WeekColumns(days: List<LocalDate>, agenda: Map<LocalDate, List<Agend
     Row(GlanceModifier.fillMaxSize()) {
         days.forEach { d ->
             Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 2.dp).clickable(Widgets.open(ctx, "day:$d")), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(Format.dayShort(d), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp), maxLines = 1)
+                Text(Format.dayShort(d), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = dateText(11f)), maxLines = 1)
                 Box(GlanceModifier.size(22.dp).cornerRadius(11.dp).background(if (d == today) GlanceTheme.colors.primary else LocalWidgetBackground.current ?: GlanceTheme.colors.surface), contentAlignment = Alignment.Center) {
-                    Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSurface, fontSize = dateText(12f), fontWeight = FontWeight.Bold), maxLines = 1)
                 }
                 if (loggedLine) {
                     Box(GlanceModifier.height(LOGGED_LINE.dp), contentAlignment = Alignment.Center) {
@@ -1580,6 +1580,10 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     }
 }
 
+/** Text for a date that sits in a place of a fixed size: it grows with the phone's text size, but only as far as the place allows. */
+@Composable
+private fun dateText(size: Float) = WidgetClock.capped(size, LocalContext.current.resources.configuration.fontScale).sp
+
 /** A day's number: in a filled circle today, in an error ring when a deadline falls on it. */
 @Composable
 private fun MonthDay(d: LocalDate, today: LocalDate, deadline: Boolean, inMonth: Boolean) {
@@ -1590,7 +1594,7 @@ private fun MonthDay(d: LocalDate, today: LocalDate, deadline: Boolean, inMonth:
         else -> GlanceTheme.colors.outline
     }
     val number: @Composable () -> Unit = {
-        Text(d.dayOfMonth.toString(), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
+        Text(d.dayOfMonth.toString(), style = TextStyle(color = color, fontSize = dateText(12f), fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
     }
     when {
         d == today -> Box(GlanceModifier.size(22.dp).cornerRadius(11.dp).background(GlanceTheme.colors.primary), contentAlignment = Alignment.Center) { number() }

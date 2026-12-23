@@ -40,6 +40,7 @@ import {
     atMinutes,
     resizeEnd,
     dayBlocks,
+    eventsLoadedOn,
     dropStart,
     overMidnight,
     chipLayout,
@@ -48,6 +49,7 @@ import {
     moveItem,
     noEnd as startOnlyTask,
     keepTimeOnDay,
+    planDays,
     scheduleDays,
     scheduleItemHeight,
     snapTarget,
@@ -158,7 +160,8 @@ const dayDrop = (day, planAt, keepTime = false) => ({
                 ? keepTimeOnDay(p.task, day, st.ownMinutes(p.task))
                 : null;
         if (timed) planAt(p.task, timed.start, timed.minutes);
-        else planAt(p.task, day, 0, true);
+        // Whole days keep how many they are, as an all-day event does.
+        else planAt(p.task, day, 0, true, planDays(p.task));
     },
 });
 
@@ -2190,6 +2193,7 @@ function ScheduleList({ start }) {
                         day={day}
                         items={items}
                         labels={labels}
+                        loaded={eventsLoadedOn(day, data.loadedRange)}
                         today={ymd(day) === todayKey}
                         past={ymd(day) < todayKey}
                         onOpenDay={() => openDay(day)}
@@ -2203,7 +2207,7 @@ function ScheduleList({ start }) {
     );
 }
 
-function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) {
+function ScheduleDay({ day, items, labels, loaded, today, past, onOpenDay, t, locale }) {
     const planAt = useStore((s) => s.planAt);
     const ref = useDropTarget(dayDrop(dayStart(day), planAt, true));
     return (
@@ -2230,7 +2234,8 @@ function ScheduleDay({ day, items, labels, today, past, onOpenDay, t, locale }) 
                         <ScheduleItem key={b.id} block={b} day={day} t={t} />
                     ))
                 ) : labels && labels.length ? null : (
-                    <div className="sched-none">{t("cal.nothingPlanned")}</div>
+                    // A day whose events aren't in yet isn't an empty one.
+                    <div className="sched-none">{loaded ? t("cal.nothingPlanned") : "…"}</div>
                 )}
             </div>
         </div>

@@ -132,6 +132,7 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.tileListItemColors
+import to.wim.planner.ui.components.whenText
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
 import java.time.ZoneId
@@ -791,8 +792,7 @@ private fun WhenSection(
         }
     }
     if (!canPlan && f.day != null) {
-        val time = f.start?.let { st -> ", " + Format.minuteLabel(st) + if (!GtaskTimes.startOnly(task) && f.end != null) "–" + Format.minuteLabel(f.end!! % (24 * 60)) else "" } ?: ""
-        ReadOnlyRow(Icons.Outlined.EventAvailable, stringResource(R.string.task_day), Format.dayMedium(f.day!!) + time, place = planPlace)
+        ReadOnlyRow(Icons.Outlined.EventAvailable, stringResource(R.string.task_day), whenText(f, "", noEnd = GtaskTimes.startOnly(task)), place = planPlace)
     }
     if (canPlan) {
     // The day, start and end in one row and one picker (Wim, 2026-12-05); no quick-day chips (Wim: clutter).
@@ -813,7 +813,7 @@ private fun WhenSection(
                 if (inSlot != null && next != f) {
                     // Out of its slot onto another day at the same hours: it keeps the length it has in the slot.
                     if (next.day != f.day && next.start == f.start && next.end == f.end && next.start != null) {
-                        next = PlanForm.withStart(next.copy(end = next.start!! + ownMinutes()), next.start)
+                        next = PlanForm.withStart(next.copy(end = next.start!! + ownMinutes(), days = 0), next.start)
                     }
                     draft.slot = null
                 }

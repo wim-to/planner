@@ -53,6 +53,7 @@ export default {
   'search.placeholder': 'Search for a task or event',
   'search.results': 'Results',
   'search.none': 'Nothing found.',
+  'search.incomplete': 'Nothing found. Not everything could be loaded.',
   'search.task': 'Task',
   'search.event': 'Event',
 

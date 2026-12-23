@@ -819,13 +819,13 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     val slots = if (dayOnly) emptyList() else PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)
     // The other projects' slots: found by typing in the Tijdslot menu (Wim, 2026-12-20).
     val moreSlots = target?.takeUnless { dayOnly }?.let { PlanForm.slotChoicesMore(model.data.events, model.settings, it.first.id, model.now) }.orEmpty()
-    val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(if (startOnly) planFields.copy(end = null) else planFields)
+    val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(if (startOnly) PlanForm.withEnd(planFields, null) else planFields)
     val add = add@{
         val (p, src) = target ?: return@add
         if (!canAdd) return@add
         saving = true
         val picked = slot
-        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) planFields.copy(start = null, end = null) else if (startOnly) planFields.copy(end = null) else planFields, zone)
+        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) PlanForm.withStart(planFields, null) else if (startOnly) PlanForm.withEnd(planFields, null) else planFields, zone)
         vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { hasDeadline && NewKinds.deadlineHasTime(src) }, slotKey = picked?.key) { ok ->
             saving = false
             if (ok) onDismiss()
@@ -885,7 +885,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 today = Dates.dayOf(model.now, zone),
             )
         }
-        PlanRows(if (startOnly) planFields.copy(end = null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly, moreSlots = moreSlots)
+        PlanRows(if (startOnly) PlanForm.withEnd(planFields, null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly, moreSlots = moreSlots)
         val defs = fields
         if (defs == null) {
             SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }

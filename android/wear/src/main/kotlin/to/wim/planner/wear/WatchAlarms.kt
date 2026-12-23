@@ -149,5 +149,7 @@ class WatchBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         WatchAlarms.schedule(context)
+        // The ongoing timer's notification, the tiles and the complications too.
+        Surfaces.update(context)
     }
 }

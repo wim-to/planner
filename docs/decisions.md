@@ -1,5 +1,44 @@
 # Technical decisions
 
+## 2026-12-23: The website's privacy page is made from PRIVACY.md
+
+The page had fallen behind (Google Tasks times, the watch, what an assistant can do). `windows/scripts/privacy.mjs`
+now makes `web/public/privacy.html` from `PRIVACY.md`, and a test fails when the two differ.
+
+## 2026-12-23: The code of a sign-in is sealed on its way back
+
+A sign-in ends at an address on the device (`planner://auth`, `127.0.0.1`), which another app could listen to.
+The code from Google, Notion or ClickUp now goes there sealed with the service and the challenge of that
+sign-in. Only the worker can open it, and only for the app that has the verifier. The addresses and what the
+apps send stay the same, so older versions keep working.
+
+## 2026-12-23: An assistant is told what couldn't be read
+
+A calendar or project that failed was left out of the answer without a word, so an assistant could say "you're free".
+`problems` names it now, and when every calendar fails the tool answers with an error. Arguments are checked
+against the tool's own schema first, and a day that doesn't exist (30 February) is refused, not moved.
+
+## 2026-12-23: Planning over several days keeps its last day
+
+A task planned from one day to a later one could be saved with its end on the first day. The forms keep
+the end day apart from the end time (`planFields.js`, `PlanForm.kt`), and moving the start moves the end along.
+
+## 2026-12-23: On the PC an all-day event takes no tasks either
+
+As on the phone: an all-day event is no moment to work, so no task can be linked to it, and a meeting made
+all-day lets its tasks go.
+
+## 2026-12-23: Small screens: the month scrolls, watch buttons are text only
+
+On a phone on its side the month's weeks keep a readable height and the grid scrolls. On a watch under 210 dp the
+button at the bottom has no icon, so its label fits. The text and tick on a colour of someone's choice are black or
+white, whichever reads best (`readableOn`).
+
+## 2026-12-23: A widget always shows the running timer
+
+The Time widget's project filter also hid the timer that runs, while the notification showed it. The filter now
+only decides about finished time.
+
 ## 2026-12-23: An edit of a Toggl entry sends only what was changed
 
 Toggl is loaded every few minutes, and a save wrote every field from that copy: a timer stopped elsewhere

@@ -71,6 +71,8 @@ export function parseSlot(description, title = '') {
     .replace(/<\/?(p|div|li|ol|ul)[^<>]*>/gi, '\n')
     .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
     .replace(/<[^<>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
   let project = null;
   const items = [];
@@ -273,11 +275,11 @@ export function eventProjectId(ev, projects) {
 export const isMeeting = (ev) => !!ev.hasGuests;
 /**
  * Whether tasks can be linked to an event (links in planning.meetings): every timed event that is
- * not a slot, and a meeting even when it lasts all day. A plain event hosts tasks like a meeting;
- * only the look ("meeting" icon and label) stays for events with guests. Focus time takes tasks;
+ * not a slot, with or without guests, as on the phone (CalendarModel.takesTasks). An all-day event
+ * takes none: it has no time to give. A plain event hosts tasks like a meeting; only the look ("meeting" icon and label) stays for events with guests. Focus time takes tasks;
  * out of office and a working location don't.
  */
-export const hostsTasks = (ev, projects) => !!ev && !isSlot(ev, projects) && statusKind(ev) !== 'away' && statusKind(ev) !== 'location' && (isMeeting(ev) || !ev.allDay);
+export const hostsTasks = (ev, projects) => !!ev && !isSlot(ev, projects) && statusKind(ev) !== 'away' && statusKind(ev) !== 'location' && !ev.allDay;
 
 /**
  * Whether a task's own planning lies inside a time slot's window (Wim, 2026-12-19): timed (not for
@@ -419,6 +421,12 @@ export function taskTimes(task) {
   return { start, end, allDay: false };
 }
 
+/** How many whole days a task is planned for: 1 for one day, a time or no planning. */
+export function planDays(task) {
+  const tt = taskTimes(task);
+  return tt && tt.allDay ? Math.max(1, Math.round((tt.end - tt.start) / 86400000)) : 1;
+}
+
 /**
  * Where a task dropped on a whole day in Planning lands (Wim, 2026-12-14): Planning has no hours, so
  * a task planned at a time keeps that time of day on the new day, with `minutes` as its length
@@ -454,17 +462,15 @@ export const meetingIsGone = (ev) => !ev || ev.status === 'cancelled' || ev.self
 
 /**
  * What to do with one link after loading: 'keep', 'move' (planning follows the meeting) or
- * 'drop' (meeting deleted or declined; the task stays loose at its planning).
+ * 'drop' (meeting deleted, declined or now all day; the task stays loose at its planning).
  */
 export function checkMeetingLink(event, task) {
-  if (meetingIsGone(event)) return { action: 'drop' };
+  if (meetingIsGone(event) || event.allDay) return { action: 'drop' };
   // A task without a planning is no longer in the meeting: never planned back at its time (#244).
   if (!task || !taskTimes(task)) return { action: 'keep' };
-  const want = planRange(event.start, event.end, event.allDay);
-  const cur = taskTimes(task);
+  const want = planRange(event.start, event.end, false);
   // A task with a time of its own inside a timed event stays at it (Wim, 2026-12-20, as in a time slot).
-  const same = cur && (event.allDay ? task.ps === want.ps && (isDateOnly(task.pe) ? task.pe : null) === want.pe : inSlotWindow(task, event));
-  return same ? { action: 'keep' } : { action: 'move', ...want };
+  return inSlotWindow(task, event) ? { action: 'keep' } : { action: 'move', ...want };
 }
 
 /** Links a task to a meeting: the new meetings map and the planning to write. */
@@ -758,7 +764,8 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
       continue;
     }
     const [h, min] = m.time.split(':').map(Number);
-    const start = addMinutes(d0, h * 60 + min);
+    // The clock's time, also on the day the clock changes.
+    const start = atMinutes(d0, h * 60 + min);
     // In Google Calendar it lasts as long as its event; else one row, as a task without an end.
     const ev = m.log && m.log.event;
     if (ev && ev.minutes) timed.push({ ...block, ...clip(start, addMinutes(start, ev.minutes)) });

@@ -9,6 +9,19 @@ export function taskListState({ loading, hasSources, filtersOn, unplanned = fals
   return filtersOn ? 'filtered' : unplanned ? 'allPlanned' : 'empty';
 }
 
+/**
+ * Whether a summary's numbers are unknown: nothing is there, and a load is still running or failed.
+ * It then shows "–" instead of a zero nobody counted.
+ */
+export const numbersUnknown = ({ count, loading, failed }) => !count && !!(loading || failed);
+
+/** What the search says without results: 'none' only when everything it searches was loaded. */
+export function searchState({ query, found, loading, failed }) {
+  if (!query.trim() || found) return null;
+  if (loading) return 'loading';
+  return failed ? 'failed' : 'none';
+}
+
 /** Tijd with no entry to show: 'setup' | 'loading' | 'filtered' | 'empty'. */
 export function timeBoardState({ tracking, loading, filtersOn }) {
   if (!tracking) return 'setup';

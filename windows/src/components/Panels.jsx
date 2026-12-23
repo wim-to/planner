@@ -27,6 +27,7 @@ import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
 import { ReminderField } from "./ReminderField.jsx";
 import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
+import { searchState } from "../lib/emptyStates.js";
 import { placeUrl } from "../lib/maps.js";
 import {
     addMinutes,
@@ -1777,7 +1778,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                 if (ev) await st.snapIntoSlot(task, ev);
             } else if (planned.kind === "unplan") await unplan(task);
             else if (planned.kind === "allDay")
-                await st.planAt(task, planned.start, 0, true);
+                await st.planAt(task, planned.start, 0, true, 1 + (planned.days || 0));
             else if (planned.kind === "timed")
                 await st.planAt(task, planned.start, planned.minutes);
             // What was typed while it was being sent is still to save.
@@ -1793,6 +1794,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
             next = withStart(
                 {
                     ...next,
+                    days: 0,
                     end: hm(
                         addMinutes(
                             parseAny(`${day}T${next.start}`),
@@ -3518,6 +3520,12 @@ function SearchPanel({ onClose }) {
     const tasksMap = useStore((s) => s.tasks);
     const events = useStore((s) => s.events);
     const projects = useStore((s) => s.settings.projects);
+    const loading = useStore(
+        (s) =>
+            s.accounts.google.connected &&
+            (!s.loadedRange || !s.loadParts.tasks || Object.values(s.tasks).some((v) => v.loading)),
+    );
+    const failed = useStore((s) => !!s.calError || Object.keys(s.eventErrors || {}).length > 0 || Object.values(s.tasks).some((v) => v.error));
     const results = useMemo(() => {
         const seen = new Set();
         const tasks = Object.values(tasksMap)
@@ -3529,6 +3537,7 @@ function SearchPanel({ onClose }) {
             20,
         );
     }, [q, tasksMap, events]);
+    const nothing = searchState({ query: q, found: results.length, loading, failed });
     const open = (r) => {
         const s = useStore.getState();
         if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });
@@ -3637,8 +3646,10 @@ function SearchPanel({ onClose }) {
                         <span className="muted small">{when(r)}</span>
                     </button>
                 ))}
-                {q.trim() && !results.length && (
-                    <p className="empty">{t("search.none")}</p>
+                {nothing && (
+                    <p className="empty" role="status">
+                        {t({ loading: "common.loading", failed: "search.incomplete", none: "search.none" }[nothing])}
+                    </p>
                 )}
             </div>
         </SidePanel>

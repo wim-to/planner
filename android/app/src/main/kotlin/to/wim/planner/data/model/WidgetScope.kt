@@ -19,7 +19,8 @@ data class WidgetScope(val hiddenCals: Set<String> = emptySet(), val hiddenProje
 
     fun tasks(list: List<Task>): List<Task> = if (hiddenProjects.isEmpty()) list else list.filter { projectShown(it.projectId) }
 
-    fun entries(list: List<TimeEntry>): List<TimeEntry> = if (hiddenProjects.isEmpty()) list else list.filter { projectShown(it.projectId) }
+    /** A running timer always stays, whatever its project: a widget that hides it would offer ▶, which then does nothing. */
+    fun entries(list: List<TimeEntry>): List<TimeEntry> = if (hiddenProjects.isEmpty()) list else list.filter { it.running || projectShown(it.projectId) }
 
     /** [st] with only what this choice shows: the calendars' events, the projects' tasks and time. */
     fun state(st: PlannerState): PlannerState {

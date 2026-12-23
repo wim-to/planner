@@ -211,7 +211,7 @@ private fun TickMark(color: Color, tick: WatchView.Tick, modifier: Modifier = Mo
             }
         }
         if (tick.done) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = if (color.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(ButtonDefaults.IconSize * 18f / 26f))
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = if ((color.luminance() + 0.05f).let { it * it } > 0.0525f) Color.Black else Color.White, modifier = Modifier.size(ButtonDefaults.IconSize * 18f / 26f))
         } else if (inner != null) {
             Icon(inner, contentDescription = null, tint = color, modifier = Modifier.size(ButtonDefaults.IconSize * 14f / 26f))
         }
@@ -233,6 +233,16 @@ internal fun TransformingLazyColumnItemScope.morph(): SurfaceTransformation? = L
 /** [fraction] of the screen's width, for side room that grows with the watch. */
 @Composable
 private fun screenWidthFraction(fraction: Float) = (LocalConfiguration.current.screenWidthDp * fraction).dp
+
+/**
+ * The words of the button along the bottom edge, on one line. A small watch leaves out the icon: with
+ * it the button broke its word in two.
+ */
+@Composable
+internal fun EdgeLabel(text: String, icon: ImageVector? = null) {
+    if (icon != null && LocalConfiguration.current.screenWidthDp >= 210) Icon(icon, contentDescription = null)
+    Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+}
 
 /** Side room for plain text in a list, so lines near the top and bottom stay inside the round screen. */
 @Composable
@@ -780,8 +790,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
         edge = task?.takeIf { it.canTime }?.let {
             {
                 EdgeButton(onClick = { phone.start(snapshot, StartRequest(WatchStart.TASK, it.id, it.title)) }, enabled = !phone.busy) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text(stringResource(R.string.start))
+                    EdgeLabel(stringResource(R.string.start), Icons.Rounded.PlayArrow)
                 }
             }
         },
@@ -856,8 +865,7 @@ fun ItemScreen(snapshot: WatchSnapshot?, key: String, phone: Phone, open: (Strin
         edge = item?.takeIf { it.canTime }?.let {
             {
                 EdgeButton(onClick = { phone.start(snapshot, StartRequest(WatchStart.EVENT, it.key, it.title.ifBlank { noTitle })) }, enabled = !phone.busy) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text(stringResource(R.string.start))
+                    EdgeLabel(stringResource(R.string.start), Icons.Rounded.PlayArrow)
                 }
             }
         },
@@ -966,13 +974,11 @@ fun TimerScreen(snapshot: WatchSnapshot?, phone: Phone, open: (String) -> Unit) 
             val bottom = Modifier.align(Alignment.BottomCenter)
             if (running != null) {
                 EdgeButton(onClick = { phone.stop(running.entryId) }, modifier = bottom, enabled = !phone.busy) {
-                    Icon(Icons.Rounded.Stop, contentDescription = null)
-                    Text(stringResource(R.string.timer_stop))
+                    EdgeLabel(stringResource(R.string.timer_stop), Icons.Rounded.Stop)
                 }
             } else {
                 EdgeButton(onClick = { open(Routes.START) }, modifier = bottom) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text(stringResource(R.string.start))
+                    EdgeLabel(stringResource(R.string.start), Icons.Rounded.PlayArrow)
                 }
             }
         }

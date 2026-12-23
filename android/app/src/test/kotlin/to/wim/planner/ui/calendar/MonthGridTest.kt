@@ -42,6 +42,10 @@ class MonthGridTest {
         assertEquals(4, MonthGrid.linesThatFit(600.dp, 5))
         assertEquals(0, MonthGrid.linesThatFit(100.dp, 6))
         assertEquals(0, MonthGrid.linesThatFit(600.dp, 0))
+        // A phone on its side: the weeks keep room for two lines and the month scrolls.
+        val low = MonthGrid.weekHeight(200.dp, 5)
+        assertEquals(2, MonthGrid.linesThatFit(low * 5, 5))
+        assertEquals(120.dp, MonthGrid.weekHeight(600.dp, 5))
     }
 
     @Test

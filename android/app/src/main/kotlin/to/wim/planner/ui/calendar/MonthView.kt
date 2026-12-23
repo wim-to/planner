@@ -13,7 +13,6 @@ import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -57,6 +56,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
@@ -68,6 +70,7 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.readableOn
 import java.time.LocalDate
 
 /** One item line in a month cell: a 16 dp chip plus the 2 dp gap below it. */
@@ -79,6 +82,9 @@ private val MONTH_HEAD = 30.dp
 
 /** Space between the day tiles. */
 private val MONTH_GAP = 2.dp
+
+/** Room under the last week for "+" and the running timer. */
+private val MONTH_BOTTOM = 88.dp
 
 /**
  * Month, as Google Calendar's (Wim, 2026-12-05): a rounded tile per day, the weeks filling the
@@ -119,10 +125,13 @@ fun MonthView(
     // Drop target: a task dragged from the task list and dropped on a day is planned on it for the
     // whole day.
     val weeksArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // What of the weeks is in sight: the month can scroll.
+    val viewArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val weeks = shown.chunked(7)
     DisposableEffect(drag, shown) {
         drag.register("month") { p ->
             val c = weeksArea[0]?.takeIf { it.isAttached } ?: return@register null
+            if (viewArea[0]?.takeIf { it.isAttached }?.boundsInWindow()?.contains(p) != true) return@register null
             val local = c.windowToLocal(p)
             MonthGrid.dayAt(shown, local.x, local.y, c.size.width.toFloat(), c.size.height.toFloat())?.let { DropHit.AllDay(it) }
         }
@@ -147,12 +156,21 @@ fun MonthView(
         // costly to compose): how many item lines fit under a day number. A tap anywhere opens the
         // day under it; holding a day starts a new item on it.
         BoxWithConstraints(
-            // The month doesn't scroll: its last week stays above "+" and the running timer.
-            Modifier.fillMaxWidth().weight(1f).padding(bottom = 88.dp)
+            Modifier.fillMaxWidth().weight(1f).clipToBounds().onGloballyPositioned { viewArea[0] = it },
+        ) {
+            // The month fills the screen, its last week above "+" and the running timer. Only where the
+            // weeks would get too low to read (a phone on its side) it scrolls.
+            val weekH = MonthGrid.weekHeight(maxHeight - MONTH_BOTTOM, weeks.size)
+            val gridH = weekH * weeks.size
+            val scrolls = gridH + MONTH_BOTTOM > maxHeight + 1.dp
+            val fit = MonthGrid.linesThatFit(gridH, weeks.size)
+            val colW = maxWidth / 7
+            Box(
+                // A pull downwards goes on to pull-to-refresh, and a finger that moved is a pull, not a
+                // tap that opens a day.
+                (if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical))
+                    .padding(bottom = MONTH_BOTTOM).fillMaxWidth().height(gridH)
                 .onGloballyPositioned { weeksArea[0] = it }
-                // The month doesn't scroll, but a pull downwards goes on to pull-to-refresh, and a
-                // finger that moved is a pull, not a tap that opens a day.
-                .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
                 .pointerInput(shown) {
                     detectTapGestures(
                         onLongPress = { p ->
@@ -165,8 +183,6 @@ fun MonthView(
                     )
                 },
         ) {
-            val fit = MonthGrid.linesThatFit(maxHeight, weeks.size)
-            val colW = maxWidth / 7
             Column(Modifier.fillMaxSize()) {
                 weeks.forEach { week ->
                     val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id } }
@@ -206,6 +222,7 @@ fun MonthView(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -290,8 +307,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
     val text = when {
         past -> pastText(true)
         task -> MaterialTheme.colorScheme.onSurface
-        fill.luminance() > 0.5f -> Color.Black
-        else -> Color.White
+        else -> readableOn(fill)
     }
     val look = if (task) Modifier.plannedLook(fill, MaterialTheme.colorScheme.surfaceContainerLowest, shape) else Modifier.clip(shape).background(fill)
     Row(
@@ -335,6 +351,9 @@ object MonthGrid {
         val content = height / weeks - MONTH_GAP * 2 - MONTH_HEAD
         return ((content + (MONTH_LINE - MONTH_CHIP)) / MONTH_LINE).toInt().coerceAtLeast(0)
     }
+
+    /** A week's height when the weeks share [height]: at least enough for the day number and two lines. */
+    fun weekHeight(height: Dp, weeks: Int): Dp = maxOf(height / weeks.coerceAtLeast(1), MONTH_GAP * 2 + MONTH_HEAD + MONTH_LINE * 2)
 
     /** The weeks of [days] that hold a day of [month]: a month that fits in five weeks drops the sixth. */
     fun shownDays(days: List<LocalDate>, month: LocalDate): List<LocalDate> =

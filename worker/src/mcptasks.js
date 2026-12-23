@@ -4,9 +4,9 @@
 // `PlannerRepository.planTask`). A plan Planner keeps itself goes into the synced planning document,
 // saved through the account's writer as the apps save it (sync.js).
 
+import { isDay } from './days.js';
 import { MAX_BYTES, readDoc, saveDoc, saveThroughWriter, storageKey } from './sync.js';
 
-const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 /** The key a task has in the planning document's links and the slots (lib/planning.js taskKey). */

@@ -492,7 +492,7 @@ export function TimeBoard() {
                 <p className="empty" role="status">
                   {t('common.loading')}
                 </p>
-              ) : (
+              ) : Object.keys(errors).length ? null : (
                 <div className="empty">
                   <span className="empty-icon" aria-hidden="true">
                     <Timer24Regular />

@@ -2031,9 +2031,9 @@ export const useStore = create((set, get) => {
      * Plans a task at a time or day of its own (a drop on the grid, the task panel): it also
      * leaves the slot and meeting it was in, so it stands on its own (Android: planTask without a host).
      */
-    /** `minutes` null: only a start, no end. */
-    async planAt(task, start, minutes, allDay = false) {
-      const r = allDay ? planRange(start, null, true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
+    /** `minutes` null: only a start, no end. `days`: how many whole days, with `allDay`. */
+    async planAt(task, start, minutes, allDay = false, days = 1) {
+      const r = allDay ? planRange(start, addDays(start, days), true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
       const before = get().captureUndo([task.key]);
       const now = get().hostsOf(task);
       // Planned at another time inside its slot's or event's window it stays in it (Wim, 2026-12-19
@@ -3125,6 +3125,7 @@ export const useStore = create((set, get) => {
       set((s) => ({ recent: { ...s.recent, loading: true } }));
       let error = null;
       const same = sessionGate.mark();
+      const startedAt = Date.now();
       const lists = await Promise.all(
         projects.map(async (p) => {
           try {
@@ -3139,7 +3140,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (!same()) return;
-      set({ recent: { list: mergeRecent([withQueued('notion', lists.flat(), [...get().recent.list, ...get().entries])]), loading: false, error } });
+      set({ recent: { list: mergeRecent([withQueued('notion', entryEdits.apply(lists.flat(), startedAt), [...get().recent.list, ...get().entries])]), loading: false, error } });
     },
     /**
      * The Tijd tab's entries: every Notion time database and Toggl Track project, queried for the
@@ -3159,6 +3160,7 @@ export const useStore = create((set, get) => {
       const wider = s.timeBoard.from != null && from.getTime() <= s.timeBoard.from && to.getTime() >= s.timeBoard.to;
       const keep = sameKey || wider;
       const before = s.timeBoard.entries;
+      const startedAt = Date.now();
       set((x) => ({ timeBoard: { ...x.timeBoard, key, from: from.getTime(), to: to.getTime(), loading: true, entries: keep ? x.timeBoard.entries : [], errors: keep ? x.timeBoard.errors : {} } }));
       const errors = {};
       const lists = await Promise.all(
@@ -3199,7 +3201,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (get().timeBoard.key !== key) return;
-      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', lists.flat(), get().entries), ...togglLists.flat()], loading: false, errors } });
+      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(lists.flat(), startedAt), get().entries), ...togglLists.flat()], loading: false, errors } });
       await get().loadLinkedTasks({ fresh: force });
     },
     /** Tijd on Alle: load the next months further back. */
@@ -3685,7 +3687,7 @@ export const useStore = create((set, get) => {
         return true;
       } catch (e) {
         if (isPageGone(e)) {
-          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((x) => x.id !== entry.id) }, panel: withoutEntry(s.panel, entry) }));
+          set((s) => ({ entries: s.entries.filter((x) => x.id !== entry.id), recent: { ...s.recent, list: s.recent.list.filter((x) => x.id !== entry.id) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.filter((x) => x.id !== entry.id) }, panel: withoutEntry(s.panel, entry) }));
           return true;
         }
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { keepTimeOnDay, openFirst, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { keepTimeOnDay, openFirst, planDays, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -95,7 +95,8 @@ test('every timed event hosts tasks, not only meetings; the meeting look stays f
   assert.deepEqual(timed[0].tasks.map((x) => x.key), [task.key]);
   assert.equal(hostsTasks(plain, SLOT_PROJECTS), true);
   assert.equal(hostsTasks({ ...plain, allDay: true }, SLOT_PROJECTS), false);
-  assert.equal(hostsTasks({ ...plain, allDay: true, hasGuests: true }, SLOT_PROJECTS), true);
+  assert.equal(hostsTasks({ ...plain, allDay: true, hasGuests: true }, SLOT_PROJECTS), false, 'as on the phone');
+  assert.equal(checkMeetingLink({ ...plain, allDay: true, hasGuests: true }, task).action, 'drop');
   assert.equal(hostsTasks({ ...plain, calId: 'planner', description: slotDescription('Werk', []) }, SLOT_PROJECTS), false);
 });
 
@@ -471,13 +472,11 @@ test('planRange writes the last day of a whole-day range, and none for one day',
   assert.deepEqual(planRange(tt.start, tt.end, true), { ps: '2026-12-01', pe: '2026-12-03' });
 });
 
-test('a task linked to a whole-day meeting of several days keeps its last day', () => {
+test('a meeting that became all day lets its tasks go, planned or not, as on the phone', () => {
   const ev = { id: 'm', calId: 'c', start: new Date(2026, 11, 1), end: new Date(2026, 11, 4), allDay: true, hasGuests: true };
-  assert.deepEqual(checkMeetingLink(ev, { ps: '2026-12-01', pe: '2026-12-03' }), { action: 'keep' });
-  assert.deepEqual(checkMeetingLink(ev, { ps: '2026-12-01', pe: null }), { action: 'move', ps: '2026-12-01', pe: '2026-12-03' });
-  const one = { ...ev, end: new Date(2026, 11, 2) };
-  assert.deepEqual(checkMeetingLink(one, { ps: '2026-12-01', pe: null }), { action: 'keep' });
-  assert.deepEqual(linkToMeeting({}, { key: 'k' }, ev).plan, { ps: '2026-12-01', pe: '2026-12-03' });
+  assert.deepEqual(checkMeetingLink(ev, { ps: '2026-12-01', pe: '2026-12-03' }), { action: 'drop' });
+  assert.deepEqual(checkMeetingLink(ev, { ps: '2026-12-01T10:00:00+01:00', pe: null }), { action: 'drop' });
+  assert.deepEqual(checkMeetingLink(ev, { ps: null, pe: null }), { action: 'drop' });
 });
 
 test('a meeting link is skipped while its calendar is not loaded, and only then', () => {
@@ -974,4 +973,20 @@ test('a hostile description with many half links is read without hanging', () =>
   const started = performance.now();
   parseSlot(text);
   assert.ok(performance.now() - started < 500);
+});
+
+test('a routine stands at its clock time on a day the clock changes', () => {
+  const day = new Date(2026, 9, 25);
+  const m = { id: 'r', time: '09:00' };
+  const { timed } = dayBlocks({ day, events: [], tasks: [], meetings: {}, projects: [], routineMoments: () => [m] });
+  assert.equal(timed[0].start, 9 * 60);
+});
+
+test('planDays: whole days count, a time or no planning is one', () => {
+  assert.equal(planDays({ ps: '2026-12-07', pe: '2026-12-09' }), 3);
+  assert.equal(planDays({ ps: '2026-12-07', pe: null }), 1);
+  // The night the clock goes back lasts 25 hours.
+  assert.equal(planDays({ ps: '2026-10-24', pe: '2026-10-26' }), 3);
+  assert.equal(planDays({ ps: '2026-12-07T22:00:00', pe: '2026-12-09T01:00:00' }), 1);
+  assert.equal(planDays({ ps: null, pe: null }), 1);
 });

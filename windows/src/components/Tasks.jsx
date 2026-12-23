@@ -78,6 +78,8 @@ import {
     slotChoices,
     slotChoicesMore,
     withDay,
+    withEnd,
+    endDay,
     withStart,
 } from "../lib/planFields.js";
 import { useColors } from "./Calendar.jsx";
@@ -1127,7 +1129,7 @@ export function TaskForm({
     const withTime = hasDeadline && deadlineHasTime(target.src);
     // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
     const startOnlyTarget = !!target && newTaskStartOnly(target.src);
-    const whenShown = startOnlyTarget && when.end ? { ...when, end: "" } : when;
+    const whenShown = startOnlyTarget && (when.end || when.days) ? withEnd(when, "") : when;
     const db = target && target.src.type === "notion" ? target.src.db : null;
     const slots = target
         ? slotChoices(events, {
@@ -1440,6 +1442,14 @@ export function PlanInputs({
                         {place}
                     </span>
                 </Field>
+                {/* Only for a planning that runs on to a later day: its last day. */}
+                {endDay(when) && !slotId && (
+                    <Field label={t("event.endDate")} icon={<CalendarCheckmark16Regular />}>
+                        <span className="input" aria-readonly="true">
+                            {fmtDate(parseAny(endDay(when)), locale)}
+                        </span>
+                    </Field>
+                )}
             </div>
             {when.day && !slotId && !dayOnly && (
                 <div className="grid2">
@@ -1467,7 +1477,7 @@ export function PlanInputs({
                                     aria-invalid={
                                         plan.endBeforeStart || undefined
                                     }
-                                    onChange={(v) => onWhen({ ...when, end: v })}
+                                    onChange={(v) => onWhen(withEnd(when, v))}
                                 />
                             </span>
                         </Field>

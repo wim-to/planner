@@ -2,6 +2,7 @@
 // optional start (none = the whole day) and an optional end (none = only a start, Wim 2026-12-04). Picking a day plans the task, clearing the day
 // takes it off the calendar. Android's PlanForm.kt follows the same rules.
 import { addDays, addMinutes, hm, parseYMD, ymd } from "./dates.js";
+import { daySpan } from "./formState.js";
 import { isSlot, planRange, slotProject } from "./planning.js";
 
 const DAY = /^(\d{4})-\d{2}-\d{2}$/;
@@ -17,39 +18,57 @@ const at = (day, time) => {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);
 };
 
+const DAY_MIN = 24 * 60;
+const minutesIn = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+/** An end in minutes of its own day: 00:00 is the end of that day. */
+const endMinutes = (time) => minutesIn(time) || DAY_MIN;
+/** The fields with `days`, the days the end lies after the day; left out when it is the day itself. */
+const withDays = (f, n) => {
+    const { days: _was, ...rest } = f;
+    return n > 0 ? { ...rest, days: n } : rest;
+};
+
 /**
  * The fields for a task's times (taskTimes): {day, start, end}; empty strings when not planned.
+ * A planning that ends on a later day also has `days`, how many days later (whole days: how many
+ * more there are), so saving the form or picking another day keeps its length.
  * `noEnd`: the task has only a start (planning.js `noEnd`), so the end stays empty.
  */
 export function fieldsOf(tt, noEnd = false) {
     if (!tt) return { day: "", start: "", end: "" };
-    if (tt.allDay) return { day: ymd(tt.start), start: "", end: "" };
-    return {
-        day: ymd(tt.start),
-        start: hm(tt.start),
-        end: noEnd ? "" : hm(tt.end),
-    };
+    const days = daySpan(tt.start, tt.end);
+    if (tt.allDay)
+        return withDays({ day: ymd(tt.start), start: "", end: "" }, days - 1);
+    const end = noEnd ? "" : hm(tt.end);
+    return withDays(
+        { day: ymd(tt.start), start: hm(tt.start), end },
+        noEnd ? 0 : days - (end === "00:00" ? 1 : 0),
+    );
 }
 
 /**
- * What the fields ask for: {kind: 'unplan'}, {kind: 'allDay', start}, {kind: 'timed', start,
- * minutes}, or {kind: 'invalid'} (a half-typed field, or an end that is not after the start).
+ * What the fields ask for: {kind: 'unplan'}, {kind: 'allDay', start} (with `days`, the days after
+ * the first, for more than one), {kind: 'timed', start, minutes}, or {kind: 'invalid'} (a half-typed field, or an end that is not after the start).
  * No end gives minutes null: only a start. An end at 00:00 means the end of the day.
  */
-export function planOf({ day, start, end }) {
+export function planOf({ day, start, end, days = 0 }) {
     if (!day) return { kind: "unplan" };
     if (!isDay(day)) return { kind: "invalid" };
-    if (!start) return { kind: "allDay", start: parseYMD(day) };
+    if (!start)
+        return { kind: "allDay", start: parseYMD(day), ...(days ? { days } : {}) };
     if (!isTime(start) || (end && !isTime(end))) return { kind: "invalid" };
     const s = at(day, start);
     if (!end) return { kind: "timed", start: s, minutes: null };
-    let e = at(day, end);
-    if (end === "00:00") e = addDays(e, 1);
+    const e = addDays(at(day, end), days + (end === "00:00" ? 1 : 0));
     if (e <= s) return { kind: "invalid", endBeforeStart: true };
     return { kind: "timed", start: s, minutes: Math.round((e - s) / 60000) };
 }
 
-/** Another day: a timed planning keeps its hours; no day clears the hours too. */
+/** "HH:MM" of minutes counted from the start of a day; a whole number of days is 00:00. */
+const clock = (min) =>
+    `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+/** Another day: a planning keeps its hours and its number of days; no day clears the hours too. */
 export const withDay = (f, day) =>
     day ? { ...f, day } : { day: "", start: "", end: "" };
 
@@ -58,27 +77,33 @@ export const withDay = (f, day) =>
  * start without an end, it has no end (Wim, 2026-12-04). An empty start makes it the whole day again.
  */
 export function withStart(f, start) {
-    if (!start) return { ...f, start: "", end: "" };
+    if (!start) return withDays({ ...f, start: "", end: "" }, 0);
     if (!isTime(start)) return { ...f, start };
     let minutes = null;
     if (isTime(f.start) && isTime(f.end)) {
-        const p = planOf({
-            day: f.day || "2000-01-01",
-            start: f.start,
-            end: f.end,
-        });
-        if (p.kind === "timed") minutes = p.minutes;
+        const n = (f.days || 0) * DAY_MIN + endMinutes(f.end) - minutesIn(f.start);
+        if (n > 0) minutes = n;
     }
-    if (minutes == null) return { ...f, start, end: "" };
-    const base = at("2000-01-01", start);
-    const end = addMinutes(base, minutes);
-    // Never past the end of the day.
-    return {
-        ...f,
-        start,
-        end: end.getDate() === base.getDate() ? hm(end) : "00:00",
-    };
+    if (minutes == null) return withDays({ ...f, start, end: "" }, 0);
+    let end = minutesIn(start) + minutes;
+    // Never past the end of the day, unless it already ended on a later one.
+    if (!f.days) end = Math.min(end, DAY_MIN);
+    return withDays({ ...f, start, end: clock(end) }, Math.ceil(end / DAY_MIN) - 1);
 }
+
+/**
+ * An end chosen. A planning shorter than a day ends at that hour the first time it comes (the same
+ * day, or the next one when it already ran past midnight); a longer one keeps its last day.
+ */
+export function withEnd(f, end) {
+    if (!end) return withDays({ ...f, end: "" }, 0);
+    if (!isTime(end) || !isTime(f.start) || !isTime(f.end) || !f.days) return { ...f, end };
+    const long = f.days > 1 || endMinutes(f.end) > minutesIn(f.start);
+    return withDays({ ...f, end }, long ? f.days : endMinutes(end) > minutesIn(f.start) ? 0 : 1);
+}
+
+/** The last day of a planning that ends later than its day, else "". */
+export const endDay = (f) => (f.days && isDay(f.day) ? ymd(addDays(parseYMD(f.day), f.days)) : "");
 
 /**
  * The time slots a task can be put into from its panel: the project's slots that have not ended,
@@ -126,7 +151,9 @@ export function slotChoicesMore(events, { projects, projectName, now, max = 50 }
 const samePlan = (a, b) =>
     a.kind === b.kind &&
     (a.kind === "unplan" ||
-        (a.start.getTime() === b.start.getTime() && a.minutes === b.minutes));
+        (a.start.getTime() === b.start.getTime() &&
+            a.minutes === b.minutes &&
+            (a.days || 0) === (b.days || 0)));
 
 /**
  * What "Opslaan" does with the planning (Android's PlanForm.change): {kind: 'none'}, {kind: 'slot',
@@ -160,7 +187,7 @@ export function newTaskPlan(fields, slot = null) {
     const p = planOf(fields);
     if (p.kind === "invalid") return null;
     if (p.kind === "unplan") return { ps: null, pe: null };
-    if (p.kind === "allDay") return planRange(p.start, null, true);
+    if (p.kind === "allDay") return planRange(p.start, addDays(p.start, 1 + (p.days || 0)), true);
     return planRange(
         p.start,
         p.minutes == null ? null : addMinutes(p.start, p.minutes),
