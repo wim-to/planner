@@ -352,6 +352,8 @@ export const useStore = create((set, get) => {
     tail.then(() => entryTurns.get(id) === tail && entryTurns.delete(id));
     return mine;
   };
+  /** The tasks whose planning is being written: { prev: as the service has it, n: how many writes } by key. */
+  const planTurns = new Map();
   /** The entry as it is shown here: the days on screen, the recent ones or the Tijd tab's own list. */
   const shownEntry = (id) => [...get().entries, ...get().recent.list, ...get().timeBoard.entries].find((e) => e.id === id) || null;
   const editShown = (edit) => set((s) => ({ entries: s.entries.map(edit), recent: { ...s.recent, list: s.recent.list.map(edit) }, timeBoard: { ...s.timeBoard, entries: s.timeBoard.entries.map(edit) } }));
@@ -2077,54 +2079,70 @@ export const useStore = create((set, get) => {
         ps = ymd(parseAny(ps));
         pe = null;
       }
-      const prev = { ps: task.ps, pe: task.pe };
+      // One turn per task: moved twice quickly, the second day is written after the first, not over it
+      // or before it (audit 2026-12-23, round 3). `prev`: as the service has it.
+      const turn = `plan:${task.key}`;
+      const waiting = planTurns.get(task.key) || { prev: { ps: task.ps, pe: task.pe }, n: 0 };
+      planTurns.set(task.key, waiting);
+      waiting.n += 1;
       patchTask(task.key, { ps, pe });
+      // Refused: back to what the service has, unless it was planned again since.
+      const back = () => {
+        const shown = findTask(task.key);
+        if (shown && shown.ps === ps && (shown.pe || null) === (pe || null)) patchTask(task.key, waiting.prev);
+      };
       // Saved: kept over older answers, and shown again when a load brought the old day meanwhile. Planned
-      // again before this answer came, that newer day stays in view.
+      // again since (that write waits its turn), the newer day stays in view.
       const planned = (fields) => {
         taskEdits.record(task.key, fields);
-        const shown = findTask(task.key)?.ps;
-        if (shown === ps || shown === prev.ps) patchTask(task.key, fields);
+        waiting.prev = { ps: fields.ps, pe: fields.pe };
+        if (waiting.n === 1) patchTask(task.key, fields);
       };
       try {
-        if (task.planWhere === 'notion' || (!task.planWhere && task.src === 'notion')) {
-          if (!task.planningProp) throw new Error(t('task.noPlanningProp'));
-          await N(task.acct).update(task.id, { [task.planningProp]: dateValue(ps, pe) });
-          planned({ ps, pe });
-        } else if (task.planWhere === 'service') {
-          // The service's one date is the planning: a day, or the start moment.
-          if (task.src === 'gtasks') {
-            // Google's API keeps the day; the time goes to Google through Google Tasks times
-            // (planAccess 'all'), or not at all. A plan left from before goes.
-            // Google Tasks times writes the day and time together (also a day that drops a time).
-            if (ps && (!isDateOnly(ps) || task.gTime)) {
-              if (!(await get().writeGoogleTime(task, ps))) {
-                patchTask(task.key, prev);
-                return false;
-              }
-            } else await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
-            if (get().planning.plans[task.id]) {
-              const planning = structuredClone(get().planning);
-              delete planning.plans[task.id];
-              savePlanning(planning);
-            }
-            planned(!ps || isDateOnly(ps) ? { ps, serviceDate: ps || null, pe: null, gTime: null } : { ps, serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
-          }
-          else {
-            await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
+        return await inTurn(turn, async () => {
+          if (task.planWhere === 'notion' || (!task.planWhere && task.src === 'notion')) {
+            if (!task.planningProp) throw new Error(t('task.noPlanningProp'));
+            await N(task.acct).update(task.id, { [task.planningProp]: dateValue(ps, pe) });
             planned({ ps, pe });
+          } else if (task.planWhere === 'service') {
+            // The service's one date is the planning: a day, or the start moment.
+            if (task.src === 'gtasks') {
+              // Google's API keeps the day; the time goes to Google through Google Tasks times
+              // (planAccess 'all'), or not at all. A plan left from before goes.
+              // Google Tasks times writes the day and time together (also a day that drops a time).
+              if (ps && (!isDateOnly(ps) || (findTask(task.key) || task).gTime)) {
+                if (!(await get().writeGoogleTime(task, ps))) {
+                  back();
+                  return false;
+                }
+              } else await GT(task.acct).patch(task.listId, task.id, { due: dueToGoogle(ps || null) });
+              if (get().planning.plans[task.id]) {
+                const planning = structuredClone(get().planning);
+                delete planning.plans[task.id];
+                savePlanning(planning);
+              }
+              planned(!ps || isDateOnly(ps) ? { ps, serviceDate: ps || null, pe: null, gTime: null } : { ps, serviceDate: ymd(parseAny(ps)), pe: offsetISO(addMinutes(parseAny(ps), 60)), gTime: hm(parseAny(ps)) });
+            }
+            else {
+              await CU(task.acct).update(task.id, dueToClickUp(ps || null, get().cu[task.acct || '0']?.user?.timezone));
+              planned({ ps, pe });
+            }
+          } else {
+            const planning = structuredClone(get().planning);
+            if (ps) planning.plans[task.id] = { ps, pe: pe || null };
+            else delete planning.plans[task.id];
+            savePlanning(planning);
+            waiting.prev = { ps, pe };
           }
-        } else {
-          const planning = structuredClone(get().planning);
-          if (ps) planning.plans[task.id] = { ps, pe: pe || null };
-          else delete planning.plans[task.id];
-          savePlanning(planning);
-        }
-        return true;
+          return true;
+        });
       } catch (e) {
-        patchTask(task.key, prev);
+        back();
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
+      } finally {
+        waiting.n -= 1;
+        if (!waiting.n && planTurns.get(task.key) === waiting) planTurns.delete(task.key);
       }
     },
     /**
@@ -2232,7 +2250,7 @@ export const useStore = create((set, get) => {
               // Google's deadline is a day, written through Google Tasks times (the Tasks API ignores it).
               const day = changes.deadline ? (isDateOnly(changes.deadline) ? changes.deadline : ymd(parseAny(changes.deadline))) : null;
               const entry = gttIndex && gttIndex.byId.get(task.id);
-              await api.gtasktimes.setDeadline(task.id, day, Intl.DateTimeFormat().resolvedOptions().timeZone, entry && entry.email);
+              await inTurn(`plan:${task.key}`, () => api.gtasktimes.setDeadline(task.id, day, Intl.DateTimeFormat().resolvedOptions().timeZone, entry && entry.email));
               // What Google holds now, so the next match doesn't put the old deadline back.
               if (entry) entry.deadline = day;
               changes.deadline = day;
@@ -2586,23 +2604,34 @@ export const useStore = create((set, get) => {
         const items = dropIntoList(now, { key: task.key, title: task.title, url: task.url, minutes, done: false }, at);
         return get().putSlot(cur, items);
       });
-      // Out of its other slot and its meeting only once this slot has it: refused, or deleted on
-      // another device, nothing changed (audit 2026-12-22, round 15).
-      if (saved && !already) {
-        for (const other of get().events.filter((x) => get().isSlotEvent(x) && x.id !== ev.id)) {
-          if (parseSlot(other.description).keys.includes(task.key)) await get().leaveSlot(task, other);
-        }
-        if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
-      }
       // The slot gives the task its time, new or moved (Wim, 2026-12-11: a task added from the slot's
       // + row or the new-slot form kept no planning and stayed under Niet ingepland), unless the task's
       // own time already lies inside the slot: then it keeps it (Wim, 2026-12-19). Android: planTask.
       if (saved) {
         const mine = findTask(task.key) || task;
         const plan = get().slotJoinPlan(mine, saved);
-        if (plan.ps !== mine.ps || plan.pe !== (mine.pe || null)) await get().setPlanning(mine, plan.ps, plan.pe);
+        if ((plan.ps !== mine.ps || plan.pe !== (mine.pe || null)) && !(await get().setPlanning(mine, plan.ps, plan.pe)) && !already) {
+          await get().takeFromSlot(task, saved);
+          return false;
+        }
+      }
+      // Out of its other slot and its meeting only once this slot has it and the service took its time:
+      // refused, or deleted on another device, nothing changed (audits 2026-12-22, round 15, and
+      // 2026-12-23, round 3).
+      if (saved && !already) {
+        for (const other of get().events.filter((x) => get().isSlotEvent(x) && x.id !== ev.id)) {
+          if (parseSlot(other.description).keys.includes(task.key)) await get().leaveSlot(task, other);
+        }
+        if (get().planning.meetings[task.key]) get().unlinkMeeting(task.key);
       }
       return !!saved;
+    },
+    /** Takes a task out of a slot it could not be planned in; the slot stays, also with one task or none. */
+    async takeFromSlot(task, ev) {
+      await inTurn(ev.id, async () => {
+        const cur = await freshSlot(get().currentEvent(ev) || ev);
+        await get().putSlot(cur, get().slotItems(cur).filter((x) => x.key !== task.key));
+      });
     },
     /** A task added to a slot from the slot's own panel, with Ongedaan maken (spec 4.4). */
     async addToSlotUndoable(task, ev, index) {
@@ -2714,7 +2743,7 @@ export const useStore = create((set, get) => {
         const task = findTask(it.key);
         if (!task) continue;
         const plan = get().slotJoinPlan(task, ev);
-        if (plan.ps !== task.ps || plan.pe !== (task.pe || null)) await get().setPlanning(task, plan.ps, plan.pe);
+        if ((plan.ps !== task.ps || plan.pe !== (task.pe || null)) && !(await get().setPlanning(task, plan.ps, plan.pe))) await get().takeFromSlot(task, ev);
       }
       return ev;
     },
@@ -3063,7 +3092,9 @@ export const useStore = create((set, get) => {
           if (!shouldLoad(togglLast.get(acct), key, Date.now(), force)) return { acct, list, skipped: true };
           togglLast.set(acct, { key, at: Date.now() });
           try {
-            const raws = await TG(acct).timeEntries(from, to);
+            // Toggl answers no more than three months back; further back it refuses the whole question.
+            const start = togglFrom(from);
+            const raws = start < to ? await TG(acct).timeEntries(start, to) : [];
             const byWs = {};
             for (const wid of new Set(list.map((p) => p.toggl.workspaceId))) {
               byWs[wid] = await togglNames(wid, acct, list);

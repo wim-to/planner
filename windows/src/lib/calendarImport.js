@@ -2,7 +2,7 @@
 // Outlook "add to calendar" link, a Google Calendar event link). Plain logic, the same rules as the
 // Android app's data/model/CalendarImport.kt. Nothing here touches the network.
 
-import { validZone, wallTime } from './zones.js';
+import { atClock, clockOf, validZone, wallTime, zoneByOffsets } from './zones.js';
 
 /** At most this many events are read from one file; a bigger file is a calendar export, not an invite. */
 export const MAX_EVENTS = 200;
@@ -26,12 +26,13 @@ function parseStamp(value, zone, forceDate = false) {
   return { date: wallTime(y, mo, d, h, mi, s, validZone(zone)), allDay: false };
 }
 
-/** An ISO 8601 duration (P1D, PT1H30M, P1W) in ms, or null. */
+/** An ISO 8601 duration (P1D, PT1H30M, P1W) as {days, ms}, or null. */
 function parseDuration(value) {
   const m = /^([+-])?P(?:(\d{1,6})W)?(?:(\d{1,6})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,6})M)?(?:(\d{1,6})S)?)?$/.exec((value || '').trim());
   if (!m) return null;
-  const ms = ((Number(m[2] || 0) * 7 + Number(m[3] || 0)) * 24 + Number(m[4] || 0)) * HOUR + Number(m[5] || 0) * 60000 + Number(m[6] || 0) * 1000;
-  return m[1] === '-' ? -ms : ms;
+  const sign = m[1] === '-' ? -1 : 1;
+  const ms = Number(m[4] || 0) * HOUR + Number(m[5] || 0) * 60000 + Number(m[6] || 0) * 1000;
+  return { days: sign * (Number(m[2] || 0) * 7 + Number(m[3] || 0)), ms: sign * ms };
 }
 
 const unescape = (v) => v.replace(/\\([nN,;\\])/g, (_, c) => (c === 'n' || c === 'N' ? '\n' : c));
@@ -58,6 +59,9 @@ function splitLine(line) {
 function endOf(start, allDay) {
   return new Date(allDay ? addDays(start, 1) : start.getTime() + HOUR);
 }
+
+/** `n` days on for a clock in `zone` (null: this device's). */
+const addClockDays = (date, n, zone) => (n ? atClock(clockOf(date, zone) + n * DAY, zone) : date);
 
 function addDays(date, n) {
   const d = new Date(date);
@@ -88,6 +92,54 @@ function repeatZone(recurrence, value, tz, allDay, own = null) {
   return zone ? { timeZone: zone } : {};
 }
 
+/** "+0100" in minutes, or null. */
+function offsetMinutes(value) {
+  const m = /^([+-])(\d\d)(\d\d)/.exec((value || '').trim());
+  return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : null;
+}
+
+/**
+ * The zones a file names in its own words ("Customized Time Zone"), by name: read from what it says
+ * about their clock (VTIMEZONE), else this device's zone would be taken for them.
+ */
+function describedZones(lines) {
+  const zones = {};
+  let zone = null;
+  let part = null;
+  for (const line of lines) {
+    const p = splitLine(line);
+    if (!p) continue;
+    const value = p.value.trim();
+    const upper = value.toUpperCase();
+    if (p.name === 'BEGIN' && upper === 'VTIMEZONE') zone = { id: '', lic: '', parts: {} };
+    else if (!zone) continue;
+    else if (p.name === 'BEGIN') part = { kind: upper, from: '', offset: null, month: 0 };
+    else if (p.name === 'END' && upper === 'VTIMEZONE') {
+      if (zone.id && !validZone(zone.id)) zones[zone.id] = validZone(zone.lic) || byParts(zone.parts);
+      zone = null;
+      part = null;
+    } else if (p.name === 'END') {
+      // A file may hold the rules of earlier years too: the latest counts.
+      if (part && part.offset !== null && !(zone.parts[part.kind]?.from > part.from)) zone.parts[part.kind] = part;
+      part = null;
+    } else if (part) {
+      if (p.name === 'TZOFFSETTO') part.offset = offsetMinutes(value);
+      else if (p.name === 'DTSTART') part.from = value;
+      else if (p.name === 'RRULE') part.month = Number((/BYMONTH=(\d+)/i.exec(value) || [])[1] || 0);
+    } else if (p.name === 'TZID') zone.id = value.replace(/^"|"$/g, '');
+    else if (p.name === 'X-LIC-LOCATION') zone.lic = value;
+  }
+  return zones;
+}
+
+function byParts({ STANDARD: std, DAYLIGHT: dst }) {
+  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!std) return null;
+  // Summer time without a yearly rule is one that was given up.
+  if (!dst || !dst.month || !std.month) return zoneByOffsets(std.offset, std.offset, mine);
+  return dst.month < std.month ? zoneByOffsets(std.offset, dst.offset, mine) : zoneByOffsets(dst.offset, std.offset, mine);
+}
+
 /**
  * The events in an iCalendar text: [{title, start, end, allDay, location, description, recurrence,
  * timeZone}] (timeZone: only for a repeating event with a zone of its own), start and end as Dates; an all-day end is the day after the last (as Google has it). A cancellation
@@ -96,6 +148,7 @@ function repeatZone(recurrence, value, tz, allDay, own = null) {
 export function parseIcs(text) {
   if (typeof text !== 'string' || text.length > MAX_BYTES) return [];
   const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const described = describedZones(lines);
   const out = [];
   const stack = [];
   let method = '';
@@ -119,6 +172,7 @@ export function parseIcs(text) {
     const inside = stack[stack.length - 1];
     if (inside === 'VCALENDAR' && p.name === 'METHOD') method = p.value.trim().toUpperCase();
     if (inside !== 'VEVENT' || !ev) continue;
+    if (described[p.params.TZID]) p.params.TZID = described[p.params.TZID];
     if (p.name === 'RRULE' || p.name === 'EXDATE' || p.name === 'RDATE') ev.recurrence.push(zonedLine(p));
     else if (!(p.name in ev.props)) ev.props[p.name] = p;
   }
@@ -139,8 +193,9 @@ export function parseIcs(text) {
       const parsed = parseStamp(de.value, de.params.TZID, start.allDay);
       if (parsed) end = parsed.date;
     } else if (props.DURATION) {
-      const ms = parseDuration(props.DURATION.value);
-      if (ms !== null) end = start.allDay ? addDays(start.date, Math.max(1, Math.round(ms / DAY))) : new Date(start.date.getTime() + ms);
+      const long = parseDuration(props.DURATION.value);
+      // A day is a day on the clock, also over a night the clock changes (RFC 5545, 3.3.6).
+      if (long) end = start.allDay ? addDays(start.date, Math.max(1, long.days + Math.round(long.ms / DAY))) : new Date(addClockDays(start.date, long.days, /Z$/.test(ds.value.trim()) ? 'UTC' : validZone(ds.params.TZID)).getTime() + long.ms);
     }
     if (!end || end <= start.date) end = endOf(start.date, start.allDay);
     events.push({

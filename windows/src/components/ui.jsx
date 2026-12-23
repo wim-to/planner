@@ -1088,6 +1088,9 @@ export function useDuration() {
     };
 }
 
+/** "08:00" in the user's time format. */
+export const timeText = (hhmm) => fmtTime(new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5))));
+
 /** A clock time in the chosen time format (Settings › Weergave). */
 export function fmtTime(d) {
     return formatTime(d, useStore.getState().settings.timeFormat);

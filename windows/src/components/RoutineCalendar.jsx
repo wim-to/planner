@@ -17,7 +17,7 @@ import { startDrag, useDropTarget } from '../dnd.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { calendarPast, filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
-import { FoldHeading, IconButton, fmtTime, useBusy, useFolded, useT } from './ui.jsx';
+import { FoldHeading, IconButton, fmtTime, timeText, useBusy, useFolded, useT } from './ui.jsx';
 import { categoryFoldKey } from '../lib/fold.js';
 import { routinePlace } from '../lib/routineEvents.js';
 import { parseYMD } from '../lib/dates.js';
@@ -28,9 +28,6 @@ export const ROUTINE_COLOR = 'var(--text-2)';
 
 /** A routine's colour in the calendar: its category's (as a task takes its project's), else ROUTINE_COLOR. */
 export const routineColor = (r, conf, projects = null) => routinePlace(r, conf, projects).color || ROUTINE_COLOR;
-
-/** "08:00" in the user's time format. */
-const timeText = (hhmm) => fmtTime(new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5))));
 
 /**
  * Done and skipped as a small symbol. Missed has none and is no overdue item: it fades as a past one,

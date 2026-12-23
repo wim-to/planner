@@ -213,4 +213,33 @@ class CalendarImportTest {
         val text = listOf("BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:x", "DTSTART:20261208T100000Z", "DURATION:PT99999999999999999999H", "END:VEVENT", "END:VCALENDAR").joinToString("\r\n")
         assertEquals(1, CalendarImport.parseIcs(text, ZoneId.of("Europe/Brussels")).size)
     }
+
+    @Test
+    fun `a zone the file only describes, or names with a path in front, keeps its own clock`() {
+        val described = arrayOf(
+            "BEGIN:VTIMEZONE", "TZID:Customized Time Zone",
+            "BEGIN:STANDARD", "DTSTART:16010101T020000", "TZOFFSETFROM:-0400", "TZOFFSETTO:-0500", "RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11", "END:STANDARD",
+            "BEGIN:DAYLIGHT", "DTSTART:16010101T020000", "TZOFFSETFROM:-0500", "TZOFFSETTO:-0400", "RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3", "END:DAYLIGHT",
+            "END:VTIMEZONE",
+        )
+        fun at(tz: String, stamp: String, vararg before: String) =
+            CalendarImport.parseIcs(ics(*before, "BEGIN:VEVENT", "DTSTART;TZID=$tz:$stamp", "END:VEVENT"), zone).single().start
+        assertEquals(utc("2026-12-08T15:00:00Z"), at("Customized Time Zone", "20261208T100000", *described))
+        assertEquals(utc("2026-07-08T14:00:00Z"), at("Customized Time Zone", "20260708T100000", *described))
+        assertEquals(utc("2026-12-08T15:00:00Z"), at("/freeassociation.sourceforge.net/America/New_York", "20261208T100000"))
+        assertEquals(utc("2026-12-08T13:00:00Z"), at("/mozilla.org/20050126_1/America/Argentina/Buenos_Aires", "20261208T100000"))
+        assertEquals(utc("2026-12-08T06:00:00Z"), at("Arabian Standard Time", "20261208T100000"))
+        assertEquals(utc("2026-12-08T02:00:00Z"), at("Singapore Standard Time", "20261208T100000"))
+        // Every zone of the list is one this app knows.
+        for (name in WINDOWS_ZONES.values) ZoneId.of(name)
+    }
+
+    @Test
+    fun `a length in days counts days on the clock, also over a clock change`() {
+        fun end(vararg l: String) = CalendarImport.parseIcs(ics("BEGIN:VEVENT", *l, "END:VEVENT"), zone).single().end
+        assertEquals(utc("2026-10-25T19:00:00Z"), end("DTSTART;TZID=Europe/Brussels:20261024T200000", "DURATION:P1D"))
+        assertEquals(utc("2026-10-25T20:00:00Z"), end("DTSTART;TZID=Europe/Brussels:20261024T200000", "DURATION:P1DT1H"))
+        assertEquals(utc("2026-10-25T18:00:00Z"), end("DTSTART:20261024T180000Z", "DURATION:P1D"))
+        assertEquals(utc("2026-10-25T18:00:00Z"), end("DTSTART;TZID=Europe/Brussels:20261024T200000", "DURATION:PT24H"))
+    }
 }

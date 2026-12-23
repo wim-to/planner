@@ -25,7 +25,7 @@ import {
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
 import { setupState } from '../lib/emptyStates.js';
-import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, timeText, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
 import { FormCard, StateButton } from './FormParts.jsx';
@@ -92,7 +92,7 @@ export function useRepeatText() {
           : r.repeat === 'every'
             ? t('routines.everyDays', { n: r.every })
             : t('routines.repeat.daily');
-    return r.repeat !== 'count' && r.times.length ? `${how} · ${r.times.join(', ')}` : how;
+    return r.repeat !== 'count' && r.times.length ? `${how} · ${r.times.map(timeText).join(', ')}` : how;
   };
 }
 
@@ -107,7 +107,7 @@ function Moment({ m }) {
     <span className={`routine-moment is-${m.state}`}>
       {m.state === 'done' && (m.log?.hc?.length ? <Heart16Filled aria-hidden="true" /> : <Checkmark16Regular aria-hidden="true" />)}
       {m.state === 'skipped' && <Dismiss16Regular aria-hidden="true" />}
-      {m.time || t('routines.today')}
+      {m.time ? timeText(m.time) : t('routines.today')}
       <span className="sr-only"> {t(`routines.state.${m.state}`)}</span>
     </span>
   );
@@ -881,7 +881,7 @@ function RoutineStats({ routine: r }) {
               <span className="grow">
                 <span>
                   {fmtDate(parseYMD(l.day), locale)}
-                  {l.time ? ` · ${l.time}` : ''}
+                  {l.time ? ` · ${timeText(l.time)}` : ''}
                 </span>
                 {l.state === 'done' && <LogSource log={l} />}
               </span>

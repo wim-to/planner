@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -1007,4 +1007,24 @@ test('a stretch selected down to the bottom of the day ends at midnight', async 
   assert.equal(selectionEnd(600, 2 * hourH, hourH), 615, 'dragged upwards: one quarter');
   // A click still starts no later than the last quarter.
   assert.equal(minutesAt(24 * hourH - 1, hourH, 0), 1425);
+});
+
+test('a < in one title and a > in a later one hide no tasks', () => {
+  const url = (n) => `https://app.clickup.com/t/86ab${n}`;
+  for (const titles of [['Kaartje oma <3', 'b', 'Menu > Instellingen'], ['Laadtijd < 2 s', 'Export -> import testen', 'c'], ['a <b', 'c> d', 'e']]) {
+    const text = slotDescription('Werk', titles.map((title, i) => ({ title, url: url(i) })));
+    assert.deepEqual(parseSlot(text).items.map((x) => x.title), titles);
+    assert.equal(withSlotNotes(`Code < 4\n\n${text}`, text), `Code < 4\n\n${text}`);
+    // As Google Calendar keeps it once edited there.
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const html = text.split('\n').map((l) => (l.startsWith('https') ? `<a href="${l}">${l}</a>` : esc(l))).join('<br>');
+    assert.deepEqual(parseSlot(html).items.map((x) => [x.title, x.key]), titles.map((x, i) => [x, `clickup:86ab${i}`]));
+  }
+});
+
+test('a task link in a title is no task of its own, and a list under the tasks stays', () => {
+  const text = slotDescription('Werk', [{ title: 'Zie https://app.clickup.com/t/86other', url: 'https://app.clickup.com/t/86a' }, { title: 'b', url: 'https://app.clickup.com/t/86b' }]);
+  assert.deepEqual(parseSlot(text).keys, ['clickup:86a', 'clickup:86b']);
+  const next = slotDescription('Werk', [{ title: 'b', url: 'https://app.clickup.com/t/86b' }]);
+  assert.equal(withSlotNotes(`${text}\n\nMeenemen:\n1. Laptop\n2. Lader`, next), `${next}\n\nMeenemen:\n1. Laptop\n2. Lader`);
 });

@@ -32,3 +32,15 @@ test('a hostile description with many half links is read without hanging', () =>
   parseSlot(text);
   assert.ok(performance.now() - started < 500);
 });
+
+test('a < in one title and a > in a later one hide no tasks; a link in a title is no task', () => {
+  const text = ['Tijdslot van de Planner', 'Project: Werk', '', 'Taken:', '1. Kaartje oma <3', 'https://app.clickup.com/t/86a', '2. Zie https://app.clickup.com/t/86x', 'https://app.clickup.com/t/86b', '3. Menu > Instellingen (30 min)', 'https://app.clickup.com/t/86c'].join('\n');
+  assert.deepEqual(parseSlot(text), {
+    project: 'Werk',
+    tasks: [
+      { task_id: 'clickup:86a', title: 'Kaartje oma <3' },
+      { task_id: 'clickup:86b', title: 'Zie https://app.clickup.com/t/86x' },
+      { task_id: 'clickup:86c', title: 'Menu > Instellingen' },
+    ],
+  });
+});

@@ -1,39 +1,45 @@
 // Time zones by name: what a clock there shows, and the Windows names Outlook writes.
 
-// Outlook writes Windows time zone names; these are the common ones (the rest falls back to local time).
-const WINDOWS_ZONES = {
-  'Romance Standard Time': 'Europe/Paris',
-  'W. Europe Standard Time': 'Europe/Berlin',
-  'Central Europe Standard Time': 'Europe/Budapest',
-  'Central European Standard Time': 'Europe/Warsaw',
-  'GMT Standard Time': 'Europe/London',
-  'Greenwich Standard Time': 'Atlantic/Reykjavik',
-  'E. Europe Standard Time': 'Europe/Chisinau',
-  'FLE Standard Time': 'Europe/Kiev',
-  'GTB Standard Time': 'Europe/Bucharest',
-  'UTC': 'UTC',
-  'Eastern Standard Time': 'America/New_York',
-  'Central Standard Time': 'America/Chicago',
-  'Mountain Standard Time': 'America/Denver',
-  'Pacific Standard Time': 'America/Los_Angeles',
-  'India Standard Time': 'Asia/Kolkata',
-  'China Standard Time': 'Asia/Shanghai',
-  'Tokyo Standard Time': 'Asia/Tokyo',
-  'AUS Eastern Standard Time': 'Australia/Sydney',
-};
+import { WINDOWS_ZONES } from './windowsZones.js';
 
 /** The IANA name of a time zone (also from its Windows name), or null when nobody knows it. */
 export function validZone(name) {
   if (!name) return null;
   const clean = name.replace(/^"|"$/g, '').replace(/^\//, '');
   const zone = WINDOWS_ZONES[clean] || clean;
+  if (known(zone)) return zone;
+  // "/freeassociation.sourceforge.net/Europe/Brussels" and the like: the zone is at the end.
+  const parts = clean.split('/');
+  return [3, 2].filter((n) => parts.length > n).map((n) => parts.slice(-n).join('/')).find(known) || null;
+}
+
+function known(zone) {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: zone });
-    return zone;
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
+
+/** The offsets (minutes) of `zone` in the middle of January and of July of `year`. */
+const winterSummer = (zone, year) => [0, 6].map((m) => Math.round(offsetAt(zone, Date.UTC(year, m, 15, 12)) / 60000));
+
+/**
+ * A zone whose clock is `winter` minutes from UTC in January and `summer` in July: `mine` when that
+ * fits, else the first of the zones above that does, or null. For a calendar file that names a zone
+ * nobody knows and only describes it (VTIMEZONE).
+ */
+export function zoneByOffsets(winter, summer, mine, year = new Date().getFullYear()) {
+  const fits = (z) => {
+    const [a, b] = winterSummer(z, year);
+    return a === winter && b === summer;
+  };
+  return [mine, ...COMMON, ...Object.values(WINDOWS_ZONES)].find((z) => z && known(z) && fits(z)) || null;
+}
+
+// Tried before the rest: one offset is that of many countries.
+const COMMON = ['UTC', 'Europe/Brussels', 'Europe/London', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Asia/Shanghai', 'Asia/Tokyo'];
 
 /** The offset (ms) of `zone` from UTC at instant `ms`. */
 function offsetAt(zone, ms) {

@@ -48,7 +48,7 @@ fun ImportSheet(
     colorOf: (CalendarInfo) -> String?,
     zone: ZoneId,
     onOpen: (ImportedEvent) -> Unit,
-    onAdd: (calendarId: String, chosen: List<ImportedEvent>) -> Unit,
+    onAdd: (calendarId: String, chosen: List<ImportedEvent>, finished: () -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var calId by rememberSaveable { mutableStateOf((calendars.firstOrNull { it.primary } ?: calendars.firstOrNull())?.id.orEmpty()) }
@@ -64,7 +64,8 @@ fun ImportSheet(
         onDismiss = onDismiss,
         primary = PanelAction(stringResource(R.string.import_add, chosen.size), enabled = cal != null && chosen.isNotEmpty(), busy = adding) {
             adding = true
-            onAdd(calId, chosen)
+            // Nothing could be added: the list stays as it is, and the button works again.
+            onAdd(calId, chosen) { adding = false }
         },
     ) {
         ChoiceField(
