@@ -202,7 +202,22 @@ class RoutinesTest {
         assertEquals("2026-12-14", g[27].day)
         assertEquals("open", g[27].state)
         assertEquals("missed", g[26].state)
-        assertEquals("done", Routines.grid(water, listOf(done("r2", 14, count = 3)), at(14, 10))[27].state)
+        // A day target that isn't reached is partly done; a weekly routine's day is done with one.
+        val days = Routines.grid(water, listOf(done("r2", 13, count = 8), done("r2", 14, count = 3)), at(14, 10))
+        assertEquals(listOf("none", "done", "partial"), days.drop(25).map { it.state })
+        assertEquals("done", Routines.grid(sport, listOf(done("r3", 14, count = 1)), at(14, 10))[27].state)
+    }
+
+    @Test fun `pausing a routine keeps its history as it was, up to the last time`() {
+        val logs = listOf(11, 12, 13).flatMap { d -> listOf(done("r1", d, "08:00"), done("r1", d, "20:00")) }
+        val paused = pills.copy(paused = true)
+        assertEquals(3, Routines.streak(paused, logs, at(24, 10)))
+        assertEquals(6 to 8, Routines.rate(paused, logs, at(24, 10), 14))
+        assertEquals(listOf("done", "done", "none", "none"), Routines.grid(paused, logs, at(15, 10)).takeLast(4).map { it.state })
+        assertEquals(0, Routines.streak(paused, emptyList(), at(24, 10)))
+        val week = listOf(done("r3", 8, count = 3), done("r3", 1, count = 3))
+        assertEquals(2, Routines.streak(sport.copy(paused = true), week, at(28, 10)))
+        assertEquals(2 to 2, Routines.rate(sport.copy(paused = true), week, at(28, 10), 30))
     }
 
     @Test fun `a tick goes to the moment it is about - come, coming within the hour, missed, still to come`() {

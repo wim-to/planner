@@ -1997,7 +1997,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 var left = false
                 for (t in if (p.toggl != null) runningToggl(p.projectId.let { settings.value.project(it)?.toggl?.acct ?: Accounts.FIRST }) else runningToggl()) {
                     // Toggl can't be reached or refuses: the new timer starts all the same, and that one is named.
-                    val stopped = repo.stopTogglTimer(t, quiet = true)
+                    val stopped = repo.stopTogglTimer(t, quiet = true, at = TimeTracking.handoverEnd(t.start, p.start, System.currentTimeMillis()))
                     if (stopped != null) showStopped(stopped) else left = true
                 }
                 if (p.toggl != null) return@write p.toggl.invoke(left)
@@ -2006,7 +2006,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 if (left) { if (started) _notices.emit(Notice.TimerTogglRuns) } else _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped(if (notion) ({ repo.resumeEntry(p.running) }) else null))
             }
         }
-        if (Toggl.togglId(p.running.id) != null) start() else stopTimer(p.running, then = start)
+        if (Toggl.togglId(p.running.id) != null) start() else stopTimer(p.running, TimeTracking.handoverEnd(p.running.start, p.start, System.currentTimeMillis()), then = start)
     }
 
     fun dismissPrompt() {
@@ -2019,7 +2019,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * is a chosen "Stoppen om" (null: now); it is kept through those questions.
      */
     fun stopTimer(entry: TimeEntry, end: Long? = null, then: (() -> Unit)? = null) {
-        write { stopFlow(entry, null, then, end) }
+        // What Stop still asks for takes time: the timer ends when Stop was pressed (Windows too). Before
+        // another timer ([then]) it ends when that one starts, so no minutes fall in between.
+        val at = end ?: if (then == null) System.currentTimeMillis() else null
+        write { stopFlow(entry, null, then, at) }
     }
 
     private suspend fun stopFlow(entry: TimeEntry, description: String?, then: (() -> Unit)?, end: Long? = null, chosenOpdracht: String? = null, extraValues: Map<String, String>? = null) {
@@ -2145,7 +2148,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val starts = stop == null
         val other = if (starts) running() ?: runningToggl(settings.value.project(projectId)?.toggl?.acct ?: Accounts.FIRST).firstOrNull() else null
         if (other != null) {
-            _prompt.value = TimerPrompt.Switch(other, projectId, description, null, toggl = { left -> startToggl(projectId, description, start, from, choice, null, open, stopped = other, left, onDone) })
+            _prompt.value = TimerPrompt.Switch(other, projectId, description, null, start, toggl = { left -> startToggl(projectId, description, start, from, choice, null, open, stopped = other, left, onDone) })
             return
         }
         startToggl(projectId, description, start, from, choice, stop, open, stopped = null, left = false, onDone)
@@ -2156,7 +2159,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (starts && !oneAtATime.take(startKey)) return onDone(false)
         write {
             try {
+                // Toggl stops this account's own running timer now; with an earlier start the time in between would count twice.
+                val own = if (!starts) null else state.value.toggl.firstOrNull { it.running && (it.togglAcct ?: Accounts.FIRST) == (settings.value.project(projectId)?.toggl?.acct ?: Accounts.FIRST) }
+                val ownEnd = own?.let { TimeTracking.handoverEnd(it.start, start, System.currentTimeMillis()) }
+                val ownStopped = if (own != null && ownEnd != null) repo.stopTogglTimer(own, quiet = true, at = ownEnd)?.also { showStopped(it) } else null
                 val started = repo.startTogglTimer(projectId, description, start, from, choice, stop, from?.tags.orEmpty())
+                if (started == null && own != null && ownStopped != null && stopped == null) _notices.emit(Notice.TimerStopped { repo.resumeTogglEntry(own); Unit })
                 if (stopped != null) {
                     // Toggl refused: the Notion timer that made way can run on.
                     val notion = Toggl.togglId(stopped.id) == null

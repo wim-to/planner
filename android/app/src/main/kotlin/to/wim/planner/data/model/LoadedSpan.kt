@@ -22,7 +22,7 @@ object LoadedSpan {
         val end = maxOf(oldTo, to)
         if (end - start <= maxMs) return start to end
         // The new stretch always stays whole; the old one gives way.
-        return if (oldFrom < from) maxOf(start, to - maxMs) to to else from to minOf(end, from + maxMs)
+        return if (oldFrom < from) minOf(from, maxOf(start, to - maxMs)) to to else from to maxOf(to, minOf(end, from + maxMs))
     }
 
     /**

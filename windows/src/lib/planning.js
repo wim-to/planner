@@ -66,9 +66,9 @@ export function keyFromUrl(line) {
 
 // Only markup Google writes, and never across a line: "<3" in one title and "Menu > Instellingen" in
 // a later one are text, not a tag with every task between them (audit 2026-12-23, round 3).
-const LINE_TAG = /<\/?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\b[^<>\n]*>/gi;
+export const LINE_TAG = /<\/?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\b[^<>\n]*>/gi;
 const LINK_TAG = /<a [^<>\n]*href="([^"<>\n]*)"[^<>\n]*>[^<\n]*(?:<(?!\/?a\b)[^<\n]*){0,20}<\/a>/gi;
-const TEXT_TAG = /<\/?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\s[^<>\n]*)?>/gi;
+export const TEXT_TAG = /<\/?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\s[^<>\n]*)?>/gi;
 
 /** A slot's description as plain lines; edited in Google Calendar it is HTML. Android: Slots.plainText. */
 const slotText = (description) =>
@@ -341,6 +341,21 @@ export function followSlot(task, from, to) {
   const last = open ? Math.max(t0, t1 - 15 * 60000) : t1 - len;
   const s = Math.min(Math.max(tt.start.getTime() + (t0 - f0), t0), last);
   return { ps: offsetISO(new Date(s)), pe: open ? null : offsetISO(new Date(s + len)) };
+}
+
+const samePlan = (a, b) => {
+  const at = (v) => (v ? new Date(v).getTime() : null);
+  return at(a.ps) === at(b.ps) && at(a.pe) === at(b.pe);
+};
+
+/**
+ * [followSlot], or for "Ongedaan maken" the time the task had: `went` is {key: {was, now}} of the
+ * change that is taken back. A shorter slot squeezes its tasks together, which moving back alone
+ * can't undo. A task planned otherwise since follows as always. Android: Slots.followBack.
+ */
+export function followBack(task, from, to, went) {
+  const h = went && went[task.key];
+  return h && (samePlan(task, h.now) || samePlan(task, h.was)) ? h.was : followSlot(task, from, to);
 }
 
 /**

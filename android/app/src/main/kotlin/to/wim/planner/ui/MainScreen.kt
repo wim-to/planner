@@ -559,7 +559,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     }
                 }
             }
-            "time" -> state.data.entries.firstOrNull { it.id == id }?.let { e -> replacing(entryForm, entryOpen?.id == id) { entryOpen = e } }
+            "time" -> (state.data.entries + state.toggl).firstOrNull { it.id == id }?.let { e -> replacing(entryForm, entryOpen?.id == id) { entryOpen = e } }
             "play" -> state.data.tasks.firstOrNull { it.id == id }?.let { vm.startTimer(it.projectId, it.title, it) }
             // The launcher shortcuts (notify/Shortcuts.kt), the widgets and the watch: the list opened over the whole screen.
             "tab" -> MainTab.entries.firstOrNull { it.id == id }?.let { vm.setMain(it) }
@@ -1002,7 +1002,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         Column(Modifier.fillMaxHeight().readableWidth()) {
                             TasksPanel(
                                 model, drag, openTask, play, onSetup = { showSettings = true }, onRetry = vm::reload,
-                                filter = view.tasksPanelFilter, group = view.tasksGroup, goals = taskGoals,
+                                filter = view.tasksPanelFilter, onClearFilter = vm::resetTasksFilters, group = view.tasksGroup, goals = taskGoals,
                                 // The last rows scroll clear of "+".
                                 modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface,
                                 tileColor = MaterialTheme.colorScheme.surfaceContainer, draggable = false,

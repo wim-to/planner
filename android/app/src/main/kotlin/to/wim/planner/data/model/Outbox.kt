@@ -923,8 +923,8 @@ class Outbox(
         /** Temporary ids kept with their real one. */
         private const val IDS_MAX = 50
 
-        /** No answer, or one from a server on the way that says nothing about the write: it may have been done. */
-        private val NO_ANSWER = setOf(0, 502, 503, 504)
+        /** No answer, or one from a server on the way (Cloudflare's own codes are 520-524) that says nothing about the write: it may have been done. */
+        private val NO_ANSWER = setOf(0, 408, 502, 503, 504, 520, 521, 522, 523, 524)
 
         /** Mails to the guests: the widest of two writes that become one. */
         private val MAILS = listOf("none", "externalOnly", "all")

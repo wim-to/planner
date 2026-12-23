@@ -77,6 +77,7 @@
     <string name="search">Zoeken</string>
     <string name="search_hint">Zoek taken en afspraken</string>
     <string name="search_none">Niets gevonden voor \"%1$s\".</string>
+    <string name="search_period">Er is gezocht in afspraken van %1$s tot en met %2$s.</string>
     <string name="search_start">Typ om in je taken en afspraken te zoeken.</string>
     <string name="search_no_results">Geen resultaten</string>
 
@@ -134,6 +135,7 @@
     <!-- Tasks -->
     <string name="tasks">Taken</string>
     <string name="tasks_empty">Geen open taken.</string>
+    <string name="tasks_filtered">Geen taken met deze filters.</string>
     <string name="tasks_all_planned">Alle taken zijn ingepland.</string>
     <string name="tasks_scope_unplanned">Niet ingepland</string>
     <string name="tasks_scope_all">Alle</string>

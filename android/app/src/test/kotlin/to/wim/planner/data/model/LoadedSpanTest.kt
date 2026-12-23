@@ -33,6 +33,11 @@ class LoadedSpanTest {
         assertEquals(0L to 120 * d, LoadedSpan.span(40 * d, 150 * d, 0, 50 * d))
     }
 
+    @Test fun aNewStretchLongerThanTheMostStaysWhole() {
+        assertEquals(0L to 160 * d, LoadedSpan.span(0, 110 * d, 0, 160 * d))
+        assertEquals(10 * d to 170 * d, LoadedSpan.span(50 * d, 170 * d, 10 * d, 170 * d))
+    }
+
     @Test fun mergeKeepsOldOutsideAndTakesTheNewInside() {
         val old = listOf(
             Item("before", 5 * d, 5 * d + 3600_000),

@@ -1057,7 +1057,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   week starts on `weekStart`) and **Gepauzeerd** (Hervatten). Gedaan, +1 and Overslaan never ask:
   a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully
   done in a row; today counts once done and never breaks it; skipped days neither break nor add),
-  the share done in the last 30 days (today left out), a 4-week grid and the last entries, with
+  the share done in the last 30 days (today left out), a 4-week grid (an amount per day or a few of the
+  day's moments: half filled) and the last entries; a paused routine is counted up to its last entry, so a pause
+  never reads as missed days; with
   Pauzeren / Hervatten (Pauzeren keeps the history). Its fields are not on that screen (Wim,
   2026-12-14: "the main screen is only planning and history"): **Bewerken** (the pencil in the
   phone's top bar, a button in the PC/web panel) opens them on a page of their own with Opslaan,

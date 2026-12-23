@@ -54,6 +54,7 @@ export default {
   'search.results': 'Results',
   'search.none': 'Nothing found.',
   'search.incomplete': 'Nothing found. Not everything could be loaded.',
+  'search.period': 'Events were searched from {from} to {to}.',
   'search.task': 'Task',
   'search.event': 'Event',
 

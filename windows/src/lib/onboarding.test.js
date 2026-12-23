@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STEPS, advance, currentStep, loadPart, returningUser, setupFinished, setupProgress, setupRows, skip } from './onboarding.js';
+import { STEPS, advance, currentStep, expiredSignIn, loadPart, returningUser, setupFinished, setupProgress, setupRows, skip } from './onboarding.js';
 
 const signedIn = { google: { connected: true } };
 const signedOut = { google: { connected: false } };
@@ -64,4 +64,12 @@ test('a part of the first load', () => {
   assert.equal(loadPart(true, false, false), 'busy');
   assert.equal(loadPart(true, true, true), 'failed');
   assert.equal(loadPart(true, true, false), 'done');
+});
+
+test('an expired extra Google account is added again, the main one signs in as main', () => {
+  const main = { acct: 'main', main: true };
+  assert.deepEqual(expiredSignIn('google', { google: [main, { acct: '1', expired: true }] }), { add: true });
+  assert.equal(expiredSignIn('google', { google: [{ ...main, expired: true }, { acct: '1', expired: true }] }), undefined);
+  assert.equal(expiredSignIn('google', { google: [{ acct: '1', expired: true }] }), undefined);
+  assert.equal(expiredSignIn('notion', { google: [main] }), undefined);
 });

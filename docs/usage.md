@@ -64,7 +64,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 
 ## 5. Search and keyboard
 
-- **Ctrl+K** or **/** searches tasks and appointments.
+- **Ctrl+K** or **/** searches tasks and appointments. Of the appointments only the loaded weeks are searched; the line in the search says which.
 - **D**, **X**, **W**, **M** switch to day, 3 days, week, month; **T** goes to today; **J** / **K** (or the arrow keys) move forward and back; **N** opens **+**; **Esc** closes a panel; **?** shows the list.
 
 ## 6. Settings

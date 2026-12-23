@@ -1854,15 +1854,21 @@ class PlannerRepository(
     /**
      * A slot moved or changed length from [fromStart]..[fromEnd] to [toStart]..[toEnd]: [tasks] (the
      * ones it held) move along and stay inside it ([Slots.follow]; Windows/web: planSlotTasks).
+     * Answers what it did per task id; an undo gives that back as [went] ([Slots.followBack]).
      */
-    private suspend fun followSlot(tasks: List<Task>, fromStart: Long, fromEnd: Long, toStart: Long, toEnd: Long) {
+    private suspend fun followSlot(tasks: List<Task>, fromStart: Long, fromEnd: Long, toStart: Long, toEnd: Long, went: Map<String, Slots.Went> = emptyMap()): Map<String, Slots.Went> {
         val z = zone()
+        val moved = LinkedHashMap<String, Slots.Went>()
         for (t in tasks) {
             val cur = currentTask(t)
             if (cur.done || !Slots.inWindow(cur, fromStart, fromEnd, z)) continue
-            val p = Slots.follow(cur, fromStart, fromEnd, toStart, toEnd, z) ?: continue
-            if (p != Planning.planOf(cur, z)?.copy(noEnd = Planning.noEnd(cur))) planTask(cur, p, keepHosts = true, quiet = true)
+            val p = Slots.followBack(cur, fromStart, fromEnd, toStart, toEnd, z, went[cur.id]) ?: continue
+            val was = Planning.planOf(cur, z)?.copy(noEnd = Planning.noEnd(cur))
+            // Also one that stays as it is: it may fill the shorter slot, and growing would stretch it.
+            if (was != null) moved[cur.id] = Slots.Went(was, p)
+            if (p != was) planTask(cur, p, keepHosts = true, quiet = true)
         }
+        return moved
     }
 
     /**
@@ -1998,7 +2004,7 @@ class PlannerRepository(
     private fun canWrite(calendarId: String) = _state.value.data.calendars.firstOrNull { it.id == calendarId }?.writable == true
 
     /** Moves an event (drag), or with [scope] more of its series; its slot tasks or linked meeting tasks move along. */
-    suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false, quiet: Boolean = false, scope: SeriesScope = SeriesScope.THIS): Boolean {
+    suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false, quiet: Boolean = false, scope: SeriesScope = SeriesScope.THIS, went: Map<String, Slots.Went> = emptyMap()): Boolean {
         if (!canWrite(e.calendarId)) return false.also { _notices.emit(Notice.ReadOnlyCalendar) }
         if (!e.organizerSelf) return false.also { _notices.emit(Notice.OrganizerOnly) }
         if (scope != SeriesScope.THIS && e.recurringEventId != null) return updateEvent(e, EventDraft(e.title, start, end, e.allDay, free = e.free), notify, scope = scope, quiet = quiet)
@@ -2011,9 +2017,9 @@ class PlannerRepository(
         try {
             cal(e.calendarId).patch(e.calendarId, e.id, JsonObject(GoogleCalendarClient.asDates(e).let { days -> GoogleCalendarClient.times(start, end, days, if (days) z else EventExtras.zoneOf(e, z)) + waitingRepeat(e, start, days) }), z, if (notify) "all" else "none").also { beforeEdit.remove(e.key, e) }?.let(::replaceEvent)
             // A slot's or event's tasks move along, each keeping its own time in it (Wim, 2026-12-20).
-            if (!e.allDay) followSlot(kids, e.start, e.end, start, end)
+            val moves = if (e.allDay) emptyMap() else followSlot(kids, e.start, e.end, start, end, went)
             val moved = event(e.key) ?: e.copy(start = start, end = end)
-            if (!quiet) _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify) })
+            if (!quiet) _notices.emit(Notice.EventMoved(kids.size) { moveEvent(moved, e.start, e.end, notify, went = moves) })
             return true
         } catch (ex: Exception) {
             replaceEvent(e)
@@ -2351,13 +2357,15 @@ class PlannerRepository(
         slotDone: List<SlotDone>? = null,
         /** The tasks the slot had where [slotTasks] and [slotDone] come from; another one in it now was added elsewhere and stays. */
         slotKnown: Collection<String>? = null,
+        /** For an undo: what the change that is taken back did to its tasks ([Slots.followBack]). */
+        went: Map<String, Slots.Went> = emptyMap(),
     ): Boolean = if (slotTasks != null && isSlot(e)) {
-        inTurn(e.id) { updateEventNow(e, draft, notify, slotProjectId, slotTasks, scope, quiet, slotDone, slotKnown) }
+        inTurn(e.id) { updateEventNow(e, draft, notify, slotProjectId, slotTasks, scope, quiet, slotDone, slotKnown, went) }
     } else {
-        updateEventNow(e, draft, notify, slotProjectId, slotTasks, scope, quiet, slotDone, slotKnown)
+        updateEventNow(e, draft, notify, slotProjectId, slotTasks, scope, quiet, slotDone, slotKnown, went)
     }
 
-    private suspend fun updateEventNow(e: CalEvent, draft: EventDraft, notify: Boolean, slotProjectId: String?, slotTasks: List<Task>?, scope: SeriesScope, quiet: Boolean, slotDone: List<SlotDone>?, slotKnown: Collection<String>?): Boolean {
+    private suspend fun updateEventNow(e: CalEvent, draft: EventDraft, notify: Boolean, slotProjectId: String?, slotTasks: List<Task>?, scope: SeriesScope, quiet: Boolean, slotDone: List<SlotDone>?, slotKnown: Collection<String>?, went: Map<String, Slots.Went>): Boolean {
         val z = zone()
         val before = _state.value.membership.members[e.key].orEmpty()
         val beforeDone = _state.value.membership.done[e.key].orEmpty()
@@ -2403,7 +2411,8 @@ class PlannerRepository(
                 fields["description"] = JsonPrimitive(Slots.withNotes(now.description, Slots.formatLines(project?.name, Slots.rebase(known, wanted, slotLines(e, now, info.taskIds)))))
             }
         }
-        val kids = slotTasks ?: _state.value.membership.members[e.key].orEmpty()
+        // As they are planned now: an undo brings the tasks of before the change it takes back.
+        val kids = (slotTasks ?: _state.value.membership.members[e.key].orEmpty()).map(::currentTask)
         // An event that starts repeating, as Google answered it: the undo goes to it.
         var remade: CalEvent? = null
         val repeat = draft.repeat
@@ -2501,11 +2510,12 @@ class PlannerRepository(
                 }
                 else -> splitSeries(e, seriesNow ?: cal(e.calendarId).raw(e.calendarId, series), JsonObject(fields), send, repeat, newZone.takeIf { was != null })
             }
+            var moves = emptyMap<String, Slots.Went>()
             if (!draft.allDay && (isSlot(e) || !e.allDay)) {
                 // A slot's or event's tasks: one it held moves along with it; one added in the dialog
                 // joins it at its own time when that lies inside, else at its times ([Slots.joinPlan]).
                 val held = kids.filter { Slots.inWindow(it, e.start, e.end, z) }
-                followSlot(held, e.start, e.end, draft.start, draft.end)
+                moves = followSlot(held, e.start, e.end, draft.start, draft.end, went)
                 for (t in kids - held.toSet()) {
                     val p = Slots.joinPlan(t, draft.start, draft.end, z)
                     if (p != Planning.planOf(t, z)?.copy(noEnd = Planning.noEnd(t))) planTask(currentTask(t), p, keepHosts = true, quiet = true)
@@ -2527,7 +2537,7 @@ class PlannerRepository(
                         // Takes back what was added or taken out here only.
                         val files = draft.attachments?.let { EventExtras.rebase(it, e.attachments, now.attachments) }
                         val oldProject = if (slotTasks != null) Slots.parse(e, _settings.value).projectId else null
-                        updateEvent(now, if (files == null) back else back.copy(attachments = files), notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone, slotKnown = slotTasks?.let { l -> l.map { it.id } + (slotDone ?: beforeDone).map { it.id } })
+                        updateEvent(now, if (files == null) back else back.copy(attachments = files), notify, oldProject, before.takeIf { slotTasks != null }, quiet = true, slotDone = beforeDone, slotKnown = slotTasks?.let { l -> l.map { it.id } + (slotDone ?: beforeDone).map { it.id } }, went = moves)
                         Unit
                     }
                 }
@@ -3924,9 +3934,10 @@ class PlannerRepository(
     /**
      * Stops a running Toggl timer now, then writes [edit] on it with the end it got: written before the
      * stop it would open an entry that was stopped elsewhere again (audit 2026-12-22, round 16).
+     * [at] is an earlier end ([TimeTracking.handoverEnd]), written the same way.
      * Answers the stopped entry, or null when it runs on or [edit] isn't saved. One that already ended in Toggl counts as stopped.
      */
-    suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null, quiet: Boolean = false): TimeEntry? {
+    suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null, quiet: Boolean = false, at: Long? = null): TimeEntry? {
         val entry = running
         val id = Toggl.togglId(entry.id) ?: return null
         val workspace = entry.togglWorkspaceId ?: return null
@@ -3942,8 +3953,10 @@ class PlannerRepository(
                 _notices.emit(Notice.TimerStopped { resumeToggl(saved, id, workspace, acct) })
                 return saved
             }
+            // A failure is told; the entry then ends now.
+            val cut = at != null && saveTogglEntry(stopped, UndoEdits.togglEdit(stopped).copy(stop = at), quiet = true)
             if (!quiet) _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
-            stopped
+            if (cut) stopped.copy(end = at) else stopped
         } catch (e: Exception) {
             val code = (e as? ApiException)?.code
             // Deleted (404) or stopped (409) elsewhere since it was loaded; the next load says how it ended.
@@ -3993,6 +4006,12 @@ class PlannerRepository(
         runCatching { toggl.account(acct).deleteEntry(workspace, id) }.onFailure { report(it as? Exception ?: return@onFailure, Service.TOGGL) }
         replaceToggl { Toggl.remove(it, id) }
         return true
+    }
+
+    /** [resumeToggl] of an entry that made way for a timer that did not start. */
+    suspend fun resumeTogglEntry(entry: TimeEntry): Boolean {
+        val id = Toggl.togglId(entry.id) ?: return false
+        return resumeToggl(entry, id, entry.togglWorkspaceId ?: return false, entry.togglAcct ?: Accounts.FIRST)
     }
 
     /** Deletes a Toggl entry in Toggl and from the shown list. */

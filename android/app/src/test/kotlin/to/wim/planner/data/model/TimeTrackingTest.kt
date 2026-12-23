@@ -557,6 +557,12 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `a timer another one takes over from ends at that one's earlier start, only between its own start and now`() {
+        assertEquals(at("09:30"), TimeTracking.handoverEnd(at("09:00"), at("09:30"), at("10:00")))
+        for (start in listOf(null, at("08:00"), at("09:00"), at("10:00"), at("11:00"))) assertEquals(null, TimeTracking.handoverEnd(at("09:00"), start, at("10:00")))
+    }
+
+    @Test
     fun `a started timer opens its own screen, a saved past time does not`() {
         val running = TimeEntry("1", "p", "Mail", at("09:00"), null)
         assertEquals(running, TimeTracking.openAfterStart(running))

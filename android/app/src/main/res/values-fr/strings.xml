@@ -77,6 +77,7 @@
     <string name="search">Rechercher</string>
     <string name="search_hint">Rechercher des tâches et des événements</string>
     <string name="search_none">Aucun résultat pour « %1$s ».</string>
+    <string name="search_period">La recherche porte sur les événements du %1$s au %2$s.</string>
     <string name="search_start">Saisissez du texte pour chercher dans vos tâches et événements.</string>
     <string name="search_no_results">Aucun résultat</string>
 
@@ -134,6 +135,7 @@
     <!-- Tasks -->
     <string name="tasks">Tâches</string>
     <string name="tasks_empty">Aucune tâche ouverte.</string>
+    <string name="tasks_filtered">Aucune tâche ne correspond à ces filtres.</string>
     <string name="tasks_all_planned">Toutes les tâches sont planifiées.</string>
     <string name="tasks_scope_unplanned">Non planifiées</string>
     <string name="tasks_scope_all">Toutes</string>

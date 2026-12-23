@@ -909,6 +909,20 @@ object Routines {
         }
     }
 
+    /** The last day something was logged for [r], up to [today]; null without one. */
+    private fun lastLogged(r: Routine, logs: List<RoutineLog>, today: LocalDate): LocalDate? =
+        logsOf(r, logs).filter { it.state != "planned" && it.day <= today.toString() }.maxOfOrNull { it.day }?.let(LocalDate::parse)
+
+    /**
+     * [r] as its history counts it on a day: a paused one up to its last logged day as if it ran (when
+     * it was paused isn't kept), else pausing would wipe what was done. Windows: lib/routines.js asItRan.
+     */
+    private fun asItRan(r: Routine, logs: List<RoutineLog>, today: LocalDate): (LocalDate) -> Routine {
+        val last = (if (r.paused) lastLogged(r, logs, today) else null) ?: return { r }
+        val ran = r.copy(paused = false)
+        return { day -> if (day <= last) ran else r }
+    }
+
     /**
      * Due days (count routines: periods) in a row that were fully done, back from today. Today counts
      * once done and never breaks it while still going; a skipped day neither breaks nor adds.
@@ -917,7 +931,7 @@ object Routines {
         val today = now.toLocalDate()
         if (r.isCount) {
             var n = 0
-            var day = today
+            var day = (if (r.paused) lastLogged(r, logs, today) else null) ?: today
             val first = countProgress(r, day, logs, weekStart)
             if (first.done >= first.target) n += 1
             val stop = today.minusDays(LOG_DAYS)
@@ -931,8 +945,10 @@ object Routines {
             return n
         }
         var n = 0
+        val on = asItRan(r, logs, today)
         for (i in 0..LOG_DAYS) {
-            when (dayState(r, today.minusDays(i), logs, now)) {
+            val day = today.minusDays(i)
+            when (dayState(on(day), day, logs, now)) {
                 "done" -> n += 1
                 "none", "skipped" -> Unit
                 "open" -> if (i != 0L) return n
@@ -950,17 +966,25 @@ object Routines {
         if (r.isCount) {
             var day = LocalDate.parse(periodRange(r.period, today, weekStart).first).minusDays(1)
             val stop = today.minusDays(days.toLong()).toString()
+            val last = if (r.paused) lastLogged(r, logs, today)?.toString().orEmpty() else null
             while (day.toString() >= stop && total < 400) {
                 val p = countProgress(r, day, logs, weekStart)
                 if (p.from < stop || beforeCreated(r, p)) break
+                // Paused since: nothing was missed after the last time.
+                if (last != null && p.from > last) {
+                    day = LocalDate.parse(p.from).minusDays(1)
+                    continue
+                }
                 total += 1
                 if (p.done >= p.target) done += 1
                 day = LocalDate.parse(p.from).minusDays(1)
             }
             return done to total
         }
+        val on = asItRan(r, logs, today)
         for (i in 1..days) {
-            for (s in momentStates(r, today.minusDays(i.toLong()), logs, now)) {
+            val day = today.minusDays(i.toLong())
+            for (s in momentStates(on(day), day, logs, now)) {
                 if (s.state == "skipped") continue
                 total += 1
                 if (s.state == "done") done += 1
@@ -972,13 +996,14 @@ object Routines {
     /** The last 28 days ending today, oldest first, for the 4-week grid. */
     fun grid(r: Routine, logs: List<RoutineLog>, now: LocalDateTime): List<GridDay> {
         val today = now.toLocalDate()
+        val on = asItRan(r, logs, today)
         return (27 downTo 0).map { i ->
             val day = today.minusDays(i.toLong())
             if (r.isCount) {
                 val n = logsOf(r, logs).filter { it.state == "done" && it.day == day.toString() }.sumOf { it.count }
-                GridDay(day.toString(), if (n > 0) "done" else "none")
+                GridDay(day.toString(), if (n <= 0) "none" else if (r.period == "day" && n < r.count) "partial" else "done")
             } else {
-                GridDay(day.toString(), dayState(r, day, logs, now))
+                GridDay(day.toString(), dayState(on(day), day, logs, now))
             }
         }
     }

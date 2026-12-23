@@ -54,6 +54,7 @@ export default {
   'search.results': 'Résultats',
   'search.none': 'Aucun résultat.',
   'search.incomplete': 'Aucun résultat. Tout n’a pas pu être chargé.',
+  'search.period': 'La recherche porte sur les événements du {from} au {to}.',
   'search.task': 'Tâche',
   'search.event': 'Événement',
 

@@ -156,7 +156,22 @@ test('grid: 28 days, oldest first, ending today', () => {
   assert.equal(g[27].day, '2026-12-14');
   assert.equal(g[27].state, 'open');
   assert.equal(g[26].state, 'missed');
-  assert.equal(grid(water, [done('r2', 14, null, 3)], at('14T10:00'))[27].state, 'done');
+  // A day target that isn't reached is partly done; a weekly routine's day is done with one.
+  const days = grid(water, [done('r2', 13, null, 8), done('r2', 14, null, 3)], at('14T10:00'));
+  assert.deepEqual(days.slice(25).map((x) => x.state), ['none', 'done', 'partial']);
+  assert.equal(grid(sport, [done('r3', 14, null, 1)], at('14T10:00'))[27].state, 'done');
+});
+
+test('pausing a routine keeps its history as it was, up to the last time (audit 2026-12-23, round 6)', () => {
+  const logs = [11, 12, 13].flatMap((d) => [done('r1', d, '08:00'), done('r1', d, '20:00')]);
+  const paused = { ...pills, paused: true };
+  assert.equal(streak(paused, logs, at('24T10:00')), 3);
+  assert.deepEqual(rate(paused, logs, at('24T10:00'), 14), { done: 6, total: 8 });
+  assert.deepEqual(grid(paused, logs, at('15T10:00')).slice(-4).map((x) => x.state), ['done', 'done', 'none', 'none']);
+  assert.equal(streak(paused, [], at('24T10:00')), 0);
+  const week = [done('r3', 8, null, 3), done('r3', 1, null, 3)];
+  assert.equal(streak({ ...sport, paused: true }, week, at('28T10:00')), 2);
+  assert.deepEqual(rate({ ...sport, paused: true }, week, at('28T10:00'), 30), { done: 2, total: 2 });
 });
 
 test('a tick goes to the moment it is about: come, coming within the hour, missed, still to come (audit 2026-12-23, round 2)', () => {

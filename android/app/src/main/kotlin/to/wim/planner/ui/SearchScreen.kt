@@ -108,6 +108,17 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                 } else if (tasks.isEmpty() && events.isEmpty()) {
                     EmptyState(Icons.Outlined.SearchOff, stringResource(R.string.search_none, query))
                 }
+                val from = model.data.rangeFrom
+                val to = model.data.rangeTo
+                // Only the loaded weeks are searched: an event outside them is not "not found" (Windows too).
+                if (query.isNotBlank() && to > from) {
+                    Text(
+                        stringResource(R.string.search_period, Format.date(Dates.dayOf(from, model.zone)), Format.date(Dates.dayOf(to - 1, model.zone))),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
                 // The results are tiles, as the task list: a group per kind.
                 val tileColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 // Clear of the navigation bar with the keyboard closed (audit A-7); the keyboard's padding above already covers it while open.

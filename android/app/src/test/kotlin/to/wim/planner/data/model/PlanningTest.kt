@@ -184,6 +184,9 @@ class PlanningTest {
         assertEquals(TaskGrouping.Empty.EMPTY, TaskGrouping.emptyCase(listOf(withSource), setOf("cal:x", "time:p1")))
         assertEquals(TaskGrouping.Empty.ALL_PLANNED, TaskGrouping.emptyCase(listOf(withSource), emptySet(), unplanned = true))
         assertEquals(TaskGrouping.Empty.ERROR, TaskGrouping.emptyCase(listOf(withSource), setOf("src:p1:notion:db1"), unplanned = true))
+        // Tasks can be hidden by the filter: "no open tasks" would not be true.
+        assertEquals(TaskGrouping.Empty.FILTERED, TaskGrouping.emptyCase(listOf(withSource), emptySet(), unplanned = true, filtered = true))
+        assertEquals(TaskGrouping.Empty.ERROR, TaskGrouping.emptyCase(listOf(withSource), setOf("src:p1:x"), filtered = true))
     }
 
     @Test

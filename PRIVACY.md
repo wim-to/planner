@@ -52,9 +52,9 @@ The Windows uninstaller keeps your settings folder, so a reinstall picks up wher
 
 ## Android
 
-The Android app calls the same services as above (Google Calendar, Notion, ClickUp, Toggl Track if
-you turn it on, and Planner's server for signing in, your Notion, ClickUp and Toggl connections, the two synced documents and the push
-address for timer notifications) and Firebase Cloud Messaging, and nothing else. It does not use the server's
+The Android app calls the same services as above (Google Calendar, Google Tasks, Google Contacts and your profile photo, Notion, ClickUp, Toggl Track if
+you turn it on, and Planner's server for signing in, your Notion, ClickUp and Toggl connections, the two synced documents, the push
+address for notifications, calendar sync, Google Tasks (advanced), place suggestions and files you choose in Google's file picker) and Firebase Cloud Messaging, and nothing else. It does not use the server's
 pass-through.
 
 - **Stored on the phone:** your sign-ins, encrypted with the Android Keystore
@@ -93,7 +93,7 @@ Permissions:
 - **Receive push messages** (`com.google.android.c2dm.permission.RECEIVE`), **network state** and
   **wake lock**: added by Firebase Cloud Messaging, to receive timer notifications from the PC and
   the website. Network state and wake lock are also used by the widgets' background updates.
-- **Notifications:** reminders and the running timer. You can refuse it; the app works without.
+- **Notifications:** reminders and the running timer. The running timer's notification, with its project and description, can also be read on the lock screen; you can hide it there in Android's notification settings. You can refuse the permission; the app works without.
 - **Live Updates** (`POST_PROMOTED_NOTIFICATIONS`, Android 16 and later, no prompt): the running timer's notification shows at the top of the lock screen and as a chip with the elapsed time in the status bar. You can turn it off for Planner in Android's settings. Nothing runs in the background for it: Android counts the time.
 - **Alarms and reminders** (`USE_EXACT_ALARM`, granted at install on Android 13 and later; `SCHEDULE_EXACT_ALARM` on Android 12): so reminders come on the minute.
 - **Run at startup** (`RECEIVE_BOOT_COMPLETED`): to schedule the reminders and the background refresh again after the phone restarts.
