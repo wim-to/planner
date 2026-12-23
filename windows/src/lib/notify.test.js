@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lateRoutines, allDayMoment, buildSchedule, firedIds, startFired, firedSince, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, remindsFromCalendar } from './notify.js';
+import { lateRoutines, markRun, GAP_MS, allDayMoment, buildSchedule, firedIds, startFired, firedSince, markFired, shownIds, FIRED_KEEP_MS, LATE_DELAY_MS, combineSchedule, routineNotifyOn, nextBirthdayAlert, createNotifier, daysUntil, rememberTarget, CLICK_TARGETS_KEPT, notificationBody, notificationParts, replacedNotifications, routineMoment, eventReminderMinutes, normalizeNotify, remindsFromCalendar } from './notify.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m);
@@ -348,4 +348,33 @@ test('a time slot reminds also when its slot calendar is off in Settings, as on 
   const calendars = [{ id: 'slots', defaultReminders: [{ method: 'popup', minutes: 10 }] }];
   const s = buildSchedule({ events: [slot, plain], calendars, isVisible: (id, ev) => remindsFromCalendar(settings, ev), notify: {}, now: NOW });
   assert.deepEqual(s.map((x) => x.title), ['Werk']);
+});
+
+test('late: a whole day\'s reminder comes after the PC was off at its time, never for what was planned later that day', () => {
+  // NOW is 28 November; the PC was off from yesterday evening until now.
+  const now = new Date(2026, 10, 28, 10, 0).getTime();
+  const gap = { from: new Date(2026, 10, 27, 22, 0).getTime(), to: now - 60000 };
+  const tasks = [
+    { key: 'a', title: 'Vandaag', projectId: 'p', ps: '2026-11-28' },
+    { key: 'b', title: 'Blijven liggen', projectId: 'p', ps: '2026-11-26' },
+    { key: 'c', title: 'Af vandaag', projectId: 'p', deadline: '2026-11-28' },
+    { key: 'd', title: 'Gisteren af', projectId: 'p', deadline: '2026-11-27' },
+  ];
+  const run = (more) => buildSchedule({ tasks, notify: { allDayTime: '09:00', lead: 0 }, now, fired: new Set(), gap, ...more }).filter((x) => x.at < now + 60000).map((x) => x.title).sort();
+  assert.deepEqual(run(), ['Af vandaag', 'Blijven liggen', 'Vandaag']);
+  // On all morning: planned for today at ten, it says nothing.
+  assert.deepEqual(run({ gap: null }), []);
+  assert.deepEqual(run({ now: now + 3600000 }), []);
+  assert.deepEqual(run({ gap: { from: now - 30 * 60000, to: now } }), [], 'off after nine');
+  assert.deepEqual(run({ fired: new Set(['plan:a:2026-11-28', 'late:b:2026-11-26:2026-11-28', 'due:c:2026-11-28']) }), []);
+  assert.deepEqual(run({ fired: null }), []);
+});
+
+test('the time the PC was off is known by when it last planned its reminders', () => {
+  assert.deepEqual(markRun(null, 1000), { at: 1000 });
+  const on = markRun({ at: 1000 }, 1000 + GAP_MS);
+  assert.deepEqual(on, { at: 1000 + GAP_MS });
+  const back = markRun(on, on.at + GAP_MS + 1);
+  assert.deepEqual(back, { at: on.at + GAP_MS + 1, from: on.at, to: on.at + GAP_MS + 1 });
+  assert.deepEqual(markRun(back, back.at + 60000), { ...back, at: back.at + 60000 });
 });

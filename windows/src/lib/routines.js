@@ -224,6 +224,15 @@ export function routineFromPage(page, v = vocabOfPage('routines', page), dayOf =
 /** Whether a Notion page's database has the column "Health Connect" (every page lists all columns). */
 export const hasHcColumn = (page, v = NL) => !!page?.properties && v.props.hc in page.properties;
 
+/**
+ * Whether a routine page has the columns that say which "Altijd inplannen" series it wants. One that was
+ * renamed, deleted or given another type in Notion reads as empty, which says nothing about the routine.
+ */
+export function hasSeriesColumns(page, v = NL) {
+  const col = (key) => page?.properties?.[v.props[key]] || {};
+  return Array.isArray(col('times').rich_text) && 'select' in col('repeat') && typeof col('always').checkbox === 'boolean';
+}
+
 /** Whether a routine page's database has the supply columns (Voorraad). */
 export const hasSupplyColumns = (page, v = NL) => !!page?.properties && SUPPLY_KEYS.every((k) => v.props[k] in page.properties);
 

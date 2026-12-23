@@ -53,6 +53,10 @@ object TaskDates {
         return DateFields(planning, deadline)
     }
 
+    /** The chosen planning or deadline property of [source] that its database no longer has, or null. Windows: missingDateProp. */
+    fun missingDateProp(source: NotionSource, dates: List<String>): String? =
+        if (!source.manual) null else listOfNotNull(source.planning, source.deadline).firstOrNull { it.isNotEmpty() && it !in dates }
+
     /** The date model of a source; a Notion source needs its [fields]. */
     fun model(source: TaskSource, fields: DateFields = DateFields(null, null)): DateModel = when (source) {
         is NotionSource -> if (fields.planning != null) DateModel(NOTION, fields.deadline == null) else DateModel(PLANNER, false)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -19,6 +20,8 @@ import to.wim.planner.data.model.runSuspendCatching
 import to.wim.planner.data.model.DeviceNotify
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.repo.DeviceKeys
+import to.wim.planner.data.repo.LoadPart
+import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.data.model.NotifyRestore
 import to.wim.planner.data.model.RefreshGate
 import to.wim.planner.data.model.Reminder
@@ -67,6 +70,13 @@ object Background {
                     withContext(Dispatchers.Default) { update(app) }
                 }
         }
+        // The first load can find nothing new; the reminders that waited for it come now.
+        app.appScope.launch {
+            app.ensureStarted()
+            app.repository.state.first { looked(it) }
+            delay(1000)
+            withContext(Dispatchers.Default) { update(app) }
+        }
         // This phone's own notification switches (Settings › Meldingen) reschedule too.
         app.appScope.launch {
             app.ensureStarted()
@@ -89,6 +99,12 @@ object Background {
         }
     }
 
+    /**
+     * Whether a load ended since Planner's process started, also one without an answer. Until then a whole
+     * day's reminder doesn't come late: the task may be ticked off elsewhere while the phone was off.
+     */
+    private fun looked(s: PlannerState) = !s.loading && s.loadedParts.containsAll(LoadPart.entries)
+
     /** Reschedules the reminders, shows or hides the timer notification, refreshes the widgets. */
     suspend fun update(app: PlannerApp) {
         // The sign-ins could not be read at this start: the reminders, widgets and watch stay as they
@@ -105,7 +121,7 @@ object Background {
         // The ids shown lately, and since when: what didn't show while the phone was off comes late.
         val (fired, since) = Alarms.fired(app, now)
         val reminders = if (app.accounts.isConnected(Service.GOOGLE)) {
-            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = fired, since = since)
+            Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries), settings, now, zone, fired = fired, since = since, gap = Alarms.gap(app, looked(repo.state.value), now))
         } else {
             emptyList()
         }

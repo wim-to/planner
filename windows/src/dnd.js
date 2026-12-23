@@ -3,7 +3,7 @@
 // under it. Targets register with useDropTarget(handlers); the innermost target that takes the
 // payload wins (a planned task's block lets a task through to the day under it).
 import { useEffect, useRef } from 'react';
-import { pressEnd } from './lib/dragHold.js';
+import { afterTouch, pressEnd } from './lib/dragHold.js';
 
 const targets = new Map();
 let nextId = 1;
@@ -120,7 +120,10 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     const asked = menuAsked;
     cleanup();
     if (end === 'click') {
-      if (onClick && !cancelled) onClick(ev);
+      if (onClick && !cancelled) {
+        if (touch) afterTouch(window, () => onClick(ev));
+        else onClick(ev);
+      }
     } else if (end === 'menu') {
       // The menu the hold asked for, now that it is clear no drag was meant.
       const at = source || document.elementFromPoint(asked.clientX, asked.clientY);

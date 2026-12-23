@@ -303,6 +303,23 @@ export function accountConnected(accounts, service, acct) {
   return list.some((a) => a.acct === (acct || '0') && !a.expired);
 }
 
+/**
+ * True when that account's sign-in ran out: it is still the user's, so what was loaded with it stays
+ * until it signs in again. An expired main Google account takes the others' sign-ins along.
+ */
+export function accountExpired(accounts, service, acct) {
+  if (!accounts) return false;
+  if (!accounts.google?.connected) return !!accounts.google?.expired;
+  return !!(accounts.list?.[service] || []).find((a) => a.acct === (acct || '0'))?.expired;
+}
+
+/** True when that account was disconnected (here or on another device): nothing of it belongs here. */
+export function accountGone(accounts, service, acct) {
+  if (!accounts?.google?.connected || (service === 'google' && (!acct || acct === 'main'))) return false;
+  const list = accounts.list?.[service];
+  return Array.isArray(list) && !list.some((a) => a.acct === (acct || '0'));
+}
+
 /** True when a source's account is connected. */
 export const sourceConnected = (accounts, src) => (src.type === 'gtasks' ? accountConnected(accounts, 'google', googleAcctOf(src)) : accountConnected(accounts, src.type, acctOf(src)));
 
@@ -319,6 +336,12 @@ export function sourceFields(source, dateProps) {
   let deadline = source.deadline && dateProps.includes(source.deadline) ? source.deadline : guess.deadline;
   if (deadline === planning) deadline = null;
   return { planning, deadline };
+}
+
+/** The chosen planning or deadline property of a Notion source that the database no longer has, or null. */
+export function missingDateProp(source, dateProps) {
+  if (!source.manual) return null;
+  return [source.planning, source.deadline].find((name) => name && !dateProps.includes(name)) || null;
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10);

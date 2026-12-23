@@ -333,7 +333,7 @@ class GoogleCalendarClient(
             d.reminders?.takeIf { !EventReminders.same(it.minutes, e.reminders) }?.let { out["reminders"] = EventReminders.body(it.minutes) }
             if (!status) out.putAll(extras(d))
             if (!status && d.free != e.free) out["transparency"] = JsonPrimitive(if (d.free) "transparent" else "opaque")
-            if (status && d.statusType != null && d.status != StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel)) {
+            if (status && d.statusType != null && d.status != StatusEvents.of(e)) {
                 out.putAll(StatusEvents.props(e.eventType, d.status, edit = true))
             }
             return out
@@ -579,11 +579,14 @@ class GoogleCalendarClient(
                 noteTitle = MeetingNotes.noteTitleOf(o),
                 autoDecline = status?.autoDecline ?: false,
                 declineMessage = status?.declineMessage.orEmpty(),
+                declineMode = status?.declineMode,
+                chatStatus = status?.chatStatus,
                 place = status?.place?.takeIf { o.s("eventType") == StatusEvents.WORK_LOCATION },
                 placeLabel = status?.placeLabel.orEmpty(),
                 birthdayContact = Birthdays.contactOf(o),
                 routineId = o.o("extendedProperties").o("private").s(RoutineEvents.ROUTINE_PROP)?.takeIf { it.isNotEmpty() },
                 routineAt = o.o("extendedProperties").o("private").s(RoutineEvents.SERIES_PROP)?.takeIf { it.isNotEmpty() },
+                creator = o.o("creator").s("email"),
                 timeZone = if (dateOnly) null else o.o("start").s("timeZone"),
                 visibility = EventExtras.visibility(o.s("visibility")),
                 conference = o.o("conferenceData"),
@@ -628,8 +631,9 @@ class GoogleCalendarClient(
                 }
                 m["extendedProperties"] = JsonObject(mapOf("private" to JsonObject(priv)))
             }
+            e.creator?.let { m["creator"] = jsonOf("email" to it) }
             m["eventType"] = JsonPrimitive(e.eventType)
-            m.putAll(StatusEvents.props(e.eventType, StatusEvents.Settings(e.autoDecline, e.declineMessage, e.place ?: StatusEvents.HOME, e.placeLabel)))
+            m.putAll(StatusEvents.props(e.eventType, StatusEvents.of(e)))
             if (e.attendees.isNotEmpty()) {
                 m["attendees"] = JsonArray(
                     e.attendees.map { a ->

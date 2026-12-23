@@ -27,14 +27,14 @@ import { createClickUp, dueToClickUp, isDoneStatus, taskFromClickUp, assignedToM
 import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning, syncKey } from '../lib/syncDoc.js';
 import { slotCalOf } from '../lib/slotCal.js';
-import { accountConnected, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields } from '../lib/settings.js';
+import { accountConnected, accountExpired, accountGone, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields, missingDateProp } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { createJustSent } from '../lib/justSent.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followSlot, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
-import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, ownTimer, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
+import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, onePerPage, ownTimer, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
@@ -50,7 +50,7 @@ import { CONTACTS_TTL_MS, createContacts, mergeGuestLists } from '../lib/contact
 import { calendarAcct, mergeAccountCalendars, withBusyTitles } from '../lib/calendars.js';
 import { deleteAnswer, deleteQuestion, deleteSeries, panelAfterDelete, endSeriesBefore, followingSeriesBody, followingTimes, hasCount, isFirst, occurrenceBody, scopeQuestion, moveRecurrence, seriesZone, shiftSeriesTimes, splitRecurrence, withSkipped } from '../lib/recurring.js';
 import { formatStock, normalizeRoutinesFilter, reminderState, remapRoutines, routineReminders } from '../lib/routines.js';
-import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
+import { buildSchedule, lateRoutines, LATE_ROUTINE_MS, markRun, firedIds, firedSince, startFired, markFired, shownIds, combineSchedule, createNotifier, daysUntil, notificationBody, notificationParts, rememberTarget, replacedNotifications, normalizeNotify, remindsFromCalendar, routineNotifyOn } from '../lib/notify.js';
 import { deviceMutedTaskKeys, deviceNotifyOf, effectiveNotify, listOn, normalizeDeviceNotify } from '../lib/deviceNotify.js';
 import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
@@ -77,6 +77,13 @@ let pollTimer = null;
 let away = false;
 // When poll or refreshAll last loaded everything (lib/poll.js focusRefresh).
 let lastFullLoadAt = null;
+/** How long a Notion database's columns count as known: a rename there shows after this at the latest. */
+const SCHEMA_MS = 10 * 60 * 1000;
+/** When a load of the tasks and of the events last ended, also one without an answer. */
+const triedAt = { tasks: 0, events: 0 };
+/** When each database's columns were read since the start, and the reads that are under way. */
+const schemasRead = new Map();
+const schemasAsked = new Map();
 const undo = createUndo();
 const sessionGate = createSessionGate();
 const leaveGuard = createLeaveGuard();
@@ -85,16 +92,18 @@ let notifier = null;
 // Pages of 100 entries read for the Time tab's period: a year or all of them passes ten.
 const PERIOD_PAGES = 100;
 const FIRED_KEY = 'planner.notifyFired';
-const readFired = () => {
+/** When this device last planned its reminders, and when it was off (lib/notify.js markRun). */
+const RUN_KEY = 'planner.notifyRun';
+const readFired = (key = FIRED_KEY) => {
   try {
-    return JSON.parse(globalThis.localStorage?.getItem(FIRED_KEY) || 'null');
+    return JSON.parse(globalThis.localStorage?.getItem(key) || 'null');
   } catch {
     return null;
   }
 };
-const writeFired = (kept) => {
+const writeFired = (kept, key = FIRED_KEY) => {
   try {
-    globalThis.localStorage?.setItem(FIRED_KEY, JSON.stringify(kept));
+    globalThis.localStorage?.setItem(key, JSON.stringify(kept));
   } catch {
     // Storage full or unavailable: a late reminder may then show once more.
   }
@@ -231,6 +240,16 @@ function readDevice(storage) {
   // calFilter: the keys the calendar's and the side panel's filters leave out on this device; null: the defaults (lib/drawerFilter.js).
   const { tasksDates, tasksStatsPeriod, timeStatsPeriod, timePeriod } = statsPeriodsOf(d);
   return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', view: d.view || null, anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod, timeStatsPeriod, tasksStatsPeriod, tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates, tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), tasksStats: normalizeStatsFilter(d.tasksStats), timeStats: normalizeStatsFilter(d.timeStats), routinesStats: normalizeStatsFilter(d.routinesStats), gridZoom: clampZoom(d.gridZoom), notify: d.notify && typeof d.notify === 'object' ? normalizeDeviceNotify(d.notify) : null };
+}
+
+/**
+ * The tasks in the lists [had] of source [src], kept while its account can't load: lists are kept by the source's place in the
+ * project, and removing a source before it moves it to another's place.
+ */
+function ofSource(had, sid, src, acct, projectId) {
+  const own = Object.values(had).flatMap((x) => x.list || []).filter((x) => x.srcId === (src.db || src.id) && x.acct === acct && x.projectId === projectId && x.src === src.type);
+  const here = (had[sid]?.list || []).filter((x) => !x.srcId && x.acct === acct && x.src === src.type);
+  return [...new Map([...own, ...here].map((x) => [x.key, x])).values()];
 }
 
 export const useStore = create((set, get) => {
@@ -611,7 +630,7 @@ export const useStore = create((set, get) => {
     lastOnline: null,
     pending: 0,
     toast,
-    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)) }),
+    ...routinesSlice(set, get, { N, toast, t, errText, google: () => api.google, pullSettings: () => docs.settings.pull(), waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)) }),
 
     /** Every answer (or none) of a service: online state; back online sends the waiting writes and refreshes. */
     netResult(ok) {
@@ -831,13 +850,15 @@ export const useStore = create((set, get) => {
       clearInterval(pollTimer);
       // In sight everything each minute; out of sight the calendars every few minutes (lib/poll.js).
       let lastPollAt = null;
+      let tasksAt = null;
       pollTimer = setInterval(() => {
-        const tick = pollTick({ away, lastAt: lastPollAt, now: Date.now() });
+        const tick = pollTick({ away, lastAt: lastPollAt, tasksAt, now: Date.now() });
         if (!tick.run) return;
         lastPollAt = Date.now();
         get().poll();
         if (tick.tasks && get().accounts.google.connected) {
-          lastFullLoadAt = lastPollAt;
+          tasksAt = lastPollAt;
+          if (!away) lastFullLoadAt = lastPollAt;
           get().loadTasks({ quiet: true });
         }
       }, POLL_MS);
@@ -851,7 +872,11 @@ export const useStore = create((set, get) => {
         lastTickAt = tickAt;
         // Loaded first: what changed elsewhere meanwhile (a moved meeting, a routine ticked off on
         // the phone) must not come late. Planned again after it either way.
-        if (slept) get().poll().catch(() => {}).finally(() => get().scheduleNotifications());
+        if (slept) {
+          tasksAt = tickAt;
+          const tasks = get().accounts.google.connected ? get().loadTasks({ quiet: true }).catch(() => {}) : null;
+          Promise.all([get().poll().catch(() => {}), tasks]).finally(() => get().scheduleNotifications());
+        }
         // Travelling: all-day events back on their own dates, the notifications planned again and
         // the shown days loaded in the new zone.
         const zone = currentZone();
@@ -1072,7 +1097,7 @@ export const useStore = create((set, get) => {
       notifier?.clear();
       notifyTargets.clear();
       notifyParts.clear();
-      for (const key of [CACHE_KEY, OPTIONS_KEY, ACTIVE_TIMER_KEY, FIRED_KEY]) platform.storage.set(key, null);
+      for (const key of [CACHE_KEY, OPTIONS_KEY, ACTIVE_TIMER_KEY, FIRED_KEY, RUN_KEY]) platform.storage.set(key, null);
       clientCache.clear();
       notionMeCache.clear();
       optionCache.clear();
@@ -1328,6 +1353,7 @@ export const useStore = create((set, get) => {
       const { calendars } = get();
       // No calendars to wait for (the list failed to load): show the planned tasks anyway.
       if (!calendars.length) {
+        triedAt.events = Date.now();
         if (get().calError) set({ loadedRange: { from: new Date(-8.64e15), to: new Date(8.64e15) } });
         return;
       }
@@ -1353,6 +1379,7 @@ export const useStore = create((set, get) => {
       const span = spanAfter(from, to, fresh);
       const all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key: (e) => `${e.calId}|${e.id}` });
       set({ events: withQueued('google', all, get().events), eventErrors, loadingEvents: false, loadedRange: span });
+      triedAt.events = Date.now();
     },
 
     eventWrite: async (fn) => {
@@ -1506,7 +1533,7 @@ export const useStore = create((set, get) => {
         if (changes.guestRights) Object.assign(body, rightsBody(changes.guestRights));
         if (changes.attachments) body.attachments = changes.attachments;
         // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
-        if (changes.status) Object.assign(body, statusProps(ev.eventType, changes.status, true));
+        if (changes.status) Object.assign(body, statusProps(ev.eventType, { declineMode: ev.declineMode, chatStatus: ev.chatStatus, ...changes.status }, true));
         // The event's project and own colour live on the Google event (lib/eventStyle.js).
         if (changes.style) Object.assign(body, styleFields(ev, changes.style, get().projectColorOf));
         let allDay = changes.allDay ?? ev.allDay;
@@ -1857,6 +1884,8 @@ export const useStore = create((set, get) => {
       // The very first time (a new device or version) only what passes from now on can come late.
       const kept = startFired(readFired(), now);
       if (readFired() === null) writeFired(kept);
+      const run = markRun(readFired(RUN_KEY), now);
+      writeFired(run, RUN_KEY);
       const fired = firedIds(kept);
       const since = firedSince(kept);
       const routinesOn = s.routines.loaded && s.settings.routines;
@@ -1874,7 +1903,7 @@ export const useStore = create((set, get) => {
       // A task source switched off on its own card gives no task notifications (Wim, 2026-12-16).
       // What comes on this device is this device's choice (Wim, 2026-12-18; lib/deviceNotify.js).
       const muted = deviceMutedTaskKeys(s.settings.projects, s.tasks, dn);
-      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id, ev) => remindsFromCalendar(s.settings, ev), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired, since });
+      const items = buildSchedule({ events: s.events, tasks: muted.size ? allTasks().filter((x) => !muted.has(x.key)) : allTasks(), entries: s.entries, calendars: s.calendars, isVisible: (id, ev) => remindsFromCalendar(s.settings, ev), calNotify: (id) => listOn(dn, 'cal', id), projectNotify: (id) => listOn(dn, 'project', id), notify, now, fired, since, gap: run.to && Math.min(triedAt.tasks, triedAt.events) > run.from ? run : null });
       const projectName = (id) => s.settings.projects.find((p) => p.id === id)?.name || '';
       notifier.update(combineSchedule([...items, ...routineItems].sort((a, b) => a.at - b.at), projectName));
     },
@@ -1893,10 +1922,33 @@ export const useStore = create((set, get) => {
     /** A Notion database's schema, read with the Notion account of that database (default: from the settings). */
     async schemaFor(dbId, force = false, acct = dbAcct(dbId)) {
       const cached = get().schemas[dbId];
-      if (cached && !force) return cached;
-      const schema = await N(acct).schema(dbId);
-      set((s) => ({ schemas: { ...s.schemas, [dbId]: schema } }));
-      return schema;
+      // The copy kept on this device is read again now and then, else a column added or renamed in
+      // Notion never showed for a time or notes database (audit 2026-12-23, round 4).
+      if (cached && !force && Date.now() - (schemasRead.get(dbId) || 0) < SCHEMA_MS) return cached;
+      const key = `${acct}|${dbId}`;
+      if (!schemasAsked.has(key)) {
+        const same = sessionGate.mark();
+        const asked = N(acct)
+          .schema(dbId)
+          .then((schema) => {
+            if (same()) {
+              schemasRead.set(dbId, Date.now());
+              set((s) => ({ schemas: { ...s.schemas, [dbId]: schema } }));
+            }
+            return schema;
+          })
+          .finally(() => schemasAsked.delete(key));
+        schemasAsked.set(key, asked);
+      }
+      try {
+        return await schemasAsked.get(key);
+      } catch (e) {
+        // Not answered (offline, Notion busy): the copy still says how the pages are read. Asked
+        // again in a minute, not at every load. A refusal (no access any more) is told.
+        if (!cached || force === true || (e?.status >= 400 && e.status < 500 && e.status !== 429)) throw e;
+        schemasRead.set(dbId, Date.now() - SCHEMA_MS + POLL_MS);
+        return cached;
+      }
     },
     /** `quiet` (the minute timer): no loading state, and the Notion schemas as they were read. */
     async loadTasks({ quiet = false, fresh = false } = {}) {
@@ -1904,6 +1956,7 @@ export const useStore = create((set, get) => {
       const ticket = tasksGuard.begin();
       const startedAt = Date.now();
       const current = () => tasksGuard.verdict(ticket) === 'use';
+      const had = get().tasks;
       const jobs = [];
       // Whether every source answered: only then can old plannings of tasks that are gone be cleared.
       let complete = true;
@@ -1914,27 +1967,28 @@ export const useStore = create((set, get) => {
       for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
           const sid = sourceId(p, i);
-          if (!accounts[sourceAccount(src)]?.connected) {
-            complete = false;
-            return;
-          }
-          // The service is connected, but not the account this source was chosen with (disconnected or expired).
+          const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
           if (!sourceConnected(accounts, src)) {
             complete = false;
-            set((s) => ({ tasks: { ...s.tasks, [sid]: { list: [], error: t('account.gone'), loading: false } } }));
+            // Disconnected, here or on another device: its tasks go. An expired sign-in keeps them (audit 2026-12-23, round 4).
+            if (accountGone(accounts, sourceAccount(src), acct)) set((s) => ({ tasks: { ...s.tasks, [sid]: { list: [], error: t('account.gone'), loading: false } } }));
+            else if (accountExpired(accounts, sourceAccount(src), acct)) set((s) => ({ tasks: { ...s.tasks, [sid]: { list: ofSource(had, sid, src, acct, p.id), error: t('account.expired'), loading: false } } }));
             return;
           }
-          const acct = src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src);
           jobs.push(
             (async () => {
               if (!quiet || !get().tasks[sid]) set((s) => ({ tasks: { ...s.tasks, [sid]: { list: s.tasks[sid]?.list || [], error: null, loading: true } } }));
               try {
                 let list;
+                let note = null;
                 const plans = get().planning.plans;
                 if (src.type === 'notion') {
                   const schema = await get().schemaFor(src.db, !quiet, acct);
                   const meId = src.mine ? await notionMe(acct, accountName(accounts, 'notion', acct)) : null;
                   const model = sourceDateModel(src, sourceFields(src, dateProps(schema)));
+                  // Renamed or deleted in Notion: said, else the dates are just gone (audit 2026-12-23, round 4).
+                  const gone = missingDateProp(src, dateProps(schema));
+                  if (gone) note = t('tasks.propMissing', { name: gone, source: src.title || t('service.notion') });
                   list = (await N(acct).tasks(src, schema, p.id, meId)).map((x) => withDateModel(x, model, plans));
                 } else if (src.type === 'gtasks') {
                   const raw = await GT(acct).tasks(src.id, src.openOnly !== false);
@@ -1953,9 +2007,9 @@ export const useStore = create((set, get) => {
                     .map((x) => withDateModel(x, sourceDateModel(src), plans));
                 }
                 // Every write to a task goes with the account it was read with.
-                list = taskEdits.apply(list.map((x) => ({ ...x, acct })), startedAt);
+                list = taskEdits.apply(list.map((x) => ({ ...x, acct, srcId: src.db || src.id })), startedAt);
                 if (!current()) return;
-                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, justSent.keep(list, s.tasks[sid]?.list || []), s.tasks[sid]?.list || []), error: null, loading: false } } }));
+                set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, justSent.keep(list, s.tasks[sid]?.list || []), s.tasks[sid]?.list || []), error: null, note, loading: false } } }));
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
                 const reauth = src.type === 'gtasks' && isScopeError(e);
@@ -1975,6 +2029,7 @@ export const useStore = create((set, get) => {
       const valid = new Set(settings.projects.flatMap((p) => p.sources.map((_, i) => sourceId(p, i))));
       set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => valid.has(k))) }));
       saveCache();
+      triedAt.tasks = Date.now();
       // The reminders follow the tasks at once (a task done, moved or new elsewhere), not a poll later.
       get().scheduleNotifications();
       // Plannings Planner keeps for tasks that are done or gone and long past (lib/planning.js prunePlans).
@@ -2432,6 +2487,8 @@ export const useStore = create((set, get) => {
       const sid = sourceId(project, sourceIndex);
       // A task made offline has no list to reload yet: it goes into the list as made here.
       let offlineTask = null;
+      // And one the service made, as it answered it.
+      let madeTask = null;
       // The new task's key, so the form can put it into a time slot.
       let made = null;
       try {
@@ -2446,7 +2503,9 @@ export const useStore = create((set, get) => {
           if (page && page.id) made = taskKey('notion', page.id);
           // No planning property: the plan goes in Planner's plans document.
           if (ps && !fields.planning && page && page.id) planInPlanner(page.id, ps, pe);
-          if (page && isTempId(page.id)) offlineTask = { ...withDateModel(taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), sourceDateModel(src, fields), get().planning.plans), acct: acctOf(src) };
+          const task = page && page.id && page.properties && { ...withDateModel(taskFromPage(page, { schema, fields, projectId, status: statusInfo(schema) }), sourceDateModel(src, fields), get().planning.plans), acct: acctOf(src) };
+          if (task && isTempId(page.id)) offlineTask = task;
+          else madeTask = task || null;
         } else if (src.type === 'gtasks') {
           // Google's date is the planning; its deadline can't be written (Wim, 2026-12-05).
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(ps ? { due: dueToGoogle(ps) } : {}) });
@@ -2459,7 +2518,9 @@ export const useStore = create((set, get) => {
               await get().loadGtaskTimes(true);
             } else toast(t('gtt.timeNotSaved'), 'error');
           }
-          if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
+          const task = created && created.id && withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
+          if (task && isTempId(created.id)) offlineTask = task;
+          else madeTask = task ? withGoogleTime(task, gttIndex) : null;
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
           const { user } = await get().ensureClickUp(acctOf(src));
@@ -2467,10 +2528,17 @@ export const useStore = create((set, get) => {
           const created = await CU(acctOf(src)).create(src.id, { name: title.trim(), ...(due ? dueToClickUp(due, user.timezone) : {}), ...assignedToMe(user) });
           if (created && created.id) made = taskKey('clickup', created.id);
           if (ps && src.dateIs !== 'planning' && created && created.id) planInPlanner(created.id, ps, pe);
-          if (created && isTempId(created.id)) offlineTask = withDateModel(taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone }), sourceDateModel(src), get().planning.plans);
+          const task = created && created.id && withDateModel(taskFromClickUp({ ...created, list: { id: src.id, name: src.title } }, { projectId, plans: get().planning.plans, tz: user.timezone }), sourceDateModel(src), get().planning.plans);
+          if (task && isTempId(created.id)) offlineTask = task;
+          else madeTask = task || null;
         }
-        if (offlineTask) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []), offlineTask] } } }));
-        else await get().loadTasks();
+        // The service's list can lag behind a task it just made: shown as it was answered, and kept
+        // until a load knows it (lib/justSent.js), else there was no undo and no place in a slot
+        // (audit 2026-12-23, round 4).
+        const here = madeTask && { ...madeTask, acct: src.type === 'gtasks' ? googleAcctOf(src) : acctOf(src) };
+        if (here) justSent.note(here.id);
+        if (offlineTask || here) set((s) => ({ tasks: { ...s.tasks, [sid]: { ...(s.tasks[sid] || { error: null, loading: false }), list: [...(s.tasks[sid]?.list || []).filter((x) => x.key !== (offlineTask || here).key), offlineTask || here] } } }));
+        if (!offlineTask) await get().loadTasks();
         // Ongedaan maken takes the new task away again (spec 4.4; Android: TaskCreated). A task still
         // waiting to be sent (offline) has nothing to take away yet: only the toast.
         const fresh = made && findTask(made);
@@ -2993,6 +3061,8 @@ export const useStore = create((set, get) => {
 
     // Time tracking.
     timeProjects: () => get().settings.projects.filter((p) => p.time && accountConnected(get().accounts, 'notion', acctOf(p.time))),
+    /** The projects whose time account must sign in again: what they showed stays, with the reason. */
+    expiredTime: (service) => get().settings.projects.filter((p) => { const x = service === 'toggl' ? p.toggl : p.time; return x && !accountConnected(get().accounts, service, acctOf(x)) && accountExpired(get().accounts, service, acctOf(x)); }),
     async loadTime({ ahead = false, fresh = false } = {}) {
       const toggl = get().loadToggl({ ahead, fresh });
       await get().loadNotionTime({ ahead, fresh });
@@ -3000,20 +3070,21 @@ export const useStore = create((set, get) => {
     },
     async loadNotionTime({ ahead = false, fresh = false } = {}) {
       const projects = get().timeProjects();
-      if (!projects.length) {
+      const expired = get().expiredTime('notion');
+      if (!projects.length && !expired.length) {
         set({ entries: [], timeErrors: {} });
         return;
       }
       const r = range(ahead);
-      const loaded = [];
-      const timeErrors = {};
+      const perProject = new Map();
+      const timeErrors = Object.fromEntries(expired.map((p) => [p.id, t('account.expired')]));
       const same = sessionGate.mark();
       const startedAt = Date.now();
       await Promise.all(
         projects.map(async (p) => {
           const cfg = p.time;
           try {
-            const schema = await get().schemaFor(cfg.db);
+            const schema = await get().schemaFor(cfg.db, fresh && 'again');
             const statusProp = schema.props.find((x) => x.name === cfg.status);
             const statusType = statusProp ? statusProp.type : 'status';
             set((s) => ({ timeStatusType: { ...s.timeStatusType, [p.id]: statusType } }));
@@ -3024,13 +3095,14 @@ export const useStore = create((set, get) => {
               ],
             };
             const pages = await timeN(p).queryAll(cfg.db, { filter, sorts: [{ property: cfg.date, direction: 'descending' }] }, PERIOD_PAGES);
-            loaded.push(...pages.filter((pg) => !pg.archived && ownTimer(pg, cfg, get().activeTimerId)).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
+            perProject.set(p.id, pages.filter((pg) => !pg.archived && ownTimer(pg, cfg, get().activeTimerId)).map((pg) => entryFromPage(pg, cfg, p.id)).filter((e) => e.start));
           } catch (e) {
             timeErrors[p.id] = errText(e);
           }
         }),
       );
       if (!same()) return;
+      const loaded = onePerPage(projects.map((p) => perProject.get(p.id) || []));
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device, or after an entry made offline was sent, is covered for a minute.
       const previous = get().entries;
@@ -3079,7 +3151,8 @@ export const useStore = create((set, get) => {
      */
     async loadToggl({ force = false, ahead = false, fresh = false } = {}) {
       const projects = get().togglProjects();
-      if (!projects.length) {
+      const expired = get().expiredTime('toggl');
+      if (!projects.length && !expired.length) {
         if (get().togglEntries.length || Object.keys(get().togglErrors).length) set({ togglEntries: [], togglErrors: {} });
         return;
       }
@@ -3109,12 +3182,16 @@ export const useStore = create((set, get) => {
         }),
       );
       if (!same()) return;
-      const ids = new Set(projects.map((p) => p.id));
+      const ids = new Set([...projects, ...expired].map((p) => p.id));
       set((s) => {
-        const errors = { ...s.togglErrors };
+        const errors = { ...s.togglErrors, ...Object.fromEntries(expired.map((p) => [p.id, t('account.expired')])) };
         let entries = s.togglEntries.filter((e) => ids.has(e.projectId));
         for (const res of results) {
-          if (res.skipped) continue;
+          if (res.skipped) {
+            // Signed in again just now: what it showed is still right.
+            for (const p of res.list) if (errors[p.id] === t('account.expired')) delete errors[p.id];
+            continue;
+          }
           for (const p of res.list) delete errors[p.id];
           // A refused call keeps what is shown.
           if (res.error) for (const p of res.list) errors[p.id] = res.error;
@@ -3317,7 +3394,9 @@ export const useStore = create((set, get) => {
     },
     /** The last 15 stopped entries over all time projects (Time Tracker's "Recent"); a failed load keeps the old list. */
     async loadRecent() {
-      const projects = get().timeProjects();
+      const expired = get().expiredTime('notion');
+      // In Settings' order: a page two projects share is the first one's ([onePerPage]).
+      const projects = get().settings.projects.filter((p) => get().timeProjects().includes(p) || expired.includes(p));
       if (!projects.length) {
         set({ recent: { list: [], loading: false, error: null } });
         return;
@@ -3329,6 +3408,7 @@ export const useStore = create((set, get) => {
       const lists = await Promise.all(
         projects.map(async (p) => {
           try {
+            if (expired.includes(p)) throw new Error(t('account.expired'));
             const schema = await get().schemaFor(p.time.db);
             const statusType = (schema.props.find((x) => x.name === p.time.status) || {}).type || 'status';
             const pages = await timeN(p).query(p.time.db, recentQuery(p.time, statusType));
@@ -3340,7 +3420,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (!same()) return;
-      set({ recent: { list: mergeRecent([withQueued('notion', entryEdits.apply(justSent.keep(lists.flat(), get().entries), startedAt), [...get().recent.list, ...get().entries])]), loading: false, error } });
+      set({ recent: { list: mergeRecent([withQueued('notion', entryEdits.apply(justSent.keep(onePerPage(lists), get().entries), startedAt), [...get().recent.list, ...get().entries])]), loading: false, error } });
     },
     /**
      * The Tijd tab's entries: every Notion time database and Toggl Track project, queried for the
@@ -3363,9 +3443,12 @@ export const useStore = create((set, get) => {
       const startedAt = Date.now();
       set((x) => ({ timeBoard: { ...x.timeBoard, key, from: from.getTime(), to: to.getTime(), loading: true, entries: keep ? x.timeBoard.entries : [], errors: keep ? x.timeBoard.errors : {} } }));
       const errors = {};
+      const expired = get().expiredTime('notion');
+      const connected = get().timeProjects();
       const lists = await Promise.all(
-        get().timeProjects().map(async (p) => {
+        get().settings.projects.filter((p) => connected.includes(p) || expired.includes(p)).map(async (p) => {
           try {
+            if (expired.includes(p)) throw new Error(t('account.expired'));
             const pages = await timeN(p).queryAll(p.time.db, periodQuery(p.time, from, to), PERIOD_PAGES);
             return pages.filter((pg) => !pg.archived && ownTimer(pg, p.time, get().activeTimerId)).map((pg) => entryFromPage(pg, p.time, p.id)).filter((e) => e.start);
           } catch (e) {
@@ -3375,6 +3458,8 @@ export const useStore = create((set, get) => {
         }),
       );
       const toggl = get().togglProjects();
+      const togglExpired = get().expiredTime('toggl');
+      for (const p of togglExpired) errors[p.id] = t('account.expired');
       const byAcct = new Map();
       for (const p of toggl) byAcct.set(acctOf(p.toggl), [...(byAcct.get(acctOf(p.toggl)) || []), p]);
       const togglLists = await Promise.all(
@@ -3401,7 +3486,7 @@ export const useStore = create((set, get) => {
         }),
       );
       if (get().timeBoard.key !== key) return;
-      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(justSent.keep(lists.flat(), get().entries.filter((e) => e.start >= from && e.start < to)), startedAt), get().entries), ...togglLists.flat()], loading: false, errors } });
+      set({ timeBoard: { key, from: from.getTime(), to: to.getTime(), entries: [...withQueued('notion', entryEdits.apply(justSent.keep(onePerPage(lists), get().entries.filter((e) => e.start >= from && e.start < to)), startedAt), get().entries), ...togglLists.flat(), ...get().timeBoard.entries.filter((x) => x.source === 'toggl' && togglExpired.some((p) => p.id === x.projectId))], loading: false, errors } });
       await get().loadLinkedTasks({ fresh: force });
     },
     /** Tijd on Alle: load the next months further back. */
@@ -3667,6 +3752,9 @@ export const useStore = create((set, get) => {
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+        // The timer that made way was stopped already: it can run on.
+        const madeWay = current || (left ? null : toggls[0]);
+        if (madeWay) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(madeWay));
         return false;
       }
     }),

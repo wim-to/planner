@@ -68,7 +68,9 @@ object Reminders {
      * whose moment passed while the thing itself still lies ahead comes now instead of never: a
      * task planned in Google Tasks for noon that the phone only heard of at 11:50 (Wim, 2026-12-05).
      * Per item only the latest passed one, and only when that one didn't show, and only from [since]
-     * on ([firedSince]): what showed before the phone kept track is unknown.
+     * on ([firedSince]): what showed before the phone kept track is unknown. One about a whole day is
+     * still about something until that day is over, but comes late only when the phone was off at its
+     * moment ([gap]): a task planned for today this afternoon doesn't remind at once.
      */
     fun build(
         data: ScheduleInput,
@@ -78,17 +80,21 @@ object Reminders {
         horizon: Long = 2 * Dates.DAY,
         fired: Set<String>? = null,
         since: Long = Long.MIN_VALUE,
+        gap: Gap? = null,
     ): List<Reminder> {
         val n = settings.notify
         val end = now + horizon
         val out = ArrayList<Reminder>()
-        val late = HashMap<String, Reminder>()
-        fun add(r: Reminder) {
+        val late = HashMap<String, Pair<Reminder, Long>>()
+        fun dayAfter(ms: Long) = Dates.startOfDay(Dates.dayOf(ms, zone).plusDays(1), zone)
+        fun wasOff(at: Long, until: Long) = until > now && gap != null && at in gap.from..gap.to && now <= gap.seen + GAP_LATE_MS
+        // [until]: when the whole day the reminder is about is over; 0 for one with a time.
+        fun add(r: Reminder, until: Long = if (r.allDay) dayAfter(r.whenMs) else 0) {
             if (r.at in now until end) {
                 out.add(r)
-            } else if (fired != null && r.at < now && r.at >= now - LATE_LOOKBACK_MS && r.at >= since && r.whenMs > now) {
-                val other = late[r.target]
-                if (other == null || r.at > other.at) late[r.target] = r
+            } else if (fired != null && r.at < now && r.at >= now - LATE_LOOKBACK_MS && r.at >= since && (r.whenMs > now || wasOff(r.at, until))) {
+                val other = late[r.target]?.first
+                if (other == null || r.at > other.at) late[r.target] = r to until
             }
         }
         if (n.events) {
@@ -121,7 +127,7 @@ object Reminders {
                     var day = Dates.dayOf(now, zone)
                     while (Dates.startOfDay(day, zone) < end) {
                         if (Planning.carriesOver(t, day, zone)) {
-                            add(Reminder("late:${t.id}:${t.ps}:$day", allDayMoment(day, n.allDayMinute, 0, zone), ReminderKind.OVERDUE, t.title, plan.start, plan.allDay, "task:${t.id}", group = t.projectId))
+                            add(Reminder("late:${t.id}:${t.ps}:$day", allDayMoment(day, n.allDayMinute, 0, zone), ReminderKind.OVERDUE, t.title, plan.start, plan.allDay, "task:${t.id}", group = t.projectId), Dates.startOfDay(day.plusDays(1), zone))
                         }
                         day = day.plusDays(1)
                     }
@@ -145,9 +151,13 @@ object Reminders {
             }
         }
         // Only where nothing for the same item is still to come.
-        val coming = out.mapTo(HashSet()) { it.target }
+        val coming = out.groupBy { it.target }
         // And not when the latest passed one showed: an earlier one that didn't never comes after it.
-        late.values.filter { it.target !in coming && it.id !in fired.orEmpty() }.forEach { out.add(it.copy(at = now + LATE_DELAY_MS)) }
+        // Tomorrow's notice of an overdue task doesn't stand for today's.
+        for ((r, until) in late.values) {
+            val ahead = coming[r.target].orEmpty().any { r.whenMs > now || it.at < until }
+            if (!ahead && r.id !in fired.orEmpty()) out.add(r.copy(at = now + LATE_DELAY_MS))
+        }
         return out.sortedBy { it.at }
     }
 
@@ -276,6 +286,35 @@ object Reminders {
      * ([to.wim.planner.notify.Alarms.fired]), else one set days ahead (a birthday a week before) came again.
      */
     const val LATE_LOOKBACK_MS = Dates.DAY
+
+    /**
+     * When the phone was off: from the last time the reminders were planned before it, to its start.
+     * [seen]: the first time after that start that they were planned on data just loaded.
+     */
+    data class Gap(val from: Long, val to: Long, val seen: Long = to)
+
+    /** How long after that first load ([Gap.seen]) a whole day's reminder may still come late. */
+    const val GAP_LATE_MS = 15 * Dates.MINUTE
+
+    /**
+     * What to keep now that the reminders are planned at [now] on a phone that started at [boot]:
+     * the time ("<now>") and the last time it was off ("<now>,<from>,<to>", with ",<seen>" once a load
+     * ended: [loaded], [gapOf]). Alarms stand while the phone is on, also with Planner closed: only a
+     * restart takes them away.
+     */
+    fun markRun(kept: String?, now: Long, boot: Long, loaded: Boolean): String {
+        val last = kept?.split(',')?.map { it.toLongOrNull() ?: return "$now" }.orEmpty()
+        // The time since the start is told in steps apart from the clock: a second or so is no restart.
+        if (last.isNotEmpty() && last[0] < boot - Dates.MINUTE / 2) return "$now,${last[0]},$boot" + if (loaded) ",$now" else ""
+        return when (last.size) {
+            4 -> "$now,${last[1]},${last[2]},${last[3]}"
+            3 -> "$now,${last[1]},${last[2]}" + if (loaded) ",$now" else ""
+            else -> "$now"
+        }
+    }
+
+    /** The last time the phone was off, as [markRun] kept it; null until something was loaded since. */
+    fun gapOf(kept: String): Gap? = kept.split(',').mapNotNull { it.toLongOrNull() }.takeIf { it.size == 4 }?.let { Gap(it[1], it[2], it[3]) }
 
     /** A late notification comes a moment after it is found, not in the same instant as the load. */
     const val LATE_DELAY_MS = 2_000L

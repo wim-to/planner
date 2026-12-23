@@ -103,7 +103,7 @@ function offsetMinutes(value) {
  * about their clock (VTIMEZONE), else this device's zone would be taken for them.
  */
 function describedZones(lines) {
-  const zones = {};
+  const zones = Object.create(null);
   let zone = null;
   let part = null;
   for (const line of lines) {

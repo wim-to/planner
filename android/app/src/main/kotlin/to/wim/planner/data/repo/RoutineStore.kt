@@ -40,6 +40,7 @@ import to.wim.planner.data.model.RoutineSource
 import to.wim.planner.data.model.RoutineSources
 import to.wim.planner.data.model.SeriesEvent
 import to.wim.planner.data.model.SeriesHistory
+import to.wim.planner.data.model.SeriesSeen
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.a
@@ -193,9 +194,18 @@ interface RoutineCalendar {
 
     /**
      * What the series [id] held up to [until], to keep its past when it changes; null when there is
-     * none, or without a connection to read it (the change then goes on without it).
+     * none, or without a connection to read it (the change then goes on without it; [strict]: it fails).
      */
-    suspend fun history(cal: String, id: String, until: Long): SeriesHistory?
+    suspend fun history(cal: String, id: String, until: Long, strict: Boolean): SeriesHistory?
+
+    /** The Google accounts signed in here. */
+    fun emails(): Set<String> = emptySet()
+
+    /** Brings the settings up to date with the server; false when that failed. */
+    suspend fun pull(): Boolean = false
+
+    /** When event [id] was last changed (epoch ms); null when it is gone. */
+    suspend fun changedAt(cal: String, id: String): Long? = null
 
     suspend fun reload()
 }
@@ -951,7 +961,22 @@ class RoutineStore(
             val fields = JsonObject(body.filterKeys { it == "start" || it == "end" || it == "transparency" })
             val old = RoutineEvents.momentEvent(r, place, LocalDate.parse(m.day), m.time, ev.minutes, ev.free, zone())
             putEvent(google { cal().patch(ev.calId, ev.id, fields) })
-            return { putEvent(google { cal().patch(ev.calId, ev.id, JsonObject(old.filterKeys { it == "start" || it == "end" || it == "transparency" })) }) }
+            val back: suspend () -> Unit = { putEvent(google { cal().patch(ev.calId, ev.id, JsonObject(old.filterKeys { it == "start" || it == "end" || it == "transparency" })) }) }
+            // Done or skipped already: its page has the event's day and time, else it was open again
+            // (audit 2026-12-23, round 4). A per-day count's page is about the whole day and stays.
+            val page = if (r.isCount && r.period == "day") null else pageNow(m)?.takeIf { it.state != "planned" }
+            val moved = page?.copy(day = day.toString(), time = time)
+            if (page == null || moved == page) return back
+            try {
+                tickTurns.of(r).withLock { writeLog(r, page, moved) }
+            } catch (e: RoutineWriteException) {
+                each { back() }
+                throw e
+            }
+            return {
+                back()
+                tickTurns.of(r).withLock { writeLog(r, _state.value.logs.firstOrNull { it.id == page.id } ?: moved, page) }
+            }
         }
         if (m.day == day.toString() && m.time == time && minutes == null && free == null && m.log?.state == "planned") return null
         val undoPlan = plan(r, day, time, minutes, free) ?: return null
@@ -1025,13 +1050,13 @@ class RoutineStore(
         val until = at.atZone(zone()).toInstant().toEpochMilli()
         for ((calId, id) in ch.remove) each {
             // Deleting the routine deletes its past too.
-            if (after != null) keepPast(c, calId, id, until, ch.write.isNotEmpty())
+            if (after != null) keepPast(c, calId, id, until, ch.write.isNotEmpty(), strict = false)
             c.delete(calId, id)
         }?.let { failed = failed ?: it }
         for (w in ch.write) {
             val kept = w in ch.same
             val e = each {
-                if (!kept) keepPast(c, w.cal, w.id, until, true)
+                if (!kept) keepPast(c, w.cal, w.id, until, true, strict = false)
                 if (!writeSeries(c, after, w, kept) && kept) seriesChecked.remove(w.id)
             } ?: continue
             // Nothing changed about this one: whether Google still has it is asked again at the next load.
@@ -1057,9 +1082,10 @@ class RoutineStore(
      * Puts the past of a series in events of its own ([RoutineEvents.pastCopies]), before it is
      * written again from [until] on or deleted: that takes its past blocks out of the calendar. When
      * it fails the series stays as it is. [goesOn]: the routine still plans.
+     * [strict]: without a connection to read it, it fails too.
      */
-    private suspend fun keepPast(c: RoutineCalendar, calId: String, id: String, until: Long, goesOn: Boolean) {
-        val old = c.history(calId, id, until) ?: return
+    private suspend fun keepPast(c: RoutineCalendar, calId: String, id: String, until: Long, goesOn: Boolean, strict: Boolean) {
+        val old = c.history(calId, id, until, strict) ?: return
         for (body in RoutineEvents.pastCopies(old, until, goesOn)) c.insert(calId, body, series = true)
     }
 
@@ -1097,7 +1123,73 @@ class RoutineStore(
             }
         }
         if (asked) runCatching { c.reload() }
+        cleanSeries(c)
     }
+
+    /** When each left-behind series was last looked at ("cal|id"): not again for [SERIES_REST_MS]. */
+    private val looked = HashMap<String, Long>()
+    private val cleaning = Mutex()
+
+    /**
+     * Takes "Altijd inplannen" series out of the calendar that their routine no longer wants: the
+     * delete failed or Planner was closed before it, and nothing tried again (audit 2026-12-23,
+     * round 4). Only on the settings and the routine as the server and Notion have them now.
+     */
+    private suspend fun cleanSeries(c: RoutineCalendar) {
+        if (!ready() || !cleaning.tryLock()) return
+        try {
+            val now = clock()
+            val left = RoutineEvents.seriesSeen(_state.value.events, c.emails()).filter { x ->
+                if (now - (looked["${x.cal}|${x.id}"] ?: 0) < SERIES_REST_MS) return@filter false
+                val r = _state.value.list.firstOrNull { it.key == x.routine } ?: return@filter unread.isEmpty()
+                r.source !in unread && unwanted(r, x)
+            }
+            if (left.isEmpty()) return
+            left.forEach { looked["${it.cal}|${it.id}"] = now }
+            if (!c.pull()) return
+            var gone = false
+            for (x in left) each { if (cleanOne(c, x)) gone = true }
+            if (gone) each { c.reload() }
+        } finally {
+            cleaning.unlock()
+        }
+    }
+
+    /** Whether [r] as shown here no longer wants series [x] and no change of it is under way. */
+    private fun unwanted(r: Routine, x: SeriesSeen): Boolean {
+        val busy = r.id != null && (unsent(r.id) || synchronized(writes) { (writes[r.id]?.going ?: 0) > 0 })
+        return !busy && RoutineEvents.seriesStale(r, x.time)
+    }
+
+    /** Deletes series [x] when Notion says its routine is deleted or no longer wants it, and nobody wrote it lately. */
+    private suspend fun cleanOne(c: RoutineCalendar, x: SeriesSeen): Boolean {
+        val known = _state.value.list.firstOrNull { it.key == x.routine }
+        var r: Routine? = null
+        if (known != null) {
+            val conf = conf(known) ?: return false
+            val page = soon { backend.page(conf.acct, known.id ?: return@soon null) } ?: return false
+            if (!trashed(page)) {
+                val v = names(conf).db
+                if (!Routines.hasSeriesColumns(page, v)) return false
+                r = Routines.fromPage(page, v, zone())
+                if (!RoutineEvents.seriesStale(r, x.time)) return false
+            }
+        } else {
+            val page = pairs().map { it.acct }.distinct().firstNotNullOfOrNull { acct -> soon { backend.page(acct, x.routine) } } ?: return false
+            if (!trashed(page)) return false
+        }
+        // Another device may be moving it at this very moment.
+        suspend fun atRest() = c.changedAt(x.cal, x.id)?.let { clock() - it > SERIES_REST_MS } ?: false
+        if (!atRest()) return false
+        // Deleting the routine deletes its past too.
+        if (r != null) keepPast(c, x.cal, x.id, clock(), r.always && !r.paused, strict = true)
+        // Changed here or elsewhere in the meantime: a delete would be for good.
+        if (!atRest() || _state.value.list.firstOrNull { it.key == x.routine }?.let { !unwanted(it, x) } == true) return false
+        c.delete(x.cal, x.id)
+        return true
+    }
+
+    private fun trashed(page: JsonObject) = page.b("archived") == true || page.b("in_trash") == true
 
     private val migrated = HashSet<String>()
 
@@ -1132,6 +1224,18 @@ class RoutineStore(
     }
 
     /**
+     * Changes the Projecttijd calendar [cal] or [free] of project [projectId] (null: as it is): the
+     * series of its "Altijd inplannen" routines go along (audit 2026-12-23, round 4).
+     */
+    suspend fun setProjectSlot(projectId: String, cal: String? = null, free: Boolean? = null) {
+        val before = settings().projects
+        updateSettings { s -> s.copy(projects = s.projects.map { p -> if (p.id == projectId) p.copy(slotCal = cal ?: p.slotCal, slotFree = free ?: p.slotFree) else p }) }
+        _state.update { it.copy(projects = settings().projects) }
+        val touched = _state.value.list.filter { it.always && RoutineEvents.routineProject(it, before)?.id == projectId }
+        for (r in fresh(touched)) runCatching { syncSeries(r, r, projectsBefore = before) }
+    }
+
+    /**
      * Changes category [name]'s settings ("" = Geen categorie) and moves the series of its routines
      * that are "Altijd inplannen" to its calendar.
      */
@@ -1155,11 +1259,16 @@ class RoutineStore(
         if (r.isCount && r.period == "day") {
             if (state != "done") return unplan(m)
             val undo = tickTurns.of(r).withLock { tickNow(r, "done", null, false, LocalDate.parse(m.day), spendDay) } ?: return null
-            val planned = m.log?.takeIf { it.state == "planned" }
-            if (planned != null) writeLog(r, planned, null)
+            // Its planned moment goes, held by an event too: that stayed in the calendar and kept
+            // reminding (audit 2026-12-23, round 4). It counted: a moment that can't go now changes nothing about that.
+            var back: (suspend () -> Unit)? = null
+            if (m.log?.state == "planned") each { back = unplan(m) }
             return {
-                undo()
-                if (planned != null) writeLog(r, null, planned)
+                try {
+                    undo()
+                } finally {
+                    back?.invoke()
+                }
             }
         }
         return tickTurns.of(r).withLock {
@@ -1249,5 +1358,10 @@ class RoutineStore(
     suspend fun remove(projectId: String, index: Int) {
         updateSettings { RoutineSources.remove(it, projectId, index) }
         load()
+    }
+
+    private companion object {
+        /** A left-behind series goes only when nobody wrote it lately, and is looked at this often. */
+        const val SERIES_REST_MS = 10 * 60_000L
     }
 }

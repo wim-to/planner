@@ -540,6 +540,8 @@ async function createEvent(args, ctx) {
   if (typeof args.title !== 'string' || !args.title.trim()) throw new ToolError('title is missing.');
   const tz = await ctx.timeZone();
   const body = { summary: args.title.trim(), ...eventTimes(args, tz) };
+  // A whole day starts free, as in the apps and in Google Calendar.
+  if (body.start.date) body.transparency = 'transparent';
   if (typeof args.description === 'string') body.description = args.description;
   if (typeof args.location === 'string') body.location = args.location;
   const minutes = reminderArgs(args);
@@ -620,6 +622,8 @@ async function updateEvent(args, ctx) {
     // An all-day event made timed runs to the end of its last day: Google's own end, the day after at 00:00.
     if (!end && !args.start) end = wasDay ? (allDay === false ? current.end.date : eventOut(current, entry.id).end) : current.end.dateTime;
     Object.assign(body, eventTimes({ start, end, all_day: allDay }, tz));
+    // A whole day starts free ([createEvent]); one that gets a time takes that time.
+    if (wasDay && body.start.dateTime && current.transparency === 'transparent') body.transparency = 'opaque';
   }
   if (!Object.keys(body).length) throw new ToolError('Nothing to change.');
   const updated = await ctx.call('google', url, { method: 'PATCH', token, body: patchTimes(body) });

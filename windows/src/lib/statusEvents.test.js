@@ -13,7 +13,7 @@ test('status kinds: out of office, focus time, working location; other types non
 });
 
 test('status fields read from Google', () => {
-  assert.deepEqual(statusFromGoogle({ eventType: 'outOfOffice', outOfOfficeProperties: { autoDeclineMode: 'declineAllConflictingInvitations', declineMessage: 'Op reis' } }), { autoDecline: true, declineMessage: 'Op reis' });
+  assert.deepEqual(statusFromGoogle({ eventType: 'outOfOffice', outOfOfficeProperties: { autoDeclineMode: 'declineAllConflictingInvitations', declineMessage: 'Op reis' } }), { autoDecline: true, declineMessage: 'Op reis', declineMode: 'declineAllConflictingInvitations' });
   assert.deepEqual(statusFromGoogle({ eventType: 'focusTime', focusTimeProperties: { autoDeclineMode: 'declineNone' } }), { autoDecline: false, declineMessage: '' });
   assert.deepEqual(statusFromGoogle({ eventType: 'workingLocation', workingLocationProperties: { type: 'homeOffice', homeOffice: {} } }), { place: 'home', placeLabel: '' });
   assert.deepEqual(statusFromGoogle({ eventType: 'workingLocation', workingLocationProperties: { type: 'officeLocation', officeLocation: { label: 'Gent' } } }), { place: 'office', placeLabel: 'Gent' });
@@ -95,4 +95,11 @@ test('calendar blocks: status kinds, a working location on the day line, out of 
   assert.equal(hostsTasks(events[2], null), false);
   assert.deepEqual(blockMenu({ kind: 'away', allDay: false, writable: true }), []);
   assert.deepEqual(blockMenu({ kind: 'focus', allDay: false, writable: true }), []);
+});
+
+test('another change keeps how Google Calendar declines and the chat status', () => {
+  const kept = statusFromGoogle({ eventType: 'focusTime', focusTimeProperties: { autoDeclineMode: 'declineAllConflictingInvitations', chatStatus: 'available' } });
+  const p = statusProps('focusTime', { ...kept, declineMessage: 'Later' }, true).focusTimeProperties;
+  assert.deepEqual(p, { autoDeclineMode: 'declineAllConflictingInvitations', declineMessage: 'Later', chatStatus: 'available' });
+  assert.equal(statusProps('focusTime', { ...kept, autoDecline: false }, true).focusTimeProperties.autoDeclineMode, 'declineNone');
 });

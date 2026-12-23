@@ -426,6 +426,7 @@
     <string name="task_complete_for">Completar %1$s</string>
     <string name="notice_task_deleted">Tarea eliminada</string>
     <string name="open_in_gtasks">Abrir en Google Tasks</string>
+    <string name="error_prop_missing">«%1$s» ya no existe en %2$s. Elige otra propiedad de fecha en Ajustes.</string>
     <string name="error_google_scope">Vuelve a iniciar sesión en Google para usar Google Tasks</string>
     <string name="place_planner">Planner</string>
 

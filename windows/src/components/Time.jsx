@@ -133,10 +133,12 @@ export function TimePane() {
   const notion = useStore((s) => s.accounts.notion.connected);
   const toggl = useStore((s) => !!s.accounts.toggl?.connected);
   // Timers need a Notion time database; Toggl Track projects are only shown.
+  // An expired sign-in keeps the hours, with the reason above them.
+  const expired = useStore((s) => s.expiredTime('notion').length + s.expiredTime('toggl').length > 0);
   const timers = notion && projects.some((p) => p.time);
   const togglOn = toggl && projects.some((p) => p.toggl);
   const timeErrors = { ...notionErrors, ...togglErrors };
-  if (!timers && !togglOn) return <TimeSetupHint />;
+  if (!timers && !togglOn && !expired) return <TimeSetupHint />;
   return (
     <div className="stack">
       <TimeErrors errors={timeErrors} total={projects.filter((p) => p.time || p.toggl).length} onRetry={() => useStore.getState().loadTime({ fresh: true })} />

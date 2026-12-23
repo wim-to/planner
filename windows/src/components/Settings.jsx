@@ -47,7 +47,7 @@ import { weekGoalFromField } from '../lib/weekGoal.js';
 import { sourceColor, withSourceColor } from '../lib/sourceColor.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountRowAction } from '../lib/accountRow.js';
-import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields } from '../lib/settings.js';
+import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields, missingDateProp } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
@@ -486,9 +486,16 @@ function Accounts() {
                     </button>
                   ) : (
                     signingIn !== 'google' && (
+                      <>
                       <button type="button" className="btn small primary" disabled={!!signingIn} onClick={() => signIn('google')}>
                         {accounts.google?.expired ? t('account.reconnect') : t('account.connect')}
                       </button>
+                      {accounts.google?.expired && (
+                        <button type="button" className="btn small" onClick={signOutMain}>
+                          {t('account.signOut')}
+                        </button>
+                      )}
+                      </>
                     )
                   )}
                 </div>
@@ -829,7 +836,7 @@ function SlotFields({ project: p }) {
             value={slotCalOf(p, calendars) || ''}
             onChange={(v) => {
               if (!v) return;
-              updateProject(p.id, (x) => ({ ...x, slotCal: v }));
+              useStore.getState().setProjectSlot(p.id, { slotCal: v });
               useStore.getState().loadEvents({ quiet: true, fresh: true });
             }}
             options={choices}
@@ -839,7 +846,7 @@ function SlotFields({ project: p }) {
           <Segmented
             label={t('settings.slotShowAs')}
             value={p.slotFree ? 'free' : 'busy'}
-            onChange={(v) => updateProject(p.id, (x) => ({ ...x, slotFree: v === 'free' }))}
+            onChange={(v) => useStore.getState().setProjectSlot(p.id, { slotFree: v === 'free' })}
             options={[
               ['busy', t('event.busy')],
               ['free', t('event.free')],
@@ -1174,7 +1181,7 @@ function NotionFields({ project, index, src }) {
   const [schema, setSchema] = useState(null);
   useEffect(() => {
     let live = true;
-    schemaFor(src.db).then(
+    schemaFor(src.db, 'again').then(
       (x) => live && setSchema(x),
       () => live && setSchema({ props: [], failed: true }),
     );
@@ -1195,20 +1202,24 @@ function NotionFields({ project, index, src }) {
   const people = schema.props.filter((p) => p.type === 'people').map((p) => p.name);
   // Which Complete status a ticked-off task gets; with one there is nothing to choose (Wim, 2026-12-11).
   const doneChoices = notionChoices(schema);
-  const opts = (other) => [['', t('settings.none')], ...props.filter((n) => n !== other).map((n) => [n, n])];
-  const set = (key, v) => updateSource(project.id, index, { manual: true, planning: fields.planning, deadline: fields.deadline, [key]: v || null });
+  // A chosen property the database lost stays the choice until another one is picked.
+  const missing = schema.failed ? null : missingDateProp(src, props);
+  const chosen = manual ? { planning: src.planning || null, deadline: src.deadline || null } : fields;
+  const opts = (own, other) => [['', t('settings.none')], ...(own && !props.includes(own) ? [[own, own]] : []), ...props.filter((n) => n !== other).map((n) => [n, n])];
+  const set = (key, v) => updateSource(project.id, index, { manual: true, ...chosen, [key]: v || null });
   const hint = !fields.planning && !fields.deadline ? 'settings.datesNone' : !fields.planning ? 'settings.datesDeadlineOnly' : !fields.deadline ? 'settings.datesPlanningOnly' : null;
   return (
     <>
       <div className="grid2">
         <Field label={t('settings.planningProp')}>
-          <Select value={fields.planning || ''} onChange={(v) => set('planning', v)} options={opts(fields.deadline)} />
+          <Select value={chosen.planning || ''} onChange={(v) => set('planning', v)} options={opts(chosen.planning, chosen.deadline)} />
         </Field>
         <Field label={t('settings.deadlineProp')}>
-          <Select value={fields.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(fields.planning)} />
+          <Select value={chosen.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(chosen.deadline, chosen.planning)} />
         </Field>
       </div>
-      {hint && <p className="muted small" style={{ margin: 0 }}>{t(hint)}</p>}
+      {missing && <p className="small text-danger" style={{ margin: 0 }}>{t('tasks.propMissing', { name: missing, source: src.title || t('service.notion') })}</p>}
+      {hint && !missing && <p className="muted small" style={{ margin: 0 }}>{t(hint)}</p>}
       {people.length > 0 && <Toggle label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />}
       {src.mine && people.length > 1 && (
         <Nested>
@@ -1591,7 +1602,7 @@ function MeetingNotes({ project: p }) {
   useEffect(() => {
     if (!db) return undefined;
     let live = true;
-    schemaFor(db, false, acct).then(
+    schemaFor(db, 'again', acct).then(
       (x) => live && setSchema(x),
       () => live && setSchema({ props: [] }),
     );
@@ -1829,7 +1840,7 @@ function TimeFieldsEditor({ cfg, set }) {
   const [schema, setSchema] = useState(null);
   useEffect(() => {
     let live = true;
-    schemaFor(cfg.db).then(
+    schemaFor(cfg.db, 'again').then(
       (x) => live && setSchema(x),
       () => live && setSchema({ props: [] }),
     );

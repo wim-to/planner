@@ -77,6 +77,7 @@ import {
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
+import { afterTouch } from "../lib/dragHold.js";
 import { pointerGesture } from "../lib/pointerGesture.js";
 import { dwelt, edgeStep } from "../lib/edgeScroll.js";
 import {
@@ -1637,6 +1638,9 @@ function Block({ block, day, hourH, now, snap }) {
                         end: new Date(ev.end.getTime() + (to - block.end) * 60000),
                         allDay: false,
                     });
+                // A click on the edge is a click on the block.
+                else if (e.pointerType === "touch") afterTouch(window, open);
+                else open();
             },
             onCancel: () => setResizeTo(null),
         });

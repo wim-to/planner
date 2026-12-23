@@ -421,6 +421,7 @@
     <string name="task_complete_for">%1$s erledigen</string>
     <string name="notice_task_deleted">Aufgabe gelöscht</string>
     <string name="open_in_gtasks">In Google Tasks öffnen</string>
+    <string name="error_prop_missing">„%1$s“ gibt es in %2$s nicht mehr. Wähle in den Einstellungen eine andere Datumseigenschaft.</string>
     <string name="error_google_scope">Melde dich erneut bei Google an, um Google Tasks zu nutzen</string>
     <string name="place_planner">Planner</string>
 

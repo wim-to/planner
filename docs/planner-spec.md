@@ -1175,7 +1175,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   (`plannerRoutineAt` HH:MM, ids `rt<routine><HHMM>`), rewritten when the times or days change
   and removed when the routine pauses, stops always-planning or is deleted. What already passed stays in
   the calendar (2026-12-22): before a series is rewritten or removed, its past is written as events of
-  its own; only deleting the routine takes its past along. A series that is only not among
+  its own; only deleting the routine takes its past along. A series its routine no longer wants (the delete failed, or Planner closed
+  before it) goes at a later load, when Planner made it, under an account signed in here, and nobody changed it for ten
+  minutes. Another Projecttijd calendar or busy/free takes the project's series along. A series that is only not among
   the loaded events is left as it is; a missing or deleted one is written. Ticking a planned
   moment off writes the log page (Gedaan / Overgeslagen) and keeps the event. Log pages Ingepland
   from before become events (2026-12-15): once the routines and the calendar are loaded, each such
@@ -1775,6 +1777,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   stripDescription, stripLocation, stripAttachments, color: ""|1..11, transparencyOverride:
   ""|busy|free, visibilityOverride: ""|source|private|public, bufferBeforeH, bufferBeforeM,
   bufferAfterH, bufferAfterM}]}]}`. UI as the artifact (`planner-shadcn/src/c14.js`).
+  A declined event, a birthday and a working location are not copied.
   The copying runs on the worker (`worker/src/calsync.js`, cron every 15 min), so no app has to be
   open. The app:
   - frequency set above 0 → `PUT /calsync/token {refresh_token}` (the app's Google refresh token;
@@ -1822,7 +1825,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     device was off, asleep or Planner closed comes a moment later, once, while the appointment or
     task still lies ahead, looked for a day back (a routine's: while its moment is still open, 6 hours back); per item only the latest passed one, and not when that one already showed
     (PC/web: the shown ids are kept in `localStorage` `planner.notifyFired` for 3 days; Android:
-    `Alarms.fired`). The PC and the website notice a sleep (a 15-second tick that came more than five
+    `Alarms.fired`). A reminder about a whole day comes late too, that same day, when the device was
+    off at its time and comes back within the day (not when the task was only planned for today
+    afterwards). The PC and the website notice a sleep (a 15-second tick that came more than five
     minutes late), load the data again and then plan again. The phone plans its reminders again from what it has
     stored at least every 6 hours and at its last alarm when they didn't all fit, without a network
     (`Reminders.renewAt`, `ClockReceiver.ACTION_RENEW`), and again when exact alarms are allowed. A

@@ -228,3 +228,8 @@ test('a length in days counts days on the clock, also over a clock change', () =
   assert.equal(end('DTSTART:20261024T180000Z', 'DURATION:P1D'), '2026-10-25T18:00:00.000Z');
   assert.equal(end('DTSTART;TZID=Europe/Brussels:20261024T200000', 'DURATION:PT24H'), '2026-10-25T18:00:00.000Z');
 });
+
+test('a time zone named like a part of JavaScript is just an unknown zone', () => {
+  const [ev] = parseIcs(ics('BEGIN:VEVENT', 'UID:c@x', 'SUMMARY:C', 'DTSTART;TZID=constructor:20261223T100000', 'DTEND;TZID=constructor:20261223T110000', 'END:VEVENT'));
+  assert.equal(ev.title, 'C');
+});

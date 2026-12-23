@@ -879,7 +879,8 @@ select.input {
     background: var(--bg);
     display: flex;
     flex-direction: column;
-    max-height: 45vh;
+    /* On a low window or at a large zoom the hours above it keep some room. */
+    max-height: max(120px, min(45vh, calc(100vh - 340px)));
     min-height: 0;
 }
 .dock.closed .pane,
@@ -4675,6 +4676,10 @@ fieldset > legend.section-title {
 }
 .stats-sides {
     margin-top: 10px;
+}
+.stats-side {
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 .stats-late {
     color: var(--danger);

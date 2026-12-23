@@ -408,6 +408,7 @@ function SourceErrors() {
     const [busy, run] = useBusy();
     const errors = [];
     const off = [];
+    const notes = [];
     let connected = 0;
     for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
@@ -418,6 +419,7 @@ function SourceErrors() {
                 return;
             }
             connected += 1;
+            if (v && v.note) notes.push(v.note);
             if (v && v.error)
                 errors.push({
                     text: v.reauth
@@ -431,7 +433,7 @@ function SourceErrors() {
                 });
         });
     }
-    if (!errors.length && !off.length) return null;
+    if (!errors.length && !off.length && !notes.length) return null;
     // Every source failed (offline, a service that is down): one message, not one per source.
     const merged = mergeLoadErrors(errors, connected);
     const plain = merged.errors.filter((e) => !e.reauth);
@@ -479,6 +481,15 @@ function SourceErrors() {
                         </button>
                     </div>
                 ))}
+            {notes.map((text) => (
+                <div key={text} className="error-line load-errors" role="alert">
+                    <ErrorCircle16Regular
+                        aria-hidden="true"
+                        style={{ flex: "none", marginTop: 2 }}
+                    />
+                    <span className="grow">{text}</span>
+                </div>
+            ))}
             {(merged.all || plain.length > 0) && (
                 <div
                     className="error-line load-errors"

@@ -20,6 +20,7 @@ test('the website takes the same actions from its app shortcuts (?open=…), not
   assert.equal(urlLaunchAction('?open=new-task'), 'new-task');
   assert.equal(urlLaunchAction('?x=1&open=tasks'), 'tasks');
   assert.equal(urlLaunchAction('?open=quit'), null);
+  assert.equal(urlLaunchAction('?open=stop'), null, 'a link on any page must not stop the timer');
   assert.equal(urlLaunchAction(''), null);
   assert.equal(urlLaunchAction(undefined), null);
 });

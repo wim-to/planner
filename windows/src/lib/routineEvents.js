@@ -225,6 +225,29 @@ export function seriesChanges(before, after, conf, now, tz, confBefore = conf) {
   return { write: want, remove, same: new Set(want.filter((w) => were.has(looks(w, after, conf))).map((w) => `${w.cal}|${w.id}`)) };
 }
 
+/**
+ * Whether the "Altijd inplannen" series at [time] is one [r] no longer wants: another time, a pause,
+ * "Altijd inplannen" off or a count. Never because of the calendar it is in: the user can have moved
+ * the series there, or another Planner account of theirs keeps it there.
+ */
+export const seriesStale = (r, { time }) => !r.always || r.paused || r.repeat === 'count' || !r.times.includes(time);
+
+/**
+ * The "Altijd inplannen" series the loaded [events] belong to, each once: {cal, id, routine, time}. Only
+ * those Planner made itself (their id is seriesId) under one of the [emails] signed in here: a shared
+ * calendar can hold someone else's.
+ */
+export function seriesSeen(events, emails) {
+  const mine = new Set((emails || []).filter(Boolean).map((x) => x.toLowerCase()));
+  const out = new Map();
+  for (const e of events || []) {
+    if (!e.routineAt || !e.routineId || !e.creator || !mine.has(e.creator.toLowerCase())) continue;
+    if (e.recurringEventId !== seriesId({ id: e.routineId }, e.routineAt)) continue;
+    out.set(`${e.calId}|${e.recurringEventId}`, { cal: e.calId, id: e.recurringEventId, routine: hex(e.routineId), time: e.routineAt });
+  }
+  return [...out.values()];
+}
+
 // What a moment holds besides its times: kept in the past, and what makes one day differ from its series.
 const KEPT = ['summary', 'description', 'location', 'colorId', 'transparency', 'visibility'];
 const instant = (at) => new Date(at.dateTime);

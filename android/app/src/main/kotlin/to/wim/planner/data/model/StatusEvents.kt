@@ -30,7 +30,16 @@ object StatusEvents {
         val declineMessage: String = "",
         val place: String = HOME,
         val placeLabel: String = "",
+        /** [DECLINE_ALL] when Google also declines the meetings already accepted; Planner can't choose it, only keep it. */
+        val declineMode: String? = null,
+        /** A focus time's chat status when it isn't "do not disturb"; kept like [declineMode]. */
+        val chatStatus: String? = null,
     )
+
+    const val DECLINE_ALL = "declineAllConflictingInvitations"
+
+    /** The status settings [e] has now. */
+    fun of(e: CalEvent): Settings = Settings(e.autoDecline, e.declineMessage, e.place ?: HOME, e.placeLabel, e.declineMode, e.chatStatus)
 
     fun isStatus(e: CalEvent): Boolean = e.eventType in TYPES
 
@@ -45,7 +54,7 @@ object StatusEvents {
             AWAY, FOCUS -> {
                 val p = obj(if (str(o, "eventType") == AWAY) "outOfOfficeProperties" else "focusTimeProperties")
                 val mode = str(p, "autoDeclineMode")
-                Settings(autoDecline = mode != null && mode != "declineNone", declineMessage = str(p, "declineMessage").orEmpty())
+                Settings(autoDecline = mode != null && mode != "declineNone", declineMessage = str(p, "declineMessage").orEmpty(), declineMode = mode.takeIf { it == DECLINE_ALL }, chatStatus = str(p, "chatStatus")?.takeIf { it != "doNotDisturb" })
             }
             WORK_LOCATION -> {
                 val w = obj("workingLocationProperties")
@@ -79,9 +88,9 @@ object StatusEvents {
     fun props(type: String, s: Settings, edit: Boolean = false): Map<String, JsonElement> = when (type) {
         AWAY, FOCUS -> {
             val m = LinkedHashMap<String, JsonElement>()
-            m["autoDeclineMode"] = JsonPrimitive(if (s.autoDecline) "declineOnlyNewConflictingInvitations" else "declineNone")
+            m["autoDeclineMode"] = JsonPrimitive(if (s.autoDecline) s.declineMode ?: "declineOnlyNewConflictingInvitations" else "declineNone")
             s.declineMessage.trim().let { if (it.isNotEmpty() || edit) m["declineMessage"] = if (it.isEmpty()) JsonNull else JsonPrimitive(it) }
-            if (type == FOCUS) m["chatStatus"] = JsonPrimitive("doNotDisturb")
+            if (type == FOCUS) m["chatStatus"] = JsonPrimitive(s.chatStatus ?: "doNotDisturb")
             mapOf((if (type == AWAY) "outOfOfficeProperties" else "focusTimeProperties") to JsonObject(m))
         }
         WORK_LOCATION -> {

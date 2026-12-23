@@ -90,6 +90,7 @@ import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.TaskCompletion
+import to.wim.planner.data.model.DateFields
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeConfig
@@ -339,7 +340,7 @@ fun SourcesEditor(
             onDismiss = { newIn = null },
         )
     }
-    if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> onChange(sources + ClickUpSource(node.level, node.id, node.name, mine = false, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
+    if (addClickUp) ClickUpPicker(vm, onPick = { node, acct -> onChange(sources + ClickUpSource(node.level, node.id, node.name, mine = true, team = node.team, acct = stored(acct))); addClickUp = false }, onDismiss = { addClickUp = false })
     if (addGoogleTasks) {
         GoogleTasksPicker(vm, onPick = { l, acct ->
             val a = acct.takeIf { it != Accounts.MAIN }
@@ -648,22 +649,27 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
         SourceColorRow(src, projectColor) { onChange(it as NotionSource) }
         if (sc != null && fields != null) {
             val none = stringResource(R.string.none)
+            // A chosen property the database lost stays the choice until another one is picked.
+            val missing = TaskDates.missingDateProp(src, sc.dates)
+            val chosen = if (src.manual) DateFields(src.planning?.ifEmpty { null }, src.deadline?.ifEmpty { null }) else fields
             fun set(planning: String?, deadline: String?) = onChange(src.copy(manual = true, planning = planning, deadline = deadline))
             ChoiceField(
                 label = stringResource(R.string.field_planning_property),
-                value = fields.planning ?: none,
-                options = listOf("") + sc.dates.filter { it != fields.deadline },
+                value = chosen.planning ?: none,
+                options = listOf("") + sc.dates.filter { it != chosen.deadline },
                 optionLabel = { it.ifEmpty { none } },
-                onChoose = { set(it.ifEmpty { null }, fields.deadline) },
+                onChoose = { set(it.ifEmpty { null }, chosen.deadline) },
                 contentPadding = CardField,
+                isError = chosen.planning != null && chosen.planning !in sc.dates,
             )
             ChoiceField(
                 label = stringResource(R.string.field_deadline_property),
-                value = fields.deadline ?: none,
-                options = listOf("") + sc.dates.filter { it != fields.planning },
+                value = chosen.deadline ?: none,
+                options = listOf("") + sc.dates.filter { it != chosen.planning },
                 optionLabel = { it.ifEmpty { none } },
-                onChoose = { set(fields.planning, it.ifEmpty { null }) },
+                onChoose = { set(chosen.planning, it.ifEmpty { null }) },
                 contentPadding = CardField,
+                isError = chosen.deadline != null && chosen.deadline !in sc.dates,
             )
             val hint = when {
                 fields.planning == null && fields.deadline == null -> R.string.source_dates_none
@@ -671,7 +677,11 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
                 fields.deadline == null -> R.string.source_dates_planning_only
                 else -> null
             }
-            hint?.let { SourceHint(it) }
+            if (missing != null) {
+                Text(stringResource(R.string.error_prop_missing, missing, src.title), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                hint?.let { SourceHint(it) }
+            }
             val people = sc.people
             if (people.isNotEmpty()) SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
             if (src.mine && people.size > 1) Nested {

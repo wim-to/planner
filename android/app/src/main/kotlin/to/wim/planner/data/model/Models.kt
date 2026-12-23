@@ -86,6 +86,9 @@ data class CalEvent(
     /** Out of office, focus time: declines new invitations, with this message ([StatusEvents]). */
     val autoDecline: Boolean = false,
     val declineMessage: String = "",
+    /** What Google keeps beside them that Planner has no choice for ([StatusEvents.Settings]). */
+    val declineMode: String? = null,
+    val chatStatus: String? = null,
     /** A working location's place (home, office, custom) and its label; null for other events. */
     val place: String? = null,
     val placeLabel: String = "",
@@ -94,6 +97,8 @@ data class CalEvent(
     /** A planned routine: its Notion page id (without dashes), and the time of an "Altijd inplannen" series ([RoutineEvents]). */
     val routineId: String? = null,
     val routineAt: String? = null,
+    /** The account that made it: someone else's "Altijd" series on a shared calendar stays theirs ([RoutineEvents.seriesSeen]). */
+    val creator: String? = null,
     /** The time zone it is planned in, by its name; null: none known or a whole day ([EventExtras]). */
     val timeZone: String? = null,
     /** default, public or private. */

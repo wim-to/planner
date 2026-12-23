@@ -190,6 +190,9 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   time keeping began (`@since`): the very first time (a new device, or the first start of a version
   that keeps them) nothing that passed before comes late, since whether it showed is unknown. The
   PC and website do the same (`planner.notifyFired` in local storage, `lib/notify.js`).
+  A whole day's reminder has begun by then, so it comes late only when the device was really off at
+  its moment and has just come back, and only after a first load: the phone was restarted since it last planned (`run` in
+  `planner_alarms`, `Reminders.markRun`), the PC hadn't planned for 20 minutes (`planner.notifyRun`).
 - **After a restart, a stopped app or a crash** (Android, `NotifyRestore`, `notify/Restore.kt`):
   Android forgets alarms and shown notifications. The phone keeps, in `planner_alarms`
   (device-only, not backed up), the snoozed reminders (`snoozed`, set again with every reschedule,

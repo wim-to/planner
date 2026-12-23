@@ -504,6 +504,7 @@ export default {
 
   'tasks.serviceOff': '{service} is niet verbonden.',
   'tasks.sourceError': '{source} kon niet geladen worden.',
+  'tasks.propMissing': '“{name}” bestaat niet meer in {source}. Kies een andere datumeigenschap in Instellingen.',
   'tasks.allFailed': 'Je taken konden niet geladen worden.',
   'tasks.empty': 'Geen open taken.',
   'tasks.allPlanned': 'Alle taken zijn ingepland.',

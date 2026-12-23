@@ -1068,6 +1068,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { routineCalWrite { routineStore.setCategoryProject(name, projectId) } }
     }
 
+    /** Project [projectId]'s Projecttijd calendar or busy/free; its always planned routines move along. */
+    fun setProjectSlot(projectId: String, cal: String? = null, free: Boolean? = null) {
+        write {
+            routineCalWrite { routineStore.setProjectSlot(projectId, cal, free) }
+            reload(fresh = true)
+        }
+    }
+
     fun setRoutineCat(name: String, cat: to.wim.planner.data.model.RoutineCat) {
         write { routineCalWrite { routineStore.setCat(name, cat) } }
     }
@@ -1994,7 +2002,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (p.toggl != null) return@write p.toggl.invoke(left)
                 val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId, p.open)
-                if (left) { if (started) _notices.emit(Notice.TimerTogglRuns) } else _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped())
+                val notion = Toggl.togglId(p.running.id) == null
+                if (left) { if (started) _notices.emit(Notice.TimerTogglRuns) } else _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped(if (notion) ({ repo.resumeEntry(p.running) }) else null))
             }
         }
         if (Toggl.togglId(p.running.id) != null) start() else stopTimer(p.running, then = start)

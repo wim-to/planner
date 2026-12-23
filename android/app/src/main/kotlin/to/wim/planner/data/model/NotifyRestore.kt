@@ -65,6 +65,22 @@ object NotifyRestore {
     }
 
     /**
+     * Whether the reminder [r] still says something true about [t]: its task, not done and still
+     * planned or due then. Planned on another day or without a deadline since, it goes
+     * (audit 2026-12-23, round 4).
+     */
+    fun taskStands(r: Reminder, t: Task): Boolean {
+        if ("task:${t.id}" != r.target || t.done) return false
+        // The moment, not its text: Notion writes a time back in another way than it was sent.
+        return when (r.kind) {
+            ReminderKind.PLANNING -> OutboxFields.sameMoment(r.id.removePrefix("plan:${t.id}:"), t.ps)
+            ReminderKind.OVERDUE -> OutboxFields.sameMoment(r.id.removePrefix("late:${t.id}:").substringBeforeLast(':'), t.ps)
+            ReminderKind.DEADLINE -> OutboxFields.sameMoment(r.id.removePrefix("due:${t.id}:"), t.deadlineFull ?: t.deadline)
+            else -> true
+        }
+    }
+
+    /**
      * [r] as it is for its event that was moved ([eventStands] says no) while that still lies ahead of
      * [now] and no reminder of its new time is still to come: it says the new time instead of going.
      */

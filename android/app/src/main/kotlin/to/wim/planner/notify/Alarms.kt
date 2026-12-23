@@ -40,6 +40,17 @@ object Alarms {
         return Reminders.firedIds(kept) to Reminders.firedSince(kept)
     }
 
+    /** When the reminders were last planned and the phone was last off ([Reminders.markRun]). */
+    private const val KEY_RUN = "run"
+
+    /** Notes that the reminders are planned at [now], [loaded]: on data loaded since the start; returns when the phone was last off. */
+    fun gap(ctx: Context, loaded: Boolean, now: Long = System.currentTimeMillis()): Reminders.Gap? {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val kept = Reminders.markRun(prefs.getString(KEY_RUN, null), now, now - android.os.SystemClock.elapsedRealtime(), loaded)
+        prefs.edit { putString(KEY_RUN, kept) }
+        return Reminders.gapOf(kept)
+    }
+
     /** Notes that [id] was shown; entries older than a few days are dropped. */
     fun markFired(ctx: Context, id: String, now: Long = System.currentTimeMillis()) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

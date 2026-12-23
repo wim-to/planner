@@ -136,4 +136,22 @@ class NotifyRestoreTest {
         assertFalse("ticked", stands(pill8, pills, listOf(RoutineLog("l", "r1", "2026-12-16", "08:00", "done", 1))))
         assertTrue(stands(pill8, pills, emptyList()))
     }
+
+    @Test fun `a task's reminder goes when the task is planned or due at another time since`() {
+        val t = Task(id = "t", kind = SourceKind.NOTION, url = "", projectId = "p", sourceKey = "notion:db", title = "x", statusGroup = "to_do", planProp = "Plan", ps = "2026-12-16", deadline = "2026-12-18")
+        fun r(id: String, kind: ReminderKind) = Reminder(id, at(9), kind, "x", at(9), true, "task:t")
+        val plan = r("plan:t:2026-12-16", ReminderKind.PLANNING)
+        assertTrue(NotifyRestore.taskStands(plan, t))
+        assertFalse(NotifyRestore.taskStands(plan, t.copy(ps = "2026-12-20")))
+        assertFalse(NotifyRestore.taskStands(plan, t.copy(statusGroup = "complete")))
+        val timed = r("plan:t:2026-12-16T14:00:00+01:00", ReminderKind.PLANNING)
+        assertTrue("as Notion writes it back", NotifyRestore.taskStands(timed, t.copy(ps = "2026-12-16T14:00:00.000+01:00")))
+        assertFalse(NotifyRestore.taskStands(timed, t.copy(ps = "2026-12-16T15:00:00.000+01:00")))
+        val late = r("late:t:2026-12-16:2026-12-17", ReminderKind.OVERDUE)
+        assertTrue(NotifyRestore.taskStands(late, t))
+        assertFalse(NotifyRestore.taskStands(late, t.copy(ps = null)))
+        val due = r("due:t:2026-12-18", ReminderKind.DEADLINE)
+        assertTrue(NotifyRestore.taskStands(due, t))
+        assertFalse(NotifyRestore.taskStands(due, t.copy(deadline = null)))
+    }
 }

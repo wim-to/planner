@@ -177,6 +177,7 @@ object Format {
         e.offline -> res.getString(R.string.error_offline_source, e.label)
         e.detail == PlannerRepository.RATE_LIMITED -> res.getString(R.string.error_toggl_rate_limited)
         e.detail == PlannerRepository.MULTI_SOURCE -> res.getString(R.string.error_multi_source, e.label)
+        e.detail?.startsWith(PlannerRepository.PROP_MISSING) == true -> res.getString(R.string.error_prop_missing, e.detail.removePrefix(PlannerRepository.PROP_MISSING), e.label)
         e.detail == PlannerRepository.GOOGLE_SCOPE -> res.getString(R.string.error_google_scope)
         e.detail == PlannerRepository.SIGNED_OUT -> res.getString(R.string.error_signed_out_source, e.label, service(res, e.service))
         e.detail == PlannerRepository.NOT_CONNECTED -> res.getString(R.string.error_not_connected_source, e.label, service(res, e.service))

@@ -19,13 +19,17 @@ data class RoutinePlace(val cal: String?, val free: Boolean, val color: String?,
 
 /**
  * The Google Calendar event that holds a planned routine moment ([RoutineEvents.eventLogs]):
- * [minutes] null for a whole-day event, [series] the time of an "Altijd inplannen" series.
+ * [minutes] null for a whole-day event, [series] the time of an "Altijd inplannen" series,
+ * [seriesId] and [creator] the series and the account it was made with ([RoutineEvents.seriesSeen]).
  */
 @kotlinx.serialization.Serializable
-data class RoutineEvent(val calId: String, val id: String, val minutes: Int?, val free: Boolean, val recurring: Boolean, val series: String? = null)
+data class RoutineEvent(val calId: String, val id: String, val minutes: Int?, val free: Boolean, val recurring: Boolean, val series: String? = null, val seriesId: String? = null, val creator: String? = null)
 
 /** A repeating event of "Altijd inplannen" to write: its fixed [id], [time], calendar and body. */
 data class SeriesEvent(val id: String, val time: String, val cal: String, val body: JsonObject)
+
+/** An "Altijd inplannen" series the loaded events belong to ([RoutineEvents.seriesSeen]): [routine] its key, [time] "HH:MM". */
+data class SeriesSeen(val cal: String, val id: String, val routine: String, val time: String)
 
 /** A [series] and its occurrences, deleted ones included, as Google sends them. */
 data class SeriesHistory(val series: JsonObject, val items: List<JsonObject>)
@@ -166,7 +170,7 @@ object RoutineEvents {
             time = if (ev.allDay) null else hm(start.toLocalTime()),
             state = "planned",
             count = 1,
-            event = RoutineEvent(ev.calendarId, ev.id, if (ev.allDay) null else maxOf(1, ((ev.end - ev.start) / 60000).toInt()), ev.free, ev.recurringEventId != null, ev.routineAt),
+            event = RoutineEvent(ev.calendarId, ev.id, if (ev.allDay) null else maxOf(1, ((ev.end - ev.start) / 60000).toInt()), ev.free, ev.recurringEventId != null, ev.routineAt, ev.recurringEventId.takeIf { ev.routineAt != null }, ev.creator.takeIf { ev.routineAt != null }),
         )
     }
 
@@ -211,6 +215,26 @@ object RoutineEvents {
 
     /** The id of the repeating event of [r] at [time]: fixed, so every device writes the same one. */
     fun seriesId(r: Routine, time: String) = "rt${hex(r.id)}${time.replace(":", "")}"
+
+    /**
+     * Whether the "Altijd inplannen" series at [time] is one [r] no longer wants: another time, a
+     * pause, "Altijd inplannen" off or a count. Never because of the calendar it is in: the user can
+     * have moved the series there, or another Planner account of theirs keeps it there.
+     */
+    fun seriesStale(r: Routine, time: String): Boolean = !r.always || r.paused || r.isCount || time !in r.times
+
+    /**
+     * The "Altijd inplannen" series the planned moments [entries] ([eventLogs]) belong to, each once.
+     * Only those Planner made itself (their id is [seriesId]) under one of the [emails] signed in
+     * here: a shared calendar can hold someone else's.
+     */
+    fun seriesSeen(entries: List<RoutineLog>, emails: Set<String>): List<SeriesSeen> = entries.mapNotNull { l ->
+        val e = l.event ?: return@mapNotNull null
+        val at = e.series ?: return@mapNotNull null
+        if (e.creator == null || emails.none { it.equals(e.creator, ignoreCase = true) }) return@mapNotNull null
+        if (e.seriesId != "rt${l.routine}${at.replace(":", "")}") return@mapNotNull null
+        SeriesSeen(e.calId, e.seriesId, l.routine, at)
+    }.distinct()
 
     private val BYDAY = listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 

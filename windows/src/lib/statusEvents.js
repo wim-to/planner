@@ -32,6 +32,9 @@ export function statusFromGoogle(item) {
   if (props) {
     out.autoDecline = !!props.autoDeclineMode && props.autoDeclineMode !== 'declineNone';
     out.declineMessage = props.declineMessage || '';
+    // Chosen in Google Calendar, where there is more to choose: kept when another field is changed here.
+    if (props.autoDeclineMode === 'declineAllConflictingInvitations') out.declineMode = props.autoDeclineMode;
+    if (props.chatStatus && props.chatStatus !== 'doNotDisturb') out.chatStatus = props.chatStatus;
   }
   if (item.eventType === WORK_LOCATION) {
     const w = item.workingLocationProperties || {};
@@ -58,11 +61,11 @@ export function placeName(ev, words) {
   return (ev.place !== 'home' && ev.placeLabel) || ev.title || words[ev.place || 'home'] || '';
 }
 
-/** Google's status fields of an event of `type` with these settings. `edit`: for an event that exists, where only null empties a text. */
-export function statusProps(type, { autoDecline = false, declineMessage = '', place = 'home', placeLabel = '' } = {}, edit = false) {
+/** Google's status fields of an event of `type` with these settings. `declineMode` and `chatStatus`: what the event has at Google, kept where it still fits. `edit`: for an event that exists, where only null empties a text. */
+export function statusProps(type, { autoDecline = false, declineMessage = '', place = 'home', placeLabel = '', declineMode = '', chatStatus = '' } = {}, edit = false) {
   if (type === AWAY || type === FOCUS) {
-    const props = { autoDeclineMode: autoDecline ? 'declineOnlyNewConflictingInvitations' : 'declineNone', ...(declineMessage.trim() || edit ? { declineMessage: declineMessage.trim() || null } : {}) };
-    return type === AWAY ? { outOfOfficeProperties: props } : { focusTimeProperties: { ...props, chatStatus: 'doNotDisturb' } };
+    const props = { autoDeclineMode: autoDecline ? declineMode || 'declineOnlyNewConflictingInvitations' : 'declineNone', ...(declineMessage.trim() || edit ? { declineMessage: declineMessage.trim() || null } : {}) };
+    return type === AWAY ? { outOfOfficeProperties: props } : { focusTimeProperties: { ...props, chatStatus: chatStatus || 'doNotDisturb' } };
   }
   if (type === WORK_LOCATION) {
     const p = PLACES.includes(place) ? place : 'home';
