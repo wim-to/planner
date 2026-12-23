@@ -327,6 +327,36 @@ class EventWritesTest {
     }
 
     @Test
+    fun `settings exported on the PC can be imported, and the phone writes the same form (audit 2026-12-23)`() {
+        val repo = repo()
+        val doc = """{"v":1,"theme":"dark","projects":[{"id":"p1","name":"Werk","color":"#123456"}]}"""
+        assertTrue(repo.importSettings("""{"planner":"settings","exportedAt":"2026-12-23T10:00:00Z","data":$doc}"""))
+        assertEquals(listOf("Werk"), repo.settings.value.projects.map { it.name })
+        val file = repo.exportSettings()
+        assertEquals("settings", PlannerJson.parseToJsonElement(file).jsonObject.s("planner"))
+        assertTrue(repo.importSettings(doc.replace("Werk", "Thuis")))
+        assertTrue(repo.importSettings(file))
+        assertEquals(listOf("Werk"), repo.settings.value.projects.map { it.name })
+        assertFalse(repo.importSettings(doc.replace("\"v\":1", "\"v\":2")))
+        assertFalse(repo.importSettings("""{"planner":"settings"}"""))
+        scope.cancel()
+    }
+
+    @Test
+    fun `a dragged repeating event can take its whole series along (audit 2026-12-23)`() = runBlocking {
+        val repo = repo()
+        val f = PlannerRepository::class.java.declaredMethods.first { it.name.startsWith("setData") && !it.name.contains("default") }
+        f.isAccessible = true
+        f.invoke(repo, PlannerData(calendars = listOf(CalendarInfo("work", "Work", accessRole = "owner"))), false)
+        val e = one().copy(id = open)
+        assertTrue(repo.moveEvent(e, ms(12, 1, 11), ms(12, 1, 12), scope = SeriesScope.ALL))
+        val (call, body) = sent.first { it.first.startsWith("PATCH") }
+        assertEquals("PATCH work/events/s", call)
+        assertEquals("""["RRULE:FREQ=WEEKLY;BYDAY=TU"]""", body.a("recurrence").toString())
+        scope.cancel()
+    }
+
+    @Test
     fun `a series is left as it is when Google does not say which days were deleted`() = runBlocking {
         val repo = repo()
         refuseInstances = true

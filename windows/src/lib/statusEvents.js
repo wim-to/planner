@@ -58,16 +58,16 @@ export function placeName(ev, words) {
   return (ev.place !== 'home' && ev.placeLabel) || ev.title || words[ev.place || 'home'] || '';
 }
 
-/** Google's status fields of an event of `type` with these settings. */
-export function statusProps(type, { autoDecline = false, declineMessage = '', place = 'home', placeLabel = '' } = {}) {
+/** Google's status fields of an event of `type` with these settings. `edit`: for an event that exists, where only null empties a text. */
+export function statusProps(type, { autoDecline = false, declineMessage = '', place = 'home', placeLabel = '' } = {}, edit = false) {
   if (type === AWAY || type === FOCUS) {
-    const props = { autoDeclineMode: autoDecline ? 'declineOnlyNewConflictingInvitations' : 'declineNone', ...(declineMessage.trim() ? { declineMessage: declineMessage.trim() } : {}) };
+    const props = { autoDeclineMode: autoDecline ? 'declineOnlyNewConflictingInvitations' : 'declineNone', ...(declineMessage.trim() || edit ? { declineMessage: declineMessage.trim() || null } : {}) };
     return type === AWAY ? { outOfOfficeProperties: props } : { focusTimeProperties: { ...props, chatStatus: 'doNotDisturb' } };
   }
   if (type === WORK_LOCATION) {
     const p = PLACES.includes(place) ? place : 'home';
     const label = placeLabel.trim();
-    const inner = p === 'home' ? {} : label ? { label } : {};
+    const inner = p !== 'home' && (label || edit) ? { label: label || null } : {};
     return { workingLocationProperties: { type: PLACE_TYPE[p], [PLACE_TYPE[p]]: inner } };
   }
   return {};

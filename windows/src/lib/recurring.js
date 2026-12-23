@@ -207,7 +207,7 @@ function monthMove(recurrence, from, to, allDay, zone) {
     start(d) {
       const month = monthOf(clock(d));
       for (let i = 0; i < 100; i += 1) if (goes(month + i * step)) return goes(month + i * step);
-      return shiftOnClock(d, from, to, allDay ? undefined : zone);
+      return moveOn(d, from, to, allDay, zone);
     },
     until(d) {
       const u = clock(d);
@@ -216,17 +216,30 @@ function monthMove(recurrence, from, to, allDay, zone) {
       if (!was || Date.UTC(Math.floor(month / 12), month % 12, was) + (a % DAY) > +u) month -= 1;
       const last = goes(month) || at(month + on, new Date(Date.UTC(Math.floor((month + on) / 12), ((month + on) % 12) + 1, 0)).getUTCDate());
       const next = goes(month + 1);
-      const plain = shiftOnClock(d, from, to, allDay ? undefined : zone);
+      const plain = moveOn(d, from, to, allDay, zone);
       return plain >= last && (!next || plain < next) ? plain : last;
     },
   };
+}
+
+/**
+ * `d` moved as far as an occurrence goes from `from` to `to`: on the clock of `zone`, or, when it
+ * becomes whole days (`allDay`), by the days between the calendar there and this device's. By the
+ * clock here a series in another time zone lands a day off where the clock changes on another date
+ * (audit 2026-12-23, round 2).
+ */
+export function moveOn(d, from, to, allDay, zone) {
+  if (!allDay) return shiftOnClock(d, from, to, zone);
+  const a = clockOf(from, zone);
+  const day = Math.floor((clockOf(d, zone) - (((a % DAY) + DAY) % DAY)) / DAY);
+  return atClock((day + Math.floor(clockOf(to) / DAY) - Math.floor(a / DAY)) * DAY);
 }
 
 /** Where the occurrence of `series` at `d` goes when the one at `from` goes to `to`; null when it is no longer there. */
 export function movedOccurrence(series, d, from, to, allDay = false) {
   const zone = seriesZone(series);
   const months = monthMove(series.recurrence, from, to, allDay, zone);
-  return months ? months.occurrence(d) : shiftOnClock(d, from, to, allDay ? undefined : zone);
+  return months ? months.occurrence(d) : moveOn(d, from, to, allDay, zone);
 }
 
 /**
@@ -237,11 +250,12 @@ export function movedOccurrence(series, d, from, to, allDay = false) {
  * the one of the series' own time zone; `allDay` (what it becomes) are days on this device's.
  */
 export function shiftSeriesTimes(series, instance, newStart, newEnd, allDay = false) {
-  const zone = allDay ? undefined : seriesZone(series);
+  const zone = seriesZone(series);
   const from = instance.originalStart || instance.start;
-  const months = monthMove(series.recurrence, from, shiftOnClock(from, instance.start, newStart, zone), allDay, seriesZone(series));
-  const start = months ? months.start(series.start) : shiftOnClock(series.start, instance.start, newStart, zone);
-  return { start, end: shiftOnClock(start, newStart, newEnd, zone) };
+  const goes = moveOn(from, instance.start, newStart, allDay, allDay ? undefined : zone);
+  const months = monthMove(series.recurrence, from, goes, allDay, zone);
+  const start = months ? months.start(series.start) : moveOn(series.start, from, goes, allDay, zone);
+  return { start, end: shiftOnClock(start, newStart, newEnd, allDay ? undefined : zone) };
 }
 
 /**
@@ -292,13 +306,13 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
   const months = monthMove(recurrence, from, to, allDay, zone);
   return (recurrence || []).flatMap((line) => {
     // A line whose days don't exist under the new rule goes.
-    if (!/^RRULE:/i.test(line)) return mapDates(line, zone, (d) => (months ? months.occurrence(d) : shiftOnClock(d, from, to, allDay ? undefined : zone)), allDay) || [];
+    if (!/^RRULE:/i.test(line)) return mapDates(line, zone, (d) => (months ? months.occurrence(d) : moveOn(d, from, to, allDay, zone)), allDay) || [];
     const parts = line.slice(6).split(';').filter(Boolean).map((p) => [p.slice(0, p.indexOf('=')).toUpperCase(), p.slice(p.indexOf('=') + 1).toUpperCase()]);
     const freq = (parts.find(([k]) => k === 'FREQ') || [])[1];
     const moved = parts.map(([k, v]) => {
       if (k === 'UNTIL') {
         const until = readUntil(v, a, zone);
-        return [k, until ? untilAt(months ? months.until(until) : shiftOnClock(until, from, to, allDay ? undefined : zone), allDay) : v];
+        return [k, until ? untilAt(months ? months.until(until) : moveOn(until, from, to, allDay, zone), allDay) : v];
       }
       if (!days) return [k, v];
       if (k === 'BYDAY' && freq === 'WEEKLY') return [k, v.split(',').map((d) => (DAYS.includes(d) ? DAYS[(((DAYS.indexOf(d) + days) % 7) + 7) % 7] : d)).join(',')];

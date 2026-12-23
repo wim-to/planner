@@ -1,0 +1,99 @@
+// What the second audit round of 2026-12-23 found in the store (docs/audit/2026-12-23-round-2/report.md).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const local = new Map();
+globalThis.localStorage = { getItem: (k) => local.get(k) ?? null, setItem: (k, v) => local.set(k, String(v)), removeItem: (k) => local.delete(k) };
+globalThis.window = { innerWidth: 1280, addEventListener() {} };
+const every = globalThis.setInterval;
+globalThis.setInterval = (...args) => every(...args).unref();
+const { localJson } = await import('../platform/storage.js');
+const { useStore } = await import('./useStore.js');
+const s = () => useStore.getState();
+
+const calls = [];
+const shown = [];
+const accounts = async () => ({
+  google: { connected: true },
+  notion: { connected: true },
+  clickup: { connected: false },
+  toggl: { connected: true },
+  list: { google: [{ acct: 'main', name: 'a@x.com', main: true }], notion: [{ acct: '0', name: 'W' }], clickup: [], toggl: [{ acct: '0', name: 'T' }] },
+});
+const platform = {
+  kind: 'windows',
+  storage: localJson(globalThis.localStorage),
+  accounts,
+  syncAccounts: accounts,
+  completeSignIn: async () => null,
+  // Offline: everything shown comes from this device.
+  async request(service, req) {
+    calls.push([service, req.method || 'GET', req.path]);
+    if (service === 'toggl' && req.method === 'POST') return { status: 200, data: { id: 8, workspace_id: 3, start: new Date().toISOString(), duration: -1, description: 'Nieuw' } };
+    return { status: 0, data: null };
+  },
+  notify() {},
+  getMini: async () => false,
+  updateReady: async () => null,
+  takeCalendarOpen: async () => [],
+  onTrayAction() {},
+  setTimerState: (x) => shown.push(x),
+};
+for (const n of ['setTheme', 'onAuthChanged', 'onFocus', 'onUpdateReady', 'onMiniChanged', 'onCalendarPending', 'onNotificationClick', 'setLocale']) platform[n] = () => () => {};
+
+platform.storage.set('planner.sync.settings', { base: 1, data: { projects: [
+  { id: 'N', name: 'Notion', color: '#123456', time: { db: 'db', acct: '0' } },
+  { id: 'T', name: 'Toggl', color: '#654321', toggl: { workspaceId: 3, scope: 'workspace', acct: '0' } },
+] } });
+
+
+const notionTimer = { id: 'n1', projectId: 'N', description: 'Notion', running: true, start: new Date(Date.now() - 60000), end: null, taskIds: [], opdrachtIds: [] };
+const togglTimer = (acct) => ({ id: 'toggl:7', source: 'toggl', togglId: 7, workspaceId: 3, acct, projectId: 'T', description: 'Toggl', running: true, start: new Date(Date.now() - 60000), end: null });
+const starts = () => calls.filter(([service, method]) => service === 'toggl' && method === 'POST').length;
+/** The store with these running timers; answers what was asked and stopped. */
+function given({ entries = [], togglEntries = [], answer = true, stops = true }) {
+  const seen = { asked: 0, stopped: [] };
+  calls.length = 0;
+  useStore.setState({
+    entries, togglEntries,
+    ask: async () => { seen.asked++; return answer; },
+    stopTimer: async (e, opts) => { seen.stopped.push(e.id); seen.then = opts.then; return stops; },
+    stopTogglTimer: async (e) => { seen.stopped.push(e.id); return stops; },
+  });
+  return seen;
+}
+
+test('a Toggl timer asks before it takes over from a running Notion timer', async () => {
+  await s().init(platform);
+  let seen = given({ entries: [notionTimer], answer: false });
+  assert.equal(await s().startTogglTimer({ projectId: 'T', description: 'Nieuw' }), false);
+  assert.deepEqual([seen.asked, seen.stopped, starts()], [1, [], 0]);
+  seen = given({ entries: [notionTimer] });
+  assert.equal(await s().startTogglTimer({ projectId: 'T', description: 'Nieuw' }), true);
+  assert.deepEqual([seen.asked, seen.stopped, starts()], [1, ['n1'], 1]);
+});
+
+test('a stop that needs its form keeps the Toggl timer that was asked for', async () => {
+  const seen = given({ entries: [notionTimer], stops: false });
+  assert.equal(await s().startTogglTimer({ projectId: 'T', description: 'Nieuw' }), false);
+  assert.equal(starts(), 0);
+  assert.deepEqual(seen.then, { toggl: { projectId: 'T', description: 'Nieuw' } });
+});
+
+test('within one Toggl account nothing is asked, in another account it is', async () => {
+  let seen = given({ togglEntries: [togglTimer('0')] });
+  await s().startTogglTimer({ projectId: 'T', description: 'Nieuw' });
+  assert.deepEqual([seen.asked, seen.stopped, starts()], [0, [], 1]);
+  seen = given({ togglEntries: [togglTimer('1')] });
+  await s().startTogglTimer({ projectId: 'T', description: 'Nieuw' });
+  assert.deepEqual([seen.asked, seen.stopped, starts()], [1, ['toggl:7'], 1]);
+});
+
+test('a Notion timer asks before it takes over from a running Toggl timer', async () => {
+  let seen = given({ togglEntries: [togglTimer('0')], answer: false });
+  assert.equal(await s().startTimer({ projectId: 'N', description: 'Nieuw' }), false);
+  assert.deepEqual([seen.asked, seen.stopped], [1, []]);
+  seen = given({ togglEntries: [togglTimer('0')], stops: false });
+  assert.equal(await s().startTimer({ projectId: 'N', description: 'Nieuw' }), false);
+  assert.deepEqual([seen.asked, seen.stopped], [1, ['toggl:7']]);
+});

@@ -225,7 +225,7 @@ object EventRepeat {
     fun linesOf(master: JsonObject): List<String> = master.a("recurrence").mapNotNull { (it as? JsonPrimitive)?.content }
 
     /** Where the series has the occurrence [e] once the event moves to [start], on a clock in [clock]. */
-    fun occurrenceAt(e: CalEvent, start: Long, clock: ZoneId): Long = Dates.shiftOnClock(e.originalStart ?: e.start, e.start, start, clock)
+    fun occurrenceAt(e: CalEvent, start: Long, asDates: Boolean, clock: ZoneId): Long = Recurrence.moveOn(e.originalStart ?: e.start, e.start, start, asDates, clock)
 
     /**
      * How the series [master] repeats for the form of its occurrence [e], which now starts at
@@ -235,7 +235,7 @@ object EventRepeat {
     fun ofSeries(master: JsonObject, e: CalEvent, start: Long, asDates: Boolean, device: ZoneId): Pair<Rule, LocalDate> {
         val zone = Recurrence.zoneOf(master) ?: device
         val clock = if (asDates) device else zone
-        val at = occurrenceAt(e, start, clock)
+        val at = occurrenceAt(e, start, asDates, clock)
         val base = Instant.ofEpochMilli(at).atZone(clock).toLocalDateTime()
         return read(Recurrence.move(linesOf(master), e.originalStart ?: e.start, at, asDates, zone, device), base, clock) to base.toLocalDate()
     }

@@ -21,7 +21,8 @@ data class PlanFields(val day: LocalDate?, val start: Int?, val end: Int?, val d
 sealed interface PlanChange {
     data object None : PlanChange
     data object Unplan : PlanChange
-    data class At(val plan: Plan) : PlanChange
+    /** [leave]: no time slot any more, also when [plan] still lies inside the one it was in. */
+    data class At(val plan: Plan, val leave: Boolean = false) : PlanChange
     /** Into the time slot [key], at its times. */
     data class IntoSlot(val key: String, val plan: Plan) : PlanChange
 }
@@ -98,7 +99,7 @@ object PlanForm {
         val leavesSlot = savedSlot != null && pickedSlot == null
         if (!valid(picked)) return PlanChange.None
         if (picked == saved && !leavesSlot) return PlanChange.None
-        return plan(picked, zone)?.let { PlanChange.At(it) } ?: PlanChange.Unplan
+        return plan(picked, zone)?.let { PlanChange.At(it, leavesSlot) } ?: PlanChange.Unplan
     }
 
     /**

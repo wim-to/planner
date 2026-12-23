@@ -668,15 +668,21 @@ class PlannerRepository(
         }
     }
 
-    /** Replaces the settings with an exported file (Importeren). */
+    /** Replaces the settings with an exported file (Importeren), of this app or the PC ([exportSettings]). */
     fun importSettings(json: String): Boolean {
-        val doc = runCatching { PlannerJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return false
+        val file = runCatching { PlannerJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return false
+        val doc = (if (file.s("planner") == "settings") file.o("data") else file) ?: return false
+        if (doc["v"].let { it != null && it != JsonPrimitive(1) }) return false
         if (doc.o("hours") == null && doc["projects"] == null) return false
         updateSettings { SettingsCodec.decode(doc) }
         return true
     }
 
-    fun exportSettings(): String = SettingsCodec.encode(_settings.value).toString()
+    /** The settings as a file, in the form of the PC (lib/settings.js exportSettings). */
+    fun exportSettings(): String = JsonObject(mapOf("planner" to JsonPrimitive("settings"), "exportedAt" to JsonPrimitive(java.time.Instant.ofEpochMilli(clock()).toString()), "data" to SettingsCodec.encode(_settings.value))).toString()
+
+    /** How many of the two synced documents hold changes the server doesn't have yet. */
+    suspend fun unsentDocs(): Int = listOf(settingsSync, planningSync).count { it.dirty() }
 
     private fun updatePlanning(transform: (PlanningDoc) -> PlanningDoc) {
         // Signed out: what an action was still doing for that account is not the next one's planning.
@@ -1557,9 +1563,10 @@ class PlannerRepository(
     /**
      * Plans [task] at [plan] (null = back to Taken). [hostKey]: the slot or meeting it was dropped
      * into, [index]: its place in a slot or meeting (rows as drawn). [keepHosts]: only move the planning (a task following
-     * its slot or meeting), leave slot lists and meeting links alone.
+     * its slot or meeting), leave slot lists and meeting links alone. [leave]: out of its slot also
+     * when [asked] still lies inside it ("None" picked as its time slot).
      */
-    suspend fun planTask(task: Task, asked: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false): Boolean {
+    suspend fun planTask(task: Task, asked: Plan?, hostKey: String? = null, index: Int? = null, keepHosts: Boolean = false, quiet: Boolean = false, leave: Boolean = false): Boolean {
         val z = zone()
         // Into a slot or an event: a task whose own time lies inside it keeps it, else it gets the
         // host's times (Wim, 2026-12-19 and 2026-12-20; Windows/web: slotJoinPlan, linkMeeting). Also
@@ -1645,7 +1652,7 @@ class PlannerRepository(
                         return false
                     }
                 }
-                val staysIn = newHost == null && oldHost != null && !oldHost.allDay && Slots.inWindow(plan, Planning.noEnd(task), oldHost.start, oldHost.end)
+                val staysIn = !(leave && oldHost != null && isSlot(oldHost)) && newHost == null && oldHost != null && !oldHost.allDay && Slots.inWindow(plan, Planning.noEnd(task), oldHost.start, oldHost.end)
                 // Meeting links: set when dropped on a meeting, dropped when it leaves one.
                 if (newHost != null && !isSlot(newHost) && plan != null) {
                     if (index == null) {
@@ -1920,10 +1927,11 @@ class PlannerRepository(
 
     private fun canWrite(calendarId: String) = _state.value.data.calendars.firstOrNull { it.id == calendarId }?.writable == true
 
-    /** Moves an event (drag); its slot tasks or linked meeting tasks move along. */
-    suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false, quiet: Boolean = false): Boolean {
+    /** Moves an event (drag), or with [scope] more of its series; its slot tasks or linked meeting tasks move along. */
+    suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false, quiet: Boolean = false, scope: SeriesScope = SeriesScope.THIS): Boolean {
         if (!canWrite(e.calendarId)) return false.also { _notices.emit(Notice.ReadOnlyCalendar) }
         if (!e.organizerSelf) return false.also { _notices.emit(Notice.OrganizerOnly) }
+        if (scope != SeriesScope.THIS && e.recurringEventId != null) return updateEvent(e, EventDraft(e.title, start, end, e.allDay, free = e.free), notify, scope = scope, quiet = quiet)
         val z = zone()
         val kids = _state.value.membership.members[e.key].orEmpty()
         writes++
@@ -2369,7 +2377,7 @@ class PlannerRepository(
                     val rules = EventRepeat.linesOf(master)
                     // This occurrence's place in the series, before and after.
                     val place = e.originalStart ?: e.start
-                    val goes = EventRepeat.occurrenceAt(e, start, clock)
+                    val goes = EventRepeat.occurrenceAt(e, start, days, clock)
                     val own = if (timed) Recurrence.movedStart(rules, ms, place, goes, days, sz, z) else ms
                     val ownEnd = if (timed) {
                         Dates.shiftOnClock(own, start, end, clock)
@@ -2946,7 +2954,7 @@ class PlannerRepository(
                 shown = shown.copy(deadline = deadline, deadlineFull = deadline, gDeadline = deadline)
                 replaceTask(shown)
             }
-            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(shown, r, task) } }))
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(shown, r, task, writeDeadline = writeDeadline, deadline = task.deadline) } }))
             true
         } catch (e: Exception) {
             replaceTask(task)
@@ -3079,10 +3087,12 @@ class PlannerRepository(
 
     /**
      * Deletes a task in its service: a Notion page goes to Notion's trash, a ClickUp or Google
-     * Tasks task is deleted. Its planning in Planner and its meeting link go too.
+     * Tasks task is deleted. Its planning in Planner, its line in a time slot and its meeting link go too.
      */
     suspend fun deleteTask(task: Task): Boolean {
         if (!canDelete(task)) return false
+        val hostKey = _state.value.membership.hostOf[task.id]
+        val members = hostKey?.let { _state.value.membership.members[it] }.orEmpty()
         writes++
         removeTask(task)
         return try {
@@ -3091,6 +3101,8 @@ class PlannerRepository(
                 SourceKind.CLICKUP -> clickupFor(task).deleteTask(task.rawId)
                 SourceKind.GTASKS -> gtasksFor(task).delete(task.listId!!, task.rawId).also { gttDone(task) }
             }
+            // The service first: a refused delete leaves the task in its slot (as on Windows and the web).
+            event(hostKey)?.takeIf { isSlot(it) }?.let { leaveSlot(it, task, members) }
             updatePlanning { doc -> TaskDates.withoutTask(doc, task) }
             _notices.emit(Notice.TaskDeleted)
             true
@@ -3152,6 +3164,9 @@ class PlannerRepository(
     // ---------------------------------------------------------------- time tracking
 
     fun runningEntry(): TimeEntry? = _state.value.data.running
+
+    /** Whether any timer runs, in Notion or in Toggl. */
+    fun timerRuns(): Boolean = runningEntry() != null || _state.value.toggl.any { it.running }
 
     private val starting = Mutex()
 
@@ -3720,7 +3735,8 @@ class PlannerRepository(
         val id = Toggl.togglId(entry.id) ?: return false
         val workspace = entry.togglWorkspaceId ?: return false
         val acct = entry.togglAcct ?: Accounts.FIRST
-        if (!Toggl.validEdit(edit, entry.running)) return false
+        val sameTimes = edit.start == entry.start && edit.stop == (entry.end ?: entry.start)
+        if (!sameTimes && !Toggl.validEdit(edit, entry.running)) return false
         return try {
             val body = Toggl.editBody(edit, entry.running, UndoEdits.togglEdit(entry))
             if (body.isNotEmpty()) {
@@ -3775,7 +3791,7 @@ class PlannerRepository(
      * stop it would open an entry that was stopped elsewhere again (audit 2026-12-22, round 16).
      * Answers the stopped entry, or null when it failed.
      */
-    suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null): TimeEntry? {
+    suspend fun stopTogglTimer(running: TimeEntry, edit: TogglEdit? = null, quiet: Boolean = false): TimeEntry? {
         val entry = running
         val id = Toggl.togglId(entry.id) ?: return null
         val workspace = entry.togglWorkspaceId ?: return null
@@ -3791,7 +3807,7 @@ class PlannerRepository(
                 _notices.emit(Notice.TimerStopped { resumeToggl(saved, id, workspace, acct) })
                 return saved
             }
-            _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
+            if (!quiet) _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
             stopped
         } catch (e: Exception) {
             report(e, Service.TOGGL)

@@ -948,7 +948,7 @@ class StartTimerAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val app = started(context)
         val task = app.repository.state.value.data.tasks.firstOrNull { it.id == parameters[TASK] } ?: return
-        app.repository.startOnce { if (app.repository.runningEntry() == null) WatchActions.startChecked(app, task.projectId, task.title, task) }
+        app.repository.startOnce { if (!app.repository.timerRuns()) WatchActions.startChecked(app, task.projectId, task.title, task) }
     }
 }
 
@@ -960,7 +960,7 @@ class RestartTimerAction : ActionCallback {
         val entry = (data.recent + data.entries).firstOrNull { it.id == parameters[ENTRY] } ?: return
         val d = TimeTracking.restartDetails(entry)
         app.repository.startOnce {
-            if (app.repository.runningEntry() == null) app.repository.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId)
+            if (!app.repository.timerRuns()) app.repository.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId)
         }
     }
 }

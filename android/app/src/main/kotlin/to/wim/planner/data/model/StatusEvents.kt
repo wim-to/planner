@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.ZoneId
@@ -74,19 +75,19 @@ object StatusEvents {
     fun placeName(place: String?, placeLabel: String, title: String, words: Map<String, String>): String =
         placeLabel.takeIf { place != HOME && it.isNotEmpty() } ?: title.ifEmpty { words[place ?: HOME].orEmpty() }
 
-    /** Google's status fields of an event of [type] with [s]. */
-    fun props(type: String, s: Settings): Map<String, JsonElement> = when (type) {
+    /** Google's status fields of an event of [type] with [s]. [edit]: for an event that exists, where only null empties a text. */
+    fun props(type: String, s: Settings, edit: Boolean = false): Map<String, JsonElement> = when (type) {
         AWAY, FOCUS -> {
             val m = LinkedHashMap<String, JsonElement>()
             m["autoDeclineMode"] = JsonPrimitive(if (s.autoDecline) "declineOnlyNewConflictingInvitations" else "declineNone")
-            s.declineMessage.trim().takeIf { it.isNotEmpty() }?.let { m["declineMessage"] = JsonPrimitive(it) }
+            s.declineMessage.trim().let { if (it.isNotEmpty() || edit) m["declineMessage"] = if (it.isEmpty()) JsonNull else JsonPrimitive(it) }
             if (type == FOCUS) m["chatStatus"] = JsonPrimitive("doNotDisturb")
             mapOf((if (type == AWAY) "outOfOfficeProperties" else "focusTimeProperties") to JsonObject(m))
         }
         WORK_LOCATION -> {
             val p = if (s.place in PLACES) s.place else HOME
             val label = s.placeLabel.trim()
-            val inner = if (p == HOME || label.isEmpty()) JsonObject(emptyMap()) else JsonObject(mapOf("label" to JsonPrimitive(label)))
+            val inner = if (p == HOME || (label.isEmpty() && !edit)) JsonObject(emptyMap()) else JsonObject(mapOf("label" to (if (label.isEmpty()) JsonNull else JsonPrimitive(label))))
             val t = PLACE_TYPE.getValue(p)
             mapOf("workingLocationProperties" to JsonObject(mapOf("type" to JsonPrimitive(t), t to inner)))
         }

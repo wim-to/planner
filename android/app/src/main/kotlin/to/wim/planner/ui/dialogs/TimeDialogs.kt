@@ -151,7 +151,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     // The day picked for a running timer's start ([TimeTracking.pickedDay]).
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var startMin by rememberSaveable { mutableIntStateOf(Dates.minuteOfDay(entry.start, zone)) }
-    var endMin by rememberSaveable { mutableIntStateOf(entry.end?.let { Dates.minuteOfDay(it, zone) } ?: Dates.minuteOfDay(model.now, zone)) }
+    var endMin by rememberSaveable { mutableIntStateOf(entry.end?.let { Dates.minuteOfDay(it, zone) } ?: Dates.minuteOfDay(if (entry.running) model.now else entry.start, zone)) }
     var opdracht by rememberSaveable { mutableStateOf(opdracht0) }
     // "Stoppen om" of a running timer; null stops now.
     var stopMin by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -190,9 +190,11 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         extras = extras + entry.extraValues.filterKeys { "x:$it" !in dirty }
     }
     val d = LocalDate.parse(day)
-    val start = Dates.at(d, startMin, zone)
+    val start = TimeTracking.editedStart(entry.start, d, startMin, zone)
     val end = if (entry.running) null else TimeTracking.editedEnd(entry.start, entry.end, d, startMin, endMin, zone)
-    val valid = if (entry.running) start <= tick else end != null
+    // An entry without an end in Notion shows its start; only a time that was changed is written.
+    val sameTimes = start == entry.start && end == entry.end
+    val valid = if (entry.running) start <= tick else end != null || sameTimes
     // Only a changed opdracht is written; "" clears it.
     val opdrachtArg = opdracht.takeIf { cfg?.opdracht != null && it != opdracht0 }
     val required = cfg?.descriptionRequired == true
@@ -216,7 +218,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
         if (!running || "start" !in dirty || !valid) return@LaunchedEffect
         delay(ExtraFields.AUTOSAVE_DELAY_MS)
         val sent = start
-        vm.autoSave(latest, start = sent) { ok -> if (ok && Dates.at(LocalDate.parse(day), startMin, zone) == sent) dirty.remove("start") }
+        vm.autoSave(latest, start = sent) { ok -> if (ok && TimeTracking.editedStart(sent, LocalDate.parse(day), startMin, zone) == sent) dirty.remove("start") }
     }
     LaunchedEffect(extras) {
         val changed = dirty.filter { it.startsWith("x:") }.map { it.removePrefix("x:") }
@@ -245,7 +247,7 @@ fun TimeEntryDialog(entry: TimeEntry, model: CalendarModel, vm: PlannerViewModel
     }
     val save = {
         saving = true
-        vm.saveEntry(entry, start, end ?: start, description, opdrachtArg, extras.takeIf { info?.defs?.isNotEmpty() == true }) { ok ->
+        vm.saveEntry(entry, start, if (sameTimes) end else end ?: start, description, opdrachtArg, extras.takeIf { info?.defs?.isNotEmpty() == true }) { ok ->
             saving = false
             if (ok) {
                 dirty.clear()

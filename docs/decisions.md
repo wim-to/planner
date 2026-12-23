@@ -1,5 +1,11 @@
 # Technical decisions
 
+## 2026-12-23: One timer at a time, Notion and Toggl together
+
+Starting a Toggl timer while a Notion timer ran (or the other way around, or in another Toggl account) let both run, and
+the same hour counted twice. "Timer wisselen?" now stops the other one first, in both apps, as the assistant's
+`start_timer` already did. The widget and the watch start nothing while either runs.
+
 ## 2026-12-23: One database that fails doesn't take the others along
 
 Routines and their log are loaded per pair of databases, and a pair that can't be read keeps what was loaded before, with

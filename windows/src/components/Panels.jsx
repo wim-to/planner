@@ -180,7 +180,7 @@ import { slotBar } from "../lib/weekGoal.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { samePanel } from "../lib/leaveGuard.js";
 import { followForm, togglEditProblem, togglForm } from "../lib/toggl.js";
-import { isMultiDay, lastDay, mergeClean, rangeProblem, savedFields } from "../lib/formState.js";
+import { isMultiDay, lastDay, mergeClean, rangeProblem, savedFields, timesEdited } from "../lib/formState.js";
 import { taskRevert } from "../lib/undoEdits.js";
 import {
     fieldsOf as whenFields,
@@ -1755,7 +1755,8 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
         if (e) e.preventDefault();
         // The fields and the planning are written apart; one "Ongedaan maken" puts both back.
         return run(() => useStore.getState().undoTogether(async (tell) => {
-            if (!changed || whenPlan.kind === "invalid") return;
+            if (!changed) return true;
+            if (whenPlan.kind === "invalid") return false;
             const st = useStore.getState();
             // "Ongedaan maken" puts every saved field back as it was (lib/undoEdits.js).
             const undo = taskRevert(changes, {
@@ -1773,20 +1774,20 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                 Object.keys(changes).length &&
                 !(await updateTask(task, { ...changes, undo }, tell))
             )
-                return;
+                return false;
             if (draft.leaveMeeting && meetingLink) st.unlinkMeeting(task.key);
             if (planned.kind === "slot") {
                 const ev = slotEv(planned.id);
                 if (ev) await st.snapIntoSlot(task, ev, null, tell);
             } else if (planned.kind === "unplan") await unplan(task, tell);
-            else if (planned.kind === "allDay")
-{
+            else if (planned.kind === "allDay") {
                 // Refused: the form keeps the new day, to try again.
-                if (!(await st.planAt(task, planned.start, 0, true, 1 + (planned.days || 0), tell))) return;
-            } else if (planned.kind === "timed" && !(await st.planAt(task, planned.start, planned.minutes, false, 1, tell))) return;
+                if (!(await st.planAt(task, planned.start, 0, true, 1 + (planned.days || 0), tell))) return false;
+            } else if (planned.kind === "timed" && !(await st.planAt(task, planned.start, planned.minutes, false, 1, tell, !!saved.slotId && !slotId))) return false;
             // What was typed while it was being sent is still to save.
             savedFields(touched.current, draft, draftRef.current);
             setDraft((d) => mergeClean(d, savedOf(st.findTask(task.key) || task), touched.current));
+            return true;
         }));
     };
     const pickDay = (day) => {
@@ -1944,10 +1945,12 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                     <button
                         type="button"
                         className="btn"
+                        disabled={busy}
                         onClick={() =>
                             useStore
                                 .getState()
-                                .tickOff(task)
+                                // What was changed here is saved first (as on Android).
+                                .tickOff(task, () => save())
                                 .then((ok) => ok && onClose())
                         }
                     >
@@ -2131,7 +2134,19 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                     relProps.length > 0) && (
                     <FormCard title={t("task.properties")}>
                         <div className="grid2">
-                            {propDefs.map((d) => (
+                            {propDefs.map((d) => d.type === "checkbox" ? (
+                                <div key={d.name} className="field">
+                                    <label className="check">
+                                        <ExtraInput
+                                            def={d}
+                                            id={`tp-${d.name.replace(/\W/g, "")}`}
+                                            value={propValues[d.name]}
+                                            onChange={(v) => edit({ props: { ...draft.props, [d.name]: v } })}
+                                        />
+                                        <span>{d.name}</span>
+                                    </label>
+                                </div>
+                            ) : (
                                 <Field
                                     key={d.name}
                                     label={d.name}
@@ -2270,7 +2285,8 @@ function EntryTasks({ entry, project }) {
 const fieldsOf = (entry) => ({
     description: entry.description,
     start: entry.start,
-    end: entry.end || new Date(),
+    // Without an end in Notion it shows its start; only a time that was changed is written.
+    end: entry.end || entry.start,
     opdrachtId: entry.opdrachtIds[0] || "",
     extra: { ...(entry.extraValues || {}) },
 });
@@ -2319,11 +2335,9 @@ function TogglPanel({ id, onClose }) {
             </SidePanel>
         );
     const running = entry.running;
-    const problem = togglEditProblem({
-        start: form.start,
-        end: form.end,
-        running,
-    });
+    const problem = timesEdited(form, entry)
+        ? togglEditProblem({ start: form.start, end: form.end, running })
+        : null;
     // The entry's own Toggl project stays choosable while the list loads, or when it is archived.
     const own =
         entry.togglProjectId != null
@@ -2623,11 +2637,10 @@ function TimePanel({ id, onClose }) {
     };
     const opdrachtArg =
         project && project.time && project.time.opdracht ? form.opdrachtId || null : undefined;
-    const problem = rangeProblem({
-        start: form.start,
-        end: form.end,
-        open: running,
-    });
+    const newTimes = timesEdited(form, entry);
+    const problem = newTimes
+        ? rangeProblem({ start: form.start, end: form.end, open: running })
+        : null;
     const save = () =>
         run(async () => {
             if (problem) return;
@@ -2636,8 +2649,8 @@ function TimePanel({ id, onClose }) {
             if (
                 await saveEntry(entry, {
                     description: form.description,
-                    start: form.start,
-                    end: form.end,
+                    start: newTimes ? form.start : undefined,
+                    end: newTimes ? form.end : undefined,
                     opdrachtId: opdrachtArg,
                     extraValues: form.extra,
                 })

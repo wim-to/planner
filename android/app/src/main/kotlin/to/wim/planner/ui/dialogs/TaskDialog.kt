@@ -311,7 +311,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             // What follows (Voltooien) waits for the planning: refused, it would show the task open again.
             PlanChange.Unplan -> vm.planTask(updated, null, onDone = then)
-            is PlanChange.At -> vm.planTask(updated, c.plan, onDone = then)
+            is PlanChange.At -> vm.planTask(updated, c.plan, leave = c.leave, onDone = then)
             is PlanChange.IntoSlot -> vm.planTask(updated, c.plan, c.key, onDone = then)
         }
         onDismiss()

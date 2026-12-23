@@ -232,7 +232,7 @@ data class TimeBoard(
 
 /** A timer that waits for the user: switch from the running one, or a description or opdracht at Stop. */
 sealed interface TimerPrompt {
-    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap(), val restart: TimeTracking.Restart? = null, val opdrachtId: String? = null, val open: Boolean = true) : TimerPrompt
+    data class Switch(val running: TimeEntry, val projectId: String, val description: String, val task: Task?, val start: Long? = null, val extraValues: Map<String, String> = emptyMap(), val restart: TimeTracking.Restart? = null, val opdrachtId: String? = null, val open: Boolean = true, /** Starts the Toggl timer asked for, instead of a Notion one. */ val toggl: (() -> Unit)? = null) : TimerPrompt
 
     /** Stop needs an opdracht; [description] is one typed at Stop, still to be written; [end] a chosen "Stoppen om". */
     data class PickOpdracht(val entry: TimeEntry, val options: List<Pair<String, String>>, val then: (() -> Unit)?, val description: String? = null, val end: Long? = null) : TimerPrompt
@@ -281,6 +281,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Changes made offline that wait to be sent. */
     val waiting: StateFlow<Int> = repo.waiting
+
+    private val _unsent = MutableStateFlow(0)
+
+    /** What a sign-out would lose besides [waiting]: settings and planning the server doesn't have yet ([sendWaiting]). */
+    val unsent: StateFlow<Int> = _unsent.asStateFlow()
 
     private val _view = MutableStateFlow(ViewState())
     val view: StateFlow<ViewState> = _view.asStateFlow()
@@ -1484,9 +1489,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _drivePick.value = null
     }
 
-    /** Sends the changes made offline now, before the question to sign out. */
+    /** Sends the changes made offline now, before the question to sign out, and the settings and planning. */
     fun sendWaiting() {
         viewModelScope.launch { repo.flushOutbox() }
+        viewModelScope.launch {
+            _unsent.value = repo.unsentDocs()
+            if (_unsent.value > 0) repo.syncDocs()
+            _unsent.value = repo.unsentDocs()
+        }
     }
 
     /**
@@ -1498,6 +1508,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val main = service == Service.GOOGLE && (acct == null || acct == Accounts.MAIN)
         write {
             if (main) {
+                // Changes of the last seconds still go to the account they were made with.
+                if (repo.unsentDocs() > 0) kotlinx.coroutines.withTimeoutOrNull(5_000) { repo.syncDocs() }
                 container.signOutMain()
                 forgetAccountView()
             } else {
@@ -1634,9 +1646,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (before.projects != after.projects || before.cal != after.cal ) reload(fresh = true)
     }
 
-    fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, onDone: () -> Unit = {}) {
+    fun planTask(task: Task, plan: Plan?, hostKey: String? = null, index: Int? = null, leave: Boolean = false, onDone: () -> Unit = {}) {
         write {
-            repo.planTask(task, plan, hostKey, index)
+            repo.planTask(task, plan, hostKey, index, leave = leave)
             onDone()
         }
     }
@@ -1709,13 +1721,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [end]: by default it keeps its length; an all-day event moved over a clock change passes its own. */
-    fun moveEvent(e: CalEvent, start: Long, notify: Boolean, end: Long = start + (e.end - e.start)) {
-        write { repo.moveEvent(e, start, end, notify) }
-    }
-
-    /** An event or slot made longer or shorter by dragging its bottom edge: it keeps its start. */
-    fun resizeEvent(e: CalEvent, end: Long, notify: Boolean) {
-        write { repo.moveEvent(e, e.start, end, notify) }
+    fun moveEvent(e: CalEvent, start: Long, notify: Boolean, end: Long = start + (e.end - e.start), scope: SeriesScope = SeriesScope.THIS) {
+        write { repo.moveEvent(e, start, end, notify, scope = scope) }
     }
 
     fun saveEvent(
@@ -1854,6 +1861,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun running(): TimeEntry? = state.value.data.running
 
+    /** The Toggl timers that run; one of the account [acct] is stopped by Toggl itself when another starts there. */
+    private fun runningToggl(acct: String? = null): List<TimeEntry> = state.value.toggl.filter { it.running && (acct == null || (it.togglAcct ?: Accounts.FIRST) != acct) }
+
     /**
      * Starts a timer, now or at [start] ("Starttijd"); asks "Timer wisselen?" when another one runs.
      * [open]: its screen opens once it runs (not from the new-timer form, TimeTracking.openAfterStart).
@@ -1865,8 +1875,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { _notices.emit(Notice.TimerAlreadyRunning) }
             return
         }
-        if (run != null) {
-            _prompt.value = TimerPrompt.Switch(run, projectId, description, task, start, extraValues, opdrachtId = opdrachtId, open = open)
+        // A Toggl timer stops for it too: time is never counted twice.
+        val other = run ?: runningToggl().firstOrNull()
+        if (other != null) {
+            _prompt.value = TimerPrompt.Switch(other, projectId, description, task, start, extraValues, opdrachtId = opdrachtId, open = open)
             return
         }
         if (!oneAtATime.take(startKey)) return
@@ -1894,7 +1906,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** ▶ on a stopped entry: a new timer with the same description, task, opdracht and extra fields. */
     fun restartEntry(entry: TimeEntry) {
         val d = TimeTracking.restartDetails(entry)
-        val run = running()
+        val run = running() ?: runningToggl().firstOrNull()
         if (run != null) {
             _prompt.value = TimerPrompt.Switch(run, d.projectId, d.description, null, null, d.extraValues, restart = d)
             return
@@ -1968,12 +1980,18 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val p = _prompt.value as? TimerPrompt.Switch ?: return
         _prompt.value = null
         // The stop is quiet; one "Timer gewisseld" says both (or "Timer gestopt" when the new one did not start).
-        stopTimer(p.running) {
+        val start: () -> Unit = {
             write {
+                for (t in if (p.toggl != null) runningToggl(p.projectId.let { settings.value.project(it)?.toggl?.acct ?: Accounts.FIRST }) else runningToggl()) {
+                    val stopped = repo.stopTogglTimer(t, quiet = true) ?: return@write
+                    showStopped(stopped)
+                }
+                if (p.toggl != null) return@write p.toggl.invoke()
                 val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId, p.open)
                 _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped())
             }
         }
+        if (Toggl.togglId(p.running.id) != null) start() else stopTimer(p.running, then = start)
     }
 
     fun dismissPrompt() {
@@ -2110,10 +2128,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun startTogglTimer(projectId: String, description: String, start: Long? = null, from: TimeEntry? = null, choice: TogglChoice? = null, stop: Long? = null, open: Boolean = true, onDone: (Boolean) -> Unit = {}) {
         // A second tap before the first timer shows would start two. Saving past time ([stop]) starts none.
         val starts = stop == null
+        val other = if (starts) running() ?: runningToggl(settings.value.project(projectId)?.toggl?.acct ?: Accounts.FIRST).firstOrNull() else null
+        if (other != null) {
+            _prompt.value = TimerPrompt.Switch(other, projectId, description, null, toggl = { startToggl(projectId, description, start, from, choice, null, open, switched = true, onDone) })
+            return
+        }
+        startToggl(projectId, description, start, from, choice, stop, open, switched = false, onDone)
+    }
+
+    private fun startToggl(projectId: String, description: String, start: Long?, from: TimeEntry?, choice: TogglChoice?, stop: Long?, open: Boolean, switched: Boolean, onDone: (Boolean) -> Unit) {
+        val starts = stop == null
         if (starts && !oneAtATime.take(startKey)) return onDone(false)
         write {
             try {
-                val started = repo.startTogglTimer(projectId, description, start, from, choice, stop)
+                val started = repo.startTogglTimer(projectId, description, start, from, choice, stop, from?.tags.orEmpty())
+                if (switched) _notices.emit(if (started != null) Notice.TimerSwitched else Notice.TimerStopped())
                 if (started != null) {
                     _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = Toggl.shownAfterStart(b.entries, started)) }
                     device.set(KEY_LAST_PROJECT, projectId)
@@ -2131,9 +2160,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun stopTogglTimer(entry: TimeEntry, edit: TogglEdit? = null, onDone: (Boolean) -> Unit = {}) {
         write {
             val stopped = repo.stopTogglTimer(entry, edit)
-            if (stopped != null) _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = b.entries.map { if (it.id == stopped.id) stopped else it }) }
+            if (stopped != null) showStopped(stopped)
             whenOpen(onDone)(stopped != null)
         }
+    }
+
+    private fun showStopped(entry: TimeEntry) {
+        _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = b.entries.map { if (it.id == entry.id) entry else it }) }
     }
 
     /** The active tasks of a Toggl project (none when the plan has no tasks or Toggl can't be reached). */

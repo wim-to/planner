@@ -342,7 +342,7 @@ function TimeCard({ e, color, showDay = true }) {
           </IconButton>
         ) : (
           (!isToggl || (project && project.toggl)) && (
-            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId, taskId: e.togglTaskId, billable: typeof e.billable === 'boolean' ? e.billable : undefined }) : restartEntry(e))}>
+            <IconButton label={t('timer.restart')} onClick={() => (isToggl ? startTogglTimer({ projectId: e.projectId, description: e.description, togglProjectId: e.togglProjectId, taskId: e.togglTaskId, billable: typeof e.billable === 'boolean' ? e.billable : undefined, tags: e.tags || [] }) : restartEntry(e))}>
               <Play16Filled />
             </IconButton>
           )
@@ -838,6 +838,7 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   const project = useStore((s) => s.settings.projects.find((p) => p.id === entry.projectId));
   const stopTimer = useStore((s) => s.stopTimer);
   const startTimer = useStore((s) => s.startTimer);
+  const startTogglTimer = useStore((s) => s.startTogglTimer);
   const deleteEntry = useStore((s) => s.deleteEntry);
   const [description, setDescription] = useState(entry.description);
   const [opdracht, setOpdracht] = useState(entry.opdrachtIds[0] || '');
@@ -878,7 +879,8 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
       touched.current = false;
       onClose();
       // "Timer wisselen?": the timer that was asked for starts now that this one is stopped.
-      if (then) await startTimer({ ...then, switched: true });
+      if (then?.toggl) await startTogglTimer({ ...then.toggl, switched: true });
+      else if (then) await startTimer({ ...then, switched: true });
     });
   };
   return (

@@ -244,6 +244,27 @@ class TwoDevicesTest {
     }
 
     @Test
+    fun `no time slot picked takes a task out of it, also at a time inside it`() = runBlocking {
+        val (repo, _) = withOther(HttpResponse(404, "{}"))
+        description = list('a', 'b', 'c')
+        val a = repo.state.value.data.tasks.first()
+        assertTrue(repo.planTask(a, Plan(ms(10), ms(11), false)))
+        assertEquals(listOf(id('a'), id('b'), id('c')), tasksNow())
+        assertTrue(repo.planTask(repo.state.value.data.tasks.first { it.id == a.id }, Plan(ms(10), ms(11), false), leave = true))
+        assertEquals(listOf(id('b'), id('c')), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a deleted task leaves its time slot`() = runBlocking {
+        val (repo, _) = withOther(HttpResponse(404, "{}"))
+        description = list('a', 'b', 'c')
+        assertTrue(repo.deleteTask(repo.state.value.data.tasks.first()))
+        assertEquals(listOf(id('b'), id('c')), tasksNow())
+        scope.cancel()
+    }
+
+    @Test
     fun `two tasks to a new slot that Google refuses leaves the old slot as it was`() = runBlocking {
         val (repo, _) = withOther(HttpResponse(404, "{}"))
         refuseNew = true

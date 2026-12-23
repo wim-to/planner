@@ -179,7 +179,7 @@ object Recurrence {
     }
 
     /** The [MonthMove] of [lines] whose occurrence at [from] goes to [to]; null for any other repeat, or the same day. */
-    private fun monthMove(lines: List<String>, from: Long, to: Long, zone: ZoneId, next: ZoneId): MonthMove? {
+    private fun monthMove(lines: List<String>, from: Long, to: Long, allDay: Boolean, zone: ZoneId, next: ZoneId): MonthMove? {
         val rule = lines.filter { it.startsWith("RRULE:") }.singleOrNull() ?: return null
         val p = rule.removePrefix("RRULE:").uppercase().split(';').filter { it.isNotEmpty() }.associate { it.substringBefore('=') to it.substringAfter('=') }
         val a = Instant.ofEpochMilli(from).atZone(zone).toLocalDateTime()
@@ -192,7 +192,21 @@ object Recurrence {
         if (p["BYMONTHDAY"].let { it != null && it != a.dayOfMonth.toString() }) return null
         if (p["BYMONTH"].let { it != null && (!yearly || it != a.monthValue.toString()) }) return null
         val step = (p["INTERVAL"]?.toLongOrNull()?.takeIf { it >= 1 } ?: 1) * (if (yearly) 12 else 1)
-        return MonthMove(byDay, nth, a, b, step, zone, next) { Dates.shiftOnClock(it, from, to, next) }
+        return MonthMove(byDay, nth, a, b, step, zone, next) { moveOn(it, from, to, allDay, zone, next) }
+    }
+
+    /**
+     * [ms] moved as far as an occurrence goes from [from] to [to]: on the clock of [zone], or, when it
+     * becomes whole days ([allDay]), by the days between the calendar there and this phone's ([device]).
+     * By the clock here a series in another time zone lands a day off where the clock changes on
+     * another date (audit 2026-12-23, round 2). Windows: moveOn.
+     */
+    fun moveOn(ms: Long, from: Long, to: Long, allDay: Boolean, zone: ZoneId, device: ZoneId = zone): Long {
+        if (!allDay) return Dates.shiftOnClock(ms, from, to, zone)
+        val a = Instant.ofEpochMilli(from).atZone(zone).toLocalDateTime()
+        val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime().minusNanos(a.toLocalTime().toNanoOfDay()).toLocalDate()
+        val days = ChronoUnit.DAYS.between(a.toLocalDate(), Instant.ofEpochMilli(to).atZone(device).toLocalDate())
+        return Dates.startOfDay(day.plusDays(days), device)
     }
 
     /**
@@ -201,14 +215,14 @@ object Recurrence {
      */
     fun moved(lines: List<String>, ms: Long, from: Long, to: Long, allDay: Boolean, zone: ZoneId, device: ZoneId = zone): Long? {
         val next = if (allDay) device else zone
-        val months = monthMove(lines, from, to, zone, next) ?: return Dates.shiftOnClock(ms, from, to, next)
+        val months = monthMove(lines, from, to, allDay, zone, next) ?: return moveOn(ms, from, to, allDay, zone, next)
         return months.occurrence(ms)
     }
 
     /** Where the series' first occurrence, at [ms], goes: as [moved], or the first one that is there. */
     fun movedStart(lines: List<String>, ms: Long, from: Long, to: Long, allDay: Boolean, zone: ZoneId, device: ZoneId = zone): Long {
         val next = if (allDay) device else zone
-        return monthMove(lines, from, to, zone, next)?.start(ms) ?: Dates.shiftOnClock(ms, from, to, next)
+        return monthMove(lines, from, to, allDay, zone, next)?.start(ms) ?: moveOn(ms, from, to, allDay, zone, next)
     }
 
     /**
@@ -225,14 +239,14 @@ object Recurrence {
         val a = Instant.ofEpochMilli(from).atZone(zone).toLocalDateTime()
         val b = Instant.ofEpochMilli(to).atZone(next).toLocalDateTime()
         val days = ChronoUnit.DAYS.between(a.toLocalDate(), b.toLocalDate())
-        val months = monthMove(lines, from, to, zone, next)
+        val months = monthMove(lines, from, to, allDay, zone, next)
         return lines.mapNotNull { line ->
-            if (!line.startsWith("RRULE:")) return@mapNotNull mapDates(line, zone, allDay, next) { if (months != null) months.occurrence(it) else Dates.shiftOnClock(it, from, to, next) }
+            if (!line.startsWith("RRULE:")) return@mapNotNull mapDates(line, zone, allDay, next) { if (months != null) months.occurrence(it) else moveOn(it, from, to, allDay, zone, next) }
             val parts = line.removePrefix("RRULE:").split(';').filter { it.isNotEmpty() }.map { it.substringBefore('=').uppercase() to it.substringAfter('=').uppercase() }
             val freq = parts.firstOrNull { it.first == "FREQ" }?.second
             "RRULE:" + parts.joinToString(";") { (k, v) ->
                 val value = when {
-                    k == "UNTIL" -> readUntil(v, a, zone)?.let { it.atZone(zone).toInstant().toEpochMilli() }?.let { until(months?.until(it) ?: Dates.shiftOnClock(it, from, to, next), allDay, next) }
+                    k == "UNTIL" -> readUntil(v, a, zone)?.let { it.atZone(zone).toInstant().toEpochMilli() }?.let { until(months?.until(it) ?: moveOn(it, from, to, allDay, zone, next), allDay, next) }
                     days == 0L -> null
                     k == "BYDAY" && freq == "WEEKLY" -> v.split(',').joinToString(",") { d -> DAYS.indexOf(d).let { if (it < 0) d else DAYS[Math.floorMod(it + days, 7)] } }
                     k == "BYDAY" && (freq == "MONTHLY" || freq == "YEARLY") -> movedNth(v, a.toLocalDate(), b.toLocalDate())

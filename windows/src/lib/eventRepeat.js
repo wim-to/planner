@@ -8,7 +8,7 @@ import { parseYMD, ymd } from './dates.js';
 import { ownZone, rezone } from './eventExtras.js';
 import { asDates } from './google.js';
 import { STATUS_TYPES, WORK_LOCATION } from './statusEvents.js';
-import { moveRecurrence, movedOccurrence, seriesZone, shiftOnClock, untilAt } from './recurring.js';
+import { moveOn, moveRecurrence, movedOccurrence, seriesZone, shiftOnClock, untilAt } from './recurring.js';
 import { clockOf, wallTime } from './zones.js';
 
 export const REPEAT_KINDS = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
@@ -213,7 +213,7 @@ export function withRepeat(series, times, repeat, base, asDays) {
 }
 
 /** Where the series has the occurrence `ev` once the event moves to `start`. */
-export const occurrenceAt = (series, ev, start, asDays) => shiftOnClock(ev.originalStart || ev.start, ev.start, start, asDays ? undefined : seriesZone(series));
+export const occurrenceAt = (series, ev, start, asDays) => moveOn(ev.originalStart || ev.start, ev.start, start, asDays, asDays ? undefined : seriesZone(series));
 
 /**
  * How `series` repeats for the form of its occurrence `ev`, which now starts at `start`: {value,

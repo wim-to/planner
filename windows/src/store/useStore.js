@@ -1490,7 +1490,7 @@ export const useStore = create((set, get) => {
         if (changes.guestRights) Object.assign(body, rightsBody(changes.guestRights));
         if (changes.attachments) body.attachments = changes.attachments;
         // Out of office, focus time, working location: their own settings (lib/statusEvents.js).
-        if (changes.status) Object.assign(body, statusProps(ev.eventType, changes.status));
+        if (changes.status) Object.assign(body, statusProps(ev.eventType, changes.status, true));
         // The event's project and own colour live on the Google event (lib/eventStyle.js).
         if (changes.style) Object.assign(body, styleFields(ev, changes.style, get().projectColorOf));
         let allDay = changes.allDay ?? ev.allDay;
@@ -2118,7 +2118,8 @@ export const useStore = create((set, get) => {
      * leaves the slot and meeting it was in, so it stands on its own (Android: planTask without a host).
      */
     /** `minutes` null: only a start, no end. `days`: how many whole days, with `allDay`. */
-    async planAt(task, start, minutes, allDay = false, days = 1, tell = get().pushUndo) {
+    /** `leave`: out of its slot also when the new time still lies inside it ("None" picked as its time slot). */
+    async planAt(task, start, minutes, allDay = false, days = 1, tell = get().pushUndo, leave = false) {
       const r = allDay ? planRange(start, addDays(start, days), true) : planRange(start, minutes == null ? null : addMinutes(start, minutes));
       const before = get().captureUndo([task.key]);
       const now = get().hostsOf(task);
@@ -2126,7 +2127,7 @@ export const useStore = create((set, get) => {
       // and 2026-12-20); anywhere else it leaves it.
       const inside = (ev) => !!ev && !allDay && !ev.allDay && inSlotWindow({ ...task, ps: r.ps, pe: r.pe }, ev);
       const linked = now.link && get().events.find((x) => x.calId === now.link.cal && x.id === now.link.ev);
-      const hosts = { slots: now.slots.filter(({ ev }) => !inside(ev)), link: inside(linked) ? null : now.link };
+      const hosts = { slots: now.slots.filter(({ ev }) => leave || !inside(ev)), link: inside(linked) ? null : now.link };
       const ok = await get().setPlanning(task, r.ps, r.pe);
       if (ok) {
         await get().leaveHosts(task, hosts);
@@ -2259,18 +2260,20 @@ export const useStore = create((set, get) => {
      * Ticking off, from every place (Wim, 2026-12-06): asks "Taak voltooien?" first, then
      * `completeTask`. Resolves true when the task was ticked off.
      */
-    async tickOff(task) {
+    /** `first`: what has to be saved before it, once the question was answered; false stops it. */
+    async tickOff(task, first = null) {
       if (!get().canComplete(task)) return false;
+      const complete = async (more) => (first && !(await first()) ? false : get().completeTask(findTask(task.key) || task, more));
       // A Notion database without "Status bij voltooien" and several Complete statuses: ask which, once (Wim, 2026-12-11).
       const choices = task.src === 'notion' ? askFor(task, get().schemas[task.db], get().notionSourceOf(task)) : [];
       if (choices.length) {
         const status = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), note: t('task.completePick'), pick: { options: choices.map((c) => ({ value: c, label: c })), confirm: t('gtasks.complete') }, cancel: true });
         if (!status) return false;
-        return get().completeTask(task, { status });
+        return complete({ status });
       }
       const ok = await get().ask({ title: t('task.completeTitle'), body: task.title || t('task.untitled'), options: [{ value: true, label: t('gtasks.complete'), primary: true }], cancel: true });
       if (!ok) return false;
-      return get().completeTask(task);
+      return complete();
     },
     /** The Notion source of the project that `task` comes from (its database). */
     notionSourceOf(task) {
@@ -3096,17 +3099,24 @@ export const useStore = create((set, get) => {
     },
     /**
      * Starts a Toggl timer for a Planner project with Toggl (a running Toggl timer of that account
-     * is stopped by Toggl itself). The answer goes into the lists; Toggl is not loaded again.
+     * is stopped by Toggl itself; a Notion timer, or one of another Toggl account, after "Timer
+     * wisselen?"). The answer goes into the lists; Toggl is not loaded again.
      */
-    async startTogglTimer({ projectId, description = '', togglProjectId, taskId = null, billable, start, fromForm = false }) {
+    startTogglTimer: oneAtATime(async (args) => {
+      const { projectId, description = '', togglProjectId, taskId = null, billable, tags = [], start, switched = false, fromForm = false } = args;
       const project = get().settings.projects.find((p) => p.id === projectId);
       const cfg = project && project.toggl;
       if (!cfg) return false;
       const acct = acctOf(cfg);
+      const current = get().running();
+      const others = get().togglEntries.filter((e) => e.running && (e.acct || '0') !== acct);
+      if (!switched && (current || others.length) && !(await get().askSwitch(current || others[0]))) return false;
+      if (current && !(await get().stopTimer(current, { quiet: true, fromForm, then: { toggl: args } }))) return false;
+      for (const e of others) if (!(await get().stopTogglTimer(e, { quiet: true }))) return false;
       try {
         const wsProjects = await get().togglWorkspaceProjects(cfg.workspaceId, { acct }).catch(() => []);
         const pid = togglProjectId !== undefined ? togglProjectId : startProjectId(cfg, wsProjects);
-        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), start: start || new Date() }));
+        const raw = await TG(acct).startEntry(cfg.workspaceId, togglStartBody({ workspaceId: cfg.workspaceId, description, projectId: pid, taskId, billable: startBillable(billable, pid, wsProjects), tags, start: start || new Date() }));
         const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
         const [mapped] = mapTogglEntries([raw], list, { [cfg.workspaceId]: wsProjects }, acct);
         // Started, but Toggl didn't give the workspace's projects: it is this project's.
@@ -3116,12 +3126,15 @@ export const useStore = create((set, get) => {
           const stopOthers = (l) => l.map((e) => (e.running && e.source === 'toggl' && (e.acct || '0') === acct && e.id !== entry.id ? { ...e, running: false, end: entry.start } : e));
           set((s) => ({ togglEntries: replaceTogglEntry(stopOthers(s.togglEntries), entry.id, entry), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(stopOthers(s.timeBoard.entries), entry.id, entry) }, panel: panelAfterStart(entry, s.panel, leaveGuard.dirty(), fromForm) }));
         }
+        if (current || others.length || switched) toast(t('timer.switched'));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
       }
-    },
+    }),
+    /** "Timer wisselen?": whether the running `entry` may stop for a new timer. */
+    askSwitch: (entry) => get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: entry.description || t('event.untitled') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true }),
     /** Saves time that already ended in Toggl Track (the new-timer form with an end). */
     async createTogglEntry({ projectId, description = '', togglProjectId, taskId = null, billable, start, end }) {
       const project = get().settings.projects.find((p) => p.id === projectId);
@@ -3192,13 +3205,13 @@ export const useStore = create((set, get) => {
       }
     },
     /** Stops a running Toggl timer now. */
-    async stopTogglTimer(entry) {
+    async stopTogglTimer(entry, { quiet = false } = {}) {
       try {
         const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
         const end = raw && raw.stop ? new Date(raw.stop) : new Date();
         const stopped = { ...entry, running: false, end };
         set((s) => ({ togglEntries: replaceTogglEntry(s.togglEntries, entry.id, stopped), timeBoard: { ...s.timeBoard, entries: replaceTogglEntry(s.timeBoard.entries, entry.id, stopped) } }));
-        get().pushUndo(t('timer.stopped'), () => get().resumeTimer(entry));
+        if (!quiet) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(entry));
         return true;
       } catch (e) {
         toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
@@ -3544,14 +3557,16 @@ export const useStore = create((set, get) => {
         toast(t('timer.alreadyRunning'));
         return false;
       }
+      // A Toggl timer stops for it too: time is never counted twice (spec: one timer at a time).
+      const toggls = get().togglEntries.filter((e) => e.running);
+      if ((current || (toggls.length && !switched)) && !(await get().askSwitch(current || toggls[0]))) return false;
       if (current) {
-        const ok = await get().ask({ title: t('timer.switchTitle'), body: t('timer.switchBody', { title: current.description || t('event.untitled') }), options: [{ value: true, label: t('timer.switch'), primary: true }], cancel: true });
-        if (!ok) return false;
         // The stop is quiet; one "Timer gewisseld" below says both.
         // Needs it input, the stop panel starts this timer once it is saved.
         const stopped = await get().stopTimer(current, { quiet: true, fromForm, then: { projectId, description, task, taskPageId: taskPage, opdrachtId, start, extraValues } });
         if (!stopped) return false;
       }
+      for (const e of toggls) if (!(await get().stopTogglTimer(e, { quiet: true }))) return false;
       const cfg = project.time;
       const statusType = get().timeStatusType[project.id] || 'status';
       const taskPageId = task && task.src === 'notion' ? task.id : taskPage;
@@ -3571,7 +3586,7 @@ export const useStore = create((set, get) => {
         // A timer started offline is told to the phones once it has its real id (remapId).
         if (!isTempId(entry.id)) timerPush?.started(entry);
         // `switched`: started from the stop panel after "Timer wisselen?" (the old timer needed input first).
-        if (current || switched) toast(t('timer.switched'));
+        if (current || toggls.length || switched) toast(t('timer.switched'));
         return true;
       } catch (e) {
         toast(t('toast.saveFailed', { error: errText(e) }), 'error');

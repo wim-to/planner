@@ -126,4 +126,12 @@ class StatusEventsTest {
         assertTrue(StatusEvents.takesNoTasks(loc))
         assertTrue(BlockMenu.actions(BlockMenu.Kind.STATUS, false, true, 0).isEmpty())
     }
+
+    @Test
+    fun `a text that was emptied is written as empty on an event that exists (audit 2026-12-23)`() {
+        val none = StatusEvents.Settings(place = StatusEvents.OFFICE)
+        assertEquals("""{"autoDeclineMode":"declineNone","declineMessage":null}""", StatusEvents.props(StatusEvents.AWAY, none, edit = true).getValue("outOfOfficeProperties").toString())
+        assertEquals("""{"type":"officeLocation","officeLocation":{"label":null}}""", StatusEvents.props(StatusEvents.WORK_LOCATION, none, edit = true).getValue("workingLocationProperties").toString())
+        assertEquals("""{"autoDeclineMode":"declineNone"}""", StatusEvents.props(StatusEvents.AWAY, none).getValue("outOfOfficeProperties").toString())
+    }
 }

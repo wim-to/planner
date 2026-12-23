@@ -80,6 +80,9 @@ class DocSyncer(
         }
     }
 
+    /** Whether this device holds changes the server doesn't have yet. */
+    suspend fun dirty(): Boolean = normalized(store.load()).dirty
+
     /** Whose document this is, when known ([SyncState.owner]). */
     suspend fun owner(): String? = store.load().owner
 

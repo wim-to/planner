@@ -47,6 +47,24 @@ class TimeTrackingTest {
     }
 
     @Test
+    fun `a time that was not changed keeps its seconds`() {
+        val d = LocalDate.of(2026, 11, 28)
+        val ms = { hms: String -> Dates.parse("2026-11-28T$hms", zone)!! }
+        val start = ms("09:00:20")
+        val end = ms("09:41:50")
+        assertEquals(start, TimeTracking.editedStart(start, d, 9 * 60, zone))
+        assertEquals(ms("09:01:00"), TimeTracking.editedStart(start, d, 9 * 60 + 1, zone))
+        assertEquals(end, TimeTracking.editedEnd(start, end, d, 9 * 60, 9 * 60 + 41, zone))
+        assertEquals(end, TimeTracking.editedEnd(start, end, d, 8 * 60, 9 * 60 + 41, zone))
+        assertEquals(ms("09:42:00"), TimeTracking.editedEnd(start, end, d, 9 * 60, 9 * 60 + 42, zone))
+        // Within one minute, and an end equal to the start: as they are.
+        assertEquals(ms("09:00:50"), TimeTracking.editedEnd(start, ms("09:00:50"), d, 9 * 60, 9 * 60, zone))
+        assertEquals(start, TimeTracking.editedEnd(start, start, d, 9 * 60, 9 * 60, zone))
+        // No end in Notion and none picked.
+        assertNull(TimeTracking.editedEnd(start, null, d, 9 * 60, 9 * 60, zone))
+    }
+
+    @Test
     fun `start properties hold title, start, running status and the task relation`() {
         val props = TimeTracking.startProperties(cfg, "select", "Offerte", at("09:07") + 12_000, "a".repeat(32), null, zone)
         assertEquals("""{"select":{"name":"Bezig"}}""", props["Status"].toString())

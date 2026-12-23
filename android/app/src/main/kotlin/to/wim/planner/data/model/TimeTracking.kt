@@ -287,17 +287,25 @@ object TimeTracking {
      */
     fun <T> follow(shown: T, seen: T, now: T): T = if (shown == seen) now else shown
 
+    /** The start of an entry that began at [start0] as edited to [day] and [startMin]; unchanged it keeps its seconds. */
+    fun editedStart(start0: Long, day: java.time.LocalDate, startMin: Int, zone: ZoneId): Long =
+        if (day == Dates.dayOf(start0, zone) && startMin == Dates.minuteOfDay(start0, zone)) start0 else Dates.at(day, startMin, zone)
+
     /**
      * The end of a logged entry ([start0] to [end0]) as edited to [day], [startMin] and [endMin]. The
      * form has one day, the start's: an entry over midnight keeps the day it ended on, and an end
-     * before the start is the next day. Null when the end is the start.
+     * before the start is the next day. An end that was not changed keeps its seconds. Null when the
+     * end is the start, or when an entry without an end was not changed.
      */
     fun editedEnd(start0: Long, end0: Long?, day: java.time.LocalDate, startMin: Int, endMin: Int, zone: ZoneId): Long? {
         val from = Dates.dayOf(start0, zone)
         val to = end0?.let { Dates.dayOf(it, zone) }
-        if (to != null && to > from && day == from && endMin == Dates.minuteOfDay(end0, zone)) return Dates.at(to, endMin, zone)
+        val sameStart = day == from && startMin == Dates.minuteOfDay(start0, zone)
+        if (end0 != null && sameStart && endMin == Dates.minuteOfDay(end0, zone)) return end0
+        if (to != null && to > from && day == from && endMin == Dates.minuteOfDay(end0, zone)) return end0
         if (endMin == startMin) return null
-        return Dates.at(if (endMin > startMin) day else day.plusDays(1), endMin, zone)
+        val end = Dates.at(if (endMin > startMin) day else day.plusDays(1), endMin, zone)
+        return if (end0 != null && end0 / Dates.MINUTE == end / Dates.MINUTE) end0 else end
     }
 
     private fun statusValue(type: String, name: String): JsonElement =

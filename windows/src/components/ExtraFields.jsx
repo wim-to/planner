@@ -150,6 +150,8 @@ export function ExtraInput({ def, value, onChange, onCommit, invalid, id, descri
   switch (def.type) {
     case 'number':
       return text('number', { step: 'any' });
+    case 'checkbox':
+      return <input {...common} className={undefined} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
     case 'date':
       // A day with an optional time, each in Planner's own format ("YYYY-MM-DD" or "YYYY-MM-DDTHH:MM").
       return (
