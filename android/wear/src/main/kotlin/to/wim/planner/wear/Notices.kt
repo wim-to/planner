@@ -50,11 +50,16 @@ object Notices {
     }
 
     private const val SHOWN = "planner_notices_shown"
+    /** Before a reminder's id in [SHOWN]: the start of its event as it showed. */
+    private const val FOR = "for:"
     private const val SHOWN_KEEP_MS = 3 * 24 * 60 * 60_000L
 
     /** When the reminder [id] last showed here (from the phone or the watch's own alarm); null: not lately. */
     fun shownAt(context: Context, id: String): Long? =
         context.getSharedPreferences(SHOWN, Context.MODE_PRIVATE).getLong(id, 0).takeIf { it > 0 }
+
+    /** The start of its event the reminder [id] last showed with; null: not known. */
+    fun shownFor(context: Context, id: String): Long? = shownAt(context, FOR + id)
 
     /** [n] showed at [now]: its own id and every reminder it stands for ([ReminderRules.ids]). */
     private fun markShown(context: Context, n: WatchNotice, now: Long) {
@@ -62,10 +67,11 @@ object Notices {
         prefs.edit {
             prefs.all.forEach { (key, value) -> if (value !is Long || now - value > SHOWN_KEEP_MS) remove(key) }
             (ReminderRules.ids(n) + n.id).forEach { putLong(it, now) }
+            if (n.kind == WatchNotice.EVENT && n.parts.isEmpty()) putLong(FOR + n.id, n.whenMs) else (ReminderRules.ids(n) + n.id).forEach { remove(FOR + it) }
         }
     }
 
-    private fun shownAt(context: Context, n: WatchNotice): Long? = ReminderRules.shownAt(n) { shownAt(context, it) }
+    private fun shownAt(context: Context, n: WatchNotice): Long? = ReminderRules.shownAt(n, { shownFor(context, it) }) { shownAt(context, it) }
 
     /**
      * The phone sent [n]: show it, unless the watch's own alarm just did. False when notifications
@@ -129,6 +135,7 @@ object Notices {
             .setCategory(if (n.kind == WatchNotice.EVENT) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(app, code, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
+            .setSilent(n.quiet)
             .setDeleteIntent(PendingIntent.getBroadcast(app, code, swiped, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(n.id, n.at)))
             // What it reminds of, so a later "Blijven herinneren" reminder can take its place.

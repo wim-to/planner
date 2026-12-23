@@ -126,12 +126,13 @@ object Stats {
     fun time(entries: List<TimeEntry>, projects: List<Project>, w: StatsWindow, now: Long, zone: ZoneId): TimeStats {
         val end = w.to
         val known = projects.map { it.id }.toSet()
+        // Added up in ms and made minutes once: an entry's seconds count too, as on Windows and the web.
         var minutes = 0L
         var prev = 0L
         var invoiced = 0L
         val per = LinkedHashMap<String, Long>()
         for (e in entries) {
-            val m = ((e.end ?: now) - e.start).coerceAtLeast(0) / Dates.MINUTE
+            val m = ((e.end ?: now) - e.start).coerceAtLeast(0)
             val at = local(e.start, zone)
             if (inWin(at, w.from, end)) {
                 minutes += m
@@ -142,7 +143,7 @@ object Stats {
                 prev += m
             }
         }
-        return TimeStats(minutes, if (w.prevFrom != null) prev else null, invoiced, fold(per.map { (k, v) -> StatsPart(k, v) }))
+        return TimeStats(minutes / Dates.MINUTE, if (w.prevFrom != null) prev / Dates.MINUTE else null, invoiced / Dates.MINUTE, fold(per.map { (k, v) -> StatsPart(k, v / Dates.MINUTE) }))
     }
 
     /**

@@ -64,20 +64,36 @@ export function keyFromUrl(line) {
   return null;
 }
 
-/** Reads a slot event description: {project, keys} (project from the "Project:" line, else the title). */
-export function parseSlot(description, title = '') {
-  const text = String(description || '')
+// Only markup Google writes, and never across a line: "<3" in one title and "Menu > Instellingen" in
+// a later one are text, not a tag with every task between them (audit 2026-12-23, round 3).
+const LINE_TAG = /<\/?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\b[^<>\n]*>/gi;
+const LINK_TAG = /<a [^<>\n]*href="([^"<>\n]*)"[^<>\n]*>[^<\n]*(?:<(?!\/?a\b)[^<\n]*){0,20}<\/a>/gi;
+const TEXT_TAG = /<\/?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\s[^<>\n]*)?>/gi;
+
+/** A slot's description as plain lines; edited in Google Calendar it is HTML. Android: Slots.plainText. */
+const slotText = (description) =>
+  String(description || '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(p|div|li|ol|ul)[^<>]*>/gi, '\n')
-    .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
-    .replace(/<[^<>]+>/g, '')
+    .replace(LINE_TAG, '\n')
+    .replace(LINK_TAG, '$1')
+    .replace(TEXT_TAG, '')
+    .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
+
+/** Whether a line of a slot holds a task's link. */
+const hasTaskLink = (line) => line !== undefined && line.trim().split(/\s+/).some((part) => keyFromUrl(part));
+const NUMBERED = /^\s*(\d+)\.\s/;
+
+/** Reads a slot event description: {project, keys} (project from the "Project:" line, else the title). */
+export function parseSlot(description, title = '') {
+  const text = slotText(description);
   let project = null;
   const items = [];
   let pending = null;
-  for (const raw of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/);
+  for (const [i, raw] of lines.entries()) {
     const line = raw.trim();
     const m = /^project:\s*(.+)$/i.exec(line);
     if (m && project === null) project = m[1].trim();
@@ -87,6 +103,8 @@ export function parseSlot(description, title = '') {
       const len = /^(.*?)\s*\((\d{1,4})\s*min\)$/.exec(numbered[1]);
       pending = len ? { title: len[1], minutes: Number(len[2]) || null } : { title: numbered[1], minutes: null };
     }
+    // A link in a task's title is part of the title: the task's own link has the next line.
+    if (numbered && !NUMBERED.test(lines[i + 1] || '') && hasTaskLink(lines[i + 1])) continue;
     for (const part of line.split(/\s+/)) {
       const k = keyFromUrl(part);
       if (k && !items.some((it) => it.key === k)) {
@@ -134,25 +152,19 @@ export function slotDescription(projectName, tasks) {
 
 /** The lines of a slot's description that Planner doesn't write itself, around its own block: { before, after }. */
 function slotNotes(description) {
-  let text = String(description || '');
-  // Edited in Google Calendar, the description is HTML.
-  if (/<\/?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\b[^<>]*>/i.test(text)) {
-    text = text
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/?(p|div|li|ol|ul)\b[^<>]*>/gi, '\n')
-      .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
-      .replace(/<[^<>]+>/g, '')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&amp;/g, '&');
-  }
-  const lines = text.split(/\r?\n/);
+  const lines = slotText(description).split(/\r?\n/);
   const header = lines.findIndex((x) => x.includes(SLOT_HEADER));
-  const hasTask = (x) => x !== undefined && x.trim().split(/\s+/).some((part) => keyFromUrl(part));
-  const numbered = (x) => /^\s*\d+\.\s/.test(x);
+  // Planner's own task lines count on from 1; a list of somebody's own under them starts again.
+  const counted = new Set();
+  let next = 1;
+  for (let i = header + 1; header !== -1 && i < lines.length; i += 1) {
+    const m = NUMBERED.exec(lines[i]);
+    if (!m || Number(m[1]) !== next) continue;
+    counted.add(i);
+    next += 1;
+  }
   const own = (x, i) =>
-    i === header || hasTask(x) || (numbered(x) && (hasTask(lines[i + 1]) || (header !== -1 && i > header))) || (header !== -1 && i > header && (/^\s*Project:/i.test(x) || x.trim() === 'Taken:'));
+    i === header || hasTaskLink(x) || counted.has(i) || (NUMBERED.test(x) && hasTaskLink(lines[i + 1])) || (header !== -1 && i > header && (/^\s*Project:/i.test(x) || x.trim() === 'Taken:'));
   const part = (from, to) =>
     lines
       .slice(from, to)
@@ -755,11 +767,14 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
   for (const task of loaded ? tasks : []) {
     if (task.done || inSlot.has(task.key)) continue;
     const tt = taskTimes(task);
-    if (!tt || !(tt.start < d1 && tt.end > d0)) continue;
+    if (!tt) continue;
+    // With only a start it is drawn for half an hour: one at 23:15 is over before the next day.
+    if (!tt.allDay && noEnd(task)) tt.end = addMinutes(tt.start, NO_END_MINUTES);
+    if (!(tt.start < d1 && tt.end > d0)) continue;
     if (linked.has(task.key) && timed.some((b) => b.type === 'event' && b.kind !== 'slot' && b.tasks.includes(task))) continue;
     const block = { type: 'task', id: `task:${task.key}`, task };
     if (tt.allDay) allDay.push(block);
-    else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, addMinutes(tt.start, NO_END_MINUTES)) });
+    else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, tt.end) });
     else timed.push({ ...block, ...clip(tt.start, tt.end) });
   }
   for (const m of routineMoments ? routineMoments(d0) : []) {

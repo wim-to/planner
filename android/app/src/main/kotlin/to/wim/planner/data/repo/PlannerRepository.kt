@@ -126,6 +126,7 @@ import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NotionProps
+import to.wim.planner.data.model.KeepRest
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.AllDayZone
 import to.wim.planner.data.model.TimeConfig
@@ -423,8 +424,10 @@ class PlannerRepository(
     /** Event changes made here, applied again to a load that was under way when they were made. */
     private val eventEdits = EventEdits()
     private val taskEdits = TaskEdits()
+    /** Counts the sign-outs: a save that was still running then has nothing to keep for the next account. */
+    @Volatile private var signOuts = 0
     /** The same for the time entries: Notion's and Toggl's. */
-    private val entryEdits = ListEdits<TimeEntry> { it.id }
+    private val entryEdits = ListEdits<TimeEntry>(merge = TimeTracking::overOld) { it.id }
     private val togglEdits = ListEdits<TogglRawEntry> { "${it.acct}:${it.id}" }
     /** Timers started or stopped here, against Notion's query lag (TimeTracking.reconcile). */
     private val recentlyStarted = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -879,8 +882,11 @@ class PlannerRepository(
         // Stopped or saved meanwhile: also in Recent; deleted meanwhile: gone there too.
         val gone = data.entries.mapTo(HashSet()) { it.id } - entries.mapTo(HashSet()) { it.id }
         val recent = entryEdits.since(startedAt).let { since ->
-            if (since.isEmpty() && gone.isEmpty()) data.recent
-            else TimeTracking.mergeRecent(listOf(since.filter { !it.running }, data.recent.filter { r -> r.id !in gone && since.none { it.id == r.id } }))
+            // Just stopped or saved: Notion's own list of recent ones may not have it yet.
+            val just = since + entries.filter { e -> entryEdits.covers(e.id, startedAt) && since.none { it.id == e.id } }
+            val listed = entryEdits.overOld(data.recent, startedAt)
+            if (just.isEmpty() && gone.isEmpty()) listed
+            else TimeTracking.mergeRecent(listOf(just.filter { !it.running }, listed.filter { r -> r.id !in gone && just.none { it.id == r.id } }))
         }
         val edits = eventEdits.since(editSeq)
         return data.copy(
@@ -1070,7 +1076,10 @@ class PlannerRepository(
                 try {
                     for (w in myStale) projects[w] = TogglProjectsCache(now, client.projects(w))
                     if (due) {
-                        Triple(acct, client.timeEntries(from - Dates.DAY, to + Dates.DAY, acct), TogglStamp(now, from, to))
+                        // Toggl answers no more than three months back.
+                        val start = TimePeriods.togglFrom(from - Dates.DAY, Dates.startOfDay(Dates.dayOf(now, zone()), zone()))
+                        val end = to + Dates.DAY
+                        Triple(acct, if (start >= end) emptyList() else client.timeEntries(start, end, acct), TogglStamp(now, from, to))
                     } else {
                         Triple(acct, oldRaw, stamp.copy(at = now))
                     }
@@ -1260,7 +1269,7 @@ class PlannerRepository(
                         ),
                     )
                     val running = jsonOf("property" to cfg.status, statusType to mapOf("equals" to cfg.running))
-                    TimeTracking.parseEntries(client.query(cfg.db, jsonOf("or" to listOf(inRange, running)), maxPages = 5), cfg, p.id, z, _state.value.data.activeTimerId)
+                    TimeTracking.parseEntries(client.query(cfg.db, jsonOf("or" to listOf(inRange, running)), TimeTracking.recentSorts(cfg), maxPages = TimePeriods.PAGES), cfg, p.id, z, _state.value.data.activeTimerId)
                 } catch (e: Exception) {
                     errors["time:${p.id}"] = errorOf(e, Service.NOTION, p.name)
                     failed += p.id
@@ -1316,6 +1325,7 @@ class PlannerRepository(
             return@coroutineScope PeriodLoad((st.data.entries + st.toggl).filter { it.start in from until to || it.running }, emptyMap())
         }
         val z = zone()
+        val startedAt = clock()
         val errors = java.util.concurrent.ConcurrentHashMap<String, LoadError>()
         val firstDay = Dates.dayOf(from, z)
         val endDay = Dates.dayOf(to, z)
@@ -1360,7 +1370,11 @@ class PlannerRepository(
                 }
             }
         }
-        PeriodLoad((notionJobs.awaitAll() + togglJobs.awaitAll()).flatten().distinctBy { it.id }, errors.toMap())
+        // What was saved, made or deleted here just before or during this load.
+        val timed = notionJobs.awaitAll().flatten()
+        val ids = timed.mapTo(HashSet()) { it.id }
+        val shown = entryEdits.apply(timed, startedAt, clock()).filter { it.id in ids || it.start in from until to }
+        PeriodLoad((shown + togglJobs.awaitAll().flatten()).distinctBy { it.id }, errors.toMap())
     }
 
     /**
@@ -1395,9 +1409,12 @@ class PlannerRepository(
     suspend fun loadRecent() {
         if (demo != null) return
         val session = sessions
+        val startedAt = clock()
         val (recent, failed) = loadRecentEntries(_settings.value, _state.value.data.recent)
         if (session != sessions) return
-        _state.update { st -> st.copy(data = st.data.copy(recent = recent), recentError = failed) }
+        // With what was stopped, changed or deleted here since: Notion's list may still have it as it was.
+        val shown = TimeTracking.mergeRecent(listOf(entryEdits.apply(recent, startedAt, clock())))
+        _state.update { st -> st.copy(data = st.data.copy(recent = shown), recentError = failed) }
     }
 
     /** "Hier verdergaan": with several running timers, this device shows and stops [entry]. */
@@ -1615,36 +1632,15 @@ class PlannerRepository(
         val leftMeeting = if (plan == null && !keepHosts) _planning.value.meetings[task.meetingKey] else null
         if (leftMeeting != null) dropLink(task.meetingKey)
         writes++
+        val turn = synchronized(planTurns) { planTurns.getOrPut(task.id) { PlanTurn(currentTask(task)) }.also { it.waiting++ } }
         replaceTask(updated)
         try {
-            when (task.planIn) {
-                TaskDates.NOTION -> notionFor(task).updatePage(task.id, JsonObject(mapOf(task.planProp!! to NotionClient.dateValue(values.ps, values.pe))))
-                // The service's one date is the planning: a day, or the start moment.
-                TaskDates.SERVICE -> when (task.kind) {
-                    SourceKind.GTASKS -> {
-                        // Google's API keeps the day; the time goes to Google through Google Tasks
-                        // times (planAccess ALL), which writes day and time together (also a day that
-                        // drops a time), or not at all. A plan left from before goes.
-                        val timed = values.ps != null && !Dates.isDateOnly(values.ps)
-                        if (values.ps != null && (timed || task.gTime != null)) {
-                            if (!writeGoogleTime(task, values.ps)) {
-                                replaceTask(task)
-                                return false
-                            }
-                        } else task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
-                        val id = TaskDates.planKey(task)
-                        if (_planning.value.plans.containsKey(id)) updatePlanning { doc -> doc.copy(plans = doc.plans - id) }
-                        val dayTime = values.ps?.let { GtaskTimes.dayAndTime(it, z) }
-                        replaceTask(updated.copy(serviceDate = dayTime?.first, gTime = dayTime?.second, pe = if (timed) values.ps?.let { Dates.parse(it, z) }?.let { Dates.offsetIso(it + 60 * Dates.MINUTE, z) } else null))
-                        if (timed) applyGoogleTimes()
-                    }
-                    else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.planFields(values.ps, clickUpZone(task)))
-                }
-                else -> updatePlanning { doc ->
-                    val id = TaskDates.planKey(task)
-                    val rest = doc.plans - id - task.rawId
-                    doc.copy(plans = if (values.ps == null) rest else rest + (id to values))
-                }
+            // The turn ends with the write: what follows (its slot) doesn't hold up what a later write shows.
+            val taken = try { writePlan(task, values, updated, turn, z) } finally { endTurn(task.id, turn) }
+            if (!taken) {
+                planBack(updated, turn)
+                leftMeeting?.let { link -> updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to link)) } }
+                return false
             }
             if (!keepHosts) {
                 val newHost = event(hostKey)
@@ -1654,13 +1650,13 @@ class PlannerRepository(
                     // [index] counts the rows as drawn: in its own slot the dragged row counts too (reorder).
                     val joining = oldHost?.key != newHost.key
                     // Into a slot: the slot keeps its length (Wim, 2026-12-08); the task's own length stays on its line.
-                    val taken = changeSlot(event(newHost.key) ?: newHost, listOf(task.id)) { _, now ->
+                    val joined = changeSlot(event(newHost.key) ?: newHost, listOf(task.id)) { _, now ->
                         val was = now.firstOrNull { it.id == task.id }
                         val line = SlotLine(task.id, updated.title, updated.url, if (joining) bring else was?.minutes)
                         val open = now.filter { it.open || it.id == task.id }
                         Slots.dropInto(open, line, index) { it.id } + (now - open.toSet())
                     }
-                    if (!taken) {
+                    if (!joined) {
                         // Refused, or deleted on another device: it stays where it was (audit 2026-12-22, round 15).
                         if (previous != plan) planTask(currentTask(updated), previous, keepHosts = true, quiet = true)
                         return false
@@ -1688,7 +1684,7 @@ class PlannerRepository(
             if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo, allDay = plan.allDay, end = if (plan.noEnd) null else plan.end))
             return true
         } catch (e: Exception) {
-            replaceTask(task)
+            planBack(updated, turn)
             leftMeeting?.let { link -> updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to link)) } }
             report(e, if (task.kind == SourceKind.NOTION) Service.NOTION else null)
             return false
@@ -1696,6 +1692,61 @@ class PlannerRepository(
             wrote()
             recompute()
         }
+    }
+
+    /** The planning of a task that is being written: [saved], the task as its service has it, and how many writes of it run or wait. */
+    private class PlanTurn(@Volatile var saved: Task, @Volatile var waiting: Int = 0)
+
+    private val planTurns = java.util.concurrent.ConcurrentHashMap<String, PlanTurn>()
+
+    private fun endTurn(id: String, turn: PlanTurn) = synchronized(planTurns) { if (--turn.waiting == 0) planTurns.remove(id, turn) }
+
+    /** The task turn ([inTurn]) of what is written of [task]'s planning and deadline. */
+    private fun planKeyOf(task: Task) = "plan:${task.id}"
+
+    /** Refused: back to what the service has, unless the task was planned again since. */
+    private fun planBack(asked: Task, turn: PlanTurn) {
+        val shown = _state.value.data.tasks.firstOrNull { it.id == asked.id } ?: return
+        if (shown.ps == asked.ps && shown.pe == asked.pe) replaceTask(shown.copy(ps = turn.saved.ps, pe = turn.saved.pe, serviceDate = turn.saved.serviceDate, gTime = turn.saved.gTime))
+    }
+
+    /**
+     * Writes [values] as [task]'s planning, one write of a task at a time: moved twice quickly, the
+     * second day is written after the first, not over it or before it (audit 2026-12-23, round 3).
+     * [updated] is the task as shown now. False when Google didn't take its time.
+     */
+    private suspend fun writePlan(task: Task, values: PlanValues, updated: Task, turn: PlanTurn, z: ZoneId): Boolean = inTurn(planKeyOf(task)) {
+        var saved = updated
+        when (task.planIn) {
+            TaskDates.NOTION -> notionFor(task).updatePage(task.id, JsonObject(mapOf(task.planProp!! to NotionClient.dateValue(values.ps, values.pe))))
+            // The service's one date is the planning: a day, or the start moment.
+            TaskDates.SERVICE -> when (task.kind) {
+                SourceKind.GTASKS -> {
+                    // Google's API keeps the day; the time goes to Google through Google Tasks
+                    // times (planAccess ALL), which writes day and time together (also a day that
+                    // drops a time), or not at all. A plan left from before goes.
+                    val timed = values.ps != null && !Dates.isDateOnly(values.ps)
+                    if (values.ps != null && (timed || turn.saved.gTime != null)) {
+                        if (!writeGoogleTime(task, values.ps)) return@inTurn false
+                    } else task.listId?.let { gtasksFor(task).patch(it, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(values.ps, z)))) }
+                    val id = TaskDates.planKey(task)
+                    if (_planning.value.plans.containsKey(id)) updatePlanning { doc -> doc.copy(plans = doc.plans - id) }
+                    val dayTime = values.ps?.let { GtaskTimes.dayAndTime(it, z) }
+                    saved = updated.copy(serviceDate = dayTime?.first, gTime = dayTime?.second, pe = if (timed) values.ps?.let { Dates.parse(it, z) }?.let { Dates.offsetIso(it + 60 * Dates.MINUTE, z) } else null)
+                    // Planned again since: that newer day stays in view.
+                    if (turn.waiting == 1) replaceTask(saved)
+                    if (timed && turn.waiting == 1) applyGoogleTimes()
+                }
+                else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.planFields(values.ps, clickUpZone(task)))
+            }
+            else -> updatePlanning { doc ->
+                val id = TaskDates.planKey(task)
+                val rest = doc.plans - id - task.rawId
+                doc.copy(plans = if (values.ps == null) rest else rest + (id to values))
+            }
+        }
+        turn.saved = saved
+        true
     }
 
     /** One read, check and write of a slot or a time entry at a time ([inTurn]). */
@@ -2964,7 +3015,7 @@ class PlannerRepository(
             val body = JsonObject(fields - "due")
             if (body.isNotEmpty()) gtasksFor(task).patch(list, task.rawId, body)
             if (writeDeadline && deadline != task.deadline) {
-                if (!writeGoogleDeadline(task, deadline)) return false
+                if (!inTurn(planKeyOf(task)) { writeGoogleDeadline(task, deadline) }) return false
                 shown = shown.copy(deadline = deadline, deadlineFull = deadline, gDeadline = deadline)
                 replaceTask(shown)
             }
@@ -3342,6 +3393,7 @@ class PlannerRepository(
                 ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, title, now, null, true, listOfNotNull(taskId), extraValues = extraValues)
             recentlyStarted[entry.id] = clock()
             replaceEntries { it + entry.copy(running = true, end = null) }
+            justMade(entry.copy(running = true, end = null))
             // The new timer is this device's timer, also when other timers still run.
             _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
             entry
@@ -3367,6 +3419,7 @@ class PlannerRepository(
             val entry = TimeTracking.parseEntry(page, cfg, p.id, z)?.copy(running = false)
                 ?: TimeEntry(Slots.notionId(page.s("id").orEmpty()) ?: "", p.id, title, start, end, false, listOfNotNull(taskId), extraValues = extraValues)
             replaceEntries { it + entry }
+            justMade(entry)
             _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(entry), st.data.recent)))) }
             _notices.emit(Notice.TimerCreated)
             true
@@ -3421,6 +3474,29 @@ class PlannerRepository(
         )
     }
 
+    /** [entry] was just made in Notion: the loads its query doesn't list it in yet keep it. */
+    private fun justMade(entry: TimeEntry) {
+        if (Outbox.isTempId(entry.id)) return
+        val at = clock()
+        entryEdits.sent(at, "", entry, until = at + TimeTracking.RECENT_MS)
+    }
+
+    /** What [page], Notion's answer to a write, says of the fields Planner writes; null when that write waits here. */
+    private fun seenAfter(page: JsonObject, cfg: TimeConfig, entry: TimeEntry): JsonObject? {
+        if (Outbox.isTempId(entry.id) || outbox?.targets("notion").orEmpty().keys.any { (Slots.notionId(it) ?: it) == entry.id }) return null
+        return TimeTracking.parseEntry(page, cfg, entry.projectId, zone())?.seen?.takeIf { !it.o("properties").isNullOrEmpty() }
+    }
+
+    /** [props] for [entry]'s page with what its fields hold beside what the form shows ([KeepRest]); its times are written whole. */
+    private fun withRest(entry: TimeEntry?, cfg: TimeConfig, props: JsonObject): JsonObject =
+        KeepRest.keep(props, entry?.seen.o("properties")?.let { JsonObject(it - cfg.date) })
+
+    /** Notion took the change of [before] into [after]: its query can still answer the old entry for a moment. */
+    private fun entrySaved(before: TimeEntry, after: TimeEntry) {
+        val at = clock()
+        entryEdits.saved(at, after, before, until = at + TimeTracking.RECENT_MS)
+    }
+
     private val TimeEntry.stopped: Boolean get() = !running && end != null
 
     /**
@@ -3468,13 +3544,14 @@ class PlannerRepository(
         stopping: Boolean = false,
         quiet: Boolean = false,
         extraValues: Map<String, String>? = null,
+        back: JsonObject? = null,
     ): Boolean {
         val before = shownEntry(entry.id)
         // What an autosave wrote while this one waited for its turn counts as the old text.
-        return inTurn(entry.id) { saveEntryNow(TimeTracking.writtenMeanwhile(entry, before, shownEntry(entry.id)), start, end, description, opdrachtId, stopping, quiet, extraValues) }
+        return inTurn(entry.id) { saveEntryNow(TimeTracking.writtenMeanwhile(entry, before, shownEntry(entry.id)), start, end, description, opdrachtId, stopping, quiet, extraValues, back) }
     }
 
-    private fun shownEntry(id: String) = _state.value.data.entries.firstOrNull { it.id == id }
+    private fun shownEntry(id: String) = _state.value.data.let { d -> d.entries.firstOrNull { it.id == id } ?: d.recent.firstOrNull { it.id == id } }
 
     private suspend fun saveEntryNow(
         entry: TimeEntry,
@@ -3485,6 +3562,7 @@ class PlannerRepository(
         stopping: Boolean = false,
         quiet: Boolean = false,
         givenExtra: Map<String, String>? = null,
+        back: JsonObject? = null,
     ): Boolean {
         val cfg = _settings.value.project(entry.projectId)?.time ?: return false
         val description = givenDescription?.takeIf { stopping || it.trim() != entry.description }
@@ -3497,11 +3575,15 @@ class PlannerRepository(
                 return writeEntry(now, cfg, from, now.end, description, opdrachtId, false, quiet, extraValues)
             }
         }
-        return writeEntry(entry, cfg, start, end, description, opdrachtId, stopping, quiet, extraValues)
+        return writeEntry(entry, cfg, start, end, description, opdrachtId, stopping, quiet, extraValues, back)
     }
 
-    /** Writes the fields given (not null) of [entry], and its range when that changed or with a stop. */
-    private suspend fun writeEntry(entry: TimeEntry, cfg: TimeConfig, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean, quiet: Boolean, extraValues: Map<String, String>?): Boolean {
+    /**
+     * Writes the fields given (not null) of [entry], and its range when that changed or with a stop.
+     * [back] (an undo): the properties as they were, also what no form shows.
+     */
+    private suspend fun writeEntry(entry: TimeEntry, cfg: TimeConfig, start: Long, end: Long?, description: String?, opdrachtId: String?, stopping: Boolean, quiet: Boolean, extraValues: Map<String, String>?, back: JsonObject? = null): Boolean {
+        val session = signOuts
         val times = stopping || start != entry.start || end != entry.end
         if (!times && description == null && opdrachtId == null && extraValues == null) return true
         val z = zone()
@@ -3531,14 +3613,20 @@ class PlannerRepository(
             } else {
                 TimeTracking.editProperties(cfg, description, updated.start, end, opdrachtId, z, extra, writeDate = times, dateFormat = _settings.value.dateFormat)
             }
-            notionOf(cfg).updatePage(entry.id, props)
-            // Deleted here meanwhile, or signed out: nothing to keep.
-            if (_state.value.data.entries.any { it.id == entry.id }) entryEdits.saved(clock(), updated)
+            val kept = withRest(base, cfg, props)
+            val all = JsonObject(kept + back.orEmpty().filterKeys { it in kept || it in extraValues.orEmpty() })
+            val seen = seenAfter(notionOf(cfg).updatePage(entry.id, all), cfg, entry)
+            val saved = if (seen != null) updated.copy(seen = seen) else updated
+            // Signed out meanwhile: nothing to keep for the next account.
+            if (session != signOuts) return true
+            if (seen != null) replaceEntries { list -> list.map { if (it.id == entry.id) it.copy(seen = seen) else it } }
+            // Deleted here meanwhile: nothing to keep.
+            if (!entryEdits.isDeleted(entry.id)) entrySaved(base, saved)
             if (stopping) {
                 recentlyStarted.remove(entry.id)
-                recentlyStopped[entry.id] = clock() to updated
+                recentlyStopped[entry.id] = clock() to saved
                 // The stopped entry is the newest in Recent at once.
-                _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(updated), st.data.recent)))) }
+                _state.update { st -> st.copy(data = st.data.copy(recent = TimeTracking.mergeRecent(listOf(listOf(saved), st.data.recent)))) }
             }
             if (!quiet) {
                 // A running timer's edit and a stop get no undo (the timer goes on or is stopped).
@@ -3547,7 +3635,8 @@ class PlannerRepository(
                 } else {
                     {
                         // Compared with what was saved, not with what is shown: a load may still have brought the old text.
-                        saveEntry(updated, if (times) entry.start else updated.start, if (times) entry.end else updated.end, description?.let { entry.description }, opdrachtId?.let { entry.opdrachtIds.firstOrNull() ?: "" }, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" })
+                        val were = KeepRest.restored(all.keys - cfg.date, base.seen.o("properties"))
+                        saveEntry(saved, if (times) entry.start else saved.start, if (times) entry.end else saved.end, description?.let { entry.description }, opdrachtId?.let { entry.opdrachtIds.firstOrNull() ?: "" }, quiet = true, extraValues = extraValues?.keys?.associateWith { entry.extraValues[it] ?: "" }, back = were)
                         Unit
                     }
                 }
@@ -3584,7 +3673,10 @@ class PlannerRepository(
         val z = zone()
         return try {
             val extra = if (extraValues.isNullOrEmpty()) emptyMap() else ExtraFields.properties(extraTypes(cfg), extraValues, z, clear = true)
-            notionOf(cfg).updatePage(entry.id, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, opdrachtId, z, extra, writeDate = start != null, dateFormat = _settings.value.dateFormat))
+            // As it is shown now: an autosave just before this one changed what the page holds.
+            val was = shownEntry(entry.id) ?: entry
+            val page = notionOf(cfg).updatePage(entry.id, withRest(was, cfg, TimeTracking.editProperties(cfg, description, start ?: entry.start, null, opdrachtId, z, extra, writeDate = start != null, dateFormat = _settings.value.dateFormat)))
+            val seen = seenAfter(page, cfg, entry)
             replaceEntries { list ->
                 list.map {
                     if (it.id != entry.id) it else it.copy(
@@ -3592,9 +3684,11 @@ class PlannerRepository(
                         start = start ?: it.start,
                         extraValues = if (extraValues != null) it.extraValues + extraValues else it.extraValues,
                         opdrachtIds = if (opdrachtId != null) listOf(opdrachtId).filter(String::isNotEmpty) else it.opdrachtIds,
+                        seen = seen ?: it.seen,
                     )
                 }
             }
+            shownEntry(entry.id)?.let { entrySaved(was, it) }
             true
         } catch (e: Exception) {
             if ((e as? ApiException)?.notFound == true) pageGone(entry) else report(e, Service.NOTION)
@@ -3612,6 +3706,7 @@ class PlannerRepository(
     suspend fun deleteEntry(entry: TimeEntry): Boolean = try {
         notion.account(_settings.value.project(entry.projectId)?.time?.acct).archivePage(entry.id)
         replaceEntries { list -> list.filter { it.id != entry.id } }
+        clock().let { at -> entryEdits.deleted(at, entry, until = at + TimeTracking.RECENT_MS) }
         _state.update { st -> st.copy(data = st.data.copy(recent = st.data.recent.filter { it.id != entry.id })) }
         _notices.emit(Notice.EntryDeleted)
         true
@@ -3848,10 +3943,13 @@ class PlannerRepository(
         // Its text and fields as they were saved with the stop, not as they were before it.
         fun runs(e: TimeEntry) = e.copy(running = true, start = entry.start, end = null, status = entry.status, invoiced = entry.invoiced)
         try {
-            notionOf(cfg).updatePage(entry.id, TimeTracking.resumeProperties(cfg, statusType(cfg), entry.start, zone()))
+            val page = notionOf(cfg).updatePage(entry.id, TimeTracking.resumeProperties(cfg, statusType(cfg), entry.start, zone()))
+            val seen = seenAfter(page, cfg, entry)
+            val stopped = shownEntry(entry.id) ?: recentlyStopped[entry.id]?.second
             recentlyStopped.remove(entry.id)
             recentlyStarted[entry.id] = clock()
-            replaceEntries { list -> list.map { if (it.id == entry.id) runs(it) else it } }
+            replaceEntries { list -> list.map { if (it.id == entry.id) runs(it).copy(seen = seen ?: it.seen) else it } }
+            if (stopped?.stopped == true) entrySaved(stopped, runs(stopped).copy(seen = seen ?: stopped.seen))
             _state.update { st -> st.copy(data = st.data.copy(activeTimerId = entry.id)) }
             true
         } catch (e: Exception) {
@@ -3953,6 +4051,7 @@ class PlannerRepository(
         eventEdits.clear()
         taskEdits.clear()
         entryEdits.clear()
+        signOuts++
         togglEdits.clear()
         _state.value = PlannerState(initial = false)
         // After a save that was still running, so that one doesn't bring the old account's data back.

@@ -5,6 +5,7 @@
 // field, and only then the times decide. Android: data/model/OutboxFields.kt with the same rules.
 
 const plainText = (arr) => (Array.isArray(arr) ? arr.map((x) => x.plain_text ?? x.text?.content ?? '').join('') : '');
+const ownText = (arr) => (Array.isArray(arr) ? arr.map((x) => (x.text ? x.text.content ?? '' : '\uFFFC')).join('') : '');
 const bareId = (id) => String(id ?? '').replace(/-/g, '').toLowerCase();
 const sameSet = (a, b) => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,7 +21,11 @@ export function sameProperty(written, readBack) {
   if (!readBack || !(type in readBack)) return false;
   const w = written[type];
   const g = readBack[type];
-  if (type === 'title' || type === 'rich_text') return plainText(w) === plainText(g);
+  if (type === 'title' || type === 'rich_text') {
+    // A mention or formula goes to Notion without the words it shows: then both sides are read without them.
+    const bare = Array.isArray(w) && w.some((x) => !x.text && x.plain_text === undefined);
+    return bare ? ownText(w) === ownText(g) : plainText(w) === plainText(g);
+  }
   if (type === 'date') return sameMoment(w && w.start, g && g.start) && sameMoment(w && w.end, g && g.end);
   if (type === 'select' || type === 'status') return !w === !g && (!w || (w.id && g.id ? w.id === g.id : w.name === g.name));
   if (type === 'multi_select') return sameSet((w || []).map((x) => x.name ?? ''), (g || []).map((x) => x.name ?? ''));

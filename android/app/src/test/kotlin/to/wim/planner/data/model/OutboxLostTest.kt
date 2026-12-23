@@ -478,4 +478,12 @@ class OutboxLostTest {
         assertEquals(1L, tried.madeBy("google", body("""{"id":"e","summary":"Overleg"}""")).at)
         assertEquals(2L, tried.madeBy("google", body("""{"id":"e","summary":"Nieuw"}""")).at)
     }
+
+    @Test
+    fun `a text with a mention that arrived is recognized without the words Notion shows for it`() {
+        val sent = PlannerJson.parseToJsonElement("""{"rich_text":[{"type":"text","text":{"content":"Bel "}},{"type":"mention","mention":{"type":"user","user":{"id":"u"}}}]}""")
+        val got = { first: String -> PlannerJson.parseToJsonElement("""{"type":"rich_text","rich_text":[{"type":"text","text":{"content":"$first"},"plain_text":"$first"},{"type":"mention","mention":{"type":"user","user":{"id":"u"}},"plain_text":"@An"}]}""") }
+        assertEquals(true, OutboxFields.sameProperty(sent, got("Bel ")))
+        assertEquals(false, OutboxFields.sameProperty(sent, got("Mail ")))
+    }
 }

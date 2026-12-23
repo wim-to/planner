@@ -51,28 +51,6 @@ object CalendarImport {
 
     private const val HOUR = 3_600_000L
 
-    // Outlook writes Windows time zone names; these are the common ones (the rest is this device's time).
-    private val WINDOWS_ZONES = mapOf(
-        "Romance Standard Time" to "Europe/Paris",
-        "W. Europe Standard Time" to "Europe/Berlin",
-        "Central Europe Standard Time" to "Europe/Budapest",
-        "Central European Standard Time" to "Europe/Warsaw",
-        "GMT Standard Time" to "Europe/London",
-        "Greenwich Standard Time" to "Atlantic/Reykjavik",
-        "E. Europe Standard Time" to "Europe/Chisinau",
-        "FLE Standard Time" to "Europe/Kiev",
-        "GTB Standard Time" to "Europe/Bucharest",
-        "UTC" to "UTC",
-        "Eastern Standard Time" to "America/New_York",
-        "Central Standard Time" to "America/Chicago",
-        "Mountain Standard Time" to "America/Denver",
-        "Pacific Standard Time" to "America/Los_Angeles",
-        "India Standard Time" to "Asia/Kolkata",
-        "China Standard Time" to "Asia/Shanghai",
-        "Tokyo Standard Time" to "Asia/Tokyo",
-        "AUS Eastern Standard Time" to "Australia/Sydney",
-    )
-
     private val STAMP = Regex("^(\\d{4})(\\d{2})(\\d{2})(?:T(\\d{2})(\\d{2})(\\d{2})?(Z)?)?$")
     private val DURATION = Regex("^([+-])?P(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?$")
     private val ICS_NAME = Regex("\\.(ics|ical|ifb|icalendar|vcs)$", RegexOption.IGNORE_CASE)
@@ -82,7 +60,82 @@ object CalendarImport {
 
     private fun knownZone(name: String?): ZoneId? {
         val clean = name?.trim('"')?.removePrefix("/") ?: return null
-        return runCatching { ZoneId.of(WINDOWS_ZONES[clean] ?: clean) }.getOrNull()
+        zoneNamed(WINDOWS_ZONES[clean] ?: clean)?.let { return it }
+        // "/freeassociation.sourceforge.net/Europe/Brussels" and the like: the zone is at the end.
+        val parts = clean.split('/')
+        return listOf(3, 2).filter { parts.size > it }.firstNotNullOfOrNull { zoneNamed(parts.takeLast(it).joinToString("/")) }
+    }
+
+    private fun zoneNamed(name: String): ZoneId? = runCatching { ZoneId.of(name) }.getOrNull()
+
+    // Tried before the rest: one offset is that of many countries.
+    private val COMMON = listOf("UTC", "Europe/Brussels", "Europe/London", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Asia/Shanghai", "Asia/Tokyo")
+
+    /**
+     * A zone whose clock is [winter] minutes from UTC in January and [summer] in July: [mine] when
+     * that fits, else the first of the known zones that does, or null. For a calendar file that names
+     * a zone nobody knows and only describes it (VTIMEZONE).
+     */
+    private fun zoneByOffsets(winter: Int, summer: Int, mine: ZoneId, year: Int = LocalDate.now().year): ZoneId? {
+        fun offset(z: ZoneId, month: Int) = z.rules.getOffset(LocalDate.of(year, month, 15).atTime(12, 0).toInstant(ZoneOffset.UTC)).totalSeconds / 60
+        return (listOf(mine) + (COMMON + WINDOWS_ZONES.values).mapNotNull(::zoneNamed)).firstOrNull { offset(it, 1) == winter && offset(it, 7) == summer }
+    }
+
+    /** "+0100" in minutes, or null. */
+    private fun offsetMinutes(value: String): Int? =
+        Regex("^([+-])(\\d\\d)(\\d\\d)").find(value)?.groupValues?.let { g -> (if (g[1] == "-") -1 else 1) * (g[2].toInt() * 60 + g[3].toInt()) }
+
+    private class ZonePart(val kind: String, var from: String = "", var offset: Int? = null, var month: Int = 0)
+
+    /**
+     * The zones a file names in its own words ("Customized Time Zone"), by name: read from what it
+     * says about their clock (VTIMEZONE), else this device's zone would be taken for them.
+     */
+    private fun describedZones(lines: List<String>, mine: ZoneId): Map<String, String> {
+        val zones = HashMap<String, String>()
+        var id = ""
+        var lic = ""
+        var parts: MutableMap<String, ZonePart>? = null
+        var part: ZonePart? = null
+        for (line in lines) {
+            val p = split(line) ?: continue
+            val value = p.value.trim()
+            val upper = value.uppercase()
+            val open = parts
+            val cur = part
+            when {
+                p.name == "BEGIN" && upper == "VTIMEZONE" -> { id = ""; lic = ""; parts = HashMap() }
+                open == null -> continue
+                p.name == "BEGIN" -> part = ZonePart(upper)
+                p.name == "END" && upper == "VTIMEZONE" -> {
+                    if (id.isNotEmpty() && knownZone(id) == null) (knownZone(lic.ifEmpty { null }) ?: byParts(open, mine))?.let { zones[id] = it.id }
+                    parts = null
+                    part = null
+                }
+                p.name == "END" -> {
+                    // A file may hold the rules of earlier years too: the latest counts.
+                    if (cur?.offset != null && (open[cur.kind]?.from ?: "") <= cur.from) open[cur.kind] = cur
+                    part = null
+                }
+                cur != null -> when (p.name) {
+                    "TZOFFSETTO" -> cur.offset = offsetMinutes(value)
+                    "DTSTART" -> cur.from = value
+                    "RRULE" -> cur.month = Regex("BYMONTH=(\\d{1,2})", RegexOption.IGNORE_CASE).find(value)?.groupValues?.get(1)?.toInt() ?: 0
+                }
+                p.name == "TZID" -> id = value.trim('"')
+                p.name == "X-LIC-LOCATION" -> lic = value
+            }
+        }
+        return zones
+    }
+
+    private fun byParts(parts: Map<String, ZonePart>, mine: ZoneId): ZoneId? {
+        val std = parts["STANDARD"] ?: return null
+        val dst = parts["DAYLIGHT"]
+        val normal = std.offset ?: return null
+        // Summer time without a yearly rule is one that was given up.
+        val summer = dst?.offset?.takeIf { dst.month > 0 && std.month > 0 } ?: return zoneByOffsets(normal, normal, mine)
+        return if (dst.month < std.month) zoneByOffsets(normal, summer, mine) else zoneByOffsets(summer, normal, mine)
     }
 
     private fun zoneOf(name: String?, fallback: ZoneId): ZoneId = knownZone(name) ?: fallback
@@ -122,13 +175,14 @@ object CalendarImport {
         return Stamp(time.atZone(z).toInstant().toEpochMilli(), false)
     }
 
-    private fun duration(value: String?): Long? {
+    /** An ISO 8601 duration: its days (a day is a day on the clock, RFC 5545 3.3.6) and the rest in ms. */
+    private fun duration(value: String?): Pair<Long, Long>? {
         val g = DURATION.matchEntire(value?.trim().orEmpty())?.groupValues ?: return null
         // Longer than six digits is no length at all: the event then has none.
         if (g.drop(2).any { it.length > 6 }) return null
         fun n(i: Int) = g[i].ifEmpty { "0" }.toLong()
-        val ms = ((n(2) * 7 + n(3)) * 24 + n(4)) * HOUR + n(5) * 60_000 + n(6) * 1000
-        return if (g[1] == "-") -ms else ms
+        val sign = if (g[1] == "-") -1 else 1
+        return sign * (n(2) * 7 + n(3)) to sign * (n(4) * HOUR + n(5) * 60_000 + n(6) * 1000)
     }
 
     private fun unescape(v: String): String = Regex("\\\\([nN,;\\\\])").replace(v) { if (it.groupValues[1].lowercase() == "n") "\n" else it.groupValues[1] }
@@ -168,12 +222,13 @@ object CalendarImport {
     fun parseIcs(text: String?, zone: ZoneId): List<ImportedEvent> {
         if (text == null || text.length > MAX_BYTES) return emptyList()
         val lines = text.replace(Regex("\\r?\\n[ \\t]"), "").split(Regex("\\r?\\n"))
+        val described = describedZones(lines, zone)
         val found = mutableListOf<Raw>()
         val stack = ArrayDeque<String>()
         var method = ""
         var ev: Raw? = null
         for (line in lines) {
-            val p = split(line) ?: continue
+            val p = split(line)?.let { x -> described[x.params["TZID"]]?.let { x.copy(params = x.params + ("TZID" to it)) } ?: x } ?: continue
             when (p.name) {
                 "BEGIN" -> {
                     stack.addLast(p.value.uppercase())
@@ -205,12 +260,12 @@ object CalendarImport {
             val start = stamp(ds.value, ds.params["TZID"], zone, ds.params["VALUE"]?.uppercase() == "DATE") ?: continue
             var end: Long? = props["DTEND"]?.let { stamp(it.value, it.params["TZID"], zone, start.allDay)?.ms }
             if (end == null) {
-                duration(props["DURATION"]?.value)?.let { ms ->
+                duration(props["DURATION"]?.value)?.let { (long, ms) ->
                     end = if (start.allDay) {
-                        val days = maxOf(1L, Math.round(ms / 86_400_000.0))
+                        val days = maxOf(1L, long + Math.round(ms / 86_400_000.0))
                         Instant.ofEpochMilli(start.ms).atZone(zone).toLocalDate().plusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
                     } else {
-                        start.ms + ms
+                        Instant.ofEpochMilli(start.ms).atZone(if (ds.value.trim().endsWith("Z")) ZoneOffset.UTC else zoneOf(ds.params["TZID"], zone)).plusDays(long).toInstant().toEpochMilli() + ms
                     }
                 }
             }

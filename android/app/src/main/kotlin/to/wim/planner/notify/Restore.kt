@@ -1,10 +1,12 @@
 package to.wim.planner.notify
 
 import to.wim.planner.PlannerApp
+import kotlinx.coroutines.launch
 import to.wim.planner.data.model.Outbox
 import to.wim.planner.data.model.NotifyRestore
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.Reminders
+import to.wim.planner.watch.WatchSync
 import java.time.ZoneId
 
 /**
@@ -19,7 +21,7 @@ object Restore {
         if (!Notifications.canShow(app)) return
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) && stillDue(app, it.reminder) }
+        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) && standing(app, it.reminder) != null }
         val showing = runCatching {
             app.getSystemService(android.app.NotificationManager::class.java)?.activeNotifications.orEmpty().filter { it.tag == null }.map { it.id }.toSet()
         }.getOrDefault(emptySet())
@@ -28,6 +30,32 @@ object Restore {
             QuickActionReceiver.show(app, k.reminder)
         }
     }
+
+    /**
+     * Takes away the shown reminders whose task, event, timer or routine moment was meanwhile
+     * done, stopped, deleted or declined: in the app, on another device or by the assistant, and on
+     * the watch too. One of an event that was moved says its new time.
+     */
+    suspend fun clearDone(app: PlannerApp) {
+        val gone = ArrayList<String>()
+        for (k in Alarms.shown(app)) {
+            val now = standing(app, k.reminder)
+            if (now == null) {
+                Notifications.cancelReminder(app, k.reminder.id.hashCode())
+                gone += Notifications.dismissIds(k.reminder)
+            } else if (now != k.reminder) {
+                val watchHasOwn = QuickActionReceiver.localOnly(app, now.id.hashCode())
+                QuickActionReceiver.show(app, now)
+                if (watchHasOwn) app.appScope.launch { WatchSync.notice(app, ReminderReceiver.notice(app, now, QuickActionReceiver.actionsFor(app, now)).copy(quiet = true)) }
+            }
+        }
+        // On its own: a refresh that a newer one takes over must not take the message to the watch along.
+        if (gone.isNotEmpty()) app.appScope.launch { WatchSync.dismiss(app, gone) }
+    }
+
+    /** [r] as it still stands: itself, with the new time of its event that was moved, or null when it is over. */
+    fun standing(app: PlannerApp, r: Reminder): Reminder? =
+        if (stillDue(app, r)) r else NotifyRestore.eventMoved(r, app.repository.state.value.data.eventsAhead, System.currentTimeMillis())
 
     /** Whether what [r] is about is still there and not done: a task in the loaded list, a routine moment not ticked off. */
     fun stillDue(app: PlannerApp, r: Reminder): Boolean {
@@ -42,9 +70,18 @@ object Restore {
             if (Outbox.TEMP in r.target && tasks.none { "task:${it.id}" == r.target }) return true
             return tasks.isEmpty() || tasks.any { "task:${it.id}" == r.target && !it.done }
         }
+        val data = app.repository.state.value.data
+        if (r.target.startsWith("event:")) {
+            // A calendar that couldn't be loaded says nothing about what is gone.
+            val failed = "cal:" + r.target.removePrefix("event:").substringBefore('|') in app.repository.state.value.errors
+            return NotifyRestore.eventStands(r, data.eventsAhead) { !failed && it >= data.rangeFrom && it < data.rangeTo }
+        }
+        // A running timer is in every load, whenever it started: one that isn't there was stopped or deleted.
+        // Started offline and sent since: it has its real id now.
+        if (r.target.startsWith("time:")) return data.entries.firstOrNull { "time:${it.id}" == r.target }?.running ?: (data.updatedAt == null || Outbox.TEMP in r.target)
         if (Reminders.routineMoment(r.id) == null) return true
         val st = app.routines.state.value
         if (!st.loaded) return true
-        return NotifyRestore.notTicked(NotifyRestore.momentState(r, st.list, st.all, app.routines.now()))
+        return NotifyRestore.routineStands(r, st.list, st.all, app.routines.now(), app.repository.settings.value.weekStart)
     }
 }

@@ -79,7 +79,8 @@ export function dayText(day, dateFormat = DATE_FORMATS[0]) {
 /**
  * What was typed in a date field, as "YYYY-MM-DD": '' for an empty field, null for anything that
  * is not a real day. The parts are read in the order of the date format, split by any of / - . or
- * a space; a year of two digits is this century, and a missing year is the year of `now`.
+ * a space; a year of two digits is this century, and a missing year is this one, or the next
+ * (2/1 typed in December) or last one (30/12 typed in January) when this year's day is far off.
  */
 export function parseDay(text, dateFormat = DATE_FORMATS[0], now = new Date()) {
   const raw = String(text ?? '').trim();
@@ -99,6 +100,14 @@ export function parseDay(text, dateFormat = DATE_FORMATS[0], now = new Date()) {
   else if (y !== undefined && y.length !== 4) return null;
   const month = Number(m);
   const date = Number(d);
+  // Without a year: this one, unless that day is more than nine months ago or eleven months ahead.
+  if (y === undefined) {
+    const day = (n) => new Date(year + n, month - 1, date);
+    const exists = (n) => day(n).getMonth() === month - 1;
+    const ahead = (day(0) - now) / 86400000;
+    if ((!exists(0) || ahead < -275) && exists(1)) year += 1;
+    else if (exists(0) && ahead > 335 && exists(-1)) year -= 1;
+  }
   const real = new Date(year, month - 1, date);
   if (year < 1900 || real.getFullYear() !== year || real.getMonth() !== month - 1 || real.getDate() !== date) return null;
   return `${year}-${pad(month)}-${pad(date)}`;

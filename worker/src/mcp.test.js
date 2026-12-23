@@ -1127,3 +1127,16 @@ test("another person's running timer in a shared database is neither shown nor s
   const running = await callTool(env, token, fake.fetchImpl, 'get_running_timers');
   assert.deepEqual(running.data.running.map((e) => e.entry_id), ['mine']);
 });
+
+test('respond_to_invite answers an invitation whose other guests are hidden, not an event of your own', async () => {
+  const { env, token } = await setup();
+  const event = { id: 'm1', summary: 'Overleg', guestsCanSeeOtherGuests: false, start: { dateTime: '2026-12-09T10:00:00+01:00' }, end: { dateTime: '2026-12-09T11:00:00+01:00' }, organizer: { email: 'x@y.be' }, attendees: [{ email: 'me@gmail.com', self: true, responseStatus: 'needsAction' }] };
+  const services = (e) => fakeServices({ ...GOOGLE, [`GET ${CAL}calendars/me%40gmail.com/events/m1`]: () => [200, e], [`PATCH ${CAL}calendars/me%40gmail.com/events/m1`]: (body) => [200, { ...e, ...body }] });
+  const fake = services(event);
+  const args = { calendar_id: 'me@gmail.com', event_id: 'm1', response: 'yes' };
+  const result = await callTool(env, token, fake.fetchImpl, 'respond_to_invite', args);
+  assert.equal(result.isError, false, result.text);
+  assert.deepEqual(fake.calls.find((c) => c.method === 'PATCH').body.attendees.map((a) => a.responseStatus), ['accepted']);
+  const mine = services({ ...event, organizer: { email: 'me@gmail.com', self: true } });
+  assert.equal((await callTool(env, token, mine.fetchImpl, 'respond_to_invite', args)).isError, true);
+});

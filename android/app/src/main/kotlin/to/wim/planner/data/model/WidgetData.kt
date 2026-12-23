@@ -127,16 +127,27 @@ object WidgetData {
         return entries.mapNotNull { e ->
             val to = minOf(e.end ?: now, end)
             if (e.start >= end || to <= start || to <= e.start) return@mapNotNull null
-            Worked(e.projectId, ((maxOf(e.start, start) - start) / Dates.MINUTE).toInt(), ((to - start) / Dates.MINUTE).toInt(), e.running)
+            // Where the clock stands, also on the day it changes.
+            Worked(e.projectId, Dates.minuteOn(day, e.start, zone), Dates.minuteOn(day, to, zone), e.running)
         }.sortedBy { it.from }
     }
 
+    /** The time logged on [day] (a running entry up to [now]) in ms: rounded only once it is added up, and right on the day the clock changes. */
+    fun logged(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): Long {
+        val start = Dates.startOfDay(day, zone)
+        val end = Dates.startOfDay(day.plusDays(1), zone)
+        return entries.sumOf { (minOf(it.end ?: now, end) - maxOf(it.start, start)).coerceAtLeast(0) }
+    }
+
     /** Logged minutes per project on [day], most first; a running entry counts up to [now]. */
-    fun perProject(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): List<Pair<String, Long>> =
-        worked(entries, day, now, zone).groupBy { it.projectId }
-            .map { (p, w) -> p to w.sumOf { (it.to - it.from).toLong() } }
+    fun perProject(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): List<Pair<String, Long>> {
+        val start = Dates.startOfDay(day, zone)
+        val end = Dates.startOfDay(day.plusDays(1), zone)
+        return entries.groupBy { it.projectId }
+            .map { (p, list) -> p to list.sumOf { (minOf(it.end ?: now, end) - maxOf(it.start, start)).coerceAtLeast(0) } / Dates.MINUTE }
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
+    }
 
     /**
      * This week's goals together, for the Tijd widget: the minutes tracked so far by the projects
@@ -169,7 +180,7 @@ object WidgetData {
 
     /** Logged minutes per day of [days]; null for a day whose entries are not loaded ([loaded] false). */
     fun perDay(entries: List<TimeEntry>, days: List<LocalDate>, now: Long, zone: ZoneId, loaded: (LocalDate) -> Boolean): List<Long?> =
-        days.map { d -> if (!loaded(d)) null else worked(entries, d, now, zone).sumOf { (it.to - it.from).toLong() } }
+        days.map { d -> if (!loaded(d)) null else logged(entries, d, now, zone) / Dates.MINUTE }
 
     /**
      * A month as rows of seven days from [weekStart], first row holding the 1st, last row the

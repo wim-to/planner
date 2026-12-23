@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart, ownTimer, losesTimer } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart, ownTimer, losesTimer, createEntryEdits, overOld, RECENT_MS } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -515,4 +515,25 @@ test('a project with a running timer keeps the place it is tracked in (audit 202
   assert.equal(losesTimer([P, G], [P, { ...G, name: 'x', toggl: { ...G.toggl, name: 'y' } }], toggl), false);
   assert.equal(losesTimer([P, G], [P, { ...G, toggl: { id: 1, workspaceId: 2 } }], toggl), true, 'another workspace');
   assert.equal(losesTimer([P, G], [P, { ...G, toggl: { id: 1, acct: 'a0123456789' } }], toggl), true, 'another account');
+});
+
+test('a load just after a save lays it over the old value, not over a newer one (audit 2026-12-23, round 3)', () => {
+  const edits = createEntryEdits();
+  const was = { id: 'e', description: 'old', extraValues: { Klant: 'A' }, invoiced: false };
+  const now = { ...was, description: 'new', extraValues: { Klant: 'B' } };
+  edits.saved(was, now, 1000);
+  assert.deepEqual(edits.apply([was], 1500)[0], { ...now, seen: undefined });
+  const other = { ...was, description: 'phone' };
+  assert.equal(edits.apply([other], 1500)[0].description, 'phone');
+  assert.equal(edits.apply([other], 1500)[0].extraValues.Klant, 'B');
+  assert.equal(edits.apply([was], 1000 + RECENT_MS + 1)[0], was);
+});
+
+test('a timer resumed here and stopped elsewhere shows as stopped (audit 2026-12-23, round 3)', () => {
+  const at = (m) => new Date(2026, 11, 23, 14, m);
+  const stopped = { id: 'e', description: 'x', start: at(0), end: at(30), running: false, status: 'Klaar', invoiced: false };
+  const resumed = { ...stopped, end: null, running: true, status: 'Loopt' };
+  assert.equal(overOld(stopped, stopped, resumed).running, true, 'Notion lags');
+  const elsewhere = { ...stopped, end: at(45) };
+  assert.deepEqual(overOld(elsewhere, stopped, resumed), elsewhere);
 });

@@ -71,4 +71,26 @@ class ListEditsTest {
         assertEquals(emptyList<Item>(), e.apply(listOf(Item("real", "new")), 6_900, 7_100))
         assertEquals(emptyList<Item>(), e.apply(emptyList(), 7_050, 7_100))
     }
+
+    /** Notion's query answers a page as it was for a moment after a save (audit 2026-12-23, round 3). */
+    @Test
+    fun `a load just after a save lays it over the old value, not over a newer one`() {
+        val e = ListEdits<Item>(merge = { now, before, after -> if (now.text == before.text) after else now }) { it.id }
+        val edited = a.copy(text = "edited")
+        e.saved(100, edited, before = a, until = 160)
+        assertEquals(listOf(edited, b), e.apply(listOf(a, b), 150, 155))
+        assertEquals(listOf(edited), e.overOld(listOf(a), 150))
+        assertEquals("changed elsewhere since", listOf(a.copy(text = "other")), e.apply(listOf(a.copy(text = "other")), 150, 155))
+        assertEquals("long after it", listOf(a), e.apply(listOf(a), 170, 175))
+        e.saved(110, edited.copy(text = "again"), before = edited, until = 170)
+        assertEquals("both saves", listOf(a.copy(text = "again")), e.overOld(listOf(a), 150))
+    }
+
+    @Test
+    fun `a deleted item the load still has stays gone for a moment`() {
+        val e = edits()
+        e.deleted(100, a, 160)
+        assertEquals(listOf(b), e.apply(listOf(a, b), 150, 155))
+        assertEquals(listOf(a, b), e.apply(listOf(a, b), 170, 175))
+    }
 }

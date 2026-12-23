@@ -140,6 +140,22 @@ class WatchRemindersTest {
     }
 
     @Test
+    fun `a reminder of an event that was moved shows again with its new time (audit 2026-12-23)`() {
+        val n = WatchNotice("ev:c|e:10", WatchNotice.EVENT, "E", "", now + 10 * min, target = "event:c|e")
+        val moved = n.copy(whenMs = now + 18 * min)
+        val shown = { id: String -> now.takeIf { id == n.id } }
+        val start = { id: String -> n.whenMs.takeIf { id == n.id } }
+        assertEquals("the same one", now, ReminderRules.shownAt(n, start, shown))
+        assertNull(ReminderRules.shownAt(moved, start, shown))
+        assertEquals("an older watch app's mark", now, ReminderRules.shownAt(moved, shownAt = shown))
+        val later = now + 8 * min
+        assertEquals(1, ReminderRules.toShow(listOf(WatchReminder(later, moved)), later, start, shown).size)
+        assertEquals(0, ReminderRules.toShow(listOf(WatchReminder(later, n)), later, start, shown).size)
+        val task = moved.copy(kind = WatchNotice.TASK)
+        assertEquals("only events", now, ReminderRules.shownAt(task, start, shown))
+    }
+
+    @Test
     fun `a reminder the phone and the watch combine differently shows once (Wim, 2026-12-17)`() {
         val task = { id: String -> WatchNotice(id, WatchNotice.TASK, "T", "", now, target = "task:$id") }
         val alone = task("a")

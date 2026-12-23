@@ -27,8 +27,8 @@ object ClickUpDetails {
         val estimateMin: Long?,
     )
 
-    private val LINK = Regex("""\[([^\]]*)]\([^)]*\)""")
-    private val IMAGE = Regex("""!\[[^\]]*]\([^)]*\)""")
+    private val LINK = Regex("""\[([^\[\]]*)]\([^)]{0,2000}\)""")
+    private val IMAGE = Regex("""!\[[^\[\]]*]\([^)]{0,2000}\)""")
     private val MARKS = Regex("""(\*\*|__|~~|`)""")
     private val EMPH = Regex("""(^|\W)[*_]([^*_]+)[*_](?=\W|$)""")
 

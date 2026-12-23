@@ -121,4 +121,14 @@ class ExtraFieldsTest {
         assertEquals(false, ExtraFields.hasDefault("files"))
         assertEquals(mapOf("Soort" to "Overleg", "Fact" to "false"), ExtraFields.initialValues(listOf(ExtraDef("Soort", "select", defaultValue = "Overleg"), ExtraDef("Fact", "checkbox"))))
     }
+
+    @Test
+    fun `a file kept in Notion is not written back as a link that stops working`() {
+        val temporary = "https://prod-files-secure.s3.us-west-2.amazonaws.com/a/b.pdf?X-Amz-Expires=3600&X-Amz-Signature=ab"
+        assertTrue(ExtraFields.isNotionFile(temporary))
+        assertEquals(false, ExtraFields.isNotionFile("https://x.be/a.pdf?Expires=1"))
+        val defs = listOf(ExtraDef("Bijlage", "files"))
+        assertTrue(ExtraFields.properties(defs, mapOf("Bijlage" to temporary), zone, clear = true).isEmpty())
+        assertEquals(setOf("Bijlage"), ExtraFields.properties(defs, mapOf("Bijlage" to "https://x.be/a.pdf"), zone, clear = true).keys)
+    }
 }

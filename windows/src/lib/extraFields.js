@@ -102,6 +102,9 @@ export function isEmptyValue(type, value) {
   return String(value ?? '').trim() === '';
 }
 
+/** The address Notion gives a file that is uploaded to it: signed, and good for an hour only, so never a link to write. */
+export const isNotionFile = (url) => /[?&]X-Amz-(Signature|Expires|Credential)=/i.test(String(url || ''));
+
 /** A Notion property value for an input value, or null when it is empty. */
 export function buildPropertyValue(type, value) {
   const text = String(value ?? '').trim();
@@ -244,7 +247,7 @@ export function initialExtraValues(defs, given = {}) {
 export function extraProperties(defs, values, { clear = false } = {}) {
   const props = {};
   for (const d of defs) {
-    if (!values || !(d.name in values)) continue;
+    if (!values || !(d.name in values) || (d.type === 'files' && isNotionFile(values[d.name]))) continue;
     const v = buildPropertyValue(d.type, values[d.name]);
     if (v) props[d.name] = v;
     else if (clear) {

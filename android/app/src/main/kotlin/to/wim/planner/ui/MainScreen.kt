@@ -1265,7 +1265,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 colorOf = { settings.cal[it.id]?.color ?: it.color },
                 zone = zone,
                 onOpen = { e -> importList = null; openTarget(EventTarget.New(e.start, false, e.end, imported = e)) },
-                onAdd = { calId, chosen -> vm.addImported(calId, chosen) { left -> importList = left.ifEmpty { null } } },
+                onAdd = { calId, chosen, finished -> vm.addImported(calId, chosen) { left -> finished(); importList = left.ifEmpty { null } } },
                 onDismiss = { importList = null },
             )
         }

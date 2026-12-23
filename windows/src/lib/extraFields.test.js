@@ -16,6 +16,7 @@ import {
   missingRequired,
   normalizeExtraProps,
   parsePropertyValue,
+  isNotionFile,
 } from './extraFields.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -159,4 +160,12 @@ test('changedProperties: only fields whose value changed, an emptied one clears'
   assert.deepEqual(changedProperties(defs, saved, { ...saved }), {});
   assert.deepEqual(changedProperties(defs, saved, { ...saved, Editie: '', Klaar: true }), { Editie: { select: null }, Klaar: { checkbox: true } });
   assert.deepEqual(withProperties({ Editie: { type: 'select', id: 'a', select: { name: '2026' } } }, { Editie: { select: null } }), { Editie: { type: 'select', id: 'a', select: null } });
+});
+
+test('a file kept in Notion is not written back as a link that stops working (audit 2026-12-23, round 3)', () => {
+  const temporary = 'https://prod-files-secure.s3.us-west-2.amazonaws.com/a/b.pdf?X-Amz-Expires=3600&X-Amz-Signature=ab';
+  const defs = [{ name: 'Bijlage', type: 'files' }];
+  assert.equal(isNotionFile('https://x.be/a.pdf?Expires=1'), false);
+  assert.deepEqual(extraProperties(defs, { Bijlage: temporary }, { clear: true }), {});
+  assert.deepEqual(Object.keys(extraProperties(defs, { Bijlage: 'https://x.be/a.pdf' }, { clear: true })), ['Bijlage']);
 });

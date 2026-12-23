@@ -197,6 +197,9 @@ Only Windows and the website send; the phone sends no pushes (the PC sees a phon
   when swiped away, tapped or answered with a button). When Planner's process starts, each one that
   no longer shows comes back quietly: a task's or routine's for a day unless it was ticked off, an
   event's until it starts, a birthday's or whole-day event's until its day ends.
+  Each refresh in the background takes away reminders whose task or routine was ticked off, whose event was
+  declined or deleted, or whose timer was stopped on another device; one of an event that was moved says
+  the new time, unless a reminder of that time is still to come (`Restore.clearDone`).
 - **Windows and the website:** everything on focus and when the window comes back in sight, and every
   60 s while in sight (calendars, time entries and tasks; the tasks quietly, without a loading
   state). Minimized, closed to the tray or in a background tab only the calendars and time entries,

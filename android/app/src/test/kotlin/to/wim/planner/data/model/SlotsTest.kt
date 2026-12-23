@@ -38,7 +38,7 @@ class SlotsTest {
 
     @Test
     fun `parse falls back to the title and reads HTML descriptions`() {
-        val html = "Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href=\"https://www.notion.so/A-${n1.uppercase()}\">link</a>"
+        val html = "Tijdslot van de Planner<br><br>Taken:<br>1. A<br><a href=\"https://www.notion.so/A-${n1.uppercase()}\"><b>li</b>nk</a>"
         val info = Slots.parse(html, "algemeen", settings)
         assertEquals("p1", info.projectId)
         assertEquals(listOf(n1), info.taskIds)
@@ -180,5 +180,27 @@ class SlotsTest {
         val start = System.nanoTime()
         Slots.plainText(text)
         assertTrue("took too long", System.nanoTime() - start < 2_000_000_000L)
+    }
+
+    @Test
+    fun `a less-than sign in one title and a greater-than sign in a later one hide no tasks`() {
+        fun url(n: Int) = "https://app.clickup.com/t/86ab$n"
+        for (titles in listOf(listOf("Kaartje oma <3", "b", "Menu > Instellingen"), listOf("Laadtijd < 2 s", "Export -> import testen", "c"), listOf("a <b", "c> d", "e"))) {
+            val text = Slots.format("Werk", titles.mapIndexed { i, t -> t to url(i) })
+            assertEquals(titles, Slots.parse(text, "", PlannerSettings()).let { p -> p.taskIds.map { p.titles[it] } })
+            assertEquals("Code < 4\n\n$text", Slots.withNotes("Code < 4\n\n$text", text))
+            // As Google Calendar keeps it once edited there.
+            val html = text.lines().joinToString("<br>") { l -> if (l.startsWith("https")) "<a href=\"$l\">$l</a>" else l.replace("<", "&lt;").replace(">", "&gt;") }
+            assertEquals(titles.indices.map { "cu:86ab$it" }, Slots.parse(html, "", PlannerSettings()).taskIds)
+        }
+    }
+
+    @Test
+    fun `a task link in a title is no task of its own, and a list under the tasks stays`() {
+        val b = "https://app.clickup.com/t/86b"
+        val text = Slots.format("Werk", listOf("Zie https://app.clickup.com/t/86other" to "https://app.clickup.com/t/86a", "b" to b))
+        assertEquals(listOf("cu:86a", "cu:86b"), Slots.parse(text, "", PlannerSettings()).taskIds)
+        val next = Slots.format("Werk", listOf("b" to b))
+        assertEquals("$next\n\nMeenemen:\n1. Laptop\n2. Lader", Slots.withNotes("$text\n\nMeenemen:\n1. Laptop\n2. Lader", next))
     }
 }

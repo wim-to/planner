@@ -51,16 +51,22 @@ object Slots {
     )
     private val HEX32 = Regex("([0-9a-fA-F]{32})(?![0-9a-fA-F])")
 
-    /** Google may store the description as HTML; read it as plain text. */
+    /** A slot's description as plain lines; edited in Google Calendar it is HTML. Windows/web: slotText. */
     fun plainText(description: String): String = description
         .replace(Regex("(?i)<br\\s*/?>"), "\n")
-        .replace(Regex("(?i)</(p|div|li)>"), "\n")
-        .replace(Regex("<a [^<>]*href=\"([^\"<>]*)\"[^<>]*>"), " $1 ")
-        .replace(Regex("<[^<>]+>"), " ")
+        .replace(LINE_TAG, "\n")
+        .replace(LINK_TAG, "$1")
+        .replace(TEXT_TAG, "")
         .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
+        .replace("&amp;", "&")
+
+    // Only markup Google writes, and never across a line: "<3" in one title and "Menu > Instellingen"
+    // in a later one are text, not a tag with every task between them (audit 2026-12-23, round 3).
+    private val LINE_TAG = Regex("(?i)</?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\\b[^<>\n]*>")
+    private val LINK_TAG = Regex("(?i)<a [^<>\n]*href=\"([^\"<>\n]*)\"[^<>\n]*>[^<\n]*(?:<(?!/?a\\b)[^<\n]*){0,20}</a>")
+    private val TEXT_TAG = Regex("(?i)</?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\\s[^<>\n]*)?>")
 
     /** Notion page id from a URL or a dashed/undashed id, as 32 lowercase hex (a page made offline: its temporary id). */
     fun notionId(value: String): String? {
@@ -120,10 +126,14 @@ object Slots {
         val urls = HashMap<String, String>()
         var pending: Int? = null
         var pendingTitle: String? = null
-        for (line in text.lines()) {
+        val lines = text.lines()
+        for ((i, line) in lines.withIndex()) {
             LENGTH.find(line)?.let { pending = it.groupValues[1].toIntOrNull()?.takeIf { m -> m > 0 } }
                 ?: run { if (NUMBERED.containsMatchIn(line)) pending = null }
             if (NUMBERED.containsMatchIn(line)) pendingTitle = line.replace(NUMBERED, "").replace(LENGTH_TAIL, "").trim()
+            // A link in a task's title is part of the title: the task's own link has the next line.
+            val after = lines.getOrNull(i + 1)
+            if (NUMBERED.containsMatchIn(line) && after != null && !NUMBERED.containsMatchIn(after) && hasTaskLink(after)) continue
             TASK_URL.findAll(line).forEach { m ->
                 val id = when {
                     m.groupValues[1].isNotEmpty() -> notionUrlId(m.groupValues[1]) ?: return@forEach
@@ -144,7 +154,11 @@ object Slots {
         return SlotInfo(project?.id, ids, minutes, titles, urls)
     }
 
-    private val NUMBERED = Regex("^\\s*\\d+\\.\\s+")
+    /** Whether a line of a slot holds a task's link. */
+    private fun hasTaskLink(line: String?): Boolean =
+        line != null && TASK_URL.findAll(line).any { m -> m.groupValues[1].isEmpty() || notionUrlId(m.groupValues[1]) != null }
+
+    private val NUMBERED = Regex("^\\s*(\\d+)\\.\\s+")
     private val LENGTH_TAIL = Regex("\\s*\\(\\d{1,4}\\s*min\\)\\s*$")
     private val LENGTH = Regex("^\\s*\\d+\\.\\s+.*?\\((\\d{1,4})\\s*min\\)\\s*$")
 
@@ -268,32 +282,22 @@ object Slots {
         return format(projectName, all.map { it.title to it.url }, all.map { it.minutes })
     }
 
-    private val MARKUP = Regex("(?i)</?(br|p|div|li|ol|ul|a|b|i|u|span|strong|em)\\b[^<>]*>")
-
     /**
      * Planner's own lines of a slot ([block], from [format]) in the [description] the event has now:
      * what somebody else wrote there stays, above or under them. Windows/web: withSlotNotes.
      */
     fun withNotes(description: String, block: String): String {
-        // Edited in Google Calendar, the description is HTML.
-        val text = if (!MARKUP.containsMatchIn(description)) description else description
-            .replace(Regex("(?i)<br\\s*/?>"), "\n")
-            .replace(Regex("(?i)</?(p|div|li|ol|ul)\\b[^<>]*>"), "\n")
-            .replace(Regex("(?i)<a [^<>]*href=\"([^\"<>]*)\"[^<>]*>[^<]*</a>"), "$1")
-            .replace(Regex("<[^<>]+>"), "")
-            .replace("&nbsp;", " ")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&")
-        val lines = text.lines()
+        val lines = plainText(description).lines()
         val header = lines.indexOfFirst { HEADER in it }
-        fun hasTask(i: Int) = lines.getOrNull(i)?.let { x ->
-            TASK_URL.findAll(x).any { m -> m.groupValues[1].isEmpty() || notionUrlId(m.groupValues[1]) != null }
-        } == true
+        // Planner's own task lines count on from 1; a list of somebody's own under them starts again.
+        val counted = HashSet<Int>()
+        if (header != -1) for (i in header + 1 until lines.size) {
+            if (NUMBERED.find(lines[i])?.groupValues?.get(1)?.toIntOrNull() == counted.size + 1) counted.add(i)
+        }
         fun own(i: Int): Boolean {
             val x = lines[i]
             val under = header != -1 && i > header
-            return i == header || hasTask(i) || (NUMBERED.containsMatchIn(x) && (hasTask(i + 1) || under)) ||
+            return i == header || hasTaskLink(x) || i in counted || (NUMBERED.containsMatchIn(x) && hasTaskLink(lines.getOrNull(i + 1))) ||
                 (under && (x.trimStart().startsWith("Project:", ignoreCase = true) || x.trim() == "Taken:"))
         }
         fun part(from: Int, to: Int) = (from until to).filterNot(::own).joinToString("\n") { lines[it] }.replace(Regex("\n{3,}"), "\n\n").trim()

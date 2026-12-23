@@ -2,6 +2,7 @@ package to.wim.planner.data.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -90,5 +91,49 @@ class NotifyRestoreTest {
         val later = LocalDateTime.of(2026, 12, 16, 9, 30)
         assertTrue(NotifyRestore.notTicked(NotifyRestore.momentState(pill8, listOf(pills), emptyList(), later)))
         assertFalse(NotifyRestore.stillOpen(NotifyRestore.momentState(pill8, listOf(pills), emptyList(), later)))
+    }
+
+    @Test fun `an event's reminder stands only while the event is there at that time`() {
+        val r = Reminder("ev:c|e:10", at(9, 50), ReminderKind.EVENT, "x", at(10), false, "event:c|e")
+        val e = CalEvent("c", "e", "x", start = at(10), end = at(11))
+        val other = CalEvent("c", "o", "y", start = at(12), end = at(13))
+        assertTrue(NotifyRestore.eventStands(r, listOf(e, other)) { true })
+        assertFalse("moved", NotifyRestore.eventStands(r, listOf(e.copy(start = at(14), end = at(15)))) { true })
+        assertFalse("declined", NotifyRestore.eventStands(r, listOf(e.copy(attendees = listOf(Attendee("me@x.be", self = true, response = "declined"))))) { true })
+        assertFalse("deleted", NotifyRestore.eventStands(r, listOf(other)) { true })
+        assertTrue("not loaded", NotifyRestore.eventStands(r, listOf(other)) { false })
+        assertTrue("nothing loaded", NotifyRestore.eventStands(r, emptyList()) { true })
+        val made = r.copy(target = "event:c|" + Outbox.TEMP + "1")
+        assertTrue("made offline", NotifyRestore.eventStands(made, listOf(other)) { true })
+        val whole = r.copy(allDay = true, whenMs = at(0))
+        assertTrue("another time zone", NotifyRestore.eventStands(whole, listOf(e.copy(start = at(6), allDay = true))) { true })
+        assertFalse(NotifyRestore.eventStands(whole, listOf(e.copy(start = at(0) + Dates.DAY, allDay = true))) { true })
+    }
+
+    @Test fun `a reminder of an event that was moved says the new time while no other is to come`() {
+        val r = Reminder("ev:c|e:30", at(9, 30), ReminderKind.EVENT, "x", at(10), false, "event:c|e")
+        val e = CalEvent("c", "e", "x", start = at(10, 5), end = at(11))
+        assertEquals(at(10, 5), NotifyRestore.eventMoved(r, listOf(e), at(9, 40))?.whenMs)
+        assertNull("its new reminder is still to come", NotifyRestore.eventMoved(r, listOf(e.copy(start = at(11), end = at(12))), at(9, 40)))
+        assertNull("over", NotifyRestore.eventMoved(r, listOf(e.copy(start = at(9, 35))), at(9, 40)))
+        assertNull("deleted", NotifyRestore.eventMoved(r, emptyList(), at(9, 40)))
+        assertNull("declined", NotifyRestore.eventMoved(r, listOf(e.copy(attendees = listOf(Attendee("me@x.be", self = true, response = "declined")))), at(9, 40)))
+    }
+
+    @Test fun `a supply or count reminder stands while it still says something true`() {
+        val now = LocalDateTime.of(2026, 12, 16, 12, 0)
+        val low = Routine(id = "r1", name = "Pillen", supply = Supply(stock = 2.0, warnLeft = 5.0))
+        val supply = pill8.copy(id = "rt:r1:2026-12-16:09:00:s")
+        val stands = { r: Reminder, x: Routine, logs: List<RoutineLog> -> NotifyRestore.routineStands(r, listOf(x), logs, now, 1) }
+        assertTrue(stands(supply, low, emptyList()))
+        assertFalse("restocked", stands(supply, low.copy(supply = Supply(stock = 30.0, warnLeft = 5.0)), emptyList()))
+        assertFalse("paused", stands(supply, low.copy(paused = true), emptyList()))
+        assertFalse("deleted", NotifyRestore.routineStands(supply, emptyList(), emptyList(), now, 1))
+        val water = Routine(id = "r1", name = "Water", repeat = "count", count = 1, period = "day")
+        val count = pill8.copy(id = "rt:r1:2026-12-16:18:00:c")
+        assertTrue(stands(count, water, emptyList()))
+        assertFalse("done", stands(count, water, listOf(RoutineLog("l", "r1", "2026-12-16", "", "done", 1))))
+        assertFalse("ticked", stands(pill8, pills, listOf(RoutineLog("l", "r1", "2026-12-16", "08:00", "done", 1))))
+        assertTrue(stands(pill8, pills, emptyList()))
     }
 }

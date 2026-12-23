@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import to.wim.planner.PlannerApp
+import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.Reminders
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.watch.WatchSync
@@ -18,11 +19,11 @@ import to.wim.planner.widget.Widgets
 /** An alarm went off: show its notification (only when the thing it is about still exists). */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val r = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
+        val sent = Alarms.decode(intent.getStringExtra(EXTRA_REMINDER)) ?: return
         val snoozed = intent.action?.startsWith(Alarms.SNOOZE_PREFIX) == true
-        if (snoozed) Alarms.unsnooze(context, r.id)
+        if (snoozed) Alarms.unsnooze(context, sent.id)
         // A combined reminder stands for its parts too, so none of them comes late on its own.
-        Reminders.shownIds(r).forEach { Alarms.markFired(context, it) }
+        Reminders.shownIds(sent).forEach { Alarms.markFired(context, it) }
         if (!Notifications.canShow(context)) return
         // Planner's watch app shows it itself when it can, so a tap opens it there (Wim, 2026-12-07);
         // otherwise Android copies the phone's notification to the watch, as before.
@@ -31,12 +32,12 @@ class ReminderReceiver : BroadcastReceiver() {
         app.appScope.launch {
             try {
                 app.ensureStarted()
-                // Done or ticked off since it was snoozed.
-                if (snoozed && !Restore.stillDue(app, r)) return@launch
+                // Done or ticked off since it was snoozed; an event that was moved says its new time.
+                val r = if (snoozed) Restore.standing(app, sent) ?: return@launch else sent
                 // Whatever goes wrong with its buttons, the reminder itself still shows.
                 val buttons = runCatching { QuickActionReceiver.actionsFor(app, r) }.getOrDefault(Notifications.Buttons(emptyList()))
                 // The watch's copy gets the same buttons, those that work there (Wim, 2026-12-18).
-                val notice = WatchData.notice(r, Notifications.reminderText(context, r), Notifications.reminderTitle(context, r), buttons.actions.map { it.name }, Alarms.encode(r))
+                val notice = notice(context, r, buttons)
                 // Or the watch has its own alarm for it (also when the phone can't reach it now).
                 val onWatch = runCatching { WatchSync.notice(app, notice) || WatchSync.watchHas(app, r.id, r.parts.map { it.id }) }.getOrDefault(false)
                 if (!runCatching { Notifications.showReminder(context, r, onWatch, buttons) }.getOrDefault(false)) {
@@ -50,6 +51,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_REMINDER = "reminder"
+
+        /** [r] as the watch shows it. */
+        fun notice(context: Context, r: Reminder, buttons: Notifications.Buttons) =
+            WatchData.notice(r, Notifications.reminderText(context, r), Notifications.reminderTitle(context, r), buttons.actions.map { it.name }, Alarms.encode(r))
     }
 }
 

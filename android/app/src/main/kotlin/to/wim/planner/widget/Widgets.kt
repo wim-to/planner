@@ -63,6 +63,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.MainActivity
 import to.wim.planner.PlannerApp
@@ -104,6 +105,8 @@ import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.notify.Notifications
 import to.wim.planner.notify.TimerReceiver
 import to.wim.planner.watch.WatchActions
+import to.wim.planner.notify.inAppLanguage
+import to.wim.planner.watch.WatchResult
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.theme.DarkColors
@@ -943,12 +946,25 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
 private val TASK = ActionParameters.Key<String>("task")
 private val ENTRY = ActionParameters.Key<String>("entry")
 
+/** Says at the bottom of the screen why a widget's button did nothing: the widget itself has no place for it. */
+private suspend fun tell(ctx: Context, text: Int) = withContext(Dispatchers.Main) {
+    android.widget.Toast.makeText(ctx, ctx.inAppLanguage().getString(text), android.widget.Toast.LENGTH_LONG).show()
+}
+
 /** Play on a task (no other timer running): start it right away, with its fields' default values, as in the app. */
 class StartTimerAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val app = started(context)
         val task = app.repository.state.value.data.tasks.firstOrNull { it.id == parameters[TASK] } ?: return
-        app.repository.startOnce { if (!app.repository.timerRuns()) WatchActions.startChecked(app, task.projectId, task.title, task) }
+        app.repository.startOnce {
+            if (!app.repository.timerRuns()) {
+                when (runCatching { WatchActions.startChecked(app, task.projectId, task.title, task) }.getOrDefault(WatchResult.FAILED)) {
+                    null -> Unit
+                    WatchResult.ON_PHONE -> tell(app, R.string.notify_start_in_app)
+                    else -> tell(app, R.string.notify_action_failed)
+                }
+            }
+        }
     }
 }
 
@@ -960,7 +976,9 @@ class RestartTimerAction : ActionCallback {
         val entry = (data.recent + data.entries).firstOrNull { it.id == parameters[ENTRY] } ?: return
         val d = TimeTracking.restartDetails(entry)
         app.repository.startOnce {
-            if (!app.repository.timerRuns()) app.repository.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId)
+            if (!app.repository.timerRuns() && app.repository.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) == null) {
+                tell(app, R.string.notify_action_failed)
+            }
         }
     }
 }
@@ -1716,7 +1734,7 @@ class TickRoutineAction : ActionCallback {
         if (!store.ready()) return
         if (!store.state.value.loaded || store.state.value.error != null) store.load()
         val r = store.state.value.list.firstOrNull { it.key == parameters[ROUTINE] } ?: return
-        runCatching { store.tick(r) }
+        if (runCatching { store.tick(r) }.isFailure) tell(app, R.string.notify_action_failed)
     }
 }
 

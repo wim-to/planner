@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import to.wim.planner.data.model.DateFields
 import to.wim.planner.data.model.Facets
 import to.wim.planner.data.model.NotionProps
+import to.wim.planner.data.model.NotionText
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Outbox
@@ -178,7 +179,7 @@ class NotionClient(
     suspend fun blocks(pageId: String): JsonObject = caller.obj("GET", "$base/blocks/${dashless(pageId)}/children?page_size=50")
 
     suspend fun updatePage(pageId: String, properties: JsonObject): JsonObject =
-        caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("properties" to properties)))
+        caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("properties" to NotionText.sent(properties))))
 
     suspend fun archivePage(pageId: String) {
         caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("archived" to JsonPrimitive(true))))
@@ -191,7 +192,7 @@ class NotionClient(
             JsonObject(
                 buildMap {
                     put("parent", jsonOf("database_id" to dashless(databaseId)))
-                    put("properties", properties)
+                    put("properties", NotionText.sent(properties))
                     if (link != null) put("children", linkBlock(link)) else if (!children.isNullOrEmpty()) put("children", children)
                 },
             ),

@@ -52,6 +52,40 @@ object NotifyRestore {
         return list.filter { r -> Reminders.partIds(r).none { id -> momentOf(id)?.let { m -> until[m]?.let { r.at < it } } == true } }
     }
 
+    /**
+     * Whether the event of [r] still stands as [r] says it: in [events], not declined and not moved
+     * to another time. One that isn't there is gone only where the events are [loaded] (asked with
+     * the start [r] names); one made offline may have its real id by now.
+     */
+    fun eventStands(r: Reminder, events: List<CalEvent>, loaded: (Long) -> Boolean): Boolean {
+        val e = events.firstOrNull { "event:${it.key}" == r.target }
+        // A whole day starts at another moment in another time zone: moved is a day or more.
+        if (e != null) return !e.declined && if (r.allDay) kotlin.math.abs(e.start - r.whenMs) < Dates.DAY else e.start == r.whenMs
+        return events.isEmpty() || Outbox.TEMP in r.target || !loaded(r.whenMs)
+    }
+
+    /**
+     * [r] as it is for its event that was moved ([eventStands] says no) while that still lies ahead of
+     * [now] and no reminder of its new time is still to come: it says the new time instead of going.
+     */
+    fun eventMoved(r: Reminder, events: List<CalEvent>, now: Long): Reminder? {
+        if (r.kind != ReminderKind.EVENT || r.combined) return null
+        val e = events.firstOrNull { "event:${it.key}" == r.target }?.takeIf { !it.declined && it.start > now } ?: return null
+        val minutes = r.id.substringAfterLast(':').toLongOrNull() ?: return null
+        return if (e.start - minutes * Dates.MINUTE > now) null else r.copy(whenMs = e.start, allDay = e.allDay)
+    }
+
+    /**
+     * Whether the routine reminder [r] still says something true: a low supply while it is low, a count
+     * while something is left to do, a moment while it isn't ticked off; never one of a routine that is gone or paused.
+     */
+    fun routineStands(r: Reminder, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int): Boolean {
+        val (key, day, _) = Reminders.routineMoment(r.id) ?: return true
+        if (!Reminders.isSupply(r) && !Reminders.isCount(r)) return notTicked(momentState(r, routines, logs, now))
+        val routine = routines.firstOrNull { it.key == key }?.takeIf { !it.paused } ?: return false
+        return if (Reminders.isSupply(r)) Routines.supplyLow(routine) else Routines.countLeft(routine, LocalDate.parse(day), logs, weekStart) > 0
+    }
+
     /** When a snooze that was due at [at] shows: then, or a moment after [now] when that passed while the phone was off. */
     fun snoozeAt(at: Long, now: Long): Long = maxOf(at, now + Reminders.LATE_DELAY_MS)
 

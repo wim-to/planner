@@ -283,35 +283,52 @@ export function gtasksApiId(linkId) {
   return btoa(id).replace(/=+$/, '');
 }
 
-/** A slot's "Project:" line and its tasks' links (lib/planning.js parseSlot, the parts Claude needs). */
-export function parseSlot(description) {
-  const text = String(description || '')
+// Only markup Google writes, and never across a line: "<3" in one title and "Menu > Instellingen" in
+// a later one are text, not a tag with every task between them (audit 2026-12-23, round 3).
+const LINE_TAG = /<\/?(?:p|div|li|ol|ul|h[1-6]|blockquote|pre|html-blob)\b[^<>\n]*>/gi;
+const LINK_TAG = /<a [^<>\n]*href="([^"<>\n]*)"[^<>\n]*>[^<\n]*(?:<(?!\/?a\b)[^<\n]*){0,20}<\/a>/gi;
+const TEXT_TAG = /<\/?(?:a|b|i|u|s|em|strong|strike|del|ins|span|font|code|sub|sup|small)(?:\s[^<>\n]*)?>/gi;
+
+/** A slot's description as plain lines (lib/planning.js slotText). */
+const slotText = (description) =>
+  String(description || '')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(p|div|li|ol|ul)[^<>]*>/gi, '\n')
-    .replace(/<a [^<>]*href="([^"<>]*)"[^<>]*>[^<]*<\/a>/gi, '$1')
-    .replace(/<[^<>]+>/g, '')
+    .replace(LINE_TAG, '\n')
+    .replace(LINK_TAG, '$1')
+    .replace(TEXT_TAG, '')
+    .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
+
+/** The task id in one word of a slot's description, or null. */
+function linkedTask(part) {
+  const cu = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i.exec(part);
+  if (cu) return `clickup:${cu[1]}`;
+  const gt = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i.exec(part);
+  if (gt) return `gtasks:${gtasksApiId(gt[1])}`;
+  const n = /notion\.(so|site|com)\//i.test(part) ? /([0-9a-f]{32})(?![0-9a-f])/i.exec(part.replace(/-/g, '')) : null;
+  return n ? `notion:${notionPageId(n[1])}` : null;
+}
+
+/** A slot's "Project:" line and its tasks' links (lib/planning.js parseSlot, the parts Claude needs). */
+export function parseSlot(description) {
+  const text = slotText(description);
   let project = null;
   const tasks = [];
   let pending = null;
-  for (const raw of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/);
+  for (const [i, raw] of lines.entries()) {
     const line = raw.trim();
     const m = /^project:\s*(.+)$/i.exec(line);
     if (m && project === null) project = m[1].trim();
     const numbered = /^\d+\.\s+(.*?)(?:\s*\(\d{1,4}\s*min\))?$/.exec(line);
     if (numbered) pending = numbered[1];
+    // A link in a task's title is part of the title: the task's own link has the next line.
+    const after = (lines[i + 1] || '').trim();
+    if (numbered && !/^\d+\.\s/.test(after) && after.split(/\s+/).some(linkedTask)) continue;
     for (const part of line.split(/\s+/)) {
-      let id = null;
-      const cu = /app\.clickup\.com\/t\/(?:\d+\/)?([A-Za-z0-9_-]+)/i.exec(part);
-      const gt = /tasks\.google\.com\/task\/([A-Za-z0-9_-]+)/i.exec(part);
-      if (cu) id = `clickup:${cu[1]}`;
-      else if (gt) id = `gtasks:${gtasksApiId(gt[1])}`;
-      else if (/notion\.(so|site|com)\//i.test(part)) {
-        const n = /([0-9a-f]{32})(?![0-9a-f])/i.exec(part.replace(/-/g, ''));
-        if (n) id = `notion:${notionPageId(n[1])}`;
-      }
+      const id = linkedTask(part);
       if (id && !tasks.some((t) => t.task_id === id)) {
         tasks.push({ task_id: id, title: pending || '' });
         pending = null;
@@ -642,8 +659,9 @@ async function respondToInvite(args, ctx) {
   const url = `${CALENDAR_API}calendars/${enc(entry.id)}/events/${enc(eventId)}`;
   const current = await ctx.call('google', url, { token });
   const self = (current.attendees || []).find((a) => a.self);
-  if (!self || !(current.attendees || []).some((a) => !a.self)) throw new ToolError(`"${current.summary || ''}" is no invitation to you in this calendar.`);
-  if (self.organizer) throw new ToolError('You organize this event, so there is nothing to answer.');
+  if (!self) throw new ToolError(`"${current.summary || ''}" is no invitation to you in this calendar.`);
+  // Guests can be hidden from you: your own entry is enough (as in the apps).
+  if (self.organizer || current.organizer?.self) throw new ToolError('You organize this event, so there is nothing to answer.');
   const attendees = current.attendees.map((a) => (a.self ? { ...a, responseStatus: answer } : a));
   const updated = await ctx.call('google', `${url}?sendUpdates=all`, { method: 'PATCH', token, body: { attendees } });
   return { answered: eventOut(updated, entry.id, eventProjects(await ctx.settings())) };

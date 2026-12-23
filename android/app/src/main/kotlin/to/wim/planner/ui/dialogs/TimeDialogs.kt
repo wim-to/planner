@@ -510,6 +510,8 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
         opdrachten = if (withOpdracht) vm.opdrachtChoices(p) else emptyList()
         opdrachtenFor = key
     }
+    // What the person changed, not what the form filled in by itself: closing then asks first.
+    var touched by rememberSaveable { mutableStateOf(false) }
     val required = model.settings.project(project)?.time?.descriptionRequired == true
     // "Verplicht" next to Relatie naar taak: Starten waits for a linked task of this project.
     val taskMissing = TimeTracking.taskMissing(model.settings.project(project)?.time, linkedTask?.takeIf { it.projectId == project }?.id)
@@ -531,7 +533,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
     InputSheet(
         title = stringResource(R.string.new_timer),
         onDismiss = onDismiss,
-        dirty = description != firstDescription,
+        dirty = description != firstDescription || touched || togglTouched,
         primary = PanelAction(
             stringResource(if (end == null) R.string.timer_start else R.string.action_save),
             enabled = project != null && (toggl || info != null) && (!required || description.isNotBlank()) && (toggl || !taskMissing) && endValid,
@@ -576,6 +578,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 options = projects,
                 optionLabel = { it.name },
                 onChoose = {
+                    if (it.id != project) touched = true
                     project = it.id
                     chosen = true
                 },
@@ -643,6 +646,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     startDay = if (on == today) null else on.toString()
                     if (on != day || ps != shownMin) since = ps
                     endMin = pe
+                    touched = true
                 },
                 Modifier.weight(1f),
                 defaultEnd = nowMin,
@@ -658,7 +662,10 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                     value = list?.firstOrNull { it.first == opdracht }?.second ?: later,
                     options = listOf("") + list.orEmpty().map { it.first },
                     optionLabel = { id -> if (id.isEmpty()) later else list?.firstOrNull { it.first == id }?.second.orEmpty() },
-                    onChoose = { opdracht = it },
+                    onChoose = {
+                        opdracht = it
+                        touched = true
+                    },
                     enabled = list != null,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(0.dp),
@@ -671,7 +678,10 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             // One row per field with its type's icon, as on the new-task form.
             i.defs.forEach { d ->
                 SheetRow(fieldIcon(d.type)) {
-                    ExtraFieldInputs(listOf(d), extras, { name, v -> extras = extras + (name to v) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
+                    ExtraFieldInputs(listOf(d), extras, { name, v ->
+                        extras = extras + (name to v)
+                        touched = true
+                    }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp))
                 }
             }
             ExtraFieldInputs(emptyList(), extras, { _, _ -> }, missing = i.missing, optionsFailed = i.optionsFailed, failed = i.failed, contentPadding = PaddingValues(vertical = 4.dp))
@@ -685,6 +695,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 // An empty description, or the last task's title, becomes the picked task's title.
                 if (description.isBlank() || description == linkedTask?.title) description = t.title
                 taskId = t.id
+                touched = true
                 pickingTask = false
             },
             onDismiss = { pickingTask = false },
@@ -692,6 +703,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
                 {
                     if (description == linkedTask.title) description = ""
                     taskId = null
+                    touched = true
                     pickingTask = false
                 }
             } else null,

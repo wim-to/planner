@@ -449,6 +449,19 @@ export function dropStale(recent, now = Date.now()) {
   return recent;
 }
 
+const RUN_FIELDS = ['start', 'end', 'running', 'status', 'invoiced'];
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** `e` as a load gave it, with what `after` changed of `before` where `e` still has the old value. Android `TimeTracking.overOld`. */
+export function overOld(e, before, after) {
+  const out = {};
+  // When it ran and its status go together: a timer resumed here and stopped elsewhere has the old status, but another end.
+  for (const group of [RUN_FIELDS, ['description'], ['opdrachtIds']]) if (group.every((k) => sameValue(e[k], before[k]))) for (const k of group) if (!sameValue(before[k], after[k])) out[k] = after[k];
+  const extra = Object.entries(after.extraValues || {}).filter(([k, v]) => !sameValue(v, before.extraValues?.[k]) && sameValue(e.extraValues?.[k], before.extraValues?.[k]));
+  if (extra.length) out.extraValues = { ...e.extraValues, ...Object.fromEntries(extra) };
+  return Object.keys(out).length ? { ...e, ...out, seen: after.seen || e.seen } : e;
+}
+
 /**
  * What was saved in a timer's form while a load was under way, laid over that load's answer: it was
  * asked before the save, and its old text would come back in the open form. `put` answers null for a
@@ -459,6 +472,14 @@ export function createEntryEdits() {
   return {
     record(id, put, now = Date.now()) {
       edits = [...edits.filter((e) => now - e.at < 10 * RECENT_MS), { id, put, at: now }];
+    },
+    /**
+     * A change of `before` into `after` that Notion took: its query can still answer the old entry
+     * for a moment, so it also covers the loads right after it. Only a field that still reads as
+     * `before` had it is behind; one that says something else was changed on another device since.
+     */
+    saved(before, after, now = Date.now()) {
+      this.record(before.id, (e) => overOld(e, before, after), now + RECENT_MS);
     },
     apply(list, startedAt) {
       const during = edits.filter((e) => e.at >= startedAt);

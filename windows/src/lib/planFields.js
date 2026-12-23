@@ -59,7 +59,9 @@ export function planOf({ day, start, end, days = 0 }) {
     if (!isTime(start) || (end && !isTime(end))) return { kind: "invalid" };
     const s = at(day, start);
     if (!end) return { kind: "timed", start: s, minutes: null };
-    const e = addDays(at(day, end), days + (end === "00:00" ? 1 : 0));
+    // The day first, then its clock time: a time that doesn't exist on the first day (the clock
+    // goes forward) can be the end on another.
+    const e = at(ymd(addDays(parseYMD(day), days + (end === "00:00" ? 1 : 0))), end);
     if (e <= s) return { kind: "invalid", endBeforeStart: true };
     return { kind: "timed", start: s, minutes: Math.round((e - s) / 60000) };
 }

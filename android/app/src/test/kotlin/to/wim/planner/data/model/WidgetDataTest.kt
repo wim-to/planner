@@ -200,4 +200,17 @@ class WidgetDataTest {
         val b = WidgetData.blocks(listOf(noon), change, zone).single()
         assertEquals(listOf(720, 780), listOf(b.from, b.to))
     }
+
+    @Test
+    fun `time on the day the clock changes is what passed, and seconds count once added up`() {
+        val change = LocalDate.parse("2026-10-25")
+        val from = java.time.LocalDateTime.parse("2026-10-25T00:00").atZone(zone).toInstant().toEpochMilli()
+        val night = TimeEntry("1", "p", "", from, from + 5 * Dates.HOUR)
+        val now = from + 20 * Dates.HOUR
+        assertEquals(listOf(300L), WidgetData.perDay(listOf(night), listOf(change), now, zone) { true })
+        assertEquals(listOf("p" to 300L), WidgetData.perProject(listOf(night), change, now, zone))
+        val short = List(4) { TimeEntry("s$it", "p", "", from + it * Dates.HOUR + 50_000, from + it * Dates.HOUR + 65_000) }
+        assertEquals(listOf(1L), WidgetData.perDay(short, listOf(change), now, zone) { true })
+        assertEquals(1L, WatchData.weekMinutes(short, from - 14 * Dates.DAY, now + Dates.DAY, change, 1, now, zone))
+    }
 }

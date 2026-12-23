@@ -203,3 +203,28 @@ test('a length no calendar can hold is ignored', () => {
   assert.equal(Number.isNaN(events[0].end.getTime()), false);
   assert.ok(events[0].end > events[0].start);
 });
+
+test('a zone the file only describes, or names with a path in front, keeps its own clock', () => {
+  const described = [
+    'BEGIN:VTIMEZONE',
+    'TZID:Customized Time Zone',
+    'BEGIN:STANDARD', 'DTSTART:16010101T020000', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0500', 'RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11', 'END:STANDARD',
+    'BEGIN:DAYLIGHT', 'DTSTART:16010101T020000', 'TZOFFSETFROM:-0500', 'TZOFFSETTO:-0400', 'RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3', 'END:DAYLIGHT',
+    'END:VTIMEZONE',
+  ];
+  const at = (tz, stamp, zone = []) => parseIcs(ics(...zone, 'BEGIN:VEVENT', `DTSTART;TZID=${tz}:${stamp}`, 'END:VEVENT'))[0].start.toISOString();
+  assert.equal(at('Customized Time Zone', '20261208T100000', described), '2026-12-08T15:00:00.000Z');
+  assert.equal(at('Customized Time Zone', '20260708T100000', described), '2026-07-08T14:00:00.000Z');
+  assert.equal(at('/freeassociation.sourceforge.net/America/New_York', '20261208T100000'), '2026-12-08T15:00:00.000Z');
+  assert.equal(at('/mozilla.org/20050126_1/America/Argentina/Buenos_Aires', '20261208T100000'), '2026-12-08T13:00:00.000Z');
+  assert.equal(at('Arabian Standard Time', '20261208T100000'), '2026-12-08T06:00:00.000Z');
+  assert.equal(at('Singapore Standard Time', '20261208T100000'), '2026-12-08T02:00:00.000Z');
+});
+
+test('a length in days counts days on the clock, also over a clock change', () => {
+  const end = (...l) => parseIcs(ics('BEGIN:VEVENT', ...l, 'END:VEVENT'))[0].end.toISOString();
+  assert.equal(end('DTSTART;TZID=Europe/Brussels:20261024T200000', 'DURATION:P1D'), '2026-10-25T19:00:00.000Z');
+  assert.equal(end('DTSTART;TZID=Europe/Brussels:20261024T200000', 'DURATION:P1DT1H'), '2026-10-25T20:00:00.000Z');
+  assert.equal(end('DTSTART:20261024T180000Z', 'DURATION:P1D'), '2026-10-25T18:00:00.000Z');
+  assert.equal(end('DTSTART;TZID=Europe/Brussels:20261024T200000', 'DURATION:PT24H'), '2026-10-25T18:00:00.000Z');
+});

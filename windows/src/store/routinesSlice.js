@@ -182,12 +182,20 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   };
   const swapLog = (id, next) => setLogs((logs) => (next ? logs.map((l) => (l.id === id ? next : l)) : logs.filter((l) => l.id !== id)));
 
+  /** The pages being made now: temporary id to a promise of the real one (null: refused). */
+  const making = new Map();
+
   /** Writes one log change: [before] the entry as it was (null: a new one), [after] as it becomes (null: gone). */
   async function writeLog(routine, before0, after0) {
     // A planned moment in Google Calendar has no page: ticking it off makes one, going back to
     // planned removes the page (the event stays).
     const strip = ({ event: _event, ...rest }) => rest;
-    const before = before0 && !isEventLog(before0) ? strip(before0) : null;
+    let before = before0 && !isEventLog(before0) ? strip(before0) : null;
+    // Changed while its page was still being made: the change waits for that page (or for its refusal).
+    if (before && making.has(before.id)) {
+      const id = await making.get(before.id);
+      before = id ? { ...before, id } : null;
+    }
     let after = after0 ? strip(after0) : null;
     if (after && isEventLog(after)) after = after.state === 'planned' ? null : { ...after, id: undefined };
     if (!before && !after) return null;
@@ -195,6 +203,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     const n = N(c.acct);
     const id = before ? before.id : tempId();
     const done = writing(id);
+    let made = () => {};
+    if (!before) {
+      making.set(id, new Promise((resolve) => (made = resolve)));
+      making.get(id).then(() => making.delete(id));
+    }
     let saved = id;
     if (before && after) swapLog(id, { ...after, id });
     else if (after) setLogs((logs) => [{ ...after, id }, ...logs]);
@@ -212,10 +225,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         swapLog(id, { ...after, id: page.id, created: page.created_time || new Date().toISOString() });
       } else await n.archive(id);
       done(saved);
+      made(saved);
       await spendStock(routine, before, after);
       return saved;
     } catch (e) {
       done();
+      made(null);
       if (before && after) swapLog(id, before);
       else if (after) swapLog(id, null);
       else setLogs((logs) => [before, ...logs]);
@@ -730,7 +745,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (!(await get().removeEventQuietly(ev))) return false;
         // A single moment comes back as a new event; a moment of "Altijd inplannen" as it was in its
         // series (Android: RoutineStore.unplan).
-        if (!ev.recurringEventId) tell(t('routines.unplannedToast', { name: m.routine.name }), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } }));
+        if (!ev.recurringEventId) tell(t('routines.unplannedToast', { name: m.routine.name }), () => get().createEvent({ calId: ev.calId, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, transparency: ev.transparency, reminders: [], colorId: ev.colorId || undefined, extendedProperties: { private: { plannerRoutine: ev.routineId } } }));
         else tell(t('routines.unplannedToast', { name: m.routine.name }), () => get().restoreOccurrence(ev));
         return true;
       }

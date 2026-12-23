@@ -133,3 +133,14 @@ test('something else done while a Save runs keeps an undo of its own (audit 2026
   await s().undo();
   assert.equal(only().title, was.title);
 });
+
+test('two quick moves, both refused: back to the day Notion has (audit 2026-12-23, round 3)', async () => {
+  const was = only().ps;
+  slow = 20;
+  refuse = true;
+  const both = await Promise.all([s().setPlanning(only(), '2027-02-01', null), s().setPlanning(only(), '2027-02-02', null)]);
+  assert.deepEqual(both, [false, false]);
+  assert.equal(only().ps, was);
+  refuse = false;
+  slow = 0;
+});

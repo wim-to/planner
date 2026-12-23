@@ -395,6 +395,30 @@ object TimeTracking {
         )
     }
 
+    /**
+     * [e] as a load gave it, with what [after] changed of [before] where [e] still has the old value:
+     * Notion's query can answer an entry as it was for a moment after a save. A field that says
+     * something else was changed on another device since (web `overOld`).
+     */
+    fun overOld(e: TimeEntry, before: TimeEntry, after: TimeEntry): TimeEntry {
+        fun <V> pick(of: (TimeEntry) -> V): V = if (of(before) != of(after) && of(e) == of(before)) of(after) else of(e)
+        // When it ran and its status go together: a timer resumed here and stopped elsewhere has the old status, but another end.
+        val run = if (listOf(e.start, e.end, e.running, e.status, e.invoiced) == listOf(before.start, before.end, before.running, before.status, before.invoiced)) e else null
+        fun <V> ran(of: (TimeEntry) -> V): V = if (run != null && of(before) != of(after)) of(after) else of(e)
+        val extra = after.extraValues.filter { (k, v) -> v != before.extraValues[k] && e.extraValues[k] == before.extraValues[k] }
+        val out = e.copy(
+            description = pick { it.description },
+            start = ran { it.start },
+            end = ran { it.end },
+            running = ran { it.running },
+            status = ran { it.status },
+            invoiced = ran { it.invoiced },
+            opdrachtIds = pick { it.opdrachtIds },
+            extraValues = e.extraValues + extra,
+        )
+        return if (out == e) e else out.copy(seen = after.seen ?: e.seen)
+    }
+
     /** Properties written at Stop (or when a logged entry is edited). */
     fun stopProperties(
         cfg: TimeConfig,

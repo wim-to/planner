@@ -298,3 +298,11 @@ test("whole days keep how many they are on another day", () => {
     assert.deepEqual(newTaskPlan(moved), { ps: "2026-12-08", pe: "2026-12-10" });
     assert.deepEqual(newTaskPlan({ day: "2026-12-08", start: "", end: "" }), { ps: "2026-12-08", pe: null });
 });
+
+test('an end that the clock skips on the first day still counts on the next one (audit 2026-12-23, round 3)', () => {
+  // 28 March 2027 has no 02:30 in Brussels, 29 March has.
+  const plan = planOf({ day: '2027-03-28', start: '01:00', end: '02:30', days: 1 });
+  assert.equal(plan.kind, 'timed');
+  const end = new Date(plan.start.getTime() + plan.minutes * 60000);
+  assert.deepEqual([end.getDate(), end.getHours(), end.getMinutes()], [29, 2, 30]);
+});

@@ -193,3 +193,10 @@ test('compactPreview: the sample day follows the switches', () => {
   });
   assert.deepEqual(compactPreview({ compact: true, away: false, location: true }).timed, [{ kind: 'meeting', hour: 10 }, { kind: 'away', hour: 11 }]);
 });
+
+test('a task with only a start late in the evening is not on the next day too (audit 2026-12-23, round 3)', () => {
+  const task = (hm) => ({ key: `t${hm}`, src: 'notion', id: hm, title: hm, projectId: 'p', ps: new Date(`2026-12-23T${hm}:00`).toISOString(), pe: null });
+  const on = (day, hm) => dayBlocks({ day: new Date(2026, 11, day), tasks: [task(hm)], events: [], entries: [], settings: { projects: [{ id: 'p' }], cal: {} }, planning: { meetings: {} } }).timed.length;
+  assert.deepEqual([on(23, '23:15'), on(24, '23:15')], [1, 0]);
+  assert.deepEqual([on(23, '23:45'), on(24, '23:45')], [1, 1]);
+});

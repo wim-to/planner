@@ -840,11 +840,14 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   const startTimer = useStore((s) => s.startTimer);
   const startTogglTimer = useStore((s) => s.startTogglTimer);
   const deleteEntry = useStore((s) => s.deleteEntry);
-  const [description, setDescription] = useState(entry.description);
-  const [opdracht, setOpdracht] = useState(entry.opdrachtIds[0] || '');
+  // Only what is typed or chosen here: the rest follows the entry, which can change on another device while
+  // this form is open. Writing that back as it was put the old text over the new one (audit 2026-12-23).
+  const [typed, setTyped] = useState({});
+  const [extraTyped, setExtraTyped] = useState({});
+  const description = typed.description ?? entry.description;
+  const opdracht = typed.opdracht ?? (entry.opdrachtIds[0] || '');
   const options = useOpdrachtOptions(project);
   const info = useExtraDefs(entry.projectId);
-  const [extra, setExtra] = useState(() => ({ ...(entry.extraValues || {}) }));
   // The required extra fields that were empty when the stop was asked: they stay shown while filled in.
   const [asked, setAsked] = useState(null);
   const [busy, run] = useBusy();
@@ -852,9 +855,10 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   // Filled in here and not stopped yet: leaving asks first.
   const touched = useRef(false);
   useLeaveGuard(() => touched.current);
+  // A field the page doesn't have yet starts with its default value.
+  const extra = { ...(info ? initialExtraValues(info.defs, entry.extraValues || {}) : entry.extraValues), ...extraTyped };
   useEffect(() => {
     if (info && asked === null) {
-      setExtra((x) => initialExtraValues(info.defs, x));
       setAsked(missingRequired(info.defs, entry.extraValues || {}));
     }
   }, [info, asked, entry.extraValues]);
@@ -875,7 +879,8 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
     if (!info || missing.length) return;
     run(async () => {
       // With a timer to start after it, the stop is quiet: one "Timer gewisseld" says both (as without this panel).
-      if (!(await stopTimer(entry, { description, opdrachtId: opdracht || null, end, extraValues: extra, quiet: !!then }))) return;
+      const defaults = Object.fromEntries(Object.entries(extra).filter(([name]) => !(name in (entry.extraValues || {}))));
+      if (!(await stopTimer(entry, { description: typed.description, opdrachtId: typed.opdracht || undefined, end, extraValues: { ...defaults, ...extraTyped }, quiet: !!then }))) return;
       touched.current = false;
       onClose();
       // "Timer wisselen?": the timer that was asked for starts now that this one is stopped.
@@ -886,16 +891,16 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   return (
     <SidePanel title={t('timer.stopTitle')} onClose={onClose} autoFocus>
       <PanelForm id="stop-form" onSubmit={submit}>
-        <TitleInput label={t('event.name')} placeholder={t('event.titleHint')} value={description} required={needDesc} onChange={(v) => { touched.current = true; setDescription(v); }} />
+        <TitleInput label={t('event.name')} placeholder={t('event.titleHint')} value={description} required={needDesc} onChange={(v) => { touched.current = true; setTyped((x) => ({ ...x, description: v })); }} />
         <p className="muted" style={{ margin: 0 }}>{t('timer.stopNeeds')}</p>
         {project && project.time && project.time.opdracht && (
           <Field icon={FIELD_ICON.opdracht} label={t('time.opdracht')} required>
-            <Select value={opdracht} onChange={(v) => { touched.current = true; setOpdracht(v); }} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
+            <Select value={opdracht} onChange={(v) => { touched.current = true; setTyped((x) => ({ ...x, opdracht: v })); }} required options={[['', options ? t('time.chooseOpdracht') : t('common.loading')], ...(options || []).map((o) => [o.id, o.title])]} />
           </Field>
         )}
         {asked && asked.length > 0 && (
           <div className="asked-fields" style={{ display: 'contents' }}>
-            <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => { touched.current = true; setExtra((x) => ({ ...x, [name]: v })); }} />
+            <ExtraFields info={info} values={extra} only={asked} invalid={missing} showAll={tried} onChange={(name, v) => { touched.current = true; setExtraTyped((x) => ({ ...x, [name]: v })); }} />
           </div>
         )}
         <PanelActions

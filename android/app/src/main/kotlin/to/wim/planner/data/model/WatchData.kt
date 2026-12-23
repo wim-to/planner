@@ -130,7 +130,7 @@ object WatchData {
         }
 
         val all = (d.entries + shownState.toggl).distinctBy { it.id }
-        val worked = WidgetData.worked(all.filter { !it.running }, today, now, zone).sumOf { (it.to - it.from).toLong() }
+        val worked = WidgetData.logged(all.filter { !it.running }, today, now, zone) / Dates.MINUTE
         val week = weekMinutes(all, st.data.rangeFrom, st.data.rangeTo, today, settings.weekStart, now, zone)
         val dayStart = Dates.startOfDay(today, zone)
         val entries = all.filter { !it.running && it.end != null && it.end > dayStart }.sortedByDescending { it.start }.take(10).map { e ->
@@ -308,10 +308,10 @@ object WatchData {
         var day = first
         var total = 0L
         while (day <= today) {
-            total += WidgetData.worked(stopped, day, now, zone).sumOf { (it.to - it.from).toLong() }
+            total += WidgetData.logged(stopped, day, now, zone)
             day = day.plusDays(1)
         }
-        return total
+        return total / Dates.MINUTE
     }
 
     /** A task's notes for the watch: without empty lines, at most [WatchTask.NOTES_MAX] characters; null when there are none. */

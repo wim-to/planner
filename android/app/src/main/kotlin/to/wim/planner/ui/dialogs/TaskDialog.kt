@@ -86,6 +86,7 @@ import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NotionBlocks
 import to.wim.planner.data.model.NotionProps
+import to.wim.planner.data.model.KeepRest
 import to.wim.planner.data.model.People
 import to.wim.planner.data.model.Person
 import to.wim.planner.data.model.Plan
@@ -147,6 +148,8 @@ private class TaskForm(private var task: Task, private var cuDueMinute: Int?) {
     val values = mutableStateMapOf<String, Any?>()
     /** The page's dates as Notion has them, with their end (the rows show the start). */
     val dates = mutableMapOf<String, JsonObject>()
+    /** The page's properties as Notion has them: its texts may hold links and looks the rows don't show ([KeepRest]). */
+    var page: JsonObject? = null
     var users by mutableStateOf<List<Person>>(emptyList())
     var statuses by mutableStateOf<List<CuStatus>>(emptyList())
     var cuStatus by mutableStateOf(task.status)
@@ -267,6 +270,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 failed = true
             } else {
                 schema = sc
+                form.page = page.o("properties")
                 sc.props.filter { it.type in TaskProps.EDITABLE && it.name != task.planProp }.forEach { p ->
                     val v = TaskProps.read(p.type, page.o("properties").o(p.name))
                     before[p.name] = v
@@ -345,8 +349,10 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             // The title is a property too: Notion keeps it (Wim, 2026-12-05).
             val title = gtTitle.trim().ifEmpty { task.title }
             val titleProp = schema?.titleProp?.takeIf { it.isNotEmpty() && title != task.title }
-            val fwd = if (titleProp != null) JsonObject(props + (titleProp to TaskProps.title(title))) else props
-            val back = if (titleProp != null) JsonObject(undo + (titleProp to TaskProps.title(task.title))) else undo
+            val texts = types.filterValues { it == "rich_text" }.keys + listOfNotNull(titleProp)
+            val was = form.page?.let { p -> JsonObject(p.filterKeys { it in texts }) }
+            val fwd = KeepRest.keep(if (titleProp != null) JsonObject(props + (titleProp to TaskProps.title(title))) else props, was)
+            val back = JsonObject((if (titleProp != null) undo + (titleProp to TaskProps.title(task.title)) else undo) + KeepRest.restored(fwd.keys, was))
             if (fwd.isEmpty()) return done(task)
             val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
             val opt = schema?.statusOptions?.firstOrNull { it.name == st }
