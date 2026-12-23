@@ -430,3 +430,8 @@ test('Notion: a database with several data sources is recognized', () => {
   assert.equal(isMultiSource(new ApiError('notion', 400, { message: 'Databases with multiple data sources are not supported in this API version.' })), true);
   assert.equal(isMultiSource(new ApiError('notion', 400, { message: 'other' })), false);
 });
+
+test("Google: an invitation whose guest list is hidden still has guests (audit 2026-12-23, round 8)", () => {
+  const e = (organizer, attendees = [{ self: true }]) => fromGoogle({ id: 'x', organizer, start: { dateTime: '2026-11-28T09:00:00Z' }, end: { dateTime: '2026-11-28T10:00:00Z' }, attendees }, 'c').hasGuests;
+  assert.deepEqual([e({ email: 'boss@x.be' }), e({ self: true }), e({ email: 'c' }), e({ email: 'boss@x.be' }, undefined), e({ email: 'boss@x.be' }, [])], [true, false, false, true, false]);
+});

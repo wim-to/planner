@@ -172,6 +172,8 @@ export function makeContext({ env, sub, googleToken, fetchImpl = fetch, now = Da
       }
       if (response.ok) return data;
       if (response.status === 401 && service === 'google' && token === googleToken) throw new AuthError('google');
+      // A server on the way gave up (Cloudflare's own codes are 520-524): that says nothing about the change.
+      if (method !== 'GET' && !url.endsWith('/query') && (response.status === 408 || (response.status >= 502 && response.status <= 504) || (response.status >= 520 && response.status <= 524))) throw unanswered(service, false);
       const message = data?.error?.message || data?.message || data?.err || (typeof data?.error === 'string' ? data.error : '') || response.statusText || 'error';
       if (service === 'toggl' && (response.status === 402 || response.status === 429)) throw new ToolError('Toggl allows only a few calls an hour and that limit is reached. Try again later.');
       throw Object.assign(new ToolError(`${SERVICE_NAMES[service] || service} answered ${response.status}: ${String(message).slice(0, 300)}`), { status: response.status });
@@ -338,7 +340,8 @@ export function parseSlot(description) {
   return { project, tasks };
 }
 
-const hasGuests = (e) => (e.attendees || []).some((a) => !a.self);
+// An organizer can hide the guest list: then Google names only you, on an event that isn't yours.
+const hasGuests = (e) => (e.attendees || []).some((a) => !a.self || (e.organizer && !e.organizer.self));
 
 /** Whether an event is one of Planner's time slots (lib/planning.js isSlot). */
 export function isSlot(e, calendarId, projects) {

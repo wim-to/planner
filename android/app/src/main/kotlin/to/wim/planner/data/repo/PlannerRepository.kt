@@ -1610,14 +1610,14 @@ class PlannerRepository(
         val into = if (keepHosts || asked == null) null else event(hostKey)?.takeIf { !it.allDay }
         val planned = into?.let { Slots.joinPlan(task, it.start, it.end, z) } ?: asked
         if (task.planIn == TaskDates.NOTION && task.planProp == null) {
-            _notices.emit(Notice.NoPlanningProperty)
+            refuse(Notice.NoPlanningProperty)
             return false
         }
         // What the service can't hold is read-only (Wim, 2026-12-04): a read-only planning stays as
         // it is, and where only a day can be written a time is left off.
         val access = planAccess(task)
         if (access == GtaskTimes.Access.NONE || (access == GtaskTimes.Access.DAY && hostKey != null && planned != null)) {
-            _notices.emit(if (access == GtaskTimes.Access.NONE) Notice.ReadOnlyPlanning else Notice.GoogleDayOnly)
+            refuse(if (access == GtaskTimes.Access.NONE) Notice.ReadOnlyPlanning else Notice.GoogleDayOnly)
             return false
         }
         val plan = if (access == GtaskTimes.Access.DAY && planned != null && !planned.allDay) {
@@ -1815,7 +1815,7 @@ class PlannerRepository(
                     val d = st.data.copy(events = st.data.events.filter { it.key != slot.key }, ahead = st.data.ahead.filter { it.key != slot.key })
                     st.copy(data = d, membership = membershipOf(d))
                 }
-                _notices.emit(Notice.WriteFailed(Service.GOOGLE, false, null))
+                refuse(Notice.WriteFailed(Service.GOOGLE, false, null))
                 return@inTurn false
             }
             putSlot(now, change(now, slotLines(slot, now, also)), end)
@@ -2005,8 +2005,8 @@ class PlannerRepository(
 
     /** Moves an event (drag), or with [scope] more of its series; its slot tasks or linked meeting tasks move along. */
     suspend fun moveEvent(e: CalEvent, start: Long, end: Long, notify: Boolean = false, quiet: Boolean = false, scope: SeriesScope = SeriesScope.THIS, went: Map<String, Slots.Went> = emptyMap()): Boolean {
-        if (!canWrite(e.calendarId)) return false.also { _notices.emit(Notice.ReadOnlyCalendar) }
-        if (!e.organizerSelf) return false.also { _notices.emit(Notice.OrganizerOnly) }
+        if (!canWrite(e.calendarId)) return false.also { refuse(Notice.ReadOnlyCalendar) }
+        if (!e.organizerSelf) return false.also { refuse(Notice.OrganizerOnly) }
         if (scope != SeriesScope.THIS && e.recurringEventId != null) return updateEvent(e, EventDraft(e.title, start, end, e.allDay, free = e.free), notify, scope = scope, quiet = quiet)
         val z = zone()
         val kids = _state.value.membership.members[e.key].orEmpty()
@@ -2231,7 +2231,7 @@ class PlannerRepository(
     suspend fun snapIntoSlot(task: Task, start: Long, length: Long, targetKey: String) {
         // A slot gives the task its time: only where Planner can write it (Wim, 2026-12-04).
         if (planAccess(task) != GtaskTimes.Access.ALL) {
-            _notices.emit(if (planAccess(task) == GtaskTimes.Access.NONE) Notice.ReadOnlyPlanning else Notice.GoogleDayOnly)
+            refuse(if (planAccess(task) == GtaskTimes.Access.NONE) Notice.ReadOnlyPlanning else Notice.GoogleDayOnly)
             return
         }
         val slot = event(targetKey)
@@ -2610,7 +2610,7 @@ class PlannerRepository(
             cal(e.calendarId).patch(e.calendarId, e.id, MeetingNotes.fields(id to e.title.ifEmpty { untitled }), z, "none")?.let(::replaceEvent)
             _notices.emit(
                 Notice.NoteChanged("created") {
-                    runCatching { client.archivePage(id) }
+                    runSuspendCatching { client.archivePage(id) }.onFailure { report(it as? Exception ?: throw it, Service.NOTION) }
                     setMeetingNote(currentEvent(e), before, quiet = true)
                     Unit
                 },
@@ -3048,7 +3048,7 @@ class PlannerRepository(
             // Tasks times: the Tasks API ignores it.
             if (task.gOnly) {
                 replaceTask(task)
-                _notices.emit(Notice.ReadOnlyPlanning)
+                refuse(Notice.ReadOnlyPlanning)
                 return false
             }
             var shown = updated.copy(deadline = task.deadline, deadlineFull = task.deadlineFull)
@@ -3743,7 +3743,7 @@ class PlannerRepository(
     private suspend fun pageGone(entry: TimeEntry) {
         recentlyStarted.remove(entry.id)
         replaceEntries { list -> list.filter { it.id != entry.id } }
-        _notices.emit(Notice.PageGone)
+        refuse(Notice.PageGone)
     }
 
     suspend fun deleteEntry(entry: TimeEntry): Boolean = try {
@@ -3913,6 +3913,22 @@ class PlannerRepository(
     }
 
     /**
+     * Makes the Toggl entry [body]. Toggl has no offline queue: when no answer comes, its own list says
+     * whether it was made, else a second try would count the time twice. Windows/web: makeTogglEntry.
+     */
+    private suspend fun makeTogglEntry(acct: String, workspace: Long, body: JsonObject): TogglRawEntry {
+        val known = _state.value.toggl.map { it.id }.toSet()
+        try {
+            return toggl.account(acct).startEntry(workspace, body, acct)
+        } catch (e: ApiException) {
+            if (e.code !in Outbox.NO_ANSWER) throw e
+            val at = Instant.parse(body.s("start")!!).toEpochMilli()
+            val list = runSuspendCatching { toggl.account(acct).timeEntries(at - 60_000, maxOf(at, clock()) + 60_000, acct) }.getOrDefault(emptyList())
+            return list.firstOrNull { "toggl:${it.id}" !in known && Toggl.isMadeFrom(body, it) } ?: throw e
+        }
+    }
+
+    /**
      * Starts a Toggl timer for a Planner project with Toggl Track (Toggl itself stops the account's
      * other running timer): on the Toggl project of [from] (a restart), else the one the project's
      * scope gives ([Toggl.startProjectId]). Toggl's answer goes into the shown list; nothing is
@@ -3928,7 +3944,7 @@ class PlannerRepository(
             val pid = if (chosen != null) chosen.projectId else Toggl.startProjectId(cfg, wsProjects)
             // With [stop]: time that already ended is saved instead of a timer started.
             val body = Toggl.startBody(cfg.workspaceId, description, pid, start ?: clock(), chosen?.taskId, Toggl.startBillable(chosen?.billable, pid, wsProjects), stop, tags)
-            val raw = toggl.account(acct).startEntry(cfg.workspaceId, body, acct)
+            val raw = makeTogglEntry(acct, cfg.workspaceId, body)
             replaceToggl { Toggl.afterStart(it, raw) }
             if (stop != null) _notices.emit(Notice.TimerCreated)
             Toggl.shown(raw, project, _settings.value.projects, Toggl.catalog(_state.value.data.togglProjects))
@@ -4236,7 +4252,7 @@ class PlannerRepository(
     private suspend fun writeGoogleDeadline(task: Task, day: String?): Boolean {
         val client = gtaskTimesClient
         if (client == null || deadlineAccess(task) != GtaskTimes.Access.DAY) {
-            _notices.emit(Notice.ReadOnlyPlanning)
+            refuse(Notice.ReadOnlyPlanning)
             return false
         }
         return try {
@@ -4244,12 +4260,12 @@ class PlannerRepository(
             _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.deadlineWritten(it, task, day)) }
             true
         } catch (e: GtaskTimesException) {
-            _notices.emit(Notice.GoogleTimeFailed(e.kind))
+            refuse(Notice.GoogleTimeFailed(e.kind))
             false
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            _notices.emit(Notice.GoogleTimeFailed(GttError.OTHER))
+            refuse(Notice.GoogleTimeFailed(GttError.OTHER))
             false
         }
     }
@@ -4264,7 +4280,7 @@ class PlannerRepository(
         val client = gtaskTimesClient
         val st = _gtaskTimes.value
         if (client == null || !GtaskTimes.timeWritable(task, st?.connected == true, gttIndex)) {
-            _notices.emit(Notice.GoogleDayOnly)
+            refuse(Notice.GoogleDayOnly)
             return false
         }
         val z = zone()
@@ -4275,19 +4291,31 @@ class PlannerRepository(
             _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.written(it, task, day, time, if (time != null) Dates.parse(value, z) else null)) }
             true
         } catch (e: GtaskTimesException) {
-            _notices.emit(Notice.GoogleTimeFailed(e.kind))
+            refuse(Notice.GoogleTimeFailed(e.kind))
             false
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            _notices.emit(Notice.GoogleTimeFailed(GttError.OTHER))
+            refuse(Notice.GoogleTimeFailed(GttError.OTHER))
             false
         }
     }
 
     // ---------------------------------------------------------------- errors
 
+    /** How many writes failed and said so: an undo whose write did isn't confirmed. */
+    @Volatile
+    var failures = 0
+        private set
+
+    /** Says why something wasn't saved. */
+    private suspend fun refuse(notice: Notice) {
+        failures++
+        _notices.emit(notice)
+    }
+
     private suspend fun report(e: Exception, service: Service?) {
+        failures++
         val api = e as? ApiException
         if (api?.message == GoogleCalendarClient.GONE) {
             // What is gone leaves the calendar too.

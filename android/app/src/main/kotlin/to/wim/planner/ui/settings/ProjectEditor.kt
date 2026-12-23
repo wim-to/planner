@@ -941,7 +941,7 @@ private fun ExtraPropsEditor(t: TimeConfig, props: List<TimeFields.Prop>, vm: Pl
                 value = ep.propName,
                 options = names,
                 optionLabel = { it },
-                onChoose = { n -> update(list.mapIndexed { j, x -> if (j == i) x.copy(propName = n, type = choices.firstOrNull { it.name == n }?.type) else x }) },
+                onChoose = { n -> update(list.mapIndexed { j, x -> if (j == i && n != x.propName) x.copy(propName = n, type = choices.firstOrNull { it.name == n }?.type, defaultValue = null) else x }) },
                 modifier = Modifier.weight(1f),
                 contentPadding = CardField,
             )

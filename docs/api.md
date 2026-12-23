@@ -12,7 +12,7 @@ Defined in `windows/electron/preload.cjs`; handlers in `windows/electron/main.cj
 | `syncAccounts()` | `auth:sync`: takes the Notion and ClickUp sign-ins of this Google account from the Planner server (`/tokens`), then answers like `accounts()` | invoke |
 | `signIn(service)`, `cancelSignIn()`, `signOut(service)` | `auth:*`; service is `google`, `notion` or `clickup` (`signOut` also `toggl`) | invoke |
 | `connectKey('toggl', key)` | `auth:connectKey`: checks the Toggl API token with Toggl's `GET me`, hands it to the Planner server (`PUT /tokens/toggl`) and keeps it like the other sign-ins; `KEY_REFUSED` when Toggl refuses it | invoke |
-| `request(service, {method, path, query, body})` | `api:request`: `electron/apiRequest.cjs` builds the URL on the fixed host of `google`, `gtasks` (Google Tasks, with the Google sign-in), `notion`, `clickup`, `toggl` (only `GET`, Basic authorization), `sync`, `calsync` or `push` (only `POST timer`), adds the token and renews it once on 401 | invoke |
+| `request(service, {method, path, query, body})` | `api:request`: `electron/apiRequest.cjs` builds the URL on the fixed host of `google`, `gtasks` (Google Tasks, with the Google sign-in), `notion`, `clickup`, `toggl` (Basic authorization), `sync`, `calsync` or `push` (only `POST timer`), adds the token and renews it once on 401 | invoke |
 | `openExternal(url)` | `shell:openExternal` (only `http(s)://` URLs) | invoke |
 | `getAutostart()`, `setAutostart(bool)` | `app:getAutostart` / `app:setAutostart` (start with Windows, `--hidden`) | invoke / send |
 | `setTheme(theme)`, `setLocale(locale)` | `app:setTheme`, `app:setLocale` (window frame, tray texts) | send |
@@ -38,7 +38,7 @@ The website offers the same interface from `src/platform/web.js` (tokens in `loc
 | `GET /auth/<service>/callback` | Back to the app: `127.0.0.1:<port>` on Windows, the website on the web |
 | `POST /auth/<service>/token` `{code, state, verifier}`, `POST /auth/<service>/refresh` `{refresh_token}` | Swap the code or renew, with the client secret the app never sees |
 | `GET` / `PUT /sync/<settings\|planning>` | The synced documents per Google account (`Authorization: Bearer <Google token>`); a `PUT` based on an older version gets 409 with the newer copy |
-| `/api/notion/…`, `/api/clickup/…`, `/api/toggl/…` | Website only: passed on to api.notion.com/v1, api.clickup.com/api/v2 and (only `GET`) api.track.toggl.com/api/v9 with the caller's token; nothing kept |
+| `/api/notion/…`, `/api/clickup/…`, `/api/toggl/…` | Website only: passed on to api.notion.com/v1, api.clickup.com/api/v2 and api.track.toggl.com/api/v9 with the caller's token; nothing kept |
 | `DELETE /sync/all` | Deletes everything the server keeps for the account and ends Planner's access at Google (`worker/src/forget.js`) |
 | `PUT` / `DELETE /calsync/token`, `GET /calsync/status`, `POST /calsync/run`, `POST /calsync/clear {calendarId}` | Calendar sync (`worker/src/calsync.js`): turn the scheduled run on or off, last run, run now, remove copies |
 | `PUT` / `DELETE /push/devices` `{token}` | Android: registers or removes the phone's Firebase push token for timer notifications (at most 10 per Google account, the newest kept) |

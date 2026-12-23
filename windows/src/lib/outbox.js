@@ -28,7 +28,7 @@
 //   when it is there; deleting such an item offline deletes the one that was made after all.
 // - Writes to one item that are sent straight away go one after another, so an older one that gets
 //   no answer never ends up over a newer one.
-import { baseOf, fieldKey, fieldTimes, fieldsOf, holds, madeBy, onlyFields, sameField, sameMoment, sameProperty, seenBase, settle, triedAgain } from './outboxFields.js';
+import { baseOf, fieldKey, fieldTimes, fieldsOf, holds, madeBy, onlyFields, sameField, sameMoment, sameProperty, seenBase, settle, triedAgain, withPair } from './outboxFields.js';
 import { SESSION_ENDED } from './sessionGate.js';
 
 const TEMP = 'local-';
@@ -232,7 +232,7 @@ export function accountName(accounts, service, acct) {
 }
 
 /** No answer, or one from a server on the way (Cloudflare's own codes are 520-524) that says nothing about the write: it may have been done. */
-const isNoAnswer = (res) => !!res && (res.status === 0 || res.status === 408 || (res.status >= 502 && res.status <= 504) || (res.status >= 520 && res.status <= 524));
+export const isNoAnswer = (res) => !!res && (res.status === 0 || res.status === 408 || (res.status >= 502 && res.status <= 504) || (res.status >= 520 && res.status <= 524));
 
 /** A Google event that nobody changed since it was made, by Google's own clock (this device's may be off). */
 const isUntouched = (service, item) => service === 'google' && !!item && !!item.created && Math.abs(Date.parse(item.updated) - Date.parse(item.created)) < 2000;
@@ -314,8 +314,11 @@ export function isLikelyFrom(service, body, item) {
     const starts = props.filter(([, v]) => v && v.date && /T/.test(v.date.start || ''));
     const sameStart = ([k, v]) => sameMoment(v.date.start, read(k)?.date?.start);
     // Two entries of the same work, one after the other, have the same title: the start tells them apart.
-    if (starts.length) return starts.some(sameStart);
-    return !!title && sameProperty(title[1], read(title[0])) === true && changedAfter(service, STAMP_MS(service, item.last_edited_time), STAMP_MS(service, item.created_time));
+    // Another title and never changed: another item at the same moment, and ours was never made (audit 2026-12-23, round 8).
+    const sameTitle = !!title && sameProperty(title[1], read(title[0])) === true;
+    const changed = changedAfter(service, STAMP_MS(service, item.last_edited_time), STAMP_MS(service, item.created_time));
+    if (starts.length) return starts.some(sameStart) && (!title || sameTitle || changed);
+    return sameTitle && changed;
   }
   const name = service === 'clickup' ? 'name' : 'title';
   if (!String(b[name] ?? '').trim() || !sameField(service, [name], b, item)) return false;
@@ -780,7 +783,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       // changed after that. Anything else (a series under an id of its own, a queue kept by an older
       // version) is written as a whole.
       const ours = op.tried && (op.own || op.service !== 'google');
-      const body = mine.restore ? mine.changes && mine.changes.body : ours ? onlyFields(full, (p) => get(full, p) !== get(op.tried.body, p)) : full;
+      const body = mine.restore ? mine.changes && mine.changes.body : ours ? onlyFields(full, (p) => withPair(p).some((x) => get(full, x) !== get(op.tried.body, x))) : full;
       const times = { ...timesOf(mine), ...(mine.changes && mine.changes.times) };
       const left = settle(op.service, item, { body, tried: op.tried && op.tried.body, base: mine.restore ? mine.changes && mine.changes.base : ours ? baseOf(full, op.tried.body) : null, newer: newerThan(op, item, times) });
       then = { times, base: baseOf(left.body, item) };

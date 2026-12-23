@@ -102,7 +102,8 @@ export function fromGoogle(item, calId) {
     timedAllDay: allDay && !dateOnly,
     attendees,
     rawAttendees: item.attendees || [],
-    hasGuests: attendees.some((a) => !a.self),
+    // An organizer can hide the guest list: then Google names only you, on an event that isn't yours.
+    hasGuests: attendees.some((a) => !a.self) || (attendees.length > 0 && !(item.organizer ? !!item.organizer.self || item.organizer.email === calId : true)),
     // Declined by you, or by the calendar's own owner when it is another account's calendar you see (its id is that address).
     selfDeclined: attendees.some((a) => (a.self || (a.email || '').toLowerCase() === calId.toLowerCase()) && a.responseStatus === 'declined'),
     status: item.status || 'confirmed',

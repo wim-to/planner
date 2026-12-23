@@ -49,6 +49,7 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TimeConfig
 import to.wim.planner.data.model.TimeEntry
+import to.wim.planner.data.model.TogglConfig
 import to.wim.planner.data.model.TogglEdit
 import to.wim.planner.data.model.a
 import to.wim.planner.data.model.jsonOf
@@ -113,6 +114,10 @@ class TwoDevicesTest {
     /** What Toggl answers about entry 7, when a test says so. */
     private var toggl: HttpResponse? = null
     private var noAnswer = false
+    /** Whether a new Toggl entry whose answer gets lost was made (null: Toggl isn't asked). */
+    private var togglMade: Boolean? = null
+    private var togglList = "[]"
+    private var togglPosts = 0
 
     private val http = FakeHttp { method, url, _, body ->
         val path = url.substringBefore('?')
@@ -120,6 +125,12 @@ class TwoDevicesTest {
             offline -> HttpResponse(0, "")
             path.endsWith("/events/slot2") -> other
             toggl != null && "/time_entries/7" in path -> toggl!!
+            togglMade != null && path.endsWith("/workspaces/1/time_entries") -> {
+                togglPosts++
+                if (togglMade == true) togglList = """[{"id":8,"workspace_id":1,"description":"Mail","start":"${PlannerJson.parseToJsonElement(body!!).jsonObject.s("start")}","stop":null,"duration":-1}]"""
+                HttpResponse(0, "")
+            }
+            togglMade != null && path.endsWith("/me/time_entries") -> HttpResponse(200, togglList)
             method == "GET" && path.endsWith("/events/lunch") -> HttpResponse(200, """{"id":"lunch","attendees":[{"email":"me@x.be","self":true},{"email":"ann@x.be"},{"email":"bob@x.be","optional":true}]}""")
             noAnswer -> HttpResponse(0, "")
             refuseNew && method == "POST" && path.endsWith("/events") -> HttpResponse(403, "{}")
@@ -557,6 +568,23 @@ class TwoDevicesTest {
         save!!.join()
         assertTrue(sent.last().second.toString().contains("\"Mail\""))
         assertEquals("Mail", repo.runningEntry()!!.description)
+        scope.cancel()
+    }
+
+    @Test
+    fun `a Toggl timer whose answer got lost is found in Toggl's list, one that never arrived isn't started (audit 2026-12-23, round 8)`() = runBlocking {
+        val (repo, _) = shown()
+        repo.updateSettings { s -> s.copy(projects = s.projects + Project("t", "Toggl", "#112233", toggl = TogglConfig(1L, "W", "workspace"))) }
+        togglMade = true
+        repo.startTogglTimer("t", "Mail")
+        assertEquals(1, togglPosts)
+        assertEquals(listOf("toggl:8"), repo.state.value.toggl.map { it.id })
+        assertEquals(0, repo.failures)
+        togglMade = false
+        togglList = "[]"
+        repo.startTogglTimer("t", "Bellen")
+        assertEquals(1, repo.failures)
+        assertTrue(repo.state.value.toggl.none { it.description == "Bellen" })
         scope.cancel()
     }
 }

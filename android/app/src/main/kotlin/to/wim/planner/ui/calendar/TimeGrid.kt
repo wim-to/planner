@@ -1536,23 +1536,23 @@ private fun EventBlock(
     val kids = model.shownTasks(e)
     val icon = statusIcon(e) ?: when {
         slot -> Icons.AutoMirrored.Outlined.ListAlt
-        e.guests.isNotEmpty() -> Icons.Outlined.Groups
+        e.withOthers -> Icons.Outlined.Groups
         else -> Icons.Outlined.Event
     }
     val kind = statusKindName(e) ?: stringResource(
         when {
             slot -> R.string.kind_slot
-            e.guests.isNotEmpty() -> R.string.kind_meeting
+            e.withOthers -> R.string.kind_meeting
             else -> R.string.kind_event
         },
     )
     val title = shownTitle(e, e.title)
     // The block's menu: long-press and let go without moving (long-press and move still drags).
-    val writable = !e.onDevice && model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true && (e.organizerSelf || e.guests.isEmpty())
+    val writable = !e.onDevice && model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true && (e.organizerSelf || !e.withOthers)
     val menuKind = when {
         StatusEvents.isStatus(e) -> BlockMenu.Kind.STATUS
         slot -> BlockMenu.Kind.SLOT
-        e.guests.isNotEmpty() -> BlockMenu.Kind.MEETING
+        e.withOthers -> BlockMenu.Kind.MEETING
         else -> BlockMenu.Kind.EVENT
     }
     val actions = BlockMenu.actions(menuKind, e.allDay, writable, kids.size)

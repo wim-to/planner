@@ -325,7 +325,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     val icon = statusIcon(a.event) ?: when {
         a.task != null -> Icons.Outlined.CheckCircleOutline
         a.slot -> Icons.AutoMirrored.Outlined.ListAlt
-        a.event?.guests?.isNotEmpty() == true -> Icons.Outlined.Groups
+        a.event?.withOthers == true -> Icons.Outlined.Groups
         else -> Icons.Outlined.Event
     }
     val e = a.event

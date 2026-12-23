@@ -121,10 +121,12 @@ object OutboxLookup {
             val read = item.o("properties")
             // Two entries of the same work, one after the other, have the same title: the start tells them apart.
             val starts = props.mapNotNull { (k, v) -> (v as? JsonObject).o("date").s("start")?.takeIf { 'T' in it }?.let { k to it } }
-            if (starts.isNotEmpty()) return starts.any { (k, at) -> OutboxFields.sameMoment(at, read.o(k).o("date").s("start")) }
-            val title = props.entries.firstOrNull { (_, v) -> (v as? JsonObject).a("title").any { !(it as? JsonObject).o("text").s("content").isNullOrEmpty() } } ?: return false
-            return OutboxFields.sameProperty(title.value, read?.get(title.key)) == true &&
-                Outbox.changedAfter(service, Outbox.stampMs(item["last_edited_time"]), Outbox.stampMs(item["created_time"]) ?: return false)
+            val title = props.entries.firstOrNull { (_, v) -> (v as? JsonObject).a("title").any { !(it as? JsonObject).o("text").s("content").isNullOrEmpty() } }
+            // Another title and never changed: another item at the same moment, and ours was never made (audit 2026-12-23, round 8).
+            val sameTitle = title != null && OutboxFields.sameProperty(title.value, read?.get(title.key)) == true
+            val changed = Outbox.stampMs(item["created_time"])?.let { Outbox.changedAfter(service, Outbox.stampMs(item["last_edited_time"]), it) } == true
+            if (starts.isNotEmpty()) return starts.any { (k, at) -> OutboxFields.sameMoment(at, read.o(k).o("date").s("start")) } && (title == null || sameTitle || changed)
+            return sameTitle && changed
         }
         val name = if (service == "clickup") "name" else "title"
         if (body.s(name).isNullOrBlank() || OutboxFields.same(service, listOf(name), body, item) != true) return false

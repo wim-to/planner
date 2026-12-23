@@ -1223,7 +1223,7 @@ function EventPanel({ calId, id, onClose }) {
                     onRights={(guestRights) => edit({ guestRights })}
                 />
             ) : (
-                ev.hasGuests && (
+                guestCount > 0 && (
                     <div>
                         <p className="muted small" style={{ margin: 0 }}>
                             {guestCount === 1

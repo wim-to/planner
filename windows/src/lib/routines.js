@@ -548,9 +548,11 @@ export function dayState(routine, day, logs, now = new Date()) {
   if (ymd(day) > ymd(now)) return 'future';
   const states = momentStates(routine, day, logs, now);
   if (!states.length) return 'none';
-  if (states.every((s) => s.state === 'done')) return 'done';
-  if (states.every((s) => s.state === 'skipped')) return 'skipped';
-  if (states.some((s) => s.state === 'done')) return states.some((s) => s.state === 'missed') ? 'partial' : 'open';
+  // What was skipped doesn't count: the rest of the day tells how it went.
+  const counted = states.filter((s) => s.state !== 'skipped');
+  if (!counted.length) return 'skipped';
+  if (counted.every((s) => s.state === 'done')) return 'done';
+  if (counted.some((s) => s.state === 'done')) return counted.some((s) => s.state === 'missed') ? 'partial' : 'open';
   if (states.some((s) => s.state === 'missed')) return 'missed';
   return 'open';
 }
@@ -571,7 +573,7 @@ function asItRan(routine, logs, now) {
 
 /**
  * The streak: due days (count routines: periods) in a row that were fully done, back from today.
- * Today (this period) counts once done and never breaks the streak while it is still going. A
+ * Today (this period) counts once done and never breaks the streak, also not with a moment that is late. A
  * skipped day neither breaks nor adds. Looks back LOG_DAYS days at most (what is loaded).
  */
 export function streak(routine, logs, now = new Date(), weekStart = 1) {
@@ -596,7 +598,7 @@ export function streak(routine, logs, now = new Date(), weekStart = 1) {
     const day = addDays(now, -i);
     const s = dayState(on(day), day, logs, now);
     if (s === 'done') n += 1;
-    else if (s === 'none' || s === 'skipped' || (i === 0 && s === 'open')) continue;
+    else if (s === 'none' || s === 'skipped' || i === 0) continue;
     else break;
   }
   return n;

@@ -32,7 +32,7 @@ object Slots {
      * events (Windows/web: planning.js isSlot).
      */
     fun isSlot(e: CalEvent?, settings: PlannerSettings): Boolean {
-        if (e == null || e.allDay || e.guests.isNotEmpty() || StatusEvents.isStatus(e)) return false
+        if (e == null || e.allDay || e.withOthers || StatusEvents.isStatus(e)) return false
         // Saved in a calendar of its own choice (Wim, 2026-12-17): Planner's slot header and the
         // project id it wrote on the event make it a slot in any calendar. Windows: lib/planning.js isSlot.
         if (e.projectId != null && HEADER in e.description && settings.projects.any { it.id == e.projectId }) return true
@@ -304,15 +304,18 @@ object Slots {
     fun withNotes(description: String, block: String): String {
         val lines = plainText(description).lines()
         val header = lines.indexOfFirst { HEADER in it }
-        // Planner's own task lines count on from 1; a list of somebody's own under them starts again.
-        val counted = HashSet<Int>()
-        if (header != -1) for (i in header + 1 until lines.size) {
-            if (NUMBERED.find(lines[i])?.groupValues?.get(1)?.toIntOrNull() == counted.size + 1) counted.add(i)
+        // A task of Planner's is a numbered line with its link on the next one (Google can put a blank line
+        // between them); any other numbered line is somebody's own (audit 2026-12-23, round 8).
+        val next = arrayOfNulls<String>(lines.size)
+        var last: String? = null
+        for (i in lines.indices.reversed()) {
+            next[i] = last
+            if (lines[i].isNotBlank()) last = lines[i]
         }
         fun own(i: Int): Boolean {
             val x = lines[i]
             val under = header != -1 && i > header
-            return i == header || hasTaskLink(x) || i in counted || (NUMBERED.containsMatchIn(x) && hasTaskLink(lines.getOrNull(i + 1))) ||
+            return i == header || hasTaskLink(x) || (NUMBERED.containsMatchIn(x) && hasTaskLink(next[i])) ||
                 (under && (x.trimStart().startsWith("Project:", ignoreCase = true) || x.trim() == "Taken:"))
         }
         fun part(from: Int, to: Int) = (from until to).filterNot(::own).joinToString("\n") { lines[it] }.replace(Regex("\n{3,}"), "\n\n").trim()

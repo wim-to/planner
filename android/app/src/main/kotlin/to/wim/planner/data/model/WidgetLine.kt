@@ -23,7 +23,7 @@ object WidgetLine {
     fun mark(a: AgendaItem): Mark? = when {
         a.task != null || a.event == null -> null
         a.slot -> Mark.SLOT
-        a.event.guests.isNotEmpty() -> Mark.MEETING
+        a.event.withOthers -> Mark.MEETING
         else -> Mark.EVENT
     }
 

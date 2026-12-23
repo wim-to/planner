@@ -66,7 +66,7 @@ export function TimeFields({
                                     const s = join(ymd(start), v);
                                     set({
                                         start: s,
-                                        end: end && !optionalEnd ? new Date(s.getTime() + (end - start)) : end,
+                                        end: end && !optionalEnd ? shiftEnd(start, end, s) : end,
                                     });
                                 }}
                             />

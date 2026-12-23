@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createToggl, followForm, togglForm, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startBillable, startProjectId, togglEditProblem, togglChanges, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
+import { createToggl, followForm, togglForm, isMadeFrom, isTogglLimit, mapTogglEntries, normalizeToggl, replaceTogglEntry, scopeProjects, shouldLoad, startBillable, startProjectId, togglEditProblem, togglChanges, togglEntryBody, togglStartBody, TOGGL_EDIT_URL } from './toggl.js';
 
 test('normalizeToggl keeps valid scopes and unknown keys, drops the rest', () => {
   assert.deepEqual(normalizeToggl({ workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: 9, extra: 1 }), { workspaceId: 5, workspaceName: 'W', scope: 'workspace', id: null, name: null, extra: 1 });
@@ -182,4 +182,12 @@ test('an edit sends only what changed, so what changed in Toggl meanwhile stays'
   const running = { ...entry, end: null, running: true };
   assert.deepEqual(togglChanges(running, { ...same, description: 'Post', end: null }), { description: 'Post' });
   assert.deepEqual(togglChanges(running, { ...same, start: new Date('2026-12-22T08:00:00Z'), end: null }), { start: '2026-12-22T08:00:00Z' });
+});
+
+test("an entry of Toggl's list is recognized as what a lost try made (audit 2026-12-23, round 8)", () => {
+  const start = new Date('2026-12-23T09:00:00.400Z');
+  const body = togglStartBody({ workspaceId: 7, description: 'Mail', projectId: 42, start });
+  const raw = { id: 1, workspace_id: 7, project_id: 42, description: 'Mail', start: '2026-12-23T09:00:00+00:00', stop: null };
+  assert.equal(isMadeFrom(body, raw), true);
+  for (const other of [{ description: 'x' }, { project_id: 1 }, { workspace_id: 8 }, { start: '2026-12-23T09:01:00Z' }, { stop: '2026-12-23T09:30:00Z' }, { server_deleted_at: 'x' }]) assert.equal(isMadeFrom(body, { ...raw, ...other }), false, JSON.stringify(other));
 });

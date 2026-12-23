@@ -16,6 +16,14 @@ object DeviceKeys {
     /** Taken's Niet ingepland / Alle toggle: "unplanned" or "all" (a view choice, not tied to an account). */
     const val TASKS_SCOPE = "tasks_scope"
     const val TIME_FILTER = "time_filter"
+    const val ROUTINES_FILTER = "routines_filter"
+    /** Each summary's own filter and the folded sections: they name statuses, people and projects. */
+    const val TASKS_STATS_FILTER = "tasks_stats_filter"
+    const val TIME_STATS_FILTER = "time_stats_filter"
+    const val ROUTINES_STATS_FILTER = "routines_stats_filter"
+    const val TASKS_COLLAPSED = "tasks_collapsed"
+    const val TIME_COLLAPSED = "time_collapsed"
+    const val ROUTINES_COLLAPSED = "routines_collapsed"
     /** "0" when Tijd's filter leaves invoiced entries out (Windows' device.timeInvoiced; a view choice, not tied to an account). */
     const val TIME_INVOICED = "time_invoiced"
     const val LAST_PROJECT = "last_time_project"
@@ -39,7 +47,8 @@ object DeviceKeys {
     /** Set while a sign-out of the main account runs, so a start after an interruption finishes it. */
     const val SIGNING_OUT = "signing_out"
 
-    private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, CAL_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT, CALENDAR_WATCH, SERVICE_HOOKS, HC_LEDGER, HC_BACKFILLED, NOTIFY)
+    private val exact = setOf(TASKS_HIDDEN, TIME_HIDDEN, CAL_HIDDEN, TASKS_FILTER, TIME_FILTER, LAST_PROJECT, CALENDAR_WATCH, SERVICE_HOOKS, HC_LEDGER, HC_BACKFILLED, NOTIFY,
+        ROUTINES_FILTER, TASKS_STATS_FILTER, TIME_STATS_FILTER, ROUTINES_STATS_FILTER, TASKS_COLLAPSED, TIME_COLLAPSED, ROUTINES_COLLAPSED)
 
     /** Each widget's own calendars and projects ([to.wim.planner.data.model.WidgetScope]): they point into the account too. */
     fun accountBound(key: String): Boolean = key in exact || key.startsWith(OPDRACHT) || key.startsWith(to.wim.planner.data.model.WidgetScope.PREFIX)

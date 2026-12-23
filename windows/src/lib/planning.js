@@ -154,17 +154,15 @@ export function slotDescription(projectName, tasks) {
 function slotNotes(description) {
   const lines = slotText(description).split(/\r?\n/);
   const header = lines.findIndex((x) => x.includes(SLOT_HEADER));
-  // Planner's own task lines count on from 1; a list of somebody's own under them starts again.
-  const counted = new Set();
-  let next = 1;
-  for (let i = header + 1; header !== -1 && i < lines.length; i += 1) {
-    const m = NUMBERED.exec(lines[i]);
-    if (!m || Number(m[1]) !== next) continue;
-    counted.add(i);
-    next += 1;
+  // A task of Planner's is a numbered line with its link on the next one (Google can put a blank line
+  // between them); any other numbered line is somebody's own (audit 2026-12-23, round 8).
+  const next = [];
+  for (let i = lines.length - 1, n; i >= 0; i -= 1) {
+    next[i] = n;
+    if (lines[i].trim()) n = lines[i];
   }
   const own = (x, i) =>
-    i === header || hasTaskLink(x) || counted.has(i) || (NUMBERED.test(x) && hasTaskLink(lines[i + 1])) || (header !== -1 && i > header && (/^\s*Project:/i.test(x) || x.trim() === 'Taken:'));
+    i === header || hasTaskLink(x) || (NUMBERED.test(x) && hasTaskLink(next[i])) || (header !== -1 && i > header && (/^\s*Project:/i.test(x) || x.trim() === 'Taken:'));
   const part = (from, to) =>
     lines
       .slice(from, to)

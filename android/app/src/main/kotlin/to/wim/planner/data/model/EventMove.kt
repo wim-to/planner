@@ -42,5 +42,5 @@ object EventMove {
      * the organizer's), not on the phone only and not one of Google's birthdays (Google keeps their dates).
      */
     fun canDrag(e: CalEvent, writable: Boolean): Boolean =
-        writable && !e.onDevice && e.eventType != "birthday" && (e.organizerSelf || e.guests.isEmpty())
+        writable && !e.onDevice && e.eventType != "birthday" && (e.organizerSelf || !e.withOthers)
 }

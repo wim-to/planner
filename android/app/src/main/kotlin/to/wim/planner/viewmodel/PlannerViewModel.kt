@@ -866,10 +866,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { whenOpen(done)(HealthSync.backfill(container, force = true)) }
     }
 
+    /** How many writes of a routine failed and said so ([undo]). */
+    private var routineFailures = 0
+
     /** Runs a routine write; a failure shows the app's "not saved" message (the change was put back). */
     private suspend fun <T> routineWrite(block: suspend () -> T): T? = try {
         block()
     } catch (e: RoutineWriteException) {
+        routineFailures++
         _notices.emit(Notice.WriteFailed(Service.NOTION, e.offline, e.message))
         null
     }
@@ -988,6 +992,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun <T> routineCalWrite(block: suspend () -> T): T? = try {
         block()
     } catch (e: RoutineWriteException) {
+        routineFailures++
         if (e.message == GoogleCalendarClient.GONE) viewModelScope.launch { repo.reloadRange() }
         _notices.emit(if (e.message == GoogleCalendarClient.GONE) Notice.EventGone else Notice.WriteFailed(if (e.google) Service.GOOGLE else Service.NOTION, e.offline, e.message))
         null
@@ -1380,8 +1385,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Runs an "Ongedaan maken" and confirms it ("Ongedaan gemaakt", as on Windows). */
     fun undo(action: suspend () -> Unit) {
         write {
+            // An undo that was refused has said so.
+            val failed = repo.failures + routineFailures
             action()
-            _notices.emit(Notice.Undone)
+            if (repo.failures + routineFailures == failed) _notices.emit(Notice.Undone)
         }
     }
 
@@ -1535,7 +1542,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         timeBoardJob?.cancel()
         _timeBoard.value = TimeBoard()
         // The filters named projects of the account that left.
-        _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap())
+        _view.value = _view.value.copy(tasksHidden = emptySet(), timeHidden = emptySet(), calFilter = null, tasksFilter = emptyMap(), timeFilter = emptyMap(),
+            routinesFilter = to.wim.planner.data.model.RoutinesFilter(), tasksStats = to.wim.planner.data.model.StatsFilter(), timeStats = to.wim.planner.data.model.StatsFilter(),
+            routinesStats = to.wim.planner.data.model.StatsFilter(), tasksCollapsed = emptySet(), timeCollapsed = emptySet(), routinesCollapsed = emptySet())
     }
 
     /** Deletes the account's data from Planner's server and signs this phone out ([then]: it ended, either way). */
@@ -2227,21 +2236,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TIME_FILTER = DeviceKeys.TIME_FILTER
         private const val KEY_TASKS_GROUP = "tasks_group"
         private const val KEY_TIME_GROUP = "time_group"
-        private const val KEY_ROUTINES_FILTER = "routines_filter"
+        private const val KEY_ROUTINES_FILTER = DeviceKeys.ROUTINES_FILTER
         private const val KEY_ROUTINES_GROUP = "routines_group"
         private const val KEY_ROUTINES_PERIOD = "routines_period"
-        private const val KEY_TASKS_STATS_FILTER = "tasks_stats_filter"
-        private const val KEY_TIME_STATS_FILTER = "time_stats_filter"
-        private const val KEY_ROUTINES_STATS_FILTER = "routines_stats_filter"
+        private const val KEY_TASKS_STATS_FILTER = DeviceKeys.TASKS_STATS_FILTER
+        private const val KEY_TIME_STATS_FILTER = DeviceKeys.TIME_STATS_FILTER
+        private const val KEY_ROUTINES_STATS_FILTER = DeviceKeys.ROUTINES_STATS_FILTER
         private const val KEY_ROUTINES_SCOPE = "routines_scope"
         const val KEY_SIDE = "side_list"
         const val KEY_LIST_TASKS = "list_tasks"
         const val KEY_LIST_ROUTINES = "list_routines"
         const val KEY_SHEET_OPEN = "sheet_open"
         private const val KEY_GRID_ZOOM = "grid_zoom"
-        private const val KEY_TIME_COLLAPSED = "time_collapsed"
-        private const val KEY_TASKS_COLLAPSED = "tasks_collapsed"
-        private const val KEY_ROUTINES_COLLAPSED = "routines_collapsed"
+        private const val KEY_TIME_COLLAPSED = DeviceKeys.TIME_COLLAPSED
+        private const val KEY_TASKS_COLLAPSED = DeviceKeys.TASKS_COLLAPSED
+        private const val KEY_ROUTINES_COLLAPSED = DeviceKeys.ROUTINES_COLLAPSED
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"
 

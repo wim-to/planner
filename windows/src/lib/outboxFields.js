@@ -145,6 +145,8 @@ export const seenBase = (body, seen) => (seen ? baseOf(onlyFields(body, (p) => a
 const FOLLOWERS = ['due_date_time', 'start_date_time'];
 // Fields that only make sense together.
 const PAIRS = [['start', 'end'], ['due_date', 'due_date_time'], ['start_date', 'start_date_time']];
+/** The fields that go along with the one at `path`, itself included: a date and whether it has a time. */
+export const withPair = (path) => (path.length === 1 && PAIRS.find((x) => x.includes(path[0]))?.map((k) => [k])) || [path];
 
 /**
  * What is left to write of `body` now that the item is `item`: {body, lost}. `tried` is what an

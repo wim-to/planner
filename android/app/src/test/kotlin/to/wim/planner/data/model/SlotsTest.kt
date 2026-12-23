@@ -203,4 +203,17 @@ class SlotsTest {
         val next = Slots.format("Werk", listOf("b" to b))
         assertEquals("$next\n\nMeenemen:\n1. Laptop\n2. Lader", Slots.withNotes("$text\n\nMeenemen:\n1. Laptop\n2. Lader", next))
     }
+
+    @Test
+    fun `somebody's own numbered notes under the tasks stay (audit 2026-12-23, round 8)`() {
+        fun list(vararg n: String) = Slots.format("Acme", n.map { it to "https://app.clickup.com/t/$it" })
+        val notes = "\n\nAfspraken:\n3. Factuur sturen\n4. Jan bellen"
+        assertEquals(list("b") + notes, Slots.withNotes(list("a", "b") + notes, list("b")))
+        val agenda = "\n\nAgenda:\n1. Offerte\n2. Planning"
+        assertEquals(list("a") + agenda, Slots.withNotes(list() + agenda, list("a")))
+        assertEquals(list("b") + "\n\n3. Bel Jan", Slots.withNotes(list("a", "b") + "\n3. Bel Jan", list("b")))
+        // As Google can give it back: a paragraph per line, so a blank line between each.
+        val html = list("a", "b", "c").lines().joinToString("") { "<p>$it</p>" }
+        assertEquals(list("b") + "\n\nZelf", Slots.withNotes("$html<p>Zelf</p>", list("b")))
+    }
 }

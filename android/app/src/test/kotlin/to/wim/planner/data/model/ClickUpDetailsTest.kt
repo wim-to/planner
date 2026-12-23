@@ -63,4 +63,9 @@ class ClickUpDetailsTest {
         assertNull(d.start)
         assertNull(d.estimateMin)
     }
+
+    @Test fun `a line that starts with a huge number is plain text (audit 2026-12-23, round 8)`() {
+        val body = ClickUpDetails.of(Json.parseToJsonElement("""{"markdown_description":"20261223101500. Log\n1. Een"}""").jsonObject, ZoneOffset.UTC).body!!
+        assertEquals(listOf("20261223101500. Log", "Een"), body.lines.map { it.text })
+    }
 }

@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-23: A hidden guest list is still an invitation
+
+An organizer can hide who is invited; Google then names only you. Such an event counted as an event of your own without
+guests, so it could be dragged and become project time. Anything organized by somebody else that has you as attendee
+now counts as a meeting (`hasGuests`, Android `CalEvent.withOthers`, the assistant).
+
+## 2026-12-23: A new Toggl entry without an answer is looked up
+
+Toggl isn't in the offline queue. When a start gets no answer, Planner reads Toggl's list and takes the entry with the
+same text, project and start (`isMadeFrom`), instead of saying it failed and counting the time twice on a second try.
+
 ## 2026-12-23: One workout logged by two apps counts once
 
 A watch and Strava each write the same run to Health Connect, and a routine counted both. Sessions that share at least
