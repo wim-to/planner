@@ -132,6 +132,30 @@ remind e2 EVENT "Dentist"
 remind b2 BIRTHDAY "Sam"
 look 3-mixed
 
+clear
+# Snoozer (or Android's own Snooze) holds a routine's reminder while Planner shows it again, as it
+# does whenever its process starts: nothing may show, above all no empty "Routines" summary. And
+# once it is ticked off meanwhile, nothing comes back.
+active() { adb shell cmd notification list | tr -d '\r' | grep "|$PKG|"; }
+remind h1 ROUTINE "Vitamins"
+sleep 2
+hidden=$(active)
+for k in $hidden; do adb shell "cmd notification snooze --for 600000 '$k'" > /dev/null; sleep 1; done
+sleep 2
+left=$(active | grep -c .)
+[ -n "$hidden" ] && [ "$left" = 0 ] && ok=PASS || ok=FAIL
+result $ok 4-hidden "$(echo "$hidden" | grep -c .) hidden, $left still in sight"
+remind h1 ROUTINE "Vitamins"
+sleep 3
+left=$(active | grep -c .)
+result "$( [ "$left" = 0 ] && echo PASS || echo FAIL )" 4-shown-again "$left in sight"
+# "h1".hashCode()
+cancel 3273
+for k in $hidden; do adb shell "cmd notification unsnooze '$k'" > /dev/null; sleep 1; done
+sleep 3
+left=$(active | grep -c .)
+result "$( [ "$left" = 0 ] && echo PASS || echo FAIL )" 4-ticked-off "$left came back"
+
 {
   echo "# Notification icons"
   echo

@@ -65,6 +65,31 @@ object NotifyGroups {
         return shown.filter { it.group == group && it.summary }
     }
 
+    /** A reminder Planner showed that nobody took away ([Alarms.shown]): its notification id and the bundle it went in. */
+    data class Kept(val id: Int, val bundle: String?)
+
+    /**
+     * The bundle of notification [id] when it is out of sight without being taken away: another app
+     * (Snoozer) or Android's own Snooze holds it. Shown again it has to go in that same bundle:
+     * Android only updates the hidden copy, so a summary with a new key would show on its own, an
+     * empty "Routines" (Wim, 2026-12-24).
+     */
+    fun hiddenBundle(kept: List<Kept>, shown: List<Shown>, id: Int): String? =
+        if (shown.any { it.id == id && it.tag == null }) null else kept.firstOrNull { it.id == id }?.bundle
+
+    /**
+     * The bundle whose hidden summary goes together with the hidden notification [id]: nothing else is
+     * left in it. Android doesn't do this for hidden ones, so the summary would come back alone.
+     */
+    fun hiddenSummaryLeft(kept: List<Kept>, shown: List<Shown>, id: Int): String? {
+        val bundle = hiddenBundle(kept, shown, id) ?: return null
+        val others = kept.any { it.id != id && it.bundle == bundle } || shown.any { it.group == bundle && !it.summary }
+        return if (others) null else bundle
+    }
+
+    /** The group a bundle's key belongs to ([keyFor]). */
+    fun ofBundle(bundle: String): Group? = Group.entries.firstOrNull { bundle.startsWith(it.key + ":") }
+
     /**
      * The tasks bundle's summary is the Routines one (channel, icon and name) while only routines
      * show in it: the one about to be posted is a routine ([routine]) and so is every other

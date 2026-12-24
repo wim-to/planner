@@ -143,7 +143,8 @@ object Notifications {
             ReminderKind.ROUTINE -> R.drawable.ic_notify_routine
             else -> R.drawable.ic_notify_task
         }
-        val bundle = bundleKey(ctx, r.kind)
+        // Held by Snoozer (or Android's own Snooze): back in its own bundle, else only a new, empty summary shows.
+        val bundle = NotifyGroups.hiddenBundle(kept(ctx), shown(ctx), r.id.hashCode()) ?: bundleKey(ctx, r.kind)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
             .ownIcon()
@@ -182,7 +183,7 @@ object Notifications {
             .also {
                 if (it) {
                     // Kept until it is taken away, so it comes back after a restart, a stop or a crash.
-                    Alarms.showing(ctx, r)
+                    Alarms.showing(ctx, r, bundle)
                     clearReplaced(ctx, r.id.hashCode(), to.wim.planner.data.model.Reminders.partIds(r))
                 }
             }
@@ -206,7 +207,20 @@ object Notifications {
                     Alarms.gone(ctx, it.id)
                 }
         }
+        // Those that Snoozer holds go too, else they all come back at once.
+        cancelHidden(ctx) { it.id.hashCode() != id && ReminderRules.replaces(parts, to.wim.planner.data.model.Reminders.partIds(it)) }
     }
+
+    /** Takes away the reminders for which [which] holds that are out of sight but not gone ([NotifyGroups.hiddenBundle]). */
+    private fun cancelHidden(ctx: Context, which: (Reminder) -> Boolean) {
+        val showing = shown(ctx).filter { it.tag == null }.map { it.id }.toSet()
+        Alarms.shown(ctx).map { it.reminder }
+            .filter { it.id.hashCode() !in showing && which(it) }
+            .forEach { cancelReminder(ctx, it.id.hashCode()) }
+    }
+
+    /** The reminders that were not taken away, as [NotifyGroups] needs them. */
+    private fun kept(ctx: Context): List<NotifyGroups.Kept> = Alarms.shown(ctx).map { NotifyGroups.Kept(it.reminder.id.hashCode(), it.bundle) }
 
     /** The group key for a new notification of [kind] ([NotifyGroups.keyFor]). */
     fun bundleKey(ctx: Context, kind: ReminderKind): String {
@@ -262,11 +276,14 @@ object Notifications {
     /**
      * Takes away the reminder notification [id] (a button's answer or the reminder itself), and with
      * it its bundle's summary when it was the last one there ([NotifyGroups.summariesLeft]), so no
-     * empty "Taken" notification shows for a moment.
+     * empty "Taken" notification shows for a moment. Also when Snoozer holds them both
+     * ([NotifyGroups.hiddenSummaryLeft]): Android then drops the hidden copies.
      */
     fun cancelReminder(ctx: Context, id: Int) {
         val nm = NotificationManagerCompat.from(ctx)
-        NotifyGroups.summariesLeft(shown(ctx), id).forEach { nm.cancel(it.tag, it.id) }
+        val shown = shown(ctx)
+        NotifyGroups.summariesLeft(shown, id).forEach { nm.cancel(it.tag, it.id) }
+        NotifyGroups.hiddenSummaryLeft(kept(ctx), shown, id)?.let { b -> NotifyGroups.ofBundle(b)?.let { nm.cancel(b, it.summaryId) } }
         nm.cancel(id)
         Alarms.gone(ctx, id)
     }
@@ -284,6 +301,7 @@ object Notifications {
                 .filter { it.id in hashes || ReminderRules.dismissedBy(ids, null, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
                 .forEach { cancelReminder(ctx, it.id) }
         }
+        cancelHidden(ctx) { ReminderRules.dismissedBy(ids, it.id, to.wim.planner.data.model.Reminders.partIds(it)) }
     }
 
     /** The ids the watch gets when [r]'s notification is taken away here ([to.wim.planner.watch.WatchSync.dismiss]). */

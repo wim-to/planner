@@ -98,4 +98,33 @@ class NotifyGroupsTest {
         assertEquals(false, NotifyGroups.routinesOnly(listOf(summary, routine, task), b, routine = true, routinesChannel = "routines"))
         assertEquals(false, NotifyGroups.routinesOnly(listOf(summary, routine), b, routine = false, routinesChannel = "routines"))
     }
+
+    private val hiddenIn = "planner.tasks:1"
+    private val kept = listOf(NotifyGroups.Kept(11, hiddenIn), NotifyGroups.Kept(12, "planner.tasks:2"), NotifyGroups.Kept(13, null))
+
+    @Test
+    fun aHiddenReminderShownAgainKeepsItsBundle() {
+        // Snoozer holds it: a summary with a new key would show alone, an empty "Routines".
+        assertEquals(hiddenIn, NotifyGroups.hiddenBundle(kept, emptyList(), 11))
+        // Still in sight, new, or shown by a version that didn't keep the bundle: as before.
+        assertEquals(null, NotifyGroups.hiddenBundle(kept, listOf(NotifyGroups.Shown(11, null, hiddenIn, summary = false)), 11))
+        assertEquals(null, NotifyGroups.hiddenBundle(kept, emptyList(), 99))
+        assertEquals(null, NotifyGroups.hiddenBundle(kept, emptyList(), 13))
+    }
+
+    @Test
+    fun theLastHiddenReminderOfABundleTakesItsHiddenSummaryAlong() {
+        assertEquals(hiddenIn, NotifyGroups.hiddenSummaryLeft(kept, emptyList(), 11))
+        // Another one of the bundle is hidden too, or shows: the summary stays.
+        assertEquals(null, NotifyGroups.hiddenSummaryLeft(kept + NotifyGroups.Kept(14, hiddenIn), emptyList(), 11))
+        assertEquals(null, NotifyGroups.hiddenSummaryLeft(kept, listOf(NotifyGroups.Shown(14, null, hiddenIn, summary = false)), 11))
+        // In sight: summariesLeft decides.
+        assertEquals(null, NotifyGroups.hiddenSummaryLeft(kept, listOf(NotifyGroups.Shown(11, null, hiddenIn, summary = false)), 11))
+    }
+
+    @Test
+    fun aBundleKeyTellsItsGroup() {
+        for (g in NotifyGroups.Group.entries) assertEquals(g, NotifyGroups.ofBundle(NotifyGroups.keyFor(g, emptyList(), 5)))
+        assertEquals(null, NotifyGroups.ofBundle("other:5"))
+    }
 }
