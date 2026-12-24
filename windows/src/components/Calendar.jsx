@@ -45,6 +45,7 @@ import {
     dropStart,
     overMidnight,
     chipLayout,
+    titleLines,
     insertIndex,
     minutesAt,
     moveItem,
@@ -1669,7 +1670,10 @@ function Block({ block, day, hourH, now, snap }) {
     const lay = tasks.length ? chipLayout(style.height, tasks.length) : null;
     const inline = !!lay && lay.header > 0;
     const oneLine = lay ? inline : short;
-    const showTime = lay ? lay.time : !short && !noEnd;
+    // The hours beside the grid show the time (Wim, 2026-12-24), so the title takes the block's lines;
+    // only a block whose end is dragged says where it lands.
+    const sizing = resizeTo !== null;
+    const wraps = !lay && !oneLine && !sizing;
     const perRow = lay
         ? inline
             ? tasks.map(() => lay.header)
@@ -1721,8 +1725,8 @@ function Block({ block, day, hourH, now, snap }) {
     return (
         <div
             ref={setRefs}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
-            style={style}
+            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
+            style={wraps ? { ...style, "--title-lines": titleLines(style.height) } : style}
             role="group"
             aria-label={title}
             onPointerDown={onPointerDown}
@@ -1744,17 +1748,10 @@ function Block({ block, day, hourH, now, snap }) {
                     {isEvent && kindIcon(block.kind)}
                     <span className="ellipsis">{title}</span>
                 </span>
-                {(!lay || showTime) && (
+                {sizing && (
                     <span className="bm">
-                        {fmtTime(start)}
-                        {showTime && (
-                            <>
-                                {" "}
-                                <span className="bm-end">
-                                    – {fmtTime(end)}
-                                </span>
-                            </>
-                        )}
+                        {fmtTime(start)}{" "}
+                        <span className="bm-end">– {fmtTime(end)}</span>
                     </span>
                 )}
             </button>

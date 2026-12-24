@@ -4267,3 +4267,12 @@ One round (`docs/audit/2026-12-23-full/report.md`). The choices in it:
 - `CLAUDE.md` now names `people.googleapis.com` (contacts, read only), which the apps used and
   `PRIVACY.md` described already.
 
+
+## 2026-12-24: No time on the blocks of the hour grid
+
+Blocks in Dag, 3 dagen and Week no longer show their time (Wim): the hours beside the grid already do,
+and the title gets the room, wrapped over as many lines as fit. Events, time slots, planned tasks and
+routines alike, on the phone, the PC and the website. Week is included, so Planning is the only
+view that shows times (the phone's Week already left them out). Two times stay: the one a block shows while its
+end is dragged, and a task's own time inside a time slot or meeting, which the grid can't show.
+Screen readers still hear every time.

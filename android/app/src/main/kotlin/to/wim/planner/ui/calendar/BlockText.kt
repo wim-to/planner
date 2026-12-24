@@ -7,7 +7,7 @@ import kotlin.math.floor
  * be read). Same width as the narrow rule in windows/src/index.css (@container max-width: 72px).
  */
 object BlockText {
-    /** Below this width (dp) a block drops its icon to the title's first line, its time line, and wraps its title. */
+    /** Below this width (dp) a block drops its icon to the title's first line. */
     const val NARROW = 72f
 
     fun narrow(width: Float): Boolean = width < NARROW

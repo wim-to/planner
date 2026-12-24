@@ -892,21 +892,24 @@ export function insertIndex(y, rows, x) {
 /**
  * How `count` tasks fit in an event block `height` high (Wim, 2026-12-08: a slot keeps its
  * length, so a short one must still show its tasks). The title takes `title`, every line under
- * it `line`. Room for all tasks and the time: one task per line under the time. Room for the tasks
- * only: the time goes. More tasks than lines: they share the lines side by side, equally wide, the
- * first lines taking one more. No line under the title: the tasks share the title's line.
- * Returns {time, header (tasks on the title's line), rows (tasks per line under the title)}.
+ * it `line`. Room for all tasks: one task per line. More tasks than lines: they share the lines
+ * side by side, equally wide, the first lines taking one more. No line under the title: the tasks
+ * share the title's line. No time line: the hours beside the grid show it (Wim, 2026-12-24).
+ * Returns {header (tasks on the title's line), rows (tasks per line under the title)}.
  * Same rule as ChipLayout on Android.
  */
 export function chipLayout(height, count, title = CHIP_TITLE, line = CHIP_LINE) {
   const free = Math.max(0, Math.floor((height - title) / line));
-  if (!count) return { time: free >= 1, header: 0, rows: [] };
-  if (!free) return { time: false, header: count, rows: [] };
-  if (count < free) return { time: true, header: 0, rows: Array(count).fill(1) };
-  if (count === free) return { time: false, header: 0, rows: Array(count).fill(1) };
+  if (!count) return { header: 0, rows: [] };
+  if (!free) return { header: count, rows: [] };
+  if (count <= free) return { header: 0, rows: Array(count).fill(1) };
   const rows = Array.from({ length: free }, (_, i) => Math.floor(count / free) + (i < count % free ? 1 : 0));
-  return { time: false, header: 0, rows };
+  return { header: 0, rows };
 }
+
+/** How many lines of title fit in a block `height` high without tasks (borders and padding: 6 px, a line 15.6 px, index.css): at least one. */
+export const titleLines = (height) => Math.max(1, Math.floor((height - 6) / 15.6));
+
 /** The title line of an event block and every line of tasks under it, in px (index.css). */
 export const CHIP_TITLE = 20;
 export const CHIP_LINE = 18;

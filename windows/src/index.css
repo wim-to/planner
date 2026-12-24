@@ -1435,9 +1435,28 @@ select.input {
 .block .bm-end {
     white-space: nowrap;
 }
+/* The title takes the block's lines (titleLines in lib/planning.js): the hours beside the grid show
+   the time (Wim, 2026-12-24). The icon stays at the first line. */
+@container (min-width: 72.01px) {
+    .block.wraps .bt {
+        align-items: flex-start;
+    }
+    .block.wraps .bt > svg,
+    .block.wraps .bt > .rt-icon,
+    .block.wraps .bt > .rt-mark {
+        margin-top: 1px;
+    }
+    .block.wraps .bt .ellipsis {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: var(--title-lines, 1);
+        white-space: normal;
+        overflow-wrap: break-word;
+        hyphens: auto;
+    }
+}
 /* A narrow block (Week on a small screen, or events side by side): the icon moves into the title's
-   first line, the title wraps over the block and the start time goes (the grid shows it), as on the
-   phone (BlockText.kt). A time slot or routine keeps its icon there (Wim, 2026-12-17). */
+   first line and the title wraps over the block, as on the phone (BlockText.kt). A time slot or routine keeps its icon there (Wim, 2026-12-17). */
 @container (max-width: 72px) {
     .block:not(:has(ol)) .bt {
         display: block;

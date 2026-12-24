@@ -628,19 +628,26 @@ test('plannedLabel: day with start and end, only a start without an end, only th
 
 test('chipLayout: a short slot still shows all its tasks', async () => {
   const { chipLayout } = await import('./planning.js');
-  // 2 hours at 48 px an hour: title, time and both tasks one per line.
-  assert.deepEqual(chipLayout(96, 2), { time: true, header: 0, rows: [1, 1] });
-  // 1 hour: one line under the title, so both tasks share it and the time goes.
-  assert.deepEqual(chipLayout(48, 2), { time: false, header: 0, rows: [2] });
-  // As many lines as tasks: one per line, without the time.
-  assert.deepEqual(chipLayout(56, 2), { time: false, header: 0, rows: [1, 1] });
+  // 2 hours at 48 px an hour: the title and both tasks one per line.
+  assert.deepEqual(chipLayout(96, 2), { header: 0, rows: [1, 1] });
+  // 1 hour: one line under the title, so both tasks share it.
+  assert.deepEqual(chipLayout(48, 2), { header: 0, rows: [2] });
+  // As many lines as tasks: one per line.
+  assert.deepEqual(chipLayout(56, 2), { header: 0, rows: [1, 1] });
   // More tasks than lines: the first lines take one more.
-  assert.deepEqual(chipLayout(56, 5), { time: false, header: 0, rows: [3, 2] });
+  assert.deepEqual(chipLayout(56, 5), { header: 0, rows: [3, 2] });
   // Half an hour: the tasks share the title's line.
-  assert.deepEqual(chipLayout(24, 3), { time: false, header: 3, rows: [] });
-  // No tasks: the time shows when there is a line for it.
-  assert.deepEqual(chipLayout(24, 0), { time: false, header: 0, rows: [] });
-  assert.deepEqual(chipLayout(48, 0), { time: true, header: 0, rows: [] });
+  assert.deepEqual(chipLayout(24, 3), { header: 3, rows: [] });
+  assert.deepEqual(chipLayout(24, 0), { header: 0, rows: [] });
+  assert.deepEqual(chipLayout(48, 0), { header: 0, rows: [] });
+});
+
+test('titleLines: a title takes the lines that fit, never half a line', async () => {
+  const { titleLines } = await import('./planning.js');
+  assert.equal(titleLines(22), 1); // half an hour at 48 px an hour
+  assert.equal(titleLines(46), 2); // an hour
+  assert.equal(titleLines(94), 5); // two hours
+  assert.equal(titleLines(4), 1);
 });
 
 test('insertIndex: chips side by side count by their middle', () => {

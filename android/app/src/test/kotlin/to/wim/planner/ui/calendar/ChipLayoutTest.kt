@@ -9,23 +9,23 @@ class ChipLayoutTest {
     @Test
     fun aShortSlotStillShowsAllItsTasks() {
         // Same cases as chipLayout on Windows and the web.
-        assertEquals(ChipLayout.Layout(true, 0, listOf(1, 1)), lay(96f, 2))
-        assertEquals(ChipLayout.Layout(false, 0, listOf(2)), lay(48f, 2))
-        assertEquals(ChipLayout.Layout(false, 0, listOf(1, 1)), lay(56f, 2))
-        assertEquals(ChipLayout.Layout(false, 0, listOf(3, 2)), lay(56f, 5))
-        assertEquals(ChipLayout.Layout(false, 3, emptyList()), lay(24f, 3))
-        assertEquals(ChipLayout.Layout(false, 0, emptyList()), lay(24f, 0))
-        assertEquals(ChipLayout.Layout(true, 0, emptyList()), lay(48f, 0))
+        assertEquals(ChipLayout.Layout(0, listOf(1, 1)), lay(96f, 2))
+        assertEquals(ChipLayout.Layout(0, listOf(2)), lay(48f, 2))
+        assertEquals(ChipLayout.Layout(0, listOf(1, 1)), lay(56f, 2))
+        assertEquals(ChipLayout.Layout(0, listOf(3, 2)), lay(56f, 5))
+        assertEquals(ChipLayout.Layout(3, emptyList()), lay(24f, 3))
+        assertEquals(ChipLayout.Layout(0, emptyList()), lay(24f, 0))
+        assertEquals(ChipLayout.Layout(0, emptyList()), lay(48f, 0))
     }
 
     @Test
     fun aDropLandsWhereTheChipsAreDrawn() {
-        // One per line under the time: by height.
+        // One per line under the title: by height.
         val rows = lay(96f, 2)
-        assertEquals(0, ChipLayout.indexAt(rows, 2, 0.5f, 0.5f))
-        assertEquals(0, ChipLayout.indexAt(rows, 2, 1.2f, 0.5f))
-        assertEquals(1, ChipLayout.indexAt(rows, 2, 1.8f, 0.5f))
-        assertEquals(2, ChipLayout.indexAt(rows, 2, 3.5f, 0.5f))
+        assertEquals(0, ChipLayout.indexAt(rows, 2, -0.5f, 0.5f))
+        assertEquals(0, ChipLayout.indexAt(rows, 2, 0.2f, 0.5f))
+        assertEquals(1, ChipLayout.indexAt(rows, 2, 0.8f, 0.5f))
+        assertEquals(2, ChipLayout.indexAt(rows, 2, 2.5f, 0.5f))
         // Side by side: by the chip's middle.
         val side = lay(56f, 5)
         assertEquals(0, ChipLayout.indexAt(side, 5, 0.5f, 0.1f))
