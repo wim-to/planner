@@ -127,6 +127,8 @@ fun RoutineChip(
     resizing: String? = null,
     /** A long press let go: the time grid selects the block (a handle to change its end). */
     onHold: (() -> Unit)? = null,
+    /** A chip in Maand: the text of the other chips there, which is as high as the chip. */
+    month: Boolean = false,
 ) {
     val open = LocalRoutineMoment.current
     val tall = height != null
@@ -147,7 +149,8 @@ fun RoutineChip(
         TitleIcon(RoutineIcons.of(m.routine.icon), blockAccent(color))
         Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
         val room = Modifier.weight(1f, fill = false)
-        if (narrow) Text(m.routine.name, style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = room)
+        if (month) Text(m.routine.name, style = monthText(), fontWeight = FontWeight.Medium, color = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = room)
+        else if (narrow) Text(m.routine.name, style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = room)
         else BlockTitle(m.routine.name, text, if (resizing == null) height else null, 4.dp, room)
         if (resizing != null && !narrow) {
             Spacer(Modifier.width(4.dp))

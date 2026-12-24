@@ -330,7 +330,7 @@ private val EDGE_STEP = 6.dp
 
 /** A height made for one line of text, growing with the phone's text size so the line isn't cut in half. */
 @Composable
-private fun textHeight(dp: Dp): Dp = dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+internal fun textHeight(dp: Dp): Dp = dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
 
 /** The least height of a block: one line. */
 private val MIN_BLOCK: Dp @Composable get() = textHeight(18.dp)

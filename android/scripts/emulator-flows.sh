@@ -680,6 +680,25 @@ fi
 # The menu is gone after Back, and the day view is still there.
 check_pref still-day view day
 
+# ------------------------------------------------------------------ the timer bar as a pill
+# Scrolling folds the timer bar to a pill beside "+", a tap opens it again; Maand starts with the
+# pill and a touch on the month folds an opened bar (Wim, 2026-12-24).
+FLOW=timer-pill
+demo_start "view=day\ntheme=light\nlang=nl\n"
+check_text bar "Stoppen"
+adb shell input swipe 300 1300 300 900 600; sleep 1.5
+check_text folded "Lopende timer"
+check_gone folded-stop "Stoppen" 1
+check_tap unfold "Lopende timer" --contains
+check_text unfolded "Stoppen"
+demo_start "view=month\ntheme=light\nlang=nl\n"
+check_text month-pill "Lopende timer"
+check_gone month-stop "Stoppen" 1
+check_tap month-unfold "Lopende timer" --contains
+check_text month-bar "Stoppen"
+hswipe 900 200 250
+check_text month-folded "Lopende timer"
+
 # ------------------------------------------------------------------ task onto the all-day row
 # A task dragged from the hours onto the all-day row is planned for that whole day, also when the
 # hours are scrolled down: the hidden early hours under the row once took the drop (Wim, 2026-12-03).
@@ -693,7 +712,8 @@ dump
 lies=$($UI find "$OUT/ui.xml" "Verjaardag Lies" --contains) || lies=
 ly=${lies#* }
 # The running timer's bar names the same task: only look above it.
-stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=
+# Scrolling folded that bar to a pill, which reads "Lopende timer, <name>, <time>".
+stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=$($UI find "$OUT/ui.xml" "Lopende timer" --contains) || stop=
 low=2000
 [ -n "$stop" ] && low=$(( ${stop#* } - 110 ))
 at=

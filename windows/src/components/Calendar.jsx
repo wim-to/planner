@@ -106,7 +106,7 @@ import { filterHidden } from "../lib/drawerFilter.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
-import { allDayRow, linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { MONTH_NARROW, MONTH_WIDE, allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import { linesIn, rowLines, stackLines } from "../lib/headerLines.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
 import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
@@ -1863,17 +1863,19 @@ function MonthGrid({ days, anchor }) {
     // As many items per day as fit (as Google Calendar): measured from the height of a cell.
     const grid = useRef(null);
     const [fit, setFit] = useState(3);
+    // Lower chips under 600 px, as on the phone, so a day shows more items (Wim, 2026-12-24).
+    const sizes = useMedia("(max-width: 599px)") ? MONTH_NARROW : MONTH_WIDE;
     useLayoutEffect(() => {
         const el = grid.current;
         if (!el) return undefined;
         const measure = () =>
-            setFit(linesThatFit(el.firstElementChild?.offsetHeight));
+            setFit(linesThatFit(el.firstElementChild?.offsetHeight, sizes));
         measure();
         if (typeof ResizeObserver === "undefined") return undefined;
         const ro = new ResizeObserver(measure);
         ro.observe(el);
         return () => ro.disconnect();
-    }, []);
+    }, [sizes]);
     return (
         <div
             style={{
@@ -1901,6 +1903,7 @@ function MonthGrid({ days, anchor }) {
                         key={ymd(week[0])}
                         week={week}
                         fit={fit}
+                        sizes={sizes}
                         anchor={anchor}
                         now={now}
                         data={data}
@@ -1914,9 +1917,6 @@ function MonthGrid({ days, anchor }) {
     );
 }
 
-/** Top of a bar's line in a month week: the cell's padding and day number (28 px), then 22 px a line. */
-const barTop = (line) => 28 + line * 22;
-
 /**
  * One week of the month: the day cells (drop targets; a click on a day or its number opens it) with the items
  * over them, an item on several days as one bar across them (weekLayout, as Google Calendar and
@@ -1924,7 +1924,7 @@ const barTop = (line) => 28 + line * 22;
  * item for that whole day, as the phone's month and the all-day row; items don't move in the
  * month (Wim, 2026-12-11).
  */
-function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
+function MonthWeek({ week, fit, sizes, anchor, now, data, onOpenDay, t, locale }) {
     const openPanel = useStore((s) => s.openPanel);
     const row = useRef(null);
     const held = useRef(false);
@@ -1997,7 +1997,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
                     style={{
                         left: `calc(${(bar.first / 7) * 100}% + 3px)`,
                         width: `calc(${((bar.last - bar.first + 1) / 7) * 100}% - 6px)`,
-                        top: barTop(bar.line),
+                        top: barTop(bar.line, sizes),
                     }}
                 >
                     {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
@@ -2017,7 +2017,7 @@ function MonthWeek({ week, fit, anchor, now, data, onOpenDay, t, locale }) {
                         style={{
                             left: `calc(${(col / 7) * 100}% + 3px)`,
                             width: `calc(${100 / 7}% - 6px)`,
-                            top: barTop(layout.moreLine[col]),
+                            top: barTop(layout.moreLine[col], sizes),
                         }}
                         onClick={() => onOpenDay(week[col])}
                     >

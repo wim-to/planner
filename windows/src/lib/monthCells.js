@@ -9,10 +9,26 @@ export const CELL_CHROME = 32;
 export const CHIP_LINE = 22;
 export const CHIP_GAP = 2;
 
-/** Item lines that fit a cell [height] px high (3 when it is not measured yet). */
-export function linesThatFit(height) {
+/**
+ * The sizes of a month week. [top]: where the first chip line starts, [line]: a chip and its gap,
+ * [gap]: that gap, [chrome]: all a cell takes besides its chips.
+ */
+export const MONTH_WIDE = { top: 28, line: CHIP_LINE, gap: CHIP_GAP, chrome: CELL_CHROME };
+/**
+ * A phone-width window (under 600 px): chips of 14 px with 1 px between, as the Android app's Maand
+ * (Wim, 2026-12-24), so a day shows as many items as can be read. Page: index.css, `.mcell` and `.mbar` there.
+ */
+export const MONTH_NARROW = { top: 24, line: 15, gap: 1, chrome: 26 };
+
+/** Item lines that fit a cell [height] px high (3 when it is not measured yet), in a month of these [sizes]. */
+export function linesThatFit(height, sizes = MONTH_WIDE) {
   if (!(height > 0)) return 3;
-  return Math.max(0, Math.floor((height - CELL_CHROME + CHIP_GAP) / CHIP_LINE));
+  return Math.max(0, Math.floor((height - sizes.chrome + sizes.gap) / sizes.line));
+}
+
+/** Top of chip line [line] in a month week. */
+export function barTop(line, sizes = MONTH_WIDE) {
+  return sizes.top + line * sizes.line;
 }
 
 /** How many of [count] items a cell with room for [fit] lines shows: all, or one less to leave a line for "+N more". */

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clipToBounds
@@ -73,22 +74,27 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.readableOn
 import java.time.LocalDate
 
-/** One item line in a month cell: a 16 dp chip plus the 2 dp gap below it. */
-private val MONTH_CHIP = 16.dp
-private val MONTH_LINE = MONTH_CHIP + 2.dp
+/**
+ * One item in a month cell: a 14 dp chip, as low as Google Calendar's, so a day shows as many items as
+ * can be read (Wim, 2026-12-24). It grows with the text size, so a line is never cut in half.
+ */
+private val MONTH_CHIP: Dp @Composable get() = textHeight(14.dp)
 
-/** The top of a day tile: 4 dp, the day number (22 dp) and 4 dp under it. */
-private val MONTH_HEAD = 30.dp
+/** The space under a chip. */
+private val MONTH_CHIP_GAP = 1.dp
 
-/** Space between the day tiles. */
-private val MONTH_GAP = 2.dp
+/** The day number's line. */
+private val MONTH_NUMBER = 20.dp
 
-/** Room under the last week for "+" and the running timer. */
-private val MONTH_BOTTOM = 88.dp
+/** The top of a day tile: 2 dp, the day number and 2 dp under it. */
+private val MONTH_HEAD = MONTH_NUMBER + 4.dp
+
+/** Space around each day tile. */
+private val MONTH_GAP = 1.dp
 
 /**
  * Month, as Google Calendar's (Wim, 2026-12-05): a rounded tile per day, the weeks filling the
- * whole area, and on each day as many items (events, time slots, planned tasks) as fit, each a chip
+ * whole area down to the Taken sheet ("+" and the timer's pill float over the last week, Wim, 2026-12-24), and on each day as many items (events, time slots, planned tasks) as fit, each a chip
  * in its colour; an item on several days is one bar across them. When not all fit, the last line
  * says "+N more". A tap on a day opens it in the day view; holding a day (on an item too) starts a
  * new item for that whole day, as a tap on the all-day row of the time grid (Wim, 2026-12-11). Items
@@ -158,18 +164,20 @@ fun MonthView(
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f).clipToBounds().onGloballyPositioned { viewArea[0] = it },
         ) {
-            // The month fills the screen, its last week above "+" and the running timer. Only where the
-            // weeks would get too low to read (a phone on its side) it scrolls.
-            val weekH = MonthGrid.weekHeight(maxHeight - MONTH_BOTTOM, weeks.size)
+            // The month fills the screen. Only where the weeks would get too low to read (a phone on its
+            // side) it scrolls.
+            val chipH = MONTH_CHIP
+            val lineH = chipH + MONTH_CHIP_GAP
+            val weekH = MonthGrid.weekHeight(maxHeight, weeks.size, chipH)
             val gridH = weekH * weeks.size
-            val scrolls = gridH + MONTH_BOTTOM > maxHeight + 1.dp
-            val fit = MonthGrid.linesThatFit(gridH, weeks.size)
+            val scrolls = gridH > maxHeight + 1.dp
+            val fit = MonthGrid.linesThatFit(gridH, weeks.size, chipH)
             val colW = maxWidth / 7
             Box(
                 // A pull downwards goes on to pull-to-refresh, and a finger that moved is a pull, not a
                 // tap that opens a day.
                 (if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical))
-                    .padding(bottom = MONTH_BOTTOM).fillMaxWidth().height(gridH)
+                    .fillMaxWidth().height(gridH)
                 .onGloballyPositioned { weeksArea[0] = it }
                 .pointerInput(shown) {
                     detectTapGestures(
@@ -200,23 +208,23 @@ fun MonthView(
                             }
                         }
                         layout.bars.forEach { bar ->
-                            val place = Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + MONTH_LINE * bar.line)
+                            val place = Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + lineH * bar.line)
                                 .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
                             when (val item = bar.item) {
-                                is AgendaItem -> MonthChip(item, model, place)
-                                is CalMoment -> RoutineChip(item, drag, place.height(MONTH_CHIP))
+                                is AgendaItem -> MonthChip(item, model, place.height(chipH))
+                                is CalMoment -> RoutineChip(item, drag, place.height(chipH), month = true)
                             }
                         }
                         layout.hidden.forEachIndexed { col, n ->
                             if (n > 0) {
                                 Text(
                                     pluralStringResource(R.plurals.month_more, n, n),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = monthText(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip,
-                                    modifier = Modifier.offset(x = colW * col + MONTH_GAP + 4.dp, y = MONTH_GAP + MONTH_HEAD + MONTH_LINE * layout.moreLine[col])
-                                        .width(colW - MONTH_GAP * 2 - 6.dp).height(MONTH_CHIP),
+                                    modifier = Modifier.offset(x = colW * col + MONTH_GAP + 4.dp, y = MONTH_GAP + MONTH_HEAD + lineH * layout.moreLine[col])
+                                        .width(colW - MONTH_GAP * 2 - 6.dp).height(chipH),
                                 )
                             }
                         }
@@ -247,7 +255,7 @@ private fun DayTile(
     modifier: Modifier,
 ) {
     val newLabel = stringResource(R.string.action_new)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(8.dp)
     val label = Format.dayLong(d)
     Column(
         modifier.padding(MONTH_GAP)
@@ -266,13 +274,13 @@ private fun DayTile(
                 onClick { onOpen(); true }
                 onLongClick(newLabel) { onCreate(); true }
             }
-            .padding(top = 4.dp),
+            .padding(top = 2.dp),
     ) {
         // The number at the start, the day line's icons beside it.
         // One fixed-height line: the number stays at the top left in every cell (Wim, 2026-12-09).
-        Row(Modifier.padding(horizontal = 2.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 2.dp).height(MONTH_NUMBER), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(22.dp).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+            Modifier.size(MONTH_NUMBER).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -290,6 +298,10 @@ private fun DayTile(
         }
     }
 }
+
+/** The text of a month chip: 11sp on a 14sp line, as high as the chip. */
+@Composable
+internal fun monthText(): TextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp)
 
 /**
  * One item in the month: an event or time slot on a chip filled with its colour (as Google
@@ -311,7 +323,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
     }
     val look = if (task) Modifier.plannedLook(fill, MaterialTheme.colorScheme.surfaceContainerLowest, shape) else Modifier.clip(shape).background(fill)
     Row(
-        modifier.height(MONTH_CHIP).then(look)
+        modifier.then(look)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -329,7 +341,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
         }
         Text(
             shownTitle(a.event, a.title),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            style = monthText(),
             fontWeight = FontWeight.Medium,
             color = text,
             maxLines = 1,
@@ -343,17 +355,18 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
 object MonthGrid {
     /**
      * How many item lines fit in a day tile when the weeks get [height] together: the tile less its
-     * margin (2 dp around) and its top (the day number with 4 dp above and below); each line is a
-     * chip and a gap, and the last line needs no gap.
+     * margin (1 dp around) and its top (the day number with 2 dp above and below); each line is a
+     * [chip] high chip and a gap, and the last line needs no gap.
      */
-    fun linesThatFit(height: Dp, weeks: Int): Int {
+    fun linesThatFit(height: Dp, weeks: Int, chip: Dp): Int {
         if (weeks <= 0) return 0
         val content = height / weeks - MONTH_GAP * 2 - MONTH_HEAD
-        return ((content + (MONTH_LINE - MONTH_CHIP)) / MONTH_LINE).toInt().coerceAtLeast(0)
+        return ((content + MONTH_CHIP_GAP) / (chip + MONTH_CHIP_GAP)).toInt().coerceAtLeast(0)
     }
 
     /** A week's height when the weeks share [height]: at least enough for the day number and two lines. */
-    fun weekHeight(height: Dp, weeks: Int): Dp = maxOf(height / weeks.coerceAtLeast(1), MONTH_GAP * 2 + MONTH_HEAD + MONTH_LINE * 2)
+    fun weekHeight(height: Dp, weeks: Int, chip: Dp): Dp =
+        maxOf(height / weeks.coerceAtLeast(1), MONTH_GAP * 2 + MONTH_HEAD + (chip + MONTH_CHIP_GAP) * 2)
 
     /** The weeks of [days] that hold a day of [month]: a month that fits in five weeks drops the sixth. */
     fun shownDays(days: List<LocalDate>, month: LocalDate): List<LocalDate> =
