@@ -40,9 +40,9 @@ sleep 5
 adb shell input keyevent KEYCODE_HOME
 
 now=$(( $(date +%s) * 1000 ))
-# remind ID KIND TITLE: what the alarm sends (Alarms.encode).
+# remind ID KIND TITLE [TARGET]: what the alarm sends (Alarms.encode).
 remind() {
-  local json="{\"id\":\"$1\",\"at\":$now,\"kind\":\"$2\",\"title\":\"$3\",\"whenMs\":$((now + 3600000)),\"allDay\":false,\"target\":\"task:$1\",\"hours\":0}"
+  local json="{\"id\":\"$1\",\"at\":$now,\"kind\":\"$2\",\"title\":\"$3\",\"whenMs\":$((now + 3600000)),\"allDay\":false,\"target\":\"${4:-task:$1}\",\"hours\":0}"
   adb shell "am broadcast -n $PKG/to.wim.planner.notify.ReminderReceiver --es reminder '$json'" > /dev/null
   sleep 2
 }
@@ -133,28 +133,40 @@ remind b2 BIRTHDAY "Sam"
 look 3-mixed
 
 clear
-# Snoozer (or Android's own Snooze) holds a routine's reminder while Planner shows it again, as it
-# does whenever its process starts: nothing may show, above all no empty "Routines" summary. And
-# once it is ticked off meanwhile, nothing comes back.
+# Snoozer holds a routine's reminder while Android stops Planner and starts it again. While it is
+# held nothing may show, above all no empty "Routines" summary; let go, the reminder itself must be
+# back. Held again and ticked off meanwhile, nothing comes back. Its target is no task, so the made-up
+# data doesn't say it is over.
 active() { adb shell cmd notification list | tr -d '\r' | grep "|$PKG|"; }
-remind h1 ROUTINE "Vitamins"
-sleep 2
-hidden=$(active)
-for k in $hidden; do adb shell "cmd notification snooze --for 600000 '$k'" > /dev/null; sleep 1; done
-sleep 2
-left=$(active | grep -c .)
-[ -n "$hidden" ] && [ "$left" = 0 ] && ok=PASS || ok=FAIL
-result $ok 4-hidden "$(echo "$hidden" | grep -c .) hidden, $left still in sight"
-remind h1 ROUTINE "Vitamins"
-sleep 3
-left=$(active | grep -c .)
-result "$( [ "$left" = 0 ] && echo PASS || echo FAIL )" 4-shown-again "$left in sight"
+count() { active | grep -c .; }
+# hold MS: snoozes the notifications in $held, as Snoozer does; letting go is a snooze of a second.
+hold() { for k in $held; do adb shell "cmd notification snooze --for $1 '$k'" > /dev/null; done; sleep 4; }
+check() { result "$( [ "$2" = "$3" ] && echo PASS || echo FAIL )" "$1" "$4: $2 (expected $3)" "${5:-}"; }
 # "h1".hashCode()
-cancel 3273
-for k in $hidden; do adb shell "cmd notification unsnooze '$k'" > /dev/null; sleep 1; done
-sleep 3
-left=$(active | grep -c .)
-result "$( [ "$left" = 0 ] && echo PASS || echo FAIL )" 4-ticked-off "$left came back"
+H1=3273
+remind h1 ROUTINE "Vitamins" "other:h1"
+held=$(active)
+check 4-shown "$(echo "$held" | grep -c "|$H1|")" 1 "reminders in sight"
+hold 600000
+check 4-held "$(count)" 0 "in sight while held"
+adb shell "kill -9 \$(pidof $PKG)"
+sleep 2
+adb shell am start -W -n $ACT > /dev/null
+sleep 8
+adb shell input keyevent KEYCODE_HOME
+check 4-restarted "$(count)" 0 "in sight after Planner started again"
+hold 1000
+adb shell cmd statusbar expand-notifications
+sleep 2
+shot 4-back
+adb shell cmd statusbar collapse
+check 4-back "$(active | grep -c "|$H1|")" 1 "reminders back" 4-back.png
+check 4-back-title "$(grep -c 'text="Vitamins"' "$OUT/shots/4-back.xml")" 1 "with its own title" 4-back.png
+held=$(active)
+hold 600000
+cancel $H1
+hold 1000
+check 4-ticked-off "$(count)" 0 "back after it was ticked off"
 
 {
   echo "# Notification icons"

@@ -4294,7 +4294,8 @@ scroll, so there it starts as a pill. The PC and the website have the timer in t
 Wim: with Snoozer on, Planner's routine notifications appeared empty. Snoozer hides a reminder with
 its bundle's summary, and Android doesn't tell Planner. Each time Planner's process started it took the
 reminder for lost and showed it again: Android only updated the hidden reminder, but the summary had a
-new key and showed alone, an empty "Routines". Planner now keeps in which bundle each reminder went
+new key and showed alone, an empty "Routines". Switching Snoozer off must bring back the reminder
+itself, not only that header (Wim). Planner now keeps in which bundle each reminder went
 (`planner_alarms`, on the device only) and shows it again in that one. A hidden reminder that is ticked
 off, or replaced by the next "Blijven herinneren" one, goes with its summary, so it doesn't come back
 when Snoozer is switched off. Fixed in Planner, not in Snoozer: Snoozer can't tell an empty summary from
