@@ -143,7 +143,8 @@ object Notifications {
             ReminderKind.ROUTINE -> R.drawable.ic_notify_routine
             else -> R.drawable.ic_notify_task
         }
-        val bundle = bundleKey(ctx, r.kind)
+        // Snoozed (by Android or another app): back in its own bundle, else only a new, empty summary shows.
+        val bundle = NotifyGroups.hiddenBundle(kept(ctx), shown(ctx), r.id.hashCode()) ?: bundleKey(ctx, r.kind)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
             .ownIcon()
@@ -182,7 +183,7 @@ object Notifications {
             .also {
                 if (it) {
                     // Kept until it is taken away, so it comes back after a restart, a stop or a crash.
-                    Alarms.showing(ctx, r)
+                    Alarms.showing(ctx, r, bundle)
                     clearReplaced(ctx, r.id.hashCode(), to.wim.planner.data.model.Reminders.partIds(r))
                 }
             }
@@ -202,18 +203,29 @@ object Notifications {
                 .filter { it.id != id && it.tag == null }
                 .filter { ReminderRules.replaces(parts, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
                 .forEach {
-                    NotificationManagerCompat.from(ctx).cancel(it.id)
+                    cancel(ctx, null, it.id)
                     Alarms.gone(ctx, it.id)
                 }
         }
+        // Those that are snoozed go too, else they all come back at once.
+        cancelHidden(ctx) { it.id.hashCode() != id && ReminderRules.replaces(parts, to.wim.planner.data.model.Reminders.partIds(it)) }
     }
+
+    /** Takes away the reminders for which [which] holds that are out of sight but not gone ([NotifyGroups.hiddenBundle]). */
+    private fun cancelHidden(ctx: Context, which: (Reminder) -> Boolean) {
+        val showing = shown(ctx).filter { it.tag == null }.map { it.id }.toSet()
+        Alarms.shown(ctx).map { it.reminder }
+            .filter { it.id.hashCode() !in showing && which(it) }
+            .forEach { cancelReminder(ctx, it.id.hashCode()) }
+    }
+
+    /** The reminders that were not taken away, as [NotifyGroups] needs them. */
+    private fun kept(ctx: Context): List<NotifyGroups.Kept> = Alarms.shown(ctx).map { NotifyGroups.Kept(it.reminder.id.hashCode(), it.bundle) }
 
     /** The group key for a new notification of [kind] ([NotifyGroups.keyFor]). */
     fun bundleKey(ctx: Context, kind: ReminderKind): String {
         val group = NotifyGroups.of(kind)
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-        val showing = runCatching { nm?.activeNotifications.orEmpty().filter { it.id == group.summaryId }.map { it.notification.group } }
-            .getOrDefault(emptyList())
+        val showing = shown(ctx).filter { it.id == group.summaryId }.map { it.group }
         return NotifyGroups.keyFor(group, showing, System.currentTimeMillis())
     }
 
@@ -248,27 +260,37 @@ object Notifications {
         post(ctx, group.summaryId, summary, tag = bundle)
     }
 
-    /** Planner's notifications that show now ([NotifyGroups.Shown]); empty when Android doesn't say. */
+    /** Planner's notifications that show now ([NotifyGroups.Shown]), without those just taken away; empty when Android doesn't say. */
     private fun shown(ctx: Context): List<NotifyGroups.Shown> {
         val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return emptyList()
         return runCatching {
-            nm.activeNotifications.map { sbn ->
+            val all = nm.activeNotifications.map { sbn ->
                 val n = sbn.notification
                 NotifyGroups.Shown(sbn.id, sbn.tag, n.group, n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0, n.channelId)
             }
+            leaving.without(all, android.os.SystemClock.elapsedRealtime())
         }.getOrDefault(emptyList())
     }
 
     /**
      * Takes away the reminder notification [id] (a button's answer or the reminder itself), and with
      * it its bundle's summary when it was the last one there ([NotifyGroups.summariesLeft]), so no
-     * empty "Taken" notification shows for a moment.
+     * empty "Taken" notification shows for a moment. Also when both are snoozed
+     * ([NotifyGroups.bundleLeft]): Android then drops the hidden copies.
      */
     fun cancelReminder(ctx: Context, id: Int) {
-        val nm = NotificationManagerCompat.from(ctx)
-        NotifyGroups.summariesLeft(shown(ctx), id).forEach { nm.cancel(it.tag, it.id) }
-        nm.cancel(id)
+        val shown = shown(ctx)
+        NotifyGroups.summariesLeft(shown, id).forEach { cancel(ctx, it.tag, it.id) }
+        NotifyGroups.bundleLeft(kept(ctx), shown, id)?.let { b -> NotifyGroups.ofBundle(b)?.let { cancel(ctx, b, it.summaryId) } }
+        cancel(ctx, null, id)
         Alarms.gone(ctx, id)
+    }
+
+    private val leaving = NotifyGroups.Leaving()
+
+    private fun cancel(ctx: Context, tag: String?, id: Int) {
+        leaving.add(tag, id, android.os.SystemClock.elapsedRealtime())
+        NotificationManagerCompat.from(ctx).cancel(tag, id)
     }
 
     /**
@@ -284,6 +306,7 @@ object Notifications {
                 .filter { it.id in hashes || ReminderRules.dismissedBy(ids, null, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
                 .forEach { cancelReminder(ctx, it.id) }
         }
+        cancelHidden(ctx) { ReminderRules.dismissedBy(ids, it.id, to.wim.planner.data.model.Reminders.partIds(it)) }
     }
 
     /** The ids the watch gets when [r]'s notification is taken away here ([to.wim.planner.watch.WatchSync.dismiss]). */
@@ -292,10 +315,7 @@ object Notifications {
     /** A reminder notification's extra: the ids for the watch when it is tapped or opened by a button ([dismissIds]). */
     const val EXTRA_DISMISS = "dismiss"
 
-    private fun isShowing(ctx: Context, tag: String, id: Int): Boolean {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return false
-        return runCatching { nm.activeNotifications.any { it.id == id && it.tag == tag } }.getOrDefault(false)
-    }
+    private fun isShowing(ctx: Context, tag: String, id: Int): Boolean = shown(ctx).any { it.id == id && it.tag == tag }
 
     /**
      * A button's label; on a combined reminder ([all]) Voltooien, Gedaan and Overslaan are for all of
@@ -416,6 +436,7 @@ object Notifications {
     fun post(ctx: Context, id: Int, n: android.app.Notification, tag: String? = null): Boolean {
         if (!hasPermission(ctx)) return false
         return try {
+            leaving.back(tag, id)
             NotificationManagerCompat.from(ctx).notify(tag, id, n)
             true
         } catch (_: SecurityException) {

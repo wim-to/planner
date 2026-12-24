@@ -65,6 +65,62 @@ object NotifyGroups {
         return shown.filter { it.group == group && it.summary }
     }
 
+    /** A reminder Planner showed that nobody took away ([Alarms.shown]): its notification id and the bundle it went in. */
+    data class Kept(val id: Int, val bundle: String?)
+
+    /**
+     * The bundle of notification [id] when it is out of sight without being taken away: snoozed,
+     * by Android's own Snooze or by any app with notification access. Shown again it has to go in that same bundle:
+     * Android only updates the hidden copy, so a summary with a new key would show on its own, an
+     * empty "Routines" (Wim, 2026-12-24).
+     */
+    fun hiddenBundle(kept: List<Kept>, shown: List<Shown>, id: Int): String? =
+        if (shown.any { it.id == id && it.tag == null }) null else kept.firstOrNull { it.id == id }?.bundle
+
+    /**
+     * The bundle whose summary goes together with the reminder [id]: nothing else is left in it, in
+     * sight or snoozed. Android doesn't do this for snoozed ones, so the summary would come back alone.
+     */
+    fun bundleLeft(kept: List<Kept>, shown: List<Shown>, id: Int): String? {
+        val bundle = kept.firstOrNull { it.id == id }?.bundle ?: return null
+        val others = kept.any { it.id != id && it.bundle == bundle } ||
+            shown.any { it.group == bundle && !it.summary && !(it.id == id && it.tag == null) }
+        return if (others) null else bundle
+    }
+
+    /**
+     * The notifications Planner just took away: Android does so a moment later and still lists them until
+     * then. Of several taken away together each would see the others, and their summary stayed behind,
+     * empty (2026-12-24).
+     */
+    class Leaving {
+        private val since = HashMap<Pair<String?, Int>, Long>()
+
+        @Synchronized
+        fun add(tag: String?, id: Int, now: Long) {
+            since[tag to id] = now
+        }
+
+        /** Posted again: it stays. */
+        @Synchronized
+        fun back(tag: String?, id: Int) {
+            since.remove(tag to id)
+        }
+
+        /** [shown] without those on their way out. */
+        @Synchronized
+        fun without(shown: List<Shown>, now: Long): List<Shown> {
+            since.values.removeAll { now - it > LEAVING_MS }
+            return shown.filter { (it.tag to it.id) !in since }
+        }
+    }
+
+    /** Long enough for Android to have taken a notification away. */
+    const val LEAVING_MS = 5_000L
+
+    /** The group a bundle's key belongs to ([keyFor]). */
+    fun ofBundle(bundle: String): Group? = Group.entries.firstOrNull { bundle.startsWith(it.key + ":") }
+
     /**
      * The tasks bundle's summary is the Routines one (channel, icon and name) while only routines
      * show in it: the one about to be posted is a routine ([routine]) and so is every other

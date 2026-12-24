@@ -1957,6 +1957,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     notification that then arrives without one also goes into Android's own bundle. A bundle
     keeps its group key while its summary shows; a new one gets a new key (`planner.tasks:<time>`,
     also the summary's tag), because Android drops every later post of a summary it took away.
+    A reminder that is snoozed (Android's own Snooze, or another app) keeps its bundle, so no empty summary shows for it.
   - Tapping a notification opens the event/task panel. Notifications are scheduled from the
     cached data and rescheduled after every refresh (Android: a periodic background refresh,
     ~30 min, plus on boot; exact alarms where allowed, else inexact). Settings are in the synced

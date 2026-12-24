@@ -4298,3 +4298,21 @@ The weeks are one endless list rather than a page per month: with pages the last
 buttons. The title follows the month in the middle. The list has no top, so Maand has no pull to refresh; changes come
 in by themselves, and Week, 3 dagen and Dag still have it. The sideways swipe is gone. The PC and the website keep one
 month at a time: nothing covers the last week there.
+
+## 2026-12-24: A snoozed reminder shown again keeps its bundle
+
+Wim: with his app Snoozer on, Planner's routine notifications appeared empty. The mistake was Planner's
+and holds for anything that snoozes a notification, also Android's own Snooze: Android hides the reminder with its
+bundle's summary and doesn't tell Planner. Each time Planner's process started it took the
+reminder for lost and showed it again: Android only updated the hidden reminder, but the summary had a
+new key and showed alone, an empty "Routines". Once the snooze ends the reminder itself must be back,
+not only that header (Wim). Planner now keeps in which bundle each reminder went
+(`planner_alarms`, on the device only) and shows it again in that one. A snoozed reminder that is ticked
+off, or replaced by the next "Blijven herinneren" one, goes with its summary, so neither comes back
+later. Nothing in Planner knows about Snoozer; Snoozer itself now also removes empty headers, of any
+app. Rejected: no summary for a single reminder (Android 16 and later then make their own bundle,
+with the app icon).
+
+The test on Android 17 showed a second cause: of several reminders taken away at once, each still saw the
+others (Android removes them a moment later), so none took the summary along and it stayed, empty.
+Planner now leaves out what it just took away (`NotifyGroups.Leaving`).

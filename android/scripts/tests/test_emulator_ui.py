@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import struct  # noqa: E402
 import zlib  # noqa: E402
 
-from emulator_ui import band_diff, find, free_y, png_rows, pref, report, texts  # noqa: E402
+from emulator_ui import empty_summaries, band_diff, find, free_y, png_rows, pref, report, texts  # noqa: E402
 
 SCREEN = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy rotation="0">
@@ -150,3 +150,21 @@ class PngTest(unittest.TestCase):
 
     def test_other_size_counts_as_all_changed(self):
         self.assertEqual(band_diff(png(ROWS), png(ROWS[:4]), 0, 4), 1.0)
+
+
+class EmptySummariesTest(unittest.TestCase):
+    PKG = "to.wim.planner.debug"
+    SUMMARY = "0|to.wim.planner.debug|24289|planner.events:1|10234"
+    CHILD = "0|to.wim.planner.debug|3088|null|10234"
+
+    def record(self, key, flags, group):
+        return (f"    NotificationRecord(0x02db0ae0: pkg={self.PKG} user=UserHandle{{0}} id=1 tag=t importance=4 key={key}: "
+                f"Notification(channel=events flags={flags} color=0x00000000 groupKey={group} vis=PRIVATE))\n")
+
+    def test_counts_only_visible_summaries_without_a_visible_child(self):
+        dump = self.record(self.SUMMARY, "AUTO_CANCEL|GROUP_SUMMARY", "planner.events:1") + self.record(self.CHILD, "AUTO_CANCEL", "planner.events:1")
+        both = self.SUMMARY + "\n" + self.CHILD + "\n"
+        self.assertEqual(empty_summaries(dump, both, self.PKG), 0)
+        self.assertEqual(empty_summaries(dump, self.SUMMARY, self.PKG), 1)
+        self.assertEqual(empty_summaries(dump, self.CHILD, self.PKG), 0)
+        self.assertEqual(empty_summaries(dump, self.SUMMARY, "other.app"), 0)
