@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
@@ -109,7 +110,7 @@ fun routineTint(r: Routine, fallback: Color = MaterialTheme.colorScheme.onSurfac
 
 /**
  * A planned moment in the time grid, the all-day row and the month: drawn as a planned task there,
- * with the routine's icon in place of the task icon; one line with the time after the name. In every
+ * with the routine's icon in place of the task icon; no time (the grid shows it). In every
  * view a task's look ([plannedLook]): a plain surface with a border in the category's colour (neutral
  * without one); the month no longer fills it (Wim, 2026-12-18).
  */
@@ -119,14 +120,16 @@ fun RoutineChip(
     drag: DragController,
     modifier: Modifier = Modifier,
     grab: ((Offset) -> Double)? = null,
-    showTime: Boolean = false,
     narrow: Boolean = false,
-    /** A block in the time grid as long as its event: the name at the top, as a task's block. */
-    tall: Boolean = false,
+    /** The height of a block in the time grid as long as its event: the name at the top, wrapped, as a task's block. Null: one line. */
+    height: Dp? = null,
+    /** Its times while its end is dragged, else null: the hours beside the grid show them (Wim, 2026-12-24). */
+    resizing: String? = null,
     /** A long press let go: the time grid selects the block (a handle to change its end). */
     onHold: (() -> Unit)? = null,
 ) {
     val open = LocalRoutineMoment.current
+    val tall = height != null
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     // Done, skipped and missed fade as a past item; missed is no overdue item, never red (Wim, 2026-12-20).
     val faded = Routines.calendarPast(m.state)
@@ -141,16 +144,14 @@ fun RoutineChip(
             .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (tall) 4.dp else 0.dp),
         verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically,
     ) {
-        Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(12.dp))
+        TitleIcon(RoutineIcons.of(m.routine.icon), blockAccent(color))
         Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
-        // In a narrow column (every day of Week on a phone) the name gets all the room: no time after it.
-        Text(m.routine.name, style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (showTime && !narrow && m.time != null) {
+        val room = Modifier.weight(1f, fill = false)
+        if (narrow) Text(m.routine.name, style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = room)
+        else BlockTitle(m.routine.name, text, if (resizing == null) height else null, 4.dp, room)
+        if (resizing != null && !narrow) {
             Spacer(Modifier.width(4.dp))
-            // A tall block says where it ends too, as an event's block.
-            val len = m.log?.event?.minutes
-            val shown = if (tall && len != null) m.time + "–" + Routines.endTime(m.time, len) else m.time
-            Text(shown, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(resizing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         StateMark(m.state)
     }

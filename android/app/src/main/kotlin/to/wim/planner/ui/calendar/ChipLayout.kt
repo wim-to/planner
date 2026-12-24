@@ -7,24 +7,23 @@ import kotlin.math.floor
  * one must still show its tasks). Same rule as chipLayout in windows/src/lib/planning.js.
  */
 object ChipLayout {
-    /** [time]: the time line shows; [header]: tasks on the title's line; [rows]: tasks per line under the title. */
-    data class Layout(val time: Boolean, val header: Int, val rows: List<Int>)
+    /** [header]: tasks on the title's line; [rows]: tasks per line under the title. */
+    data class Layout(val header: Int, val rows: List<Int>)
 
     /**
      * [count] tasks in a block [height] high, the title taking [title] and every line under it
-     * [line] (any one unit). Room for all tasks and the time: one task per line under the time.
-     * Room for the tasks only: the time goes. More tasks than lines: they share the lines side by
-     * side, equally wide, the first lines taking one more. No line under the title: the tasks share
-     * the title's line.
+     * [line] (any one unit). Room for all tasks: one task per line. More tasks than lines: they
+     * share the lines side by side, equally wide, the first lines taking one more. No line under
+     * the title: the tasks share the title's line. No time line: the hours beside the grid show it
+     * (Wim, 2026-12-24).
      */
     fun of(height: Float, count: Int, title: Float, line: Float): Layout {
         val free = floor((height - title) / line).toInt().coerceAtLeast(0)
         return when {
-            count == 0 -> Layout(free >= 1, 0, emptyList())
-            free == 0 -> Layout(false, count, emptyList())
-            count < free -> Layout(true, 0, List(count) { 1 })
-            count == free -> Layout(false, 0, List(count) { 1 })
-            else -> Layout(false, 0, List(free) { i -> count / free + if (i < count % free) 1 else 0 })
+            count == 0 -> Layout(0, emptyList())
+            free == 0 -> Layout(count, emptyList())
+            count <= free -> Layout(0, List(count) { 1 })
+            else -> Layout(0, List(free) { i -> count / free + if (i < count % free) 1 else 0 })
         }
     }
 
@@ -39,13 +38,12 @@ object ChipLayout {
             val n = layout.header
             return (0 until n).count { k -> (k + 1.5f) / (n + 1) < x }.coerceAtMost(count)
         }
-        val at = below - if (layout.time) 1f else 0f
-        if (at < 0f) return 0
-        val r = floor(at).toInt()
+        if (below < 0f) return 0
+        val r = floor(below).toInt()
         if (r >= layout.rows.size) return count
         val before = layout.rows.take(r).sum()
         val n = layout.rows[r]
-        val inRow = if (n == 1) (if (at - r > 0.5f) 1 else 0) else (0 until n).count { j -> (j + 0.5f) / n < x }
+        val inRow = if (n == 1) (if (below - r > 0.5f) 1 else 0) else (0 until n).count { j -> (j + 0.5f) / n < x }
         return (before + inRow).coerceAtMost(count)
     }
 }

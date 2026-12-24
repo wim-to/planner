@@ -104,14 +104,15 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
-  thin bar beside each day. The time line on a block is the text colour mixed 85% into the surface,
-  not the lighter secondary text, so it reads on every tint. While events load, a small ring shows
+  thin bar beside each day. A block in Dag, 3 dagen and Week shows no time (Wim, 2026-12-24): the hours
+  beside the grid do, and its title wraps over the lines that fit. Only while its end is dragged does it
+  show its times; a task with a time of its own inside a slot keeps that time before its title. Planning
+  is the one view that shows every time. While events load, a small ring shows
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
   title the room, in Maand's chip text (11sp medium, 14sp lines): an event drops its icon (as in
   Maand), a time slot, task or routine keeps it inside the title's first line, the
-  title wraps over the block's height, hyphenated where the language allows, and the time line
-  goes because the grid already shows it. A one-line title is cut off rather than ended with "…",
+  title wraps over the block's height, hyphenated where the language allows. A one-line title is cut off rather than ended with "…",
   as in Maand, so it shows as many letters. Week's logged-time lane is 5dp instead of 7dp
   (`BlockText.kt`, `@container (max-width: 72px)` in `index.css`). Tasks in a narrow slot drop
   their task icon and handle.
@@ -213,8 +214,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - A new item's form has the shape of the open item (visual audit, 2026-12-16): the title, then the
   date and time in a card without a heading, the calendar and how it shows in a second card, then
   Details (Afspraak); Deadline and Planning cards and Eigenschappen (Taak); the times in a card
-  (Timer). A project's or calendar's colour is a dot on every screen, never a square. A calendar
-  block's time is one line: the end time goes when it doesn't fit beside the start.
+  (Timer). A project's or calendar's colour is a dot on every screen, never a square. The
+  times a calendar block shows while its end is dragged are one line: the end goes when it doesn't fit beside the start.
 - One tick circle for tasks and routines everywhere (`TickCircle.jsx`, Android
   `ui/components/TickCircle.kt`, widgets and watch): a ring in the item's colour, a routine's icon
   inside, filling per moment or per +1, a check when done. A task still asks first; a routine

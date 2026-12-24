@@ -335,7 +335,7 @@ private fun textHeight(dp: Dp): Dp = dp * LocalDensity.current.fontScale.coerceA
 /** The least height of a block: one line. */
 private val MIN_BLOCK: Dp @Composable get() = textHeight(18.dp)
 
-/** From this height a block has room for its time under its title. */
+/** From this height a block has room for a second line of its title. */
 private val TWO_LINES: Dp @Composable get() = textHeight(36.dp)
 
 private val SLOT_ROW: Dp @Composable get() = textHeight(22.dp)
@@ -1364,11 +1364,12 @@ private fun DayColumn(
                     onSelect = { onSelect(b.key) },
                     previewEnd = if (selected) resizeEnd else null,
                 )
-                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, startAt = if (b.noEnd) b.start else null, narrow = narrow, height = h) { onOpenTask(b.task) }
+                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, oneLine = b.noEnd, narrow = narrow, height = h) { onOpenTask(b.task) }
                 // As long as its Google event; a long press lets go of it selected, with a handle on its end.
                 b.moment != null -> RoutineChip(
-                    b.moment, drag, box, grab = grab, showTime = true, narrow = narrow,
-                    tall = !b.noEnd && h >= TWO_LINES,
+                    b.moment, drag, box, grab = grab, narrow = narrow,
+                    height = if (!b.noEnd && h >= TWO_LINES) h else null,
+                    resizing = if (selected) resizeEnd?.let { Format.range(b.start, it) } else null,
                     onHold = if (b.noEnd) null else ({ onSelect(b.key) }),
                 )
             }
@@ -1562,7 +1563,7 @@ private fun EventBlock(
     // A slot keeps its length, so its tasks fit in it: side by side when lines run short (ChipLayout).
     val lay = if (kids.isEmpty()) null else ChipLayout.of(height.value, kids.size, SLOT_TITLE.value, SLOT_ROW.value)
     val inline = lay != null && lay.header > 0
-    // Narrow with no tasks: the title takes the whole block, wrapped, and the time goes (the grid shows it).
+    // Narrow with no tasks: the title takes the whole block, wrapped, .
     val wrap = narrow && kids.isEmpty()
     val oneLine = if (lay != null) inline else compact
     val chip: @Composable (Int, Task, Modifier, Boolean) -> Unit = { i, t, m, alone ->
@@ -1585,21 +1586,22 @@ private fun EventBlock(
         // lines when it holds no tasks, one line above its tasks).
         // As in Maand, only a time slot keeps its icon there; an event's title starts at once.
         if (narrow && !inline) NarrowTitle(if (slot) icon else null, accent, title, if (past) pastText(true) else fg, if (wrap && !compact) height else null)
-        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(12.dp))
+        else Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Top) {
+            TitleIcon(icon, accent)
             Spacer(Modifier.width(2.dp))
-            Text(
+            BlockTitle(
                 title,
-                color = if (past) pastText(true) else fg,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = if (inline) Modifier.weight(1f, fill = false) else Modifier,
+                if (past) pastText(true) else fg,
+                // Its tasks, or the time while its end is dragged, stand under one line of title.
+                if (kids.isEmpty() && !compact && previewEnd == null) height else null,
+                2.dp,
+                if (inline) Modifier.weight(1f, fill = false) else Modifier,
             )
             // Too short for a line under the title: the tasks share the title's line.
             if (inline) kids.forEachIndexed { i, t -> chip(i, t, Modifier.weight(1f), false) }
         }
-        if (!wrap && (lay?.time ?: !compact)) Text(Format.range(e.start, previewEnd ?: e.end), color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        // The hours beside the grid show the time (Wim, 2026-12-24); only a block whose end is dragged says where it lands.
+        if (previewEnd != null && !narrow && !oneLine) Text(Format.range(e.start, previewEnd), color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         if (!inline) {
             var at = 0
             (lay?.rows ?: emptyList()).forEach { n ->
@@ -1687,6 +1689,38 @@ private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: C
 
 private const val NARROW_ICON = "icon"
 
+/** A block's icon beside the first line of its title, as high as that line, so it stays there when the title wraps. */
+@Composable
+fun TitleIcon(icon: ImageVector, tint: Color, label: String? = null) {
+    val line = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
+    Box(Modifier.height(line), contentAlignment = Alignment.Center) { Icon(icon, label, tint = tint, modifier = Modifier.size(12.dp)) }
+}
+
+/**
+ * A block's title beside its icon, wrapped over as many lines as fit [height] with [pad] above and
+ * below (the time no longer takes a line: Wim, 2026-12-24); one line when [height] is null. A word
+ * too wide for the block isn't broken letter by letter: one line ending in "…" then.
+ */
+@Composable
+fun BlockTitle(title: String, color: Color, height: Dp?, pad: Dp, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.labelMedium.copy(lineBreak = LineBreak.Paragraph)
+    // [height] includes the block's 1 dp margin above and below.
+    val lines = if (height == null) 1 else BlockText.lines(height.value - 2f, with(LocalDensity.current) { style.lineHeight.toDp() }.value, pad.value)
+    var cut by remember(title, lines) { mutableStateOf(false) }
+    val one = lines == 1 || cut
+    Text(
+        title,
+        color = color,
+        style = style,
+        maxLines = if (one) 1 else lines,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { r ->
+            if (!one && r.lineCount > 1 && BlockText.cutsWord(title, (0 until r.lineCount).map { r.getLineEnd(it) })) cut = true
+        },
+        modifier = modifier,
+    )
+}
+
 /** The touch area of a selected block's end handle. */
 private val HANDLE = 48.dp
 
@@ -1735,13 +1769,12 @@ private fun TaskChip(
 }
 
 @Composable
-private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, startAt: Long? = null, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
+private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, oneLine: Boolean = false, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    // A task with no end ([startAt] set) is one line: title, then its start time.
-    val oneLine = startAt != null
+    // A task with no end is [oneLine] high.
     if (narrow) {
-        // A narrow column: the icon inside the title, wrapped over the block; no start time (the grid shows it).
+        // A narrow column: the icon inside the title, wrapped over the block.
         Box(
             modifier.plannedLook(color, surface, shape)
                 .clickable(onClick = onOpen)
@@ -1760,19 +1793,8 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
             .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
         verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Icon(Icons.Outlined.TaskAlt, stringResource(R.string.kind_task), tint = blockAccent(color), modifier = Modifier.size(12.dp).padding(top = if (oneLine) 0.dp else 1.dp))
+        TitleIcon(Icons.Outlined.TaskAlt, blockAccent(color), stringResource(R.string.kind_task))
         Spacer(Modifier.width(4.dp))
-        Text(
-            t.title,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (oneLine) 1 else 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (oneLine) Modifier.weight(1f, fill = false) else Modifier,
-        )
-        if (startAt != null) {
-            Spacer(Modifier.width(4.dp))
-            Text(Format.time(startAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
+        BlockTitle(t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, 2.dp)
     }
 }

@@ -22,7 +22,7 @@ import { FoldHeading, IconButton, fmtTime, timeText, useBusy, useFolded, useT } 
 import { categoryFoldKey } from '../lib/fold.js';
 import { routinePlace } from '../lib/routineEvents.js';
 import { parseYMD } from '../lib/dates.js';
-import { resizeEnd } from '../lib/planning.js';
+import { resizeEnd, titleLines } from '../lib/planning.js';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
 export const ROUTINE_COLOR = 'var(--text-2)';
@@ -74,6 +74,9 @@ export function RoutineBlock({ block, hourH, rowH }) {
   const end = resizeTo ?? block.end;
   const height = long ? Math.max(rowH, ((end - block.start) / 60) * hourH - 2) : rowH;
   const short = !long || end - block.start <= 35;
+  // As Block in Calendar.jsx: no time but while its end is dragged; the name takes the block's lines.
+  const sizing = resizeTo !== null;
+  const wraps = !short && !sizing;
   const onPointerDown = (e) => {
     e.stopPropagation();
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -117,14 +120,15 @@ export function RoutineBlock({ block, hourH, rowH }) {
   return (
     <div
       ref={ref}
-      // Drawn as a planned task (Wim, 2026-12-14): dashed, with the time.
-      className={`block task routine-block ${short ? 'short' : ''} ${calendarPast(m.state) ? 'past' : ''}`}
+      // Drawn as a planned task (Wim, 2026-12-14): dashed.
+      className={`block task routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${calendarPast(m.state) ? 'past' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
         height,
         left: `calc(${block.col * width}% + 2px)`,
         width: `calc(${width}% - 10px)`,
         '--c': color,
+        '--title-lines': wraps ? titleLines(height) : undefined,
       }}
       onPointerDown={onPointerDown}
     >
@@ -141,15 +145,9 @@ export function RoutineBlock({ block, hourH, rowH }) {
           <span className="ellipsis">{m.routine.name}</span>
           <StateMark state={m.state} />
         </span>
-        {m.time && (
+        {sizing && (
           <span className="bm">
-            {timeText(m.time)}
-            {!short && endText && (
-              <>
-                {' '}
-                <span className="bm-end">– {endText}</span>
-              </>
-            )}
+            {timeText(m.time)} <span className="bm-end">– {endText}</span>
           </span>
         )}
       </button>

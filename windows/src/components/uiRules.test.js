@@ -160,6 +160,15 @@ test("a calendar block's time is one line, never half a line (visual audit 2026-
     assert.match(bm[0], /overflow: hidden/);
 });
 
+test("a block in the hour grid shows its time only while its end is dragged (Wim, 2026-12-24)", () => {
+    for (const [file, name] of [["Calendar.jsx", "Block"], ["RoutineCalendar.jsx", "RoutineBlock"]]) {
+        const src = fnSource(read(file), name);
+        assert.equal(src.split('className="bm"').length, 2, `${name}: one time line`);
+        assert.match(src, /\{sizing && \(\s*<span className="bm">/);
+        assert.match(src, /const sizing = resizeTo !== null;/);
+    }
+});
+
 test("a routine is its own card, like a task and a time entry (Wim, 2026-12-16)", () => {
     const css = read("../index.css");
     const row = css.match(/\n\.routine-row \{[^}]*\}/);

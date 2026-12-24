@@ -12,7 +12,7 @@ class BlockTextTest {
         assertTrue(BlockText.narrow((411f - 44f) / 7 - 7f))
         // Two events side by side in 3 dagen.
         assertTrue(BlockText.narrow(((411f - 44f) / 3 - 7f) / 2))
-        // One event in 3 dagen or Dag keeps its icon and time.
+        // One event in 3 dagen or Dag keeps its icon beside the title.
         assertFalse(BlockText.narrow((411f - 44f) / 3 - 7f))
     }
 

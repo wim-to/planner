@@ -321,7 +321,7 @@ every source:
   buckets) and planning it writes the service's date. The service keeps no end, so such a task shows
   only its start, never an end (`startOnly`). A task with a start and no end (this one, or a
   Notion planning with a start time only, `noEnd`) is one row high in the day grid, as a task in a
-  time slot, with its title and start on one line; it takes half an hour of room, so what starts
+  time slot, with its title on one line; it takes half an hour of room, so what starts
   half an hour later stands under it (Wim, 2026-12-04; every platform). Google Tasks keeps a day
   only (its API can neither read nor write a time): without Google Tasks (advanced) the planning is a
   day, with no start, end or time slot (Wim, 2026-12-04, see "Read-only where the service can't
@@ -662,7 +662,7 @@ joins (dropped on it, "Taak koppelen") and when it is planned again inside it in
 shows its time as in a slot. A move of the event in Planner takes its tasks along (followSlot /
 Slots.follow). After loading, only a linked task planned outside its event is planned at the event's
 times (a meeting moved in Google Calendar), as before (`checkMeetingLink`, `MembershipRules`).
-In a narrow block (Week on the phone, events side by side) the time is left out; the dialog or
+In a narrow block (Week on the phone, events side by side) that task's own time is left out; the dialog or
 panel shows it.
 - **Joining** (dropped on the slot, its "Taak toevoegen" row, the new slot form, merged into one): a
   task whose planning already lies inside the window keeps it; any other is planned at the slot's
@@ -1293,8 +1293,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   "Taak toevoegen" row, the new slot form), it is planned in it, so Taken's Niet ingepland no longer
   lists it (Wim, 2026-12-11: the PC planned only a task moved within its slot): at its own time when
   that lies inside the slot, else at the slot's times (Wim, 2026-12-19, "Tasks in a slot" above). So a short slot still shows all its tasks (both
-  apps, same rule: `chipLayout` / `ChipLayout`): with room for every task and the time, one task per
-  line under the time; with room for the tasks only, the time goes; with more tasks than lines,
+  apps, same rule: `chipLayout` / `ChipLayout`): with room for every task, one task per line; with more tasks than lines,
   they share the lines side by side, equally wide (the first lines take one more, a chip sharing
   its line drops its handle to keep its title); with no line under the title, they share the
   title's line. A task dropped there lands where the chips are drawn. Tasks of different projects never merge into a new
