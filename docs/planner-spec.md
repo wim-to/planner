@@ -1157,7 +1157,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   time (a moment moved to another Planning day keeps its time). A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
   anywhere (calendar moment, side list, Routines tab, widget, watch), opens its details, never a
-  menu or a planning sheet; there is no right-click menu, as on a task. A routine's details start
+  menu or a planning sheet; on the PC and the website a right-click opens its menu ("Block menu"), as on a task. A routine's details start
   in the task panel's order (Wim, 2026-12-14: "experience should be exactly the same"): the
   name, the status (**Gedaan** / **Overgeslagen**, also for a routine that is not planned, at the
   current time; Overslaan not for a per-day count routine), the **Planning** card as a task's
@@ -1379,7 +1379,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   right-click options"): an event: Openen, Timer starten (when it can start one), Openen in Google
   Agenda, Verwijderen (writable); a task (in the calendar, the side panel and the Taken tab):
   Openen, Inplannen / Niet meer inplannen, Timer starten, Voltooien, Openen in Notion/ClickUp; a
-  routine card: Openen, Gedaan, Overslaan, Inplannen. Rules: `lib/contextMenus.js`. Android keeps
+  routine card: Openen, Gedaan, Overslaan, Inplannen; a planned routine in any calendar view (Wim,
+  2026-12-24): the same for that moment, and Uit de planning halen. Rules: `lib/contextMenus.js`. Android keeps
   the long-press for dragging, so its menu holds only the slot actions. A long press on Android
   counts as let go "without moving" while the finger stays within the touch slop of where it
   pressed (a wobbling finger still opens the menu).

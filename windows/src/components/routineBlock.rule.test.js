@@ -26,3 +26,14 @@ test('a dragged routine lands with its own length, not a fixed half hour', () =>
   const routine = calendar.slice(at, calendar.indexOf('if (p.type === "event")', at));
   assert.match(routine, /p\.duration/);
 });
+
+test('a planned routine has a right-click menu in every calendar view, by mouse and keyboard (Wim, 2026-12-24)', () => {
+  const src = read('./RoutineCalendar.jsx');
+  for (const name of ['RoutineBlock', 'RoutineChip']) {
+    const item = body(src, name);
+    assert.match(item, /useMomentMenu\(m\)/, name);
+    assert.match(item, /\{ctx\.menu\}/, name);
+    assert.match(item, /onContextMenu=\{ctx\.props\.onContextMenu\}/, name);
+    assert.match(item, /onKeyDown=\{ctx\.props\.onKeyDown\}/, name);
+  }
+});

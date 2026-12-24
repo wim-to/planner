@@ -23,6 +23,8 @@ import { categoryFoldKey } from '../lib/fold.js';
 import { routinePlace } from '../lib/routineEvents.js';
 import { parseYMD } from '../lib/dates.js';
 import { resizeEnd, titleLines } from '../lib/planning.js';
+import { countsPerDay, momentMenu } from '../lib/contextMenus.js';
+import { useContextMenu } from './BlockMenu.jsx';
 
 /** The neutral colour of a routine in the calendar: it belongs to no project or calendar. */
 export const ROUTINE_COLOR = 'var(--text-2)';
@@ -51,6 +53,29 @@ function openMoment(m) {
   useStore.getState().openPanel({ type: 'routine', id: m.routine.id, moment: m });
 }
 
+/** The right-click menu (and Shift+F10) of a planned routine, in every calendar view (lib/contextMenus.js momentMenu). */
+function useMomentMenu(m) {
+  const t = useT();
+  return useContextMenu(() => {
+    const s = useStore.getState();
+    const label = {
+      open: t('menu.open'),
+      done: countsPerDay(m.routine) ? '+1' : t('routines.done'),
+      skip: t('routines.skip'),
+      plan: t('menu.plan'),
+      unplan: t('task.unplan'),
+    };
+    const run = {
+      open: () => openMoment(m),
+      done: () => s.tickMoment(m),
+      skip: () => s.tickMoment(m, 'skipped'),
+      plan: () => s.openPanel({ type: 'routine', id: m.routine.id, moment: m, plan: true }),
+      unplan: () => s.unplanRoutine(m),
+    };
+    return momentMenu(m).map((id) => ({ id, label: label[id], run: run[id] }));
+  }, m.routine.name);
+}
+
 /** What a routine block says to a screen reader and on hover. */
 function momentLabel(m, t) {
   return `${m.routine.name}, ${m.time || t('routines.planAllDay')}, ${t(`routines.state.${m.state}`)}`;
@@ -66,6 +91,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
   const m = block.moment;
   const color = useStore((s) => routineColor(m.routine, s.settings.routines, s.settings.projects));
   const moveRoutineMoment = useStore((s) => s.moveRoutineMoment);
+  const ctx = useMomentMenu(m);
   const ref = useRef(null);
   // The end while its bottom edge is dragged (minutes of the day), shown before it is saved.
   const [resizeTo, setResizeTo] = useState(null);
@@ -131,12 +157,17 @@ export function RoutineBlock({ block, hourH, rowH }) {
         '--title-lines': wraps ? titleLines(height) : undefined,
       }}
       onPointerDown={onPointerDown}
+      onContextMenu={ctx.props.onContextMenu}
     >
+      {ctx.menu}
       <button
         type="button"
         className="block-open"
         aria-label={`${momentLabel(m, t)}${endText ? ` – ${endText}` : ''}`}
         onClick={(e) => isKeyboardClick(e) && openMoment(m)}
+        onKeyDown={ctx.props.onKeyDown}
+        aria-haspopup="menu"
+        aria-keyshortcuts="Shift+F10"
       >
         <span className="bt">
           <span className="rt-icon" aria-hidden="true">
@@ -172,26 +203,32 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
   const t = useT();
   const m = block.moment;
   const color = useStore((s) => routineColor(m.routine, s.settings.routines, s.settings.projects));
+  const ctx = useMomentMenu(m);
   return (
-    <button
-      type="button"
-      className={`${className} routine-chip${calendarPast(m.state) ? ' past' : ''}`}
-      // Dashed as a planned task's chip (Wim, 2026-12-14).
-      style={{ '--c': color, borderStyle: 'dashed' }}
-      aria-label={momentLabel(m, t)}
-      onPointerDown={(e) => {
-        if (!drag) return;
-        startDrag(e, { type: 'routine', routine: m.routine, moment: m, offset: 0 }, { label: m.routine.name, onClick: () => openMoment(m), source: e.currentTarget });
-      }}
-      onClick={(e) => (!drag || isKeyboardClick(e)) && openMoment(m)}
-    >
-      <span className="rt-icon" aria-hidden="true">
-        <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
-      </span>
-      <span className="ellipsis">{m.routine.name}</span>
-      <StateMark state={m.state} />
-      {when && <span className="sched-when">{when}</span>}
-    </button>
+    <>
+      {ctx.menu}
+      <button
+        type="button"
+        className={`${className} routine-chip${calendarPast(m.state) ? ' past' : ''}`}
+        // Dashed as a planned task's chip (Wim, 2026-12-14).
+        style={{ '--c': color, borderStyle: 'dashed' }}
+        aria-label={momentLabel(m, t)}
+        onContextMenu={ctx.props.onContextMenu}
+        onKeyDown={ctx.props.onKeyDown}
+        onPointerDown={(e) => {
+          if (!drag) return;
+          startDrag(e, { type: 'routine', routine: m.routine, moment: m, offset: 0 }, { label: m.routine.name, onClick: () => openMoment(m), source: e.currentTarget });
+        }}
+        onClick={(e) => (!drag || isKeyboardClick(e)) && openMoment(m)}
+      >
+        <span className="rt-icon" aria-hidden="true">
+          <RoutineIcon name={m.routine.icon} size={14} routine={m.routine} />
+        </span>
+        <span className="ellipsis">{m.routine.name}</span>
+        <StateMark state={m.state} />
+        {when && <span className="sched-when">{when}</span>}
+      </button>
+    </>
   );
 }
 
