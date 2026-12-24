@@ -94,7 +94,7 @@ every bundle opened, next to what Android keeps about each notification (`record
 `dumpsys.txt`): its group and whether it asks for its own icon. It also clears a bundle and then
 shows a new reminder of that kind, which must land in Planner's own bundle again, never in
 Android's (`Aggregate_AlertingSection`, app icon); any notification there fails the job. And it hides a
-routine's reminder as Snoozer does (`cmd notification snooze`) and restarts Planner: nothing may be in
+routine's reminder as a snooze does (`cmd notification snooze`) and restarts Planner: nothing may be in
 sight, no empty summary either, and let go the reminder itself must be back, unless it was ticked off. Results on
 the branch `emulator-results/notify/<version>/<branch>` and in the `notify-results-<version>`
 artifact. Run workflow → "only" picks one job (phone, watch or notifications) instead of all three.

@@ -143,7 +143,7 @@ object Notifications {
             ReminderKind.ROUTINE -> R.drawable.ic_notify_routine
             else -> R.drawable.ic_notify_task
         }
-        // Held by Snoozer (or Android's own Snooze): back in its own bundle, else only a new, empty summary shows.
+        // Snoozed (by Android or another app): back in its own bundle, else only a new, empty summary shows.
         val bundle = NotifyGroups.hiddenBundle(kept(ctx), shown(ctx), r.id.hashCode()) ?: bundleKey(ctx, r.kind)
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(icon)
@@ -207,7 +207,7 @@ object Notifications {
                     Alarms.gone(ctx, it.id)
                 }
         }
-        // Those that Snoozer holds go too, else they all come back at once.
+        // Those that are snoozed go too, else they all come back at once.
         cancelHidden(ctx) { it.id.hashCode() != id && ReminderRules.replaces(parts, to.wim.planner.data.model.Reminders.partIds(it)) }
     }
 
@@ -276,7 +276,7 @@ object Notifications {
     /**
      * Takes away the reminder notification [id] (a button's answer or the reminder itself), and with
      * it its bundle's summary when it was the last one there ([NotifyGroups.summariesLeft]), so no
-     * empty "Taken" notification shows for a moment. Also when Snoozer holds them both
+     * empty "Taken" notification shows for a moment. Also when both are snoozed
      * ([NotifyGroups.hiddenSummaryLeft]): Android then drops the hidden copies.
      */
     fun cancelReminder(ctx: Context, id: Int) {

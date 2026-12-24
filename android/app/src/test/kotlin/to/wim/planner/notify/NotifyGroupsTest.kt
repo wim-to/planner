@@ -104,7 +104,7 @@ class NotifyGroupsTest {
 
     @Test
     fun aHiddenReminderShownAgainKeepsItsBundle() {
-        // Snoozer holds it: a summary with a new key would show alone, an empty "Routines".
+        // Snoozed by Android or another app: a summary with a new key would show alone, an empty "Routines".
         assertEquals(hiddenIn, NotifyGroups.hiddenBundle(kept, emptyList(), 11))
         // Still in sight, new, or shown by a version that didn't keep the bundle: as before.
         assertEquals(null, NotifyGroups.hiddenBundle(kept, listOf(NotifyGroups.Shown(11, null, hiddenIn, summary = false)), 11))

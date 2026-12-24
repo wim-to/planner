@@ -4289,15 +4289,16 @@ The room under the calendar came from the timer bar. On a phone it now folds to 
 a tap opens it again. The same goes for Taken, Routines and Tijd, so the timer behaves alike everywhere. Maand doesn't
 scroll, so there it starts as a pill. The PC and the website have the timer in the top bar and need no pill.
 
-## 2026-12-24: No empty "Routines" notification while Snoozer is on
+## 2026-12-24: A snoozed reminder shown again keeps its bundle
 
-Wim: with Snoozer on, Planner's routine notifications appeared empty. Snoozer hides a reminder with
-its bundle's summary, and Android doesn't tell Planner. Each time Planner's process started it took the
+Wim: with his app Snoozer on, Planner's routine notifications appeared empty. The mistake was Planner's
+and holds for anything that snoozes a notification, also Android's own Snooze: Android hides the reminder with its
+bundle's summary and doesn't tell Planner. Each time Planner's process started it took the
 reminder for lost and showed it again: Android only updated the hidden reminder, but the summary had a
-new key and showed alone, an empty "Routines". Switching Snoozer off must bring back the reminder
-itself, not only that header (Wim). Planner now keeps in which bundle each reminder went
-(`planner_alarms`, on the device only) and shows it again in that one. A hidden reminder that is ticked
-off, or replaced by the next "Blijven herinneren" one, goes with its summary, so it doesn't come back
-when Snoozer is switched off. Fixed in Planner, not in Snoozer: Snoozer can't tell an empty summary from
-an app's only notification. Rejected: no summary for a single reminder (Android 16 and later then
-make their own bundle, with the app icon).
+new key and showed alone, an empty "Routines". Once the snooze ends the reminder itself must be back,
+not only that header (Wim). Planner now keeps in which bundle each reminder went
+(`planner_alarms`, on the device only) and shows it again in that one. A snoozed reminder that is ticked
+off, or replaced by the next "Blijven herinneren" one, goes with its summary, so neither comes back
+later. Nothing in Planner knows about Snoozer; Snoozer itself now also removes empty headers, of any
+app. Rejected: no summary for a single reminder (Android 16 and later then make their own bundle,
+with the app icon).

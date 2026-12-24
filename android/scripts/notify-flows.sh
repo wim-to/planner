@@ -133,13 +133,13 @@ remind b2 BIRTHDAY "Sam"
 look 3-mixed
 
 clear
-# Snoozer holds a routine's reminder while Android stops Planner and starts it again. While it is
+# A routine's reminder is snoozed (by Android or another app) while Android stops Planner and starts it again. While it is
 # held nothing may show, above all no empty "Routines" summary; let go, the reminder itself must be
 # back. Held again and ticked off meanwhile, nothing comes back. Its target is no task, so the made-up
 # data doesn't say it is over.
 active() { adb shell cmd notification list | tr -d '\r' | grep "|$PKG|"; }
 count() { active | grep -c .; }
-# hold MS: snoozes the notifications in $held, as Snoozer does; letting go is a snooze of a second.
+# hold MS: snoozes the notifications in $held, as an app with notification access does; letting go is a snooze of a second.
 hold() { for k in $held; do adb shell "cmd notification snooze --for $1 '$k'" > /dev/null; done; sleep 4; }
 check() { result "$( [ "$2" = "$3" ] && echo PASS || echo FAIL )" "$1" "$4: $2 (expected $3)" "${5:-}"; }
 # "h1".hashCode()

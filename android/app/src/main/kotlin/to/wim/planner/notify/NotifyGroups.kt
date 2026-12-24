@@ -69,8 +69,8 @@ object NotifyGroups {
     data class Kept(val id: Int, val bundle: String?)
 
     /**
-     * The bundle of notification [id] when it is out of sight without being taken away: another app
-     * (Snoozer) or Android's own Snooze holds it. Shown again it has to go in that same bundle:
+     * The bundle of notification [id] when it is out of sight without being taken away: snoozed,
+     * by Android's own Snooze or by any app with notification access. Shown again it has to go in that same bundle:
      * Android only updates the hidden copy, so a summary with a new key would show on its own, an
      * empty "Routines" (Wim, 2026-12-24).
      */
