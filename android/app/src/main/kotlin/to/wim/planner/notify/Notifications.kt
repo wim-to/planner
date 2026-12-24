@@ -203,7 +203,7 @@ object Notifications {
                 .filter { it.id != id && it.tag == null }
                 .filter { ReminderRules.replaces(parts, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
                 .forEach {
-                    NotificationManagerCompat.from(ctx).cancel(it.id)
+                    cancel(ctx, null, it.id)
                     Alarms.gone(ctx, it.id)
                 }
         }
@@ -225,9 +225,7 @@ object Notifications {
     /** The group key for a new notification of [kind] ([NotifyGroups.keyFor]). */
     fun bundleKey(ctx: Context, kind: ReminderKind): String {
         val group = NotifyGroups.of(kind)
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-        val showing = runCatching { nm?.activeNotifications.orEmpty().filter { it.id == group.summaryId }.map { it.notification.group } }
-            .getOrDefault(emptyList())
+        val showing = shown(ctx).filter { it.id == group.summaryId }.map { it.group }
         return NotifyGroups.keyFor(group, showing, System.currentTimeMillis())
     }
 
@@ -262,14 +260,15 @@ object Notifications {
         post(ctx, group.summaryId, summary, tag = bundle)
     }
 
-    /** Planner's notifications that show now ([NotifyGroups.Shown]); empty when Android doesn't say. */
+    /** Planner's notifications that show now ([NotifyGroups.Shown]), without those just taken away; empty when Android doesn't say. */
     private fun shown(ctx: Context): List<NotifyGroups.Shown> {
         val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return emptyList()
         return runCatching {
-            nm.activeNotifications.map { sbn ->
+            val all = nm.activeNotifications.map { sbn ->
                 val n = sbn.notification
                 NotifyGroups.Shown(sbn.id, sbn.tag, n.group, n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0, n.channelId)
             }
+            leaving.without(all, android.os.SystemClock.elapsedRealtime())
         }.getOrDefault(emptyList())
     }
 
@@ -277,15 +276,21 @@ object Notifications {
      * Takes away the reminder notification [id] (a button's answer or the reminder itself), and with
      * it its bundle's summary when it was the last one there ([NotifyGroups.summariesLeft]), so no
      * empty "Taken" notification shows for a moment. Also when both are snoozed
-     * ([NotifyGroups.hiddenSummaryLeft]): Android then drops the hidden copies.
+     * ([NotifyGroups.bundleLeft]): Android then drops the hidden copies.
      */
     fun cancelReminder(ctx: Context, id: Int) {
-        val nm = NotificationManagerCompat.from(ctx)
         val shown = shown(ctx)
-        NotifyGroups.summariesLeft(shown, id).forEach { nm.cancel(it.tag, it.id) }
-        NotifyGroups.hiddenSummaryLeft(kept(ctx), shown, id)?.let { b -> NotifyGroups.ofBundle(b)?.let { nm.cancel(b, it.summaryId) } }
-        nm.cancel(id)
+        NotifyGroups.summariesLeft(shown, id).forEach { cancel(ctx, it.tag, it.id) }
+        NotifyGroups.bundleLeft(kept(ctx), shown, id)?.let { b -> NotifyGroups.ofBundle(b)?.let { cancel(ctx, b, it.summaryId) } }
+        cancel(ctx, null, id)
         Alarms.gone(ctx, id)
+    }
+
+    private val leaving = NotifyGroups.Leaving()
+
+    private fun cancel(ctx: Context, tag: String?, id: Int) {
+        leaving.add(tag, id, android.os.SystemClock.elapsedRealtime())
+        NotificationManagerCompat.from(ctx).cancel(tag, id)
     }
 
     /**
@@ -310,10 +315,7 @@ object Notifications {
     /** A reminder notification's extra: the ids for the watch when it is tapped or opened by a button ([dismissIds]). */
     const val EXTRA_DISMISS = "dismiss"
 
-    private fun isShowing(ctx: Context, tag: String, id: Int): Boolean {
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return false
-        return runCatching { nm.activeNotifications.any { it.id == id && it.tag == tag } }.getOrDefault(false)
-    }
+    private fun isShowing(ctx: Context, tag: String, id: Int): Boolean = shown(ctx).any { it.id == id && it.tag == tag }
 
     /**
      * A button's label; on a combined reminder ([all]) Voltooien, Gedaan and Overslaan are for all of
@@ -434,6 +436,7 @@ object Notifications {
     fun post(ctx: Context, id: Int, n: android.app.Notification, tag: String? = null): Boolean {
         if (!hasPermission(ctx)) return false
         return try {
+            leaving.back(tag, id)
             NotificationManagerCompat.from(ctx).notify(tag, id, n)
             true
         } catch (_: SecurityException) {

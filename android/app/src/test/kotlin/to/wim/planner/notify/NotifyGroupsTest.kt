@@ -113,13 +113,32 @@ class NotifyGroupsTest {
     }
 
     @Test
-    fun theLastHiddenReminderOfABundleTakesItsHiddenSummaryAlong() {
-        assertEquals(hiddenIn, NotifyGroups.hiddenSummaryLeft(kept, emptyList(), 11))
-        // Another one of the bundle is hidden too, or shows: the summary stays.
-        assertEquals(null, NotifyGroups.hiddenSummaryLeft(kept + NotifyGroups.Kept(14, hiddenIn), emptyList(), 11))
-        assertEquals(null, NotifyGroups.hiddenSummaryLeft(kept, listOf(NotifyGroups.Shown(14, null, hiddenIn, summary = false)), 11))
-        // In sight: summariesLeft decides.
-        assertEquals(null, NotifyGroups.hiddenSummaryLeft(kept, listOf(NotifyGroups.Shown(11, null, hiddenIn, summary = false)), 11))
+    fun theLastReminderOfABundleTakesItsSummaryAlongAlsoWhenSnoozed() {
+        assertEquals(hiddenIn, NotifyGroups.bundleLeft(kept, emptyList(), 11))
+        // The reminder is in sight, its summary may be snoozed.
+        assertEquals(hiddenIn, NotifyGroups.bundleLeft(kept, listOf(NotifyGroups.Shown(11, null, hiddenIn, summary = false)), 11))
+        // Another one of the bundle is snoozed too, or shows: the summary stays.
+        assertEquals(null, NotifyGroups.bundleLeft(kept + NotifyGroups.Kept(14, hiddenIn), emptyList(), 11))
+        assertEquals(null, NotifyGroups.bundleLeft(kept, listOf(NotifyGroups.Shown(14, null, hiddenIn, summary = false)), 11))
+        assertEquals(null, NotifyGroups.bundleLeft(kept, emptyList(), 99))
+    }
+
+    @Test
+    fun remindersTakenAwayTogetherLeaveNoEmptySummary() {
+        val summary = NotifyGroups.Shown(NotifyGroups.Group.TASKS.summaryId, hiddenIn, hiddenIn, summary = true)
+        val one = NotifyGroups.Shown(11, null, hiddenIn, summary = false)
+        val two = NotifyGroups.Shown(14, null, hiddenIn, summary = false)
+        // Android still lists all three while the first one goes.
+        val listed = listOf(summary, one, two)
+        val leaving = NotifyGroups.Leaving()
+        assertEquals(emptyList<NotifyGroups.Shown>(), NotifyGroups.summariesLeft(leaving.without(listed, 0), 11))
+        leaving.add(null, 11, 0)
+        assertEquals(listOf(summary), NotifyGroups.summariesLeft(leaving.without(listed, 10), 14))
+        // Shown again it counts again, and so does one Android didn't take away after all.
+        leaving.back(null, 11)
+        assertEquals(listed, leaving.without(listed, 20))
+        leaving.add(null, 11, 20)
+        assertEquals(listed, leaving.without(listed, 20 + NotifyGroups.LEAVING_MS + 1))
     }
 
     @Test

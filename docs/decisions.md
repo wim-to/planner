@@ -4302,3 +4302,7 @@ off, or replaced by the next "Blijven herinneren" one, goes with its summary, so
 later. Nothing in Planner knows about Snoozer; Snoozer itself now also removes empty headers, of any
 app. Rejected: no summary for a single reminder (Android 16 and later then make their own bundle,
 with the app icon).
+
+The test on Android 17 showed a second cause: of several reminders taken away at once, each still saw the
+others (Android removes them a moment later), so none took the summary along and it stayed, empty.
+Planner now leaves out what it just took away (`NotifyGroups.Leaving`).

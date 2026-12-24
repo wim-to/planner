@@ -8,6 +8,9 @@ Commands (each prints its answer on one line, or nothing and exit code 1 when no
   free-y UI.XML X1 X2 Y1 Y2        a y between Y1 and Y2 where no clickable node crosses x X1..X2
   pref PREFS.PB KEY                a value the app keeps in its DataStore (e.g. anchor, view)
   report RESULTS.TSV               the results as a Markdown table (README of the results branch)
+  empty-summaries DUMPSYS.TXT ACTIVE.TXT PACKAGE
+                                   how many group summaries of PACKAGE show without a notification under
+                                   them (`dumpsys notification`, `cmd notification list`)
   band-diff A.PNG B.PNG Y1 Y2      the share (0.000-1.000) of pixels in rows Y1..Y2 that differ
                                    between two screenshots (`screencap -p`: 8-bit RGB or RGBA)
 
@@ -179,6 +182,22 @@ def band_diff(png_a, png_b, y1, y2, tolerance=24):
     return changed / total if total else 0.0
 
 
+RECORD = re.compile(r"NotificationRecord\(.*? pkg=(\S+) .*? key=(.+?): Notification\((.*)")
+
+
+def empty_summaries(dumpsys_text, active_text, package):
+    """How many visible group summaries of [package] have no visible notification in their group."""
+    active = {line.strip() for line in active_text.splitlines() if line.strip()}
+    summaries, filled = set(), set()
+    for m in RECORD.finditer(dumpsys_text):
+        pkg, key, rest = m.groups()
+        group = re.search(r" groupKey=([^ )]+)", rest)
+        if pkg != package or key not in active or not group:
+            continue
+        (summaries if "GROUP_SUMMARY" in rest else filled).add(group.group(1))
+    return len(summaries - filled)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "find" and len(argv) >= 4:
@@ -214,6 +233,10 @@ def main(argv):
     if cmd == "band-diff" and len(argv) == 6:
         with open(argv[2], "rb") as fa, open(argv[3], "rb") as fb:
             print(f"{band_diff(fa.read(), fb.read(), int(argv[4]), int(argv[5])):.3f}")
+        return 0
+    if cmd == "empty-summaries" and len(argv) == 5:
+        with open(argv[2], encoding="utf-8") as fd, open(argv[3], encoding="utf-8") as fa:
+            print(empty_summaries(fd.read(), fa.read(), argv[4]))
         return 0
     if cmd == "report" and len(argv) == 3:
         with open(argv[2], encoding="utf-8") as f:

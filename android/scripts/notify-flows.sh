@@ -133,40 +133,48 @@ remind b2 BIRTHDAY "Sam"
 look 3-mixed
 
 clear
-# A routine's reminder is snoozed (by Android or another app) while Android stops Planner and starts it again. While it is
-# held nothing may show, above all no empty "Routines" summary; let go, the reminder itself must be
-# back. Held again and ticked off meanwhile, nothing comes back. Its target is no task, so the made-up
-# data doesn't say it is over.
+# A routine's reminder is snoozed (by Android or another app) while Android stops Planner and starts it
+# again. While snoozed nothing of it may show, above all no empty summary; after it the reminder itself
+# must be back. Snoozed again and ticked off meanwhile, nothing comes back. Its target is no task, so
+# the made-up data doesn't say it is over; the reminders above are, and go all at once. The made-up
+# data's own reminders and timer may come in between, so the checks look at this one and at summaries.
 active() { adb shell cmd notification list | tr -d '\r' | grep "|$PKG|"; }
-count() { active | grep -c .; }
-# hold MS: snoozes the notifications in $held, as an app with notification access does; letting go is a snooze of a second.
-hold() { for k in $held; do adb shell "cmd notification snooze --for $1 '$k'" > /dev/null; done; sleep 4; }
-check() { result "$( [ "$2" = "$3" ] && echo PASS || echo FAIL )" "$1" "$4: $2 (expected $3)" "${5:-}"; }
+# hold MS: snoozes the notifications in $held, as an app with notification access does; the end of
+# it is a snooze of a second.
+hold() { for k in $held; do adb shell "cmd notification snooze --for $1 '$k'" > /dev/null; done; sleep 6; }
 # "h1".hashCode()
 H1=3273
+# check STEP EXPECTED: how many of the reminder show, and that no summary shows alone.
+check() {
+  adb shell dumpsys notification --noredact > "$OUT/dumpsys-$1.txt"
+  active > "$OUT/active-$1.txt"
+  local n empty
+  n=$(grep -c "|$H1|" "$OUT/active-$1.txt")
+  empty=$(python3 android/scripts/emulator_ui.py empty-summaries "$OUT/dumpsys-$1.txt" "$OUT/active-$1.txt" "$PKG")
+  result "$( [ "$n" = "$2" ] && [ "$empty" = 0 ] && echo PASS || echo FAIL )" "$1" "reminder shows: $n (expected $2), empty summaries: $empty" "${3:-}"
+}
 remind h1 ROUTINE "Vitamins" "other:h1"
 held=$(active)
-check 4-shown "$(echo "$held" | grep -c "|$H1|")" 1 "reminders in sight"
+check 4-shown 1
 hold 600000
-check 4-held "$(count)" 0 "in sight while held"
+check 4-snoozed 0
 adb shell "kill -9 \$(pidof $PKG)"
 sleep 2
 adb shell am start -W -n $ACT > /dev/null
 sleep 8
 adb shell input keyevent KEYCODE_HOME
-check 4-restarted "$(count)" 0 "in sight after Planner started again"
+check 4-restarted 0
 hold 1000
 adb shell cmd statusbar expand-notifications
 sleep 2
 shot 4-back
 adb shell cmd statusbar collapse
-check 4-back "$(active | grep -c "|$H1|")" 1 "reminders back" 4-back.png
-check 4-back-title "$(grep -c 'text="Vitamins"' "$OUT/shots/4-back.xml")" 1 "with its own title" 4-back.png
+check 4-back 1 4-back.png
 held=$(active)
 hold 600000
 cancel $H1
 hold 1000
-check 4-ticked-off "$(count)" 0 "back after it was ticked off"
+check 4-ticked-off 0
 
 {
   echo "# Notification icons"

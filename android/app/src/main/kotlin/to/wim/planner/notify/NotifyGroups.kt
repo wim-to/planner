@@ -78,14 +78,45 @@ object NotifyGroups {
         if (shown.any { it.id == id && it.tag == null }) null else kept.firstOrNull { it.id == id }?.bundle
 
     /**
-     * The bundle whose hidden summary goes together with the hidden notification [id]: nothing else is
-     * left in it. Android doesn't do this for hidden ones, so the summary would come back alone.
+     * The bundle whose summary goes together with the reminder [id]: nothing else is left in it, in
+     * sight or snoozed. Android doesn't do this for snoozed ones, so the summary would come back alone.
      */
-    fun hiddenSummaryLeft(kept: List<Kept>, shown: List<Shown>, id: Int): String? {
-        val bundle = hiddenBundle(kept, shown, id) ?: return null
-        val others = kept.any { it.id != id && it.bundle == bundle } || shown.any { it.group == bundle && !it.summary }
+    fun bundleLeft(kept: List<Kept>, shown: List<Shown>, id: Int): String? {
+        val bundle = kept.firstOrNull { it.id == id }?.bundle ?: return null
+        val others = kept.any { it.id != id && it.bundle == bundle } ||
+            shown.any { it.group == bundle && !it.summary && !(it.id == id && it.tag == null) }
         return if (others) null else bundle
     }
+
+    /**
+     * The notifications Planner just took away: Android does so a moment later and still lists them until
+     * then. Of several taken away together each would see the others, and their summary stayed behind,
+     * empty (2026-12-24).
+     */
+    class Leaving {
+        private val since = HashMap<Pair<String?, Int>, Long>()
+
+        @Synchronized
+        fun add(tag: String?, id: Int, now: Long) {
+            since[tag to id] = now
+        }
+
+        /** Posted again: it stays. */
+        @Synchronized
+        fun back(tag: String?, id: Int) {
+            since.remove(tag to id)
+        }
+
+        /** [shown] without those on their way out. */
+        @Synchronized
+        fun without(shown: List<Shown>, now: Long): List<Shown> {
+            since.values.removeAll { now - it > LEAVING_MS }
+            return shown.filter { (it.tag to it.id) !in since }
+        }
+    }
+
+    /** Long enough for Android to have taken a notification away. */
+    const val LEAVING_MS = 5_000L
 
     /** The group a bundle's key belongs to ([keyFor]). */
     fun ofBundle(bundle: String): Group? = Group.entries.firstOrNull { bundle.startsWith(it.key + ":") }
