@@ -27,7 +27,19 @@ export function taskMenu(x) {
   ].filter(Boolean);
 }
 
-/** A routine's card. `r`: {canTick (a moment to tick off or a +1), canSkip}. */
+/** A routine's card. `r`: {canTick (a moment to tick off or a +1), canSkip, planned (a moment that can leave the calendar)}. */
 export function routineMenu(r) {
-  return ['open', r.canTick && 'done', r.canSkip && 'skip', 'plan'].filter(Boolean);
+  return ['open', r.canTick && 'done', r.canSkip && 'skip', 'plan', r.planned && 'unplan'].filter(Boolean);
+}
+
+/** Whether a routine only counts per day: ticking its planned moment adds one to that day, and it can't be skipped. */
+export const countsPerDay = (r) => r.repeat === 'count' && r.period === 'day';
+
+/** A planned routine in the calendar ([m] from lib/routines.js calendarMoments): its card's menu for this moment, and out of the plan as a task. */
+export function momentMenu(m) {
+  return routineMenu({
+    canTick: m.state !== 'done',
+    canSkip: m.state !== 'done' && m.state !== 'skipped' && !countsPerDay(m.routine),
+    planned: !!m.log && m.log.state === 'planned',
+  });
 }
