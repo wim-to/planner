@@ -158,7 +158,7 @@ fun MonthView(
             // weeks are laid out; the month's own scrolling coming back as the new anchor doesn't.
             DisposableEffect(anchor, toToday) {
                 if (scroll.follow.jumps(anchor, toToday)) {
-                    val at = MonthGrid.topWeek(anchor, today, weekStart, areaPx / weekPx)
+                    val at = MonthGrid.topWeek(anchor, today, weekStart, MonthGrid.fullWeeks(areaPx, weekPx))
                     scroll.follow.jumped(anchor, at)
                     list.requestScrollToItem(at)
                 }
@@ -442,6 +442,9 @@ object MonthGrid {
         if (YearMonth.from(anchor) != YearMonth.from(today)) return first
         return maxOf(first, indexOf(today, weekStart) - (visible - 2).coerceAtLeast(0))
     }
+
+    /** How many whole weeks a screen of [height] pixels shows; a week rounded up to a whole pixel still counts. */
+    fun fullWeeks(height: Int, weekPx: Int): Int = (height + WEEKS) / weekPx.coerceAtLeast(1)
 
     /** The week [y] pixels down the screen, with week [index] at the top scrolled [offset] pixels away. */
     fun weekAt(index: Int, offset: Int, y: Float, weekPx: Int): Int =

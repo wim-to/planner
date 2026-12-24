@@ -50,6 +50,14 @@ class MonthGridTest {
     }
 
     @Test
+    fun weeksRoundedUpToAPixelStillCountAsFive() {
+        // 1348 pixels over five weeks is 269.6 each, drawn as 270: together 2 pixels more than the screen.
+        assertEquals(5, MonthGrid.fullWeeks(1348, 270))
+        assertEquals(5, MonthGrid.fullWeeks(1350, 270))
+        assertEquals(2, MonthGrid.fullWeeks(400, 150))
+    }
+
+    @Test
     fun aWeekIsInSightWhenHalfOfItIs() {
         assertEquals(true, MonthGrid.inSight(20, 20, 50, 100, 500))
         assertEquals(false, MonthGrid.inSight(20, 20, 51, 100, 500))
