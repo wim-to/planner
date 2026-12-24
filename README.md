@@ -1,0 +1,25 @@
+# Notification icons
+
+Android 17 (SDK 37)
+
+# Emulator test results
+
+7 of 7 checks passed.
+
+| | Flow | Step | Detail | Screen |
+|---|---|---|---|---|
+| ❌ | notify | 0-tasks | 6 records, 0 in Android's own bundle | [0-tasks-a.png](shots/0-tasks-a.png) |
+| ❌ | notify | 0-after-new | 2 records, 0 in Android's own bundle | [0-after-new-a.png](shots/0-after-new-a.png) |
+| ❌ | notify | 0-children-gone | 2 records, 0 in Android's own bundle | [0-children-gone-a.png](shots/0-children-gone-a.png) |
+| ❌ | notify | 0-again | 8 records, 0 in Android's own bundle | [0-again-a.png](shots/0-again-a.png) |
+| ❌ | notify | 1-one-each | 18 records, 0 in Android's own bundle | [1-one-each-a.png](shots/1-one-each-a.png) |
+| ❌ | notify | 2-seven-tasks | 34 records, 0 in Android's own bundle | [2-seven-tasks-a.png](shots/2-seven-tasks-a.png) |
+| ❌ | notify | 3-mixed | 48 records, 0 in Android's own bundle | [3-mixed-a.png](shots/3-mixed-a.png) |
+
+![0-after-new-a.png](shots/0-after-new-a.png)
+![0-again-a.png](shots/0-again-a.png)
+![0-children-gone-a.png](shots/0-children-gone-a.png)
+![0-tasks-a.png](shots/0-tasks-a.png)
+![1-one-each-a.png](shots/1-one-each-a.png)
+![2-seven-tasks-a.png](shots/2-seven-tasks-a.png)
+![3-mixed-a.png](shots/3-mixed-a.png)
