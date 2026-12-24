@@ -63,4 +63,7 @@ object FabPlacement {
     const val MARGIN = 16
     const val BAR_HEIGHT = FAB
     const val BAR_MARGIN = 8
+
+    /** The timer bar folded to a pill beside "+" ([TimerFold]). */
+    const val PILL_HEIGHT = 40
 }

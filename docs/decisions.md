@@ -4276,3 +4276,15 @@ routines alike, on the phone, the PC and the website. Week is included, so Plann
 view that shows times (the phone's Week already left them out). Two times stay: the one a block shows while its
 end is dragged, and a task's own time inside a time slot or meeting, which the grid can't show.
 Screen readers still hear every time.
+
+## 2026-12-24: More items a day in the phone's Maand, the timer bar folds to a pill
+
+Wim wanted Maand on the phone to show about as many items a day as Google Calendar's month, without scrolling it and without
+shrinking the Taken sheet. The chips are now 14dp high with 1dp between them (16dp and 2dp before), the day number takes
+less room and the strip kept free under the last week is gone: about five items a day in a month of five weeks, three
+before. Maand keeps showing only the weeks it needs (Wim chose this over always six weeks with four items). The website under
+600 px gets the same chips; the PC layout stays.
+
+The room under the calendar came from the timer bar. On a phone it now folds to a pill beside "+" when the calendar scrolls, and
+a tap opens it again. The same goes for Taken, Routines and Tijd, so the timer behaves alike everywhere. Maand doesn't
+scroll, so there it starts as a pill. The PC and the website have the timer in the top bar and need no pill.

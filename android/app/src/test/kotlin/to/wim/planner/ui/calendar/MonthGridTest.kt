@@ -36,16 +36,22 @@ class MonthGridTest {
 
     @Test
     fun linesThatFitAWeekRowOfTheMonth() {
-        // 6 weeks in 600 dp: 100 dp a week, minus 34 dp for the day number and margins, is 3 chips of 16 dp with 2 dp between.
-        assertEquals(3, MonthGrid.linesThatFit(600.dp, 6))
-        // 5 weeks in the same room: 120 dp a week, 4 lines.
-        assertEquals(4, MonthGrid.linesThatFit(600.dp, 5))
-        assertEquals(0, MonthGrid.linesThatFit(100.dp, 6))
-        assertEquals(0, MonthGrid.linesThatFit(600.dp, 0))
+        val chip = 14.dp
+        // A phone (411 x 923 dp) has about 531 dp for the weeks above the Taken sheet: five lines a day in
+        // five weeks, four in six (Wim, 2026-12-24; it was three and two).
+        assertEquals(5, MonthGrid.linesThatFit(531.dp, 5, chip))
+        assertEquals(4, MonthGrid.linesThatFit(531.dp, 6, chip))
+        // Exactly five chips of 14 dp with 1 dp between, the day number and margins (26 dp): five; 1 dp less: four.
+        assertEquals(5, MonthGrid.linesThatFit(100.dp, 1, chip))
+        assertEquals(4, MonthGrid.linesThatFit(99.dp, 1, chip))
+        // Larger text makes the chips higher, so fewer fit instead of being cut in half.
+        assertEquals(4, MonthGrid.linesThatFit(531.dp, 5, chip * 1.15f))
+        assertEquals(0, MonthGrid.linesThatFit(100.dp, 6, chip))
+        assertEquals(0, MonthGrid.linesThatFit(600.dp, 0, chip))
         // A phone on its side: the weeks keep room for two lines and the month scrolls.
-        val low = MonthGrid.weekHeight(200.dp, 5)
-        assertEquals(2, MonthGrid.linesThatFit(low * 5, 5))
-        assertEquals(120.dp, MonthGrid.weekHeight(600.dp, 5))
+        val low = MonthGrid.weekHeight(200.dp, 5, chip)
+        assertEquals(2, MonthGrid.linesThatFit(low * 5, 5, chip))
+        assertEquals(120.dp, MonthGrid.weekHeight(600.dp, 5, chip))
     }
 
     @Test

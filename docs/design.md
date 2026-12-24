@@ -36,6 +36,9 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
 - Chips that wrap onto several rows (filters, multi-select fields, guests) sit 8dp apart both
   ways, with a 40dp touch area (`ChipRow`), so wrapped rows don't drift apart.
 - While the timer bar shows (a running Toggl timer included), "+" sits on its line at the right end and the bar leaves room for it; on Kalender on a tablet the bar stays under the calendar and "+" above it.
+- On a phone the timer bar folds to a pill (40dp: the project's colour and the running time) at its end beside "+", bottoms
+  aligned, as soon as the calendar, Taken, Routines or Tijd is scrolled; only a tap on the pill opens it again (Wim, 2026-12-24;
+  `TimerFold`). Maand doesn't scroll: there the timer starts as a pill, and a touch on the month folds an opened bar.
 - Every notification shows its own icon (calendar, check, timer), also on Android 17 and later, which otherwise shows the app icon; titles carry no emoji.
 - Notifications show the tab's icon in the status bar, as a full-size 24dp one-colour icon:
   the calendar for events, the check for tasks (planning and deadline), the stopwatch for timers.
@@ -266,7 +269,9 @@ switch on Android 12+ (device-only, off by default).
   every view: Dag, 3 dagen, Week, Maand and Planning (`plannedLook`, Wim, 2026-12-18). Today is a primary
   circle; the current time is an error-coloured line with a dot.
 - Month: weeks are separated by a hairline, not a box per day; the chosen day is a
-  secondaryContainer tile with 12dp corners.
+  secondaryContainer tile with 8dp corners. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
+  between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items in a
+  five-week month (Wim, 2026-12-24). The pill and "+" may lie over the last week. The PC keeps its 20 px chips.
 - Tasks: rows show the tick circle (open, busy, done) in the project colour, the title, then the
   project's dot and name, the deadline (error colour when late) and the planning. Group headings
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no
@@ -421,7 +426,7 @@ switch on Android 12+ (device-only, off by default).
 ## Audit of 2026-12-15 (phone, PC, website)
 
 - **Tops of Taken, Routines and Tijd** (2026-12-16, phone, PC and web): one row with the grouping chip, the list's period chip (only grouped per project) and the filter, then the list with the summary (its own period menu) as its first row. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
-- **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to the timer bar. Kalender keeps its menu FAB.
+- **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to the timer bar or its pill. Kalender keeps its menu FAB.
 - **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
 - **Sticky group headings** with a count (Tijd: total) on every grouped list.
 - **Bottom sheets:** fields scroll, the buttons stay visible underneath.

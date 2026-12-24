@@ -3354,8 +3354,22 @@ kbd {
         width: min(360px, calc(100vw - 48px));
         flex: none;
     }
+    /* The month's sizes on a phone (lib/monthCells.js MONTH_NARROW): 14 px chips, 1 px between them. */
     .mweek {
         min-height: 64px;
+    }
+    .mweek .mcell {
+        padding: 2px;
+    }
+    .mweek .mbar {
+        height: 14px;
+    }
+    .mweek .mbar .chip-ev,
+    .mweek .mbar.planned-toggle {
+        height: 14px;
+        line-height: 12px;
+        padding: 0 3px;
+        border-radius: 3px;
     }
     .mbar .chip-ev,
     .mbar.planned-toggle {

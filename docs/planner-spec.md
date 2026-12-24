@@ -221,7 +221,10 @@ device" (Health Connect, phone calendars; on Windows the start-up and mini-timer
 drawer next to the + button. **Phone polish round** (Wim, 2026-12-16, after looking at it on his phone):
 the timer bar is as high as + (56dp) with the same bottom, so their edges line up on every tab; with
 the drawer pulled up so far that they would reach the top bar, + and the timer bar fade away until it
-comes down again. The timer bar casts the same shadow as + beside it. The drawer's project chips fade
+comes down again. The timer bar casts the same shadow as + beside it. On a phone it
+folds to a pill beside + (colour and running time) once the calendar or a list is scrolled, and a tap on the pill opens the bar
+with its stop button again; in Maand, which doesn't scroll, it starts as a pill and a touch on the month folds it (Wim, 2026-12-24).
+The drawer's project chips fade
 out at an edge where more chips are hidden (toward the filter, and at the start once scrolled). A tap on
 the drawer's handle opens it half or folds it shut, with a pill-shaped highlight around the line only;
 shut, the drawer shows its handle and the chips' row (96dp). A week column's event title wraps only between words; a word that doesn't fit gives
