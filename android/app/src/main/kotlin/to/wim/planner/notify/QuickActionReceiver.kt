@@ -386,7 +386,6 @@ class QuickActionReceiver : BroadcastReceiver() {
             }
             // Done: the phone's own (quiet) copy goes too, as after its own button.
             if (result.ok) {
-                Alarms.gone(app, id)
                 Notifications.cancelReminder(app, id)
             }
             return result

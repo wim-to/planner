@@ -4288,3 +4288,21 @@ before. Maand keeps showing only the weeks it needs (Wim chose this over always 
 The room under the calendar came from the timer bar. On a phone it now folds to a pill beside "+" when the calendar scrolls, and
 a tap opens it again. The same goes for Taken, Routines and Tijd, so the timer behaves alike everywhere. Maand doesn't
 scroll, so there it starts as a pill. The PC and the website have the timer in the top bar and need no pill.
+
+## 2026-12-24: A snoozed reminder shown again keeps its bundle
+
+Wim: with his app Snoozer on, Planner's routine notifications appeared empty. The mistake was Planner's
+and holds for anything that snoozes a notification, also Android's own Snooze: Android hides the reminder with its
+bundle's summary and doesn't tell Planner. Each time Planner's process started it took the
+reminder for lost and showed it again: Android only updated the hidden reminder, but the summary had a
+new key and showed alone, an empty "Routines". Once the snooze ends the reminder itself must be back,
+not only that header (Wim). Planner now keeps in which bundle each reminder went
+(`planner_alarms`, on the device only) and shows it again in that one. A snoozed reminder that is ticked
+off, or replaced by the next "Blijven herinneren" one, goes with its summary, so neither comes back
+later. Nothing in Planner knows about Snoozer; Snoozer itself now also removes empty headers, of any
+app. Rejected: no summary for a single reminder (Android 16 and later then make their own bundle,
+with the app icon).
+
+The test on Android 17 showed a second cause: of several reminders taken away at once, each still saw the
+others (Android removes them a moment later), so none took the summary along and it stayed, empty.
+Planner now leaves out what it just took away (`NotifyGroups.Leaving`).

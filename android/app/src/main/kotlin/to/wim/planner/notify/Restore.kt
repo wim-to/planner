@@ -21,7 +21,9 @@ object Restore {
         if (!Notifications.canShow(app)) return
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) && standing(app, it.reminder) != null }
+        // Over since: taken away, as it may only be snoozed and would then come back.
+        Alarms.shown(app).filter { standing(app, it.reminder) == null }.forEach { Notifications.cancelReminder(app, it.reminder.id.hashCode()) }
+        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) }
         val showing = runCatching {
             app.getSystemService(android.app.NotificationManager::class.java)?.activeNotifications.orEmpty().filter { it.tag == null }.map { it.id }.toSet()
         }.getOrDefault(emptySet())

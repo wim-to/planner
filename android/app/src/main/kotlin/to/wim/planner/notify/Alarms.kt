@@ -62,25 +62,25 @@ object Alarms {
     }
     /** Snoozed reminders as "<id>\t<due>\t<reminder>", so a restart or a stop doesn't lose them ([to.wim.planner.data.model.NotifyRestore]). */
     private const val KEY_SNOOZED = "snoozed"
-    /** Reminder notifications that show as "<id>\t<shown at>\t<reminder>", to bring back after a restart, a stop or a crash. */
+    /** Reminder notifications that show as "<id>\t<shown at>\t<reminder>\t<bundle>", to bring back after a restart, a stop or a crash. */
     private const val KEY_SHOWING = "showing"
     private val lock = Any()
     private val scheduleLock = Any()
 
-    /** A reminder kept in [key] with its time (due for a snooze, shown for one that shows). */
-    data class Kept(val reminder: Reminder, val time: Long)
+    /** A reminder kept with its time (due for a snooze, shown for one that shows) and, for one that shows, its bundle ([NotifyGroups.keyFor]). */
+    data class Kept(val reminder: Reminder, val time: Long, val bundle: String? = null)
 
     private fun read(ctx: Context, key: String): List<Kept> =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(key, emptySet()).orEmpty().mapNotNull { line ->
-            val p = line.split('\t', limit = 3)
-            if (p.size != 3) return@mapNotNull null
+            val p = line.split('\t', limit = 4)
+            if (p.size < 3) return@mapNotNull null
             val time = p[1].toLongOrNull() ?: return@mapNotNull null
-            decode(p[2])?.let { Kept(it, time) }
+            decode(p[2])?.let { Kept(it, time, p.getOrNull(3)) }
         }
 
     private fun write(ctx: Context, key: String, list: List<Kept>) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
-            putStringSet(key, list.mapTo(HashSet()) { "${it.reminder.id}\t${it.time}\t${encode(it.reminder)}" })
+            putStringSet(key, list.mapTo(HashSet()) { "${it.reminder.id}\t${it.time}\t${encode(it.reminder)}" + it.bundle?.let { b -> "\t$b" }.orEmpty() })
         }
     }
 
@@ -125,11 +125,11 @@ object Alarms {
     /** The action of a snooze's alarm: this and the reminder's id. */
     const val SNOOZE_PREFIX = "snooze:"
 
-    /** [r]'s notification shows (since [now], or since it first showed when it comes back). */
-    fun showing(ctx: Context, r: Reminder, now: Long = System.currentTimeMillis()) =
+    /** [r]'s notification shows in [bundle] (since [now], or since it first showed when it comes back). */
+    fun showing(ctx: Context, r: Reminder, bundle: String, now: Long = System.currentTimeMillis()) =
         change(ctx, KEY_SHOWING) { list ->
             val since = list.firstOrNull { it.reminder.id == r.id }?.time ?: now
-            list.filter { it.reminder.id != r.id } + Kept(r, since)
+            list.filter { it.reminder.id != r.id } + Kept(r, since, bundle)
         }
 
     /** The reminder notification [id] ([Reminder.id]'s hash) is gone: swiped away, tapped, answered or replaced. */
