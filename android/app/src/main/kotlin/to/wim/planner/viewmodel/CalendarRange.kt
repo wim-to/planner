@@ -101,8 +101,8 @@ object CalendarRange {
 
     /**
      * Whether [today] is in view (Wim, 2026-12-15: Vandaag shows only when it is not): Maand on
-     * today's month, the other views when [days] hold today. Planning scrolls, so its list reports
-     * whether today's row is on screen itself; this is only its answer before the list is laid out.
+     * today's month, the other views when [days] hold today. Planning and Maand scroll, so they report
+     * whether today's row is on screen themselves.
      */
     fun todayInView(view: CalView, anchor: LocalDate, days: List<LocalDate>, today: LocalDate): Boolean = when (view) {
         CalView.MONTH -> anchor.year == today.year && anchor.month == today.month

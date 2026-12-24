@@ -95,7 +95,7 @@ The Android app works like the website and Windows, with these differences:
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way. In Planning,
   hold a task, routine or appointment and drop it on another day (it keeps its time) or on a slot
   or meeting; near the top or bottom of the list it scrolls on.
-- **Another day or week:** swipe the calendar left or right, or tap the month at the top to fold
+- **Another day or week:** swipe the calendar left or right (Maand and Planning scroll up and down instead), or tap the month at the top to fold
   out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (the sheet folds down while it is open; not in the month view, which is the month already). The buttons under the top bar switch between Planning, Maand, Week, 3 dagen and
   Dag, with Vandaag at the end.
 - **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
