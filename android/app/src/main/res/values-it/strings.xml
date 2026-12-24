@@ -174,7 +174,6 @@
     <string name="timer_start">Avvia timer</string>
     <string name="timer_start_for">Avvia timer per %1$s</string>
     <string name="timer_stop">Ferma</string>
-    <string name="timer_expand">Mostra timer</string>
     <string name="timer_started_at">Inizio</string>
     <string name="timer_since">Avviato alle %1$s</string>
     <string name="timer_stop_at">Fine</string>

@@ -1274,6 +1274,23 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (visibleDays() != before) reloadIfNeeded()
     }
 
+    private var monthLoad: Job? = null
+
+    /**
+     * Maand scrolled to another month ([day] in it): the title follows at once, its items load once the
+     * scrolling rests there a moment, so a long fling doesn't start a load for every month it passes.
+     */
+    fun monthScrolled(day: LocalDate) {
+        _view.value = _view.value.copy(anchor = day)
+        monthLoad?.cancel()
+        monthLoad = viewModelScope.launch {
+            delay(MONTH_REST_MS)
+            // Another day opened or chosen meanwhile has done its own loading.
+            if (_view.value.anchor != day) return@launch
+            device.set(KEY_ANCHOR, day.toString())
+            reloadIfNeeded()
+        }
+    }
 
     fun open(target: String?) {
         if (target != null) _openTarget.value = target
@@ -2253,6 +2270,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ROUTINES_COLLAPSED = DeviceKeys.ROUTINES_COLLAPSED
         private const val KEY_TASKS_DATES = DeviceKeys.TASKS_DATES
         const val KEY_ANCHOR = "anchor"
+
+        /** How long Maand rests on a month before it loads. */
+        const val MONTH_REST_MS = 200L
 
         /** Debug builds' demo mode only: the day the app opens on instead of today (docs/testing.md). */
         const val KEY_OPEN_ON = "open_on"

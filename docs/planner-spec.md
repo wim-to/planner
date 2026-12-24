@@ -221,9 +221,7 @@ device" (Health Connect, phone calendars; on Windows the start-up and mini-timer
 drawer next to the + button. **Phone polish round** (Wim, 2026-12-16, after looking at it on his phone):
 the timer bar is as high as + (56dp) with the same bottom, so their edges line up on every tab; with
 the drawer pulled up so far that they would reach the top bar, + and the timer bar fade away until it
-comes down again. The timer bar casts the same shadow as + beside it. On a phone it
-folds to a pill beside + (colour and running time) once the calendar or a list is scrolled, and a tap on the pill opens the bar
-with its stop button again; in Maand, which doesn't scroll, it starts as a pill and a touch on the month folds it (Wim, 2026-12-24).
+comes down again. The timer bar casts the same shadow as + beside it.
 The drawer's project chips fade
 out at an edge where more chips are hidden (toward the filter, and at the start once scrolled). A tap on
 the drawer's handle opens it half or folds it shut, with a pill-shaped highlight around the line only;
@@ -749,9 +747,14 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   number or "+N meer" (Windows/web) opens it in the day view. Android shows a rounded tile per day
   with events and time slots as chips filled in their colour (a time slot with the slot icon; Wim, 2026-12-09) and planned
   tasks and routine moments outlined as in every other view (a plain surface with a border in their colour, a task with a
-  check icon, a routine with its icon; Wim, 2026-12-18), leaves out
-  a sixth week that holds no day of the month, and has no list of the chosen day under the month
+  check icon, a routine with its icon; Wim, 2026-12-18), and has no list of the chosen day under the month
   any more.
+- **Maand scrolls up and down on Android** (Wim, 2026-12-24): five weeks fill the screen and the weeks go
+  on without end both ways, so a week under "+" and the timer bar can always be moved clear of them.
+  The title is the month in the middle of the screen, the days of other months are dimmed. Maand opens on the week
+  with the 1st, or later in the month so that today is never on the last week on screen. Vandaag goes
+  back there. Back from a tapped day finds the same weeks. There is no sideways swipe and no
+  pull to refresh in Maand (pulling down goes to earlier weeks). The PC and the website still show one month at a time.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
   whole day (a task dragged in from the task list). While something is dragged, every day gets a
   thin primary outline, and the day under the finger a thick one with a light fill. Items in the
@@ -775,7 +778,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   returns to the view and day it came from, such as Maand (Wim, 2026-12-17; 2026-12-16 to 12-17 it
   didn't); choosing a view with the buttons on top ends that.
 - **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
-  day, 3 dagen and Week without today, Maand on another month, Planning with today's row scrolled off
+  day, 3 dagen and Week without today, Maand on another month (Android: with today's week scrolled off screen), Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.
@@ -1981,8 +1984,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     of a burst counted). Vandaag, a picked date or another view chosen while the days still glide
     takes over once they stop (up to 1.49.8 it was dropped, so the week could stay on the old
     days or start on another day than the first of the week); the week view always starts on
-    "Week begint op". The month view swipes a month at a time; the
-    Planning list does not swipe (it scrolls on without end).
+    "Week begint op". The month view and the
+    Planning list do not swipe (they scroll on without end).
   - Press and hold an empty spot in the day, 3-day or week grid, then drag up or down, to mark a
     time range in quarter hours (the range shows with its times); letting go opens the same choice
     as a tap (Afspraak · Tijdslot · Taak · Timer) for that range.

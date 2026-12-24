@@ -1,29 +1,68 @@
 package to.wim.planner.ui.calendar
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import androidx.compose.ui.unit.dp
 import to.wim.planner.data.model.Dates
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 class MonthGridTest {
-    private val first = LocalDate.of(2026, 10, 26)
-    private val days = (0 until 42).map { first.plusDays(it.toLong()) }
+    private val monday = 1
+    private fun index(y: Int, m: Int, d: Int) = MonthGrid.indexOf(LocalDate.of(y, m, d), monday)
 
     @Test
-    fun pointFindsTheDayUnderIt() {
-        // 700 x 600: columns of 100, rows of 100.
-        assertEquals(first, MonthGrid.dayAt(days, 5f, 5f, 700f, 600f))
-        assertEquals(first.plusDays(7 + 3), MonthGrid.dayAt(days, 350f, 150f, 700f, 600f))
-        assertEquals(days.last(), MonthGrid.dayAt(days, 700f, 600f, 700f, 600f))
+    fun everyWeekHasItsPlaceInTheList() {
+        for (weekStart in 1..7) {
+            val at = MonthGrid.indexOf(LocalDate.of(2026, 12, 24), weekStart)
+            val week = MonthGrid.week(at, weekStart)
+            assertEquals(true, LocalDate.of(2026, 12, 24) in week)
+            assertEquals(weekStart, week.first().dayOfWeek.value)
+            assertEquals(week.last().plusDays(1), MonthGrid.week(at + 1, weekStart).first())
+        }
+        // The week with the 1st counts for the new month.
+        assertEquals(YearMonth.of(2027, 1), MonthGrid.monthOf(index(2026, 12, 31), monday))
+        assertEquals(YearMonth.of(2026, 12), MonthGrid.monthOf(index(2026, 12, 27), monday))
     }
 
     @Test
-    fun outsideTheGridIsNoDay() {
-        assertNull(MonthGrid.dayAt(days, -1f, 10f, 700f, 600f))
-        assertNull(MonthGrid.dayAt(days, 10f, 601f, 700f, 600f))
+    fun aPointFindsItsWeekAndDay() {
+        assertEquals(20, MonthGrid.weekAt(20, 0, 5f, 100))
+        assertEquals(21, MonthGrid.weekAt(20, 60, 45f, 100))
+        assertEquals(24, MonthGrid.weekAt(20, 60, 399f, 100))
+        assertEquals(0, MonthGrid.column(5f, 700f))
+        assertEquals(3, MonthGrid.column(350f, 700f))
+        assertEquals(6, MonthGrid.column(700f, 700f))
+    }
+
+    @Test
+    fun aMonthOpensOnItsFirstWeekWithTodayClearOfTheTimerBar() {
+        val top = { anchor: LocalDate, today: LocalDate, visible: Int -> MonthGrid.topWeek(anchor, today, monday, visible) }
+        // December 2026 runs from the week of 30 November to the week of 28 December.
+        assertEquals(index(2026, 12, 1), top(LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 24), 5))
+        // Today in the fifth week would lie under "+" and the timer bar: one week further.
+        assertEquals(index(2026, 12, 1) + 1, top(LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 29), 5))
+        // Another month always starts at its first week.
+        assertEquals(index(2026, 11, 1), top(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 29), 5))
+        // A phone on its side shows two weeks: today's is the first.
+        assertEquals(index(2026, 12, 24), top(LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 24), 2))
+    }
+
+    @Test
+    fun weeksRoundedUpToAPixelStillCountAsFive() {
+        // 1348 pixels over five weeks is 269.6 each, drawn as 270: together 2 pixels more than the screen.
+        assertEquals(5, MonthGrid.fullWeeks(1348, 270))
+        assertEquals(5, MonthGrid.fullWeeks(1350, 270))
+        assertEquals(2, MonthGrid.fullWeeks(400, 150))
+    }
+
+    @Test
+    fun aWeekIsInSightWhenHalfOfItIs() {
+        assertEquals(true, MonthGrid.inSight(20, 20, 50, 100, 500))
+        assertEquals(false, MonthGrid.inSight(20, 20, 51, 100, 500))
+        assertEquals(true, MonthGrid.inSight(25, 20, 50, 100, 500))
+        assertEquals(false, MonthGrid.inSight(25, 20, 49, 100, 500))
     }
 
     @Test
@@ -38,7 +77,7 @@ class MonthGridTest {
     fun linesThatFitAWeekRowOfTheMonth() {
         val chip = 14.dp
         // A phone (411 x 923 dp) has about 531 dp for the weeks above the Taken sheet: five lines a day in
-        // five weeks, four in six (Wim, 2026-12-24; it was three and two).
+        // the five weeks on screen (Wim, 2026-12-24).
         assertEquals(5, MonthGrid.linesThatFit(531.dp, 5, chip))
         assertEquals(4, MonthGrid.linesThatFit(531.dp, 6, chip))
         // Exactly five chips of 14 dp with 1 dp between, the day number and margins (26 dp): five; 1 dp less: four.
@@ -52,15 +91,5 @@ class MonthGridTest {
         val low = MonthGrid.weekHeight(200.dp, 5, chip)
         assertEquals(2, MonthGrid.linesThatFit(low * 5, 5, chip))
         assertEquals(120.dp, MonthGrid.weekHeight(600.dp, 5, chip))
-    }
-
-    @Test
-    fun weeksWithoutADayOfTheMonthAreLeftOut() {
-        // February 2027 starts on a Monday and has 28 days: exactly four weeks.
-        val feb = LocalDate.of(2027, 2, 1)
-        val all = (0 until 42).map { feb.plusDays(it.toLong()) }
-        assertEquals(all.take(28), MonthGrid.shownDays(all, feb))
-        // November 2026 (from Monday 26 October): six weeks, all kept.
-        assertEquals(days, MonthGrid.shownDays(days, LocalDate.of(2026, 11, 1)))
     }
 }

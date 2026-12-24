@@ -2,16 +2,18 @@ package to.wim.planner.ui.calendar
 
 import to.wim.planner.data.model.CalMoment
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
@@ -57,14 +59,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.AgendaItem
+import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.ui.Format
@@ -73,6 +74,9 @@ import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.readableOn
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import kotlin.math.floor
 
 /**
  * One item in a month cell: a 14 dp chip, as low as Google Calendar's, so a day shows as many items as
@@ -93,63 +97,46 @@ private val MONTH_HEAD = MONTH_NUMBER + 4.dp
 private val MONTH_GAP = 1.dp
 
 /**
- * Month, as Google Calendar's (Wim, 2026-12-05): a rounded tile per day, the weeks filling the
- * whole area down to the Taken sheet ("+" and the timer's pill float over the last week, Wim, 2026-12-24), and on each day as many items (events, time slots, planned tasks) as fit, each a chip
- * in its colour; an item on several days is one bar across them. When not all fit, the last line
- * says "+N more". A tap on a day opens it in the day view; holding a day (on an item too) starts a
- * new item for that whole day, as a tap on the all-day row of the time grid (Wim, 2026-12-11). Items
- * don't move in the month: holding one no longer lifts it (Wim, 2026-12-11).
+ * Month, as Google Calendar's (Wim, 2026-12-05): a rounded tile per day, five weeks filling the area
+ * down to the Taken sheet, and on each day as many items (events, time slots, planned tasks) as fit,
+ * each a chip in its colour; an item on several days is one bar across them. When not all fit, the
+ * last line says "+N more". The weeks scroll up and down without end (Wim, 2026-12-24), so a week
+ * under "+" and the timer bar can always be moved clear of them; the title ([onMonth]) follows the
+ * month in the middle, and days of the other months are dimmed. A tap on a day opens it in the day
+ * view; holding a day (on an item too) starts a new item for that whole day, as a tap on the all-day
+ * row of the time grid (Wim, 2026-12-11). Items don't move in the month: holding one no longer lifts
+ * it (Wim, 2026-12-11).
  * The day line ([DayLine], Wim 2026-12-09) shows as icons beside the number, without the working
  * location (it is on almost every day); no names, so they take no line (Wim, 2026-12-09).
  */
 @Composable
 fun MonthView(
-    days: List<LocalDate>,
-    month: LocalDate,
+    anchor: LocalDate,
+    scroll: MonthScroll,
     model: CalendarModel,
     drag: DragController,
     onOpenDay: (LocalDate) -> Unit,
     onCreateDay: (LocalDate) -> Unit,
+    onMonth: (LocalDate) -> Unit,
+    /** Counts the taps on Vandaag: each one scrolls back to today. */
+    toToday: Int,
+    /** Whether today's week is on screen, so Vandaag shows only while it is not. */
+    onTodayShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     DenseText(true) {
-    val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
     val today = java.time.Instant.ofEpochMilli(model.now).atZone(model.zone).toLocalDate()
-    // Only the weeks that hold a day of the month: five most months, so each day gets more room.
-    val shown = remember(days, month) { MonthGrid.shownDays(days, month) }
-    // Worked out once per change, not on every recomposition (a month step recomposes all days).
-    // Keyed on viewSettings, not settings: the calendar filter's calendars (this device, #171) are in
-    // it, so switching one off redraws the month at once (Wim, 2026-12-07).
-    val agendas = remember(shown, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.viewSettings, model.zone, today) {
-        Agenda.days(shown, input, model.state.membership, model.viewSettings, model.zone, today)
-    }
-    // What the chips show: everything not on the day line (its items are icons beside the number).
-    // Planned routine moments come after a day's items (Windows: MonthCell).
-    val chips: Map<LocalDate, List<Any>> = remember(agendas, model.routines, model.routineLogs) {
-        agendas.mapValues { (d, items) -> Agenda.unlabelled(items) + (if (model.eventsLoaded(d)) model.routineMoments(d) else emptyList()) }
-    }
-    // Drop target: a task dragged from the task list and dropped on a day is planned on it for the
-    // whole day.
-    val weeksArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    // What of the weeks is in sight: the month can scroll.
-    val viewArea = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val weeks = shown.chunked(7)
-    DisposableEffect(drag, shown) {
-        drag.register("month") { p ->
-            val c = weeksArea[0]?.takeIf { it.isAttached } ?: return@register null
-            if (viewArea[0]?.takeIf { it.isAttached }?.boundsInWindow()?.contains(p) != true) return@register null
-            val local = c.windowToLocal(p)
-            MonthGrid.dayAt(shown, local.x, local.y, c.size.width.toFloat(), c.size.height.toFloat())?.let { DropHit.AllDay(it) }
-        }
-        onDispose { drag.unregister("month") }
-    }
-    val hovered = (drag.hit as? DropHit.AllDay)?.day
+    val weekStart = model.settings.weekStart
+    val month = YearMonth.from(anchor)
+    // Where the weeks are on screen, for a task dragged from the task list: dropped on a day it is
+    // planned on it for the whole day.
+    val area = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val list = scroll.list
     val open by rememberUpdatedState(onOpenDay)
     val create by rememberUpdatedState(onCreateDay)
-    val haptic = LocalHapticFeedback.current
     Column(modifier.padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            shown.take(7).forEach { d ->
+            MonthGrid.week(0, weekStart).forEach { d ->
                 Text(
                     Format.dayShort(d), style = MaterialTheme.typography.labelMedium,
                     color = if (d.dayOfWeek == today.dayOfWeek) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -157,83 +144,141 @@ fun MonthView(
                 )
             }
         }
-        val primary = MaterialTheme.colorScheme.primary
         // One measurement for the month (one BoxWithConstraints rather than one per day, which is
-        // costly to compose): how many item lines fit under a day number. A tap anywhere opens the
-        // day under it; holding a day starts a new item on it.
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(1f).clipToBounds().onGloballyPositioned { viewArea[0] = it },
-        ) {
-            // The month fills the screen. Only where the weeks would get too low to read (a phone on its
-            // side) it scrolls.
+        // costly to compose): how high a week is and how many item lines fit under a day number.
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds().onGloballyPositioned { area[0] = it }) {
             val chipH = MONTH_CHIP
-            val lineH = chipH + MONTH_CHIP_GAP
-            val weekH = MonthGrid.weekHeight(maxHeight, weeks.size, chipH)
-            val gridH = weekH * weeks.size
-            val scrolls = gridH > maxHeight + 1.dp
-            val fit = MonthGrid.linesThatFit(gridH, weeks.size, chipH)
+            val weekH = MonthGrid.weekHeight(maxHeight, MonthGrid.WEEKS, chipH)
+            val fit = MonthGrid.linesThatFit(weekH, 1, chipH)
             val colW = maxWidth / 7
-            Box(
-                // A pull downwards goes on to pull-to-refresh, and a finger that moved is a pull, not a
-                // tap that opens a day.
-                (if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical))
-                    .fillMaxWidth().height(gridH)
-                .onGloballyPositioned { weeksArea[0] = it }
-                .pointerInput(shown) {
-                    detectTapGestures(
-                        onLongPress = { p ->
-                            MonthGrid.dayAt(shown, p.x, p.y, size.width.toFloat(), size.height.toFloat())?.let {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                create(it)
-                            }
-                        },
-                        onTap = { p -> MonthGrid.dayAt(shown, p.x, p.y, size.width.toFloat(), size.height.toFloat())?.let(open) },
-                    )
-                },
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                weeks.forEach { week ->
-                    val layout = remember(week, agendas, fit) { MonthLayout.week(week.map { chips[it].orEmpty() }, fit) { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id } }
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        Row(Modifier.fillMaxSize()) {
-                            week.forEach { d ->
-                                val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
-                                    .map { model.lineLabel(it.event!!, it.label!!) }
-                                DayTile(
-                                    d, inMonth = d.month == month.month, isToday = d == today, past = d < today, hovered = d == hovered, labels = labels, rank = model.labelRank,
-                                    onOpenEvent = { open(d) },
-                                    dragging = drag.dragging, primary = primary, onOpen = { open(d) }, onCreate = { create(d) },
-                                    modifier = Modifier.weight(1f).fillMaxSize(),
-                                )
-                            }
-                        }
-                        layout.bars.forEach { bar ->
-                            val place = Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + lineH * bar.line)
-                                .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
-                            when (val item = bar.item) {
-                                is AgendaItem -> MonthChip(item, model, place.height(chipH))
-                                is CalMoment -> RoutineChip(item, drag, place.height(chipH), month = true)
-                            }
-                        }
-                        layout.hidden.forEachIndexed { col, n ->
-                            if (n > 0) {
-                                Text(
-                                    pluralStringResource(R.plurals.month_more, n, n),
-                                    style = monthText(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Clip,
-                                    modifier = Modifier.offset(x = colW * col + MONTH_GAP + 4.dp, y = MONTH_GAP + MONTH_HEAD + lineH * layout.moreLine[col])
-                                        .width(colW - MONTH_GAP * 2 - 6.dp).height(chipH),
-                                )
-                            }
-                        }
-                    }
+            val weekPx = with(LocalDensity.current) { weekH.roundToPx() }
+            val areaPx = constraints.maxHeight
+
+            // Another month chosen from outside (Vandaag, the arrows, another view) goes there before the
+            // weeks are laid out; the month's own scrolling coming back as the new anchor doesn't.
+            DisposableEffect(anchor, toToday) {
+                if (scroll.follow.jumps(anchor, toToday)) {
+                    val at = MonthGrid.topWeek(anchor, today, weekStart, MonthGrid.fullWeeks(areaPx, weekPx))
+                    scroll.follow.jumped(anchor, at)
+                    list.requestScrollToItem(at)
+                }
+                onDispose {}
+            }
+            val reportMonth by rememberUpdatedState(onMonth)
+            val now by rememberUpdatedState(today)
+            LaunchedEffect(scroll, weekStart, weekPx, areaPx) {
+                snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+                    val middle = MonthGrid.weekAt(index, offset, areaPx / 2f, weekPx)
+                    scroll.follow.scrolled(index, offset, MonthGrid.monthOf(middle, weekStart), now)?.let { reportMonth(it) }
                 }
             }
+            val todayWeek = MonthGrid.indexOf(today, weekStart)
+            val todayShown by remember(todayWeek, weekPx, areaPx) {
+                derivedStateOf { MonthGrid.inSight(todayWeek, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, weekPx, areaPx) }
+            }
+            val reportToday by rememberUpdatedState(onTodayShown)
+            LaunchedEffect(todayShown) { reportToday(todayShown) }
+
+            DisposableEffect(drag, weekStart, weekPx) {
+                drag.register("month") { p ->
+                    val c = area[0]?.takeIf { it.isAttached && it.boundsInWindow().contains(p) } ?: return@register null
+                    val local = c.windowToLocal(p)
+                    val week = MonthGrid.weekAt(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, local.y, weekPx)
+                    DropHit.AllDay(MonthGrid.week(week, weekStart)[MonthGrid.column(local.x, c.size.width.toFloat())])
+                }
+                onDispose { drag.unregister("month") }
+            }
+            val hovered = (drag.hit as? DropHit.AllDay)?.day
+            LazyColumn(Modifier.fillMaxSize(), state = list) {
+                items(MonthGrid.COUNT) { i ->
+                    MonthWeek(
+                        remember(i, weekStart) { MonthGrid.week(i, weekStart) }, month, today, model, drag, hovered, fit, chipH, colW,
+                        onOpen = { open(it) }, onCreate = { create(it) }, modifier = Modifier.fillMaxWidth().height(weekH),
+                    )
+                }
             }
         }
     }
+    }
+}
+
+/** One week of the month: its day tiles with the bars and chips over them. */
+@Composable
+private fun MonthWeek(
+    week: List<LocalDate>,
+    month: YearMonth,
+    today: LocalDate,
+    model: CalendarModel,
+    drag: DragController,
+    hovered: LocalDate?,
+    fit: Int,
+    chipH: Dp,
+    colW: Dp,
+    onOpen: (LocalDate) -> Unit,
+    onCreate: (LocalDate) -> Unit,
+    modifier: Modifier,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val haptic = LocalHapticFeedback.current
+    val lineH = chipH + MONTH_CHIP_GAP
+    // Worked out once per change, not on every recomposition.
+    // Keyed on viewSettings, not settings: the calendar filter's calendars (this device, #171) are in
+    // it, so switching one off redraws the month at once (Wim, 2026-12-07).
+    val agendas = remember(week, model.data.calendars, model.data.events, model.data.tasks, model.state.membership, model.viewSettings, model.zone, today) {
+        val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
+        Agenda.days(week, input, model.state.membership, model.viewSettings, model.zone, today)
+    }
+    // What the chips show: everything not on the day line (its items are icons beside the number).
+    // Planned routine moments come after a day's items (Windows: MonthCell).
+    val layout = remember(agendas, model.routines, model.routineLogs, model.data.rangeFrom, model.data.rangeTo, fit) {
+        val chips: List<List<Any>> = week.map { d -> Agenda.unlabelled(agendas[d].orEmpty()) + (if (model.eventsLoaded(d)) model.routineMoments(d) else emptyList()) }
+        MonthLayout.week(chips, fit) { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id }
+    }
+    // A tap anywhere opens the day under it; holding a day starts a new item on it.
+    Box(
+        modifier.pointerInput(week) {
+            detectTapGestures(
+                onLongPress = { p ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onCreate(week[MonthGrid.column(p.x, size.width.toFloat())])
+                },
+                onTap = { p -> onOpen(week[MonthGrid.column(p.x, size.width.toFloat())]) },
+            )
+        },
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            week.forEach { d ->
+                val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
+                    .map { model.lineLabel(it.event!!, it.label!!) }
+                DayTile(
+                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, past = d < today, hovered = d == hovered, labels = labels, rank = model.labelRank,
+                    onOpenEvent = { onOpen(d) },
+                    dragging = drag.dragging, primary = primary, onOpen = { onOpen(d) }, onCreate = { onCreate(d) },
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                )
+            }
+        }
+        layout.bars.forEach { bar ->
+            val place = Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + lineH * bar.line)
+                .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
+            when (val item = bar.item) {
+                is AgendaItem -> MonthChip(item, model, place.height(chipH))
+                is CalMoment -> RoutineChip(item, drag, place.height(chipH), month = true)
+            }
+        }
+        layout.hidden.forEachIndexed { col, n ->
+            if (n > 0) {
+                Text(
+                    pluralStringResource(R.plurals.month_more, n, n),
+                    style = monthText(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.offset(x = colW * col + MONTH_GAP + 4.dp, y = MONTH_GAP + MONTH_HEAD + lineH * layout.moreLine[col])
+                        .width(colW - MONTH_GAP * 2 - 6.dp).height(chipH),
+                )
+            }
+        }
     }
 }
 
@@ -351,7 +396,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
     }
 }
 
-/** Which day of the month grid a point is on, and what fits a cell (plain, so it is unit tested). */
+/** The weeks of Maand, one after the other, and what fits a cell (plain, so it is unit tested). */
 object MonthGrid {
     /**
      * How many item lines fit in a day tile when the weeks get [height] together: the tile less its
@@ -368,15 +413,49 @@ object MonthGrid {
     fun weekHeight(height: Dp, weeks: Int, chip: Dp): Dp =
         maxOf(height / weeks.coerceAtLeast(1), MONTH_GAP * 2 + MONTH_HEAD + (chip + MONTH_CHIP_GAP) * 2)
 
-    /** The weeks of [days] that hold a day of [month]: a month that fits in five weeks drops the sixth. */
-    fun shownDays(days: List<LocalDate>, month: LocalDate): List<LocalDate> =
-        days.chunked(7).filter { w -> w.any { it.month == month.month && it.year == month.year } }.flatten().ifEmpty { days }
+    /** How many weeks fill the screen: most months have five. */
+    const val WEEKS = 5
 
-    fun dayAt(days: List<LocalDate>, x: Float, y: Float, width: Float, height: Float): LocalDate? {
-        if (x < 0 || y < 0 || x > width || y > height || width <= 0 || height <= 0) return null
-        val rows = (days.size + 6) / 7
-        val col = (x / (width / 7)).toInt().coerceIn(0, 6)
-        val row = (y / (height / rows)).toInt().coerceIn(0, rows - 1)
-        return days.getOrNull(row * 7 + col)
+    /** How many weeks the list holds, from the first week of 1970: nearly two hundred years. */
+    const val COUNT = 10_000
+
+    private fun firstWeek(weekStart: Int): LocalDate = Dates.weekStartOf(LocalDate.of(1970, 1, 1), weekStart)
+
+    /** The place in the list of the week that holds [day]. */
+    fun indexOf(day: LocalDate, weekStart: Int): Int =
+        ChronoUnit.WEEKS.between(firstWeek(weekStart), Dates.weekStartOf(day, weekStart)).toInt().coerceIn(0, COUNT - 1)
+
+    /** The seven days of week [index]. */
+    fun week(index: Int, weekStart: Int): List<LocalDate> =
+        firstWeek(weekStart).plusWeeks(index.toLong()).let { first -> (0L until 7L).map(first::plusDays) }
+
+    /** The month week [index] counts for: the one of its last day, so the week with the 1st starts a month. */
+    fun monthOf(index: Int, weekStart: Int): YearMonth = YearMonth.from(week(index, weekStart).last())
+
+    /**
+     * The week at the top when Maand goes to the month of [anchor]: the one with the 1st. In today's month
+     * it is later when today would otherwise be on the last of the [visible] weeks, under "+" and the
+     * timer bar, or below the screen.
+     */
+    fun topWeek(anchor: LocalDate, today: LocalDate, weekStart: Int, visible: Int): Int {
+        val first = indexOf(anchor.withDayOfMonth(1), weekStart)
+        if (YearMonth.from(anchor) != YearMonth.from(today)) return first
+        return maxOf(first, indexOf(today, weekStart) - (visible - 2).coerceAtLeast(0))
     }
+
+    /** How many whole weeks a screen of [height] pixels shows; a week rounded up to a whole pixel still counts. */
+    fun fullWeeks(height: Int, weekPx: Int): Int = (height + WEEKS) / weekPx.coerceAtLeast(1)
+
+    /** The week [y] pixels down the screen, with week [index] at the top scrolled [offset] pixels away. */
+    fun weekAt(index: Int, offset: Int, y: Float, weekPx: Int): Int =
+        (index + floor((offset + y) / weekPx.coerceAtLeast(1)).toInt()).coerceIn(0, COUNT - 1)
+
+    /** Whether at least half of week [week] is on a screen of [height] pixels. */
+    fun inSight(week: Int, index: Int, offset: Int, weekPx: Int, height: Int): Boolean {
+        val middle = (week - index) * weekPx - offset + weekPx / 2
+        return middle in 0..height
+    }
+
+    /** The day of the week (0 to 6) under [x] on a week [width] wide. */
+    fun column(x: Float, width: Float): Int = if (width <= 0f) 0 else (x / (width / 7)).toInt().coerceIn(0, 6)
 }

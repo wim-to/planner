@@ -321,7 +321,7 @@ check_pref month-view view month
 # Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
 # and the first meeting of an ordinary working day.
 check_text month-items "Tweede kerstdag"
-check_text month-meeting "Overleg 1/12"
+check_text month-meeting "Overleg 15/12"
 # A tapped day opens in Dag; Back returns to the month (Wim, 2026-12-17, as Google Calendar).
 check_tap month-day "15 december" --contains
 check_pref month-day-view view day
@@ -343,23 +343,27 @@ else
   shot "$FLOW-month-hold-day-missing"
   result FAIL month-hold-day "not on screen: 15 december" "$FLOW-month-hold-day-missing.png"
 fi
-if month_hold "Overleg 1/12" --contains; then
+if month_hold "Overleg 15/12" --contains; then
   check_text month-hold-item "Hele dag"
   back
 else
   shot "$FLOW-month-hold-item-missing"
-  result FAIL month-hold-item "not on screen: Overleg 1/12" "$FLOW-month-hold-item-missing.png"
+  result FAIL month-hold-item "not on screen: Overleg 15/12" "$FLOW-month-hold-item-missing.png"
 fi
 check_pref month-hold-stays view month
-# Pull to refresh in the month refreshes and stays in the month, not a tap that opens a day (2026-12-05).
-adb shell input swipe 540 700 540 1500 400
+# The weeks scroll on up and down (Wim, 2026-12-24): slowly, so the list stops where the finger does. The
+# title follows to the next month, whose days show, and the timer bar keeps its stop button.
+adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
-check_pref month-pull view month
-adb shell input swipe 900 1300 200 1300 150
-sleep 0.5
-# The month view steps to the 1st; the new month must show within a few seconds.
-check_text month-next-shows "31 januari" 8
+check_pref month-scroll view month
+adb shell input swipe 540 1400 540 700 1500
+sleep 1.5
+check_text month-next-shows "15 januari" 8
 check_pref month-next anchor 2027-01-01
+check_text month-timer "Stoppen"
+# Vandaag goes back to today's weeks.
+check_tap month-today Vandaag
+check_text month-today-shows "Tweede kerstdag"
 check_tap view-4 Weergave --contains
 check_tap schedule Planning
 check_pref schedule-view view schedule
@@ -680,25 +684,6 @@ fi
 # The menu is gone after Back, and the day view is still there.
 check_pref still-day view day
 
-# ------------------------------------------------------------------ the timer bar as a pill
-# Scrolling folds the timer bar to a pill beside "+", a tap opens it again; Maand starts with the
-# pill and a touch on the month folds an opened bar (Wim, 2026-12-24).
-FLOW=timer-pill
-demo_start "view=day\ntheme=light\nlang=nl\n"
-check_text bar "Stoppen"
-adb shell input swipe 300 1300 300 900 600; sleep 1.5
-check_text folded "Lopende timer"
-check_gone folded-stop "Stoppen" 1
-check_tap unfold "Lopende timer" --contains
-check_text unfolded "Stoppen"
-demo_start "view=month\ntheme=light\nlang=nl\n"
-check_text month-pill "Lopende timer"
-check_gone month-stop "Stoppen" 1
-check_tap month-unfold "Lopende timer" --contains
-check_text month-bar "Stoppen"
-hswipe 900 200 250
-check_text month-folded "Lopende timer"
-
 # ------------------------------------------------------------------ task onto the all-day row
 # A task dragged from the hours onto the all-day row is planned for that whole day, also when the
 # hours are scrolled down: the hidden early hours under the row once took the drop (Wim, 2026-12-03).
@@ -712,8 +697,7 @@ dump
 lies=$($UI find "$OUT/ui.xml" "Verjaardag Lies" --contains) || lies=
 ly=${lies#* }
 # The running timer's bar names the same task: only look above it.
-# Scrolling folded that bar to a pill, which reads "Lopende timer, <name>, <time>".
-stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=$($UI find "$OUT/ui.xml" "Lopende timer" --contains) || stop=
+stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=
 low=2000
 [ -n "$stop" ] && low=$(( ${stop#* } - 110 ))
 at=

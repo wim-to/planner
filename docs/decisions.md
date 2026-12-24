@@ -4289,6 +4289,16 @@ The room under the calendar came from the timer bar. On a phone it now folds to 
 a tap opens it again. The same goes for Taken, Routines and Tijd, so the timer behaves alike everywhere. Maand doesn't
 scroll, so there it starts as a pill. The PC and the website have the timer in the top bar and need no pill.
 
+## 2026-12-24: Maand on the phone scrolls up and down, the timer's pill is gone
+
+"+" and the timer bar lay over the last week of Maand, and folding the timer to a pill (earlier today) was a way around that. Wim
+chose to let the months scroll vertically instead, so any week can be moved clear, and the pill is gone from every tab.
+
+The weeks are one endless list rather than a page per month: with pages the last week would still end under the
+buttons. The title follows the month in the middle. The list has no top, so Maand has no pull to refresh; changes come
+in by themselves, and Week, 3 dagen and Dag still have it. The sideways swipe is gone. The PC and the website keep one
+month at a time: nothing covers the last week there.
+
 ## 2026-12-24: A snoozed reminder shown again keeps its bundle
 
 Wim: with his app Snoozer on, Planner's routine notifications appeared empty. The mistake was Planner's

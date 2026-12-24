@@ -36,9 +36,6 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
 - Chips that wrap onto several rows (filters, multi-select fields, guests) sit 8dp apart both
   ways, with a 40dp touch area (`ChipRow`), so wrapped rows don't drift apart.
 - While the timer bar shows (a running Toggl timer included), "+" sits on its line at the right end and the bar leaves room for it; on Kalender on a tablet the bar stays under the calendar and "+" above it.
-- On a phone the timer bar folds to a pill (40dp: the project's colour and the running time) at its end beside "+", bottoms
-  aligned, as soon as the calendar, Taken, Routines or Tijd is scrolled; only a tap on the pill opens it again (Wim, 2026-12-24;
-  `TimerFold`). Maand doesn't scroll: there the timer starts as a pill, and a touch on the month folds an opened bar.
 - Every notification shows its own icon (calendar, check, timer), also on Android 17 and later, which otherwise shows the app icon; titles carry no emoji.
 - Notifications show the tab's icon in the status bar, as a full-size 24dp one-colour icon:
   the calendar for events, the check for tasks (planning and deadline), the stopwatch for timers.
@@ -270,8 +267,9 @@ switch on Android 12+ (device-only, off by default).
   circle; the current time is an error-coloured line with a dot.
 - Month: weeks are separated by a hairline, not a box per day; the chosen day is a
   secondaryContainer tile with 8dp corners. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
-  between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items in a
-  five-week month (Wim, 2026-12-24). The pill and "+" may lie over the last week. The PC keeps its 20 px chips.
+  between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items
+  with five weeks on screen (Wim, 2026-12-24). On Android the weeks scroll on up and down, so the last week can be moved clear of
+  "+" and the timer bar, which lie over it. The PC keeps its 20 px chips.
 - Tasks: rows show the tick circle (open, busy, done) in the project colour, the title, then the
   project's dot and name, the deadline (error colour when late) and the planning. Group headings
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no

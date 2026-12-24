@@ -174,7 +174,6 @@
     <string name="timer_start">Iniciar temporizador</string>
     <string name="timer_start_for">Iniciar temporizador para %1$s</string>
     <string name="timer_stop">Detener</string>
-    <string name="timer_expand">Mostrar temporizador</string>
     <string name="timer_started_at">Inicio</string>
     <string name="timer_since">Iniciado a las %1$s</string>
     <string name="timer_stop_at">Fin</string>
