@@ -16,7 +16,6 @@ import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.ui.Format
 import to.wim.planner.watch.ReminderRules
-import to.wim.planner.watch.WatchCodec
 
 /** Channels and the notifications Planner shows (spec section 6, "Meldingen"). */
 object Notifications {
@@ -167,8 +166,8 @@ object Notifications {
             .setDeleteIntent(QuickActionReceiver.pending(ctx, QuickActionReceiver.ACTION_DISMISSED, r))
             // Without the watch app's own copy, Android copies this one to the watch ("Open on phone").
             .setLocalOnly(onWatch)
-            // With it, swiping one away clears both. One id per showing: Wear OS drops a new one with a dismissed id.
-            .extend(NotificationCompat.WearableExtender().setDismissalId(WatchCodec.dismissalId(r.id, r.at)))
+            // No Wear OS dismissal id: hidden by a snooze counts as dismissed, and Wear OS then removes the same
+            // notification when it comes back. The watch app and this one tell each other ([WatchSync.dismiss]).
             // What it reminds of, so a later "Blijven herinneren" reminder can take its place.
             .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_PARTS, to.wim.planner.data.model.Reminders.partIds(r).toTypedArray()) })
             .setSilent(quiet)
