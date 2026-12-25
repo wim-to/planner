@@ -211,7 +211,8 @@ does every call and the watch only shows what the phone sent and asks the phone 
   a long-running timer). When a watch got it, the phone's own notification is local only, so it
   shows once on the watch; when none did (no watch in reach, notifications off on the watch, no
   Play services, more than 4 seconds), Android copies the phone's notification to the watch as
-  before. Both carry the same dismissal id (`WatchCodec.dismissalId`), so swiping one away clears
-  the other. The id holds the moment of that showing (the reminder's time, a snooze's return, the
-  time it was shown again after a failed button or a restart): Wear OS remembers dismissed ids for
-  days and takes a new notification with one of them away at once, on both devices.
+  before. Swiping one away clears the other: the apps tell
+  each other (`/planner/dismiss`). Only the watch's copy has a Wear OS dismissal id
+  (`WatchCodec.dismissalId`), with the moment of that showing. The phone's has none: Wear OS remembers
+  dismissed ids for days and would take a reminder that comes back from a snooze by Android or
+  another app away at once.

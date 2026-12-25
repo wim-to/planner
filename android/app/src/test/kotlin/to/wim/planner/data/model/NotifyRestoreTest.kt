@@ -120,6 +120,20 @@ class NotifyRestoreTest {
         assertNull("declined", NotifyRestore.eventMoved(r, listOf(e.copy(attendees = listOf(Attendee("me@x.be", self = true, response = "declined")))), at(9, 40)))
     }
 
+    @Test fun `a reminder nobody saw is over only when it was surely done or skipped`() {
+        val now = LocalDateTime.of(2026, 12, 16, 12, 0)
+        fun log(state: String) = listOf(RoutineLog("l", "r1", "2026-12-16", "08:00", state, 1))
+        fun over(r: Reminder, routines: List<Routine>, logs: List<RoutineLog> = emptyList()) = NotifyRestore.over(r, emptyList(), routines, logs, now)
+        assertTrue(over(pill8, listOf(pills), log("done")))
+        assertTrue(over(pill8, listOf(pills), log("skipped")))
+        assertFalse("missed", over(pill8, listOf(pills)))
+        assertFalse("routines not loaded, or gone", over(pill8, emptyList()))
+        assertFalse("paused", over(pill8, listOf(pills.copy(paused = true))))
+        assertFalse("task not loaded", over(pill8.copy(id = "plan:t1:x", target = "task:t1"), emptyList()))
+        val both = pill8.copy(id = "grp:1", parts = listOf(pill8, pill8.copy(id = "rt:r2:2026-12-16:08:00:0")))
+        assertFalse("one of two still open", over(both, listOf(pills, pills.copy(id = "r2")), log("done")))
+    }
+
     @Test fun `a supply or count reminder stands while it still says something true`() {
         val now = LocalDateTime.of(2026, 12, 16, 12, 0)
         val low = Routine(id = "r1", name = "Pillen", supply = Supply(stock = 2.0, warnLeft = 5.0))

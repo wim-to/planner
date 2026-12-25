@@ -91,7 +91,7 @@ A third job, **Notifications on Android 17** (`scripts/notify-flows.sh`, Android
 shows reminders of every kind the way the alarm does (a broadcast to `ReminderReceiver` through
 `adb root`), several of a kind so Android bundles them, and pictures the shade collapsed and with
 every bundle opened, next to what Android keeps about each notification (`records.txt`,
-`dumpsys.txt`): its group and whether it asks for its own icon. It also clears a bundle and then
+`dumpsys.txt`): its group and whether it asks for its own icon, and that it has no Wear OS dismissal id. It also clears a bundle and then
 shows a new reminder of that kind, which must land in Planner's own bundle again, never in
 Android's (`Aggregate_AlertingSection`, app icon); any notification there fails the job. And it hides a
 routine's reminder as a snooze does (`cmd notification snooze`) and restarts Planner: nothing may be in

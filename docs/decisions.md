@@ -4316,3 +4316,19 @@ with the app icon).
 The test on Android 17 showed a second cause: of several reminders taken away at once, each still saw the
 others (Android removes them a moment later), so none took the summary along and it stayed, empty.
 Planner now leaves out what it just took away (`NotifyGroups.Leaving`).
+
+## 2026-12-25: No Wear OS dismissal id on the phone's reminders; a reminder nobody saw is never dropped on a guess
+
+Wim: a snoozed routine reminder didn't come back, first with an empty "Routines" header in its place and
+after 3.18.1 with nothing at all. With the real Snoozer on an Android 17 emulator without a watch every
+reminder came back, so snoozing itself works. The phone's notification carried a Wear OS dismissal
+id, and Wear OS removes a notification that comes back with an id it knows as dismissed
+(2026-12-20). A snooze by Android or another app brings back the very same notification, so with the same
+id. The most likely cause; an emulator without a paired watch can't show it. The header has no such
+id and stayed. The phone's reminders no longer have one: since 2026-12-18 the phone and watch apps tell
+each other what was taken away. Consequence: the watch keeps its own copy while the phone's is hidden.
+
+3.18.1 also took a snoozed reminder away where nobody had seen it: when the watch said its copy was
+dismissed, and when its routine or task couldn't be found at that moment. Now a snoozed reminder goes
+only when all it is about was surely done or skipped, or a newer reminder of the same routine moment took
+its place. Rather one reminder too many than one missed.

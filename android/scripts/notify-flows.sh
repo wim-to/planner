@@ -156,6 +156,9 @@ check() {
 remind h1 ROUTINE "Vitamins" "other:h1"
 held=$(active)
 check 4-shown 1
+# With a Wear OS dismissal id Wear OS removes a reminder that comes back from a snooze (docs/decisions.md, 2026-12-25).
+ids=$(grep -c "dismissalId=" "$OUT/dumpsys-4-shown.txt")
+result "$( [ "$ids" = 0 ] && echo PASS || echo FAIL )" 4-no-dismissal-id "$ids notifications with a Wear OS dismissal id"
 hold 600000
 check 4-snoozed 0
 adb shell "kill -9 \$(pidof $PKG)"
