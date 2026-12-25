@@ -4316,3 +4316,11 @@ with the app icon).
 The test on Android 17 showed a second cause: of several reminders taken away at once, each still saw the
 others (Android removes them a moment later), so none took the summary along and it stayed, empty.
 Planner now leaves out what it just took away (`NotifyGroups.Leaving`).
+
+## 2026-12-25: A reminder nobody saw is never dropped on a guess
+
+Wim: a routine's reminder was missed altogether after 3.18.1. That version took a snoozed reminder away
+in cases where nobody had seen it: when the watch said its copy was dismissed (hiding the phone's
+copy can cause that), and when its routine or task couldn't be found at that moment. Now a
+snoozed reminder goes only when all it is about was surely done or skipped, or a newer reminder of the
+same routine moment took its place. Rather one reminder too many than one missed.

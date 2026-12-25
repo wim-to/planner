@@ -102,6 +102,20 @@ object NotifyRestore {
         return if (Reminders.isSupply(r)) Routines.supplyLow(routine) else Routines.countLeft(routine, LocalDate.parse(day), logs, weekStart) > 0
     }
 
+    /**
+     * Whether everything [r] is about was surely done: its tasks are there and done, its routine moments
+     * ticked off or skipped. Something that can't be found (not loaded, an account that is signed
+     * out for a moment) is not: a reminder nobody saw yet must not be lost (Wim, 2026-12-25).
+     */
+    fun over(r: Reminder, tasks: List<Task>, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime): Boolean =
+        (if (r.combined) r.parts else listOf(r)).all { p ->
+            if (p.target.startsWith("task:")) {
+                tasks.any { "task:${it.id}" == p.target && it.done }
+            } else {
+                momentState(p, routines, logs, now).let { it == "done" || it == "skipped" }
+            }
+        }
+
     /** When a snooze that was due at [at] shows: then, or a moment after [now] when that passed while the phone was off. */
     fun snoozeAt(at: Long, now: Long): Long = maxOf(at, now + Reminders.LATE_DELAY_MS)
 

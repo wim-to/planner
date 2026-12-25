@@ -21,9 +21,9 @@ object Restore {
         if (!Notifications.canShow(app)) return
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        // Over since: taken away, as it may only be snoozed and would then come back.
-        Alarms.shown(app).filter { standing(app, it.reminder) == null }.forEach { Notifications.cancelReminder(app, it.reminder.id.hashCode()) }
-        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) }
+        // Done since: taken away, as it may only be snoozed and would then come back.
+        Alarms.shown(app).filter { over(app, it.reminder) }.forEach { Notifications.cancelReminder(app, it.reminder.id.hashCode()) }
+        Alarms.keepShown(app) { NotifyRestore.keep(it.reminder, it.time, now, zone) && standing(app, it.reminder) != null }
         val showing = runCatching {
             app.getSystemService(android.app.NotificationManager::class.java)?.activeNotifications.orEmpty().filter { it.tag == null }.map { it.id }.toSet()
         }.getOrDefault(emptySet())
@@ -43,6 +43,8 @@ object Restore {
         for (k in Alarms.shown(app)) {
             val now = standing(app, k.reminder)
             if (now == null) {
+                // Snoozed, so perhaps never seen: only when it was surely done, not when it can't be found.
+                if (!Notifications.inSight(app, k.reminder.id.hashCode()) && !over(app, k.reminder)) continue
                 Notifications.cancelReminder(app, k.reminder.id.hashCode())
                 gone += Notifications.dismissIds(k.reminder)
             } else if (now != k.reminder) {
@@ -58,6 +60,12 @@ object Restore {
     /** [r] as it still stands: itself, with the new time of its event that was moved, or null when it is over. */
     fun standing(app: PlannerApp, r: Reminder): Reminder? =
         if (stillDue(app, r)) r else NotifyRestore.eventMoved(r, app.repository.state.value.data.eventsAhead, System.currentTimeMillis())
+
+    /** Whether everything [r] is about was surely done or skipped ([NotifyRestore.over]). */
+    private fun over(app: PlannerApp, r: Reminder): Boolean {
+        val st = app.routines.state.value
+        return NotifyRestore.over(r, app.repository.state.value.data.tasks, st.list, st.all, app.routines.now())
+    }
 
     /** Whether what [r] is about is still there and not done: a task in the loaded list, a routine moment not ticked off. */
     fun stillDue(app: PlannerApp, r: Reminder): Boolean {

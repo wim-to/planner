@@ -219,6 +219,9 @@ object Notifications {
             .forEach { cancelReminder(ctx, it.id.hashCode()) }
     }
 
+    /** Whether the reminder notification [id] shows; one that was not taken away and doesn't is snoozed. */
+    fun inSight(ctx: Context, id: Int): Boolean = shown(ctx).any { it.id == id && it.tag == null }
+
     /** The reminders that were not taken away, as [NotifyGroups] needs them. */
     private fun kept(ctx: Context): List<NotifyGroups.Kept> = Alarms.shown(ctx).map { NotifyGroups.Kept(it.reminder.id.hashCode(), it.bundle) }
 
@@ -306,7 +309,7 @@ object Notifications {
                 .filter { it.id in hashes || ReminderRules.dismissedBy(ids, null, it.notification.extras.getStringArray(EXTRA_PARTS)?.toList().orEmpty()) }
                 .forEach { cancelReminder(ctx, it.id) }
         }
-        cancelHidden(ctx) { ReminderRules.dismissedBy(ids, it.id, to.wim.planner.data.model.Reminders.partIds(it)) }
+        // Not a snoozed one: hiding the phone's copy can clear the watch's, and then nobody has seen it.
     }
 
     /** The ids the watch gets when [r]'s notification is taken away here ([to.wim.planner.watch.WatchSync.dismiss]). */
