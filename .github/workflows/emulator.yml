@@ -179,7 +179,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
-          script: bash android/scripts/snoozer-check.sh "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" notify-out
+          script: bash android/scripts/notify-flows.sh "$(ls android/app/build/outputs/apk/debug/*.apk | head -1)" notify-out
 
       - name: Summary
         if: always()
