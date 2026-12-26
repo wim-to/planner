@@ -24,6 +24,8 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
+import { WeatherLine } from './WeatherLine.jsx';
+import { categoryHasWeather, momentItem } from '../lib/weather.js';
 import { setupState } from '../lib/emptyStates.js';
 import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, timeText, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
@@ -954,6 +956,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const routine = useStore((s) => s.routines.list.find((x) => x.id === id));
   const logs = useStore((s) => s.routineLogs());
   const nowMs = useStore((s) => s.now);
+  const showWeather = useStore((s) => !!routine && categoryHasWeather(s.settings, routine.category));
   const [r, setR] = useState(routine || null);
   // The routine as the edit form opened with it: only what differs from it is saved.
   const [opened, setOpened] = useState(routine || null);
@@ -1118,6 +1121,8 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
                     onDay={(day) => (day ? editRow(i, { when: withDay(row.when, day) }) : setDraft((d) => ({ ...d, rows: clearPlanRow(d.rows, i) })))}
                     onWhen={(next) => editRow(i, { when: next })}
                   />
+                  {/* Only the first moment (the one it was opened from), so several don't each ask. */}
+                  {i === 0 && showWeather && <WeatherLine item={momentItem(row.when, place.minutes)} />}
                 </div>
               ))}
               {draft.rows.some((x) => x.when.day) && !place.cal && (

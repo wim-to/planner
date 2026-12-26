@@ -5,6 +5,7 @@
 //        -> 200 {suggestions: [{id, main, secondary, text}]}
 //   POST /places/pick {id, session, main?, text?, language?}
 //        -> 200 {location}: the text Google Calendar shows for a place ("Name, address")
+//   POST /places/weather: the weather for an opened item (weather.js)
 //
 // Only a signed-in Planner user (the main Google sign-in, as for /sync/) may ask. One typing session
 // shares one `session` token: Google bills the suggestions of a session that ends with a pick as one
@@ -15,6 +16,7 @@
 
 import { googleUser } from './sync.js';
 import { askWriter } from './writerclient.js';
+import { weatherFor } from './weather.js';
 
 const BASE = 'https://places.googleapis.com/v1/';
 const MAX_INPUT = 200;
@@ -76,20 +78,21 @@ function options(body) {
   };
 }
 
-export async function handlePlaces(request, env, fetchImpl = fetch) {
+export async function handlePlaces(request, env, fetchImpl = fetch, now = Date.now) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/places\//, '');
-  if (request.method !== 'POST' || !['autocomplete', 'pick'].includes(path)) return json(404, { error: 'not_found' });
+  if (request.method !== 'POST' || !['autocomplete', 'pick', 'weather'].includes(path)) return json(404, { error: 'not_found' });
   if (!env.PLACES_API_KEY) return json(503, { error: 'not_configured' });
   const sub = await googleUser(request, env, fetchImpl);
   if (!sub) return json(401, { error: 'unauthorized' });
   const body = await readJson(request);
   const session = str(body.session);
-  if (!SESSION_RE.test(session)) return json(400, { error: 'invalid_request' });
+  if (path !== 'weather' && !SESSION_RE.test(session)) return json(400, { error: 'invalid_request' });
   if (env.WRITER) {
     const answer = await askWriter(env, sub, { op: 'places', sub });
     if (answer && answer.status === 429) return json(429, { error: 'busy' });
   }
+  if (path === 'weather') return json(200, { weather: await weatherFor(body, options(body), env.PLACES_API_KEY, fetchImpl, now()) });
   const headers = { 'Content-Type': 'application/json', 'X-Goog-Api-Key': env.PLACES_API_KEY };
 
   if (path === 'autocomplete') {

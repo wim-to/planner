@@ -81,6 +81,7 @@ import to.wim.planner.data.model.GttIndex
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.GttState
 import to.wim.planner.data.model.PlaceSearch
+import to.wim.planner.data.model.WeatherSearch
 import to.wim.planner.data.model.Places
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facet
@@ -327,9 +328,14 @@ class PlannerRepository(
     val places: PlaceSearch? = placesClient?.let { client ->
         PlaceSearch(
             call = client::post,
-            where = { Places.locale(AppLanguage.resolve(_settings.value.lang, java.util.Locale.getDefault()), java.util.Locale.getDefault().toLanguageTag()) },
+            where = ::placesLocale,
         )
     }
+
+    /** The weather of an opened item (data/model/Weather.kt); null when not used. */
+    val weather: WeatherSearch? = placesClient?.let { client -> WeatherSearch(call = client::post, where = ::placesLocale) }
+
+    private fun placesLocale() = Places.locale(AppLanguage.resolve(_settings.value.lang, java.util.Locale.getDefault()), java.util.Locale.getDefault().toLanguageTag())
 
     private val _settings = MutableStateFlow(PlannerSettings())
     val settings: StateFlow<PlannerSettings> = _settings.asStateFlow()

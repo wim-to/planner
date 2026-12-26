@@ -20,7 +20,7 @@ const str = (v) => (typeof v === 'string' && v ? v : null);
 const hex = (id) => String(id || '').replace(/-/g, '').toLowerCase();
 
 /**
- * Settings' `routines.cats`: per category name ("" = Zonder categorie) {cal, free, color, minutes}:
+ * Settings' `routines.cats`: per category name ("" = Zonder categorie) {cal, free, color, minutes, weather?}:
  * the calendar its planned routines go in, whether they start as free, its colour and the length
  * of a planned moment. Anything else is dropped.
  */
@@ -35,6 +35,8 @@ export function normalizeRoutineCats(x) {
       free: c.free === true,
       color: typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? c.color.toLowerCase() : null,
       minutes: Number.isFinite(minutes) && minutes >= 1 && minutes <= 1440 ? minutes : null,
+      // "Show weather" (lib/weather.js), only written once on.
+      ...(c.weather === true ? { weather: true } : {}),
     };
   }
   return out;

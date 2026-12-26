@@ -2312,6 +2312,29 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     border-top: 1px solid var(--border);
     margin: 4px 0;
 }
+/* The weather of an opened item (WeatherLine.jsx). */
+.weather-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.weather-line > .grow {
+    overflow-wrap: anywhere;
+}
+.weather-credit {
+    flex: none;
+    border: 0;
+    padding: 4px 0;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.weather-credit:hover {
+    text-decoration: underline;
+}
 /* The project and the status button under an item's title. */
 .title-meta {
     gap: 8px;

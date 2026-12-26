@@ -109,8 +109,9 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
   routineCatOrder?: ["<category>", …], // the user's order of the routine categories (2026-12-14)
+  home?: "<text>",                    // the home location, for the weather of items without one (2026-12-26)
   listDefaults?: {tasks?|routines?|time?|drawer?: {<key>: "<text>"}}, // "Save as default" of a list: period, grouping, filter; drawer.hidden = the calendar drawer filter's default projects ("p:<id>"), task sources ("s:<key>") and routine categories ("rc:<name>"), one per line (2026-12-16, Android first; the calendar filter's default is cal.on)
-  routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes}}}|null,  // Routines (2026-12-14)
+  routines?: {acct, db, log, dbTitle, logTitle, cats?: {<category>: {cal, free, color, minutes, weather?: true}}}|null,  // Routines (2026-12-14)
   projects: [ { id, name, color: "#hex", notify?: false,
      slotCal: <calendarId>|null,         // where this project's time slots are saved (2026-12-08)
      slotFree: bool,                     // new time slots of this project show as free (default busy)
@@ -2484,6 +2485,24 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     (Windows/web: "Offline" and the number of waiting changes; Android: the icon with a badge);
     its label says when the data was last updated and how many changes wait, and pressing it tries
     again. After sending: "Offline wijziging opgeslagen" / "N offline wijzigingen opgeslagen".
+
+- **Weather** (Wim, 2026-12-26, every platform but the watch and widgets): an **opened** event, project time or planned
+  routine shows one line under its date and time: an icon, the temperature, the chance of rain (of snow when it snows)
+  and the place, "8° · 70% regen · Gent", with "Open-Meteo" (a link; its licence asks for it) at the end. Never in the
+  calendar views: they are full enough.
+  - **Which place:** the event's location; without one, or with only a video call (an address on the web, "Teams",
+    "Online"), the **home location** (`home`, Weergave › Weer › Thuislocatie; empty: only events with a location). A location that is
+    not found for sure shows nothing, never home's weather: Google's best guess counts only when it is itself a town or
+    its town or postal code is in the text. Project time and routines have no location: home.
+  - **When:** today and the 7 days after it, not over yet. The temperature at the start and the highest chance of rain
+    between start and end (going on: from now); a whole day: its high and its chance of rain, of several days the first still to come.
+  - **Not on** birthdays, Google's holiday calendars, out of office, focus time, a working location, and events of the
+    phone's own calendars (they never leave the phone).
+  - **Routines:** a switch per category, "Weer tonen" (`routines.cats.<name>.weather`, off by default), on the routine's
+    Planning card, for the moment it was opened from.
+  - Offline, no answer, nothing sure: no line, no error. Changing the time or place asks again after a second; an
+    answer is used for half an hour. The rules about places and hours are in the worker (`worker/src/weather.js`), which items ask in
+    Windows/web `lib/weather.js` and Android `Weather.kt`, tested alike.
 
 ## 7. Identity
 

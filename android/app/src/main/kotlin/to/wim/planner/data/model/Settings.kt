@@ -50,6 +50,8 @@ data class PlannerSettings(
      * ([to.wim.planner.viewmodel.ListDefaults]). Only written once a default was saved.
      */
     val listDefaults: Map<String, Map<String, String>> = emptyMap(),
+    /** The home location (top-level `home`): the weather's place for an item without one ([Weather]); empty: none. */
+    val home: String = "",
     /** The Notion databases of Routines (top-level `routines`, spec section 3); null: not set up. */
     val routines: RoutinesConf? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
@@ -347,6 +349,7 @@ object SettingsCodec {
                 (o as? JsonObject)?.let { m -> tab to m.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }.toMap() }
             }.toMap(),
             routineCatOrder = d.a("routineCatOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.ifEmpty { null } },
+            home = d.s("home").orEmpty().trim(),
             routines = Routines.decodeConf(d.o("routines")),
             raw = d,
         )
@@ -538,6 +541,7 @@ object SettingsCodec {
             "routineOrder" to if (s.routineOrder.isEmpty() && "routineOrder" !in s.raw) null else JsonArray(s.routineOrder.map(::JsonPrimitive)),
             "routineCatOrder" to if (s.routineCatOrder.isEmpty() && "routineCatOrder" !in s.raw) null else JsonArray(s.routineCatOrder.map(::JsonPrimitive)),
             "listDefaults" to if (s.listDefaults.isEmpty() && "listDefaults" !in s.raw) null else JsonObject(s.listDefaults.mapValues { (_, m) -> JsonObject(m.mapValues { JsonPrimitive(it.value) }) }),
+            "home" to if (s.home.isBlank() && "home" !in s.raw) null else JsonPrimitive(s.home.trim()),
             "routines" to if (s.routines == null && "routines" !in s.raw) null else Routines.encodeConf(s.routines),
         ),
     )

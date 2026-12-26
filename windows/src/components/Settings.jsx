@@ -67,6 +67,7 @@ import { isScopeError } from '../lib/google.js';
 import { MCP_URL, copyText } from '../lib/claude.js';
 import { EMBEDDED_SETUP, accountTimes, errorKey } from '../lib/gtasktimes.js';
 import { Select } from './Select.jsx';
+import { LocationInput } from './LocationInput.jsx';
 import { ColorPicker, TimeInput, Field, IconButton, Nested, PanelActions, PanelForm, PlaceIcon, Segmented, SidePanel, fmtDate, fmtTime, useLocale, useMedia, useT } from './ui.jsx';
 
 /** One fallback array for store reads: a new `[]` per read loops React until the screen goes blank. */
@@ -2069,7 +2070,24 @@ function Display() {
           <Select value={String(s.hours.to)} onChange={(v) => set({ hours: { ...s.hours, to: Number(v) } })} options={hours.slice(s.hours.from + 1)} />
         </Field>
       </div>
+      <h3 className="section-title">{t('weather.title')}</h3>
+      <HomeLocation />
     </Section>
+  );
+}
+
+/** The home location: the weather's place for events without a location, and for routines. */
+function HomeLocation() {
+  const t = useT();
+  const home = useStore((s) => s.settings.home || '');
+  const [text, setText] = useState(home);
+  useEffect(() => setText(home), [home]);
+  const save = (v) => v.trim() !== home && useStore.getState().updateSettings((x) => ({ ...x, home: v.trim() }));
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      <LocationInput label={t('settings.home')} value={text} onChange={setText} onDone={save} />
+      <span className="setting-row-hint">{t('settings.homeHint')}</span>
+    </div>
   );
 }
 

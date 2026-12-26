@@ -1316,4 +1316,18 @@
     <string name="notify_cats_off">%1$s désactivé</string>
     <string name="notify_on">Activé</string>
     <string name="notify_projects_sources">Projets et sources de tâches</string>
+    <string name="weather_title">Météo</string>
+    <string name="home_location">Domicile</string>
+    <string name="home_location_help">Pour la météo des événements sans lieu, du temps de projet et des routines</string>
+    <string name="routine_show_weather">Afficher la météo</string>
+    <string name="routine_weather_needs_home">Indiquez d’abord votre domicile dans Apparence</string>
+    <string name="weather_rain_chance">%1$d %% de pluie</string>
+    <string name="weather_snow_chance">%1$d %% de neige</string>
+    <string name="weather_clear">Dégagé</string>
+    <string name="weather_partly">Partiellement nuageux</string>
+    <string name="weather_cloudy">Nuageux</string>
+    <string name="weather_fog">Brouillard</string>
+    <string name="weather_rain">Pluie</string>
+    <string name="weather_snow">Neige</string>
+    <string name="weather_storm">Orage</string>
 </resources>

@@ -15,7 +15,7 @@
 //                                       Firebase Cloud Messaging (push.js, fcm.js; phone tokens per Google
 //                                       account and the Notion workspace list in KV)
 //  - /places/...                        place suggestions for an event's location (Google Places API,
-//                                       places.js; nothing stored)
+//                                       places.js) and an opened item's weather (weather.js); nothing stored
 //  - /mcp, /mcp/..., /.well-known/oauth-...  Planner's MCP server, so Claude can use Planner as a
 //                                       connector (mcp.js, mcptools.js; sign-in with the main Google
 //                                       account in mcpauth.js; nothing stored), see docs/mcp.md
@@ -154,7 +154,7 @@ async function route(request, env, fetchImpl, { wait, now } = {}) {
   if (url.pathname.startsWith('/calsync/')) return handleCalsync(request, env, fetchImpl);
   if (url.pathname.startsWith('/push/')) return handlePush(request, env, fetchImpl);
   if (url.pathname.startsWith('/gtasktimes/')) return handleGtaskTimes(request, env, fetchImpl);
-  if (url.pathname.startsWith('/places/')) return handlePlaces(request, env, fetchImpl);
+  if (url.pathname.startsWith('/places/')) return handlePlaces(request, env, fetchImpl, now);
   if (url.pathname === '/mcp') return handleMcp(request, env, fetchImpl, { now, wait });
   if (url.pathname.startsWith('/mcp/') || url.pathname.startsWith('/.well-known/oauth-')) {
     const response = await handleMcpAuth(request, env, fetchImpl, now);

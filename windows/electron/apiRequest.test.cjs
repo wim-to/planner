@@ -276,9 +276,10 @@ test('a database with a Status column is made with the newer Notion-Version, and
   assert.throws(() => validate('google', { method: 'POST', path: 'databases', body: {}, notionVersion: '2026-03-11' }));
 });
 
-test('places: only the suggestions and the pick, POST, to the Planner server with the main Google sign-in', async () => {
+test('places: only the suggestions, the pick and the weather, POST, to the Planner server with the main Google sign-in', async () => {
   assert.equal(buildUrl('places', 'autocomplete', {}), 'https://planner.wim.to/places/autocomplete');
   assert.equal(validate('places', { method: 'POST', path: 'pick', body: { id: 'x', session: 's' } }).method, 'POST');
+  assert.equal(validate('places', { method: 'POST', path: 'weather', body: { home: 'Gent', date: '2026-12-28' } }).method, 'POST');
   assert.throws(() => validate('places', { method: 'GET', path: 'autocomplete' }));
   assert.throws(() => validate('places', { method: 'POST', path: 'details' }));
   assert.throws(() => validate('places', { method: 'POST', path: 'autocomplete', acct: 'a1234567890' }));

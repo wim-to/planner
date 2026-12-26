@@ -143,6 +143,8 @@ import to.wim.planner.data.model.MeetingNotes
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NoteChoice
 import to.wim.planner.data.model.PlaceSearch
+import to.wim.planner.data.model.Weather
+import to.wim.planner.ui.components.WeatherLine
 import to.wim.planner.data.model.PlaceSuggestion
 import to.wim.planner.data.model.Places
 import to.wim.planner.data.model.Plan
@@ -668,6 +670,10 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         if (!ends && cal.isNotEmpty()) {
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
+        }
+        // For the times and the place as they are here; project time has no place of its own.
+        if (existing != null) {
+            WeatherLine(vm, if (ends && Weather.eventHas(existing)) Weather.Item(startMs, endMs, allDay, if (isSlot) "" else location) else null, model.settings.home)
         }
         }
         FormDivider()
@@ -1317,10 +1323,11 @@ private fun GuestEditor(guests: List<Guest>, onChange: (List<Guest>) -> Unit, te
  * An event's location: a text field with Google Maps places under it while typing (addresses,
  * businesses, landmarks). A tap fills in "Name, address" as Google Calendar shows it; free text stays
  * possible. The map button opens it in Google Maps ([QuickActions.placeUrl]), also on an event
- * you can't change. The same field as Windows' LocationInput.
+ * you can't change. [hint]: what it is for, when not an event's location. The same field as Windows'
+ * LocationInput.
  */
 @Composable
-private fun LocationField(value: String, onChange: (String) -> Unit, search: PlaceSearch?, enabled: Boolean) {
+internal fun LocationField(value: String, onChange: (String) -> Unit, search: PlaceSearch?, enabled: Boolean, hint: String = stringResource(R.string.location_hint)) {
     var typing by remember { mutableStateOf(false) }
     // The text of the last pick: not asked about again.
     var picked by remember { mutableStateOf("") }
@@ -1345,7 +1352,7 @@ private fun LocationField(value: String, onChange: (String) -> Unit, search: Pla
                 typing = true
                 onChange(it)
             },
-            stringResource(R.string.location_hint),
+            hint,
             Modifier.weight(1f).onFocusChanged {
                 if (!it.isFocused && typing) {
                     typing = false

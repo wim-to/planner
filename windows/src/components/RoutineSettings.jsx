@@ -7,7 +7,7 @@ import { Add16Regular, ChevronRight16Regular, Delete16Regular } from '@fluentui/
 import { useStore } from '../store/useStore.js';
 import { ColorPicker, Field, IconButton, PlaceIcon, SidePanel, useBusy, useT } from './ui.jsx';
 import { BlockMenu } from './BlockMenu.jsx';
-import { SourceCard } from './Settings.jsx';
+import { SourceCard, Toggle } from './Settings.jsx';
 import { MoveArrows } from './MoveArrows.jsx';
 import { RoutineIcon, useRoutineOrder } from './Routines.jsx';
 import { DEFAULT_ROUTINE_MIN } from '../lib/routineEvents.js';
@@ -232,12 +232,13 @@ export function ProjectRoutines({ project: p, head = null, NotionPicker }) {
 /**
  * The categories of a project's routines, a card each (Wim, 2026-12-16): the arrows set their order
  * (kept among every project's in `routineCatOrder`), the colour (`routines.cats.<name>.color`, else
- * the project's) and the default length of a planned moment.
+ * the project's), the default length of a planned moment and whether it shows the weather.
  */
 function ProjectRoutineCats({ project: p }) {
   const t = useT();
   const list = useStore((s) => s.routines.list);
   const cats = useStore((s) => (s.settings.routines && s.settings.routines.cats) || NO_CATS);
+  const home = useStore((s) => s.settings.home);
   const order = useRoutineOrder();
   const own = list.filter((r) => r.projectId === p.id);
   const names = routineCategories(own, order);
@@ -266,6 +267,7 @@ function ProjectRoutineCats({ project: p }) {
                 <input key={`${name}:${c.minutes || ''}`} className="input" type="number" min="1" max="1440" inputMode="numeric" placeholder={String((cats[''] && cats[''].minutes) || fallback)} defaultValue={c.minutes || ''} onBlur={(e) => setRoutineCat(name, { minutes: Number(e.target.value) > 0 ? Math.min(1440, Math.round(Number(e.target.value))) : null })} />
               </Field>
             </div>
+            <Toggle label={t('routines.showWeather')} hint={home ? null : t('routines.weatherNeedsHome')} checked={c.weather === true} onChange={(weather) => setRoutineCat(name, { weather })} />
           </SourceCard>
         );
       })}

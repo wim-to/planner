@@ -164,6 +164,10 @@ Optional: without it the location field is plain text.
 
 Check: open a new appointment, type "Groenplaats" under Locatie: Google Maps places show up.
 
+The same key finds the place for the weather in an opened appointment (`src/weather.js`): a Text Search that asks only for
+the place's id, then one Place Details request with Essentials fields. Open-Meteo needs no key (free for private,
+non-commercial use, under 10,000 requests a day).
+
 ## 8. Google Drive: choosing an event's attachments
 
 Optional: without it "Choose from Google Drive" shows an error and pasting a link still works.
@@ -202,6 +206,7 @@ stands in the form by its name.
 | `POST /push/hook?s=<clickup\|toggl>&t=…` | ClickUp and Toggl webhooks made by the phones, with the same signed token; passed on as `{type: 'tasks'}` or `{type: 'time'}`. Toggl's validation ping is answered. Nothing is kept. |
 | `GET`/`POST /push/notion` | Notion's webhook (section 6): events signed with `NOTION_WEBHOOK_SECRET` go to the phones of the Google accounts filed under the event's Notion workspace (`nw:<workspace id>` in KV, kept up to date by `/tokens`). `GET` shows Notion's verification code for 30 minutes after it arrives, only while `NOTION_WEBHOOK_SECRET` is not set; a second code is refused (409) while one is waiting or once the secret is set. |
 | `POST /places/autocomplete` `{input, session, language?, region?}`, `POST /places/pick` `{id, session, main, text}` | Place suggestions for an event's location (`src/places.js`, Bearer Google access token, secret `PLACES_API_KEY`): Google's Autocomplete (New) answers up to 5 places; a pick asks Place Details (New) for the address only (an Essentials field) with the same session token, which ends the session, and answers "Name, address". Nothing is kept; without the secret the answer is 503 and the apps show no suggestions. |
+| `POST /places/weather` `{location?, home?, start, end \| date, language?, region?}` | The weather of an opened item (`src/weather.js`, same sign-in and secret): `{weather: {kind, temp, rain, day, place}}`, or `{weather: null}` when there is nothing sure to show. Google finds the place, Open-Meteo (`api.open-meteo.com`) gets only its rounded coordinates. Nothing is kept. |
 | anything else | The web version (`web/public/`). |
 
 ## If a secret leaks

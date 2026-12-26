@@ -1316,4 +1316,18 @@
     <string name="notify_cats_off">%1$s desactivado</string>
     <string name="notify_on">Activado</string>
     <string name="notify_projects_sources">Proyectos y fuentes de tareas</string>
+    <string name="weather_title">Tiempo</string>
+    <string name="home_location">Ubicación de casa</string>
+    <string name="home_location_help">Para el tiempo en eventos sin ubicación, tiempo de proyecto y rutinas</string>
+    <string name="routine_show_weather">Mostrar el tiempo</string>
+    <string name="routine_weather_needs_home">Indica primero la ubicación de tu casa en Apariencia</string>
+    <string name="weather_rain_chance">%1$d %% de lluvia</string>
+    <string name="weather_snow_chance">%1$d %% de nieve</string>
+    <string name="weather_clear">Despejado</string>
+    <string name="weather_partly">Parcialmente nublado</string>
+    <string name="weather_cloudy">Nublado</string>
+    <string name="weather_fog">Niebla</string>
+    <string name="weather_rain">Lluvia</string>
+    <string name="weather_snow">Nieve</string>
+    <string name="weather_storm">Tormenta</string>
 </resources>
