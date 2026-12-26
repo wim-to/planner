@@ -1284,4 +1284,18 @@
     <string name="notify_cats_off">%1$s uit</string>
     <string name="notify_on">Aan</string>
     <string name="notify_projects_sources">Projecten en takenbronnen</string>
+    <string name="weather_title">Weer</string>
+    <string name="home_location">Thuislocatie</string>
+    <string name="home_location_help">Voor het weer bij afspraken zonder locatie, projecttijd en routines</string>
+    <string name="routine_show_weather">Weer tonen</string>
+    <string name="routine_weather_needs_home">Stel eerst je thuislocatie in bij Weergave</string>
+    <string name="weather_rain_chance">%1$d%% regen</string>
+    <string name="weather_snow_chance">%1$d%% sneeuw</string>
+    <string name="weather_clear">Helder</string>
+    <string name="weather_partly">Half bewolkt</string>
+    <string name="weather_cloudy">Bewolkt</string>
+    <string name="weather_fog">Mist</string>
+    <string name="weather_rain">Regen</string>
+    <string name="weather_snow">Sneeuw</string>
+    <string name="weather_storm">Onweer</string>
 </resources>

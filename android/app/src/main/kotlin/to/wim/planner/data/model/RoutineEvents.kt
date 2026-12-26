@@ -12,7 +12,7 @@ import java.time.ZoneId
  * the calendar its planned routines go in ([cal]), whether they start as free, its colour
  * ("#rrggbb") and the length of a planned moment ([minutes]).
  */
-data class RoutineCat(val cal: String? = null, val free: Boolean = false, val color: String? = null, val minutes: Int? = null)
+data class RoutineCat(val cal: String? = null, val free: Boolean = false, val color: String? = null, val minutes: Int? = null, val weather: Boolean = false)
 
 /** Where and how a routine is planned ([RoutineEvents.place]). */
 data class RoutinePlace(val cal: String?, val free: Boolean, val color: String?, val minutes: Int)
@@ -88,6 +88,7 @@ object RoutineEvents {
                 free = c.b("free") == true,
                 color = c.s("color")?.takeIf { COLOR.matches(it) }?.lowercase(),
                 minutes = minutes,
+                weather = c.b("weather") == true,
             )
         }
         return out
@@ -96,7 +97,8 @@ object RoutineEvents {
     private fun JsonObject.d(key: String): Double? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
 
     fun encodeCats(cats: Map<String, RoutineCat>): JsonObject = JsonObject(
-        cats.mapValues { (_, c) -> jsonOf("cal" to c.cal, "free" to c.free, "color" to c.color, "minutes" to c.minutes) },
+        // `weather` ("Show weather", [Weather]) only once on, so an older document stays as it was.
+        cats.mapValues { (_, c) -> jsonOf("cal" to c.cal, "free" to c.free, "color" to c.color, "minutes" to c.minutes, *(if (c.weather) arrayOf("weather" to true) else emptyArray())) },
     )
 
     /** A category's own settings (none set: all empty). */

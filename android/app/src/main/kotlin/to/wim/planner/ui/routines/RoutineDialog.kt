@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.data.model.CalMoment
 import to.wim.planner.data.model.PlanFields
+import to.wim.planner.data.model.Weather
 import to.wim.planner.data.model.PlanForm
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Routine
@@ -83,6 +84,7 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
+import to.wim.planner.ui.components.WeatherLine
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.ui.components.openWeb
@@ -345,6 +347,9 @@ private fun RoutinePanel(
                         }
                         if (!PlanForm.valid(row.plan)) {
                             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
+                        } else if (i == 0 && Weather.categoryHas(settings, stored.category)) {
+                            // Only the first moment (the one it was opened from), so several don't each ask.
+                            WeatherLine(vm, Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()), settings.home)
                         }
                     }
                     if (rows.any { it.plan.day != null } && place.cal == null) {

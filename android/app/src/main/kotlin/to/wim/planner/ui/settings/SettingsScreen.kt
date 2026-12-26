@@ -199,6 +199,7 @@ import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.SwitchRow
+import to.wim.planner.ui.dialogs.LocationField
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
 import to.wim.planner.ui.components.TimePickerDialogFor
@@ -1134,6 +1135,17 @@ private fun DisplayPage(vm: PlannerViewModel, settings: PlannerSettings, dynamic
     }
     // No "Overzicht bovenaan" switch on the phone: the summary is always there (Wim, 2026-12-16).
 
+    SectionTitle(stringResource(R.string.weather_title))
+    TileGroup {
+        var home by rememberAutoSaved("home", settings.home, { typed, was -> typed.trim() != was }) { text -> vm.updateSettings { it.copy(home = text.trim()) } }
+        LocationField(home, { home = it }, vm.repo.places, enabled = true, hint = stringResource(R.string.home_location))
+    }
+    Text(
+        stringResource(R.string.home_location_help),
+        Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Kalenderweergave: the first day of the week, the view a new device opens in and the grid's first hour. */

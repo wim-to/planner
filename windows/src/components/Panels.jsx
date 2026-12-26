@@ -25,6 +25,8 @@ import {
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
+import { WeatherLine } from "./WeatherLine.jsx";
+import { eventHasWeather } from "../lib/weather.js";
 import { ReminderField } from "./ReminderField.jsx";
 import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
 import { searchState } from "../lib/emptyStates.js";
@@ -1137,6 +1139,8 @@ function EventPanel({ calId, id, onClose }) {
                         : `${longDay(ev.start, locale)}, ${fmtTime(ev.start)} – ${isMultiDay(ev) ? `${longDay(ev.end, locale)}, ` : ""}${fmtTime(ev.end)}`}
                 </p>
             )}
+            {/* Its weather, for the times and the place as they are here; project time has no place of its own. */}
+            <WeatherLine item={eventHasWeather(ev) && !rangeProblem(form) ? { start: form.start, end: form.end, allDay: form.allDay, location: isSlot ? "" : form.location } : null} />
             </FormCard>
             {(canEdit || (!isSlot && status !== "location")) && (
                 <FormCard>

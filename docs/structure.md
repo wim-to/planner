@@ -34,7 +34,7 @@ planner/
 │                                     sign-ins per Google account), push.js + fcm.js (timer notifications to the
 │                                     phones through Firebase Cloud Messaging), gtasktimes.js (Google Tasks (advanced)
 │                                     test: unofficial Android sign-in and Tasks sync), places.js (Google Maps place
-│                                     suggestions for an event's location), drive.js (the files chosen in Google's picker, for an event's attachments), mcp.js + mcptools.js + mcptasks.js + mcptime.js + mcproutines.js + mcpauth.js
+│                                     suggestions for an event's location), weather.js (an opened item's weather: Google finds the place, Open-Meteo the forecast), drive.js (the files chosen in Google's picker, for an event's attachments), mcp.js + mcptools.js + mcptasks.js + mcptime.js + mcproutines.js + mcpauth.js
 │                                     (MCP server for Claude, its tools, its task, time and routine tools and its sign-in, docs/mcp.md), routinesources.js
 │                                     (every project's routine databases, as the phone's RoutineSources), page.js
 │                                     (browser pages), tests
@@ -96,6 +96,7 @@ planner/
 │       │   ├── calsync.js            Calendar sync settings and server calls
 │       │   ├── gtasktimes.js         Google Tasks (advanced): server calls and matching Google's times to tasks
 │       │   ├── places.js             Google Maps place suggestions for an event's location (POST /places/)
+│       │   ├── weather.js            Which opened items show the weather, and asking for it (POST /places/weather)
 │       │   ├── timerPush.js          Tells the phones about timer actions (POST /push/timer)
 │       │   ├── notify.js             Which reminders to show when
 │       │   ├── statusEvents.js       Out of office, focus time, working location: where Google takes them, their fields

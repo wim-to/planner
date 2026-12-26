@@ -10,7 +10,8 @@ import { IconButton, useLayer, useT } from "./ui.jsx";
 import { Map16Regular } from "@fluentui/react-icons";
 import { placeUrl } from "../lib/maps.js";
 
-export function LocationInput({ value, onChange, disabled = false }) {
+/** `label`: another name than Locatie. `onDone(text)`: the text to keep, after a pick or on leaving the field. */
+export function LocationInput({ value, onChange, disabled = false, label = null, onDone = null }) {
     const t = useT();
     const id = useId();
     const [list, setList] = useState([]);
@@ -54,6 +55,7 @@ export function LocationInput({ value, onChange, disabled = false }) {
         if (text.current !== s.text) return;
         picked.current = location;
         onChange(location);
+        onDone?.(location);
     };
 
     const onKeyDown = (e) => {
@@ -83,7 +85,7 @@ export function LocationInput({ value, onChange, disabled = false }) {
                 <span className="field-icon" aria-hidden="true">
                     {FIELD_ICON.location}
                 </span>
-                {t("event.location")}
+                {label || t("event.location")}
             </label>
             <div className="row" style={{ gap: 4 }}>
             <input
@@ -107,6 +109,7 @@ export function LocationInput({ value, onChange, disabled = false }) {
                 onBlur={() => {
                     setTyping(false);
                     places()?.reset();
+                    onDone?.(text.current);
                 }}
             />
             {placeUrl(value) && (
@@ -123,7 +126,7 @@ export function LocationInput({ value, onChange, disabled = false }) {
                     <ul
                         id={`${id}-list`}
                         role="listbox"
-                        aria-label={t("event.location")}
+                        aria-label={label || t("event.location")}
                     >
                         {list.map((s, i) => (
                             <li

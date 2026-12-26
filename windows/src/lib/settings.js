@@ -242,6 +242,8 @@ export function normalizeSettings(input) {
   // The user's order of the routines and their categories (Settings › Routines › Volgorde, lib/routines.js): ids and names.
   if ('routineOrder' in x) out.routineOrder = Array.isArray(x.routineOrder) ? x.routineOrder.filter((k) => typeof k === 'string') : [];
   if ('routineCatOrder' in x) out.routineCatOrder = Array.isArray(x.routineCatOrder) ? x.routineCatOrder.filter((k) => typeof k === 'string' && k) : [];
+  // The home location: the weather's place for an item without one (lib/weather.js); only once set.
+  if ('home' in x) out.home = str(x.home).trim();
   // Save as default of Taken, Routines and Tijd (lib/listDefaults.js): per list its texts, as the
   // phone writes them; only once one was saved.
   if ('listDefaults' in x) out.listDefaults = normalizeListDefaults(x.listDefaults);

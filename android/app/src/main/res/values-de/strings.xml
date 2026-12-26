@@ -1284,4 +1284,18 @@
     <string name="notify_cats_off">%1$s aus</string>
     <string name="notify_on">An</string>
     <string name="notify_projects_sources">Projekte und Aufgabenquellen</string>
+    <string name="weather_title">Wetter</string>
+    <string name="home_location">Heimatort</string>
+    <string name="home_location_help">Für das Wetter bei Terminen ohne Ort, Projektzeit und Routinen</string>
+    <string name="routine_show_weather">Wetter anzeigen</string>
+    <string name="routine_weather_needs_home">Lege zuerst deinen Heimatort unter Darstellung fest</string>
+    <string name="weather_rain_chance">%1$d %% Regen</string>
+    <string name="weather_snow_chance">%1$d %% Schnee</string>
+    <string name="weather_clear">Klar</string>
+    <string name="weather_partly">Teilweise bewölkt</string>
+    <string name="weather_cloudy">Bewölkt</string>
+    <string name="weather_fog">Nebel</string>
+    <string name="weather_rain">Regen</string>
+    <string name="weather_snow">Schnee</string>
+    <string name="weather_storm">Gewitter</string>
 </resources>

@@ -39,6 +39,7 @@ import { formatTime, plannedWhen } from '../lib/format.js';
 import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, autoFillRelations, withProperties } from '../lib/extraFields.js';
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { createPlacesClient, placesLocale } from '../lib/places.js';
+import { createWeather } from '../lib/weather.js';
 import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, revertAll, rsvpAttendees } from '../lib/commands.js';
@@ -795,12 +796,14 @@ export const useStore = create((set, get) => {
           eventsGuard.wrote();
         }
       };
+      const where = () => placesLocale(resolveLang(get().settings.lang), typeof navigator === 'undefined' ? '' : navigator.language);
       api = {
         request,
         google: { ...google, insert: writing(google.insert), patch: writing(patch), remove: writing(google.remove), move: writing(google.move) },
         calsync: createCalsyncClient(request),
         gtasktimes: createGtaskTimesClient(request),
-        places: createPlacesClient(request, { where: () => placesLocale(resolveLang(get().settings.lang), typeof navigator === 'undefined' ? '' : navigator.language) }),
+        places: createPlacesClient(request, { where }),
+        weather: createWeather(request, { where }),
       };
       // Timer notifications on the phones: tied to the Google sign-in, which settings sync uses too.
       timerPush = createTimerPush({ send: (body) => platform.request('push', { method: 'POST', path: 'timer', body }), enabled: () => get().accounts.google.connected });
@@ -4155,6 +4158,8 @@ export const useStore = create((set, get) => {
     gtaskTimesApi: () => api.gtasktimes,
     /** Place suggestions for an event's location (lib/places.js); null before the app has started. */
     placesApi: () => (api ? api.places : null),
+    /** The weather of an opened item (lib/weather.js); null before the app has started. */
+    weatherApi: () => (api ? api.weather : null),
     /** Reads Google's times (at most every 5 minutes unless `force`) and puts them on the tasks. */
     async loadGtaskTimes(force = false) {
       if (!api || !get().accounts.google.connected) return null;

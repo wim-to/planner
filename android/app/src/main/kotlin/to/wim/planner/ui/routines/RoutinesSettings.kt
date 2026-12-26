@@ -203,7 +203,7 @@ fun ProjectRoutinesPage(vm: PlannerViewModel, settings: PlannerSettings, project
  * The categories of a project's routines, one card each (Wim, 2026-12-16): the arrows set their
  * order (kept among every project's in the synced `routineCatOrder`), Kleur its own colour
  * (`routines.cats.<name>.color`, else the project's) and Standaardduur how long a planned moment lasts
- * when the routine has no length of its own.
+ * when the routine has no length of its own, and whether they show the weather.
  */
 @Composable
 private fun ProjectRoutineCategories(vm: PlannerViewModel, settings: PlannerSettings, project: Project) {
@@ -243,6 +243,12 @@ private fun ProjectRoutineCategories(vm: PlannerViewModel, settings: PlannerSett
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth().padding(CardField),
+            )
+            SwitchRow(
+                title = stringResource(R.string.routine_show_weather),
+                checked = c.weather,
+                onChange = { on -> vm.setRoutineCat(name, c.copy(weather = on)) },
+                subtitle = if (settings.home.isEmpty()) stringResource(R.string.routine_weather_needs_home) else null,
             )
         }
     }

@@ -1289,4 +1289,18 @@
     <string name="notify_cats_off">%1$s off</string>
     <string name="notify_on">On</string>
     <string name="notify_projects_sources">Projects and task sources</string>
+    <string name="weather_title">Weather</string>
+    <string name="home_location">Home location</string>
+    <string name="home_location_help">For the weather of events without a location, project time and routines</string>
+    <string name="routine_show_weather">Show weather</string>
+    <string name="routine_weather_needs_home">Set your home location under Appearance first</string>
+    <string name="weather_rain_chance">%1$d%% rain</string>
+    <string name="weather_snow_chance">%1$d%% snow</string>
+    <string name="weather_clear">Clear</string>
+    <string name="weather_partly">Partly cloudy</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_storm">Thunderstorm</string>
 </resources>

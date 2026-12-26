@@ -1,5 +1,21 @@
 # Technical decisions
 
+## 2026-12-26: Weather in opened items, from Open-Meteo
+
+Wim asked whether planned items should show the weather. It shows only in an opened event, project time or routine, not in
+the calendar, which is full enough (spec, "Weather"). He approved the new host `api.open-meteo.com`, sending an opened
+item's location to Google Maps to find it, and two synced settings (`home`, and `weather` per routine category).
+- **Through the worker** (`POST /places/weather`), as the place suggestions: the Maps key stays there, Open-Meteo
+  never sees the phone or PC, only coordinates rounded to two decimals, and the rules are in one place for all apps.
+- **Google finds the place, not Open-Meteo:** Open-Meteo looks up place names and postal codes, and calendar locations are
+  often full addresses. Text Search asked only for the id, then Place Details with Essentials fields (`location`,
+  `types`, `addressComponents`), so no dearer field is asked for.
+- **Home is kept as text,** not as coordinates: Google's terms limit keeping those.
+- **Open-Meteo's free service** is for non-commercial use; Planner is for private use only (Wim, 2026-12-26). If that
+  changes, it needs a paid plan. Its data is CC BY 4.0: its name with a link is on the line.
+- Events of the phone's own calendars have no weather: `PRIVACY.md` promises that they stay on the phone.
+- No new dependency and no location permission.
+
 ## 2026-12-23: +1 is for the planned moment, and the calendar shows only planned ticks
 
 "+1" on a routine counted per week or month left its planned moment of that day open, which then turned red. It now

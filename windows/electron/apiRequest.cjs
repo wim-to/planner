@@ -70,7 +70,7 @@ const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST cl
 // Google Tasks times: connect (the pasted sign-in), read the times, write one task's time, forget.
 const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline'];
 // Place suggestions: the suggestions while typing, then the chosen place's address.
-const PLACES = ['autocomplete', 'pick'];
+const PLACES = ['autocomplete', 'pick', 'weather'];
 const MAX_BODY = 512 * 1024;
 /** An account id: "0" or one the Planner server gave out ("a" + 10 lowercase letters and digits). */
 const ACCT_RE = /^(0|a[a-z0-9]{10})$/;
