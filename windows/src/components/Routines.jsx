@@ -1121,8 +1121,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
                     onDay={(day) => (day ? editRow(i, { when: withDay(row.when, day) }) : setDraft((d) => ({ ...d, rows: clearPlanRow(d.rows, i) })))}
                     onWhen={(next) => editRow(i, { when: next })}
                   />
-                  {/* Only the first moment (the one it was opened from), so several don't each ask. */}
-                  {i === 0 && showWeather && <WeatherLine item={momentItem(row.when, place.minutes)} />}
+                  {showWeather && <WeatherLine item={momentItem(row.when, place.minutes)} />}
                 </div>
               ))}
               {draft.rows.some((x) => x.when.day) && !place.cal && (
