@@ -1308,6 +1308,7 @@ export default {
   'settings.homeHint': 'Para el tiempo en eventos sin ubicación, tiempo de proyecto y rutinas',
   'routines.showWeather': 'Mostrar el tiempo',
   'routines.weatherNeedsHome': 'Indica primero la ubicación de tu casa en Apariencia',
+  'weather.for': 'Tiempo en {place}',
   'weather.rainChance': '{p} % de lluvia',
   'weather.snowChance': '{p} % de nieve',
   'weather.clear': 'Despejado',

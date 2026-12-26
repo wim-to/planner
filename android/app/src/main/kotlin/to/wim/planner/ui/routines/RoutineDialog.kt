@@ -84,7 +84,9 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.WeatherLine
+import to.wim.planner.ui.components.WeatherSource
+import to.wim.planner.ui.components.WeatherTag
+import to.wim.planner.ui.components.rememberWeather
 import to.wim.planner.ui.components.TimeText
 import to.wim.planner.ui.components.WhenRow
 import to.wim.planner.ui.components.openWeb
@@ -326,11 +328,26 @@ private fun RoutinePanel(
             else Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 8.dp)) { status() }
             if (!stored.paused) {
                 SectionTitle(stringResource(R.string.task_planning))
+                val showWeather = Weather.categoryHas(settings, stored.category)
+                // Each moment's place, for the one line under the card.
+                val weatherPlaces = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
                 TileGroup {
                     rows.forEachIndexed { i, row ->
+                        // By its moment: a row taken away never leaves its weather on the next one.
+                        val weather = androidx.compose.runtime.key(row.key) {
+                            rememberWeather(vm, if (showWeather && PlanForm.valid(row.plan)) Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()) else null, settings.home).also { w ->
+                                androidx.compose.runtime.DisposableEffect(w) {
+                                    if (w != null) weatherPlaces[row.key] = w.place
+                                    onDispose { weatherPlaces.remove(row.key) }
+                                }
+                            }
+                        }
                         FormRow(Icons.Outlined.EventAvailable) {
+                            // The day and times say what they are; their weather is at the end of the row, or
+                            // under them when it doesn't fit (Wim, 2026-12-26).
+                            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                             WhenRow(
-                                stringResource(R.string.task_day),
+                                null,
                                 row.plan,
                                 empty = stringResource(R.string.not_planned),
                                 clearLabel = stringResource(R.string.action_clear),
@@ -340,16 +357,14 @@ private fun RoutinePanel(
                                 onPick = { p -> rows = rows.mapIndexed { j, x -> if (j == i) x.copy(plan = p) else x } },
                                 // Wissen in the picker takes the moment away; with several its row goes (clearPlanRow).
                                 onClear = { rows = Routines.clearPlanRow(rows, i) },
-                                modifier = Modifier.weight(1f),
                                 today = now.toLocalDate(),
                                 startOpen = planFirst && i == rows.lastIndex && row.m == null,
                             )
+                            if (weather != null) WeatherTag(weather, Modifier.padding(bottom = 4.dp, top = 4.dp))
+                            }
                         }
                         if (!PlanForm.valid(row.plan)) {
                             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
-                        } else if (Weather.categoryHas(settings, stored.category)) {
-                            // By its moment: a row taken away never leaves its weather on the next one.
-                            androidx.compose.runtime.key(row.key) { WeatherLine(vm, Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()), settings.home) }
                         }
                     }
                     if (rows.any { it.plan.day != null } && place.cal == null) {
@@ -359,6 +374,7 @@ private fun RoutinePanel(
                         AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow(place.free) }
                     }
                 }
+                weatherPlaces.values.firstOrNull()?.let { WeatherSource(it) }
             }
             RoutineStats(vm, settings, stored)
             SupplyCard(vm, stored)

@@ -975,6 +975,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   opens "+" › Projecttijd with that project. Under the chips, tasks and routines in **one list**
   (Te laat, Vandaag, Deze week …; `lib/todoList.js`, Android `TodoList.kt`). A routine row ticks,
   plans and drags as on Routines, and a planned routine dropped on the list leaves the calendar.
+  A routine with nothing left in its period is not in the list until the next one, as a finished task (Wim,
+  2026-12-26): its target met, or every moment of today done or skipped; the Routines tab keeps it (`finishedNow`).
   A "X keer per week/maand" routine is spread over its period (Wim, 2026-12-17: 2× per week fitness
   is not twice on Sunday): time k of n is due on day ⌊k × days / n⌋ of the period (2 per week: the
   first and fourth day; 3 per week: the first, third and fifth), counting the times done and those
@@ -2487,9 +2489,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     again. After sending: "Offline wijziging opgeslagen" / "N offline wijzigingen opgeslagen".
 
 - **Weather** (Wim, 2026-12-26, every platform but the watch and widgets): an **opened** event, project time or planned
-  routine shows one line under its date and time: an icon, the temperature, the chance of rain (of snow when it snows)
-  and the place, "8° · 70% regen · Gent", with "Open-Meteo" (a link; its licence asks for it) at the end. Never in the
-  calendar views: they are full enough.
+  routine shows an icon, the temperature and the chance of rain (of snow when it snows), "8° · 70%", with the day it is
+  for, so each of a routine's moments clearly has its own (Wim, 2026-12-26): on the PC and website at the end of the
+  day's label, on the phone at the end of a routine's moment (its day and times alone, without the word Dag; the weather
+  goes under them when it doesn't fit) and for an event or project time a row under its end, "8° · 70% regen". The place
+  is once under the card: "Weer voor Gent · Open-Meteo" (a link; its licence asks for it). A screen reader hears it in
+  words. Never in the calendar views: they are full enough.
   - **Which place:** the event's location; without one, or with only a video call (an address on the web, "Teams",
     "Online"), the **home location** (`home`, Weergave › Weer › Thuislocatie; empty: only events with a location). A location that is
     not found for sure shows nothing, never home's weather: Google's best guess counts only when it is itself a town or

@@ -1308,6 +1308,7 @@ export default {
   'settings.homeHint': 'Per il meteo di eventi senza luogo, tempo di progetto e routine',
   'routines.showWeather': 'Mostra il meteo',
   'routines.weatherNeedsHome': 'Imposta prima la posizione di casa in Aspetto',
+  'weather.for': 'Meteo per {place}',
   'weather.rainChance': '{p}% pioggia',
   'weather.snowChance': '{p}% neve',
   'weather.clear': 'Sereno',

@@ -805,6 +805,21 @@ export function categorySections(ov, order = null) {
 }
 
 /**
+ * Whether nothing is left of [r] in its current period, so the list beside the calendar leaves it out
+ * until the next one (Wim, 2026-12-26), as a finished task: a count routine that met its target, a
+ * fixed-moment routine with every moment of today done or skipped. One not due today stays, to plan.
+ * Android: Routines.finishedNow.
+ */
+export function finishedNow(r, logs, now = new Date(), weekStart = 1) {
+  if (r.repeat === 'count') {
+    const p = countProgress(r, now, logs, weekStart);
+    return p.done >= p.target;
+  }
+  const states = momentStates(r, now, logs, now);
+  return states.length > 0 && states.every((s) => s.state === 'done' || s.state === 'skipped');
+}
+
+/**
  * Whether [r] is already planned in its current period (Niet ingepland / Alle beside the calendar,
  * Wim 2026-12-14): a fixed-moment routine when the calendar shows one of its moments today
  * (calendarMoments, so "Altijd inplannen" counts), a count routine when a log page Ingepland lies

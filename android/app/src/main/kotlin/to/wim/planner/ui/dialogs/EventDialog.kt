@@ -144,7 +144,9 @@ import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NoteChoice
 import to.wim.planner.data.model.PlaceSearch
 import to.wim.planner.data.model.Weather
-import to.wim.planner.ui.components.WeatherLine
+import to.wim.planner.ui.components.WeatherRow
+import to.wim.planner.ui.components.WeatherSource
+import to.wim.planner.ui.components.rememberWeather
 import to.wim.planner.data.model.PlaceSuggestion
 import to.wim.planner.data.model.Places
 import to.wim.planner.data.model.Plan
@@ -623,6 +625,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
         }
         FormDivider()
+        // Its weather, for the times and the place as they are here; project time has no place of its own.
+        val weather = rememberWeather(vm, existing?.takeIf { ends && Weather.eventHas(it) }?.let { Weather.Item(startMs, endMs, allDay, if (isSlot) "" else location) }, model.settings.home)
         TileGroup {
         if (!isSlot) {
             FormRow(Icons.Outlined.Schedule, Modifier.toggleable(allDay, enabled = canEdit, role = Role.Switch) { on ->
@@ -644,6 +648,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
+        weather?.let { WeatherRow(it) }
         if (zoned) ZoneRow(clock.id, zone, startMs, endMs) { zoneId = it }
         // A new slot of a project with a weekly goal: the goal split in tracked, planned, this slot and the rest. Toggl's
         // time counts too, as in Tijd and on the PC.
@@ -671,11 +676,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         if (!ends && cal.isNotEmpty()) {
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
         }
-        // For the times and the place as they are here; project time has no place of its own.
-        if (existing != null) {
-            WeatherLine(vm, if (ends && Weather.eventHas(existing)) Weather.Item(startMs, endMs, allDay, if (isSlot) "" else location) else null, model.settings.home)
         }
-        }
+        weather?.let { WeatherSource(it.place) }
         FormDivider()
         if (isSlot) {
             // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).

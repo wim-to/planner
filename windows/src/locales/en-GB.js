@@ -1308,6 +1308,7 @@ export default {
   'settings.homeHint': 'For the weather of events without a location, project time and routines',
   'routines.showWeather': 'Show weather',
   'routines.weatherNeedsHome': 'Set your home location under Appearance first',
+  'weather.for': 'Weather for {place}',
   'weather.rainChance': '{p}% rain',
   'weather.snowChance': '{p}% snow',
   'weather.clear': 'Clear',

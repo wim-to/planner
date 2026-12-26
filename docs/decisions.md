@@ -1,5 +1,11 @@
 # Technical decisions
 
+## 2026-12-26: No screen of its own for a planned routine
+
+Released in 3.21.0 and taken back the same day: Wim didn't like it. A planned routine opens the routine again, with all
+its moments. What it was for, seeing which weather belongs to which moment, is solved in the list itself: the weather
+is with its day (spec, "Weather").
+
 ## 2026-12-26: Weather in opened items, from Open-Meteo
 
 Wim asked whether planned items should show the weather. It shows only in an opened event, project time or routine, not in

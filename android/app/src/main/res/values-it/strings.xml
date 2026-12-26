@@ -1321,6 +1321,7 @@
     <string name="home_location_help">Per il meteo di eventi senza luogo, tempo di progetto e routine</string>
     <string name="routine_show_weather">Mostra il meteo</string>
     <string name="routine_weather_needs_home">Imposta prima la posizione di casa in Aspetto</string>
+    <string name="weather_for">Meteo per %1$s</string>
     <string name="weather_rain_chance">%1$d%% pioggia</string>
     <string name="weather_snow_chance">%1$d%% neve</string>
     <string name="weather_clear">Sereno</string>

@@ -1119,6 +1119,18 @@ object Routines {
     }
 
     /**
+     * Whether nothing is left of [r] in its current period, so the calendar's list leaves it out until
+     * the next one (Wim, 2026-12-26), as a finished task: a count routine that met its target, a
+     * fixed-moment routine with every moment of today done or skipped. One not due today stays, to
+     * plan. Windows: lib/routines.js finishedNow.
+     */
+    fun finishedNow(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): Boolean {
+        if (r.isCount) return countProgress(r, now.toLocalDate(), logs, weekStart).let { it.done >= it.target }
+        val states = momentStates(r, now.toLocalDate(), logs, now)
+        return states.isNotEmpty() && states.all { it.state == "done" || it.state == "skipped" }
+    }
+
+    /**
      * Whether [r] is already planned in its current period (Niet ingepland / Alle beside the
      * calendar): a fixed-moment routine when the calendar shows one of its moments today
      * ([calendarMoments], so "Altijd inplannen" counts), a count routine when a log page Ingepland

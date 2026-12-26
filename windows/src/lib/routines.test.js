@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, reminderState, withRepeat, FIRST_TIME, clearPlanRow,
+  rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
   packRoutinesCache, unpackRoutinesCache, keepWaitingLogs,
 } from './routines.js';
@@ -345,6 +345,24 @@ test("a routine's Planning card lists its planned moments from today, soonest fi
   assert.equal(list[0].routine, pills);
   assert.equal(list[0].log.id, 'p14nullr1');
   assert.equal(plannedAhead(pills, logs, at('14T10:00'), 1).length, 1);
+});
+
+test('a routine with nothing left in its period leaves the list beside the calendar (Wim, 2026-12-26)', () => {
+  const log = (routine, d, time, state = 'done', count = 1) => ({ id: `${routine}${d}${time}${state}`, routine, day: `2026-12-${d}`, time, state, count });
+  // Pills at 08:00 and 20:00: only after the last one, a skipped one counts too, and tomorrow it is back.
+  assert.equal(finishedNow(pills, [log('r1', 14, '08:00')], at('14T10:00')), false);
+  assert.equal(finishedNow(pills, [log('r1', 14, '08:00'), log('r1', 14, '20:00', 'skipped')], at('14T10:00')), true);
+  assert.equal(finishedNow(pills, [log('r1', 14, '08:00'), log('r1', 14, '20:00', 'planned')], at('14T10:00')), false);
+  assert.equal(finishedNow(pills, [log('r1', 14, '08:00'), log('r1', 14, '20:00')], at('15T07:00')), false);
+  // Not due today: it stays, to plan.
+  const mondays = normalizeRoutine({ id: 'r1', name: 'Pillen', repeat: 'days', days: [1], times: ['08:00'] });
+  assert.equal(finishedNow(mondays, [], at('16T08:00')), false);
+  // 3 times a week (14 December 2026 is a Monday): gone once the target is met, back the next week.
+  assert.equal(finishedNow(sport, [log('r3', 14, null), log('r3', 15, null)], at('15T10:00')), false);
+  const met = [log('r3', 14, null), log('r3', 15, null, 'done', 2)];
+  assert.equal(finishedNow(sport, met, at('15T10:00')), true);
+  assert.equal(finishedNow(sport, met, at('21T10:00')), false);
+  assert.equal(finishedNow(sport, [log('r3', 14, null), log('r3', 15, null), log('r3', 17, null, 'planned')], at('15T10:00')), false);
 });
 
 test('a category round-trips through Notion only when the database has the column', () => {

@@ -1308,6 +1308,7 @@ export default {
   'settings.homeHint': 'Für das Wetter bei Terminen ohne Ort, Projektzeit und Routinen',
   'routines.showWeather': 'Wetter anzeigen',
   'routines.weatherNeedsHome': 'Lege zuerst deinen Heimatort unter Darstellung fest',
+  'weather.for': 'Wetter für {place}',
   'weather.rainChance': '{p} % Regen',
   'weather.snowChance': '{p} % Schnee',
   'weather.clear': 'Klar',

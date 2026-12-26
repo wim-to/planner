@@ -1294,6 +1294,7 @@
     <string name="home_location_help">For the weather of events without a location, project time and routines</string>
     <string name="routine_show_weather">Show weather</string>
     <string name="routine_weather_needs_home">Set your home location under Appearance first</string>
+    <string name="weather_for">Weather for %1$s</string>
     <string name="weather_rain_chance">%1$d%% rain</string>
     <string name="weather_snow_chance">%1$d%% snow</string>
     <string name="weather_clear">Clear</string>

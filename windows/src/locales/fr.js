@@ -1308,6 +1308,7 @@ export default {
   'settings.homeHint': 'Pour la météo des événements sans lieu, du temps de projet et des routines',
   'routines.showWeather': 'Afficher la météo',
   'routines.weatherNeedsHome': 'Indiquez d’abord votre domicile dans Apparence',
+  'weather.for': 'Météo pour {place}',
   'weather.rainChance': '{p} % de pluie',
   'weather.snowChance': '{p} % de neige',
   'weather.clear': 'Dégagé',

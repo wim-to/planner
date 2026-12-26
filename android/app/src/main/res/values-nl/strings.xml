@@ -1289,6 +1289,7 @@
     <string name="home_location_help">Voor het weer bij afspraken zonder locatie, projecttijd en routines</string>
     <string name="routine_show_weather">Weer tonen</string>
     <string name="routine_weather_needs_home">Stel eerst je thuislocatie in bij Weergave</string>
+    <string name="weather_for">Weer voor %1$s</string>
     <string name="weather_rain_chance">%1$d%% regen</string>
     <string name="weather_snow_chance">%1$d%% sneeuw</string>
     <string name="weather_clear">Helder</string>
