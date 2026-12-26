@@ -1,5 +1,13 @@
 # Technical decisions
 
+## 2026-12-26: The last known security warnings in the build tools fixed
+
+axios 1.23 (inside `wait-on`, development only), and `overrides` in `windows/package.json` for `tar` 8 and `minimatch` 11:
+electron-builder 26 still asks for older versions with known holes, and its version 27 is not final. Only
+the affected `minimatch` versions are replaced; the older ones other tools use are a different kind and
+not affected. The overrides can go once electron-builder asks for fixed versions itself. This replaces
+the open point of 2026-12-22.
+
 ## 2026-12-26: No screen of its own for a planned routine
 
 Released in 3.21.0 and taken back the same day: Wim didn't like it. A planned routine opens the routine again, with all
