@@ -347,9 +347,9 @@ private fun RoutinePanel(
                         }
                         if (!PlanForm.valid(row.plan)) {
                             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
-                        } else if (i == 0 && Weather.categoryHas(settings, stored.category)) {
-                            // Only the first moment (the one it was opened from), so several don't each ask.
-                            WeatherLine(vm, Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()), settings.home)
+                        } else if (Weather.categoryHas(settings, stored.category)) {
+                            // By its moment: a row taken away never leaves its weather on the next one.
+                            androidx.compose.runtime.key(row.key) { WeatherLine(vm, Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()), settings.home) }
                         }
                     }
                     if (rows.any { it.plan.day != null } && place.cal == null) {

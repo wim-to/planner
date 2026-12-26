@@ -2499,7 +2499,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - **Not on** birthdays, Google's holiday calendars, out of office, focus time, a working location, and events of the
     phone's own calendars (they never leave the phone).
   - **Routines:** a switch per category, "Weer tonen" (`routines.cats.<name>.weather`, off by default), on the routine's
-    Planning card, for the moment it was opened from.
+    Planning card, under every planned moment it lists that is in those days (Wim, 2026-12-26).
   - Offline, no answer, nothing sure: no line, no error. Changing the time or place asks again after a second; an
     answer is used for half an hour. The rules about places and hours are in the worker (`worker/src/weather.js`), which items ask in
     Windows/web `lib/weather.js` and Android `Weather.kt`, tested alike.
