@@ -25,7 +25,7 @@ import {
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
-import { WeatherLine } from "./WeatherLine.jsx";
+import { WeatherSource, WeatherTag, useWeatherPlace } from "./WeatherLine.jsx";
 import { eventHasWeather } from "../lib/weather.js";
 import { ReminderField } from "./ReminderField.jsx";
 import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
@@ -688,6 +688,7 @@ const placeWords = (t) => ({
 });
 
 function EventPanel({ calId, id, onClose }) {
+    const [weatherPlace, onWeatherPlace] = useWeatherPlace();
     const t = useT();
     const locale = useLocale();
     const ev = useStore((s) =>
@@ -987,6 +988,13 @@ function EventPanel({ calId, id, onClose }) {
         writable: canEdit,
         tasks: items.length,
     }).map((a) => ({ id: a, label: t(`menu.${a}`), run: menuRun[a] }));
+    // Its weather, for the times and the place as they are here; project time has no place of its own.
+    const weather = (
+        <WeatherTag
+            onPlace={onWeatherPlace}
+            item={eventHasWeather(ev) && !rangeProblem(form) ? { start: form.start, end: form.end, allDay: form.allDay, location: isSlot ? "" : form.location } : null}
+        />
+    );
     return (
         <SidePanel title={kind} onClose={onClose}>
             <PanelActions
@@ -1127,20 +1135,23 @@ function EventPanel({ calId, id, onClose }) {
                     zone={extras ? form.zone : null}
                     onChange={(v) => edit({ start: v.start, end: v.end, allDay: v.allDay, zone: v.zone || form.zone })}
                     allowAllDay={!isSlot}
+                    datePlace={weather}
                 />
                 {repeatable && (
                     <RepeatFields value={newRepeat || kept.value} onChange={setRepeat} start={kept.start} other={kept.value.kind === "other"} />
                 )}
                 </>
             ) : (
+                <div className="row">
                 <p style={{ margin: 0 }}>
                     {ev.allDay
                         ? longDay(ev.start, locale) + (isMultiDay(ev) ? ` – ${longDay(lastDay(ev.end), locale)}` : "")
                         : `${longDay(ev.start, locale)}, ${fmtTime(ev.start)} – ${isMultiDay(ev) ? `${longDay(ev.end, locale)}, ` : ""}${fmtTime(ev.end)}`}
                 </p>
+                {weather}
+                </div>
             )}
-            {/* Its weather, for the times and the place as they are here; project time has no place of its own. */}
-            <WeatherLine item={eventHasWeather(ev) && !rangeProblem(form) ? { start: form.start, end: form.end, allDay: form.allDay, location: isSlot ? "" : form.location } : null} />
+            <WeatherSource place={weatherPlace} />
             </FormCard>
             {(canEdit || (!isSlot && status !== "location")) && (
                 <FormCard>
@@ -3835,7 +3846,6 @@ export function Panel() {
                 key={`${panel.id}:${panel.moment ? panel.moment.id : ""}:${panel.plan ? "plan" : ""}`}
                 id={panel.id}
                 moment={panel.moment || null}
-                from={panel.from || null}
                 plan={!!panel.plan}
                 onClose={close}
             />

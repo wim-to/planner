@@ -1,7 +1,7 @@
-// The weather of an opened event, project time or planned routine: one quiet line with an icon, the
-// temperature, the chance of rain and the place (docs/planner-spec.md, "Weather"; the rules are in lib/weather.js).
-// Without an answer there is no line at all. Android: ui/components/WeatherLine.kt.
-import { useEffect, useState } from 'react';
+// The weather of an opened event, project time or planned routine (docs/planner-spec.md, "Weather"; the
+// rules are in lib/weather.js): an icon, the temperature and the chance of rain beside the day it is for,
+// and once under the card which place that is. Without an answer there is nothing. Android: ui/components/WeatherLine.kt.
+import { useCallback, useEffect, useId, useState } from 'react';
 import {
   WeatherCloudy20Regular,
   WeatherFog20Regular,
@@ -31,8 +31,16 @@ const ICONS = {
 /** While a time or place is being changed: wait this long before asking again. */
 const SETTLE_MS = 1000;
 
-/** `item`: {start, end, allDay?, location?}, or null for no weather. */
-export function WeatherLine({ item }) {
+/** The place of a card's weather, for its WeatherSource: [place, the onPlace of each WeatherTag in it]. */
+export function useWeatherPlace() {
+  const [places, setPlaces] = useState({});
+  const onPlace = useCallback((id, place) => setPlaces((p) => ({ ...p, [id]: place })), []);
+  return [Object.values(places).find((x) => x !== null) ?? null, onPlace];
+}
+
+/** The weather beside a day's label. `item`: {start, end, allDay?, location?}, or null for none; `onPlace` from useWeatherPlace. */
+export function WeatherTag({ item, onPlace }) {
+  const id = useId();
   const t = useT();
   const home = useStore((s) => s.settings.home);
   const now = useStore((s) => s.now);
@@ -54,20 +62,35 @@ export function WeatherLine({ item }) {
     };
   }, [key, first]);
   const w = key && answer && answer.key === key ? answer.weather : null;
-  const icons = w && ICONS[w.kind];
-  if (!icons) return null;
+  const place = w && ICONS[w.kind] ? w.place : null;
+  useEffect(() => {
+    onPlace(id, place);
+    return () => onPlace(id, null);
+  }, [id, place, onPlace]);
+  if (place === null) return null;
+  const icons = ICONS[w.kind];
   const Icon = (!w.day && icons[1]) || icons[0];
-  const text = [`${w.temp}°`, Number.isFinite(w.rain) ? t(w.kind === 'snow' ? 'weather.snowChance' : 'weather.rainChance', { p: w.rain }) : '', w.place].filter(Boolean).join(' · ');
+  const rain = Number.isFinite(w.rain);
+  // Short on screen; the words are its name for a screen reader and on hover.
+  const words = [t(`weather.${w.kind}`), `${w.temp}°`, rain && t(w.kind === 'snow' ? 'weather.snowChance' : 'weather.rainChance', { p: w.rain })].filter(Boolean).join(', ');
   return (
-    <div className="weather-line">
-      <span className="field-icon" role="img" aria-label={t(`weather.${w.kind}`)}>
-        <Icon />
-      </span>
-      <span className="grow">{text}</span>
-      {/* Open-Meteo's licence (CC BY 4.0) asks for its name with a link beside the data. */}
+    <span className="weather-tag" role="img" aria-label={words} title={words}>
+      <Icon aria-hidden="true" />
+      {`${w.temp}°${rain ? ` · ${w.rain}%` : ''}`}
+    </span>
+  );
+}
+
+/** Once under a card with weather: which place it is for, and Open-Meteo's name with a link (CC BY 4.0). */
+export function WeatherSource({ place }) {
+  const t = useT();
+  if (place === null) return null;
+  return (
+    <p className="weather-source">
+      {place && `${t('weather.for', { place })} · `}
       <button type="button" className="weather-credit" onClick={() => useStore.getState().platform.openExternal('https://open-meteo.com/')}>
         Open-Meteo
       </button>
-    </div>
+    </p>
   );
 }

@@ -2,7 +2,7 @@
 // calendar's sidebar and as columns on the Taken tab, the Tonen filter (calendar only), Taken's own
 // project filter and the task form of "+". The list is also the drop target to unplan a task.
 import { withRoutinesByProject, withRoutinesByWhen } from "../lib/todoList.js";
-import { filterRoutines, planSections, routineCategories } from "../lib/routines.js";
+import { filterRoutines, finishedNow, planSections, routineCategories } from "../lib/routines.js";
 import { RoutineCard, useRoutineOrder } from "./Routines.jsx";
 import { TickCircle } from "./TickCircle.jsx";
 import { useTaskMenu } from "./BlockMenu.jsx";
@@ -150,7 +150,7 @@ function useListRoutines() {
 
 /**
  * The buckets of the list. `drawer` (the calendar's side panel, Wim 2026-12-16): every open task and
- * active routine that the side panel's own filter keeps ({task(t), routine(r)}, lib/drawerFilter.js),
+ * active routine with something left in its period (finishedNow) that the side panel's own filter keeps ({task(t), routine(r)}, lib/drawerFilter.js),
  * by date; Taken's filters, period and grouping don't apply there.
  */
 function useBuckets(withRoutines = true, drawer = null) {
@@ -177,8 +177,10 @@ function useBuckets(withRoutines = true, drawer = null) {
     const routines = useMemo(() => {
         if (!withRoutines) return NONE;
         if (!drawer) return listed;
-        return ready ? routineList.filter((r) => !r.paused && drawer.routine(r)) : NONE;
-    }, [withRoutines, drawer, listed, ready, routineList]);
+        // What is still to do or plan: a finished routine is gone, as a finished task (Wim, 2026-12-26).
+        const now = new Date(hour * 3600000);
+        return ready ? routineList.filter((r) => !r.paused && drawer.routine(r) && !finishedNow(r, logs, now, weekStart)) : NONE;
+    }, [withRoutines, drawer, listed, ready, routineList, logs, hour, weekStart]);
     return useMemo(() => {
         // Per project: a column per project, its tasks in time order, then its routines (lib/todoList.js).
         if (group === "project")
@@ -1416,6 +1418,7 @@ export function PlanInputs({
     access = "all",
     place = null,
     dayLabel = null,
+    dayPlace = null,
 }) {
     const t = useT();
     const locale = useLocale();
@@ -1452,6 +1455,7 @@ export function PlanInputs({
                 <Field
                     label={planLabel}
                     icon={<CalendarCheckmark16Regular />}
+                    place={dayPlace}
                 >
                     <span
                         className="row"

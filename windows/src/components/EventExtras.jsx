@@ -27,7 +27,7 @@ import { Field, IconButton, Segmented, fmtTime, useLocale, useT } from "./ui.jsx
  * times here stand below. No `zone`: this device's, without a choice (project time, status events).
  * onChange({start, end, allDay, zone}).
  */
-export function ZonedTimeFields({ value, zone, onChange, allowAllDay = true }) {
+export function ZonedTimeFields({ value, zone, onChange, allowAllDay = true, datePlace = null }) {
     const t = useT();
     const locale = useLocale();
     const { start, end, allDay } = value;
@@ -38,7 +38,7 @@ export function ZonedTimeFields({ value, zone, onChange, allowAllDay = true }) {
     const date = (d) => d.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
     return (
         <>
-            <TimeFields value={onZone(value, zone)} onChange={(v) => onChange({ ...fromZone(v, zone), zone })} allowAllDay={allowAllDay} />
+            <TimeFields datePlace={datePlace} value={onZone(value, zone)} onChange={(v) => onChange({ ...fromZone(v, zone), zone })} allowAllDay={allowAllDay} />
             {zone && !allDay && (
                 <Field icon={FIELD_ICON.zone} label={t("event.timeZone")}>
                     <Select value={zone} options={options} onChange={(to) => onChange({ ...changeZone(value, zone, to), zone: to })} />

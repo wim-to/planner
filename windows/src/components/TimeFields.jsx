@@ -30,6 +30,7 @@ export function TimeFields({
     endField = null,
     optionalEnd = false,
     maxDay,
+    datePlace = null,
 }) {
     const t = useT();
     const errorId = useId();
@@ -45,7 +46,7 @@ export function TimeFields({
     return (
         <div className="stack" style={{ gap: 8 }}>
             <div className="grid2">
-                <Field icon={FIELD_ICON.date} label={t("event.date")}>
+                <Field icon={FIELD_ICON.date} label={t("event.date")} place={datePlace}>
                     <DateInput
                         value={ymd(start)}
                         max={maxDay}

@@ -805,6 +805,21 @@ export function categorySections(ov, order = null) {
 }
 
 /**
+ * Whether nothing is left of [r] in its current period, so the list beside the calendar leaves it out
+ * until the next one (Wim, 2026-12-26), as a finished task: a count routine that met its target, a
+ * fixed-moment routine with every moment of today done or skipped. One not due today stays, to plan.
+ * Android: Routines.finishedNow.
+ */
+export function finishedNow(r, logs, now = new Date(), weekStart = 1) {
+  if (r.repeat === 'count') {
+    const p = countProgress(r, now, logs, weekStart);
+    return p.done >= p.target;
+  }
+  const states = momentStates(r, now, logs, now);
+  return states.length > 0 && states.every((s) => s.state === 'done' || s.state === 'skipped');
+}
+
+/**
  * Whether [r] is already planned in its current period (Niet ingepland / Alle beside the calendar,
  * Wim 2026-12-14): a fixed-moment routine when the calendar shows one of its moments today
  * (calendarMoments, so "Altijd inplannen" counts), a count routine when a log page Ingepland lies
@@ -944,18 +959,6 @@ export function plannedAhead(routine, logs, now = new Date(), max = 5) {
     .slice(0, max)
     .map((l) => ({ id: `rt:${l.id}`, day: l.day, routine, time: l.time || null, state: 'planned', log: l }));
 }
-
-/**
- * The moments on an opened Planning card (Wim, 2026-12-26): a planned routine opened from the calendar
- * shows only itself (`moment`), the routine every moment planned from today. Android: Routines.panelMoments.
- */
-export const panelMoments = (routine, moment, logs, now = new Date()) => (moment ? [moment] : plannedAhead(routine, logs, now, 20));
-
-/** Whether planned moment `m` is still as it was opened, to go back to it from its routine. Android: Routines.momentStands. */
-export const momentStands = (m, logs) => !m.log || logs.some((l) => l.id === m.log.id && l.state === m.log.state && l.day === m.log.day && (l.time || null) === (m.log.time || null));
-
-/** Whether planned moment `m` can be taken out of the calendar (its menu, its bin). Android: Routines.canUnplan. */
-export const canUnplan = (m) => !!m.log && m.log.state === 'planned';
 
 /**
  * The moment the status in a routine's panel is about: the one it was opened from ([moment]), else

@@ -944,7 +944,6 @@
     <string name="routine_add_time">Tijd toevoegen</string>
     <string name="routine_remove_time">Tijd verwijderen</string>
     <string name="routine_add_moment">Moment toevoegen</string>
-    <string name="routine_open">Routine openen</string>
     <string name="routine_no_times">Zonder tijd: één keer op de dag.</string>
     <string name="routine_always">Altijd inplannen</string>
     <string name="routine_always_hint">Staat elke keer op zijn tijd in je kalender.</string>
@@ -1290,6 +1289,7 @@
     <string name="home_location_help">Voor het weer bij afspraken zonder locatie, projecttijd en routines</string>
     <string name="routine_show_weather">Weer tonen</string>
     <string name="routine_weather_needs_home">Stel eerst je thuislocatie in bij Weergave</string>
+    <string name="weather_for">Weer voor %1$s</string>
     <string name="weather_rain_chance">%1$d%% regen</string>
     <string name="weather_snow_chance">%1$d%% sneeuw</string>
     <string name="weather_clear">Helder</string>

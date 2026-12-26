@@ -954,7 +954,11 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // it one step further. A planned task or routine dragged back onto its list leaves the calendar.
             // The routines in the one list with the tasks (when its Routines chip is on and they are set up).
             val todoRoutines = if (routinesReady) {
-                val shown = routinesNow.list
+                // What is still to do or plan: a finished routine is gone, as a finished task (Wim, 2026-12-26).
+                val shown = remember(routinesNow.list, routinesNow.all, model.now / 3_600_000, settings.weekStart) {
+                    val at = vm.routineNow()
+                    routinesNow.list.filterNot { to.wim.planner.data.model.Routines.finishedNow(it, routinesNow.all, at, settings.weekStart) }
+                }
                 to.wim.planner.ui.tasks.TodoRoutines(
                     to.wim.planner.data.model.Routines.filter(shown, view.routinesFilter), routinesNow.all,
                     remember(model.now / 3_600_000) { vm.routineNow() },

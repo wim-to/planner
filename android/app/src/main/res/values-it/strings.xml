@@ -970,7 +970,6 @@
     <string name="routine_add_time">Aggiungi orario</string>
     <string name="routine_remove_time">Rimuovi orario</string>
     <string name="routine_add_moment">Aggiungi momento</string>
-    <string name="routine_open">Apri routine</string>
     <string name="routine_no_times">Senza orario: una volta durante il giorno.</string>
     <string name="routine_always">Pianifica sempre</string>
     <string name="routine_always_hint">Compare nel calendario al suo orario ogni volta.</string>
@@ -1322,6 +1321,7 @@
     <string name="home_location_help">Per il meteo di eventi senza luogo, tempo di progetto e routine</string>
     <string name="routine_show_weather">Mostra il meteo</string>
     <string name="routine_weather_needs_home">Imposta prima la posizione di casa in Aspetto</string>
+    <string name="weather_for">Meteo per %1$s</string>
     <string name="weather_rain_chance">%1$d%% pioggia</string>
     <string name="weather_snow_chance">%1$d%% neve</string>
     <string name="weather_clear">Sereno</string>

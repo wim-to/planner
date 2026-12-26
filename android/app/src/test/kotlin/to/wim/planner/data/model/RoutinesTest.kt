@@ -514,21 +514,22 @@ class RoutinesTest {
         assertEquals(1, Routines.plannedAhead(pills, logs, day(14), max = 1).size)
     }
 
-    @Test fun `a planned routine opened from the calendar shows only itself, its routine every moment`() {
-        fun plan(d: Int, time: String?, state: String = "planned") = RoutineLog("p$d", "r1", "2026-12-$d", time, state, 1)
-        val logs = listOf(plan(16, "09:00"), plan(15, "08:00"), plan(17, null))
-        val all = Routines.panelMoments(pills, null, logs, day(14))
-        assertEquals(listOf("15", "16", "17"), all.map { it.day.drop(8) })
-        assertEquals(listOf(all[1]), Routines.panelMoments(pills, all[1], logs, day(14)))
-        // Back from the routine only to a moment that is still as it was opened.
-        val first = all[0]
-        assertTrue(Routines.momentStands(first, logs))
-        assertFalse(Routines.momentStands(first, listOf(plan(15, "10:00"))))
-        assertFalse(Routines.momentStands(first, listOf(plan(15, "08:00", "done"))))
-        assertFalse(Routines.momentStands(first, emptyList()))
-        assertTrue(Routines.momentStands(first.copy(log = null), emptyList()))
-        // Only what is planned can leave the calendar.
-        assertEquals(listOf(true, false, false), listOf(first, first.copy(log = plan(15, "08:00", "done")), first.copy(log = null)).map(Routines::canUnplan))
+    @Test fun `a routine with nothing left in its period leaves the calendar's list`() {
+        fun log(routine: String, d: Int, time: String?, state: String = "done", count: Int = 1) = RoutineLog("$routine$d$time$state", routine, "2026-12-$d", time, state, count)
+        // Pills at 08:00 and 20:00: only after the last one, a skipped one counts too, and tomorrow it is back.
+        assertFalse(Routines.finishedNow(pills, listOf(log("r1", 14, "08:00")), at(14, 10)))
+        assertTrue(Routines.finishedNow(pills, listOf(log("r1", 14, "08:00"), log("r1", 14, "20:00", "skipped")), at(14, 10)))
+        assertFalse(Routines.finishedNow(pills, listOf(log("r1", 14, "08:00"), log("r1", 14, "20:00", "planned")), at(14, 10)))
+        assertFalse(Routines.finishedNow(pills, listOf(log("r1", 14, "08:00"), log("r1", 14, "20:00")), at(15, 7)))
+        // Not due today: it stays, to plan.
+        val mondays = Routines.normalize(Routine(id = "r1", name = "Pillen", repeat = "days", days = listOf(1), times = listOf("08:00")))
+        assertFalse(Routines.finishedNow(mondays, emptyList(), at(16, 8)))
+        // 3 times a week (14 December 2026 is a Monday): gone once the target is met, back the next week.
+        assertFalse(Routines.finishedNow(sport, listOf(log("r3", 14, null), log("r3", 15, null)), at(15, 10)))
+        val met = listOf(log("r3", 14, null), log("r3", 15, null, count = 2))
+        assertTrue(Routines.finishedNow(sport, met, at(15, 10)))
+        assertFalse(Routines.finishedNow(sport, met, at(21, 10)))
+        assertFalse(Routines.finishedNow(sport, listOf(log("r3", 14, null), log("r3", 15, null), log("r3", 17, null, "planned")), at(15, 10)))
     }
 
     @Test fun `a widget row opens its routine, with the moment it shows`() {

@@ -947,7 +947,6 @@
     <string name="routine_add_time">Add time</string>
     <string name="routine_remove_time">Remove time</string>
     <string name="routine_add_moment">Add moment</string>
-    <string name="routine_open">Open routine</string>
     <string name="routine_no_times">No time: once during the day.</string>
     <string name="routine_always">Always plan</string>
     <string name="routine_always_hint">Shows in your calendar at its time every time.</string>
@@ -1295,6 +1294,7 @@
     <string name="home_location_help">For the weather of events without a location, project time and routines</string>
     <string name="routine_show_weather">Show weather</string>
     <string name="routine_weather_needs_home">Set your home location under Appearance first</string>
+    <string name="weather_for">Weather for %1$s</string>
     <string name="weather_rain_chance">%1$d%% rain</string>
     <string name="weather_snow_chance">%1$d%% snow</string>
     <string name="weather_clear">Clear</string>

@@ -975,6 +975,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   opens "+" › Projecttijd with that project. Under the chips, tasks and routines in **one list**
   (Te laat, Vandaag, Deze week …; `lib/todoList.js`, Android `TodoList.kt`). A routine row ticks,
   plans and drags as on Routines, and a planned routine dropped on the list leaves the calendar.
+  A routine with nothing left in its period is not in the list until the next one, as a finished task (Wim,
+  2026-12-26): its target met, or every moment of today done or skipped; the Routines tab keeps it (`finishedNow`).
   A "X keer per week/maand" routine is spread over its period (Wim, 2026-12-17: 2× per week fitness
   is not twice on Sunday): time k of n is due on day ⌊k × days / n⌋ of the period (2 per week: the
   first and fourth day; 3 per week: the first, third and fifth), counting the times done and those
@@ -1081,13 +1083,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   every moment planned from today, each with its own day and time, no bin or cross beside it (Wim,
   2026-12-16): Wissen in its picker takes the moment away (with several its row goes, the only one
   becomes Niet ingepland), and **Moment toevoegen** for one more (Wim, 2026-12-14: "I can't
-  schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`).
-  **A planned moment has a screen of its own** (Wim, 2026-12-26): opened from the calendar (a click or tap, or a
-  widget's row) it shows only that moment: the routine's name (changed on the routine), the status or +1, its day,
-  time and weather, and **Routine openen**, which opens the routine as above; the arrow there goes back while the
-  moment is still as it was. Its bin, **Uit de kalender**, takes only this moment out of the calendar, with
-  Ongedaan maken; deleting the routine is only on the routine. From the Routines tab, the list beside the calendar,
-  Settings and reminders the routine itself opens. "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
+  schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`). "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
   all-day row (Wim, 2026-12-14): the new routine is then planned there once made; on the Routines
   tab "+" opens on it. The PC and website show it as a fifth tab in Nieuw. Rules: Windows/web
   `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
@@ -2493,9 +2489,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     again. After sending: "Offline wijziging opgeslagen" / "N offline wijzigingen opgeslagen".
 
 - **Weather** (Wim, 2026-12-26, every platform but the watch and widgets): an **opened** event, project time or planned
-  routine shows one line under its date and time: an icon, the temperature, the chance of rain (of snow when it snows)
-  and the place, "8° · 70% regen · Gent", with "Open-Meteo" (a link; its licence asks for it) at the end. Never in the
-  calendar views: they are full enough.
+  routine shows an icon, the temperature and the chance of rain (of snow when it snows), "8° · 70%", with the day it is
+  for, so each of a routine's moments clearly has its own (Wim, 2026-12-26): on the PC and website at the end of the
+  day's label, on the phone at the end of a routine's moment (its day and times alone, without the word Dag; the weather
+  goes under them when it doesn't fit) and for an event or project time a row under its end, "8° · 70% regen". The place
+  is once under the card: "Weer voor Gent · Open-Meteo" (a link; its licence asks for it). A screen reader hears it in
+  words. Never in the calendar views: they are full enough.
   - **Which place:** the event's location; without one, or with only a video call (an address on the web, "Teams",
     "Online"), the **home location** (`home`, Weergave › Weer › Thuislocatie; empty: only events with a location). A location that is
     not found for sure shows nothing, never home's weather: Google's best guess counts only when it is itself a town or
@@ -2505,8 +2504,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - **Not on** birthdays, Google's holiday calendars, out of office, focus time, a working location, and events of the
     phone's own calendars (they never leave the phone).
   - **Routines:** a switch per category, "Weer tonen" (`routines.cats.<name>.weather`, off by default), on the routine's
-    Planning card, under every planned moment it lists that is in those days, and on a planned moment's own
-    screen (Wim, 2026-12-26).
+    Planning card, under every planned moment it lists that is in those days (Wim, 2026-12-26).
   - Offline, no answer, nothing sure: no line, no error. Changing the time or place asks again after a second; an
     answer is used for half an hour. The rules about places and hours are in the worker (`worker/src/weather.js`), which items ask in
     Windows/web `lib/weather.js` and Android `Weather.kt`, tested alike.

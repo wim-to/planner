@@ -1119,6 +1119,18 @@ object Routines {
     }
 
     /**
+     * Whether nothing is left of [r] in its current period, so the calendar's list leaves it out until
+     * the next one (Wim, 2026-12-26), as a finished task: a count routine that met its target, a
+     * fixed-moment routine with every moment of today done or skipped. One not due today stays, to
+     * plan. Windows: lib/routines.js finishedNow.
+     */
+    fun finishedNow(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): Boolean {
+        if (r.isCount) return countProgress(r, now.toLocalDate(), logs, weekStart).let { it.done >= it.target }
+        val states = momentStates(r, now.toLocalDate(), logs, now)
+        return states.isNotEmpty() && states.all { it.state == "done" || it.state == "skipped" }
+    }
+
+    /**
      * Whether [r] is already planned in its current period (Niet ingepland / Alle beside the
      * calendar): a fixed-moment routine when the calendar shows one of its moments today
      * ([calendarMoments], so "Altijd inplannen" counts), a count routine when a log page Ingepland
@@ -1240,21 +1252,6 @@ object Routines {
             .take(max)
             .map { CalMoment("rt:${it.id}", it.day, r, it.time, "planned", it) }
     }
-
-    /**
-     * The moments on an opened Planning card (Wim, 2026-12-26): a planned routine opened from the
-     * calendar shows only itself ([moment]), the routine every moment planned from today. Windows: panelMoments.
-     */
-    fun panelMoments(r: Routine, moment: CalMoment?, logs: List<RoutineLog>, today: LocalDate): List<CalMoment> = moment?.let(::listOf) ?: plannedAhead(r, logs, today, 20)
-
-    /** Whether planned moment [m] is still as it was opened, to go back to it from its routine. Windows: momentStands. */
-    fun momentStands(m: CalMoment, logs: List<RoutineLog>): Boolean {
-        val was = m.log ?: return true
-        return logs.any { it.id == was.id && it.state == was.state && it.day == was.day && it.time == was.time }
-    }
-
-    /** Whether planned moment [m] can be taken out of the calendar. Windows: canUnplan. */
-    fun canUnplan(m: CalMoment): Boolean = m.log?.state == "planned"
 
     /**
      * The moment the status on [r]'s screen is about: the one it was opened from ([moment]), else

@@ -2313,14 +2313,19 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     margin: 4px 0;
 }
 /* The weather of an opened item (WeatherLine.jsx). */
-.weather-line {
-    display: flex;
+.weather-tag {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-width: 0;
+    gap: 4px;
+    margin-left: auto;
+    white-space: nowrap;
+    font-weight: 400;
+    color: var(--text-2);
 }
-.weather-line > .grow {
-    overflow-wrap: anywhere;
+.weather-source {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-2);
 }
 .weather-credit {
     flex: none;
