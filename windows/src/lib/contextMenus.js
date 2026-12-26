@@ -4,6 +4,8 @@
 // blockMenu, the phone's long-press menu); Omzetten naar projecttijd and Kopiëren als projecttijd
 // are gone on every platform (Wim, 2026-12-17).
 
+import { canUnplan } from './routines.js';
+
 /**
  * An event or time slot in the calendar. `e`: {link (Google Calendar address), timer (a timer can
  * start from it), writable (it may be deleted)}.
@@ -40,6 +42,6 @@ export function momentMenu(m) {
   return routineMenu({
     canTick: m.state !== 'done',
     canSkip: m.state !== 'done' && m.state !== 'skipped' && !countsPerDay(m.routine),
-    planned: !!m.log && m.log.state === 'planned',
+    planned: canUnplan(m),
   });
 }

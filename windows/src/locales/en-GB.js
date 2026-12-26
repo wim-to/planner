@@ -1091,6 +1091,8 @@ export default {
   'routines.addTime': 'Add time',
   'routines.removeTime': 'Remove time',
   'routines.addMoment': 'Add moment',
+  'routines.planned': 'Planned routine',
+  'routines.openRoutine': 'Open routine',
   'routines.noTimes': 'No time: once during the day.',
   'routines.always': 'Always plan',
   'routines.alwaysHint': 'Shows in your calendar at its time every time.',

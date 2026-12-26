@@ -3835,6 +3835,7 @@ export function Panel() {
                 key={`${panel.id}:${panel.moment ? panel.moment.id : ""}:${panel.plan ? "plan" : ""}`}
                 id={panel.id}
                 moment={panel.moment || null}
+                from={panel.from || null}
                 plan={!!panel.plan}
                 onClose={close}
             />

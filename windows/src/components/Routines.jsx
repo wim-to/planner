@@ -14,6 +14,7 @@ import {
   Checkmark16Regular,
   Delete16Regular,
   Delete20Regular,
+  ChevronRight16Regular,
   Edit16Regular,
   Dismiss16Regular,
   ErrorCircle16Regular,
@@ -35,7 +36,7 @@ import { PlanInputs } from './Tasks.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { categorySections, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, FIRST_TIME, formatStock, grid, normalizeRoutine, normalizeRoutinesFilter, overview, panelMoment, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow, withRepeat } from '../lib/routines.js';
+import { categorySections, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, FIRST_TIME, formatStock, grid, normalizeRoutine, normalizeRoutinesFilter, overview, canUnplan, momentStands, panelMoment, panelMoments, PERIODS, planChanges, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow, withRepeat } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
@@ -929,13 +930,12 @@ let rowSeq = 0;
 const emptyRow = (place) => ({ key: `new${++rowSeq}`, m: null, when: whenOf(null), free: !!(place && place.free) });
 
 /**
- * The rows of a routine's Planning card: the moment it was opened from, then every moment planned
- * from today (Wim, 2026-12-14: several per routine), and an empty row when none is planned or
- * the calendar button opened it (`another`).
+ * The rows of a Planning card: every moment planned from today (Wim, 2026-12-14: several per
+ * routine), or only the planned `moment` that was opened (lib/routines.js panelMoments), and an empty
+ * row when none is planned or the calendar button opened it (`another`).
  */
 function planRows(routine, moment, logs, now, place, another = false) {
-  const moments = [moment, ...plannedAhead(routine, logs, now, 20)].filter((m, i, all) => m && all.findIndex((x) => x && x.id === m.id) === i);
-  const rows = moments.map((m) => {
+  const rows = panelMoments(routine, moment, logs, now).map((m) => {
     const ev = m.log && m.log.event;
     return { key: m.id, m, when: whenOf(m), free: ev ? ev.transparency === 'transparent' : !!(place && place.free) };
   });
@@ -951,7 +951,7 @@ function planRows(routine, moment, logs, now, place, another = false) {
  * their own. `moment`: opened from that moment in the calendar; `plan`: opened with the calendar
  * button, the Planning card in view.
  */
-export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClose }) {
+export function RoutinePanel({ id, moment = null, from = null, plan: focusPlan = false, onClose }) {
   const t = useT();
   const routine = useStore((s) => s.routines.list.find((x) => x.id === id));
   const logs = useStore((s) => s.routineLogs());
@@ -1079,31 +1079,51 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
     ['done', t('routines.state.done'), 'green'],
     ...(count && routine.period === 'day' ? [] : [['skipped', t('routines.state.skipped'), 'gray']]),
   ];
+  // Opened from a planned moment: the arrow goes back to it, while it is still there.
+  const backTo = from && momentStands(from, logs) ? () => useStore.getState().openPanel({ type: 'routine', id, moment: from }) : null;
+  const unplan = () =>
+    run(async () => {
+      if (await useStore.getState().unplanRoutine({ ...moment, routine })) onClose();
+    });
   return (
-    <SidePanel title={t('kind.routine')} onClose={onClose}>
+    <SidePanel title={t(moment ? 'routines.planned' : 'kind.routine')} onClose={onClose} onBack={backTo} backLabel={t('routines.planned')}>
       {/* The actions on top, as on a task (Wim, 2026-12-14). */}
       <PanelActions
         more={
           // Openen in Notion, as on a task (Wim, 2026-12-14).
-          <IconButton label={t('task.openNotion')} onClick={() => useStore.getState().platform.openExternal(notionUrl(routine.id))}>
+          !moment && <IconButton label={t('task.openNotion')} onClick={() => useStore.getState().platform.openExternal(notionUrl(routine.id))}>
             <Open16Regular />
           </IconButton>
         }
-        danger={deleteButton}
+        // Of a planned moment only that moment goes, never the routine.
+        danger={
+          !moment
+            ? deleteButton
+            : canUnplan(moment) && (
+                <IconButton label={t('routines.unplan')} className="icon-btn danger" disabled={busy} onClick={unplan}>
+                  <Delete20Regular />
+                </IconButton>
+              )
+        }
       >
         <button type="submit" form="routine-form" className="btn primary" disabled={busy || !dirty || planInvalid} aria-busy={busy || undefined}>
           {t('common.save')}
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={openEdit}>
-          <Edit16Regular />
-          {t('routines.edit')}
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => run(() => useStore.getState().setRoutinePaused(routine, !routine.paused))}>
-          {t(routine.paused ? 'routines.resume' : 'routines.pause')}
-        </button>
+        {!moment && (
+          <>
+            <button type="button" className="btn" disabled={busy} onClick={openEdit}>
+              <Edit16Regular />
+              {t('routines.edit')}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => run(() => useStore.getState().setRoutinePaused(routine, !routine.paused))}>
+              {t(routine.paused ? 'routines.resume' : 'routines.pause')}
+            </button>
+          </>
+        )}
       </PanelActions>
       <PanelForm id="routine-form" onSubmit={save}>
-        <TitleInput label={t('routines.name')} value={draft.title} onChange={(title) => edit({ title })} />
+        {/* The name is the routine's: it is changed there. */}
+        <TitleInput label={t('routines.name')} value={moment ? routine.name : draft.title} readOnly={!!moment} onChange={(title) => edit({ title })} />
         <div className="row title-meta">
           {count ? <CountStatus routine={routine} moment={moment} /> : <StateButton label={t('task.status')} value={draft.state} options={stateOptions} onChange={(v) => edit({ state: v })} />}
           {/* The category as a task's project: its colour and name (ProjectLine), as on the phone. */}
@@ -1129,7 +1149,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
                   {t('routines.noCalendar')}
                 </p>
               )}
-              {draft.rows.every((x) => x.when.day) && (
+              {!moment && draft.rows.every((x) => x.when.day) && (
                 <div className="row">
                   <button type="button" className="btn small" onClick={() => setDraft((d) => ({ ...d, rows: [...d.rows, emptyRow(place)] }))}>
                     <Add16Regular />
@@ -1140,8 +1160,18 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
             </FormCard>
           </div>
         )}
-        <RoutineStats routine={routine} />
-        <SupplyCard routine={routine} />
+        {moment ? (
+          <button type="button" className="list-row list-link" onClick={() => useStore.getState().openPanel({ type: 'routine', id, from: moment })}>
+            <RoutineIcon name={routine.icon} routine={routine} />
+            <span className="grow">{t('routines.openRoutine')}</span>
+            <ChevronRight16Regular aria-hidden="true" />
+          </button>
+        ) : (
+          <>
+            <RoutineStats routine={routine} />
+            <SupplyCard routine={routine} />
+          </>
+        )}
       </PanelForm>
     </SidePanel>
   );

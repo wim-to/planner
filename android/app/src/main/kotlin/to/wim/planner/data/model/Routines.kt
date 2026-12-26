@@ -1242,6 +1242,21 @@ object Routines {
     }
 
     /**
+     * The moments on an opened Planning card (Wim, 2026-12-26): a planned routine opened from the
+     * calendar shows only itself ([moment]), the routine every moment planned from today. Windows: panelMoments.
+     */
+    fun panelMoments(r: Routine, moment: CalMoment?, logs: List<RoutineLog>, today: LocalDate): List<CalMoment> = moment?.let(::listOf) ?: plannedAhead(r, logs, today, 20)
+
+    /** Whether planned moment [m] is still as it was opened, to go back to it from its routine. Windows: momentStands. */
+    fun momentStands(m: CalMoment, logs: List<RoutineLog>): Boolean {
+        val was = m.log ?: return true
+        return logs.any { it.id == was.id && it.state == was.state && it.day == was.day && it.time == was.time }
+    }
+
+    /** Whether planned moment [m] can be taken out of the calendar. Windows: canUnplan. */
+    fun canUnplan(m: CalMoment): Boolean = m.log?.state == "planned"
+
+    /**
      * The moment the status on [r]'s screen is about: the one it was opened from ([moment]), else
      * today's: the one a tick is about ([nextMoment]), the last one when all are done, or one planned
      * today. Never one of a later day: "Gedaan" is about now. Null: nothing today (a tick is then
