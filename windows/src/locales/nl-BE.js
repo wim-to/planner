@@ -1308,6 +1308,7 @@ export default {
   'settings.homeHint': 'Voor het weer bij afspraken zonder locatie, projecttijd en routines',
   'routines.showWeather': 'Weer tonen',
   'routines.weatherNeedsHome': 'Stel eerst je thuislocatie in bij Weergave',
+  'weather.for': 'Weer voor {place}',
   'weather.rainChance': '{p}% regen',
   'weather.snowChance': '{p}% sneeuw',
   'weather.clear': 'Helder',

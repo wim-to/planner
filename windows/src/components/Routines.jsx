@@ -24,7 +24,7 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
-import { WeatherLine } from './WeatherLine.jsx';
+import { WeatherSource, WeatherTag } from './WeatherLine.jsx';
 import { categoryHasWeather, momentItem } from '../lib/weather.js';
 import { setupState } from '../lib/emptyStates.js';
 import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, timeText, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
@@ -963,6 +963,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const [name, setName] = useState(routine ? routine.name : '');
   // The fields are on a page of their own, behind Bewerken (Wim, 2026-12-14).
   const [editing, setEditing] = useState(false);
+  const [weatherPlace, setWeatherPlace] = useState(null);
   const [busy, run] = useBusy();
   const planRef = useFocusPlan(focusPlan);
   // What the panel shows when opened; the draft starts from it and Opslaan writes the difference.
@@ -1116,12 +1117,12 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
                 <div key={row.key} className="routine-plan-row">
                   <PlanInputs
                     dayLabel={t('task.day')}
+                    dayPlace={showWeather && <WeatherTag item={momentItem(row.when, place.minutes)} onPlace={setWeatherPlace} />}
                     when={row.when}
                     // Clearing the day takes the moment away: its row goes when there are several (clearPlanRow).
                     onDay={(day) => (day ? editRow(i, { when: withDay(row.when, day) }) : setDraft((d) => ({ ...d, rows: clearPlanRow(d.rows, i) })))}
                     onWhen={(next) => editRow(i, { when: next })}
                   />
-                  {showWeather && <WeatherLine item={momentItem(row.when, place.minutes)} />}
                 </div>
               ))}
               {draft.rows.some((x) => x.when.day) && !place.cal && (
@@ -1137,6 +1138,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
                   </button>
                 </div>
               )}
+              <WeatherSource place={weatherPlace} />
             </FormCard>
           </div>
         )}

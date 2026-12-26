@@ -1416,6 +1416,7 @@ export function PlanInputs({
     access = "all",
     place = null,
     dayLabel = null,
+    dayPlace = null,
 }) {
     const t = useT();
     const locale = useLocale();
@@ -1452,6 +1453,7 @@ export function PlanInputs({
                 <Field
                     label={planLabel}
                     icon={<CalendarCheckmark16Regular />}
+                    place={dayPlace}
                 >
                     <span
                         className="row"

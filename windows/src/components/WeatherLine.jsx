@@ -32,7 +32,7 @@ const ICONS = {
 const SETTLE_MS = 1000;
 
 /** `item`: {start, end, allDay?, location?}, or null for no weather. */
-export function WeatherLine({ item }) {
+export function WeatherTag({ item, onPlace }) {
   const t = useT();
   const home = useStore((s) => s.settings.home);
   const now = useStore((s) => s.now);
@@ -54,20 +54,29 @@ export function WeatherLine({ item }) {
     };
   }, [key, first]);
   const w = key && answer && answer.key === key ? answer.weather : null;
-  const icons = w && ICONS[w.kind];
-  if (!icons) return null;
+  const place = w && ICONS[w.kind] ? w.place : null;
+  useEffect(() => onPlace(place), [place, onPlace]);
+  if (place === null) return null;
+  const icons = ICONS[w.kind];
   const Icon = (!w.day && icons[1]) || icons[0];
-  const text = [`${w.temp}°`, Number.isFinite(w.rain) ? t(w.kind === 'snow' ? 'weather.snowChance' : 'weather.rainChance', { p: w.rain }) : '', w.place].filter(Boolean).join(' · ');
   return (
-    <div className="weather-line">
-      <span className="field-icon" role="img" aria-label={t(`weather.${w.kind}`)}>
-        <Icon />
-      </span>
-      <span className="grow">{text}</span>
-      {/* Open-Meteo's licence (CC BY 4.0) asks for its name with a link beside the data. */}
+    <span className="weather-tag" title={t(`weather.${w.kind}`)}>
+      <Icon role="img" aria-label={t(`weather.${w.kind}`)} />
+      {[`${w.temp}°`, Number.isFinite(w.rain) ? `${w.rain}%` : ''].filter(Boolean).join(' · ')}
+    </span>
+  );
+}
+
+/** Once under a card with weather: which place it is for, and Open-Meteo's name with a link (CC BY 4.0). */
+export function WeatherSource({ place }) {
+  const t = useT();
+  if (place === null) return null;
+  return (
+    <p className="weather-source">
+      {place && `${t('weather.for', { place })} · `}
       <button type="button" className="weather-credit" onClick={() => useStore.getState().platform.openExternal('https://open-meteo.com/')}>
         Open-Meteo
       </button>
-    </div>
+    </p>
   );
 }

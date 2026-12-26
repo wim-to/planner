@@ -25,7 +25,7 @@ import {
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
-import { WeatherLine } from "./WeatherLine.jsx";
+import { WeatherSource, WeatherTag } from "./WeatherLine.jsx";
 import { eventHasWeather } from "../lib/weather.js";
 import { ReminderField } from "./ReminderField.jsx";
 import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
@@ -688,6 +688,7 @@ const placeWords = (t) => ({
 });
 
 function EventPanel({ calId, id, onClose }) {
+    const [weatherPlace, setWeatherPlace] = useState(null);
     const t = useT();
     const locale = useLocale();
     const ev = useStore((s) =>
@@ -1127,6 +1128,7 @@ function EventPanel({ calId, id, onClose }) {
                     zone={extras ? form.zone : null}
                     onChange={(v) => edit({ start: v.start, end: v.end, allDay: v.allDay, zone: v.zone || form.zone })}
                     allowAllDay={!isSlot}
+                    datePlace={<WeatherTag onPlace={setWeatherPlace} item={eventHasWeather(ev) && !rangeProblem(form) ? { start: form.start, end: form.end, allDay: form.allDay, location: isSlot ? "" : form.location } : null} />}
                 />
                 {repeatable && (
                     <RepeatFields value={newRepeat || kept.value} onChange={setRepeat} start={kept.start} other={kept.value.kind === "other"} />
@@ -1139,8 +1141,7 @@ function EventPanel({ calId, id, onClose }) {
                         : `${longDay(ev.start, locale)}, ${fmtTime(ev.start)} – ${isMultiDay(ev) ? `${longDay(ev.end, locale)}, ` : ""}${fmtTime(ev.end)}`}
                 </p>
             )}
-            {/* Its weather, for the times and the place as they are here; project time has no place of its own. */}
-            <WeatherLine item={eventHasWeather(ev) && !rangeProblem(form) ? { start: form.start, end: form.end, allDay: form.allDay, location: isSlot ? "" : form.location } : null} />
+            <WeatherSource place={weatherPlace} />
             </FormCard>
             {(canEdit || (!isSlot && status !== "location")) && (
                 <FormCard>
