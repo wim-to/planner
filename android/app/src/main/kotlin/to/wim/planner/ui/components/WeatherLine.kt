@@ -99,13 +99,16 @@ fun WeatherRow(w: WeatherInfo) {
     }
 }
 
-/** Once under a card with weather: which [place] it is for, and Open-Meteo's name with a link, as its licence asks (CC BY 4.0). */
+/**
+ * Once under a card with weather: which [place] it is for, and Open-Meteo's name, as its licence asks (CC BY
+ * 4.0). A tap opens the weather app at the day of [items] (openWeather), or Open-Meteo's website without it.
+ */
 @Composable
-fun WeatherSource(place: String) {
+fun WeatherSource(place: String, items: Collection<Weather.Item>, now: Long) {
     val context = LocalContext.current
     Text(
         (if (place.isEmpty()) "" else stringResource(R.string.weather_for, place) + " · ") + "Open-Meteo",
-        Modifier.padding(horizontal = 32.dp).clickable(role = Role.Button) { context.openWeb("https://open-meteo.com/") }.minimumInteractiveComponentSize().wrapContentHeight(),
+        Modifier.padding(horizontal = 32.dp).clickable(role = Role.Button) { context.openWeather(Weather.dayAhead(items, now, ZoneId.systemDefault()), "https://open-meteo.com/") }.minimumInteractiveComponentSize().wrapContentHeight(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
