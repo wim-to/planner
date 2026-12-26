@@ -37,6 +37,17 @@ class WeatherTest {
     }
 
     @Test
+    fun `a weather app opens at the day, or as it is for several days`() {
+        fun item(d: Int, h: Int) = Weather.Item(at(d, h), at(d, h + 1))
+        assertEquals(0, Weather.dayAhead(listOf(item(27, 8)), now, zone))
+        assertEquals(1, Weather.dayAhead(listOf(item(28, 0)), now, zone))
+        assertEquals("two moments on one day", 3, Weather.dayAhead(listOf(item(30, 8), item(30, 18)), now, zone))
+        assertNull(Weather.dayAhead(listOf(item(28, 8), item(30, 8)), now, zone))
+        assertNull(Weather.dayAhead(emptyList(), now, zone))
+        assertEquals("a trip that already started", 0, Weather.dayAhead(listOf(Weather.Item(at(25), at(30), allDay = true)), now, zone))
+    }
+
+    @Test
     fun `from now up to a week ahead`() {
         fun q(start: Long, end: Long) = Weather.query(Weather.Item(start, end), "Gent", now, zone)
         assertNull(q(at(27, 8), at(27, 9)))

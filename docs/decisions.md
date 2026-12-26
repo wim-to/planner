@@ -1,5 +1,13 @@
 # Technical decisions
 
+## 2026-12-26: The phone's weather link opens Expressive Weather
+
+Wim asked for his own weather app instead of Open-Meteo's website under the weather. The app has no
+public link, so Planner starts its main screen with the day as its own notifications do
+(`dev.vis.weather.OPEN` = `day:N`, read from its source at bb1fba6): should that change, it still just
+opens. A place can't be passed: it only knows the places saved in it. Without the app the website opens as
+before; no permission is needed. The PC and website keep the website.
+
 ## 2026-12-26: The last known security warnings in the build tools fixed
 
 axios 1.23 (inside `wait-on`, development only), and `overrides` in `windows/package.json` for `tar` 8 and `minimatch` 11:

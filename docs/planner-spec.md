@@ -2493,7 +2493,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   for, so each of a routine's moments clearly has its own (Wim, 2026-12-26): on the PC and website at the end of the
   day's label, on the phone at the end of a routine's moment (its day and times alone, without the word Dag; the weather
   goes under them when it doesn't fit) and for an event or project time a row under its end, "8° · 70% regen". The place
-  is once under the card: "Weer voor Gent · Open-Meteo" (a link; its licence asks for it). A screen reader hears it in
+  is once under the card: "Weer voor Gent · Open-Meteo" (a link; its licence asks for the name). On the phone the link opens the app Expressive
+  Weather (`dev.vis.weather`) when it is installed, at the day of the weather shown (as it is for moments on several
+  days); that app shows the place chosen there, not the item's. A screen reader hears it in
   words. Never in the calendar views: they are full enough.
   - **Which place:** the event's location; without one, or with only a video call (an address on the web, "Teams",
     "Online"), the **home location** (`home`, Weergave › Weer › Thuislocatie; empty: only events with a location). A location that is

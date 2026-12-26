@@ -626,7 +626,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
         FormDivider()
         // Its weather, for the times and the place as they are here; project time has no place of its own.
-        val weather = rememberWeather(vm, existing?.takeIf { ends && Weather.eventHas(it) }?.let { Weather.Item(startMs, endMs, allDay, if (isSlot) "" else location) }, model.settings.home)
+        val weatherItem = existing?.takeIf { ends && Weather.eventHas(it) }?.let { Weather.Item(startMs, endMs, allDay, if (isSlot) "" else location) }
+        val weather = rememberWeather(vm, weatherItem, model.settings.home)
         TileGroup {
         if (!isSlot) {
             FormRow(Icons.Outlined.Schedule, Modifier.toggleable(allDay, enabled = canEdit, role = Role.Switch) { on ->
@@ -677,7 +678,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
         }
         }
-        weather?.let { WeatherSource(it.place) }
+        weather?.let { WeatherSource(it.place, listOfNotNull(weatherItem), System.currentTimeMillis()) }
         FormDivider()
         if (isSlot) {
             // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).

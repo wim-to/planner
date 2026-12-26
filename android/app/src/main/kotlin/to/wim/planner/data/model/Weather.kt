@@ -46,6 +46,15 @@ object Weather {
         return jsonOf(*(place + time).toTypedArray())
     }
 
+    /**
+     * The day, counted from today, to open in a weather app for [items] shown with their weather: the
+     * first day still to come of the one item, null when they are on several days.
+     */
+    fun dayAhead(items: Collection<Item>, now: Long, zone: ZoneId): Int? {
+        val today = Dates.dayOf(now, zone)
+        return items.map { java.time.temporal.ChronoUnit.DAYS.between(today, maxOf(Dates.dayOf(it.start, zone), today)).toInt() }.distinct().singleOrNull()
+    }
+
     /** A routine's planned moment, [minutes] long when it has no end, or null without a day. */
     fun moment(plan: PlanFields, minutes: Int, zone: ZoneId): Item? {
         val day = plan.day ?: return null

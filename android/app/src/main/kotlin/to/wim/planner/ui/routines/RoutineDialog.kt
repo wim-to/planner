@@ -329,15 +329,16 @@ private fun RoutinePanel(
             if (!stored.paused) {
                 SectionTitle(stringResource(R.string.task_planning))
                 val showWeather = Weather.categoryHas(settings, stored.category)
-                // Each moment's place, for the one line under the card.
-                val weatherPlaces = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+                // Each moment with weather and its place, for the one line under the card.
+                val weatherPlaces = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<String, Weather.Item>>() }
                 TileGroup {
                     rows.forEachIndexed { i, row ->
                         // By its moment: a row taken away never leaves its weather on the next one.
                         val weather = androidx.compose.runtime.key(row.key) {
-                            rememberWeather(vm, if (showWeather && PlanForm.valid(row.plan)) Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()) else null, settings.home).also { w ->
-                                androidx.compose.runtime.DisposableEffect(w) {
-                                    if (w != null) weatherPlaces[row.key] = w.place
+                            val item = if (showWeather && PlanForm.valid(row.plan)) Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()) else null
+                            rememberWeather(vm, item, settings.home).also { w ->
+                                androidx.compose.runtime.DisposableEffect(w, item) {
+                                    if (w != null && item != null) weatherPlaces[row.key] = w.place to item
                                     onDispose { weatherPlaces.remove(row.key) }
                                 }
                             }
@@ -374,7 +375,7 @@ private fun RoutinePanel(
                         AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow(place.free) }
                     }
                 }
-                weatherPlaces.values.firstOrNull()?.let { WeatherSource(it) }
+                weatherPlaces.values.toList().let { all -> if (all.isNotEmpty()) WeatherSource(all.first().first, all.map { it.second }, System.currentTimeMillis()) }
             }
             RoutineStats(vm, settings, stored)
             SupplyCard(vm, stored)
