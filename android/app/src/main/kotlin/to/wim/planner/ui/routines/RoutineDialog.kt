@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
@@ -54,7 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +81,6 @@ import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.PlainField
 import to.wim.planner.ui.components.SectionTitle
-import to.wim.planner.ui.components.SettingRow
 import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
@@ -112,7 +109,7 @@ fun RoutineDialog(
     settings: PlannerSettings,
     id: String?,
     onDismiss: () -> Unit,
-    /** Opened from this moment in the calendar: a screen of its own, with a row to the routine (Wim, 2026-12-26). */
+    /** Opened from this moment in the calendar: it is in the planning card. */
     moment: CalMoment? = null,
     /** Opened with the calendar button: the planning picker opens at once. */
     planFirst: Boolean = false,
@@ -149,22 +146,7 @@ fun RoutineDialog(
         val on = newAt?.takeIf { stored == null }?.let { at -> runCatching { LocalDate.parse(at.take(10)) }.getOrNull() }
         if (on != null) vm.createRoutineAt(named, on, newAt.drop(11).ifEmpty { null }, done) else vm.saveRoutine(named, opened.takeIf { stored != null }, done)
     }
-    // Routine openen on a planned moment's screen: the routine itself, and back to the moment while it is still there.
-    var whole by rememberSaveable(id, moment?.id) { mutableStateOf(false) }
-    if (stored != null && !editing) {
-        if (moment != null && !whole) {
-            RoutinePanel(vm, settings, stored, moment, planFirst, saving, onDelete = if (Routines.canUnplan(moment)) ({ vm.unplanRoutine(moment.copy(routine = stored)); onDismiss() }) else null, onRoutine = { whole = true }, onDismiss = onDismiss)
-        } else {
-            RoutinePanel(
-                vm, settings, stored, null, planFirst && moment == null, saving,
-                onEdit = { r = stored; opened = stored; editing = true },
-                onDelete = { askDelete = true },
-                back = moment != null,
-                onDismiss = { if (moment != null && Routines.momentStands(moment, state.all)) whole = false else onDismiss() },
-                onSaved = onDismiss,
-            )
-        }
-    }
+    if (stored != null && !editing) RoutinePanel(vm, settings, stored, moment, planFirst, saving, onEdit = { r = stored; opened = stored; editing = true }, onDelete = { askDelete = true }, onDismiss = onDismiss)
     if (editing) {
         FullScreenDialog(
             title = if (stored == null) "" else stringResource(R.string.routine_edit_title),
@@ -220,12 +202,13 @@ private var rowSeq = 0
 private fun emptyRow(free: Boolean) = to.wim.planner.data.model.RoutinePlanRow("new${++rowSeq}", null, PlanFields(null, null, null), free)
 
 /**
- * The rows of a Planning card: every moment planned from today, or only the planned [moment] that was
- * opened ([Routines.panelMoments]), and an empty row when none is planned or the calendar button opened it ([another]).
+ * The rows of a routine's Planning card: the moment it was opened from, then every moment planned
+ * from today, and an empty row when none is planned or the calendar button opened it ([another]).
  * Windows: planRows.
  */
 private fun planRows(r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, today: LocalDate, free: Boolean, another: Boolean): List<to.wim.planner.data.model.RoutinePlanRow> {
-    val rows = Routines.panelMoments(r, moment, logs, today).map { m -> to.wim.planner.data.model.RoutinePlanRow(m.id, m, whenOf(m), m.log?.event?.free ?: free) }
+    val moments = (listOfNotNull(moment) + Routines.plannedAhead(r, logs, today, 20)).distinctBy { it.id }
+    val rows = moments.map { m -> to.wim.planner.data.model.RoutinePlanRow(m.id, m, whenOf(m), m.log?.event?.free ?: free) }
     return if (rows.isEmpty() || another) rows + emptyRow(free) else rows
 }
 
@@ -245,9 +228,7 @@ private fun stateOf(m: CalMoment?): String = m?.state?.takeIf { it == "done" || 
  * (Gedaan / Overgeslagen, also when nothing is planned: then at the current time), the Planning
  * card exactly as a task's (clearing the day takes it out of the calendar; Tonen als as on a time
  * slot), its history and Voorraad. Everything is a draft until Opslaan. The pencil opens its
- * fields on a page of their own. Opened from a planned [moment] it is that moment's screen: its
- * status, day, time and weather, delete takes only it out of the calendar, and [onRoutine] opens the
- * routine (Wim, 2026-12-26). Windows: Routines.jsx RoutinePanel.
+ * fields on a page of their own. Windows: Routines.jsx RoutinePanel.
  */
 @Composable
 private fun RoutinePanel(
@@ -257,12 +238,9 @@ private fun RoutinePanel(
     moment: CalMoment?,
     planFirst: Boolean,
     saving: Boolean,
-    onDelete: (() -> Unit)?,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
-    onEdit: () -> Unit = {},
-    onRoutine: () -> Unit = {},
-    back: Boolean = false,
-    onSaved: () -> Unit = onDismiss,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val state by vm.routines.collectAsState()
@@ -297,30 +275,27 @@ private fun RoutinePanel(
         confirmEnabled = dirty && !saving && plansValid,
         dirty = dirty,
         saving = saving,
-        back = back,
         onDismiss = onDismiss,
         onConfirm = {
             // One after the other, stopping at the first that fails, as the PC (audit B4).
             vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, startM, startState, st, changes))
-            onSaved()
+            onDismiss()
         },
         onDelete = onDelete,
-        deleteLabel = stringResource(if (moment != null) R.string.routine_unplan else R.string.action_delete),
+        deleteLabel = stringResource(R.string.action_delete),
         actions = {
-            if (moment == null) IconTooltip(stringResource(R.string.action_edit)) { IconButton(onClick = { if (dirty) askEdit = true else onEdit() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit)) } }
+            IconTooltip(stringResource(R.string.action_edit)) { IconButton(onClick = { if (dirty) askEdit = true else onEdit() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit)) } }
             // Openen in Notion, as on a task (Wim, 2026-12-14).
-            if (moment == null) IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
+            IconButton(onClick = { context.openWeb("https://www.notion.so/" + stored.id.orEmpty().replace("-", "")) }) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_notion))
             }
         },
-        secondary = if (moment != null) null else PanelAction(stringResource(if (stored.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
+        secondary = PanelAction(stringResource(if (stored.paused) R.string.routine_resume else R.string.routine_pause), enabled = !saving) {
             vm.setRoutinePaused(stored, !stored.paused)
         },
     ) {
         Column {
-            // The name is the routine's: it is changed there.
-            if (moment != null) Text(stored.name, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            else PlainField(
+            PlainField(
                 title,
                 { title = it.replace('\n', ' ') },
                 requiredLabel(stringResource(R.string.routine_name)),
@@ -380,21 +355,13 @@ private fun RoutinePanel(
                     if (rows.any { it.plan.day != null } && place.cal == null) {
                         Tile { Text(stringResource(R.string.routine_no_calendar), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     }
-                    if (moment == null && rows.all { it.plan.day != null }) {
+                    if (rows.all { it.plan.day != null }) {
                         AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow(place.free) }
                     }
                 }
             }
-            if (moment != null) {
-                TileGroup {
-                    SettingRow(title = stringResource(R.string.routine_open), onClick = onRoutine, trailing = {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    })
-                }
-            } else {
-                RoutineStats(vm, settings, stored)
-                SupplyCard(vm, stored)
-            }
+            RoutineStats(vm, settings, stored)
+            SupplyCard(vm, stored)
         }
     }
 }

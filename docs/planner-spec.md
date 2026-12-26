@@ -1081,13 +1081,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   every moment planned from today, each with its own day and time, no bin or cross beside it (Wim,
   2026-12-16): Wissen in its picker takes the moment away (with several its row goes, the only one
   becomes Niet ingepland), and **Moment toevoegen** for one more (Wim, 2026-12-14: "I can't
-  schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`).
-  **A planned moment has a screen of its own** (Wim, 2026-12-26): opened from the calendar (a click or tap, or a
-  widget's row) it shows only that moment: the routine's name (changed on the routine), the status or +1, its day,
-  time and weather, and **Routine openen**, which opens the routine as above; the arrow there goes back while the
-  moment is still as it was. Its bin, **Uit de kalender**, takes only this moment out of the calendar, with
-  Ongedaan maken; deleting the routine is only on the routine. From the Routines tab, the list beside the calendar,
-  Settings and reminders the routine itself opens. "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
+  schedule more than one entry"; Opslaan moves, removes and adds them, `planChanges`). "+" offers Routine as a fifth kind, also at a time picked in the calendar or on the
   all-day row (Wim, 2026-12-14): the new routine is then planned there once made; on the Routines
   tab "+" opens on it. The PC and website show it as a fifth tab in Nieuw. Rules: Windows/web
   `lib/routines.js`, Android `Routines.kt`, with the same cases tested in both.
@@ -2505,8 +2499,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - **Not on** birthdays, Google's holiday calendars, out of office, focus time, a working location, and events of the
     phone's own calendars (they never leave the phone).
   - **Routines:** a switch per category, "Weer tonen" (`routines.cats.<name>.weather`, off by default), on the routine's
-    Planning card, under every planned moment it lists that is in those days, and on a planned moment's own
-    screen (Wim, 2026-12-26).
+    Planning card, under every planned moment it lists that is in those days (Wim, 2026-12-26).
   - Offline, no answer, nothing sure: no line, no error. Changing the time or place asks again after a second; an
     answer is used for half an hour. The rules about places and hours are in the worker (`worker/src/weather.js`), which items ask in
     Windows/web `lib/weather.js` and Android `Weather.kt`, tested alike.

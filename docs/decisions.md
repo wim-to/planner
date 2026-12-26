@@ -1,12 +1,5 @@
 # Technical decisions
 
-## 2026-12-26: A planned routine opens on a screen of its own
-
-A click on a planned routine opened the whole routine: every other moment, the history, the stock, and a bin that
-deletes the routine with its history. Wim asked for a page like an event's or project time's. The same panel now shows
-only the opened moment, with **Routine openen** to the routine (spec, "Routines"). The name is read-only there, as it
-is the routine's. No notes or place per moment. Tasks keep one planning: Notion and ClickUp hold one date.
-
 ## 2026-12-26: Weather in opened items, from Open-Meteo
 
 Wim asked whether planned items should show the weather. It shows only in an opened event, project time or routine, not in

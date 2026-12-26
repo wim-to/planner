@@ -1,6 +1,6 @@
 // Routines in the calendar (docs/planner-spec.md, "Routines"): only planned moments show there, as a
-// one-row block (with a time) or a chip (the whole day). As a task: a click opens the moment (a
-// panel of its own, with a row to its routine) and a drag moves it. The side panel's Routines tab lists the
+// one-row block (with a time) or a chip (the whole day). As a task: a click opens the routine (with
+// the moment in its Planning card) and a drag moves it. The side panel's Routines tab lists the
 // routines as cards, to drag on or to plan with the calendar button.
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -48,7 +48,7 @@ function StateMark({ state }) {
   );
 }
 
-/** Opens planned moment `m` in its own panel (Wim, 2026-12-26), as an event opens its panel. */
+/** Opens the routine of moment `m` with that moment in its Planning card (as a task opens its panel). */
 function openMoment(m) {
   useStore.getState().openPanel({ type: 'routine', id: m.routine.id, moment: m });
 }

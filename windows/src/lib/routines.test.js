@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak,
-  rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, panelMoments, momentStands, canUnplan, reminderState, withRepeat, FIRST_TIME, clearPlanRow,
+  rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, reminderState, withRepeat, FIRST_TIME, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
   packRoutinesCache, unpackRoutinesCache, keepWaitingLogs,
 } from './routines.js';
@@ -345,22 +345,6 @@ test("a routine's Planning card lists its planned moments from today, soonest fi
   assert.equal(list[0].routine, pills);
   assert.equal(list[0].log.id, 'p14nullr1');
   assert.equal(plannedAhead(pills, logs, at('14T10:00'), 1).length, 1);
-});
-
-test('a planned routine opened from the calendar shows only itself, its routine every moment (Wim, 2026-12-26)', () => {
-  const plan = (d, time, state = 'planned') => ({ id: `p${d}`, routine: 'r1', day: `2026-12-${d}`, time, state, count: 1 });
-  const logs = [plan(16, '09:00'), plan(15, '08:00'), plan(17, null)];
-  const [first, second] = panelMoments(pills, null, logs, at('14T10:00'));
-  assert.deepEqual(panelMoments(pills, null, logs, at('14T10:00')).map((m) => m.day.slice(8)), ['15', '16', '17']);
-  assert.deepEqual(panelMoments(pills, second, logs, at('14T10:00')), [second]);
-  // Back from the routine only to a moment that is still as it was opened.
-  assert.equal(momentStands(first, logs), true);
-  assert.equal(momentStands(first, [plan(15, '10:00')]), false);
-  assert.equal(momentStands(first, [plan(15, '08:00', 'done')]), false);
-  assert.equal(momentStands(first, []), false);
-  assert.equal(momentStands({ ...first, log: null }, []), true);
-  // Only what is planned can leave the calendar.
-  assert.deepEqual([canUnplan(first), canUnplan({ ...first, log: plan(15, '08:00', 'done') }), canUnplan({ ...first, log: null })], [true, false, false]);
 });
 
 test('a category round-trips through Notion only when the database has the column', () => {

@@ -514,23 +514,6 @@ class RoutinesTest {
         assertEquals(1, Routines.plannedAhead(pills, logs, day(14), max = 1).size)
     }
 
-    @Test fun `a planned routine opened from the calendar shows only itself, its routine every moment`() {
-        fun plan(d: Int, time: String?, state: String = "planned") = RoutineLog("p$d", "r1", "2026-12-$d", time, state, 1)
-        val logs = listOf(plan(16, "09:00"), plan(15, "08:00"), plan(17, null))
-        val all = Routines.panelMoments(pills, null, logs, day(14))
-        assertEquals(listOf("15", "16", "17"), all.map { it.day.drop(8) })
-        assertEquals(listOf(all[1]), Routines.panelMoments(pills, all[1], logs, day(14)))
-        // Back from the routine only to a moment that is still as it was opened.
-        val first = all[0]
-        assertTrue(Routines.momentStands(first, logs))
-        assertFalse(Routines.momentStands(first, listOf(plan(15, "10:00"))))
-        assertFalse(Routines.momentStands(first, listOf(plan(15, "08:00", "done"))))
-        assertFalse(Routines.momentStands(first, emptyList()))
-        assertTrue(Routines.momentStands(first.copy(log = null), emptyList()))
-        // Only what is planned can leave the calendar.
-        assertEquals(listOf(true, false, false), listOf(first, first.copy(log = plan(15, "08:00", "done")), first.copy(log = null)).map(Routines::canUnplan))
-    }
-
     @Test fun `a widget row opens its routine, with the moment it shows`() {
         val planned = RoutineLog("p1", "r1", "2026-12-15", "09:30", "planned", 1)
         val m = Routines.calendarMoments(listOf(pills), listOf(planned), day(15), at(14, 10)).single()

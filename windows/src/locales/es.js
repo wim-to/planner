@@ -1091,8 +1091,6 @@ export default {
   'routines.addTime': 'Añadir hora',
   'routines.removeTime': 'Quitar hora',
   'routines.addMoment': 'Añadir momento',
-  'routines.planned': 'Rutina planificada',
-  'routines.openRoutine': 'Abrir rutina',
   'routines.noTimes': 'Sin hora: una vez durante el día.',
   'routines.always': 'Planificar siempre',
   'routines.alwaysHint': 'Aparece en tu calendario a su hora cada vez.',
