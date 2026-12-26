@@ -946,6 +946,18 @@ export function plannedAhead(routine, logs, now = new Date(), max = 5) {
 }
 
 /**
+ * The moments on an opened Planning card (Wim, 2026-12-26): a planned routine opened from the calendar
+ * shows only itself (`moment`), the routine every moment planned from today. Android: Routines.panelMoments.
+ */
+export const panelMoments = (routine, moment, logs, now = new Date()) => (moment ? [moment] : plannedAhead(routine, logs, now, 20));
+
+/** Whether planned moment `m` is still as it was opened, to go back to it from its routine. Android: Routines.momentStands. */
+export const momentStands = (m, logs) => !m.log || logs.some((l) => l.id === m.log.id && l.state === m.log.state && l.day === m.log.day && (l.time || null) === (m.log.time || null));
+
+/** Whether planned moment `m` can be taken out of the calendar (its menu, its bin). Android: Routines.canUnplan. */
+export const canUnplan = (m) => !!m.log && m.log.state === 'planned';
+
+/**
  * The moment the status in a routine's panel is about: the one it was opened from ([moment]), else
  * today's: the one a tick is about (nextMoment), the last one when all are done, or one planned
  * today. Never one of a later day: "Gedaan" is about now. Null: nothing today (a tick is then logged
