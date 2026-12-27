@@ -185,6 +185,11 @@ class NotionClient(
         caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("archived" to JsonPrimitive(true))))
     }
 
+    /** An archived page comes back as it was, with its created_time. */
+    suspend fun restorePage(pageId: String) {
+        caller.obj("PATCH", "$base/pages/${dashless(pageId)}", JsonObject(mapOf("archived" to JsonPrimitive(false))))
+    }
+
     suspend fun createPage(databaseId: String, properties: JsonObject, link: String? = null, children: JsonArray? = null): JsonObject =
         caller.obj(
             "POST",

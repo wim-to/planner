@@ -1,5 +1,7 @@
 package to.wim.planner.data.model
 
+import java.time.LocalDate
+
 /**
  * One list of tasks and routines in the calendar's drawer (Wim, 2026-12-15: "both are for planning
  * or ticking off"). Grouped by when ([byWhen]: a routine's plan section goes in the deadline group
@@ -21,11 +23,22 @@ object TodoList {
         else -> DeadlineGroup.Later
     }
 
-    /** Tasks by deadline group and routines by period, together in the groups' order; each routine once. */
-    fun byWhen(taskGroups: List<TaskGroup>, sections: List<PlanSection>): List<WhenGroup> {
+    /**
+     * Tasks by deadline group and routines by period, together in the groups' order; each routine once.
+     * Those not due [today] (section "other") go by their next date, as a task with that deadline (Wim,
+     * 2026-12-27), the soonest first; without one: Later.
+     */
+    fun byWhen(taskGroups: List<TaskGroup>, sections: List<PlanSection>, today: LocalDate, weekStart: Int = 1): List<WhenGroup> {
         val seen = HashSet<String>()
         val routines = HashMap<DeadlineGroup, MutableList<Routine>>()
-        for (s in sections) for (r in s.routines) if (seen.add(r.id.orEmpty())) routines.getOrPut(groupOf(s.kind)) { mutableListOf() }.add(r)
+        for (s in sections) {
+            val due = if (s.kind == "other") s.routines.associateWith { Routines.nextDue(it, today) } else emptyMap()
+            for (r in s.routines.sortedBy { due[it] ?: LocalDate.MAX }) {
+                if (!seen.add(r.id.orEmpty())) continue
+                val group = due[r]?.let { TaskGrouping.groupOf(it, today, weekStart) } ?: groupOf(s.kind)
+                routines.getOrPut(group) { mutableListOf() }.add(r)
+            }
+        }
         val tasks = taskGroups.associate { it.group to it.open }
         return DeadlineGroup.entries.mapNotNull { g ->
             val t = tasks[g].orEmpty()

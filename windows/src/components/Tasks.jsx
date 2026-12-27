@@ -199,6 +199,8 @@ function useBuckets(withRoutines = true, drawer = null) {
         return withRoutinesByWhen(
             deadlineBuckets(tasks, now, weekStart, projects.map((p) => p.id)),
             routines.length ? planSections(routines, logs, "period", now, weekStart, order) : [],
+            now,
+            weekStart,
         );
     }, [tasks, routines, logs, order, group, projects, weekStart, hour]);
 }

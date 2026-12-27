@@ -19,7 +19,7 @@ object TickMarks {
      * A row of the Routines widget or the watch ([Routines.widgetRows]) as the phone's tick
      * ([Routines.tickState]): a paused routine shows an empty ring; a count routine fills per +1
      * and shows the check once its target is reached (it can still go up); a routine of today fills
-     * per moment done or skipped and shows the check when none is left.
+     * per moment done or skipped and shows the check when none is left, a cross when all were skipped.
      */
     fun routine(row: WidgetRoutine): TickState {
         val c = row.count
@@ -32,12 +32,12 @@ object TickMarks {
         if (states.isEmpty()) return TickState(0f, done = false, canTick = false, canSkip = false, count = false)
         val closed = states.count { it.state == "done" || it.state == "skipped" }
         val left = closed < states.size
-        return TickState(closed.toFloat() / states.size, done = !left, canTick = left, canSkip = left, count = false)
+        return TickState(closed.toFloat() / states.size, done = !left, canTick = left, canSkip = left, count = false, skipped = states.all { it.state == "skipped" })
     }
 
-    /** A planned routine moment in a widget's agenda ([CalMoment.state]): a check once done, else an empty ring. */
+    /** A planned routine moment in a widget's agenda ([CalMoment.state]): a check once done, a cross once skipped, else an empty ring. */
     fun moment(state: String?): TickState =
-        TickState(0f, done = state == "done", canTick = false, canSkip = false, count = false)
+        TickState(0f, done = state == "done" || state == "skipped", canTick = false, canSkip = false, count = false, skipped = state == "skipped")
 
     /** The colour a routine shows in, as on the phone (RoutineCalendar.routineCatColor): its project's, else its category's. */
     fun routineColor(r: Routine, settings: PlannerSettings): String? =

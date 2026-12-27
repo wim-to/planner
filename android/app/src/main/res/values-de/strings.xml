@@ -1183,6 +1183,7 @@
     <string name="notify_routine_supply">Fast leer: noch %1$s</string>
     <string name="routine_no_calendar">Diese Kategorie hat noch keinen Kalender. Wähle einen unter Einstellungen › Routinen.</string>
     <string name="routine_toast_open">%1$s wieder offen</string>
+    <string name="routine_entry_deleted">Eintrag gelöscht</string>
     <string name="routine_default_duration">Standarddauer (Minuten)</string>
     <string name="routine_cat_color_project">Farbe des Projekts</string>
     <string name="routine_sources_none">Noch keine Routinen-Datenbanken.</string>

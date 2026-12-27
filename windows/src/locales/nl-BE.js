@@ -1135,6 +1135,7 @@ export default {
   'routines.createOk': 'Aanmaken',
   'routines.noCalendar': 'Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.',
   'routines.toastOpen': '{name} weer te doen',
+  'routines.entryDeleted': 'Registratie verwijderd',
   'routines.defaultDuration': 'Standaardduur (minuten)',
   'routines.catColorOf': 'Kleur van {name}',
   'routines.sourcesNone': 'Nog geen routinedatabases.',

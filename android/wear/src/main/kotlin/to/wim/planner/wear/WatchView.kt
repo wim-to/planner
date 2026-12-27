@@ -99,8 +99,8 @@ object WatchView {
         else -> Mark.OPEN
     }
 
-    /** A tick circle (the phone's TickCircle): [progress] 0..1 fills it as a pie, [done] fills it with a check. */
-    data class Tick(val progress: Float, val done: Boolean)
+    /** A tick circle (the phone's TickCircle): [progress] 0..1 fills it as a pie, [done] fills it with a check, a cross when [skipped]. */
+    data class Tick(val progress: Float, val done: Boolean, val skipped: Boolean = false)
 
     /** A task's tick circle by its status group, as the phone's task rows: half while in progress, checked when done. */
     fun taskTick(statusGroup: String?): Tick = when (mark(statusGroup)) {
@@ -117,12 +117,12 @@ object WatchView {
     fun routineTick(r: to.wim.planner.watch.WatchRoutine): Tick = when {
         // As the phone (Routines.tickState): a counted routine shows the check once its target is reached.
         r.count -> Tick((r.progress ?: if (r.finished) 1f else 0f).coerceIn(0f, 1f), r.finished)
-        r.finished -> Tick(1f, true)
+        r.finished -> Tick(1f, true, r.skipped)
         else -> Tick((r.progress ?: 0f).coerceIn(0f, 1f), false)
     }
 
-    /** A planned routine moment's tick circle ([WatchItem.routineState]), as the phone's agenda (TickMarks.moment): checked once done. */
-    fun momentTick(state: String?): Tick = Tick(0f, state == "done")
+    /** A planned routine moment's tick circle ([WatchItem.routineState]), as the phone's agenda (TickMarks.moment): checked once done, a cross once skipped. */
+    fun momentTick(state: String?): Tick = Tick(0f, state == "done" || state == "skipped", state == "skipped")
 
     /**
      * The Routines page's sections ([to.wim.planner.watch.WatchRoutine.group]) in the phone's order:

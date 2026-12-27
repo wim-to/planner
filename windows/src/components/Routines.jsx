@@ -24,6 +24,7 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
+import { RoutinePlanChip } from './DateChips.jsx';
 import { WeatherSource, WeatherTag, useWeatherPlace } from './WeatherLine.jsx';
 import { categoryHasWeather, momentItem } from '../lib/weather.js';
 import { setupState } from '../lib/emptyStates.js';
@@ -35,7 +36,7 @@ import { PlanInputs } from './Tasks.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { categorySections, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, FIRST_TIME, formatStock, grid, normalizeRoutine, normalizeRoutinesFilter, overview, panelMoment, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, streak, supplyLow, withRepeat } from '../lib/routines.js';
+import { categorySections, canDeleteLog, doneTime, entryGone, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, FIRST_TIME, formatStock, grid, normalizeRoutine, normalizeRoutinesFilter, overview, panelMoment, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, routineHistory, streak, supplyLow, withRepeat } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
@@ -128,9 +129,10 @@ export function RoutineTick({ routine: r, tick }) {
     <TickCircle
       color={color}
       progress={tick.progress}
-      done={tick.done && !tick.count}
+      done={tick.done}
+      skipped={tick.skipped}
       label={tick.count ? t('routines.plusOneLabel', { name: r.name }) : t('routines.doneFor', { name: r.name })}
-      state={t(tick.done ? 'routines.state.done' : 'routines.state.open')}
+      state={t(tick.skipped ? 'routines.state.skipped' : tick.done ? 'routines.state.done' : 'routines.state.open')}
       disabled={busy}
       onClick={tick.canTick ? () => run(() => useStore.getState().tickRoutine(r)) : null}
       inner={<RoutineIcon name={r.icon} size={16} routine={r} />}
@@ -232,7 +234,7 @@ function CountRow({ item }) {
   const key = r.id.replace(/-/g, '');
   // What Health Connect counted last in this period ("♥ Hardlopen, 32 min").
   const auto = logs.find((l) => l.routine === key && l.hc?.length && l.label && l.day >= p.from && l.day <= p.to);
-  const tick = { progress: Math.min(1, p.done / Math.max(1, p.target)), done: full, canTick: true, canSkip: false, count: true };
+  const tick = { progress: Math.min(1, p.done / Math.max(1, p.target)), done: full, skipped: false, canTick: true, canSkip: false, count: true };
   const ctx = useRoutineMenu(r, tick);
   return (
     <div className={`routine-row${full ? ' is-done' : ''}`} {...ctx.props}>
@@ -257,7 +259,8 @@ function CountRow({ item }) {
 
 /**
  * A routine as a card in the list beside the calendar, with the tasks (Wim, 2026-12-16): the tick
- * circle, its name and how often it comes back, Overslaan and Inplannen; dragged onto the calendar it is planned.
+ * circle (only its icon when nothing is due today: there is nothing to tick), its name, how often it comes
+ * back and when it is planned next, Overslaan and Inplannen; dragged onto the calendar it is planned.
  */
 export function RoutineCard({ routine: r, sub }) {
   const t = useT();
@@ -266,6 +269,7 @@ export function RoutineCard({ routine: r, sub }) {
   const weekStart = useStore((s) => s.settings.weekStart);
   const minute = useStore((s) => Math.floor(s.now / 60000));
   const tick = useMemo(() => routineTick(r, logs, new Date(minute * 60000), weekStart), [r, logs, minute, weekStart]);
+  const planned = useMemo(() => plannedAhead(r, logs, new Date(minute * 60000), 1)[0], [r, logs, minute]);
   const color = useRoutineColor(r) || 'var(--accent)';
   sub = sub ?? (r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r));
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => openRoutine(r), source: e.currentTarget.closest('.card') });
@@ -277,11 +281,18 @@ export function RoutineCard({ routine: r, sub }) {
       <span className="grip" aria-hidden="true" onPointerDown={drag}>
         <ReOrderDotsVertical16Regular />
       </span>
-      <RoutineTick routine={r} tick={tick} />
+      {tick.canTick || tick.done ? (
+        <RoutineTick routine={r} tick={tick} />
+      ) : (
+        <span className="tick-circle" aria-hidden="true">
+          <RoutineIcon name={r.icon} routine={r} />
+        </span>
+      )}
       <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && openRoutine(r)}>
         <div className="ttl">{r.name}</div>
         <div className="meta">
           <span>{sub}</span>
+          <RoutinePlanChip moment={planned} />
         </div>
       </button>
       <div className="acts">
@@ -858,8 +869,8 @@ function RoutineStats({ routine: r }) {
   const s = streak(r, logs, now, weekStart);
   const rt = rate(r, logs, now, 30, weekStart);
   const cells = grid(r, logs, now);
-  const id = r.id.replace(/-/g, '');
-  const history = logs.filter((l) => l.routine === id && l.state !== 'planned').slice(0, 8);
+  const history = routineHistory(r, logs);
+  const [busy, run] = useBusy();
   const unit = r.repeat === 'count' ? r.period : 'day';
   return (
     <FormCard title={t('routines.history')}>
@@ -894,6 +905,11 @@ function RoutineStats({ routine: r }) {
                     ? t('routines.stateAt', { state: t(`routines.state.${l.state}`), time: doneTime(l) })
                     : t(`routines.state.${l.state}`)}
               </span>
+              {canDeleteLog(l) && (
+                <IconButton label={`${t('common.delete')}: ${fmtDate(parseYMD(l.day), locale)}${l.time ? ` · ${timeText(l.time)}` : ''}`} className="icon-btn danger" disabled={busy} onClick={() => run(() => useStore.getState().deleteRoutineEntry(r, l))}>
+                  <Delete16Regular />
+                </IconButton>
+              )}
             </li>
           ))}
         </ul>
@@ -976,11 +992,19 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const [draft, setDraft] = useState(start);
   const edit = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const editRow = (i, patch) => setDraft((d) => ({ ...d, rows: d.rows.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  // Its entry deleted from the history below: the status is to do again, and back with Ongedaan maken.
+  const gone = entryGone(start.m, start.state, logs);
+  const [wasGone, setWasGone] = useState(gone);
+  const startState = gone ? 'open' : start.state;
+  if (gone !== wasGone) {
+    setWasGone(gone);
+    setDraft((d) => ({ ...d, state: startState }));
+  }
   const changes = planChanges(start.rows, draft.rows);
   const planInvalid = draft.rows.some((x) => planOf(x.when).kind === 'invalid');
   const planDirty = changes.length > 0;
   const fieldsDirty = editing && !!routine && (name !== opened.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(normalizeRoutine(opened)));
-  const draftDirty = planDirty || draft.state !== start.state || !!(draft.title.trim() && draft.title !== start.title);
+  const draftDirty = planDirty || draft.state !== startState || !!(draft.title.trim() && draft.title !== start.title);
   const dirty = !editing && draftDirty;
   // Also what was changed on the page before Bewerken was opened.
   useLeaveGuard(() => fieldsDirty || draftDirty);
@@ -1013,9 +1037,9 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       if (renamed) setStart((s) => ({ ...s, title: draft.title }));
       // Each step that was saved is no change any more: when a later one is refused, Opslaan again
       // doesn't do it twice (audit 2026-12-22, round 13).
-      if (draft.state !== start.state) {
+      if (draft.state !== startState) {
         // What an undo puts back keeps the name it had: a tick taken back, a moment out of the calendar.
-        if (!(await st.setRoutineState(draft.state === 'open' ? routine : cur, start.m, draft.state, tell))) return;
+        if (!(await st.setRoutineState(draft.state === 'open' ? routine : cur, gone ? { ...start.m, state: 'open', log: null } : start.m, draft.state, tell))) return;
         setStart((s) => ({ ...s, state: draft.state, m: s.m && { ...s.m, log: draft.state === 'open' ? null : tickedLog(s.m, useStore.getState().routineLogs()) || s.m.log } }));
       }
       for (const c of changes) {

@@ -233,9 +233,11 @@ its running period too ("1 of 2", as its own row). The phone keeps the calendar 
 built when switching tabs (only the chosen one is laid out), and reopening Routines asks Notion again
 only after 5 minutes (pull to refresh always does). No "Reset zoom" button on the phone.
 One tick circle for tasks and routines on every device (drawer, Taken, Routines; PC and web `TickCircle.jsx`, widgets and watch too): a ring in the item's
-colour, a routine's icon inside it, filled with a check when done. A task's circle is half filled while in
+colour, a routine's icon inside it, filled with a check when done (a counted routine at its goal too, still +1
+per tap) or a cross when all of today was skipped (Wim, 2026-12-27). A task's circle is half filled while in
 progress and asks before completing. A routine's circle fills per moment of its period, or per +1 for a
-count routine, and a tap marks the next moment (or +1) with an Undo toast; a routine that can be skipped
+count routine, and a tap marks the next moment, also hours ahead (he sometimes finishes earlier), or +1, with an Undo toast
+that names the moment's time when the day has several; a routine that can be skipped
 has a skip button next to it. Routines can be ticked in the drawer too. Pinch zoom on the calendar stretches
 the drawn grid and lays it out again only every 15% and when the fingers lift, so it doesn't stutter.
 The summary on top of Taken, Routines and Tijd folds: a tap on its top or the chevron in its corner
@@ -982,6 +984,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   plans and drags as on Routines, and a planned routine dropped on the list leaves the calendar.
   A routine with nothing left in its period is not in the list until the next one, as a finished task (Wim,
   2026-12-26): its target met, or every moment of today done or skipped; the Routines tab keeps it (`finishedNow`).
+  A routine with fixed days that isn't due today stands under its next date, as a task with that deadline (Wim,
+  2026-12-27; Morgen, Rest van deze week, Volgende week …, the soonest first; `nextDue`), so one finished
+  yesterday is back under its next day. It shows its icon without a tick circle, as there is nothing to tick
+  yet. A routine that is planned shows its next planned day and time as a label, as a task (never red).
   A "X keer per week/maand" routine is spread over its period (Wim, 2026-12-17: 2× per week fitness
   is not twice on Sunday): time k of n is due on day ⌊k × days / n⌋ of the period (2 per week: the
   first and fourth day; 3 per week: the first, third and fifth), counting the times done and those
@@ -1065,7 +1071,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   dag the day gets one more and the planned moment goes (audit 2026-12-23, round 9). A log page's creation time (Notion's created_time) is when
   the moment was ticked off: a routine's history shows "Gedaan om 07:32" (Wim, 2026-12-18; only on
   the moment's own day, not for count routines or Health Connect ticks), and the MCP server's
-  routine_history gives it as `checked_off_at`. Missed moments are never stored: a moment is missed on a
+  routine_history gives it as `checked_off_at`. Each entry in the history has a delete button, at once with
+  Ongedaan maken, which brings the same Notion page back (Wim, 2026-12-27); an entry Health Connect made has
+  none. A supply gets today's dose back. Deleting a counted routine's entry clears that day's count, so
+  there is no −1 button. The Google event of a planned moment stays. Missed moments are never stored: a moment is missed on a
   past day, or 60 minutes after its time, or once the next moment of the day has come.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
   small label with its state; **Gedaan** and **Overslaan** act on the moment whose time has come or

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,7 +29,7 @@ import androidx.compose.ui.unit.dp
 /**
  * The one way to tick something off (Wim, 2026-12-16), for tasks and routines alike: a ring in the
  * item's colour on a 48dp tap target. [progress] (0..1) fills it as a pie (a task in progress, a
- * routine's moments, a count routine's +1s), [done] fills it with a check. [inner] (a routine's icon)
+ * routine's moments, a count routine's +1s), [done] fills it with a check, or a cross when it was [skipped]. [inner] (a routine's icon)
  * sits in the ring while it isn't done. Without [onClick] it only shows the state.
  */
 @Composable
@@ -41,6 +42,7 @@ fun TickCircle(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     inner: (@Composable () -> Unit)? = null,
+    skipped: Boolean = false,
 ) {
     Box(
         modifier.size(48.dp).clip(CircleShape)
@@ -66,7 +68,7 @@ fun TickCircle(
             }
         }
         if (done) {
-            Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = readableOn(color))
+            Icon(if (skipped) Icons.Rounded.Close else Icons.Rounded.Check, null, Modifier.size(18.dp), tint = readableOn(color))
         } else {
             inner?.invoke()
         }

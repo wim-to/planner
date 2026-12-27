@@ -1183,6 +1183,7 @@
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
     <string name="routine_no_calendar">Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.</string>
     <string name="routine_toast_open">%1$s weer te doen</string>
+    <string name="routine_entry_deleted">Registratie verwijderd</string>
     <string name="routine_default_duration">Standaardduur (minuten)</string>
     <string name="routine_cat_color_project">Kleur van het project</string>
     <string name="routine_sources_none">Nog geen routinedatabases.</string>

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -211,7 +212,7 @@ private fun TickMark(color: Color, tick: WatchView.Tick, modifier: Modifier = Mo
             }
         }
         if (tick.done) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = if ((color.luminance() + 0.05f).let { it * it } > 0.0525f) Color.Black else Color.White, modifier = Modifier.size(ButtonDefaults.IconSize * 18f / 26f))
+            Icon(if (tick.skipped) Icons.Rounded.Close else Icons.Rounded.Check, contentDescription = null, tint = if ((color.luminance() + 0.05f).let { it * it } > 0.0525f) Color.Black else Color.White, modifier = Modifier.size(ButtonDefaults.IconSize * 18f / 26f))
         } else if (inner != null) {
             Icon(inner, contentDescription = null, tint = color, modifier = Modifier.size(ButtonDefaults.IconSize * 14f / 26f))
         }

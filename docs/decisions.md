@@ -1,5 +1,14 @@
 # Technical decisions
 
+## 2026-12-27: Routines under their next date in the calendar's list
+
+Every routine not due today stood under Later, also one due tomorrow. Wim chose to keep them all in the list, under
+their next date as tasks are (over showing them only on the day itself), so planning ahead by dragging stays
+possible. A missed routine still isn't carried over (2026-12-13).
+
+- A planned routine shows its next planned moment as a label, as a task; one not due today has no tick circle.
+- The phone's sheet also followed the Routines tab's filter, unlike the PC. Now only the sheet's own filter applies.
+
 ## 2026-12-27: Expressive Weather opens at the place too
 
 Wim's briefing for a link `expressiveweather://open?lat=&lon=&name=&day=`, proposed to that app (its pull request 24,
@@ -4437,3 +4446,16 @@ Two choices by Wim from mockups, both about the bottom of Kalender on the phone.
   Saturday's and Sunday's last hours in Week for good. It now shows the next day's first hours, tinted. They are
   the real items: a tap opens one, and a tap on a free place or a drop counts on that next day.
 - The PC and the website keep their grid to 24:00: nothing floats over it there, so there was no strip.
+
+## 2026-12-27: Entries of a routine's history can be deleted, and a clearer tick circle
+
+Until now only the moment a routine was opened on could be taken back. Every entry of the history now has a
+delete button (phone, PC and website), at once with Ongedaan maken as every reversible action. Undo restores
+the same Notion page instead of making a new one, so "Gedaan om 19:56" stays right. Entries from Health
+Connect can't be deleted here (Wim).
+
+The circle keeps ticking the next moment, also hours ahead: limiting it to a moment that is due was
+proposed and dropped, as Wim sometimes finishes earlier. What changed is what it says: the message names
+the time when a routine has several a day, everything skipped shows a cross instead of a check, and a
+counted routine at its goal shows the check in the apps as it did on the widgets and the watch.
+A −1 button was dropped too: deleting the day's entry covers it.
