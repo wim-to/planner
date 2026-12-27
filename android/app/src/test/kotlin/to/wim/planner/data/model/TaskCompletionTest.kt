@@ -86,7 +86,7 @@ class TaskCompletionTest {
         assertTrue(TaskCompletion.can(task(SourceKind.CLICKUP), null))
         assertFalse(TaskCompletion.can(task(SourceKind.CLICKUP, group = "closed"), null))
         assertTrue(TaskCompletion.can(task(SourceKind.GTASKS), null))
-        assertFalse(TaskCompletion.can(task(SourceKind.GTASKS, gOnly = true), null))
+        assertTrue(TaskCompletion.can(task(SourceKind.GTASKS, gOnly = true), null))
         assertFalse(TaskCompletion.can(task(SourceKind.GTASKS, listId = null), null))
     }
 

@@ -68,7 +68,7 @@ const CONTACTS_PATHS = ['people/me', 'people/me/connections', 'people:listDirect
 // The calendar sync calls: [method, path].
 const CALSYNC = ['PUT token', 'DELETE token', 'GET status', 'POST run', 'POST clear'];
 // Google Tasks times: connect (the pasted sign-in), read the times, write one task's time, forget.
-const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline'];
+const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline', 'PUT done'];
 // Place suggestions: the suggestions while typing, then the chosen place's address.
 const PLACES = ['autocomplete', 'pick', 'weather'];
 const MAX_BODY = 512 * 1024;

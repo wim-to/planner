@@ -3080,8 +3080,8 @@ class PlannerRepository(
 
     /** Marks a Google Tasks task completed: it leaves the lists; "Ongedaan maken" sets it back to needsAction and reloads. */
     suspend fun completeGoogleTask(task: Task): Boolean {
-        // Only Google's sync service shows it: completed in Google Tasks itself.
-        if (task.gOnly) return false
+        if (task.done) return false
+        if (task.gOnly) return completeOccurrence(task)
         val list = task.listId ?: return false
         writes++
         removeTask(task)
@@ -3097,6 +3097,46 @@ class PlannerRepository(
         } finally {
             wrote()
         }
+    }
+
+    /**
+     * Ticks off one occurrence of a repeating Google task that only Google's sync service shows,
+     * through the Planner server; the rest of the series stays. "Ongedaan maken" opens it again.
+     */
+    private suspend fun completeOccurrence(task: Task): Boolean {
+        val client = gtaskTimesClient ?: return false
+        val email = gttIndex?.byId?.get(task.rawId)?.email
+        writes++
+        removeTask(task)
+        return try {
+            val version = client.setDone(task.rawId, true, email)
+            gttDone(task)
+            _notices.emit(Notice.TaskCompleted { reopenOccurrence(task, email, version) })
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            replaceOrAdd(task)
+            refuse(Notice.GoogleDoneFailed((e as? GtaskTimesException)?.kind ?: GttError.OTHER))
+            // Google may have taken it all the same: show what it holds.
+            loadGtaskTimes(force = true)
+            false
+        } finally {
+            wrote()
+        }
+    }
+
+    private suspend fun reopenOccurrence(task: Task, email: String?, version: Long?) {
+        try {
+            gtaskTimesClient?.setDone(task.rawId, false, email, version)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            refuse(Notice.GoogleDoneFailed((e as? GtaskTimesException)?.kind ?: GttError.OTHER))
+            return
+        }
+        replaceOrAdd(task)
+        loadGtaskTimes(force = true)
     }
 
     /** Whether [task] can be ticked off from Planner ([TaskCompletion.can]). */
@@ -3121,7 +3161,7 @@ class PlannerRepository(
      */
     suspend fun completeTask(task: Task, status: String? = null): Boolean {
         if (task.kind == SourceKind.GTASKS) return completeGoogleTask(task)
-        if (task.done || task.gOnly) return false
+        if (task.done) return false
         if (demo != null) {
             removeTask(task)
             _notices.emit(Notice.TaskCompleted { replaceOrAdd(task) })

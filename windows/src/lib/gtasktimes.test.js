@@ -19,6 +19,13 @@ test('the client calls the server routes and keeps the error code', async () => 
   await client.disconnect('x@gmail.com');
   assert.deepEqual(await client.setTime('id1', '2026-12-06', '20:00', 'Europe/Brussels'), { time: '20:00' });
   assert.deepEqual(await client.setDeadline('id1', '2026-12-24', 'Europe/Brussels'), { deadline: '2026-12-24' });
+  answers.push({ status: 200, data: { done: true, version: 5 } }, { status: 200, data: { done: false } });
+  assert.equal((await client.setDone('id1', true, 'a@b.c')).version, 5);
+  await client.setDone('id1', false, 'a@b.c', 5);
+  assert.deepEqual(seen.splice(6).map(([, r]) => [r.method, r.path, r.body]), [
+    ['PUT', 'done', { id: 'id1', done: true, email: 'a@b.c' }],
+    ['PUT', 'done', { id: 'id1', done: false, email: 'a@b.c', version: 5 }],
+  ]);
   assert.deepEqual(seen.map(([s, r]) => [s, r.method, r.path]), [
     ['gtasktimes', 'POST', 'connect'],
     ['gtasktimes', 'POST', 'connect'],
@@ -40,6 +47,7 @@ test('errorKey names every server answer', () => {
   assert.equal(errorKey({ code: 'unreachable' }), 'gtt.errUnreachable');
   assert.equal(errorKey({ code: 'invalid_request' }), 'gtt.errInvalid');
   assert.equal(errorKey({ code: 'unknown_outcome' }), 'gtt.errUnknown');
+  assert.equal(errorKey({ code: 'series_changed' }), 'gtt.errSeries');
   assert.equal(errorKey(new Error('x')), 'gtt.errOther');
 });
 

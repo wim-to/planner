@@ -43,6 +43,7 @@ class GtaskTimesTest {
         assertEquals(GttError.EXPIRED, GtaskTimes.errorKey("expired", 400))
         assertEquals(GttError.UNREACHABLE, GtaskTimes.errorKey("unreachable", 502))
         assertEquals(GttError.INVALID, GtaskTimes.errorKey("invalid_request", 400))
+        assertEquals(GttError.SERIES, GtaskTimes.errorKey("series_changed", 502))
         assertEquals(GttError.UNKNOWN, GtaskTimes.errorKey("unknown_outcome", 502))
         assertEquals(GttError.OTHER, GtaskTimes.errorKey(null, 0))
     }

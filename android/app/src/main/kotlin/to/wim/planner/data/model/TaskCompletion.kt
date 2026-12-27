@@ -9,6 +9,8 @@ import to.wim.planner.data.api.NotionSchema
  * Google Tasks marks it completed, Notion sets the status chosen for the database ([notionDone]), ClickUp
  * the list's first "done" (else "closed") status. A task whose source has no such status can't be
  * ticked off from Planner (docs/planner-spec.md, "Read-only where the service can't hold it").
+ * An occurrence of a repeating Google task that only Google's sync service shows is ticked off through
+ * the Planner server (2026-12-27).
  */
 object TaskCompletion {
     /** Notion: the statuses of the database's Complete group, in its order. */
@@ -35,11 +37,10 @@ object TaskCompletion {
         statuses.firstOrNull { it.type == "done" } ?: statuses.firstOrNull { it.type == "closed" }
 
     /**
-     * Whether [task] can be ticked off from Planner: open, not a task only Google's sync service
-     * shows, and its source can hold a done state ([schema]: the Notion database's, when known).
+     * Whether [task] can be ticked off from Planner: open, and its source can hold a done state ([schema]: the Notion database's, when known).
      */
     fun can(task: Task, schema: NotionSchema?): Boolean = when {
-        task.done || task.gOnly -> false
+        task.done -> false
         task.kind == SourceKind.GTASKS -> task.listId != null
         task.kind == SourceKind.NOTION -> schema?.statusProp != null && notionChoices(schema).isNotEmpty()
         else -> task.listId != null

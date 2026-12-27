@@ -4388,3 +4388,17 @@ each other what was taken away. Consequence: the watch keeps its own copy while 
 dismissed, and when its routine or task couldn't be found at that moment. Now a snoozed reminder goes
 only when all it is about was surely done or skipped, or a newer reminder of the same routine moment took
 its place. Rather one reminder too many than one missed.
+
+## 2026-12-27: One occurrence of a repeating Google task can be ticked off ahead of its day
+
+Wim: "Het hele punt is toch dat ik een terugkerende taak van morgen niet kan afvinken?" The Tasks API
+gives only the current occurrence of a repeating task; a coming one is known only to Google's
+sync service, and since 2026-12-04 Planner showed it read-only because a wrong write could damage the
+series. That was a judgement, never tested. Google Tasks doesn't show a coming occurrence either,
+so "tick it off there" was no way out. Every occurrence is its own task there with its own id,
+so the server now changes only the done field of that one task (`PUT /gtasktimes/done`, the same kind of write
+as the deadline). It then reads Google back: the occurrence must be done, and every later one of the series still
+open on its day and time; else the app says so instead of "Taak voltooid". Ongedaan maken opens it again.
+The write follows the layout read and the deadline write; it was not seen from Google's own app, so
+the first tick on a real series is the real test. Changing, moving and deleting these tasks stay in
+Google, and the panel names Google Calendar for it, which does show coming occurrences.

@@ -411,7 +411,7 @@
     <string name="source_add_gtasks">Añadir Google Tasks</string>
     <string name="gtasks_pick_list">Elige una lista</string>
     <string name="gtasks_no_lists">Sin listas</string>
-    <string name="gtasks_repeating_only">Esta tarea repetida se completa o se cambia en Google Tasks.</string>
+    <string name="gtasks_repeating_only">Esta tarea repetida se cambia en Google Calendar.</string>
     <string name="gtasks_repeating_when">La fecha y la hora de una tarea repetida se cambian en Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks solo guarda el día aquí.</string>
     <string name="notice_read_only_planning">Cambia esta planificación en el servicio de la tarea.</string>
@@ -782,7 +782,9 @@
     <string name="gtt_err_invalid">Indica una dirección de correo y el oauth_token.</string>
     <string name="gtt_err_other">Algo salió mal. Inténtalo más tarde.</string>
     <string name="gtt_write_failed">La hora no se guardó en Google Tasks: %1$s</string>
-    <string name="gtt_err_unknown">Google no muestra el cambio. Compruébalo en Google Tasks.</string>
+    <string name="gtt_err_unknown">Google no muestra el cambio. Compruébalo en Google Calendar.</string>
+    <string name="gtt_err_series">Google también cambió otra repetición de esta tarea. Comprueba la serie en Google Calendar.</string>
+    <string name="gtt_done_failed">No guardado: %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d tarea abierta</item>
         <item quantity="many">%1$d tareas abiertas</item>

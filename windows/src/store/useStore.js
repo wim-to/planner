@@ -2470,11 +2470,36 @@ export const useStore = create((set, get) => {
      * once; undo sets the old status back.
      */
     async completeTask(task, { noUndo = false, status = null } = {}) {
-      if (task.gOnly || task.done) return false;
+      if (task.done) return false;
       // Where Ongedaan maken puts it back; a load while it is sent can already leave it out.
       const sid = Object.keys(get().tasks).find((k) => get().tasks[k].list.some((x) => x.key === task.key));
       try {
-        if (task.src === 'gtasks') {
+        if (task.gOnly) {
+          // An occurrence the Tasks API leaves out: the Planner server ticks off just this one.
+          const entry = gttIndex && gttIndex.byId.get(task.id);
+          const email = entry && entry.email;
+          let answer;
+          try {
+            answer = await api.gtasktimes.setDone(task.id, true, email);
+          } catch (e) {
+            // Google may have taken it all the same: show what it holds.
+            if (!isSessionEnded(e)) get().loadGtaskTimes(true);
+            throw e.status ? new Error(t(gttErrorKey(e))) : e;
+          }
+          dropTask(task);
+          gttDone(task.id);
+          if (!noUndo)
+            get().pushUndo(t('gtasks.completed'), async () => {
+              try {
+                await api.gtasktimes.setDone(task.id, false, email, answer.version);
+              } catch (e) {
+                throw e.status ? new Error(t(gttErrorKey(e))) : e;
+              }
+              taskEdits.record(task.key, {});
+              await get().loadGtaskTimes(true);
+              putBack(task, sid);
+            });
+        } else if (task.src === 'gtasks') {
           await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
           dropTask(task);
           gttDone(task.id);

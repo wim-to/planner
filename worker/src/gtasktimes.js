@@ -2,7 +2,8 @@
 // Tasks API keeps only a task's day; the Google Tasks app keeps the time too, in Google's internal
 // sync service. This module reads that service the way the Android app does, so Planner can show the
 // real time. It is undocumented and against Google's terms, and Wim chose to try it knowing that
-// (docs/decisions.md). It reads, and writes only a task's day and time (PUT time).
+// (docs/decisions.md). It reads, and writes only a task's day and time (PUT time), its deadline (PUT
+// deadline) and whether one occurrence of a repeating task is done (PUT done).
 //
 // One connection per Google account (Wim, 2026-12-06): each account's Settings page connects its own.
 //
@@ -29,6 +30,13 @@
 //                               repeating task's schedule is left alone) | 409 not_connected
 //                               | 502 unknown_outcome (Google's answer didn't show the change)
 //   PUT    /gtasktimes/deadline {id, date, tz, email?}  the same for the deadline (a day).
+//   PUT    /gtasktimes/done     {id, done, email?, version?}  ticks one occurrence of a repeating task off
+//                               (the Tasks API leaves future ones out), or opens it again (done false,
+//                               with the `version` the tick answered: Google may no longer list it).
+//                               Then reads back: the occurrence, and that the later ones are untouched.
+//                               -> 200 {id, done, version} | 404 not_found | 409 not_recurring
+//                               | 409 no_version | 502 unknown_outcome | 502 series_changed (written,
+//                               but another occurrence of the series is gone, done or moved)
 //   DELETE /gtasktimes/connect?email=…  -> 200 {}: forget that account (without `email`: all of them)
 //
 // Auth is the caller's main Google access token, as /sync. Stored in the account's writer (writerclient.js) under
@@ -413,6 +421,35 @@ export function deadlineMutation({ cursor, rawId, version, date, tz, at, nowMs, 
   return [[null, [cursor || [...modified], null, [[[record], []]]]], null, null, null, null, []];
 }
 
+/**
+ * The Sync write that ticks a task off (or opens it again): one record changing details[0] (field 1,
+ * 1 = done), shaped as `deadlineMutation`. Nothing else of the task, and nothing of its series, is named.
+ */
+export function doneMutation({ cursor, rawId, version, done, nowMs, makeId = recordId }) {
+  const modified = [Math.floor(nowMs / 1000), (nowMs % 1000) * 1000000];
+  const record = new Array(28).fill(null);
+  record[0] = makeId();
+  record[1] = 3;
+  record[2] = rawId;
+  record[3] = [1];
+  record[6] = [[null, [1]], done ? [1] : []];
+  record[9] = [...modified];
+  record[25] = 1;
+  record[27] = [null, version];
+  return [[null, [cursor || [...modified], null, [[[record], []]]]], null, null, null, null, []];
+}
+
+/**
+ * Whether the open occurrences of `task`'s series after its own day are in `after` as they were in
+ * `before`: open, on the same day and time. (An earlier one can go by itself.)
+ */
+export function seriesIntact(before, after, publicKey) {
+  const task = before[publicKey];
+  return Object.entries(before)
+    .filter(([id, t]) => id !== publicKey && t.series === task.series && t.list === task.list && !t.done && (t.date || '') > (task.date || ''))
+    .every(([id, t]) => after[id] && !after[id].done && after[id].date === t.date && after[id].time === t.time);
+}
+
 const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 /** In this worker instance: access tokens per Tasks account, so not every read signs in again. */
@@ -597,7 +634,7 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/gtasktimes\//, '');
   const route = `${request.method} ${path}`;
-  if (!['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline'].includes(route)) return json(404, { error: 'not_found' });
+  if (!['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', 'PUT deadline', 'PUT done'].includes(route)) return json(404, { error: 'not_found' });
   if (!env.SYNC || !env.STATE_SECRET) return json(503, { error: 'not_configured' });
   const sub = await googleUser(request, env, fetchImpl);
   if (!sub) return json(401, { error: 'unauthorized' });
@@ -683,10 +720,11 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
     return json(200, { connected: true, email: ok[0][0].email, accounts, tasks });
   }
 
-  // PUT time, PUT deadline: find the task in a fresh read of the account that has it (the one the
+  // PUT time, PUT deadline, PUT done: find the task in a fresh read of the account that has it (the one the
   // app names first, `email`).
   const body = await readJson(request);
   const id = text(body.id);
+  if (route === 'PUT done' && (!id || typeof body.done !== 'boolean')) return json(400, { error: 'invalid_request' });
   const order = [...list].sort((a, b) => Number(sameEmail(b.email, body.email)) - Number(sameEmail(a.email, body.email)));
   let hit = null;
   let failed = null;
@@ -702,6 +740,7 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
       break;
     }
   }
+  if (!hit && !failed && route === 'PUT done' && !body.done && Number.isFinite(body.version)) return reopenUnlisted({ sub, order, id, body, deps, now, fetchImpl });
   if (!hit) {
     if (failed && failed.expired) return json(410, { error: 'expired' });
     if (failed) return json(502, { error: failed.error, google: failed.google, via: failed.via });
@@ -709,6 +748,22 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
   }
   const { token, data, found } = hit;
   const [publicKey, task] = found;
+  if (route === 'PUT done') {
+    // A single task goes through the Tasks API; only an occurrence of a series needs this.
+    if (!task.series) return json(409, { error: 'not_recurring' });
+    const version = data.versions[task.raw];
+    if (version === undefined) return json(409, { error: 'no_version' });
+    if (task.done === body.done) return json(200, { id: publicKey, done: task.done, version });
+    const wrote = await syncWrite(token, fetchImpl, doneMutation({ cursor: data.cursor, rawId: task.raw, version, done: body.done, nowMs: now }));
+    if (wrote) return wrote;
+    const after = await readSync(token, fetchImpl).catch(() => ({ status: 0 }));
+    if (after.status !== 200) return json(502, { error: 'unknown_outcome' });
+    const back = after.data.tasks[publicKey];
+    // Google can leave a completed task out of the answer: gone counts as done, never as open.
+    if (back ? back.done !== body.done : !body.done) return json(502, { error: 'unknown_outcome' });
+    if (!seriesIntact(data.tasks, after.data.tasks, publicKey)) return json(502, { error: 'series_changed' });
+    return json(200, { id: publicKey, done: body.done, version: after.data.versions[task.raw] ?? version });
+  }
   // Like HA-GTasks: a repeating task's schedule is left alone (the app keeps its own time).
   if (task.recurring) return json(409, { error: 'recurring' });
   const version = data.versions[task.raw];
@@ -749,4 +804,22 @@ export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socket
   const want = schedule ? [schedule.date, schedule.time] : [null, null];
   if (!now2 || [now2.date, now2.time].join() !== want.join()) return json(502, { error: 'unknown_outcome' });
   return json(200, { id: publicKey, date: now2.date, time: now2.time, tz: now2.tz });
+}
+
+/**
+ * Opens a ticked-off occurrence again that Google no longer lists, with the version its tick
+ * answered; only a read that shows it open counts. Only in the account the app names.
+ */
+async function reopenUnlisted({ sub, order, id, body, deps, now, fetchImpl }) {
+  const account = order.find((a) => sameEmail(a.email, body.email)) || (order.length === 1 ? order[0] : null);
+  const rawId = decodedId(id);
+  if (!account || !rawId) return json(404, { error: 'not_found' });
+  const r = await readAccount(sub, account, deps, now, fetchImpl);
+  if (!r.data) return json(502, { error: r.error || 'unreachable' });
+  const wrote = await syncWrite(r.token, fetchImpl, doneMutation({ cursor: r.data.cursor, rawId, version: body.version, done: false, nowMs: now }));
+  if (wrote) return wrote;
+  const after = await readSync(r.token, fetchImpl).catch(() => ({ status: 0 }));
+  const found = after.status === 200 ? findTask(after.data, id) : null;
+  if (!found || found[1].done) return json(502, { error: 'unknown_outcome' });
+  return json(200, { id: found[0], done: false, version: after.data.versions[found[1].raw] ?? body.version });
 }
