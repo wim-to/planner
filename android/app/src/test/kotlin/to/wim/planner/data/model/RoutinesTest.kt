@@ -685,6 +685,7 @@ class RoutinesTest {
 
     @Test
     fun `nextDue - the first day after today a routine is due again`() {
+        fun d(n: Int) = LocalDate.of(2026, 12, n)
         fun next(r: Routine) = Routines.nextDue(Routines.normalize(r.copy(id = "n", name = "n")), d(14)) // a Monday
         assertEquals(d(15), next(Routine(repeat = "daily")))
         assertEquals(d(17), next(Routine(repeat = "days", days = listOf(1, 4))))
