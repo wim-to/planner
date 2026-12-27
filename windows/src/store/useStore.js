@@ -2558,7 +2558,7 @@ export const useStore = create((set, get) => {
       }
     },
     /** "+ Taak": a new task in a project's Notion database, ClickUp list or Google Tasks list. */
-    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null, properties = {} }, tell = get().pushUndo) {
+    async createTask({ projectId, sourceIndex, title, deadline = null, ps = null, pe = null, properties = {}, notes = '' }, tell = get().pushUndo) {
       const project = get().settings.projects.find((p) => p.id === projectId);
       const src = project && project.sources[sourceIndex];
       if (!src || !title.trim()) return null;
@@ -2586,7 +2586,7 @@ export const useStore = create((set, get) => {
           else madeTask = task || null;
         } else if (src.type === 'gtasks') {
           // Google's date is the planning; its deadline can't be written (Wim, 2026-12-05).
-          const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(ps ? { due: dueToGoogle(ps) } : {}) });
+          const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(notes.trim() ? { notes } : {}), ...(ps ? { due: dueToGoogle(ps) } : {}) });
           if (created && created.id) made = taskKey('gtasks', created.id);
           // A planned time goes to Google through Google Tasks times, never into Planner's plans.
           if (ps && !isDateOnly(ps) && created && created.id) {

@@ -2807,10 +2807,11 @@ class PlannerRepository(
 
     /**
      * A new task in a project's Notion database or ClickUp list (quick add, share target).
-     * [link] goes in the page body (Notion) or the description (ClickUp). [deadlineMinute] is the
+     * [link] goes in the page body (Notion), the description (ClickUp) or under the [notes] (Google Tasks,
+     * the only service that takes notes here). [deadlineMinute] is the
      * deadline's time of day, for the sources that keep one (Notion, ClickUp; Google Tasks keeps the day only).
      */
-    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap(), deadlineMinute: Int? = null): Task? {
+    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, notes: String = ""): Task? {
         val p = _settings.value.project(projectId) ?: return null
         val src = p.sources.firstOrNull { it.key == sourceKey } ?: return null
         val z = zone()
@@ -2863,7 +2864,7 @@ class PlannerRepository(
                 is GoogleTasksSource -> {
                     // Google's date is the planning; its deadline can't be written (Wim, 2026-12-05).
                     val due = if (plan != null) GoogleTasks.dueFor(values.ps, z) else JsonNull
-                    val created = gtasks.account(src.acct).create(src.id, title, link, due)
+                    val created = gtasks.account(src.acct).create(src.id, title, GoogleTasks.newNotes(notes, link), due)
                     val id = created.s("id").orEmpty()
                     // A planned time goes to Google through Google Tasks times, never into Planner's plans.
                     val timed = values.ps != null && !Dates.isDateOnly(values.ps)

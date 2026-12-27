@@ -933,11 +933,12 @@ fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destruct
 /**
  * A row of an [InputSheet] led by an icon in a 24dp column, as the event editor's [FormRow]: the
  * field (outlined, with its own label) fills the rest. [icon] null keeps the column empty.
+ * [top] keeps the icon at the first line of a field of several lines.
  */
 @Composable
-fun SheetRow(icon: ImageVector?, content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+fun SheetRow(icon: ImageVector?, top: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = if (top) Alignment.Top else Alignment.CenterVertically) {
+        Box(Modifier.padding(top = if (top) 16.dp else 0.dp).size(24.dp), contentAlignment = Alignment.Center) {
             if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(16.dp))

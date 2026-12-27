@@ -30,6 +30,15 @@ class GoogleTasksTest {
     private val source = GoogleTasksSource("L1", "Mijn taken")
 
     @Test
+    fun `a new task's notes hold what was typed and then the shared link`() {
+        assertNull(GoogleTasks.newNotes("", null))
+        assertNull(GoogleTasks.newNotes("  \n", null))
+        assertEquals("Melk\nBrood", GoogleTasks.newNotes("Melk\nBrood\n", null))
+        assertEquals("https://x.example", GoogleTasks.newNotes("", "https://x.example"))
+        assertEquals("Lezen\nhttps://x.example", GoogleTasks.newNotes("Lezen", "https://x.example"))
+    }
+
+    @Test
     fun `a gtasks source survives the settings round trip and keeps unknown keys`() {
         val doc = json(
             """{"v":1,"projects":[{"id":"p1","name":"A","color":"#3949AB",

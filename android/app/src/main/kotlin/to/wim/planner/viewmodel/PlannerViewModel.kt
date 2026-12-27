@@ -1796,9 +1796,9 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Makes a task; with [slotKey] it then goes into that time slot (at [plan], the slot's times). */
-    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, slotKey: String? = null, onDone: (Boolean) -> Unit) {
+    fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), values: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, slotKey: String? = null, notes: String = "", onDone: (Boolean) -> Unit) {
         write {
-            val task = repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute)
+            val task = repo.createTask(projectId, sourceKey, title, link, deadline, plan, fields, values, deadlineMinute, notes)
             if (task != null && slotKey != null) repo.planTask(task, plan, slotKey, null)
             whenOpen(onDone)(task != null)
         }

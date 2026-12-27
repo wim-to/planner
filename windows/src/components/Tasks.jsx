@@ -53,6 +53,7 @@ import {
     Field,
     FoldHeading,
     IconButton,
+    LinkTextArea,
     PanelActions,
     PanelForm,
     PlaceIcon,
@@ -1100,6 +1101,8 @@ export function TaskForm({
     );
     const [deadline, setDeadline] = useState("");
     const [deadlineTime, setDeadlineTime] = useState("");
+    // Google Tasks only, as on an open task.
+    const [notes, setNotes] = useState("");
     // Wanneer as in the task panel: a time picked in the calendar is the planning.
     const emptyWhen = { day: "", start: "", end: "" };
     // "+" in Kalender on another day than today plans the task for that day (Wim, 2026-12-09).
@@ -1239,6 +1242,7 @@ export function TaskForm({
             ps: range.ps,
             pe: range.pe,
             properties,
+            notes: target.src.type === "gtasks" ? notes : "",
         }, tell);
         // Into the time slot picked, as from the task panel.
         if (key && slot && planAccess !== "day") {
@@ -1313,6 +1317,11 @@ export function TaskForm({
                     access={planAccess}
                 />
             </FormCard>
+            {target?.src.type === "gtasks" && (
+                <Field icon={FIELD_ICON.description} label={t("gtasks.notes")}>
+                    <LinkTextArea rows={4} value={notes} onChange={setNotes} />
+                </Field>
+            )}
             {db && (!fields || fields.defs.length > 0) && (
                 <FormCard title={t("task.properties")}>
                     <ExtraFields

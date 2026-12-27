@@ -110,6 +110,17 @@ test('a Google task moved to a time and right after to another day has that day 
   assert.match(JSON.stringify(google.at(-1)[1]), /2026-12-25/);
 });
 
+test('a new Google task is made with its notes, and without any when the field is empty', async () => {
+  useStore.setState((st) => ({ tasks: {}, settings: { ...st.settings, projects: [{ id: 'P', name: 'P', sources: [{ type: 'gtasks', id: 'L', title: 'Lijst' }] }] } }));
+  google.length = 0;
+  await s().createTask({ projectId: 'P', sourceIndex: 0, title: 'Winkel', notes: 'Melk\nBrood' });
+  await s().createTask({ projectId: 'P', sourceIndex: 0, title: 'Leeg', notes: ' \n' });
+  assert.deepEqual(google, [
+    ['gtasks', { title: 'Winkel', notes: 'Melk\nBrood' }],
+    ['gtasks', { title: 'Leeg' }],
+  ]);
+});
+
 test('a stop of a timer whose start was changed elsewhere stays stopped while Notion lags', async () => {
   const from = (minutes) => new Date(Math.floor(Date.now() / 60000) * 60000 - minutes * 60000).toISOString();
   const pageAt = (start) => ({ id: 'e2', url: 'u', last_edited_time: from(1), properties: { Name: { type: 'title', title: [text('werk')] }, Datum: { type: 'date', date: { start, end: null } }, Status: { type: 'status', status: { name: 'Loopt' } } } });
