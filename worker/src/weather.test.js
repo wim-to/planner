@@ -116,7 +116,7 @@ test('askedTime: not over, not too far, from now when it is going on', () => {
 test('weather: Google finds the place, Open-Meteo gets only rounded coordinates', async () => {
   const r = await ask({ location: 'Café Mokka, Gent', home: 'Brugge', start: at(10), end: at(11), language: 'nl', region: 'be' });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { weather: { kind: 'clear', temp: 10, rain: 0, day: true, place: 'Gent' } });
+  assert.deepEqual(r.body, { weather: { kind: 'clear', temp: 10, rain: 0, day: true, place: 'Gent', lat: 51.05, lon: 3.73 } });
   assert.equal(query(r.calls), 'Café Mokka, Gent');
   const forecast = r.calls.at(-1);
   const sent = new URL(forecast.url).searchParams;

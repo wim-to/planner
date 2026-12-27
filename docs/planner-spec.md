@@ -2494,8 +2494,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   day's label, on the phone at the end of a routine's moment (its day and times alone, without the word Dag; the weather
   goes under them when it doesn't fit) and for an event or project time a row under its end, "8° · 70% regen". The place
   is once under the card: "Weer voor Gent · Open-Meteo" (a link; its licence asks for the name). On the phone the link opens the app Expressive
-  Weather (`dev.vis.weather`) when it is installed, at the day of the weather shown (as it is for moments on several
-  days); that app shows the place chosen there, not the item's.
+  Weather (`dev.vis.weather`) when it is installed, at the place and the day of the weather shown (without a
+  day for moments on several days), with its link `expressiveweather://open?lat=&lon=&name=&day=`. A version of that app without the
+  link opens at the day with the place chosen there.
   With it installed a tap on the weather itself opens it too, at that moment's own day; without it the weather is only
   text (Wim, 2026-12-27). A screen reader hears it in
   words. Never in the calendar views: they are full enough.

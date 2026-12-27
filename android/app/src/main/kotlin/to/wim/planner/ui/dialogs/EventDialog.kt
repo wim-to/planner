@@ -678,7 +678,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
         }
         }
-        weather?.let { WeatherSource(it.place, listOfNotNull(weatherItem), System.currentTimeMillis()) }
+        if (weather != null && weatherItem != null) WeatherSource(listOf(weather to weatherItem))
         FormDivider()
         if (isSlot) {
             // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).

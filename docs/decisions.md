@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-12-27: Expressive Weather opens at the place too
+
+Wim's briefing for a link `expressiveweather://open?lat=&lon=&name=&day=`, proposed to that app (its pull request 24,
+not merged yet). Planner tries it first and falls back to the day only (its notifications' way, 2026-12-26), then
+the website, so it works with today's version and gets the place after an update. This replaces "a place can't be
+passed" of 2026-12-26.
+
+- The server's answer now has the `lat` and `lon` it asked Open-Meteo with (two decimals): both apps show the same
+  place, and Planner never guesses one from a name. An older server or different places: no place in the link.
+- If the link changes before that app takes it, `Weather.appLink` is the only thing to change; until then the
+  fallback works.
+
 ## 2026-12-27: The weather itself opens Expressive Weather
 
 Wim asked to tap the weather, not only the line under it, and only with the app installed. Knowing that
