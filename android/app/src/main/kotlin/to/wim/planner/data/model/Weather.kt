@@ -3,8 +3,11 @@ package to.wim.planner.data.model
 import kotlinx.serialization.json.JsonObject
 import java.time.ZoneId
 
-/** The weather the server gives for one item: [kind] names the icon, [rain] is a chance in percent. */
-data class WeatherInfo(val kind: String, val temp: Int, val rain: Int?, val day: Boolean, val place: String)
+/**
+ * The weather the server gives for one item: [kind] names the icon, [rain] is a chance in percent, [lat]
+ * and [lon] are where it was looked up (rounded to about a kilometre; both null from an older server).
+ */
+data class WeatherInfo(val kind: String, val temp: Int, val rain: Int?, val day: Boolean, val place: String, val lat: Double? = null, val lon: Double? = null)
 
 /**
  * The weather of an opened event, project time or planned routine (docs/planner-spec.md, "Weather"):
@@ -55,6 +58,21 @@ object Weather {
         return items.map { java.time.temporal.ChronoUnit.DAYS.between(today, maxOf(Dates.dayOf(it.start, zone), today)).toInt() }.distinct().singleOrNull()
     }
 
+    /**
+     * The link that opens Expressive Weather at the place of the [shown] weather and the day [ahead] of today
+     * (its README, "Open it from another app"). Without one same known position the place stays out, and that
+     * app shows its own: never a guess from the name.
+     */
+    fun appLink(shown: Collection<WeatherInfo>, ahead: Int?): String {
+        val at = shown.distinctBy { it.lat to it.lon }.singleOrNull()?.takeIf { it.lat != null && it.lon != null }
+        val parts = listOfNotNull(
+            at?.let { "lat=${it.lat}&lon=${it.lon}" },
+            at?.place?.trim()?.takeIf { it.isNotEmpty() && it.length <= 80 }?.let { "name=" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") },
+            ahead?.let { "day=$it" },
+        )
+        return "expressiveweather://open" + if (parts.isEmpty()) "" else parts.joinToString("&", "?")
+    }
+
     /** A routine's planned moment, [minutes] long when it has no end, or null without a day. */
     fun moment(plan: PlanFields, minutes: Int, zone: ZoneId): Item? {
         val day = plan.day ?: return null
@@ -67,8 +85,13 @@ object Weather {
     /** The server's answer, or null when there is nothing to show. */
     fun decode(answer: JsonObject?): WeatherInfo? {
         val o = answer.o("weather") ?: return null
-        return WeatherInfo(o.s("kind") ?: return null, o.i("temp") ?: return null, o.i("rain"), o.b("day") != false, o.s("place").orEmpty())
+        val lat = o.degrees("lat", 90.0)
+        val lon = o.degrees("lon", 180.0)
+        val known = lat != null && lon != null
+        return WeatherInfo(o.s("kind") ?: return null, o.i("temp") ?: return null, o.i("rain"), o.b("day") != false, o.s("place").orEmpty(), lat.takeIf { known }, lon.takeIf { known })
     }
+
+    private fun JsonObject.degrees(key: String, max: Double): Double? = s(key)?.toDoubleOrNull()?.takeIf { it in -max..max }
 }
 
 /** Asks the server ([call]: status, 0 without an answer, and body) and uses an answer again for half an hour. */

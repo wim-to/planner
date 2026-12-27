@@ -1,12 +1,12 @@
 // The weather of one opened event, project time or routine (docs/planner-spec.md, "Weather"):
 //
 //   POST /places/weather {location?, home?, start, end | date, language?, region?}
-//        -> 200 {weather: {kind, temp, rain, day, place} | null}
+//        -> 200 {weather: {kind, temp, rain, day, place, lat, lon} | null}
 //
 // The location (else the home location) becomes coordinates through Google (Places API (New): Text
 // Search for the id only, then Place Details with Essentials fields), and only those coordinates,
 // rounded to about a kilometre, go to Open-Meteo. Every app shows what this answers, so the rules are here.
-// Nothing is stored. `null`: nothing sure to show, and the apps then show nothing.
+// The phone opens a weather app at those same coordinates. Nothing is stored. `null`: nothing sure to show, and the apps then show nothing.
 
 const PLACES = 'https://places.googleapis.com/v1/';
 const FORECAST = 'https://api.open-meteo.com/v1/forecast';
@@ -178,5 +178,5 @@ export async function weatherFor(body, options, key, fetchImpl, now) {
   const r = await fetchImpl(`${FORECAST}?${query}`);
   if (!r.ok) return null;
   const weather = pickWeather(await r.json().catch(() => ({})), time);
-  return weather && { ...weather, place: spot.place };
+  return weather && { ...weather, place: spot.place, lat: Number(spot.lat), lon: Number(spot.lon) };
 }

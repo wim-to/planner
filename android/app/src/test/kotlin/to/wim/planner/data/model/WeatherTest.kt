@@ -97,6 +97,32 @@ class WeatherTest {
     }
 
     @Test
+    fun `the weather app's link has the place and the day, and never a guess`() {
+        fun at(place: String, lat: Double?, lon: Double?) = WeatherInfo("rain", 8, 70, true, place, lat, lon)
+        val gent = at("Gent", 51.05, 3.72)
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("nl-BE")) // A decimal comma.
+        try {
+            assertEquals("expressiveweather://open?lat=51.05&lon=3.72&name=Gent&day=2", Weather.appLink(listOf(gent), 2))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+        assertEquals("expressiveweather://open?lat=-22.91&lon=-43.2&name=S%C3%A3o%20Jo%C3%A3o%20%26%20Co&day=0", Weather.appLink(listOf(at("São João & Co", -22.91, -43.2)), 0))
+        assertEquals("moments on several days", "expressiveweather://open?lat=51.05&lon=3.72&name=Gent", Weather.appLink(listOf(gent, gent.copy(temp = 5)), null))
+        assertEquals("no name", "expressiveweather://open?lat=0.0&lon=0.0&day=1", Weather.appLink(listOf(at("", 0.0, 0.0)), 1))
+        assertEquals("an older server", "expressiveweather://open?day=1", Weather.appLink(listOf(at("Gent", null, null)), 1))
+        assertEquals("different places", "expressiveweather://open?day=1", Weather.appLink(listOf(gent, at("Brugge", 51.21, 3.22)), 1))
+        assertEquals("expressiveweather://open", Weather.appLink(emptyList(), null))
+    }
+
+    @Test
+    fun `the position is read only when it is whole and possible`() {
+        fun read(position: String) = Weather.decode(PlannerJson.parseToJsonElement("""{"weather":{"kind":"rain","temp":8,"rain":70,"day":true,"place":"Gent"$position}}""") as JsonObject)!!.let { it.lat to it.lon }
+        assertEquals(51.05 to -3.0, read(""","lat":51.05,"lon":-3"""))
+        for (x in listOf("", ""","lat":51.05""", ""","lat":null,"lon":3.72""", ""","lat":95,"lon":3.72""", ""","lat":"NaN","lon":3.72""")) assertEquals(x, null to null, read(x))
+    }
+
+    @Test
     fun `an answer is kept for half an hour, a failure is asked again`() = runBlocking {
         var clock = 0L
         var answer: Pair<Int, JsonObject?> = 0 to null

@@ -18,21 +18,26 @@ fun Context.hasWeatherApp(): Boolean = try {
 }
 
 /**
- * Opens the app Expressive Weather (github.com/visiuun/expressive-weather, Wim's choice, 2026-12-26) at
- * the day [ahead] of today, or as it is without one; [url] on a phone without it. The day goes along as
- * that app's own notifications give it (its MainActivity); a version that doesn't know it just opens.
- * The place can't: it shows the one chosen there.
+ * Opens the app Expressive Weather (github.com/visiuun/expressive-weather, Wim's choice, 2026-12-26) with
+ * [link] (Weather.appLink: the place and the day). A version without that link (up to 1.10.0) opens at the
+ * day [ahead] of today, given as its own notifications do, with the place chosen there. [url] on a phone
+ * without the app.
  */
-fun Context.openWeather(ahead: Int?, url: String) {
-    val app = Intent(Intent.ACTION_MAIN).setComponent(WEATHER_APP).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (ahead != null) app.putExtra("dev.vis.weather.OPEN", "day:$ahead")
-    try {
-        startActivity(app)
-    } catch (_: ActivityNotFoundException) {
-        openWeb(url)
-    } catch (_: SecurityException) {
-        openWeb(url) // A version that no longer lets other apps open it.
-    }
+fun Context.openWeather(link: String, ahead: Int?, url: String) {
+    val withPlace = Intent(Intent.ACTION_VIEW, link.toUri()).setPackage(WEATHER_APP.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val dayOnly = Intent(Intent.ACTION_MAIN).setComponent(WEATHER_APP).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (ahead != null) dayOnly.putExtra("dev.vis.weather.OPEN", "day:$ahead")
+    if (!tryStart(withPlace) && !tryStart(dayOnly)) openWeb(url)
+}
+
+/** Starts [intent]; false when nothing on the phone takes it, or it isn't open to other apps. */
+private fun Context.tryStart(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 /**
