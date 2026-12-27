@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind a tile's white icon where the watch doesn't theme it: Planner's blue. -->
+    <color name="tile_icon_background">#2D7FF9</color>
+</resources>

@@ -418,6 +418,8 @@ switch on Android 12+ (device-only, off by default).
 - Tiles fit any round size: the Timer starten and Taken vandaag tiles show one button below 225dp
   and two from 225dp, sharing the space between title and edge button. Each tile has a picture in
   the tile picker (`drawable-nodpi/tile_preview_*.png`, language-neutral, drawn with Planner's blue).
+  The icon above a tile is drawn by Wear OS from the service's `android:icon`: an adaptive icon with a
+  monochrome layer (`drawable/ic_tile_*.xml`), so it takes the watch's colors like the tile itself.
 - Yes/no questions (Taak voltooien?, Timer wisselen?) are Wear's alert dialog with ✓ and ✕; what the
   phone answered shows as Wear's short confirmation (success or failure), never as a form.
 
