@@ -218,6 +218,9 @@ test('Google Tasks times: only connect, forget, read and the two writes, on the 
   await api.request('gtasktimes', { method: 'PUT', path: 'time', body: { id: 'x', date: '2026-12-06', time: '20:00', tz: 'Europe/Brussels' } });
   await api.request('gtasktimes', { method: 'PUT', path: 'deadline', body: { id: 'x', date: '2026-12-24', tz: 'Europe/Brussels' } });
   assert.equal(seen.at(-1).url, 'https://planner.wim.to/gtasktimes/deadline');
+  await api.request('gtasktimes', { method: 'PUT', path: 'done', body: { id: 'x', done: true } });
+  assert.equal(seen.at(-1).url, 'https://planner.wim.to/gtasktimes/done');
+  assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'done' }));
   assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'deadline' }));
   assert.throws(() => validate('gtasktimes', { method: 'PUT', path: 'tasks' }));
   assert.throws(() => validate('gtasktimes', { method: 'GET', path: 'connect' }));

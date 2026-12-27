@@ -143,6 +143,9 @@ sealed interface Notice {
     /** Google Tasks times: the time could not be written to Google and stays in Planner only. */
     data class GoogleTimeFailed(val error: GttError) : Notice
 
+    /** One occurrence of a repeating Google task could not be ticked off, or opened again. */
+    data class GoogleDoneFailed(val error: GttError) : Notice
+
     /** Google Tasks times was connected: Google gave [tasks] tasks, [timed] of them with a time. */
     data class GtaskTimesConnected(val tasks: Int, val timed: Int) : Notice
 

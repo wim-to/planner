@@ -67,7 +67,7 @@ class GtaskTimesRepoTest {
     }
 
     /** The calls made: "METHOD path body" for the Planner server's times and Google Tasks. */
-    private class Setup(val tasksAnswer: () -> HttpResponse, val timeAnswer: () -> HttpResponse) {
+    private class Setup(val tasksAnswer: () -> HttpResponse, val timeAnswer: () -> HttpResponse, val doneAnswer: () -> HttpResponse = { HttpResponse(200, "{}") }) {
         val calls = mutableListOf<String>()
         val notices = mutableListOf<Notice>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -77,6 +77,10 @@ class GtaskTimesRepoTest {
                 url.endsWith("/gtasktimes/time") -> {
                     calls += "$method time $body"
                     timeAnswer()
+                }
+                url.endsWith("/gtasktimes/done") -> {
+                    calls += "$method done $body"
+                    doneAnswer()
                 }
                 url.startsWith(GoogleTasksClient.BASE) -> {
                     calls += "$method gtasks $body"
@@ -224,11 +228,40 @@ class GtaskTimesRepoTest {
         s.scope.cancel()
     }
 
+    private fun withSource(s: Setup) = s.repo.updateSettings { PlannerSettings(projects = listOf(Project("p", "Thuis", "#3366ff", sources = listOf(GoogleTasksSource("L", "Lijst"))))) }
+
     @Test
-    fun `a google-only task is never completed, deleted or changed through the Tasks API`() = runBlocking {
+    fun `an occurrence is ticked off through the server, the next one shows, and undo opens it again`() = runBlocking {
+        val s = Setup({ HttpResponse(200, repeating) }, { HttpResponse(200, "{}") }, { HttpResponse(200, """{"id":"a2","done":true,"version":5}""") })
+        withSource(s)
+        s.repo.loadGtaskTimes(force = true)
+        val t = s.repo.state.value.data.tasks.single()
+        assertTrue(s.repo.canComplete(t))
+        assertTrue(s.repo.completeTask(t))
+        assertEquals(listOf("""PUT done {"id":"a2","done":true}"""), s.calls)
+        assertTrue(s.repo.state.value.data.tasks.none { it.id == t.id })
+        (s.notices.last() as Notice.TaskCompleted).undo!!.invoke()
+        assertEquals("""PUT done {"id":"a2","done":false,"version":5}""", s.calls.last())
+        assertEquals(listOf(t.id), s.repo.state.value.data.tasks.map { it.id })
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `an occurrence Google didn't tick off comes back with the reason`() = runBlocking {
+        val s = Setup({ HttpResponse(200, repeating) }, { HttpResponse(200, "{}") }, { HttpResponse(502, """{"error":"series_changed"}""") })
+        withSource(s)
+        s.repo.loadGtaskTimes(force = true)
+        val t = s.repo.state.value.data.tasks.single()
+        assertFalse(s.repo.completeTask(t))
+        assertEquals(listOf(t.id), s.repo.state.value.data.tasks.map { it.id })
+        assertEquals(listOf<Notice>(Notice.GoogleDoneFailed(GttError.SERIES)), s.notices)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a google-only task is never deleted or changed through the Tasks API`() = runBlocking {
         val s = Setup({ HttpResponse(200, repeating) }, { HttpResponse(200, "{}") })
         val t = deadline.copy(id = "gtasks:a2", title = "Afval", gOnly = true, gRecurring = true)
-        assertFalse(s.repo.completeGoogleTask(t))
         assertFalse(s.repo.deleteTask(t))
         assertFalse(s.repo.updateGoogleTask(t, JsonObject(mapOf("title" to JsonPrimitive("X"))), t.copy(title = "X")))
         // Its planning in Google's date is read-only too (Wim, 2026-12-04).

@@ -31,6 +31,11 @@ export function createGtaskTimesClient(request) {
     setTime: (id, date, time, tz, email) => call('PUT', 'time', { id, date, time: time || null, tz, ...(email ? { email } : {}) }),
     /** Sets (or, `date` null, clears) a task's deadline in Google: a day, Google keeps no time. */
     setDeadline: (id, date, tz, email) => call('PUT', 'deadline', { id, date: date || null, tz, ...(email ? { email } : {}) }),
+    /**
+     * Ticks one occurrence of a repeating task off in Google, or opens it again (`version`: what the
+     * tick answered). The rest of the series stays; the server checks that.
+     */
+    setDone: (id, done, email, version) => call('PUT', 'done', { id, done, ...(email ? { email } : {}), ...(version != null ? { version } : {}) }),
   };
 }
 
@@ -52,6 +57,7 @@ export function errorKey(e) {
   if (code === 'unreachable') return 'gtt.errUnreachable';
   if (code === 'invalid_request') return 'gtt.errInvalid';
   if (code === 'unknown_outcome') return 'gtt.errUnknown';
+  if (code === 'series_changed') return 'gtt.errSeries';
   return 'gtt.errOther';
 }
 
@@ -161,7 +167,7 @@ export function deadlineAccess(task, { timesConnected = false, index = null } = 
  * they not, the list holding the source's own tasks (matched by id, so the same account). Per repeating series the first open occurrence comes back
  * (as the Google Tasks app shows it), unless the API already gave one of the series. Never a task
  * without a series: the Tasks API gives every single task, so one it leaves out was deleted. Shaped as the Tasks API's answer, with `gOnly`: the
- * Tasks API can't change these, so they are read-only in Planner.
+ * Tasks API can't change these, so in Planner they can only be ticked off (`setDone`).
  */
 export function googleOnlyTasks(list, times, listId) {
   const open = Object.entries(times || {}).filter(([, t]) => t && !t.done && t.date);

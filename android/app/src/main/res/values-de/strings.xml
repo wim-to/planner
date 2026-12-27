@@ -406,7 +406,7 @@
     <string name="source_add_gtasks">Google Tasks hinzufügen</string>
     <string name="gtasks_pick_list">Liste wählen</string>
     <string name="gtasks_no_lists">Keine Listen</string>
-    <string name="gtasks_repeating_only">Diese wiederkehrende Aufgabe hakst du in Google Tasks ab oder änderst sie dort.</string>
+    <string name="gtasks_repeating_only">Diese wiederkehrende Aufgabe änderst du in Google Kalender.</string>
     <string name="gtasks_repeating_when">Datum und Uhrzeit einer wiederkehrenden Aufgabe änderst du in Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks speichert hier nur den Tag.</string>
     <string name="notice_read_only_planning">Diese Planung änderst du im Dienst der Aufgabe.</string>
@@ -768,7 +768,9 @@
     <string name="gtt_err_invalid">Gib eine E-Mail-Adresse und das oauth_token ein.</string>
     <string name="gtt_err_other">Etwas ist schiefgelaufen. Versuche es später erneut.</string>
     <string name="gtt_write_failed">Die Uhrzeit wurde nicht in Google Tasks gespeichert: %1$s</string>
-    <string name="gtt_err_unknown">Google zeigt die Änderung nicht. Prüfe es in Google Tasks.</string>
+    <string name="gtt_err_unknown">Google zeigt die Änderung nicht. Prüfe es in Google Kalender.</string>
+    <string name="gtt_err_series">Google hat auch einen anderen Termin dieser Aufgabe geändert. Prüfe die Serie in Google Kalender.</string>
+    <string name="gtt_done_failed">Nicht gespeichert: %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d offene Aufgabe</item>
         <item quantity="other">%1$d offene Aufgaben</item>

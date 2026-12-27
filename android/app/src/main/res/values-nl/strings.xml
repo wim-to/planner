@@ -406,7 +406,7 @@
     <string name="source_add_gtasks">Google Tasks toevoegen</string>
     <string name="gtasks_pick_list">Kies een lijst</string>
     <string name="gtasks_no_lists">Geen lijsten</string>
-    <string name="gtasks_repeating_only">Deze herhalende taak vink je af of wijzig je in Google Tasks.</string>
+    <string name="gtasks_repeating_only">Deze herhalende taak wijzig je in Google Agenda.</string>
     <string name="gtasks_repeating_when">Datum en uur van een herhalende taak wijzig je in Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks bewaart hier alleen de dag.</string>
     <string name="notice_read_only_planning">Deze planning wijzig je in de dienst van de taak.</string>
@@ -768,7 +768,9 @@
     <string name="gtt_err_invalid">Vul een e-mailadres en de oauth_token in.</string>
     <string name="gtt_err_other">Er ging iets mis. Probeer later opnieuw.</string>
     <string name="gtt_write_failed">Het uur is niet opgeslagen in Google Tasks: %1$s</string>
-    <string name="gtt_err_unknown">Google toont de wijziging niet. Kijk na in Google Tasks.</string>
+    <string name="gtt_err_unknown">Google toont de wijziging niet. Kijk na in Google Agenda.</string>
+    <string name="gtt_err_series">Google wijzigde ook een andere keer van deze taak. Kijk de reeks na in Google Agenda.</string>
+    <string name="gtt_done_failed">Niet opgeslagen: %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d open taak</item>
         <item quantity="other">%1$d open taken</item>

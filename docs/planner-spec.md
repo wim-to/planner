@@ -344,7 +344,8 @@ every source:
   together). Google tasks appear only once
   Google's times are read (the last ones are cached), never first without their time (Wim,
   2026-12-04). Repeating tasks the Tasks API leaves out come from this access: per series its first
-  open occurrence, which Planner shows read-only (completed, edited and planned in Google Tasks);
+  open occurrence, which Planner can tick off (only that occurrence, `PUT /gtasktimes/done`; Ongedaan maken opens it
+  again) but otherwise shows read-only (edited and planned in Google);
   Openen in Google Tasks opens tasks.google.com for them. A repeating task's date and time are
   read-only in Planner;
 - neither: the task has no dates in the service; its planning goes in the `planning` document.
@@ -935,8 +936,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   every device. The setting shows in red ("Kies een status") until chosen. A notification's
   Voltooien and the watch can't ask: they say to open the task in the app. ClickUp: the list's first status of type done, else
   closed. The task leaves the lists at once and the toast or snackbar offers Ongedaan maken (the old
-  status back). Where the source can't hold "done" (a Notion database without a Complete status, a
-  repeating Google task only Google's sync service shows) there is no circle or button
+  status back). Where the source can't hold "done" (a Notion database without a Complete status) there is no circle or button
   (Windows/web `lib/taskCompletion.js`, Android `TaskCompletion`; one entry point,
   `PlannerRepository.completeTask`, also for the watch).
   The status filter lists every status of the Notion databases (their schema), not only the

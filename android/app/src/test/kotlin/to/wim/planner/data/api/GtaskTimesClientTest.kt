@@ -61,6 +61,17 @@ class GtaskTimesClientTest {
     }
 
     @Test
+    fun `an occurrence is ticked off, and opened again with the version of its tick`() = runBlocking {
+        val bodies = mutableListOf<String?>()
+        val (c, http) = client(mutableListOf(HttpResponse(200, """{"id":"id1","done":true,"version":5}"""), HttpResponse(200, "{}")), bodies)
+        assertEquals(5L, c.setDone("id1", true, "a@b.c"))
+        c.setDone("id1", false, "a@b.c", 5)
+        assertEquals("PUT https://planner.wim.to/gtasktimes/done Bearer g", http.requests[0])
+        assertEquals("""{"id":"id1","done":true,"email":"a@b.c"}""", bodies[0])
+        assertEquals("""{"id":"id1","done":false,"email":"a@b.c","version":5}""", bodies[1])
+    }
+
+    @Test
     fun `a refused call keeps the server's error code`() = runBlocking {
         val (c, _) = client(
             mutableListOf(HttpResponse(422, """{"error":"refused","google":"BadAuthentication"}"""), HttpResponse(410, """{"error":"expired"}""")),

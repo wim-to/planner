@@ -5,7 +5,8 @@ import { statusInfo } from './notion.js';
  * Google Tasks marks it completed, Notion sets the status chosen for the database (`notionDone`), ClickUp the
  * list's first "done" (else "closed") status. A task whose source has no such status can't be
  * ticked off from Planner (spec, "Read-only where the service can't hold it"). As Android's
- * `TaskCompletion`.
+ * `TaskCompletion`. An occurrence of a repeating Google task that only Google's sync service shows is
+ * ticked off through the Planner server (2026-12-27).
  */
 
 /** Notion: the names of the database's Complete group statuses, in its order. */
@@ -41,7 +42,7 @@ export function clickUpDone(statuses) {
 
 /** Whether `task` can be ticked off from Planner; `schema` is its Notion database's, when known. */
 export function canComplete(task, schema) {
-  if (!task || task.done || task.gOnly) return false;
+  if (!task || task.done) return false;
   if (task.src === 'notion') return notionChoices(schema).length > 0;
   return !!task.listId;
 }

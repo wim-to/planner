@@ -408,7 +408,7 @@
     <string name="source_add_gtasks">Add Google Tasks</string>
     <string name="gtasks_pick_list">Choose a list</string>
     <string name="gtasks_no_lists">No lists</string>
-    <string name="gtasks_repeating_only">Complete or change this repeating task in Google Tasks.</string>
+    <string name="gtasks_repeating_only">Change this repeating task in Google Calendar.</string>
     <string name="gtasks_repeating_when">Change the date and time of a repeating task in Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks keeps only the day here.</string>
     <string name="notice_read_only_planning">Change this planning in the task’s own service.</string>
@@ -771,7 +771,9 @@
     <string name="gtt_err_invalid">Fill in an email address and the oauth_token.</string>
     <string name="gtt_err_other">Something went wrong. Try again later.</string>
     <string name="gtt_write_failed">The time wasn’t saved in Google Tasks: %1$s</string>
-    <string name="gtt_err_unknown">Google doesn’t show the change. Check in Google Tasks.</string>
+    <string name="gtt_err_unknown">Google doesn’t show the change. Check in Google Calendar.</string>
+    <string name="gtt_err_series">Google also changed another occurrence of this task. Check the series in Google Calendar.</string>
+    <string name="gtt_done_failed">Not saved: %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d open task</item>
         <item quantity="other">%1$d open tasks</item>

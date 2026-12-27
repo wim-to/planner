@@ -32,7 +32,7 @@ data class GttEntry(
 data class GttAccount(val email: String, val error: GttError? = null, val errorDetail: String? = null)
 
 /** Why a call to the Planner server's Google Tasks times failed: each has its own message. */
-enum class GttError { REFUSED, OTHER_ACCOUNT, EXPIRED, UNREACHABLE, INVALID, UNKNOWN, OTHER }
+enum class GttError { REFUSED, OTHER_ACCOUNT, EXPIRED, UNREACHABLE, INVALID, UNKNOWN, SERIES, OTHER }
 
 /**
  * What Planner knows of Google Tasks times: [connected] with Google's [tasks] and the [email] of
@@ -149,6 +149,7 @@ object GtaskTimes {
         code == "unreachable" -> GttError.UNREACHABLE
         code == "invalid_request" -> GttError.INVALID
         code == "unknown_outcome" -> GttError.UNKNOWN
+        code == "series_changed" -> GttError.SERIES
         else -> GttError.OTHER
     }
 
@@ -309,7 +310,7 @@ object GtaskTimes {
      * Per repeating series the first open occurrence comes back (as the Google Tasks app shows it),
      * unless the API already gave one of the series. Never a task without a series: the Tasks API
      * gives every single task, so one it leaves out was deleted. Shaped as the Tasks API's answer, with `gOnly`: the Tasks API can't change
-     * these, so Planner only plans them. The same rules as Windows' googleOnlyTasks.
+     * these; the Planner server can tick them off. The same rules as Windows' googleOnlyTasks.
      */
     fun googleOnlyTasks(list: List<Task>, times: Map<String, GttEntry>?, listId: String?): List<JsonObject> {
         val open = times.orEmpty().filter { (_, t) -> !t.done && t.date != null }
