@@ -120,6 +120,8 @@ test('initialize, server/discover, tools/list and notifications', async () => {
     assert.equal(tool.run, undefined);
   }
   assert.equal(list.body.result.tools.find((t) => t.name === 'delete_event').annotations.destructiveHint, true);
+  // With `remove` it deletes a calendar event.
+  assert.equal(list.body.result.tools.find((t) => t.name === 'plan_routine').annotations.destructiveHint, true);
   const note = await handleRequest(new Request(`${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), headers: { Authorization: `Bearer ${token}` } }), env, fetch, { now: NOW });
   assert.equal(note.status, 202);
   const missing = await rpc(env, token, fetch, 'resources/list');

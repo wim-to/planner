@@ -98,6 +98,10 @@ class RecurrenceTest {
         fun move(rule: String, from: String, to: String, hour: Int = 10) = Recurrence.move(listOf("RRULE:$rule"), at(from), at(to, hour), false, zone).single().removePrefix("RRULE:")
         assertEquals("FREQ=WEEKLY;BYDAY=WE", move("FREQ=WEEKLY;BYDAY=MO", "2026-11-02", "2026-11-04"))
         assertEquals("FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,SU", move("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR", "2026-11-02", "2026-11-04"))
+        // The days of one week stay in one week.
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TU;WKST=SU", move("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE", "2026-11-02", "2026-11-01"))
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=MO,WE", move("FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,TU", "2026-11-01", "2026-11-02"))
+        assertEquals("FREQ=WEEKLY;BYDAY=SU,TU", move("FREQ=WEEKLY;BYDAY=MO,WE", "2026-11-02", "2026-11-01"))
         assertEquals("FREQ=WEEKLY;BYDAY=FR", move("FREQ=WEEKLY;BYDAY=WE", "2026-11-04", "2026-10-30"))
         assertEquals("FREQ=MONTHLY;BYMONTHDAY=4", move("FREQ=MONTHLY;BYMONTHDAY=2", "2026-11-02", "2026-11-04"))
         assertEquals("FREQ=MONTHLY;BYDAY=2TU", move("FREQ=MONTHLY;BYDAY=1MO", "2026-11-02", "2026-11-10"))

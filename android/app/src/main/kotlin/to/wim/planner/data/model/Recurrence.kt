@@ -244,8 +244,11 @@ object Recurrence {
             if (!line.startsWith("RRULE:")) return@mapNotNull mapDates(line, zone, allDay, next) { if (months != null) months.occurrence(it) else moveOn(it, from, to, allDay, zone, next) }
             val parts = line.removePrefix("RRULE:").split(';').filter { it.isNotEmpty() }.map { it.substringBefore('=').uppercase() to it.substringAfter('=').uppercase() }
             val freq = parts.firstOrNull { it.first == "FREQ" }?.second
-            "RRULE:" + parts.joinToString(";") { (k, v) ->
+            val weekStart = if (freq == "WEEKLY") movedWeekStart(parts.toMap(), days) else null
+            val all = if (weekStart != null && parts.none { it.first == "WKST" }) parts + ("WKST" to weekStart) else parts
+            "RRULE:" + all.joinToString(";") { (k, v) ->
                 val value = when {
+                    k == "WKST" -> weekStart
                     k == "UNTIL" -> readUntil(v, a, zone)?.let { it.atZone(zone).toInstant().toEpochMilli() }?.let { until(months?.until(it) ?: moveOn(it, from, to, allDay, zone, next), allDay, next) }
                     days == 0L -> null
                     k == "BYDAY" && freq == "WEEKLY" -> v.split(',').joinToString(",") { d -> DAYS.indexOf(d).let { if (it < 0) d else DAYS[Math.floorMod(it + days, 7)] } }
@@ -257,6 +260,19 @@ object Recurrence {
                 "$k=${value ?: v}"
             }
         }
+    }
+
+    /**
+     * Every 2 weeks on Monday and Wednesday, a day earlier: Sunday would fall in the week before Tuesday's.
+     * When only some of the weekdays pass the start of the week, that start (WKST) moves along; else null.
+     * Windows: moveWeekStart.
+     */
+    private fun movedWeekStart(parts: Map<String, String>, days: Long): String? {
+        val start = DAYS.indexOf(parts["WKST"] ?: "MO")
+        val weekdays = parts["BYDAY"].orEmpty().split(',').map { DAYS.indexOf(it) }
+        if ((parts["INTERVAL"]?.toIntOrNull() ?: 1) < 2 || start < 0 || -1 in weekdays) return null
+        if (weekdays.distinctBy { Math.floorDiv(Math.floorMod(it - start, 7) + days, 7L) }.size < 2) return null
+        return DAYS[Math.floorMod(start + days, 7)]
     }
 
     private val DATE_LINE = Regex("(EXDATE|RDATE)([^:]*):(.*)")

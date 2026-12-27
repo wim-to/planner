@@ -1772,12 +1772,19 @@ private fun TaskChip(
 private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, oneLine: Boolean = false, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
+    val kind = stringResource(R.string.kind_task)
+    val planned = Planning.planOf(t, ZoneId.systemDefault())?.let { Format.planned(t, it) }
+    // The time isn't written on the block; a screen reader still says it.
+    val spoken = Modifier.semantics {
+        contentDescription = listOfNotNull(kind, t.title, planned).joinToString()
+    }
     // A task with no end is [oneLine] high.
     if (narrow) {
         // A narrow column: the icon inside the title, wrapped over the block.
         Box(
             modifier.plannedLook(color, surface, shape)
                 .clickable(onClick = onOpen)
+                .then(spoken)
                 .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
                 .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
             contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
@@ -1789,6 +1796,7 @@ private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Mod
     Row(
         modifier.plannedLook(color, surface, shape)
             .clickable(onClick = onOpen)
+            .then(spoken)
             .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
             .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
         verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,

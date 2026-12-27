@@ -513,7 +513,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun window(ahead: Boolean = false): Pair<Long, Long> {
         val days = visibleDays()
-        val around = if (ahead) listOf(days.first().minusWeeks(AHEAD_WEEKS), days.last().plusWeeks(AHEAD_WEEKS)) else days
+        val top = CalendarRange.firstOnScreen(_view.value.view, days)
+        val around = if (ahead) listOf(top.minusWeeks(AHEAD_WEEKS), days.last().plusWeeks(AHEAD_WEEKS)) else listOf(top, days.last())
         val (first, end) = CalendarRange.loadWindow(around, settings.value.weekStart)
         return Dates.startOfDay(first, zone) to Dates.startOfDay(end, zone)
     }
@@ -529,7 +530,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val from = Dates.startOfDay(days.first(), zone)
         val to = Dates.startOfDay(days.last().plusDays(1), zone)
         val data = state.value.data
-        val inside = { a: Long, b: Long -> b > a && from >= a && to <= b }
+        val top = Dates.startOfDay(CalendarRange.firstOnScreen(_view.value.view, days), zone)
+        val inside = { a: Long, b: Long -> b > a && top >= a && to <= b }
         val busy = loading
         if (busy != null && inside(busy.first, busy.second)) return
         // Loaded already: shown at once; close to the edge the weeks beyond are loaded meanwhile.

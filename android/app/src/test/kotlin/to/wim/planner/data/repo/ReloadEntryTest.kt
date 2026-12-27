@@ -59,6 +59,8 @@ class ReloadEntryTest {
         }
     }
 
+    private lateinit var accounts: Accounts
+
     private val cfg = TimeConfig(
         "tdb", "Naam", "Datum", "Status", "Bezig", "Klaar",
         extraProps = listOf(ExtraProp("Gekoppeld project", "relation", required = true)),
@@ -75,7 +77,7 @@ class ReloadEntryTest {
             save(Service.GOOGLE, Accounts.MAIN, StoredAccount("g", "r", null))
             save(Service.NOTION, StoredAccount("n", "r", null))
         }
-        val accounts = Accounts(store, FakeAuthApi())
+        val accounts = Accounts(store, FakeAuthApi()).also { this.accounts = it }
         val google = ServiceCaller(http, accounts, Service.GOOGLE)
         return PlannerRepository(
             accounts = accounts,
@@ -110,6 +112,18 @@ class ReloadEntryTest {
         assertFalse(TimeTracking.stopNeedsApp(cfg, fresh))
         assertEquals(linked.replace("-", ""), fresh.extraValues["Gekoppeld project"]?.replace("-", ""))
         assertEquals(fresh, repo.runningEntry())
+        scope.cancel()
+    }
+
+    @Test
+    fun `a disconnected Notion account takes its running timer along, one out of reach keeps it`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val repo = repo(scope, "Bezig", FakeHttp { _, _, _, _ -> HttpResponse(500, "{}") })
+        repo.refresh(1_000, 2_000)
+        assertEquals(entryId.replace("-", ""), repo.runningEntry()?.id)
+        accounts.disconnect(Service.NOTION)
+        repo.refresh(1_000, 2_000)
+        assertEquals("nobody could stop it here", null, repo.runningEntry())
         scope.cancel()
     }
 

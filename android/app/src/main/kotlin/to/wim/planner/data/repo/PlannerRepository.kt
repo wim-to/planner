@@ -1259,11 +1259,13 @@ class PlannerRepository(
         old: PlannerData,
         errors: MutableMap<String, LoadError>,
     ): Pair<List<TimeEntry>, Map<String, NotionSchema>> = coroutineScope {
-        if (!accounts.isConnected(Service.NOTION)) return@coroutineScope old.entries to emptyMap()
+        val timeProjects = s.projects.filter { it.time?.ready == true }
+        val gone = goneTimeProjects(timeProjects)
+        val kept = old.entries.filterNot { it.projectId in gone }
+        if (!accounts.isConnected(Service.NOTION)) return@coroutineScope kept to emptyMap()
         val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
         val z = zone()
         val failed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-        val timeProjects = s.projects.filter { it.time?.ready == true }
         val jobs = timeProjects.map { p ->
             async {
                 val cfg = p.time!!
@@ -1291,16 +1293,26 @@ class PlannerRepository(
         val loaded = jobs.awaitAll().flatten().distinctBy { it.id }
         // A failed query never clears entries or the running timer; a start or stop made here is
         // covered for a minute while Notion's query catches up.
-        val r = TimeTracking.reconcile(loaded, old.entries, failed, recentlyStarted, recentlyStopped, clock(), old.activeTimerId)
+        val r = TimeTracking.reconcile(loaded, kept, failed, recentlyStarted, recentlyStopped, clock(), old.activeTimerId)
         if (r.stoppedElsewhere != null && timeProjects.any { it.id == r.stoppedElsewhere.projectId }) _notices.emit(Notice.TimerStoppedElsewhere)
         r.entries to schemas
     }
 
     /**
+     * The [projects] whose time account was disconnected: nothing of it stays, also not a running timer nobody
+     * could stop here. One that has to sign in again, or sign-ins that can't be read now, keep what was loaded.
+     */
+    private fun goneTimeProjects(projects: List<Project>): Set<String> =
+        if (demo != null || !accounts.storeOpen) emptySet()
+        else projects.filter { accounts.status(Service.NOTION, it.time?.acct) == AccountStatus.DISCONNECTED }.mapTo(HashSet()) { it.id }
+
+    /**
      * The last 15 stopped entries over all time projects (Time Tracker's "Recent"): per project the
      * done ones, newest first. A project that fails keeps what [old] had for it; the flag says so.
      */
-    private suspend fun loadRecentEntries(s: PlannerSettings, old: List<TimeEntry>): Pair<List<TimeEntry>, Boolean> = coroutineScope {
+    private suspend fun loadRecentEntries(s: PlannerSettings, before: List<TimeEntry>): Pair<List<TimeEntry>, Boolean> = coroutineScope {
+        val gone = goneTimeProjects(s.projects.filter { it.time?.ready == true })
+        val old = before.filterNot { it.projectId in gone }
         if (!accounts.isConnected(Service.NOTION)) return@coroutineScope old to false
         val z = zone()
         var failed = false
@@ -3078,6 +3090,9 @@ class PlannerRepository(
         }
     }
 
+    /** Google tasks completed here since the start: gone from the lists, so their hidden (snoozed) reminders find them here. */
+    val doneHere = java.util.concurrent.ConcurrentHashMap<String, Task>()
+
     /** Marks a Google Tasks task completed: it leaves the lists; "Ongedaan maken" sets it back to needsAction and reloads. */
     suspend fun completeGoogleTask(task: Task): Boolean {
         // Only Google's sync service shows it: completed in Google Tasks itself.
@@ -3087,6 +3102,7 @@ class PlannerRepository(
         removeTask(task)
         return try {
             gtasksFor(task).patch(list, task.rawId, JsonObject(mapOf("status" to JsonPrimitive("completed"))))
+            doneHere[task.id] = task.copy(statusGroup = "complete")
             gttDone(task)
             _notices.emit(Notice.TaskCompleted { reopenGoogleTask(task) })
             true
@@ -3195,6 +3211,7 @@ class PlannerRepository(
             return
         }
         // Back in the lists at once, then reloaded for the range on screen.
+        doneHere.remove(task.id)
         replaceOrAdd(task)
         val (from, to) = lastWindow ?: _state.value.data.let { it.rangeFrom to it.rangeTo }
         refresh(from, to, manual = true)

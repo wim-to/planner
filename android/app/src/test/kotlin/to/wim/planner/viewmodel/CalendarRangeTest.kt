@@ -34,6 +34,17 @@ class CalendarRangeTest {
     }
 
     @Test
+    fun `Maand loads the weeks above a month that starts on the first day of the week`() {
+        // 1 March 2027 is a Monday: its own weeks hold no day of February, but scrolling there shows some.
+        val days = CalendarRange.days(CalView.MONTH, LocalDate.of(2027, 3, 1), 1)
+        assertEquals(LocalDate.of(2027, 3, 1), days.first())
+        val top = CalendarRange.firstOnScreen(CalView.MONTH, days)
+        assertEquals(LocalDate.of(2027, 2, 8), top)
+        assertEquals(LocalDate.of(2027, 1, 25), CalendarRange.loadWindow(listOf(top, days.last()), 1).first)
+        assertEquals(days.first(), CalendarRange.firstOnScreen(CalView.WEEK, days))
+    }
+
+    @Test
     fun `a 3-day view across a month end loads both months`() {
         val days = CalendarRange.days(CalView.THREE_DAYS, LocalDate.of(2026, 11, 30), 1)
         val (from, end) = CalendarRange.loadWindow(days, 1)

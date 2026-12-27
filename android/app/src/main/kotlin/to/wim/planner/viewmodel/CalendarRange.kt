@@ -68,6 +68,13 @@ object CalendarRange {
         return first to Dates.weekStartOf(last, weekStart).plusWeeks(2)
     }
 
+    /** Maand scrolls by the week: its middle row says which month it is, so up to this many weeks above that month show too. */
+    private const val MONTH_ABOVE_WEEKS = 3L
+
+    /** The first day that can be on screen in [view] when it says it shows [days]. */
+    fun firstOnScreen(view: CalView, days: List<LocalDate>): LocalDate =
+        if (view == CalView.MONTH) days.first().minusWeeks(MONTH_ABOVE_WEEKS) else days.first()
+
     /** How far a fling carries on after the finger lifts, in seconds of its speed. */
     private const val GLIDE_SECONDS = 0.2f
 

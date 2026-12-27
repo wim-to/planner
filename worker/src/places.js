@@ -16,7 +16,7 @@
 
 import { googleUser } from './sync.js';
 import { askWriter } from './writerclient.js';
-import { weatherFor } from './weather.js';
+import { LookupError, weatherFor } from './weather.js';
 
 const BASE = 'https://places.googleapis.com/v1/';
 const MAX_INPUT = 200;
@@ -92,7 +92,15 @@ export async function handlePlaces(request, env, fetchImpl = fetch, now = Date.n
     const answer = await askWriter(env, sub, { op: 'places', sub });
     if (answer && answer.status === 429) return json(429, { error: 'busy' });
   }
-  if (path === 'weather') return json(200, { weather: await weatherFor(body, options(body), env.PLACES_API_KEY, fetchImpl, now()) });
+  if (path === 'weather') {
+    try {
+      return json(200, { weather: await weatherFor(body, options(body), env.PLACES_API_KEY, fetchImpl, now()) });
+    } catch (e) {
+      // The apps keep a 200 for half an hour, so a hiccup must not look like "no weather".
+      if (e instanceof LookupError) return json(502, { weather: null });
+      throw e;
+    }
+  }
   const headers = { 'Content-Type': 'application/json', 'X-Goog-Api-Key': env.PLACES_API_KEY };
 
   if (path === 'autocomplete') {
