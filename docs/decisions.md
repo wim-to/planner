@@ -1,5 +1,11 @@
 # Technical decisions
 
+## 2026-12-27: The weather itself opens Expressive Weather
+
+Wim asked to tap the weather, not only the line under it, and only with the app installed. Knowing that
+needs a `<queries>` entry for `dev.vis.weather` in the manifest: it lets Planner see that one app, is not a
+permission and asks nothing. Each moment opens at its own day.
+
 ## 2026-12-26: The phone's weather link opens Expressive Weather
 
 Wim asked for his own weather app instead of Open-Meteo's website under the weather. The app has no

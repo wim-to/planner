@@ -3,6 +3,7 @@ package to.wim.planner.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,6 +45,8 @@ import to.wim.planner.R
 import to.wim.planner.data.model.Weather
 import to.wim.planner.data.model.WeatherInfo
 import to.wim.planner.viewmodel.PlannerViewModel
+
+private const val OPEN_METEO = "https://open-meteo.com/"
 
 /** The icon and the name of each kind the server answers (worker/src/weather.js, kindOf); null: one this app doesn't know. */
 private fun weatherIcon(kind: String, day: Boolean): Pair<ImageVector, Int>? = when (kind) {
@@ -79,22 +83,34 @@ fun rememberWeather(vm: PlannerViewModel, item: Weather.Item?, home: String): We
 @Composable
 private fun rainText(w: WeatherInfo): String? = w.rain?.let { stringResource(if (w.kind == "snow") R.string.weather_snow_chance else R.string.weather_rain_chance, it) }
 
-/** The weather at the end of a planned moment's row: "8° · 70%"; a screen reader hears it in words. */
+/** Opens Expressive Weather at the day of [item], or null on a phone without it: then the weather is only text (Wim, 2026-12-27). */
 @Composable
-fun WeatherTag(w: WeatherInfo, modifier: Modifier = Modifier) {
+private fun weatherTap(item: Weather.Item?): (() -> Unit)? {
+    val context = LocalContext.current
+    val installed = remember(context) { context.hasWeatherApp() }
+    if (!installed || item == null) return null
+    return { context.openWeather(Weather.dayAhead(listOf(item), System.currentTimeMillis(), ZoneId.systemDefault()), OPEN_METEO) }
+}
+
+/** The weather at the end of a planned moment's row: "8° · 70%"; a screen reader hears it in words. A tap: [weatherTap]. */
+@Composable
+fun WeatherTag(w: WeatherInfo, item: Weather.Item?) {
     val (icon, name) = weatherIcon(w.kind, w.day) ?: return
     val words = listOfNotNull(stringResource(name), "${w.temp}°", rainText(w)).joinToString(", ")
-    Row(modifier.clearAndSetSemantics { contentDescription = words }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val tap = weatherTap(item)
+    // As high as the day beside it, so it is easy to hit without opening the day.
+    val open = if (tap == null) Modifier.padding(vertical = 4.dp) else Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.open_in_weather_app), role = Role.Button, onClick = tap).heightIn(min = 48.dp).padding(horizontal = 8.dp)
+    Row(open.clearAndSetSemantics { contentDescription = words }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(listOfNotNull("${w.temp}°", w.rain?.let { "$it%" }).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
-/** The weather of an event or project time, a row under its times: they already end their rows. */
+/** The weather of an event or project time, a row under its times: they already end their rows. A tap: [weatherTap]. */
 @Composable
-fun WeatherRow(w: WeatherInfo) {
+fun WeatherRow(w: WeatherInfo, item: Weather.Item?) {
     val (icon, name) = weatherIcon(w.kind, w.day) ?: return
-    FormRow(null, leading = { Icon(icon, stringResource(name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }) {
+    FormRow(null, leading = { Icon(icon, stringResource(name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }, onClick = weatherTap(item), onClickLabel = stringResource(R.string.open_in_weather_app)) {
         Text(listOfNotNull("${w.temp}°", rainText(w)).joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
 }
@@ -108,7 +124,7 @@ fun WeatherSource(place: String, items: Collection<Weather.Item>, now: Long) {
     val context = LocalContext.current
     Text(
         (if (place.isEmpty()) "" else stringResource(R.string.weather_for, place) + " · ") + "Open-Meteo",
-        Modifier.padding(horizontal = 32.dp).clickable(role = Role.Button) { context.openWeather(Weather.dayAhead(items, now, ZoneId.systemDefault()), "https://open-meteo.com/") }.minimumInteractiveComponentSize().wrapContentHeight(),
+        Modifier.padding(horizontal = 32.dp).clickable(role = Role.Button) { context.openWeather(Weather.dayAhead(items, now, ZoneId.systemDefault()), OPEN_METEO) }.minimumInteractiveComponentSize().wrapContentHeight(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

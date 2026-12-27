@@ -425,6 +425,7 @@
     <string name="task_complete_for">%1$s voltooien</string>
     <string name="notice_task_deleted">Taak verwijderd</string>
     <string name="open_in_gtasks">Openen in Google Tasks</string>
+    <string name="open_in_weather_app">Openen in Expressive Weather</string>
     <string name="error_prop_missing">“%1$s” bestaat niet meer in %2$s. Kies een andere datumeigenschap in Instellingen.</string>
     <string name="error_google_scope">Meld je opnieuw aan bij Google en vink alle toestemmingen aan</string>
     <string name="place_planner">Planner</string>
