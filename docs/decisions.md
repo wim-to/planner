@@ -1,5 +1,14 @@
 # Technical decisions
 
+## 2026-12-27: Routines under their next date in the calendar's list
+
+Every routine not due today stood under Later, also one due tomorrow. Wim chose to keep them all in the list, under
+their next date as tasks are (over showing them only on the day itself), so planning ahead by dragging stays
+possible. A missed routine still isn't carried over (2026-12-13).
+
+- A planned routine shows its next planned moment as a label, as a task; one not due today has no tick circle.
+- The phone's sheet also followed the Routines tab's filter, unlike the PC. Now only the sheet's own filter applies.
+
 ## 2026-12-27: Expressive Weather opens at the place too
 
 Wim's briefing for a link `expressiveweather://open?lat=&lon=&name=&day=`, proposed to that app (its pull request 24,

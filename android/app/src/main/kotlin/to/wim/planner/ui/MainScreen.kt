@@ -952,7 +952,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The list under the calendar (a phone's sheet) or beside it (a tablet): Taken, Tijd or Routines,
             // to drag into the calendar. Its first row chooses the list, holds that list's filter and opens
             // it one step further. A planned task or routine dragged back onto its list leaves the calendar.
-            // The routines in the one list with the tasks (when its Routines chip is on and they are set up).
+            // The routines in the one list with the tasks (when they are set up). Only the drawer's own filter
+            // applies to it ([TasksPanel] drawerHidden), never the Routines tab's (Wim, 2026-12-27).
             val todoRoutines = if (routinesReady) {
                 // What is still to do or plan: a finished routine is gone, as a finished task (Wim, 2026-12-26).
                 val shown = remember(routinesNow.list, routinesNow.all, model.now / 3_600_000, settings.weekStart) {
@@ -960,7 +961,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     routinesNow.list.filterNot { to.wim.planner.data.model.Routines.finishedNow(it, routinesNow.all, at, settings.weekStart) }
                 }
                 to.wim.planner.ui.tasks.TodoRoutines(
-                    to.wim.planner.data.model.Routines.filter(shown, view.routinesFilter), routinesNow.all,
+                    shown, routinesNow.all,
                     remember(model.now / 3_600_000) { vm.routineNow() },
                     remember(settings.routineOrder, settings.routineCatOrder) { to.wim.planner.data.model.RoutineOrder.of(settings) },
                     onOpen = { r -> routineMoment = null; routinePlan = false; routineOpen = r.id },

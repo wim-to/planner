@@ -433,6 +433,23 @@ export function isDue(routine, day) {
   return true;
 }
 
+/**
+ * The first day after [now]'s ("YYYY-MM-DD") a fixed-moment routine is due again; null for a paused
+ * or count routine and one without days. Android: Routines.nextDue.
+ */
+export function nextDue(routine, now = new Date()) {
+  const r = routine;
+  if (r.paused || r.repeat === 'count') return null;
+  const tomorrow = addDays(dayStart(now), 1);
+  if (r.repeat === 'every' && r.from) {
+    const from = parseYmd(r.from);
+    const past = Math.round((tomorrow - from) / 86400000);
+    return ymd(past <= 0 ? from : addDays(from, Math.ceil(past / r.every) * r.every));
+  }
+  for (let i = 0; i < 7; i++) if (isDue(r, addDays(tomorrow, i))) return ymd(addDays(tomorrow, i));
+  return null;
+}
+
 /** The moments of [day]: its times, or one moment without a time; none when not due. */
 export const momentsOn = (routine, day) => (isDue(routine, day) ? (routine.times.length ? routine.times : [null]) : []);
 
@@ -807,7 +824,8 @@ export function categorySections(ov, order = null) {
 /**
  * Whether nothing is left of [r] in its current period, so the list beside the calendar leaves it out
  * until the next one (Wim, 2026-12-26), as a finished task: a count routine that met its target, a
- * fixed-moment routine with every moment of today done or skipped. One not due today stays, to plan.
+ * fixed-moment routine with every moment of today done or skipped. One not due today stays, to plan,
+ * under its next date (nextDue).
  * Android: Routines.finishedNow.
  */
 export function finishedNow(r, logs, now = new Date(), weekStart = 1) {

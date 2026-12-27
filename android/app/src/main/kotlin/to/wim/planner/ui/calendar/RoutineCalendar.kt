@@ -79,6 +79,8 @@ import to.wim.planner.ui.routines.repeatText
 import to.wim.planner.ui.routines.stateName
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.ui.theme.tileShape
+import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.PlanChip
 import to.wim.planner.watch.RoutineIcons
 
 /**
@@ -341,6 +343,8 @@ internal fun RoutineRow(
     /** With a tick state the icon becomes the tick circle (done, or +1), with Overslaan beside the calendar button. */
     tick: to.wim.planner.data.model.TickState? = null,
     onTick: (Routine, String) -> Unit = { _, _ -> },
+    /** The moment it is planned next, as a label under its name like a task's planning; null: not planned. */
+    planned: CalMoment? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape).background(tileColor).heightIn(min = 64.dp)
@@ -354,14 +358,17 @@ internal fun RoutineRow(
             RoutineTick(r, tick) { onTick(r, "done") }
             Spacer(Modifier.width(2.dp))
         } else {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            // As wide as the tick circle, so the names line up.
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(RoutineIcons.of(r.icon), null, Modifier.size(20.dp), tint = routineTint(r))
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(2.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(if (r.category.isEmpty() || !showCategory) repeatText(r) else repeatText(r) + " · " + r.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Never red: a routine is not an overdue task (Wim, 2026-12-20).
+            planned?.let { PlanChip(Format.routinePlanned(it.day, it.time), past = false) }
         }
         if (tick?.canSkip == true) RoutineSkip(r) { onTick(r, "skipped") }
         IconTooltip(stringResource(R.string.plan_for, r.name)) { IconButton(onClick = { onPlan(r) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.plan_for, r.name)) } }

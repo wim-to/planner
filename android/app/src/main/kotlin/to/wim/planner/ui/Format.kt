@@ -90,6 +90,13 @@ object Format {
         }
     }
 
+    /** A routine's planned moment: its day ("yyyy-MM-dd") and time ("HH:mm", null for the whole day), as a task's planning. */
+    fun routinePlanned(day: String, time: String?): String {
+        val date = LocalDate.parse(day)
+        val at = time?.let { date.atTime(java.time.LocalTime.parse(it)).atZone(zone).toInstant().toEpochMilli() }
+        return dayMedium(date) + if (at != null) " " + time(at) else ""
+    }
+
     fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")
 
     /** "Tuesday" in the app's language. */
