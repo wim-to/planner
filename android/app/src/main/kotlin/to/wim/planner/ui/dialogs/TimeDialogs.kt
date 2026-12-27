@@ -115,6 +115,7 @@ import to.wim.planner.ui.components.FormRow
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.LinkField
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlainField
@@ -802,6 +803,8 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     var target by rememberKept { mutableStateOf(targets.firstOrNull()) }
     var title by rememberSaveable { mutableStateOf(start.title) }
     var link by rememberSaveable { mutableStateOf(start.link.orEmpty()) }
+    // Google Tasks only, as on an open task.
+    var notes by rememberSaveable { mutableStateOf("") }
     var deadline by rememberKept { mutableStateOf<LocalDate?>(null) }
     // The deadline's time, only for a source that keeps one (Notion, ClickUp; not Google Tasks).
     var deadlineMinute by rememberKept { mutableStateOf<Int?>(null) }
@@ -852,7 +855,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         saving = true
         val picked = slot
         val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) PlanForm.withStart(planFields, null) else if (startOnly) PlanForm.withEnd(planFields, null) else planFields, zone)
-        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { hasDeadline && NewKinds.deadlineHasTime(src) }, slotKey = picked?.key) { ok ->
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { hasDeadline && NewKinds.deadlineHasTime(src) }, slotKey = picked?.key, notes = notes) { ok ->
             saving = false
             if (ok) onDismiss()
         }
@@ -863,7 +866,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         primary = PanelAction(stringResource(R.string.action_create), enabled = canAdd, onClick = add).takeIf { targets.isNotEmpty() },
         // Annuleren while there is a form; Sluiten when the sheet only says there is no task source.
         secondary = PanelAction(stringResource(if (targets.isEmpty()) R.string.action_close else R.string.action_cancel), onClick = onDismiss),
-        dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || deadline != null || planFields != firstFields || slot != null,
+        dirty = title.trim() != start.title.trim() || link.trim() != start.link.orEmpty() || notes.isNotBlank() || deadline != null || planFields != firstFields || slot != null,
     ) {
         if (targets.isEmpty()) {
             Text(stringResource(R.string.quick_add_no_source), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -912,6 +915,11 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
             )
         }
         PlanRows(if (startOnly) PlanForm.withEnd(planFields, null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly, moreSlots = moreSlots)
+        if (target?.second is GoogleTasksSource) {
+            SheetRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
+                LinkField(notes, { notes = it }, stringResource(R.string.field_notes), Modifier.weight(1f), minLines = 3)
+            }
+        }
         val defs = fields
         if (defs == null) {
             SheetRow(null) { CircularProgressIndicator(Modifier.size(24.dp)) }

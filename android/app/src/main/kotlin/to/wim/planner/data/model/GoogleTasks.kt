@@ -69,6 +69,10 @@ object GoogleTasks {
 
     fun dueFor(day: LocalDate?): JsonElement = day?.let { JsonPrimitive(dueValue(it)) } ?: JsonNull
 
+    /** The notes of a new task: what was typed, then a shared [link] on its own line; null for neither. */
+    fun newNotes(notes: String, link: String?): String? =
+        listOfNotNull(notes.trimEnd(), link).filter { it.isNotBlank() }.joinToString("\n").ifEmpty { null }
+
     /** Null for a completed task, unless its source loads them too ("Alleen onvoltooide taken" off). */
     fun parseTask(o: JsonObject, listId: String, source: GoogleTasksSource, projectId: String, plan: PlanValues?): Task? {
         val id = o.s("id") ?: return null

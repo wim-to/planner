@@ -2346,7 +2346,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      Planning with Vandaag/Morgen/next week's first day, Begin (empty = the whole day), Einde and
      the project's time slots; a time picked in the calendar fills it in (a click or tap gives only
      a start, a dragged range a start and an end), and a slot picked puts
-     the new task into it). Android share target "Delen naar Planner": shared text/link →
+     the new task into it). For a Google Tasks list also Notities, as on an open task (Wim, 2026-12-27; a
+     shared link goes under them). Android share target "Delen naar Planner": shared text/link →
      new task form prefilled (title = text or page title, URL in the task's URL/description).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for
