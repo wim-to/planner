@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountTimes, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesIndex, withGoogleTime } from './gtasktimes.js';
+import { ASK_TIMES, accountTimes, askAgain, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesIndex, withGoogleTime, withoutTimes } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -228,4 +228,18 @@ test('startOnly: a task planned in its service\'s one date shows no end time', (
   assert.equal(startOnly({ src: 'clickup', planWhere: 'service' }), true);
   assert.equal(startOnly({ src: 'notion', planWhere: 'notion' }), false);
   assert.equal(startOnly(null), false);
+});
+
+test('withoutTimes and askAgain: a task made since the times were read asks for them again, a few times at most', () => {
+  const index = timesIndex({ k: { title: 'Known', list: 'L', date: '2026-12-28' } });
+  const task = (id, title, extra = {}) => ({ src: 'gtasks', id, title, listId: 'L', serviceDate: '2026-12-28', ...extra });
+  const list = [task('k', 'Known'), task('other', 'Known'), task('n', 'New'), task('d', 'Done', { done: true }), task('u', 'No date', { serviceDate: null })];
+  assert.deepEqual(withoutTimes(list, index), ['n']);
+  // Not connected: nothing to ask.
+  assert.deepEqual(withoutTimes(list, null), []);
+  const asked = new Map();
+  assert.equal(askAgain([], asked), false);
+  for (let i = 0; i < ASK_TIMES; i++) assert.equal(askAgain(['n'], asked), true);
+  assert.equal(askAgain(['n'], asked), false);
+  assert.equal(askAgain(['n', 'm'], asked), true);
 });

@@ -70,6 +70,9 @@ class GtaskTimesRepoTest {
     private class Setup(val tasksAnswer: () -> HttpResponse, val timeAnswer: () -> HttpResponse, val doneAnswer: () -> HttpResponse = { HttpResponse(200, "{}") }) {
         val calls = mutableListOf<String>()
         val notices = mutableListOf<Notice>()
+
+        /** What the Tasks API gives for a list. */
+        var items = "{}"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val http = FakeHttp { method, url, _, body ->
             when {
@@ -84,7 +87,7 @@ class GtaskTimesRepoTest {
                 }
                 url.startsWith(GoogleTasksClient.BASE) -> {
                     calls += "$method gtasks $body"
-                    HttpResponse(200, "{}")
+                    HttpResponse(200, if (method == "GET") items else "{}")
                 }
                 else -> HttpResponse(200, "{}")
             }
@@ -239,7 +242,8 @@ class GtaskTimesRepoTest {
         assertTrue(s.repo.canComplete(t))
         assertTrue(s.repo.completeTask(t))
         assertEquals(listOf("""PUT done {"id":"a2","done":true}"""), s.calls)
-        assertTrue(s.repo.state.value.data.tasks.none { it.id == t.id })
+        // The next one stands there at once, without reading Google again.
+        assertEquals(listOf("gtasks:a1"), s.repo.state.value.data.tasks.map { it.id })
         (s.notices.last() as Notice.TaskCompleted).undo!!.invoke()
         assertEquals("""PUT done {"id":"a2","done":false,"version":5}""", s.calls.last())
         assertEquals(listOf(t.id), s.repo.state.value.data.tasks.map { it.id })
@@ -267,6 +271,45 @@ class GtaskTimesRepoTest {
         // Its planning in Google's date is read-only too (Wim, 2026-12-04).
         assertFalse(s.repo.planTask(t.copy(planWhere = TaskDates.SERVICE, serviceDate = "2026-12-06"), Plan(ms(6, 14, 0), ms(6, 15, 0), false), quiet = true))
         assertTrue(s.calls.none { it.contains("gtasks") || it.startsWith("PUT") })
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a repeating task made in Google after its times were read shows with its time in the first load`() = runBlocking {
+        var reads = 0
+        var times = """{"connected":true,"email":"me@gmail.com","tasks":{}}"""
+        val s = Setup({ reads++; HttpResponse(200, times) }, { HttpResponse(200, "{}") })
+        withSource(s)
+        s.repo.loadGtaskTimes(force = true)
+        times = repeating
+        s.items = """{"items":[{"id":"new1","title":"Afval","due":"2026-12-06T00:00:00.000Z","status":"needsAction"}]}"""
+        Thread.sleep(5)
+        // Every state the screen gets: never the task without its time.
+        val seen = mutableListOf<String?>()
+        val watch = s.scope.launch { s.repo.state.collect { st -> seen += st.data.tasks.filter { it.rawId == "new1" }.map { it.gTime } } }
+        s.repo.refresh(ms(1, 0, 0), ms(31, 0, 0))
+        watch.cancel()
+        assertTrue(seen.toString(), seen.isNotEmpty() && seen.all { it == "20:00" })
+        assertEquals(2, reads)
+        // Known now: not read again for it.
+        Thread.sleep(5)
+        s.repo.refresh(ms(1, 0, 0), ms(31, 0, 0))
+        assertEquals(2, reads)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `the Tasks API's own occurrence ticked off - the next one shows at once, undo leaves only the first`() = runBlocking {
+        val s = Setup({ HttpResponse(200, repeating) }, { HttpResponse(200, "{}") })
+        withSource(s)
+        s.items = """{"items":[{"id":"api1","title":"Afval","due":"2026-12-06T00:00:00.000Z","status":"needsAction"}]}"""
+        s.repo.refresh(ms(1, 0, 0), ms(31, 0, 0))
+        val t = s.repo.state.value.data.tasks.single()
+        assertEquals("gtasks:api1", t.id)
+        assertTrue(s.repo.completeTask(t))
+        assertEquals(listOf("gtasks:a1"), s.repo.state.value.data.tasks.map { it.id })
+        (s.notices.last() as Notice.TaskCompleted).undo!!.invoke()
+        assertEquals(listOf("gtasks:api1"), s.repo.state.value.data.tasks.map { it.id })
         s.scope.cancel()
     }
 }
