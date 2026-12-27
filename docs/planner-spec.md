@@ -2495,7 +2495,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   goes under them when it doesn't fit) and for an event or project time a row under its end, "8° · 70% regen". The place
   is once under the card: "Weer voor Gent · Open-Meteo" (a link; its licence asks for the name). On the phone the link opens the app Expressive
   Weather (`dev.vis.weather`) when it is installed, at the day of the weather shown (as it is for moments on several
-  days); that app shows the place chosen there, not the item's. A screen reader hears it in
+  days); that app shows the place chosen there, not the item's.
+  With it installed a tap on the weather itself opens it too, at that moment's own day; without it the weather is only
+  text (Wim, 2026-12-27). A screen reader hears it in
   words. Never in the calendar views: they are full enough.
   - **Which place:** the event's location; without one, or with only a video call (an address on the web, "Teams",
     "Online"), the **home location** (`home`, Weergave › Weer › Thuislocatie; empty: only events with a location). A location that is

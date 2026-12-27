@@ -427,6 +427,7 @@
     <string name="task_complete_for">Complete %1$s</string>
     <string name="notice_task_deleted">Task deleted</string>
     <string name="open_in_gtasks">Open in Google Tasks</string>
+    <string name="open_in_weather_app">Open in Expressive Weather</string>
     <string name="error_prop_missing">“%1$s” no longer exists in %2$s. Choose another date property in Settings.</string>
     <string name="error_google_scope">Sign in to Google again and tick every permission</string>
     <string name="place_planner">Planner</string>

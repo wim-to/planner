@@ -649,7 +649,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
             if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
         }
-        weather?.let { WeatherRow(it) }
+        weather?.let { WeatherRow(it, weatherItem) }
         if (zoned) ZoneRow(clock.id, zone, startMs, endMs) { zoneId = it }
         // A new slot of a project with a weekly goal: the goal split in tracked, planned, this slot and the rest. Toggl's
         // time counts too, as in Tijd and on the PC.

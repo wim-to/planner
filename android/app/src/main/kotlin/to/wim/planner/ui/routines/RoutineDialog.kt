@@ -333,9 +333,9 @@ private fun RoutinePanel(
                 val weatherPlaces = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<String, Weather.Item>>() }
                 TileGroup {
                     rows.forEachIndexed { i, row ->
+                        val item = if (showWeather && PlanForm.valid(row.plan)) Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()) else null
                         // By its moment: a row taken away never leaves its weather on the next one.
                         val weather = androidx.compose.runtime.key(row.key) {
-                            val item = if (showWeather && PlanForm.valid(row.plan)) Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()) else null
                             rememberWeather(vm, item, settings.home).also { w ->
                                 androidx.compose.runtime.DisposableEffect(w, item) {
                                     if (w != null && item != null) weatherPlaces[row.key] = w.place to item
@@ -361,7 +361,7 @@ private fun RoutinePanel(
                                 today = now.toLocalDate(),
                                 startOpen = planFirst && i == rows.lastIndex && row.m == null,
                             )
-                            if (weather != null) WeatherTag(weather, Modifier.padding(bottom = 4.dp, top = 4.dp))
+                            if (weather != null) WeatherTag(weather, item)
                             }
                         }
                         if (!PlanForm.valid(row.plan)) {

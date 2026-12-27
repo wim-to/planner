@@ -27,6 +27,8 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Expressive Weather: the weather in an opened item can be tapped only when it is installed (OpenLink.kt). -->
+        <package android:name="dev.vis.weather" />
     </queries>
 
     <application
