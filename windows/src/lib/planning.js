@@ -583,6 +583,25 @@ export const BUCKETS = ['overdue', 'today', 'tomorrow', 'restOfWeek', 'nextWeek'
 /** Complete tasks (shown only when Taken's filter asks for them) go in a last bucket of their own. */
 const DONE = 'done';
 
+/** The exclusive end of each period of BUCKETS that has one (Te laat … Volgende maand), seen from [today]. */
+function bucketEnds(today, weekStart) {
+  const t0 = dayStart(today);
+  const offset = (t0.getDay() - weekStart + 7) % 7;
+  const weekEnd = addDays(t0, 7 - offset);
+  const monthEnd = new Date(t0.getFullYear(), t0.getMonth() + 1, 1);
+  const nextMonthEnd = new Date(t0.getFullYear(), t0.getMonth() + 2, 1);
+  // Exclusive end of each period, never before the end of the one before.
+  const ends = [t0, addDays(t0, 1), addDays(t0, 2), weekEnd, addDays(weekEnd, 7), addDays(weekEnd, 14), monthEnd, nextMonthEnd];
+  for (let i = 1; i < ends.length; i++) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1];
+  return ends;
+}
+
+/** The bucket a day (a Date) falls in, as a deadline on that day would. Android: TaskGrouping.groupOf. */
+export function dayBucket(day, today, weekStart = 1) {
+  const i = bucketEnds(today, weekStart).findIndex((end) => day < end);
+  return i === -1 ? 'later' : BUCKETS[i];
+}
+
 /**
  * Groups the open tasks by deadline into relative periods (spec section 6): Te laat, Vandaag,
  * Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand,
@@ -593,14 +612,7 @@ const DONE = 'done';
  * `projectOrder`: the project ids in the order of the settings.
  */
 export function deadlineBuckets(tasks, today, weekStart = 1, projectOrder = []) {
-  const t0 = dayStart(today);
-  const offset = (t0.getDay() - weekStart + 7) % 7;
-  const weekEnd = addDays(t0, 7 - offset);
-  const monthEnd = new Date(t0.getFullYear(), t0.getMonth() + 1, 1);
-  const nextMonthEnd = new Date(t0.getFullYear(), t0.getMonth() + 2, 1);
-  // Exclusive end of each period, never before the end of the one before.
-  const ends = [t0, addDays(t0, 1), addDays(t0, 2), weekEnd, addDays(weekEnd, 7), addDays(weekEnd, 14), monthEnd, nextMonthEnd];
-  for (let i = 1; i < ends.length; i++) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1];
+  const ends = bucketEnds(today, weekStart);
   const buckets = [...BUCKETS, DONE].map((kind) => ({ id: kind, kind, tasks: [], open: [], planned: [] }));
   for (const task of tasks) {
     if (task.done) {

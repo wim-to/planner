@@ -24,6 +24,7 @@ import {
   Open16Regular,
 } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
+import { RoutinePlanChip } from './DateChips.jsx';
 import { WeatherSource, WeatherTag, useWeatherPlace } from './WeatherLine.jsx';
 import { categoryHasWeather, momentItem } from '../lib/weather.js';
 import { setupState } from '../lib/emptyStates.js';
@@ -257,7 +258,8 @@ function CountRow({ item }) {
 
 /**
  * A routine as a card in the list beside the calendar, with the tasks (Wim, 2026-12-16): the tick
- * circle, its name and how often it comes back, Overslaan and Inplannen; dragged onto the calendar it is planned.
+ * circle (only its icon when nothing is due today: there is nothing to tick), its name, how often it comes
+ * back and when it is planned next, Overslaan and Inplannen; dragged onto the calendar it is planned.
  */
 export function RoutineCard({ routine: r, sub }) {
   const t = useT();
@@ -266,6 +268,7 @@ export function RoutineCard({ routine: r, sub }) {
   const weekStart = useStore((s) => s.settings.weekStart);
   const minute = useStore((s) => Math.floor(s.now / 60000));
   const tick = useMemo(() => routineTick(r, logs, new Date(minute * 60000), weekStart), [r, logs, minute, weekStart]);
+  const planned = useMemo(() => plannedAhead(r, logs, new Date(minute * 60000), 1)[0], [r, logs, minute]);
   const color = useRoutineColor(r) || 'var(--accent)';
   sub = sub ?? (r.category ? `${repeatText(r)} · ${r.category}` : repeatText(r));
   const drag = (e) => startDrag(e, { type: 'routine', routine: r, moment: null, offset: 0 }, { label: r.name, onClick: () => openRoutine(r), source: e.currentTarget.closest('.card') });
@@ -277,11 +280,18 @@ export function RoutineCard({ routine: r, sub }) {
       <span className="grip" aria-hidden="true" onPointerDown={drag}>
         <ReOrderDotsVertical16Regular />
       </span>
-      <RoutineTick routine={r} tick={tick} />
+      {tick.canTick || tick.done ? (
+        <RoutineTick routine={r} tick={tick} />
+      ) : (
+        <span className="tick-circle" aria-hidden="true">
+          <RoutineIcon name={r.icon} routine={r} />
+        </span>
+      )}
       <button type="button" className="body" onPointerDown={drag} onClick={(e) => isKeyboardClick(e) && openRoutine(r)}>
         <div className="ttl">{r.name}</div>
         <div className="meta">
           <span>{sub}</span>
+          <RoutinePlanChip moment={planned} />
         </div>
       </button>
       <div className="acts">

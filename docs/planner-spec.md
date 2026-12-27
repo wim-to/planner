@@ -978,6 +978,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   plans and drags as on Routines, and a planned routine dropped on the list leaves the calendar.
   A routine with nothing left in its period is not in the list until the next one, as a finished task (Wim,
   2026-12-26): its target met, or every moment of today done or skipped; the Routines tab keeps it (`finishedNow`).
+  A routine with fixed days that isn't due today stands under its next date, as a task with that deadline (Wim,
+  2026-12-27; Morgen, Rest van deze week, Volgende week …, the soonest first; `nextDue`), so one finished
+  yesterday is back under its next day. It shows its icon without a tick circle, as there is nothing to tick
+  yet. A routine that is planned shows its next planned day and time as a label, as a task (never red).
   A "X keer per week/maand" routine is spread over its period (Wim, 2026-12-17: 2× per week fitness
   is not twice on Sunday): time k of n is due on day ⌊k × days / n⌋ of the period (2 per week: the
   first and fourth day; 3 per week: the first, third and fifth), counting the times done and those

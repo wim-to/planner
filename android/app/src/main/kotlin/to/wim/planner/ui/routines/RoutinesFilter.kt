@@ -43,7 +43,7 @@ fun RoutinesFilterButton(on: Boolean, onClick: () -> Unit) {
 /**
  * The Routines filter (this device, docs/planner-spec.md, "Routines", "Filter"), as Taken's:
  * grouping, Niet ingepland, paused routines, one checkbox per category ("Geen categorie" last), Wissen and Klaar.
- * It also filters the calendar's Routines side list.
+ * The calendar's sheet has a filter of its own.
  */
 @Composable
 fun RoutinesFilterSheet(vm: PlannerViewModel, onDismiss: () -> Unit) {

@@ -6,7 +6,7 @@ import {
     Flag16Filled,
     Flag16Regular,
 } from "@fluentui/react-icons";
-import { fmtDate, fmtTime, useLocale, useT } from "./ui.jsx";
+import { fmtDate, fmtTime, timeText, useLocale, useT } from "./ui.jsx";
 import { deadlineLabel, deadlineText } from "../lib/deadlineLabel.js";
 import { plannedLabel, plannedPast } from "../lib/planning.js";
 
@@ -34,6 +34,20 @@ export function PlanChip({ task, now = new Date() }) {
         <span className={`chip-label plan${plannedPast(task, now) ? " overdue" : ""}`}>
             <CalendarCheckmark16Regular aria-label={t("task.planned")} />
             {plannedLabel(task, (d) => fmtDate(d, locale), fmtTime)}
+        </span>
+    );
+}
+
+/** When a routine is planned next (`moment`: plannedAhead's first), as a task's planning; never red (Wim, 2026-12-20). */
+export function RoutinePlanChip({ moment }) {
+    const t = useT();
+    const locale = useLocale();
+    if (!moment) return null;
+    const day = fmtDate(new Date(`${moment.day}T00:00`), locale);
+    return (
+        <span className="chip-label plan">
+            <CalendarCheckmark16Regular aria-label={t("task.planned")} />
+            {moment.time ? `${day} ${timeText(moment.time)}` : day}
         </span>
     );
 }

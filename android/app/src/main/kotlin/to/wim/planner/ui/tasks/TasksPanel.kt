@@ -177,8 +177,8 @@ fun TasksPanel(
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
     // The routines in the same list: by their period, or under the project that holds their category.
     val routineList = routines?.list?.filter { !it.paused && PanelFilter.routineShown(drawerHidden, it.category) && PanelFilter.itemShown(drawerHidden, it.projectId) }.orEmpty()
-    val whenGroups = remember(groups, routineList, routines?.logs, routines?.now, routines?.order) {
-        TodoList.byWhen(groups, if (routines == null || routineList.isEmpty()) emptyList() else Routines.planSections(routineList, routines.logs, false, routines.now, model.settings.weekStart, routines.order))
+    val whenGroups = remember(groups, routineList, routines?.logs, routines?.now, routines?.order, today) {
+        TodoList.byWhen(groups, if (routines == null || routineList.isEmpty()) emptyList() else Routines.planSections(routineList, routines.logs, false, routines.now, model.settings.weekStart, routines.order), today, model.settings.weekStart)
     }
     // Per project: a block per project, its tasks in time order (Taken's own grouping, this device).
     val byProject = if (group == TasksGroup.PROJECT) TodoList.byProject(Facets.tasksByProject(tasks, model.settings.projects, zone), routineList, model.settings.projects) else null
@@ -203,7 +203,12 @@ fun TasksPanel(
         onDispose { drag.unregister("taken", target) }
     }
     val routineRow: @Composable (Routine, Int, Int) -> Unit = { r, i, n ->
-        routines?.let { RoutineRow(r, drag, tileShape(i, n), it.onOpen, it.onPlan, draggable = draggable, tileColor = tileColor, tick = to.wim.planner.data.model.Routines.tickState(r, it.logs, it.now, it.weekStart), onTick = it.onTick) }
+        routines?.let {
+            // Nothing due today: its icon without the circle, as there is nothing to tick (Wim, 2026-12-27).
+            val tick = Routines.tickState(r, it.logs, it.now, it.weekStart).takeIf { s -> s.canTick || s.done }
+            val planned = remember(r, it.logs, today) { Routines.plannedAhead(r, it.logs, today, 1).firstOrNull() }
+            RoutineRow(r, drag, tileShape(i, n), it.onOpen, it.onPlan, draggable = draggable, tileColor = tileColor, tick = tick, onTick = it.onTick, planned = planned)
+        }
     }
 
     Box(modifier.onGloballyPositioned { coords[0] = it }) {

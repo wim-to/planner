@@ -684,6 +684,20 @@ class RoutinesTest {
     }
 
     @Test
+    fun `nextDue - the first day after today a routine is due again`() {
+        fun d(n: Int) = LocalDate.of(2026, 12, n)
+        fun next(r: Routine) = Routines.nextDue(Routines.normalize(r.copy(id = "n", name = "n")), d(14)) // a Monday
+        assertEquals(d(15), next(Routine(repeat = "daily")))
+        assertEquals(d(17), next(Routine(repeat = "days", days = listOf(1, 4))))
+        assertEquals(d(21), next(Routine(repeat = "days", days = listOf(1))))
+        assertEquals(LocalDate.of(2027, 1, 12), next(Routine(repeat = "every", every = 30, from = "2026-12-13")))
+        assertEquals(d(15), next(Routine(repeat = "every", every = 3, from = "2026-12-12")))
+        assertEquals(d(20), next(Routine(repeat = "every", every = 3, from = "2026-12-20")))
+        assertNull(next(Routine(repeat = "daily", paused = true)))
+        assertNull(next(Routine(repeat = "count", count = 2, period = "week")))
+    }
+
+    @Test
     fun `planSections - the routines beside the calendar follow the grouping`() {
         val plants = Routines.normalize(Routine(id = "r9", name = "Planten", times = listOf("18:00"), repeat = "days", days = listOf(3), category = "Huis"))
         val vit = Routines.normalize(Routine(id = "r10", name = "Vitamines", times = listOf("09:00"), category = "Gezondheid"))

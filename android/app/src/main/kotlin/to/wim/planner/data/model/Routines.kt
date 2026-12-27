@@ -782,6 +782,21 @@ object Routines {
         }
     }
 
+    /**
+     * The first day after [today] a fixed-moment routine is due again; null for a paused or count
+     * routine and one without days. Windows: nextDue.
+     */
+    fun nextDue(r: Routine, today: LocalDate): LocalDate? {
+        if (r.paused || r.isCount) return null
+        val tomorrow = today.plusDays(1)
+        val from = r.from?.takeIf { r.repeat == "every" }?.let(LocalDate::parse)
+        if (from != null) {
+            val past = ChronoUnit.DAYS.between(from, tomorrow)
+            return if (past <= 0) from else from.plusDays((past + r.every - 1) / r.every * r.every)
+        }
+        return (0L..6L).map(tomorrow::plusDays).firstOrNull { isDue(r, it) }
+    }
+
     /** The moments of [day]: its times, or one moment without a time; none when not due. */
     fun momentsOn(r: Routine, day: LocalDate): List<String?> = if (isDue(r, day)) r.times.ifEmpty { listOf(null) } else emptyList()
 
@@ -1122,7 +1137,7 @@ object Routines {
      * Whether nothing is left of [r] in its current period, so the calendar's list leaves it out until
      * the next one (Wim, 2026-12-26), as a finished task: a count routine that met its target, a
      * fixed-moment routine with every moment of today done or skipped. One not due today stays, to
-     * plan. Windows: lib/routines.js finishedNow.
+     * plan, under its next date ([nextDue]). Windows: lib/routines.js finishedNow.
      */
     fun finishedNow(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): Boolean {
         if (r.isCount) return countProgress(r, now.toLocalDate(), logs, weekStart).let { it.done >= it.target }

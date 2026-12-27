@@ -1,7 +1,9 @@
 // One list of tasks and routines in the calendar's drawer (Wim, 2026-12-15: "both are for planning
 // or ticking off"). A routine's plan section goes in the deadline bucket of the same span, or per
-// project under the project that holds its category. Android: data/model/TodoList.kt.
-import { BUCKETS } from './planning.js';
+// project under the project that holds its category. One not due today goes under its next date, as a
+// task with that deadline (Wim, 2026-12-27). Android: data/model/TodoList.kt.
+import { BUCKETS, dayBucket } from './planning.js';
+import { nextDue } from './routines.js';
 import { routineProject } from './routineEvents.js';
 
 /** The deadline bucket of a routine plan section (lib/routines.js planSections). */
@@ -12,15 +14,18 @@ export function routineBucket(kind) {
   return 'later';
 }
 
-/** Deadline `buckets` with each routine of `sections` added (`routines`), once, in the buckets' order. */
-export function withRoutinesByWhen(buckets, sections) {
+/**
+ * Deadline `buckets` with each routine of `sections` added (`routines`), once, in the buckets' order.
+ * Those not due today (section 'other') go by their next date, the soonest first; without one: Later.
+ */
+export function withRoutinesByWhen(buckets, sections, now = new Date(), weekStart = 1) {
   const seen = new Set();
   const by = new Map();
   for (const s of sections || [])
-    for (const r of s.routines) {
+    for (const { r, due } of byNextDue(s, now)) {
       if (seen.has(r.id)) continue;
       seen.add(r.id);
-      const k = routineBucket(s.kind);
+      const k = due ? dayBucket(new Date(`${due}T00:00`), now, weekStart) : routineBucket(s.kind);
       if (!by.has(k)) by.set(k, []);
       by.get(k).push(r);
     }
@@ -34,6 +39,12 @@ export function withRoutinesByWhen(buckets, sections) {
       return routines.length ? { id: kind, kind, tasks: [], open: [], planned: [], routines } : null;
     })
     .filter(Boolean);
+}
+
+/** The routines of section `s` with, in 'other', the day each is due next: the soonest first, else in their own order. */
+function byNextDue(s, now) {
+  const list = s.routines.map((r) => ({ r, due: s.kind === 'other' ? nextDue(r, now) : null }));
+  return s.kind === 'other' ? list.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')) : list;
 }
 
 /** Project `buckets` (id = project id or "none") with each routine under its project's; "none" last. */

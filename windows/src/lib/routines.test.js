@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
+  PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps,
   routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak,
   rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow,
   normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT,
@@ -503,6 +503,19 @@ test('countDue: the times of a count routine are spread over its period, not all
   assert.equal(countDue(month, [done('m4', 1), done('m4', 2), done('m4', 3)], at('10T07:00')), '2026-12-24');
   // Not a count routine: never.
   assert.equal(countDue(pills, [], at('14T07:00')), null);
+});
+
+test('nextDue: the first day after today a routine is due again', () => {
+  const now = at('14T07:00'); // a Monday
+  const next = (r, when = now) => nextDue(normalizeRoutine({ id: 'n', name: 'n', ...r }), when);
+  assert.equal(next({ repeat: 'daily' }), '2026-12-15');
+  assert.equal(next({ repeat: 'days', days: [1, 4] }), '2026-12-17');
+  assert.equal(next({ repeat: 'days', days: [1] }), '2026-12-21');
+  assert.equal(next({ repeat: 'every', every: 30, from: '2026-12-13' }), '2027-01-12');
+  assert.equal(next({ repeat: 'every', every: 3, from: '2026-12-12' }), '2026-12-15');
+  assert.equal(next({ repeat: 'every', every: 3, from: '2026-12-20' }), '2026-12-20');
+  assert.equal(next({ repeat: 'daily', paused: true }), null);
+  assert.equal(next({ repeat: 'count', count: 2, period: 'week' }), null);
 });
 
 test('planSections: the routines beside the calendar follow the grouping', () => {
