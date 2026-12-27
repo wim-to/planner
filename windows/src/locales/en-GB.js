@@ -1135,6 +1135,7 @@ export default {
   'routines.createOk': 'Make',
   'routines.noCalendar': 'This category has no calendar yet. Choose one in Settings › Routines.',
   'routines.toastOpen': '{name} to do again',
+  'routines.entryDeleted': 'Entry deleted',
   'routines.defaultDuration': 'Default duration (minutes)',
   'routines.catColorOf': 'Color of {name}',
   'routines.sourcesNone': 'No routine databases yet.',

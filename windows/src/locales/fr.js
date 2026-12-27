@@ -1135,6 +1135,7 @@ export default {
   'routines.createOk': 'Créer',
   'routines.noCalendar': 'Cette catégorie n’a pas encore d’agenda. Choisissez-en un dans Paramètres › Routines.',
   'routines.toastOpen': '{name} à refaire',
+  'routines.entryDeleted': 'Entrée supprimée',
   'routines.defaultDuration': 'Durée par défaut (minutes)',
   'routines.catColorOf': 'Couleur de {name}',
   'routines.sourcesNone': 'Aucune base de routines pour l’instant.',

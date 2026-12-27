@@ -81,6 +81,7 @@ import to.wim.planner.data.repo.RoutineWriteException
 import to.wim.planner.data.repo.ProfileStore
 import to.wim.planner.data.repo.RoutinesState
 import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.CalMoment
 import java.time.LocalDate
 import java.time.ZoneId
@@ -978,8 +979,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (!oneAtATime.take(key)) return
         write {
             try {
+                // Which moment it is about, before it is ticked: the message names it.
+                val at = if (pick) time else Routines.nextToday(r, routineStore.state.value.all, routineStore.now())?.time
                 val undo = routineWrite { routineStore.tick(r, state, time, pick, moment) } ?: return@write
-                _notices.emit(Notice.RoutineTicked(r.name, state == "skipped", { routineWrite { undo() } }))
+                _notices.emit(Notice.RoutineTicked(Routines.momentName(r, at), state == "skipped", { routineWrite { undo() } }))
             } finally {
                 oneAtATime.release(key)
             }
@@ -1055,7 +1058,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun tickMoment(m: CalMoment, state: String) {
         write {
             val undo = routineWrite { routineStore.tickMoment(m, state) } ?: return@write
-            _notices.emit(Notice.RoutineTicked(m.routine.name, state == "skipped", { routineWrite { undo() } }))
+            _notices.emit(Notice.RoutineTicked(Routines.momentName(m.routine, m.time), state == "skipped", { routineWrite { undo() } }))
         }
     }
 
@@ -1067,10 +1070,19 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { setRoutineStateNow(r, m, state) }
     }
 
+    /** Deletes one entry of [r]'s history, with Ongedaan maken. */
+    fun deleteRoutineEntry(r: Routine, log: to.wim.planner.data.model.RoutineLog) {
+        write {
+            val undo = routineWrite { routineStore.deleteEntry(r, log) } ?: return@write
+            _notices.emit(Notice.RoutineEntryDeleted { routineWrite { undo() } })
+        }
+    }
+
     private suspend fun setRoutineStateNow(r: Routine, m: CalMoment?, state: String, tell: suspend (Notice) -> Unit = _notices::emit): Boolean {
         val undo = routineWrite { routineStore.setState(r, m, state) } ?: return false
         val wrapped: suspend () -> Unit = { routineWrite { undo() } }
-        tell(if (state == "open") Notice.RoutineReopened(r.name, wrapped) else Notice.RoutineTicked(r.name, state == "skipped", wrapped))
+        val name = Routines.momentName(r, m?.time)
+        tell(if (state == "open") Notice.RoutineReopened(name, wrapped) else Notice.RoutineTicked(name, state == "skipped", wrapped))
         return true
     }
 

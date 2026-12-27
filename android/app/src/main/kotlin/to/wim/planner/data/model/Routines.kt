@@ -148,9 +148,9 @@ data class CountProgress(val done: Int, val target: Int, val from: String, val t
 /**
  * How a routine's tick circle looks and acts today (Wim, 2026-12-16: one way to tick off tasks and
  * routines): [progress] 0..1 fills the ring, [done] fills it with a check, [canTick] whether a tap ticks
- * (a moment or +1), [canSkip] whether the next moment can be skipped, [count] for a count routine (+1).
+ * (a moment or +1), [skipped] whether all of today was skipped (a cross instead of the check), [canSkip] whether the next moment can be skipped, [count] for a count routine (+1).
  */
-data class TickState(val progress: Float, val done: Boolean, val canTick: Boolean, val canSkip: Boolean, val count: Boolean)
+data class TickState(val progress: Float, val done: Boolean, val canTick: Boolean, val canSkip: Boolean, val count: Boolean, val skipped: Boolean = false)
 
 /** A fixed-moment routine of today with its moments. */
 data class TodayRoutine(val routine: Routine, val states: List<MomentState>)
@@ -764,6 +764,22 @@ object Routines {
     fun logsOf(r: Routine, logs: List<RoutineLog>): List<RoutineLog> =
         (logs as? RoutineLogList)?.of(r.id) ?: logs.filter { sameId(it.routine, r.id) }
 
+    /** The last [max] entries of a routine's history, newest first (planned ones are not history yet). Windows: routineHistory. */
+    fun history(r: Routine, logs: List<RoutineLog>, max: Int = 8): List<RoutineLog> =
+        logsOf(r, logs).filter { it.state != "planned" }.sortedByDescending { "${it.day} ${it.time.orEmpty()}" }.take(max)
+
+    /** Whether a history entry can be deleted: not one Health Connect counted (Wim, 2026-12-27). Windows: canDeleteLog. */
+    fun canDelete(log: RoutineLog): Boolean = log.hc.isEmpty()
+
+    /** Whether the entry that made moment [m] [state] (done or skipped) is gone, deleted from the history while its screen is open. Windows: entryGone. */
+    fun entryGone(m: CalMoment?, state: String, logs: List<RoutineLog>): Boolean {
+        if (m == null || (state != "done" && state != "skipped")) return false
+        return logs.none { l -> (m.log != null && l.id == m.log.id) || (sameId(l.routine, m.routine.id) && l.day == m.day && l.time == m.time && l.state == state) }
+    }
+
+    /** [r]'s name in a message, with the moment's [time] when it has several a day: which one was ticked. Windows: momentName. */
+    fun momentName(r: Routine, time: String?): String = if (!r.isCount && r.times.size > 1 && time != null) "${r.name} $time" else r.name
+
     /** The rows of [logs] on [day] ("yyyy-MM-dd"). */
     fun logsOn(day: String, logs: List<RoutineLog>): List<RoutineLog> =
         (logs as? RoutineLogList)?.on(day) ?: logs.filter { it.day == day }
@@ -883,7 +899,7 @@ object Routines {
         if (states.isEmpty()) return TickState(0f, false, canTick = false, canSkip = false, count = false)
         val closed = states.count { it.state == "done" || it.state == "skipped" }
         val left = closed < states.size
-        return TickState(closed.toFloat() / states.size, !left, canTick = left, canSkip = left, count = false)
+        return TickState(closed.toFloat() / states.size, !left, canTick = left, canSkip = left, count = false, skipped = states.all { it.state == "skipped" })
     }
 
     /** A count routine's progress in the period that holds [day]. */
@@ -1463,6 +1479,10 @@ object Routines {
      * calendarPast in lib/routines.js.
      */
     fun calendarPast(state: String): Boolean = state == "done" || state == "skipped" || state == "missed"
+
+    /** The moment a tick of [r] at [now] is about ([nextMoment] of today); null for a counted one or when all are done. */
+    fun nextToday(r: Routine, logs: List<RoutineLog>, now: LocalDateTime): MomentState? =
+        if (r.isCount) null else nextMoment(momentStates(r, now.toLocalDate(), logs, now), now)
 
     /**
      * The moment of today a tick-off [now] is about, or null when all are done: the one whose time

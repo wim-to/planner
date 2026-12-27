@@ -645,6 +645,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.RoutineAutoTicked -> n.undo
                 is Notice.RoutinePlanned -> n.undo
                 is Notice.RoutineReopened -> n.undo
+                is Notice.RoutineEntryDeleted -> n.undo
                 is Notice.RoutineSaved -> n.undo
                 is Notice.RoutineRestocked -> n.undo
                 else -> null

@@ -1209,6 +1209,7 @@
     <string name="notify_routine_supply">Casi agotado: quedan %1$s</string>
     <string name="routine_no_calendar">Esta categoría aún no tiene calendario. Elige uno en Ajustes › Rutinas.</string>
     <string name="routine_toast_open">%1$s pendiente de nuevo</string>
+    <string name="routine_entry_deleted">Registro eliminado</string>
     <string name="routine_default_duration">Duración predeterminada (minutos)</string>
     <string name="routine_cat_color_project">Color del proyecto</string>
     <string name="routine_sources_none">Aún no hay bases de datos de rutinas.</string>

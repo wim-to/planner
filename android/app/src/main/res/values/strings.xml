@@ -1187,6 +1187,7 @@
     <string name="notify_routine_supply">Running low: %1$s left</string>
     <string name="routine_no_calendar">This category has no calendar yet. Choose one in Settings › Routines.</string>
     <string name="routine_toast_open">%1$s to do again</string>
+    <string name="routine_entry_deleted">Entry deleted</string>
     <string name="routine_default_duration">Default duration (minutes)</string>
     <string name="routine_cat_color_project">Project color</string>
     <string name="routine_sources_none">No routine databases yet.</string>

@@ -298,6 +298,7 @@ object Format {
         is Notice.RoutinePlanned -> res.getString(if (n.unplanned) R.string.routine_unplanned_toast else R.string.routine_planned_toast, n.name)
         Notice.NoRoutineCalendar -> res.getString(R.string.routine_no_calendar)
         is Notice.RoutineReopened -> res.getString(R.string.routine_toast_open, n.name)
+        is Notice.RoutineEntryDeleted -> res.getString(R.string.routine_entry_deleted)
         is Notice.RoutinePaused -> res.getString(if (n.paused) R.string.routine_paused_toast else R.string.routine_resumed_toast, n.name)
         is Notice.RoutineDeleted -> res.getString(R.string.routine_deleted, n.name)
         is Notice.RoutineSaved -> if (n.created) res.getString(R.string.routine_toast_created, n.name) else res.getString(R.string.routine_toast_saved)

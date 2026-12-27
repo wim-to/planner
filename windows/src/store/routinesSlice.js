@@ -11,7 +11,8 @@ import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, routi
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, countedMoment, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { canDeleteLog, hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, countedMoment, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { formatTime } from '../lib/format.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
 /** Google took a left-behind series only when nobody wrote it lately: another device may be moving it now. */
@@ -191,7 +192,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   const making = new Map();
 
   /** Writes one log change: [before] the entry as it was (null: a new one), [after] as it becomes (null: gone). */
-  async function writeLog(routine, before0, after0) {
+  async function writeLog(routine, before0, after0, { back = false } = {}) {
     // A planned moment in Google Calendar has no page: ticking it off makes one, going back to
     // planned removes the page (the event stays).
     const strip = ({ event: _event, ...rest }) => rest;
@@ -201,15 +202,16 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const id = await making.get(before.id);
       before = id ? { ...before, id } : null;
     }
+    // [back]: a deleted page comes back itself, so when it was ticked off stays known.
     let after = after0 ? strip(after0) : null;
     if (after && isEventLog(after)) after = after.state === 'planned' ? null : { ...after, id: undefined };
     if (!before && !after) return null;
     const c = confOf(routine);
     const n = N(c.acct);
-    const id = before ? before.id : tempId();
+    const id = before ? before.id : back ? after.id : tempId();
     const done = writing(id);
     let made = () => {};
-    if (!before) {
+    if (!before && !back) {
       making.set(id, new Promise((resolve) => (made = resolve)));
       making.get(id).then(() => making.delete(id));
     }
@@ -221,6 +223,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const offset = zoneOffset(new Date(`${(after || before).day}T12:00:00`));
       const v = (await names(n, c)).log;
       if (before && after) await n.update(id, logProps(routine, after, offset, v));
+      else if (back) await n.restore(id);
       else if (after) {
         const page = await n.create(c.log, logProps(routine, after, offset, v));
         // The page's created_time is when it was ticked off (lib/routines.js doneTime).
@@ -494,6 +497,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     get().loadEvents?.({ quiet: true });
   };
 
+  /** A routine's name in a message, with the moment's time when it has several a day: which one was ticked. */
+  const momentName = (r, time) => (r.repeat !== 'count' && r.times.length > 1 && time ? `${r.name} ${formatTime(new Date(2000, 0, 1, Number(time.slice(0, 2)), Number(time.slice(3, 5))), get().settings.timeFormat)}` : r.name);
+
   return {
     routines: EMPTY,
     routinesReady: ready,
@@ -729,6 +735,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       const logs = allLogs();
       let before = null;
       let after = null;
+      let at = null;
       if (routine.repeat === 'count') {
         if (state !== 'done') return false;
         const planned = day ? null : countedMoment(routine, moment, logs, now);
@@ -740,11 +747,12 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const m = time !== undefined ? states.find((s) => s.time === time) : nextMoment(states, now);
         if (!m || m.state === state) return false;
         before = m.log || null;
+        at = m.time;
         after = { ...(before || { routine: routine.id.replace(/-/g, ''), day: ymd(now), time: m.time, count: 1 }), state };
       }
       const id = await writeLog(routine, before, after);
       if (!id) return false;
-      const label = t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: routine.name });
+      const label = t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: momentName(routine, at) });
       tell(label, () => revert(routine, before, after, id));
       return true;
     },
@@ -873,6 +881,15 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       await moveSeries((r) => routineProject(r, before.projects)?.id === projectId, before);
     },
 
+    /** Deletes one entry of a routine's history (Wim, 2026-12-27), never one Health Connect made. Undo brings the same page back. */
+    async deleteRoutineEntry(routine, log) {
+      if (!canDeleteLog(log)) return false;
+      const id = await writeLog(routine, log, null);
+      if (!id) return false;
+      get().pushUndo(t('routines.entryDeleted'), () => writeLog(routine, null, { ...log, id }, { back: true }));
+      return true;
+    },
+
     /**
      * The status in a routine's panel, as a task's (Wim, 2026-12-14): [state] done, skipped or open for
      * [moment] (from calendarMoments or momentStates), else for today's next moment, else for a moment
@@ -892,7 +909,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (!log) return false;
         const id = await writeLog(routine, log, null);
         if (!id) return false;
-        tell(t('routines.toastOpen', { name: routine.name }), () => writeLog(routine, null, log));
+        tell(t('routines.toastOpen', { name: momentName(routine, m.time) }), () => writeLog(routine, null, log));
         return true;
       }
       if (m) return get().tickMoment({ ...m, routine }, state, tell);
@@ -938,7 +955,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       if (before && before.state === state) return false;
       const id = await writeLog(r, before, after);
       if (!id) return false;
-      tell(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: r.name }), () => revert(r, before, after, id));
+      tell(t(state === 'skipped' ? 'routines.toastSkipped' : 'routines.toastDone', { name: momentName(r, m.time) }), () => revert(r, before, after, id));
       return true;
     },
 

@@ -218,7 +218,7 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   times a calendar block shows while its end is dragged are one line: the end goes when it doesn't fit beside the start.
 - One tick circle for tasks and routines everywhere (`TickCircle.jsx`, Android
   `ui/components/TickCircle.kt`, widgets and watch): a ring in the item's colour, a routine's icon
-  inside, filling per moment or per +1, a check when done. A task still asks first; a routine
+  inside, filling per moment or per +1, a check when done, a cross when skipped. A task still asks first; a routine
   ticks at once with Ongedaan maken in the toast, and has a skip button.
 - Routines (2026-12-14, UX review; tick circle 2026-12-16): a card per routine, like a task in
   Taken and an entry in Tijd (Wim, 2026-12-16: consistent; on the phone the same tiles as Taken and Tijd). A row: the tick circle, name, today's moments as small labels

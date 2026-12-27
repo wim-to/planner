@@ -1206,3 +1206,21 @@ export function keepWaitingLogs(loaded, shown, waiting) {
   const have = new Set(loaded.map((l) => l.id));
   return [...shown.filter((l) => waiting(l.id) && !have.has(l.id)), ...loaded];
 }
+
+/** The last [max] entries of a routine's history, newest first (planned ones are not history yet). Android: Routines.history. */
+export function routineHistory(routine, logs, max = 8) {
+  const at = (l) => `${l.day} ${l.time || ''}`;
+  return logs
+    .filter((l) => sameId(l.routine, routine.id) && l.state !== 'planned')
+    .sort((a, b) => at(b).localeCompare(at(a)))
+    .slice(0, max);
+}
+
+/** Whether a history entry can be deleted: not one Health Connect counted (Wim, 2026-12-27). Android: Routines.canDelete. */
+export const canDeleteLog = (log) => !(log.hc && log.hc.length);
+
+/** Whether the entry that made moment [m] `state` (done or skipped) is gone, deleted from the history while its panel is open. Android: Routines.entryGone. */
+export function entryGone(m, state, logs) {
+  if (!m || (state !== 'done' && state !== 'skipped')) return false;
+  return !logs.some((l) => (m.log && l.id === m.log.id) || (sameId(l.routine, m.routine.id) && l.day === m.day && (l.time || null) === (m.time || null) && l.state === state));
+}

@@ -250,6 +250,7 @@ object WatchData {
             late = Routines.rowLate(row), color = RoutineEvents.place(row.routine, cats, projects).color,
             // How far its tick circle is filled (TickMarks.routine).
             progress = TickMarks.routine(row).progress,
+            skipped = TickMarks.routine(row).skipped,
             line = Routines.rowLine(row, today, now, progress).takeIf { it != Routines.rowDetail(row, today, progress) },
         )
     }
