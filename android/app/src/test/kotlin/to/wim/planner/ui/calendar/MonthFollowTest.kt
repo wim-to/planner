@@ -1,5 +1,6 @@
 package to.wim.planner.ui.calendar
 
+import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -52,6 +53,25 @@ class MonthFollowTest {
         val f = opened()
         assertEquals(true, f.jumps(today, 1))
         assertEquals(false, f.jumps(today, 1))
+    }
+
+    /** What [f] is after Android saved it in one run of the app and gave it back in another (or the same). */
+    private fun restored(f: MonthFollow, savedBy: String, by: String): MonthFollow {
+        val saved = with(MonthFollow.saver(savedBy)) { SaverScope { true }.save(f) }
+        return MonthFollow.saver(by).restore(saved!!)!!
+    }
+
+    @Test
+    fun `turning the phone keeps the place and the month that was asked for`() {
+        val f = restored(opened(), "a", "a")
+        assertEquals(false, f.jumps(today, 0))
+        // Late in the month the next one is in the middle already: the title stays.
+        assertNull(f.scrolled(100, 0, jan, today))
+    }
+
+    @Test
+    fun `a new start of the app opens on today's week again`() {
+        assertEquals(true, restored(opened(), "a", "b").jumps(today, 0))
     }
 
     @Test

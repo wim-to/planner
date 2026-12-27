@@ -8,15 +8,19 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 
 /** Where Maand is scrolled to ([list]) and which month that is for the rest of the app ([follow]). */
 class MonthScroll(val list: LazyListState, val follow: MonthFollow)
+
+/** This run of the app: a place saved by an earlier run is not gone back to. */
+private val RUN = UUID.randomUUID().toString()
 
 /** Kept outside [MonthView], so another view in between and turning the phone keep its place. */
 @Composable
 fun rememberMonthScroll(todayRequest: Int): MonthScroll {
     val list = rememberLazyListState()
-    val follow = rememberSaveable(saver = MonthFollow.Saver) { MonthFollow(todayRequest) }
+    val follow = rememberSaveable(saver = MonthFollow.saver(RUN)) { MonthFollow(todayRequest) }
     return remember(list, follow) { MonthScroll(list, follow) }
 }
 
@@ -26,11 +30,13 @@ fun rememberMonthScroll(todayRequest: Int): MonthScroll {
  * moment later, when a fling may be a month further already; that must not pull the weeks back
  * ([SwipeEchoes]). Plain, so it is unit tested.
  */
-class MonthFollow(private var todaySeen: Int, private var month: YearMonth? = null) {
-    private val echoes = SwipeEchoes()
-
+class MonthFollow(
+    private var todaySeen: Int,
+    private var month: YearMonth? = null,
     /** The week a jump put at the top: until the finger moves it, that is the month that was asked for. */
-    private var jumpedTo = -1
+    private var jumpedTo: Int = -1,
+) {
+    private val echoes = SwipeEchoes()
 
     /** Whether the weeks must go to [anchor]: Vandaag was tapped ([toToday] counts the taps), or it is in another month than the one shown. */
     fun jumps(anchor: LocalDate, toToday: Int): Boolean {
@@ -59,9 +65,15 @@ class MonthFollow(private var todaySeen: Int, private var month: YearMonth? = nu
     }
 
     companion object {
-        val Saver = listSaver<MonthFollow, String>(
-            save = { listOf(it.todaySeen.toString(), it.month?.toString().orEmpty()) },
-            restore = { (seen, month) -> MonthFollow(seen.toInt(), month.takeIf(String::isNotEmpty)?.let(YearMonth::parse)) },
+        /**
+         * Turning the phone keeps the place. When Android ended the app in the background, the next [run]
+         * starts without a month, so Maand opens on today's week again, as on any fresh start.
+         */
+        fun saver(run: String) = listSaver<MonthFollow, String>(
+            save = { listOf(run, it.todaySeen.toString(), it.month?.toString().orEmpty(), it.jumpedTo.toString()) },
+            restore = { (savedBy, seen, month, top) ->
+                if (savedBy != run) MonthFollow(0) else MonthFollow(seen.toInt(), month.takeIf(String::isNotEmpty)?.let(YearMonth::parse), top.toInt())
+            },
         )
     }
 }

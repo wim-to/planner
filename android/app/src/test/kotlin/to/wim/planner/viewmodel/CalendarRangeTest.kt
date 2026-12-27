@@ -56,6 +56,15 @@ class CalendarRangeTest {
         assertEquals(false, shown(CalView.MONTH, LocalDate.of(2027, 1, 1)))
         assertEquals(false, shown(CalView.MONTH, LocalDate.of(2025, 12, 1)))
     }
+
+    @Test
+    fun `choosing Maand goes to today's week, another month stays that month`() {
+        val today = LocalDate.of(2026, 12, 14)
+        assertEquals(true, CalendarRange.opensOnToday(CalView.DAY, CalView.MONTH, LocalDate.of(2026, 12, 30), today))
+        assertEquals(false, CalendarRange.opensOnToday(CalView.DAY, CalView.MONTH, LocalDate.of(2027, 1, 1), today))
+        assertEquals(false, CalendarRange.opensOnToday(CalView.MONTH, CalView.MONTH, today, today))
+        assertEquals(false, CalendarRange.opensOnToday(CalView.DAY, CalView.WEEK, today, today))
+    }
 }
 
 class SwipeColumnsTest {
