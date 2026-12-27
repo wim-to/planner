@@ -95,7 +95,7 @@
         <service
             android:name=".tiles.TimerTile"
             android:exported="true"
-            android:icon="@drawable/ic_notify_timer"
+            android:icon="@drawable/ic_tile_timer"
             android:label="@string/timer"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
@@ -106,7 +106,7 @@
         <service
             android:name=".tiles.NextTile"
             android:exported="true"
-            android:icon="@drawable/ic_notify_event"
+            android:icon="@drawable/ic_tile_event"
             android:label="@string/tile_next"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
@@ -117,7 +117,7 @@
         <service
             android:name=".tiles.TasksTile"
             android:exported="true"
-            android:icon="@drawable/ic_notify_task"
+            android:icon="@drawable/ic_tile_task"
             android:label="@string/tile_tasks"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
@@ -128,7 +128,7 @@
         <service
             android:name=".tiles.RoutinesTile"
             android:exported="true"
-            android:icon="@drawable/ic_notify_routine"
+            android:icon="@drawable/ic_tile_routine"
             android:label="@string/tile_routines"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
