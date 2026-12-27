@@ -4424,3 +4424,16 @@ the next month is then in the middle of the screen; the title still names today'
 scrolled. Choosing Maand from another view in today's month goes to the same place; Back from a tapped day still finds
 the weeks as they were, and another month still opens on its first week. The PC and the website show
 one month at a time, so nothing changes there.
+
+## 2026-12-27: A lower folded sheet, and the night under the hours
+
+Two choices by Wim from mockups, both about the bottom of Kalender on the phone.
+
+- **The folded sheet is 72dp instead of 96dp.** Only empty room went; the handle, the project chips and the
+  filter stay, at the same size. A strip with only the handle (28dp) was turned down: dragging a project chip
+  would take a step more every time.
+- **The hours run on after midnight.** Under 24:00 was an empty strip of 88dp, so the last hours scroll clear
+  of "+" and the timer. It looked unfinished, most of all without a timer. Leaving it out would put "+" over
+  Saturday's and Sunday's last hours in Week for good. It now shows the next day's first hours, tinted. They are
+  the real items: a tap opens one, and a tap on a free place or a drop counts on that next day.
+- The PC and the website keep their grid to 24:00: nothing floats over it there, so there was no strip.

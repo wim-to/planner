@@ -310,13 +310,13 @@ private val FAB_SPACE = 88.dp
 
 /**
  * How much of the drawer under the calendar shows on a phone while it is folded shut: its handle
- * ([DRAWER_HANDLE]) and the row with the project chips and the filter (48dp and 8dp under it),
- * nothing of the list itself.
+ * ([DRAWER_HANDLE]) and the row with the project chips and the filter (48dp), nothing of the list
+ * itself (Wim, 2026-12-27: 72dp instead of 96dp, only empty room went).
  */
-private val SHEET_PEEK = 96.dp
+private val SHEET_PEEK = 72.dp
 
-/** The drawer's handle area: the 4dp line with 18dp above and under it. */
-private val DRAWER_HANDLE = 40.dp
+/** The drawer's handle area: the 4dp line with 10dp above and under it. */
+private val DRAWER_HANDLE = 24.dp
 
 /** The height of Material's bottom navigation bar (without the system's navigation area). */
 private val NAV_BAR = 80.dp
@@ -1577,7 +1577,7 @@ private fun DrawerHandle(state: SheetState) {
                 .semantics { contentDescription = name; stateDescription = stateText },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(width = 64.dp, height = 28.dp).clip(CircleShape).indication(press, ripple()), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 64.dp, height = 20.dp).clip(CircleShape).indication(press, ripple()), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(width = 32.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))
             }
         }
