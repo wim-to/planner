@@ -1135,6 +1135,7 @@ export default {
   'routines.createOk': 'Crear',
   'routines.noCalendar': 'Esta categoría aún no tiene calendario. Elige uno en Ajustes › Rutinas.',
   'routines.toastOpen': '{name} pendiente de nuevo',
+  'routines.entryDeleted': 'Registro eliminado',
   'routines.defaultDuration': 'Duración predeterminada (minutos)',
   'routines.catColorOf': 'Color de {name}',
   'routines.sourcesNone': 'Aún no hay bases de datos de rutinas.',

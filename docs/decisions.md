@@ -4433,3 +4433,16 @@ the next month is then in the middle of the screen; the title still names today'
 scrolled. Choosing Maand from another view in today's month goes to the same place; Back from a tapped day still finds
 the weeks as they were, and another month still opens on its first week. The PC and the website show
 one month at a time, so nothing changes there.
+
+## 2026-12-27: Entries of a routine's history can be deleted, and a clearer tick circle
+
+Until now only the moment a routine was opened on could be taken back. Every entry of the history now has a
+delete button (phone, PC and website), at once with Ongedaan maken as every reversible action. Undo restores
+the same Notion page instead of making a new one, so "Gedaan om 19:56" stays right. Entries from Health
+Connect can't be deleted here (Wim).
+
+The circle keeps ticking the next moment, also hours ahead: limiting it to a moment that is due was
+proposed and dropped, as Wim sometimes finishes earlier. What changed is what it says: the message names
+the time when a routine has several a day, everything skipped shows a cross instead of a check, and a
+counted routine at its goal shows the check in the apps as it did on the widgets and the watch.
+A −1 button was dropped too: deleting the day's entry covers it.

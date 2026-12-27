@@ -63,6 +63,9 @@ interface RoutineBackend {
 
     suspend fun archive(acct: String, id: String)
 
+    /** An archived page comes back as it was. */
+    suspend fun restore(acct: String, id: String)
+
     /** One page as Notion has it now; null when it can't be read. */
     suspend fun page(acct: String, id: String): JsonObject? = null
 
@@ -96,6 +99,8 @@ class NotionRoutines(private val notion: NotionClient) : RoutineBackend {
     }
 
     override suspend fun archive(acct: String, id: String) = notion.account(acct).archivePage(id)
+
+    override suspend fun restore(acct: String, id: String) = notion.account(acct).restorePage(id)
 
     override suspend fun page(acct: String, id: String) = notion.account(acct).page(id)
 
@@ -151,7 +156,13 @@ class MemoryRoutines(private val parents: List<DatabaseHit> = listOf(DatabaseHit
     }
 
     override suspend fun archive(acct: String, id: String) {
-        pages.remove(id)
+        pages.remove(id)?.let { trash[id] = it }
+    }
+
+    private val trash = LinkedHashMap<String, Pair<String, JsonObject>>()
+
+    override suspend fun restore(acct: String, id: String) {
+        pages[id] = trash.remove(id) ?: throw ApiException(null, 404, "not found")
     }
 
     override suspend fun searchPages(acct: String, query: String) = parents.filter { it.title.contains(query, ignoreCase = true) }
@@ -679,13 +690,14 @@ class RoutineStore(
     }
 
     /** Writes one log change: [before] as it was (null: new), [after] as it becomes (null: gone). Returns the page id. [spendDay]: from which day on it changes the supply. */
-    private suspend fun writeLog(routine: Routine, before0: RoutineLog?, after0: RoutineLog?, spendDay: LocalDate = now().toLocalDate()): String {
+    private suspend fun writeLog(routine: Routine, before0: RoutineLog?, after0: RoutineLog?, spendDay: LocalDate = now().toLocalDate(), back: Boolean = false): String {
         val c = conf(routine) ?: throw RoutineWriteException(IllegalStateException("routines not set up"))
         // A planned moment held by an event is no page: ticking it off makes a new page (the event stays).
         val before = before0?.takeIf { !RoutineEvents.isEventLog(it) }?.copy(event = null)
         val after = after0?.copy(event = null)
         if (before == null && after == null) return ""
-        val id = before?.id ?: "tmp-${++temp}"
+        // [back]: a deleted page comes back itself, so when it was ticked off stays known.
+        val id = before?.id ?: after?.id?.takeIf { back } ?: "tmp-${++temp}"
         var saved = id
         writing(id)
         when {
@@ -699,6 +711,7 @@ class RoutineStore(
             val d = names(c)
             when {
                 before != null && after != null -> backend.update(c.acct, id, Routines.logProps(routine, after, offset, d.log))
+                back -> backend.restore(c.acct, id)
                 after != null -> {
                     val page = backend.create(c.acct, c.log!!, Routines.logProps(routine, after, offset, d.log))
                     val real = page.s("id") ?: id
@@ -1022,6 +1035,16 @@ class RoutineStore(
         val before = m.log?.takeIf { it.state == "planned" } ?: return null
         writeLog(m.routine, before, null)
         return { writeLog(m.routine, null, before) }
+    }
+
+    /**
+     * Deletes one entry of [routine]'s history (Wim, 2026-12-27), never one Health Connect made.
+     * Returns what brings the same page back, or null when it is gone already.
+     */
+    suspend fun deleteEntry(routine: Routine, log: RoutineLog): (suspend () -> Unit)? = tickTurns.of(routine).withLock {
+        val page = _state.value.logs.firstOrNull { it.id == log.id }?.takeIf { Routines.canDelete(it) } ?: return@withLock null
+        writeLog(routine, page, null)
+        suspend { tickTurns.of(routine).withLock { writeLog(routine, null, page, back = true) }; Unit }
     }
 
     /**

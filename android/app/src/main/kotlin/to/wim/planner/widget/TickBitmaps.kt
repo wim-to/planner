@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -16,18 +17,18 @@ import to.wim.planner.ui.components.readableOn
 /**
  * The app's tick circle (ui/components/TickCircle.kt) as a bitmap for a widget, which can only show
  * drawables and bitmaps: a ring in [color] (2/26 of its size, as the phone's 2dp on 26dp), a pie at
- * 35% for [TickState.progress], filled with a check when done, and [inner] (a routine's icon) in the
+ * 35% for [TickState.progress], filled with a check when done (a cross when skipped), and [inner] (a routine's icon) in the
  * ring while it isn't done. Drawn in its own colours, so the widget must not tint it.
  */
 object TickBitmaps {
-    private data class Key(val color: Int, val step: Int, val done: Boolean, val inner: ImageVector?, val sizePx: Int)
+    private data class Key(val color: Int, val step: Int, val done: Boolean, val skipped: Boolean, val inner: ImageVector?, val sizePx: Int)
 
     private val cache = object : LinkedHashMap<Key, Bitmap>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Bitmap>?) = size > 256
     }
 
     fun of(color: Color, tick: TickState, sizePx: Int, inner: ImageVector? = null): Bitmap {
-        val key = Key(color.toArgb(), TickMarks.step(tick.progress), tick.done, inner, sizePx.coerceAtLeast(1))
+        val key = Key(color.toArgb(), TickMarks.step(tick.progress), tick.done, tick.skipped, inner, sizePx.coerceAtLeast(1))
         return synchronized(cache) { cache.getOrPut(key) { draw(color, key) } }
     }
 
@@ -46,7 +47,7 @@ object TickBitmaps {
             }
             // The phone's 18dp check in a 26dp circle.
             val c = size * 18f / 26f
-            IconBitmaps.drawInto(canvas, Icons.Rounded.Check, check, (size - c) / 2f, (size - c) / 2f, c)
+            IconBitmaps.drawInto(canvas, if (k.skipped) Icons.Rounded.Close else Icons.Rounded.Check, check, (size - c) / 2f, (size - c) / 2f, c)
             return bitmap
         }
         if (k.step > 0) {

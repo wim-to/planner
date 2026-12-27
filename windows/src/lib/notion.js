@@ -348,6 +348,8 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
     blocks: (id) => n({ path: `blocks/${id}/children`, query: { page_size: 50 } }),
     update: (id, properties) => n({ method: 'PATCH', path: `pages/${id}`, body: { properties: sentProps(properties) } }),
     archive: (id) => n({ method: 'PATCH', path: `pages/${id}`, body: { archived: true } }),
+    /** An archived page comes back as it was, with its created_time. */
+    restore: (id) => n({ method: 'PATCH', path: `pages/${id}`, body: { archived: false } }),
     create: (dbId, properties, children = null) => n({ method: 'POST', path: 'pages', body: { parent: { database_id: dbId }, properties: sentProps(properties), ...(children && children.length ? { children } : {}) } }),
   };
 }

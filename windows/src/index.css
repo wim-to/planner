@@ -4515,6 +4515,8 @@ fieldset > legend.section-title {
 }
 .routine-history li {
     display: flex;
+    align-items: center;
+    min-height: 32px;
     gap: 8px;
 }
 .routine-history .grow {

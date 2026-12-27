@@ -1209,6 +1209,7 @@
     <string name="notify_routine_supply">Quasi finito: ne restano %1$s</string>
     <string name="routine_no_calendar">Questa categoria non ha ancora un calendario. Scegline uno in Impostazioni › Routine.</string>
     <string name="routine_toast_open">%1$s di nuovo da fare</string>
+    <string name="routine_entry_deleted">Voce eliminata</string>
     <string name="routine_default_duration">Durata predefinita (minuti)</string>
     <string name="routine_cat_color_project">Colore del progetto</string>
     <string name="routine_sources_none">Ancora nessun database di routine.</string>

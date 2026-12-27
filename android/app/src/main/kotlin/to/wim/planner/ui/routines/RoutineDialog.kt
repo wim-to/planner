@@ -265,7 +265,15 @@ private fun RoutinePanel(
     var st by rememberKept(stored.id, moment?.id) { mutableStateOf(startState) }
     val changes = Routines.planChanges(startRows, rows)
     val planDirty = changes.isNotEmpty()
-    val dirty = planDirty || st != startState || renamed
+    // Its entry deleted from the history below: the status is to do again, and back with Ongedaan maken.
+    val gone = Routines.entryGone(startM, startState, state.all)
+    val baseState = if (gone) "open" else startState
+    var wasGone by rememberSaveable(stored.id) { mutableStateOf(gone) }
+    LaunchedEffect(gone) {
+        if (gone != wasGone) st = baseState
+        wasGone = gone
+    }
+    val dirty = planDirty || st != baseState || renamed
     // The pencil's page replaces this one, so changes that are not saved are asked about first.
     var askEdit by rememberSaveable { mutableStateOf(false) }
     if (askEdit) DiscardDialog(onDiscard = { askEdit = false; onEdit() }, onKeep = { askEdit = false })
@@ -280,7 +288,7 @@ private fun RoutinePanel(
         onDismiss = onDismiss,
         onConfirm = {
             // One after the other, stopping at the first that fails, as the PC (audit B4).
-            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, startM, startState, st, changes))
+            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, if (gone) startM?.copy(state = "open", log = null) else startM, baseState, st, changes))
             onDismiss()
         },
         onDelete = onDelete,
@@ -654,7 +662,7 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
     val streak = Routines.streak(r, logs, now, settings.weekStart)
     val (done, total) = Routines.rate(r, logs, now, 30, settings.weekStart)
     val cells = Routines.grid(r, logs, now)
-    val history = logs.filter { it.routine == r.key && it.state != "planned" }.take(8)
+    val history = Routines.history(r, logs)
     val unit = if (r.isCount) r.period else "day"
     SectionTitle(stringResource(R.string.routine_history))
     TileGroup {
@@ -708,6 +716,12 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (Routines.canDelete(l)) {
+                            val label = stringResource(R.string.action_delete) + ": " + Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: "")
+                            IconTooltip(stringResource(R.string.action_delete)) {
+                                IconButton(onClick = { vm.deleteRoutineEntry(r, l) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = label) }
+                            }
+                        }
                     }
                 }
             }

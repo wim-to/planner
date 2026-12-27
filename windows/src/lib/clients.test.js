@@ -293,6 +293,7 @@ test('deleting a task: ClickUp deletes it, Notion archives the page', async () =
   const { request, calls } = fake([
     { status: 200, data: {} },
     { status: 200, data: { id: 'pg', archived: true } },
+    { status: 200, data: { id: 'pg', archived: false } },
   ]);
   await createClickUp(request).remove('86abc');
   assert.equal(calls[0].method, 'DELETE');
@@ -302,6 +303,9 @@ test('deleting a task: ClickUp deletes it, Notion archives the page', async () =
   assert.equal(calls[1].method, 'PATCH');
   assert.equal(calls[1].path, 'pages/pg');
   assert.deepEqual(calls[1].body, { archived: true });
+  // Undo: the same page comes back.
+  await createNotion(request).restore('pg');
+  assert.deepEqual([calls[2].method, calls[2].path, calls[2].body], ['PATCH', 'pages/pg', { archived: false }]);
 });
 
 test('Google: birthdays are a read-only calendar of their own, read from the primary calendar', async () => {

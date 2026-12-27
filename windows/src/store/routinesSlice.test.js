@@ -604,3 +604,41 @@ test('a tick taken back while its page is still being made ends open (audit 2026
   assert.equal(log(), null);
   assert.deepEqual(calls, ['create', 'archive real']);
 });
+
+test('an entry of the history is deleted and Undo brings the same page back, never one of Health Connect (Wim, 2026-12-27)', async () => {
+  const shared = sharedNotion();
+  const trash = new Map();
+  shared.notion.archive = async (id) => {
+    trash.set(id, shared.logs.find((l) => l.id === id));
+    shared.logs = shared.logs.filter((l) => l.id !== id);
+  };
+  shared.notion.restore = async (id) => shared.logs.push(trash.get(id));
+  const s = store(shared.notion);
+  const said = [];
+  s.get().pushUndo = (label, fn) => said.push([label, fn]);
+  await s.get().loadRoutines();
+  const [r] = s.get().routines.list;
+  await s.get().tickRoutine(r);
+  assert.equal(shared.stock, 4);
+  const [log] = s.get().routines.logs;
+  assert.equal(await s.get().deleteRoutineEntry(r, log), true);
+  assert.deepEqual([shared.logs.length, s.get().routines.logs.length, shared.stock, said.at(-1)[0]], [0, 0, 5, 'routines.entryDeleted']);
+  await said.at(-1)[1]();
+  assert.deepEqual(s.get().routines.logs, [log]);
+  assert.deepEqual([shared.logs.map((l) => l.id), shared.stock], [[log.id], 4]);
+  assert.equal(await s.get().deleteRoutineEntry(r, { ...log, hc: ['x'] }), false);
+  assert.equal(shared.logs.length, 1);
+});
+
+test('the message of a tick names the moment when a routine has several a day (Wim, 2026-12-27)', async () => {
+  const shared = sharedNotion();
+  const s = store(shared.notion, { t: (k, v) => (v?.name ? `${k}: ${v.name}` : k) });
+  const said = [];
+  s.get().pushUndo = (label) => said.push(label);
+  await s.get().loadRoutines();
+  const [r] = s.get().routines.list;
+  await s.get().tickRoutine(r, { state: 'skipped' });
+  assert.equal(said.at(-1), `routines.toastSkipped: ${r.name}`);
+  await s.get().tickRoutine({ ...r, times: ['08:00', '20:00'] }, { time: '20:00' });
+  assert.equal(said.at(-1), `routines.toastDone: ${r.name} 20:00`);
+});

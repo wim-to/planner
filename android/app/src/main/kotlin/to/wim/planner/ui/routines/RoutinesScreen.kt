@@ -410,7 +410,7 @@ private fun TodayRow(item: TodayRoutine, onOpen: (Routine) -> Unit, vm: PlannerV
     val allDone = item.states.all { it.state == "done" || it.state == "skipped" }
     // One tick circle for every routine and task (Wim, 2026-12-16): a tap ticks the next moment off (Undo follows).
     val closed = item.states.count { it.state == "done" || it.state == "skipped" }
-    val tick = to.wim.planner.data.model.TickState(closed.toFloat() / item.states.size.coerceAtLeast(1), allDone, canTick = next != null, canSkip = next != null, count = false)
+    val tick = to.wim.planner.data.model.TickState(closed.toFloat() / item.states.size.coerceAtLeast(1), allDone, canTick = next != null, canSkip = next != null, count = false, skipped = item.states.all { it.state == "skipped" })
     RoutineRow(r, allDone, onOpen, under = {
         FlowRowMoments(item.states)
     }, lead = { to.wim.planner.ui.calendar.RoutineTick(r, tick) { vm.tickRoutine(r) } }) {

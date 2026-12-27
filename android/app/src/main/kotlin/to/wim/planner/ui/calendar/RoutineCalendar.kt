@@ -385,13 +385,13 @@ fun RoutineTick(r: Routine, tick: to.wim.planner.data.model.TickState, onTick: (
     to.wim.planner.ui.components.TickCircle(
         color = color,
         progress = tick.progress,
-        done = tick.done && !tick.count,
+        done = tick.done,
         label = if (tick.count) stringResource(R.string.routine_plus_one_label, r.name) else stringResource(R.string.routine_done_for, r.name),
-        state = if (tick.done) stringResource(R.string.routine_state_done) else stringResource(R.string.routine_state_open),
+        state = stringResource(if (tick.skipped) R.string.routine_state_skipped else if (tick.done) R.string.routine_state_done else R.string.routine_state_open),
         onClick = if (tick.canTick) onTick else null,
-    ) {
-        Icon(RoutineIcons.of(r.icon), null, Modifier.size(14.dp), tint = color)
-    }
+        inner = { Icon(RoutineIcons.of(r.icon), null, Modifier.size(14.dp), tint = color) },
+        skipped = tick.skipped,
+    )
 }
 
 /** Overslaan for a routine's next moment, the same icon button everywhere. */

@@ -28,7 +28,8 @@ class TickMarksTest {
         assertFalse(half.done)
         assertTrue(half.canTick)
         val all = TickMarks.routine(WidgetRoutine(pills, listOf(MomentState("08:00", "done"), MomentState("20:00", "skipped")), finished = true))
-        assertTrue(all.done)
+        assertTrue(all.done && !all.skipped)
+        assertTrue(TickMarks.routine(WidgetRoutine(pills, listOf(MomentState("08:00", "skipped")), finished = true)).skipped)
         assertFalse(all.canTick)
         val paused = TickMarks.routine(WidgetRoutine(pills.copy(paused = true), listOf(MomentState("08:00", "done"), MomentState("20:00", "open"))))
         assertFalse(paused.canTick)
@@ -50,6 +51,8 @@ class TickMarksTest {
         assertTrue(TickMarks.moment("done").done)
         assertFalse(TickMarks.moment("planned").done)
         assertFalse(TickMarks.moment(null).done)
+        assertFalse(TickMarks.moment("done").skipped)
+        assertTrue(TickMarks.moment("skipped").skipped)
     }
 
     @Test fun `a routine takes its category's own colour, else its project's`() {

@@ -30,6 +30,7 @@ import to.wim.planner.data.model.o
 import to.wim.planner.data.model.s
 import to.wim.planner.data.model.RoutineCat
 import to.wim.planner.data.model.RoutineEvents
+import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.model.RoutinesConf
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -383,6 +384,24 @@ class RoutineStoreTest {
         s.setState(r, moments(s, today).single(), "open")
         assertEquals("planned", moments(s, today).single().state)
         assertEquals(1, cal.events.size)
+    }
+
+    /** Wim, 2026-12-27: an entry of the history can be deleted, except one Health Connect made. */
+    @Test fun `a history entry is deleted and undo brings the same page back`() = runBlocking {
+        val s = store()
+        val r = withRoutine(s, Routine(name = "Pil", times = listOf("08:00"), supply = Supply(stock = 5.0, per = 1.0)))
+        fun stock() = s.state.value.list.single().supply!!.stock
+        s.tick(r)
+        val log = s.state.value.logs.single()
+        assertEquals(4.0, stock(), 0.0)
+        val undo = s.deleteEntry(r, log)!!
+        assertEquals(emptyList<RoutineLog>(), s.state.value.logs)
+        assertEquals(5.0, stock(), 0.0)
+        undo()
+        assertEquals(listOf(log), s.state.value.logs)
+        assertEquals(4.0, stock(), 0.0)
+        s.load()
+        assertEquals(log.id, s.state.value.logs.single().id)
     }
 
     /** Found by the audit of 2026-12-22 (round 12): "Done" on a reminder of 23:00, tapped after midnight, wrote nothing. */

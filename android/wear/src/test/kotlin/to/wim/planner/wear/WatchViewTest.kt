@@ -225,6 +225,7 @@ class WatchViewTest {
         val r = to.wim.planner.watch.WatchRoutine("k", "Pillen", progress = 0.5f)
         assertEquals(WatchView.Tick(0.5f, false), WatchView.routineTick(r))
         assertEquals(WatchView.Tick(1f, true), WatchView.routineTick(r.copy(finished = true)))
+        assertEquals(WatchView.Tick(1f, true, skipped = true), WatchView.routineTick(r.copy(finished = true, skipped = true)))
         // A counted one shows the check at its target, as on the phone; an older phone sends no progress.
         assertEquals(WatchView.Tick(1f, true), WatchView.routineTick(r.copy(count = true, finished = true, progress = null)))
         assertEquals(WatchView.Tick(0.25f, false), WatchView.routineTick(r.copy(count = true, progress = 0.25f)))
@@ -253,6 +254,7 @@ class WatchViewTest {
         assertEquals("routine:x", WatchView.plannedRoutine(snap, "c")?.key)
         assertNull(WatchView.plannedRoutine(snap, "zz"))
         assertTrue(WatchView.momentTick("done").done)
+        assertTrue(WatchView.momentTick("skipped").skipped)
         assertFalse(WatchView.momentTick("planned").done)
         // A routine's reminder opens the routine when the watch has it, else the Routines page.
         assertEquals("routine/c", WatchView.noticeScreen("routine:c/2026-12-07/10:30", snap))
