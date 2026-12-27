@@ -37,12 +37,15 @@ class MonthGridTest {
     }
 
     @Test
-    fun aMonthOpensOnItsFirstWeekWithTodayClearOfTheTimerBar() {
+    fun todaysMonthOpensWithThisWeekOnTheSecondRow() {
         val top = { anchor: LocalDate, today: LocalDate, visible: Int -> MonthGrid.topWeek(anchor, today, monday, visible) }
-        // December 2026 runs from the week of 30 November to the week of 28 December.
-        assertEquals(index(2026, 12, 1), top(LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 24), 5))
-        // Today in the fifth week would lie under "+" and the timer bar: one week further.
-        assertEquals(index(2026, 12, 1) + 1, top(LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 29), 5))
+        // Early, halfway and late in the month: the week before today's is at the top.
+        for (day in listOf(1, 15, 24, 29)) {
+            val today = LocalDate.of(2026, 12, day)
+            assertEquals(index(2026, 12, day) - 1, top(today, today, 5))
+            // Also when another day of the month is the chosen one, and with only three weeks on screen.
+            assertEquals(index(2026, 12, day) - 1, top(LocalDate.of(2026, 12, 10), today, 3))
+        }
         // Another month always starts at its first week.
         assertEquals(index(2026, 11, 1), top(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 29), 5))
         // A phone on its side shows two weeks: today's is the first.

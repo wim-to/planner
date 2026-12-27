@@ -434,13 +434,13 @@ object MonthGrid {
 
     /**
      * The week at the top when Maand goes to the month of [anchor]: the one with the 1st. In today's month
-     * it is later when today would otherwise be on the last of the [visible] weeks, under "+" and the
-     * timer bar, or below the screen.
+     * it is the week before today's, so today is always on the second row (Wim, 2026-12-27). Only when
+     * fewer than three [visible] weeks fit (a phone on its side) today's own week is at the top: the
+     * second row would lie under "+" and the timer bar there.
      */
     fun topWeek(anchor: LocalDate, today: LocalDate, weekStart: Int, visible: Int): Int {
-        val first = indexOf(anchor.withDayOfMonth(1), weekStart)
-        if (YearMonth.from(anchor) != YearMonth.from(today)) return first
-        return maxOf(first, indexOf(today, weekStart) - (visible - 2).coerceAtLeast(0))
+        if (YearMonth.from(anchor) != YearMonth.from(today)) return indexOf(anchor.withDayOfMonth(1), weekStart)
+        return (indexOf(today, weekStart) - if (visible > 2) 1 else 0).coerceAtLeast(0)
     }
 
     /** How many whole weeks a screen of [height] pixels shows; a week rounded up to a whole pixel still counts. */
