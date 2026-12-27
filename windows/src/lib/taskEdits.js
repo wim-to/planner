@@ -48,9 +48,9 @@ export function createTaskEdits() {
   };
 }
 
-/** Google's times (`times`, id to entry) with the task `id` (the Tasks API's id, or the sync service's) done: deleted or ticked off here. */
-export function timesWithDone(times, id) {
+/** Google's times (`times`, id to entry) with the task `id` (the Tasks API's id, or the sync service's) done: deleted or ticked off here; `done` false: opened again. */
+export function timesWithDone(times, id, done = true) {
   const hit = (k, t) => !!t && (k === id || t.id === id || t.raw === id);
-  if (!times || !Object.entries(times).some(([k, t]) => hit(k, t) && !t.done)) return times;
-  return Object.fromEntries(Object.entries(times).map(([k, t]) => [k, hit(k, t) ? { ...t, done: true } : t]));
+  if (!times || !Object.entries(times).some(([k, t]) => hit(k, t) && !!t.done !== done)) return times;
+  return Object.fromEntries(Object.entries(times).map(([k, t]) => [k, hit(k, t) ? { ...t, done } : t]));
 }

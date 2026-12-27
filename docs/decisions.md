@@ -4402,3 +4402,16 @@ open on its day and time; else the app says so instead of "Taak voltooid". Onged
 The write follows the layout read and the deadline write; it was not seen from Google's own app, so
 the first tick on a real series is the real test. Changing, moving and deleting these tasks stay in
 Google, and the panel names Google Calendar for it, which does show coming occurrences.
+
+## 2026-12-27: Repeating Google tasks: right on the screen at once
+
+The owner tried ticking off a coming occurrence (above) on a real account: it works, and Google held
+everything correctly. Two things lagged on the screen.
+
+- **A new repeating task stood there as a whole day first.** The Tasks API gives a new task at once, but
+  without its time; Google's times are read at most every 5 minutes. A load that finds an open task
+  those times don't know now reads them once more before showing it, one read for all lists together. At
+  most 3 times for the same task: a task of an account without Google Tasks (advanced) is never in them.
+- **After a tick the list followed late.** The next occurrence of the series now shows from the times
+  already read, without waiting for the next load. On the PC and the website the ticked one leaves the
+  screen before Google answers, as on the phone, and comes back with the reason when Google refuses.

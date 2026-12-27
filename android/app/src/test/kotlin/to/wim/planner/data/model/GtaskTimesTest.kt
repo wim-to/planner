@@ -257,6 +257,23 @@ class GtaskTimesTest {
         // By the sync service's own id too; an unknown id changes nothing.
         assertEquals(true, GtaskTimes.withDone(times, "a2")["a2"]?.done)
         assertEquals(times, GtaskTimes.withDone(times, "nope"))
+        // Opened again: the first one shows, not the next.
+        assertEquals(listOf("a1", "x"), GtaskTimes.googleOnlyTasks(emptyList(), GtaskTimes.withDone(done, "r1", done = false), "L").map { it.s("id") })
+    }
+
+    @Test
+    fun `withoutTimes and askAgain - a task made since the times were read asks for them again, a few times at most`() {
+        val index = GtaskTimes.index(mapOf("k" to GttEntry("k", title = "Known", list = "L", date = "2026-12-28")))
+        fun t(id: String, title: String, day: String? = "2026-12-28") = task(id, title, planWhere = TaskDates.SERVICE).copy(listId = "L", serviceDate = day)
+        val list = listOf(t("k", "Known"), t("other", "Known"), t("n", "New"), t("d", "Done").copy(statusGroup = "done"), t("u", "No date", null))
+        assertEquals(listOf("n"), GtaskTimes.withoutTimes(list, index))
+        // Not connected: nothing to ask.
+        assertEquals(emptyList<String>(), GtaskTimes.withoutTimes(list, null))
+        val asked = HashMap<String, Int>()
+        assertEquals(false, GtaskTimes.askAgain(emptyList(), asked))
+        repeat(GtaskTimes.ASK_TIMES) { assertEquals(true, GtaskTimes.askAgain(listOf("n"), asked)) }
+        assertEquals(false, GtaskTimes.askAgain(listOf("n"), asked))
+        assertEquals(true, GtaskTimes.askAgain(listOf("n", "m"), asked))
     }
 
     @Test

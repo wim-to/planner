@@ -40,7 +40,7 @@ import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, a
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { createPlacesClient, placesLocale } from '../lib/places.js';
 import { createWeather } from '../lib/weather.js';
-import { createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime } from '../lib/gtasktimes.js';
+import { askAgain, createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime, withoutTimes } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, revertAll, rsvpAttendees } from '../lib/commands.js';
 import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
@@ -243,6 +243,8 @@ function googleOnlyOf(list, src, p, plans) {
     .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex));
 }
 let gttAt = 0;
+/** Tasks Google's times didn't know, and how often they were read again for it (lib/gtasktimes.js `askAgain`). */
+const gttAsked = new Map();
 const GTT_EVERY_MS = 5 * 60 * 1000;
 let cacheTimer = null;
 let reconnecting = false;
@@ -484,14 +486,21 @@ export const useStore = create((set, get) => {
   };
   /**
    * A Google task deleted or ticked off here: done in Google's times as read last too, so they
-   * don't bring it back as a task only Google's sync service shows until they are read again.
+   * don't bring it back as a task only Google's sync service shows until they are read again (`done`
+   * false: opened again). Answers Google's id for it, which opening again needs: the index keeps no done ones.
    */
-  const gttDone = (id) => {
-    const next = timesWithDone(gttTimes, id);
-    if (next === gttTimes) return;
+  const gttDone = (task, done = true, known = null) => {
+    // The Tasks API can name an occurrence otherwise than Google's times do: then by title and day.
+    const entry = known ? null : googleEntry(gttIndex, task, task.serviceDate);
+    const id = known || (entry && Object.keys(gttTimes).find((k) => gttTimes[k] === entry)) || task.id;
+    const next = timesWithDone(gttTimes, id, done);
+    if (next === gttTimes) return id;
     gttTimes = next;
     gttIndex = timesIndex(next);
     set((s) => (s.gtaskTimes ? { gtaskTimes: { ...s.gtaskTimes, tasks: next } } : {}));
+    // A repeating task's next occurrence shows at once, not with the next load.
+    get().applyGoogleOnly();
+    return id;
   };
   /**
    * Every change of the planning document. Not while signing out: what an action was still doing
@@ -1161,6 +1170,7 @@ export const useStore = create((set, get) => {
       gttIndex = null;
       gttTimes = null;
       gttAt = 0;
+      gttAsked.clear();
       set({
         gtaskTimes: null,
         calendars: [],
@@ -2038,6 +2048,14 @@ export const useStore = create((set, get) => {
       // Google task never shows without its time first.
       const hasGtasks = settings.projects.some((p) => p.sources.some((x) => x.type === 'gtasks'));
       const gttReady = hasGtasks ? get().loadGtaskTimes(fresh).catch(() => null) : null;
+      // A task made in Google since then: the times once more, one read for every source together.
+      let gttAgain = null;
+      const timesFor = async (list) => {
+        await gttReady;
+        const ids = withoutTimes(list, gttIndex);
+        if (!gttAgain && gttAt < startedAt && askAgain(ids, gttAsked)) gttAgain = get().loadGtaskTimes(true).catch(() => null);
+        await gttAgain;
+      };
       for (const p of settings.projects) {
         p.sources.forEach((src, i) => {
           const sid = sourceId(p, i);
@@ -2066,11 +2084,12 @@ export const useStore = create((set, get) => {
                   list = (await N(acct).tasks(src, schema, p.id, meId)).map((x) => withDateModel(x, model, plans));
                 } else if (src.type === 'gtasks') {
                   const raw = await GT(acct).tasks(src.id, src.openOnly !== false);
-                  await gttReady;
-                  list = raw
+                  const base = raw
                     .map((x) => taskFromGoogleTasks(x, { projectId: p.id, listId: src.id, listName: src.title, plans }))
                     .filter((x) => !x.done || src.openOnly === false)
-                    .map((x) => withGoogleTime(withDateModel(x, sourceDateModel(src), plans), gttIndex));
+                    .map((x) => withDateModel(x, sourceDateModel(src), plans));
+                  await timesFor(base);
+                  list = base.map((x) => withGoogleTime(x, gttIndex));
                   list = [...list, ...googleOnlyOf(list, src, p, plans)];
                 } else {
                   const { user, teams } = await get().ensureClickUp(acct);
@@ -2176,7 +2195,7 @@ export const useStore = create((set, get) => {
           const base = cur.list.filter((x) => !x.gOnly);
           const acct = base[0]?.acct || googleAcctOf(src);
           // Google's times can be older than a delete or a tick made here.
-          updates[sid] = { ...cur, list: taskEdits.apply([...base, ...googleOnlyOf(base, src, p, plans).map((x) => ({ ...x, acct }))], Date.now()) };
+          updates[sid] = { ...cur, list: taskEdits.apply([...base, ...googleOnlyOf(base, src, p, plans).map((x) => ({ ...x, acct, srcId: src.id }))], Date.now()) };
         });
       }
       if (Object.keys(updates).length) set((s) => ({ tasks: { ...s.tasks, ...updates } }));
@@ -2479,15 +2498,18 @@ export const useStore = create((set, get) => {
           const entry = gttIndex && gttIndex.byId.get(task.id);
           const email = entry && entry.email;
           let answer;
+          // Off the screen at once, as on the phone; Google's answer takes a few seconds.
+          dropTask(task);
           try {
             answer = await api.gtasktimes.setDone(task.id, true, email);
           } catch (e) {
+            taskEdits.record(task.key, {});
+            putBack(task, sid);
             // Google may have taken it all the same: show what it holds.
             if (!isSessionEnded(e)) get().loadGtaskTimes(true);
             throw e.status ? new Error(t(gttErrorKey(e))) : e;
           }
-          dropTask(task);
-          gttDone(task.id);
+          gttDone(task);
           if (!noUndo)
             get().pushUndo(t('gtasks.completed'), async () => {
               try {
@@ -2496,17 +2518,19 @@ export const useStore = create((set, get) => {
                 throw e.status ? new Error(t(gttErrorKey(e))) : e;
               }
               taskEdits.record(task.key, {});
-              await get().loadGtaskTimes(true);
+              gttDone(task, false);
               putBack(task, sid);
+              await get().loadGtaskTimes(true);
             });
         } else if (task.src === 'gtasks') {
           await GT(task.acct).patch(task.listId, task.id, { status: 'completed' });
           dropTask(task);
-          gttDone(task.id);
+          const gid = gttDone(task);
           if (!noUndo)
             get().pushUndo(t('gtasks.completed'), async () => {
               await GT(task.acct).patch(task.listId, task.id, { status: 'needsAction', completed: null });
               taskEdits.record(task.key, {});
+              gttDone(task, false, gid);
               await get().loadTasks({ fresh: true });
             });
         } else {
@@ -2565,7 +2589,7 @@ export const useStore = create((set, get) => {
         else if (task.src === 'clickup') await CU(task.acct).remove(task.id);
         else {
           await GT(task.acct).remove(task.listId, task.id);
-          gttDone(task.id);
+          gttDone(task);
         }
         await get().leaveHosts(task, hosts);
         dropTask(task);

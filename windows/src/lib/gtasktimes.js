@@ -99,6 +99,22 @@ export function googleEntry(index, task, day) {
 const sameList = (t, listId) => !t.list || !listId || t.list === listId;
 
 /**
+ * The open tasks of the Tasks API that Google's times (`index`) don't know: made in Google after those
+ * were read. Shown as they are, one would stand there without its time first (2026-12-27).
+ */
+export const withoutTimes = (list, index) => (index ? (list || []).filter((x) => !x.done && x.serviceDate && !googleEntry(index, x, x.serviceDate)).map((x) => x.id) : []);
+
+/** How often Google's times are read again for the same task they don't know (another account's never will be). */
+export const ASK_TIMES = 3;
+
+/** Whether to read the times again for the tasks `ids`; `asked` (id to count) remembers for which it was done. */
+export function askAgain(ids, asked) {
+  const now = ids.filter((id) => (asked.get(id) || 0) < ASK_TIMES);
+  for (const id of now) asked.set(id, (asked.get(id) || 0) + 1);
+  return now.length > 0;
+}
+
+/**
  * A Google Tasks task with what only Google's sync service knows (Wim, 2026-12-05: Google's date
  * and time are the planning, Google's own deadline is the deadline): the time of its date becomes
  * the planning's start (shown without an end, the block an hour long) while the days agree, and

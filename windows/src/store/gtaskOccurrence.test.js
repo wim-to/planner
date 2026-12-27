@@ -16,10 +16,13 @@ const ok = (data) => ({ status: 200, data });
 const series = {};
 const sent = [];
 let refusal = null;
+/** What the Tasks API gives for list L, how often Google's times were read, and what a tick waits for. */
+const api = { items: [], reads: 0, gate: null };
 const reset = () => {
   for (const [id, date] of [['o1', '2027-01-02'], ['o2', '2027-01-03']]) series[id] = { title: 'Plants', list: 'L', date, time: null, at: null, done: false, recurring: true, series: 'S', email: 'a@x.com' };
   sent.length = 0;
   refusal = null;
+  Object.assign(api, { items: [], reads: 0, gate: null });
 };
 const accounts = async () => ({
   google: { connected: true },
@@ -36,13 +39,14 @@ const platform = {
   completeSignIn: async () => null,
   async request(service, req) {
     if (req.method && req.method !== 'GET' && service.startsWith('gtask')) sent.push([service, req.path, req.body]);
-    if (service === 'gtasktimes' && req.path === 'tasks') return ok({ connected: true, accounts: [{ email: 'a@x.com' }], tasks: structuredClone(series) });
+    if (service === 'gtasktimes' && req.path === 'tasks' && ++api.reads) return ok({ connected: true, accounts: [{ email: 'a@x.com' }], tasks: structuredClone(series) });
     if (service === 'gtasktimes' && req.path === 'done') {
+      await api.gate;
       if (refusal) return refusal;
       series[req.body.id].done = req.body.done;
       return ok({ id: req.body.id, done: req.body.done, version: 5 });
     }
-    return ok({ items: [] });
+    return ok({ items: service === 'gtasks' && /\/tasks(\?|$)/.test(req.path) ? structuredClone(api.items) : [] });
   },
   notify() {},
   getMini: async () => false,
@@ -81,4 +85,51 @@ test('one Google did not tick off stays, with the reason', async () => {
   refusal = { status: 502, data: { error: 'series_changed' } };
   assert.equal(await s().completeTask(task), false);
   assert.deepEqual(shown(), ['o1']);
+});
+
+test('the screen follows a tick at once, before Google answers, and then shows the next occurrence', async () => {
+  const task = await load();
+  let answer;
+  api.gate = new Promise((r) => (answer = r));
+  const ticking = s().completeTask(task);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(!shown().includes('o1'));
+  const reads = api.reads;
+  answer();
+  await ticking;
+  assert.deepEqual(shown(), ['o2']);
+  assert.equal(api.reads, reads);
+});
+
+test("the Tasks API's own occurrence ticked off: the next one shows at once, undo leaves only the first", async () => {
+  await load();
+  api.items = [{ id: 'api1', title: 'Plants', due: '2027-01-02T00:00:00.000Z', status: 'needsAction' }];
+  await s().loadTasks({ fresh: true });
+  assert.deepEqual(shown(), ['api1']);
+  const task = Object.values(s().tasks).flatMap((x) => x.list)[0];
+  api.items = [];
+  await s().completeTask(task);
+  assert.deepEqual(shown(), ['o2']);
+  api.items = [{ id: 'api1', title: 'Plants', due: '2027-01-02T00:00:00.000Z', status: 'needsAction' }];
+  await s().undo();
+  assert.deepEqual(shown(), ['api1']);
+});
+
+test("a repeating task made in Google after its times were read shows with its time in the first load", async () => {
+  await load();
+  series.n1 = { title: 'New', list: 'L', date: '2027-01-02', time: '09:00', at: Date.parse('2027-01-02T08:00:00Z') / 1000, done: false, recurring: true, series: 'N', email: 'a@x.com' };
+  api.items = [{ id: 'new1', title: 'New', due: '2027-01-02T00:00:00.000Z', status: 'needsAction' }];
+  await new Promise((r) => setTimeout(r, 5));
+  api.reads = 0;
+  // Every state the screen gets: never the task without its time.
+  const seen = [];
+  const stop = useStore.subscribe((st) => seen.push(...Object.values(st.tasks).flatMap((x) => x.list).filter((x) => x.id === 'new1').map((x) => x.gTime || null)));
+  await s().loadTasks();
+  stop();
+  delete series.n1;
+  assert.ok(seen.length > 0 && seen.every((x) => x === '09:00'), JSON.stringify(seen));
+  assert.equal(api.reads, 1);
+  await new Promise((r) => setTimeout(r, 5));
+  await s().loadTasks();
+  assert.equal(api.reads, 1);
 });

@@ -354,6 +354,9 @@ class PlannerRepository(
     @Volatile private var gttIndex: GttIndex? = null
     @Volatile private var gttAt = 0L
 
+    /** Tasks Google's times didn't know, and how often they were read again for it ([GtaskTimes.askAgain]). */
+    private val gttAsked = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     // Google Contacts as guest suggestions, every Google account together. Memory only (never in
     // the cache file); see loadContacts.
     private val _contacts = MutableStateFlow(Contacts.State())
@@ -770,9 +773,10 @@ class PlannerRepository(
         val s = _settings.value
         coroutineScope {
             // Google's real times first (at most every 5 minutes), so a Google task never shows without its time first.
+            val since = clock()
             val gttReady = if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) async { runSuspendCatching { loadGtaskTimes(force = manual) } } else null
             val evJob = async { loadEvents(calendars, phone, s, from, to, old, errors).also { loaded(LoadPart.CALENDAR) } }
-            val taskJob = async { loadTasks(s, old, errors, gttReady).also { loaded(LoadPart.TASKS) } }
+            val taskJob = async { loadTasks(s, old, errors, gttReady, since).also { loaded(LoadPart.TASKS) } }
             val timeJob = async { loadEntries(s, from, to, old, errors).also { loaded(LoadPart.TIME) } }
             val recentJob = async { loadRecentEntries(s, old.recent) }
             val togglJob = async { loadToggl(s, from, to, old, errors, manual).also { loaded(LoadPart.TOGGL) } }
@@ -1133,7 +1137,9 @@ class PlannerRepository(
         return runSuspendCatching { clickup.account(acct).user() }.getOrNull()
     }
 
-    private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>, gttReady: Deferred<*>? = null): TaskLoad = coroutineScope {
+    private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>, gttReady: Deferred<*>? = null, since: Long = 0): TaskLoad = coroutineScope {
+        // One more read of Google's times for every source together (a task made in Google since the last).
+        val timesTurn = Mutex()
         val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
         // The user of each ClickUp account in use ("mine", its time zone), asked once per load.
         val cuAccts = s.projects.flatMap { it.sources }.filterIsInstance<ClickUpSource>().map { it.acct ?: Accounts.FIRST }.distinct()
@@ -1185,6 +1191,11 @@ class PlannerRepository(
                                 val raw = gtasks.account(src.acct).tasks(src.id, src.openOnly)
                                 // Google's times are read first (errors don't matter here), so gttIndex is set.
                                 gttReady?.await()
+                                timesTurn.withLock {
+                                    // A task those don't know is new in Google: it must not show without its time first.
+                                    val fresh = GtaskTimes.withoutTimes(raw.mapNotNull { o -> gtaskOf(o, src, p.id, plans) }, gttIndex)
+                                    if (gttAt < since && GtaskTimes.askAgain(fresh, gttAsked)) runSuspendCatching { loadGtaskTimes(force = true) }
+                                }
                                 val list = raw.mapNotNull { o -> gtaskOf(o, src, p.id, plans) }
                                 list + googleOnlyOf(list, src, p.id, plans)
                             }
@@ -3088,8 +3099,8 @@ class PlannerRepository(
         removeTask(task)
         return try {
             gtasksFor(task).patch(list, task.rawId, JsonObject(mapOf("status" to JsonPrimitive("completed"))))
-            gttDone(task)
-            _notices.emit(Notice.TaskCompleted { reopenGoogleTask(task) })
+            val gid = gttDone(task)
+            _notices.emit(Notice.TaskCompleted { reopenGoogleTask(task, gid) })
             true
         } catch (e: Exception) {
             replaceOrAdd(task)
@@ -3136,6 +3147,7 @@ class PlannerRepository(
             refuse(Notice.GoogleDoneFailed((e as? GtaskTimesException)?.kind ?: GttError.OTHER))
             return
         }
+        gttDone(task, done = false)
         replaceOrAdd(task)
         loadGtaskTimes(force = true)
     }
@@ -3226,7 +3238,7 @@ class PlannerRepository(
         }
     }
 
-    private suspend fun reopenGoogleTask(task: Task) {
+    private suspend fun reopenGoogleTask(task: Task, gid: String) {
         val list = task.listId ?: return
         try {
             // Google keeps the completion date; clear it with the status.
@@ -3236,6 +3248,7 @@ class PlannerRepository(
             return
         }
         // Back in the lists at once, then reloaded for the range on screen.
+        gttDone(task, done = false, known = gid)
         replaceOrAdd(task)
         val (from, to) = lastWindow ?: _state.value.data.let { it.rangeFrom to it.rangeTo }
         refresh(from, to, manual = true)
@@ -4170,6 +4183,7 @@ class PlannerRepository(
         _gtaskTimes.value = null
         gttIndex = null
         gttAt = 0
+        gttAsked.clear()
         eventEdits.clear()
         taskEdits.clear()
         entryEdits.clear()
@@ -4274,12 +4288,19 @@ class PlannerRepository(
 
     /**
      * [task] deleted or ticked off here: done in Google's times as read last too, so they don't
-     * bring it back as a task only Google's sync service shows until they are read again.
+     * bring it back as a task only Google's sync service shows until they are read again ([done] false: opened again).
+     * Answers Google's id for it, which opening again needs ([known]): the index keeps no done ones.
      */
-    private fun gttDone(task: Task) {
-        val cur = _gtaskTimes.value?.takeIf { it.connected } ?: return
-        val tasks = GtaskTimes.withDone(cur.tasks, task.rawId)
-        if (tasks != cur.tasks) setGtaskTimes(cur.copy(tasks = tasks))
+    private fun gttDone(task: Task, done: Boolean = true, known: String? = null): String {
+        val cur = _gtaskTimes.value?.takeIf { it.connected } ?: return task.rawId
+        // The Tasks API can name an occurrence otherwise than Google's times do: then by title and day.
+        val id = known ?: GtaskTimes.googleEntry(gttIndex, task, task.serviceDate)?.id ?: task.rawId
+        val tasks = GtaskTimes.withDone(cur.tasks, id, done)
+        if (tasks == cur.tasks) return id
+        setGtaskTimes(cur.copy(tasks = tasks))
+        // A repeating task's next occurrence shows at once, not with the next load.
+        applyGoogleOnly()
+        return id
     }
 
     /** Every loaded Google Tasks task again with Google's times as read last. */

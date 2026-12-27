@@ -356,10 +356,27 @@ object GtaskTimes {
             }
     }
 
-    /** [tasks] with the task [rawId] (the Tasks API's id, or the sync service's) done: deleted or ticked off in Planner. */
-    fun withDone(tasks: Map<String, GttEntry>, rawId: String): Map<String, GttEntry> {
-        if (tasks.values.none { (it.id == rawId || it.raw == rawId) && !it.done }) return tasks
-        return tasks.mapValues { (_, t) -> if (t.id == rawId || t.raw == rawId) t.copy(done = true) else t }
+    /** [tasks] with the task [rawId] (the Tasks API's id, or the sync service's) done: deleted or ticked off in Planner; [done] false: opened again. */
+    fun withDone(tasks: Map<String, GttEntry>, rawId: String, done: Boolean = true): Map<String, GttEntry> {
+        if (tasks.values.none { (it.id == rawId || it.raw == rawId) && it.done != done }) return tasks
+        return tasks.mapValues { (_, t) -> if (t.id == rawId || t.raw == rawId) t.copy(done = done) else t }
+    }
+
+    /**
+     * The open tasks of the Tasks API that Google's times ([index]) don't know: made in Google after those
+     * were read. Shown as they are, one would stand there without its time first (2026-12-27).
+     */
+    fun withoutTimes(list: List<Task>, index: GttIndex?): List<String> =
+        if (index == null) emptyList() else list.filter { !it.done && it.serviceDate != null && googleEntry(index, it, it.serviceDate) == null }.map { it.rawId }
+
+    /** How often Google's times are read again for the same task they don't know (another account's never will be). */
+    const val ASK_TIMES = 3
+
+    /** Whether to read the times again for the tasks [ids]; [asked] (id to count) remembers for which it was done. */
+    fun askAgain(ids: List<String>, asked: MutableMap<String, Int>): Boolean {
+        val now = ids.filter { (asked[it] ?: 0) < ASK_TIMES }
+        for (id in now) asked[id] = (asked[id] ?: 0) + 1
+        return now.isNotEmpty()
     }
 
     fun counts(tasks: Map<String, GttEntry>): GttCounts {
