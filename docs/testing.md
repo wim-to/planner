@@ -83,8 +83,8 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - no crash or freeze in the log, and the app still running at the end.
 
 The same workflow has a second job, **Wear OS emulator** (`scripts/wear-flows.sh`, a large round
-watch on Wear OS 5): the watch app gets made-up data as if the phone had sent it (the debug-only
-`WatchDemoActivity`; also idle, empty and signed out) and every screen is pictured, with a crash
+watch on Wear OS 6.1): the watch app gets made-up data as if the phone had sent it (the debug-only
+`WatchDemoActivity`; also idle, empty and signed out) and every screen and tile is pictured, with a crash
 check. Results on the branch `emulator-results/wear/<branch>`.
 
 A third job, **Notifications on Android 17** (`scripts/notify-flows.sh`, Android 17.0 and 17.2 on a Pixel 6),
