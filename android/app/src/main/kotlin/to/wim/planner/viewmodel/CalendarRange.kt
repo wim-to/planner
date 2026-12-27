@@ -109,6 +109,13 @@ object CalendarRange {
         else -> today in days
     }
 
+    /**
+     * Whether choosing [to] in the row of views goes to today's week: Maand chosen from another view while
+     * [anchor] is in today's month (Wim, 2026-12-27). Another month opens as that month.
+     */
+    fun opensOnToday(from: CalView, to: CalView, anchor: LocalDate, today: LocalDate): Boolean =
+        to == CalView.MONTH && from != to && anchor.year == today.year && anchor.month == today.month
+
     /** The anchor one step back or forward: a day, three days, a week or a month. */
     fun step(view: CalView, anchor: LocalDate, forward: Boolean): LocalDate {
         val n = if (forward) 1L else -1L

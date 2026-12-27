@@ -753,9 +753,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   any more.
 - **Maand scrolls up and down on Android** (Wim, 2026-12-24): five weeks fill the screen and the weeks go
   on without end both ways, so a week under "+" and the timer bar can always be moved clear of them.
-  The title is the month in the middle of the screen, the days of other months are dimmed. Maand opens on the week
-  with the 1st, or later in the month so that today is never on the last week on screen. Vandaag goes
-  back there. Back from a tapped day finds the same weeks. There is no sideways swipe and no
+  The title is the month in the middle of the screen, the days of other months are dimmed. Maand opens with
+  the current week on the second row (Wim, 2026-12-27), also when it is chosen from another view, and Vandaag goes
+  back there. Another month opens on the week with its 1st. When fewer than three weeks fit (a phone on
+  its side) the current week is at the top. Back from a tapped day finds the same weeks. There is no sideways swipe and no
   pull to refresh in Maand (pulling down goes to earlier weeks). The PC and the website still show one month at a time.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
   whole day (a task dragged in from the task list). While something is dragged, every day gets a

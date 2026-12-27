@@ -101,7 +101,7 @@ data class ViewState(
     val dynamicColor: Boolean = false,
     /** The view and day a tapped day was opened from, for Back; null when Back has nothing to return to. */
     val backTo: Pair<CalView, LocalDate>? = null,
-    /** Counts the taps on Vandaag, so the Planning list scrolls back to today even when it already starts there. */
+    /** Counts the taps on Vandaag, so Planning and Maand scroll back to today even when they are already on its day or month. */
     val todayRequest: Int = 0,
     /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
     val scheduleWeeks: Int = CalendarRange.SCHEDULE_WEEKS,
@@ -570,7 +570,12 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setView(v: CalView) {
         // A view chosen with the buttons on top: Back no longer returns.
-        _view.value = _view.value.copy(view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null)
+        val now = _view.value
+        val toToday = CalendarRange.opensOnToday(now.view, v, now.anchor, LocalDate.now())
+        _view.value = now.copy(
+            view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null,
+            todayRequest = if (toToday) now.todayRequest + 1 else now.todayRequest,
+        )
         viewModelScope.launch { device.set(KEY_VIEW, v.id) }
         reloadIfNeeded()
     }

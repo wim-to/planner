@@ -4424,3 +4424,12 @@ everything correctly. Two things lagged on the screen.
 - **After a tick the list followed late.** The next occurrence of the series now shows from the times
   already read, without waiting for the next load. On the PC and the website the ticked one leaves the
   screen before Google answers, as on the phone, and comes back with the reason when Google refuses.
+
+## 2026-12-27: Maand on the phone opens with the current week on the second row
+
+Wim asked for one fixed place: the current week is always the second row, when Maand opens and after Vandaag.
+Before, the week with the 1st was at the top and today moved down the screen as the month went on. Late in the month
+the next month is then in the middle of the screen; the title still names today's month until the weeks are
+scrolled. Choosing Maand from another view in today's month goes to the same place; Back from a tapped day still finds
+the weeks as they were, and another month still opens on its first week. The PC and the website show
+one month at a time, so nothing changes there.
