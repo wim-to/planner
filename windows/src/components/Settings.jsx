@@ -47,7 +47,9 @@ import { weekGoalFromField } from '../lib/weekGoal.js';
 import { sourceColor, withSourceColor } from '../lib/sourceColor.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountRowAction } from '../lib/accountRow.js';
-import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields, missingDateProp } from '../lib/settings.js';
+import { NONE, PLANNER, dateOptions, datesPatch, sourceDates } from '../lib/taskDates.js';
+import { stageOf, stagesFor } from '../lib/calendarStage.js';
+import { ROUNDING, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields, missingDateProp } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
@@ -1220,22 +1222,10 @@ function NotionFields({ project, index, src }) {
   const doneChoices = notionChoices(schema);
   // A chosen property the database lost stays the choice until another one is picked.
   const missing = schema.failed ? null : missingDateProp(src, props);
-  const chosen = manual ? { planning: src.planning || null, deadline: src.deadline || null } : fields;
-  const opts = (own, other) => [['', t('settings.none')], ...(own && !props.includes(own) ? [[own, own]] : []), ...props.filter((n) => n !== other).map((n) => [n, n])];
-  const set = (key, v) => updateSource(project.id, index, { manual: true, ...chosen, [key]: v || null });
-  const hint = !fields.planning && !fields.deadline ? 'settings.datesNone' : !fields.planning ? 'settings.datesDeadlineOnly' : !fields.deadline ? 'settings.datesPlanningOnly' : null;
   return (
     <>
-      <div className="grid2">
-        <Field label={t('settings.planningProp')}>
-          <Select value={chosen.planning || ''} onChange={(v) => set('planning', v)} options={opts(chosen.planning, chosen.deadline)} />
-        </Field>
-        <Field label={t('settings.deadlineProp')}>
-          <Select value={chosen.deadline || ''} onChange={(v) => set('deadline', v)} options={opts(chosen.deadline, chosen.planning)} />
-        </Field>
-      </div>
+      <DateFields project={project} index={index} src={src} fields={manual ? src : fields} props={props} />
       {missing && <p className="small text-danger" style={{ margin: 0 }}>{t('tasks.propMissing', { name: missing, source: src.title || t('service.notion') })}</p>}
-      {hint && !missing && <p className="muted small" style={{ margin: 0 }}>{t(hint)}</p>}
       {people.length > 0 && <Toggle label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />}
       {src.mine && people.length > 1 && (
         <Nested>
@@ -1264,16 +1254,32 @@ function OpenOnlyCheck({ project, index, src }) {
   return <Toggle label={t('settings.openOnly')} checked={src.openOnly !== false} onChange={(v) => updateSource(project.id, index, { openOnly: v })} />;
 }
 
-/** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
-function DateIsField({ project, index, src }) {
+const SERVICE_DATES = { start_date: 'task.startDate', due_date: 'settings.dueDate', date: 'settings.date', deadline: 'settings.deadlineProp' };
+
+/**
+ * Which date of a source is the planning and which one the deadline: a date field of the service,
+ * only in Planner, or none (lib/taskDates.js). Under each what it does. `fields` and `props`: a
+ * Notion source's chosen properties and all its date properties.
+ */
+function DateFields({ project, index, src, fields, props }) {
   const t = useT();
+  const dates = sourceDates(src, fields);
+  const lists = dateOptions(src, dates, props);
+  const name = (o) => (o.field === null ? t(o.value === PLANNER ? 'settings.datePlanner' : 'settings.none') : src.type === 'notion' ? o.field : t(SERVICE_DATES[o.field]));
+  const field = (key, label, hint) => (
+    <Field label={t(label)} hint={t(dates[key] === NONE ? `${hint}None` : hint)}>
+      <Select
+        value={dates[key]}
+        onChange={(v) => updateSource(project.id, index, datesPatch(src, { ...dates, [key]: v }))}
+        options={lists[key].map((o) => ({ value: o.value, label: name(o), disabled: o.disabled }))}
+      />
+    </Field>
+  );
   return (
-    <>
-      <Field label={t('settings.dateIs')}>
-        <Segmented label={t('settings.dateIs')} value={src.dateIs} onChange={(v) => updateSource(project.id, index, { dateIs: v })} options={[['deadline', t('settings.dateIsDeadline')], ['planning', t('settings.dateIsPlanning')]]} />
-      </Field>
-      <p className="muted small" style={{ margin: 0 }}>{t(src.dateIs === 'planning' ? 'settings.datesPlanningOnly' : 'settings.datesDeadlineOnly')}</p>
-    </>
+    <div className="grid2">
+      {field('planning', 'settings.planningProp', 'settings.planningShows')}
+      {field('deadline', 'settings.deadlineProp', 'settings.deadlineShows')}
+    </div>
   );
 }
 
@@ -1281,17 +1287,20 @@ function ClickUpFields({ project, index, src }) {
   const t = useT();
   return (
     <>
-      <DateIsField project={project} index={index} src={src} />
+      <DateFields project={project} index={index} src={src} />
       <Toggle label={t('settings.mine')} checked={src.mine} onChange={(v) => updateSource(project.id, index, { mine: v })} />
       <OpenOnlyCheck project={project} index={index} src={src} />
     </>
   );
 }
 
-// Google Tasks keeps a date (with a time in Google's own app) and a separate deadline: the date is
-// always the planning (Wim, 2026-12-05), so there is nothing to choose.
 function GoogleTasksFields({ project, index, src }) {
-  return <OpenOnlyCheck project={project} index={index} src={src} />;
+  return (
+    <>
+      <DateFields project={project} index={index} src={src} />
+      <OpenOnlyCheck project={project} index={index} src={src} />
+    </>
+  );
 }
 
 /** Notion databases of every connected Notion account; the chosen one carries its `acct`. */
@@ -2055,12 +2064,12 @@ function Display() {
       <div className="grid2">
         <Field label={t('settings.defaultView')}>
           <Select
-            value={s.view}
+            value={stageOf(s.view, window.innerWidth)}
             onChange={(v) => {
               set({ view: v });
               setView(v);
             }}
-            options={VIEWS.map((v) => [v, t(`view.${v}`)])}
+            options={stagesFor(window.innerWidth).map((v) => [v, t(`view.${v}`)])}
           />
         </Field>
         <Field label={t('settings.hoursFrom')}>

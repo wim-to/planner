@@ -43,8 +43,6 @@
     <string name="previous">Vorige</string>
     <string name="next">Volgende</string>
     <string name="now">Nu</string>
-    <string name="view_day">Dag</string>
-    <string name="view_3day">3 dagen</string>
     <string name="view_week">Week</string>
     <string name="view_month">Maand</string>
     <string name="view_schedule">Planning</string>
@@ -54,7 +52,6 @@
     <string name="no_end">Geen einde</string>
     <string name="no_time">Geen uur</string>
     <string name="day_empty">Niets gepland</string>
-    <string name="choose_date">Kies een datum</string>
     <string name="loading">Laden…</string>
     <string name="events">Afspraken</string>
     <string name="kind_event">Afspraak</string>
@@ -406,7 +403,7 @@
     <string name="source_add_gtasks">Google Tasks toevoegen</string>
     <string name="gtasks_pick_list">Kies een lijst</string>
     <string name="gtasks_no_lists">Geen lijsten</string>
-    <string name="gtasks_repeating_only">Deze herhalende taak vink je af of wijzig je in Google Tasks.</string>
+    <string name="gtasks_repeating_only">Deze herhalende taak wijzig je in Google Agenda.</string>
     <string name="gtasks_repeating_when">Datum en uur van een herhalende taak wijzig je in Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks bewaart hier alleen de dag.</string>
     <string name="notice_read_only_planning">Deze planning wijzig je in de dienst van de taak.</string>
@@ -735,12 +732,13 @@
     <string name="extra_default">Standaardwaarde</string>
     <string name="extra_default_on">Standaard aangevinkt</string>
     <string name="source_assignee_prop">Toegewezen (persoon-eigenschap)</string>
-    <string name="source_date_is">De datum is</string>
-    <string name="source_date_is_deadline">De deadline</string>
-    <string name="source_date_is_planning">De planning</string>
-    <string name="source_dates_none">Zonder datum-eigenschap kan Planner deze taken niet plannen of sorteren.</string>
-    <string name="source_dates_deadline_only">De taken staan in Taken volgens hun deadline.</string>
-    <string name="source_dates_planning_only">De datum is de planning: deze taken staan alleen in de kalender, niet in Taken of de zijbalk.</string>
+    <string name="source_date_planner">Enkel in Planner</string>
+    <string name="source_date_day">Datum</string>
+    <string name="source_date_due">Vervaldatum</string>
+    <string name="source_date_planning_shows">Deze datum verschijnt in de kalender</string>
+    <string name="source_date_planning_none">Deze taken verschijnen niet in de kalender</string>
+    <string name="source_date_deadline_shows">Deze datum verschijnt in Taken</string>
+    <string name="source_date_deadline_none">Deze taken verschijnen niet in Taken</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Je gegevens op de Planner-server verwijderen</string>
     <string name="forget_title">Je gegevens op de Planner-server verwijderen?</string>
@@ -768,7 +766,10 @@
     <string name="gtt_err_invalid">Vul een e-mailadres en de oauth_token in.</string>
     <string name="gtt_err_other">Er ging iets mis. Probeer later opnieuw.</string>
     <string name="gtt_write_failed">Het uur is niet opgeslagen in Google Tasks: %1$s</string>
-    <string name="gtt_err_unknown">Google toont de wijziging niet. Kijk na in Google Tasks.</string>
+    <string name="gtt_deadline_failed">De deadline is niet opgeslagen in Google Tasks: %1$s</string>
+    <string name="gtt_err_unknown">Google toont de wijziging niet. Kijk na in Google Agenda.</string>
+    <string name="gtt_err_series">Google wijzigde ook een andere keer van deze taak. Kijk de reeks na in Google Agenda.</string>
+    <string name="gtt_done_failed">Niet opgeslagen: %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d open taak</item>
         <item quantity="other">%1$d open taken</item>
@@ -1181,6 +1182,7 @@
     <string name="notify_routine_supply">Bijna op: nog %1$s</string>
     <string name="routine_no_calendar">Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.</string>
     <string name="routine_toast_open">%1$s weer te doen</string>
+    <string name="routine_entry_deleted">Registratie verwijderd</string>
     <string name="routine_default_duration">Standaardduur (minuten)</string>
     <string name="routine_cat_color_project">Kleur van het project</string>
     <string name="routine_sources_none">Nog geen routinedatabases.</string>

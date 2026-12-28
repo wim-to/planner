@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import java.time.LocalDate
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.EventMove
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.Task
 import to.wim.planner.data.model.CalMoment
@@ -105,6 +106,9 @@ class DragController {
     /** How far below the item's own start it was picked up, in minutes (0: not from the grid). */
     var grabMinutes = 0.0
         private set
+
+    /** The day the held item starts on when let go over [day]: an all-day event as far before it as where it was picked up. */
+    fun dropDay(day: LocalDate): LocalDate = if ((item as? DragItem.EventItem)?.event?.allDay == true) EventMove.startDay(day, grabMinutes) else day
 
     /** Drop targets: each turns a window position into a hit, or null when it is not over it. */
     private val targets = LinkedHashMap<String, (Offset) -> DropHit?>()

@@ -19,6 +19,9 @@ test('merge puts the local dirty keys on the remote document, including deletes'
   const remote = { plans: { x: { ps: 'r' }, z: { ps: 'r' } }, meetings: { 'clickup:1': { cal: 'c', ev: 'e' } } };
   const local = { plans: { x: { ps: 'l' } }, meetings: {} };
   assert.deepEqual(mergeDoc('planning', remote, local, ['plans:x', 'meetings:clickup:1']), { plans: { x: { ps: 'l' }, z: { ps: 'r' } }, meetings: {} });
+  // The deadlines Planner keeps itself (2026-12-28) merge the same way.
+  assert.deepEqual(mergeDoc('planning', { plans: {}, deadlines: { a: '2026-12-29', b: '2026-12-30' }, meetings: {} }, { deadlines: { a: '2026-12-31' } }, ['deadlines:a', 'deadlines:b']).deadlines, { a: '2026-12-31' });
+  assert.deepEqual(changedKeys('planning', { deadlines: { a: '2026-12-29' } }, { deadlines: { a: '2026-12-30' } }), ['deadlines:a']);
 });
 
 test('save: PUT with the base; a 409 merges and saves again', async () => {

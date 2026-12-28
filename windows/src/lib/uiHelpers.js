@@ -26,7 +26,7 @@ export function radioStep(key, index, count) {
   return -1;
 }
 
-const CONTROL_ROLES = ['tab', 'radio', 'menuitem', 'option', 'slider', 'combobox', 'listbox', 'radiogroup', 'tablist', 'menu'];
+const CONTROL_ROLES = ['tab', 'radio', 'menuitem', 'option', 'slider', 'combobox', 'listbox', 'radiogroup', 'tablist', 'menu', 'separator'];
 
 /**
  * Whether an arrow key may turn the calendar's page: only when the focus is on the page itself or

@@ -40,9 +40,8 @@ class HeaderLinesTest {
     }
 
     @Test
-    fun dateTapMakesWholeDayItemOnlyInDag() {
-        assertEquals(HeaderLines.DateTap.NEW_ALL_DAY, HeaderLines.dateTap(1))
-        assertEquals(HeaderLines.DateTap.OPEN_DAY, HeaderLines.dateTap(3))
-        assertEquals(HeaderLines.DateTap.OPEN_DAY, HeaderLines.dateTap(7))
+    fun aTapOnADateChoosesItAndOnTheChosenOneMakesAWholeDayItem() {
+        assertEquals(HeaderLines.DateTap.CHOOSE, HeaderLines.dateTap(chosen = false))
+        assertEquals(HeaderLines.DateTap.NEW_ALL_DAY, HeaderLines.dateTap(chosen = true))
     }
 }

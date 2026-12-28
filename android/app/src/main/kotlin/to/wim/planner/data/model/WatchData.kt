@@ -250,6 +250,7 @@ object WatchData {
             late = Routines.rowLate(row), color = RoutineEvents.place(row.routine, cats, projects).color,
             // How far its tick circle is filled (TickMarks.routine).
             progress = TickMarks.routine(row).progress,
+            skipped = TickMarks.routine(row).skipped,
             line = Routines.rowLine(row, today, now, progress).takeIf { it != Routines.rowDetail(row, today, progress) },
         )
     }
@@ -288,8 +289,7 @@ object WatchData {
 
     /**
      * A new task's day from the watch ([day], null: none) as the source can keep it: its deadline
-     * when the source has one ([hasDeadline]), else planned for that whole day (Google Tasks' and
-     * ClickUp's one date, a Notion database without a deadline property).
+     * when the source has one ([hasDeadline]), else planned for that whole day.
      */
     fun newTaskDates(day: LocalDate?, hasDeadline: Boolean, zone: ZoneId): Pair<LocalDate?, Plan?> = when {
         day == null -> null to null

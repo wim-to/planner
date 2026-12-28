@@ -289,22 +289,6 @@ function movedNth(value, from, to) {
 }
 
 /**
- * Every 2 weeks on Monday and Wednesday, a day earlier: Sunday would fall in the week before Tuesday's.
- * When only some of the weekdays pass the start of the week, that start (WKST) moves along in `moved`.
- */
-function moveWeekStart(parts, moved, days) {
-  const of = (key) => (parts.find(([k]) => k === key) || [])[1];
-  const start = DAYS.indexOf(of('WKST') || 'MO');
-  const weekdays = (of('BYDAY') || '').split(',').map((d) => DAYS.indexOf(d));
-  if (!(Number(of('INTERVAL')) > 1) || start < 0 || weekdays.includes(-1)) return;
-  if (new Set(weekdays.map((d) => Math.floor((((d - start + 7) % 7) + days) / 7))).size < 2) return;
-  const next = DAYS[(((start + days) % 7) + 7) % 7];
-  const line = moved.find(([k]) => k === 'WKST');
-  if (line) line[1] = next;
-  else moved.push(['WKST', next]);
-}
-
-/**
  * The recurrence of a series of which an occurrence moves from `from` to `to` (Date), as days or
  * times (`allDay`). The days in the rule move along (every Monday becomes every Wednesday, the
  * 14th the 16th, the second Monday the second Wednesday): Google keeps the rule as it is written,
@@ -337,7 +321,6 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
       if (k === 'BYMONTH' && v === String(a.getUTCMonth() + 1)) return [k, String(b.getUTCMonth() + 1)];
       return [k, v];
     });
-    if (freq === 'WEEKLY') moveWeekStart(parts, moved, days);
     return `RRULE:${moved.map(([k, v]) => `${k}=${v}`).join(';')}`;
   });
 }

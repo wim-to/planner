@@ -45,6 +45,13 @@ object Planning {
         return if (gone.isEmpty()) plans else plans - gone
     }
 
+    /** The same for the document's `deadlines` (task id to value): gone once that long past. */
+    fun pruneDeadlines(deadlines: Map<String, String>, loadedIds: Collection<String>, today: LocalDate, days: Long = PLAN_KEEP_DAYS): Map<String, String> {
+        val asPlans = deadlines.mapValues { PlanValues(it.value, null) }
+        val kept = prunePlans(asPlans, loadedIds, today, days)
+        return if (kept === asPlans) deadlines else deadlines.filterKeys { it in kept }
+    }
+
     const val SNAP_MINUTES = 15
 
     /**
@@ -235,6 +242,23 @@ object TaskGrouping {
         else -> Empty.EMPTY
     }
 
+    /** The exclusive end of each period (Te laat … Volgende maand), never before the end of the one before. */
+    private fun ends(today: LocalDate, weekStart: Int): List<LocalDate> {
+        val weekEnd = Dates.weekStartOf(today, weekStart).plusDays(7)
+        val monthEnd = today.withDayOfMonth(1).plusMonths(1)
+        val ends = mutableListOf(today, today.plusDays(1), today.plusDays(2), weekEnd, weekEnd.plusDays(7), weekEnd.plusDays(14), monthEnd, monthEnd.plusMonths(1))
+        for (i in 1 until ends.size) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1]
+        return ends
+    }
+
+    private fun groupIn(ends: List<LocalDate>, day: LocalDate): DeadlineGroup {
+        val i = ends.indexOfFirst { day < it }
+        return DeadlineGroup.entries[if (i < 0) ends.size else i]
+    }
+
+    /** The group [day] falls in, as a deadline on that day would. Windows: dayBucket. */
+    fun groupOf(day: LocalDate, today: LocalDate, weekStart: Int): DeadlineGroup = groupIn(ends(today, weekStart), day)
+
     /**
      * Groups [tasks] by deadline, the same rule as Windows and the website: Te laat, Vandaag, Morgen,
      * Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand, Later,
@@ -251,11 +275,7 @@ object TaskGrouping {
         zone: ZoneId = ZoneId.systemDefault(),
         isPlanned: (Task) -> Boolean,
     ): List<TaskGroup> {
-        val weekEnd = Dates.weekStartOf(today, weekStart).plusDays(7)
-        val monthEnd = today.withDayOfMonth(1).plusMonths(1)
-        // Exclusive end of each period, never before the end of the one before.
-        val ends = mutableListOf(today, today.plusDays(1), today.plusDays(2), weekEnd, weekEnd.plusDays(7), weekEnd.plusDays(14), monthEnd, monthEnd.plusMonths(1))
-        for (i in 1 until ends.size) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1]
+        val ends = ends(today, weekStart)
         val order = { t: Task -> projectOrder.indexOf(t.projectId).let { if (it < 0) 999 else it } }
         // Deadline, then planning (Wim, 2026-12-11; Zonder deadline thus goes by planning, 2026-12-06),
         // then the project's place in the settings, then title (Windows: deadlineBuckets).
@@ -267,8 +287,7 @@ object TaskGrouping {
             } else if (d == null) {
                 DeadlineGroup.NoDeadline
             } else {
-                val i = ends.indexOfFirst { d < it }
-                DeadlineGroup.entries[if (i < 0) ends.size else i]
+                groupIn(ends, d)
             }
         }
         return DeadlineGroup.entries.mapNotNull { g ->

@@ -14,8 +14,6 @@ import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.Reminder
 import to.wim.planner.data.model.ReminderKind
 import to.wim.planner.data.model.Reminders
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * Schedules the computed reminders as alarms (exact where the system allows it, else inexact)
@@ -196,10 +194,7 @@ object Alarms {
             }
         }
         prefs.edit { putStringSet(KEY_IDS, now) }
-        // Also just after midnight: the widgets then show the new day, on a phone without a network too.
-        val zone = ZoneId.systemDefault()
-        val midnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        renew(ctx, am, minOf(Reminders.renewAt(keep, reminders.size, System.currentTimeMillis()), midnight + 60_000))
+        renew(ctx, am, Reminders.renewAt(keep, reminders.size, System.currentTimeMillis()))
         // Snoozes again: Android forgets every alarm on a restart and when Planner is stopped.
         val time = System.currentTimeMillis()
         snoozed(ctx).forEach { setSnooze(ctx, it.reminder, to.wim.planner.data.model.NotifyRestore.snoozeAt(it.time, time)) }

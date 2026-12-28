@@ -2,7 +2,7 @@ package to.wim.planner.ui.drag
 
 /**
  * Scrolling on while a dragged item is held near the top or bottom of a list or the hours
- * (Dag, 3 dagen, Week, Planning), so a time or day off screen can be reached. Plain numbers in
+ * (the week and the list), so a time or day off screen can be reached. Plain numbers in
  * window pixels, no Android types, so it runs on the JVM. Windows: lib/edgeScroll.js.
  */
 object EdgeScroll {

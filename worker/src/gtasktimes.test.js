@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
-import { accessForm, deadlineMutation, decodeSchedule, decodeSync, dechunk, emailKey, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, listIdForms, sameAccount, storedAccounts, parseAuthText, parseHttp, publicId, scheduleMutation, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
+import { accessForm, deadlineMutation, doneMutation, decodeSchedule, decodeSync, dechunk, emailKey, epochOf, exchangeForm, findDeadline, findTask, handleGtaskTimes, listIdForms, sameAccount, storedAccounts, parseAuthText, parseHttp, publicId, scheduleMutation, seriesIntact, storeKey, SYNC_READ_BODY } from './gtasktimes.js';
 import { seal, unseal } from './tokens.js';
 
 const SECRET = 's'.repeat(40);
@@ -417,6 +417,81 @@ test('PUT deadline writes the day and reads it back; repeating tasks and no chan
   const e2 = await connected(stuck);
   const lost = await handleGtaskTimes(req('PUT', 'deadline', { id: 'private-noon', date: '2026-12-24' }), e2, stuck.fetchImpl, { socketImpl: stuck.socketImpl });
   assert.equal(lost.status, 502);
+});
+
+/**
+ * A Sync service with a daily series of three, applying a tick as Google would. `drop`: a done task
+ * leaves the answer; `ignore`: the write changes nothing; `spoil`: it takes the next occurrence along.
+ */
+function seriesGoogle({ drop = false, ignore = false, spoil = false } = {}) {
+  const g = google();
+  const state = { d1: { day: 28, v: 3, done: false }, d2: { day: 29, v: 4, done: false }, d3: { day: 30, v: 5, done: false } };
+  const writes = [];
+  const record = ([id, t]) => [id, [t.done ? 1 : null, 'Daily', null, [2026, 12, t.day], null, null, null, null, null, 'series-d'], ['1794680001', 0], 'private-list', null, null, null, [null, t.v], [[null, [2026, 12, t.day], null, 'Europe/Brussels', null, [epochOf(`2026-12-${t.day}`, null, 'Europe/Brussels')]]], null];
+  const fetchImpl = async (url, init = {}) => {
+    if (!String(url).startsWith('https://tasks-pa')) return g.fetchImpl(url, init);
+    if (init.body !== JSON.stringify(SYNC_READ_BODY)) {
+      const w = JSON.parse(init.body)[0][1][2][0][0][0];
+      writes.push(w);
+      if (!ignore) {
+        state[w[2]].done = w[6][1][0] === 1;
+        state[w[2]].v += 1;
+        if (spoil) state.d2.done = true;
+      }
+      return new Response('[]');
+    }
+    const rows = Object.entries(state).filter(([, t]) => !(drop && t.done)).map(record);
+    return new Response(JSON.stringify([[[['private-list', ['Mijn taken']], ...rows]], null, [['1794689999', 0]]]));
+  };
+  return { ...g, fetchImpl, writes, state };
+}
+
+test('doneMutation: one record changing only details[0] (field 1)', () => {
+  const m = doneMutation({ cursor: ['1', 0], rawId: 'd1', version: 7, done: true, nowMs: 1794740400123, makeId: () => 'id1' });
+  const records = m[0][1][2][0][0];
+  assert.equal(records.length, 1);
+  assert.deepEqual([records[0][2], records[0][6], records[0][27]], ['d1', [[null, [1]], [1]], [null, 7]]);
+  assert.deepEqual(doneMutation({ cursor: null, rawId: 'd1', version: 7, done: false, nowMs: 1000, makeId: () => 'i' })[0][1][2][0][0][0][6], [[null, [1]], []]);
+});
+
+test('seriesIntact: later occurrences must stay open on their day; an earlier one or another series may go', () => {
+  const t = (date, series = 's', more = {}) => ({ date, time: null, series, list: 'l', done: false, ...more });
+  const before = { a: t('2026-12-27'), b: t('2026-12-28'), c: t('2026-12-29'), x: t('2026-12-29', 'other') };
+  assert.equal(seriesIntact(before, { c: before.c }, 'b'), true);
+  assert.equal(seriesIntact(before, {}, 'b'), false);
+  assert.equal(seriesIntact(before, { c: { ...before.c, done: true } }, 'b'), false);
+  assert.equal(seriesIntact(before, { c: t('2026-12-30') }, 'b'), false);
+});
+
+for (const drop of [false, true])
+  test(`PUT done ticks one occurrence off and opens it again (Google ${drop ? 'leaves it out' : 'keeps listing it'})`, async () => {
+    const g = seriesGoogle({ drop });
+    const e = await connected(g);
+    const put = (body) => handleGtaskTimes(req('PUT', 'done', body), e, g.fetchImpl, { socketImpl: g.socketImpl });
+    const res = await put({ id: publicId('d1'), done: true, email: 'a@b.c' });
+    assert.equal(res.status, 200);
+    const answer = await res.json();
+    assert.deepEqual(answer, { id: publicId('d1'), done: true, version: drop ? 3 : 4 });
+    assert.deepEqual(Object.values(g.state).map((t) => t.done), [true, false, false]);
+    const undo = await put({ id: publicId('d1'), done: false, email: 'a@b.c', version: answer.version });
+    assert.equal(undo.status, 200);
+    assert.equal((await undo.json()).done, false);
+    assert.deepEqual(Object.values(g.state).map((t) => t.done), [false, false, false]);
+    assert.equal(g.writes.length, 2);
+  });
+
+test('PUT done: a change that did not land or touched the series is an error; single tasks and bad calls are refused', async () => {
+  const run = async (g, body) => {
+    const res = await handleGtaskTimes(req('PUT', 'done', body), await connected(g), g.fetchImpl, { socketImpl: g.socketImpl });
+    return [res.status, (await res.json()).error];
+  };
+  assert.deepEqual(await run(seriesGoogle({ ignore: true }), { id: publicId('d1'), done: true }), [502, 'unknown_outcome']);
+  assert.deepEqual(await run(seriesGoogle({ spoil: true }), { id: publicId('d1'), done: true }), [502, 'series_changed']);
+  assert.deepEqual(await run(seriesGoogle(), { id: publicId('d1') }), [400, 'invalid_request']);
+  assert.deepEqual(await run(seriesGoogle(), { id: publicId('gone'), done: true }), [404, 'not_found']);
+  const single = deadlineGoogle();
+  assert.deepEqual(await run(single, { id: publicId('private-noon'), done: true }), [409, 'not_recurring']);
+  assert.equal(single.writes.length, 0);
 });
 
 // Two Google accounts, each with its own Sync answer: the sign-in's Auth token names the account.

@@ -84,7 +84,6 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.WeatherSource
 import to.wim.planner.ui.components.WeatherTag
 import to.wim.planner.ui.components.rememberWeather
 import to.wim.planner.ui.components.TimeText
@@ -265,7 +264,15 @@ private fun RoutinePanel(
     var st by rememberKept(stored.id, moment?.id) { mutableStateOf(startState) }
     val changes = Routines.planChanges(startRows, rows)
     val planDirty = changes.isNotEmpty()
-    val dirty = planDirty || st != startState || renamed
+    // Its entry deleted from the history below: the status is to do again, and back with Ongedaan maken.
+    val gone = Routines.entryGone(startM, startState, state.all)
+    val baseState = if (gone) "open" else startState
+    var wasGone by rememberSaveable(stored.id) { mutableStateOf(gone) }
+    LaunchedEffect(gone) {
+        if (gone != wasGone) st = baseState
+        wasGone = gone
+    }
+    val dirty = planDirty || st != baseState || renamed
     // The pencil's page replaces this one, so changes that are not saved are asked about first.
     var askEdit by rememberSaveable { mutableStateOf(false) }
     if (askEdit) DiscardDialog(onDiscard = { askEdit = false; onEdit() }, onKeep = { askEdit = false })
@@ -280,7 +287,7 @@ private fun RoutinePanel(
         onDismiss = onDismiss,
         onConfirm = {
             // One after the other, stopping at the first that fails, as the PC (audit B4).
-            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, startM, startState, st, changes))
+            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, if (gone) startM?.copy(state = "open", log = null) else startM, baseState, st, changes))
             onDismiss()
         },
         onDelete = onDelete,
@@ -329,20 +336,11 @@ private fun RoutinePanel(
             if (!stored.paused) {
                 SectionTitle(stringResource(R.string.task_planning))
                 val showWeather = Weather.categoryHas(settings, stored.category)
-                // Each moment with its weather, for the one line under the card.
-                val weathers = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<to.wim.planner.data.model.WeatherInfo, Weather.Item>>() }
                 TileGroup {
                     rows.forEachIndexed { i, row ->
                         val item = if (showWeather && PlanForm.valid(row.plan)) Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()) else null
                         // By its moment: a row taken away never leaves its weather on the next one.
-                        val weather = androidx.compose.runtime.key(row.key) {
-                            rememberWeather(vm, item, settings.home).also { w ->
-                                androidx.compose.runtime.DisposableEffect(w, item) {
-                                    if (w != null && item != null) weathers[row.key] = w to item
-                                    onDispose { weathers.remove(row.key) }
-                                }
-                            }
-                        }
+                        val weather = androidx.compose.runtime.key(row.key) { rememberWeather(vm, item, settings.home) }
                         FormRow(Icons.Outlined.EventAvailable) {
                             // The day and times say what they are; their weather is at the end of the row, or
                             // under them when it doesn't fit (Wim, 2026-12-26).
@@ -361,7 +359,7 @@ private fun RoutinePanel(
                                 today = now.toLocalDate(),
                                 startOpen = planFirst && i == rows.lastIndex && row.m == null,
                             )
-                            if (weather != null) WeatherTag(weather, item)
+                            if (weather != null && item != null) WeatherTag(weather, item)
                             }
                         }
                         if (!PlanForm.valid(row.plan)) {
@@ -375,7 +373,6 @@ private fun RoutinePanel(
                         AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow(place.free) }
                     }
                 }
-                weathers.values.toList().let { all -> if (all.isNotEmpty()) WeatherSource(all) }
             }
             RoutineStats(vm, settings, stored)
             SupplyCard(vm, stored)
@@ -654,7 +651,7 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
     val streak = Routines.streak(r, logs, now, settings.weekStart)
     val (done, total) = Routines.rate(r, logs, now, 30, settings.weekStart)
     val cells = Routines.grid(r, logs, now)
-    val history = logs.filter { it.routine == r.key && it.state != "planned" }.take(8)
+    val history = Routines.history(r, logs)
     val unit = if (r.isCount) r.period else "day"
     SectionTitle(stringResource(R.string.routine_history))
     TileGroup {
@@ -708,6 +705,12 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (Routines.canDelete(l)) {
+                            val label = stringResource(R.string.action_delete) + ": " + Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: "")
+                            IconTooltip(stringResource(R.string.action_delete)) {
+                                IconButton(onClick = { vm.deleteRoutineEntry(r, l) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = label) }
+                            }
+                        }
                     }
                 }
             }

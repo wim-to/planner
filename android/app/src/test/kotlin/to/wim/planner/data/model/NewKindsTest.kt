@@ -19,15 +19,12 @@ class NewKindsTest {
     }
 
     @Test
-    fun `plus makes it on today when shown, else on the day the view shows`() {
-        val today = java.time.LocalDate.of(2026, 12, 9)
-        val week = (0L until 7L).map { java.time.LocalDate.of(2026, 12, 7).plusDays(it) }
-        assertEquals(today, NewKinds.plusDay(week, java.time.LocalDate.of(2026, 12, 7), today))
-        val day = java.time.LocalDate.of(2026, 12, 23)
-        assertEquals(day, NewKinds.plusDay(listOf(day), day, today))
-        val later = week.map { it.plusWeeks(2) }
-        assertEquals(later[3], NewKinds.plusDay(later, later[3], today))
-        assertEquals(later[0], NewKinds.plusDay(later, today, today))
+    fun `plus makes it on the chosen day, in a full month scrolled on in that month`() {
+        val chosen = java.time.LocalDate.of(2026, 12, 9)
+        val other = java.time.LocalDate.of(2027, 2, 1)
+        assertEquals(chosen, NewKinds.plusDay(true, chosen, null))
+        assertEquals(other, NewKinds.plusDay(true, chosen, other))
+        assertEquals(chosen, NewKinds.plusDay(false, chosen, other))
     }
 
     @Test
@@ -85,6 +82,8 @@ class NewKindsTest {
         val linked = Task("d".repeat(32), SourceKind.NOTION, "https://notion.so/d", "p1", "notion:db1", "Mail")
         assertEquals(listOf(b, a), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), null))
         assertEquals(listOf(a), NewKinds.linkPickable(listOf(a, b, done, linked), setOf(linked.id), "p1"))
+        // A source without a planning: its tasks never go into the calendar.
+        assertEquals(listOf(b), NewKinds.linkPickable(listOf(a.copy(planWhere = TaskDates.NONE), b), emptySet(), null))
         // A slot's or event's picker lists its project's tasks; the other projects' are found by typing (Wim, 2026-12-20).
         val (own, more) = NewKinds.linkPickerLists(listOf(a, b, done, linked), setOf(linked.id), "p1")
         assertEquals(listOf(a) to listOf(b), own to more)
@@ -150,12 +149,25 @@ class NewKindsTest {
     }
 
     @Test
-    fun `a deadline keeps a time for Notion and ClickUp, not for Google Tasks`() {
-        assertTrue(NewKinds.deadlineHasTime(SourceKind.NOTION))
-        assertTrue(NewKinds.deadlineHasTime(SourceKind.CLICKUP))
-        assertFalse(NewKinds.deadlineHasTime(SourceKind.GTASKS))
-        assertFalse(NewKinds.deadlineHasTime(GoogleTasksSource("l", "Lijst")))
-        assertFalse(NewKinds.deadlineHasTime(null as TaskSource?))
+    fun `a new task asks the dates its source uses and its service can write`() {
+        val all = GtaskTimes.Access.ALL
+        val day = GtaskTimes.Access.DAY
+        val none = GtaskTimes.Access.NONE
+        fun ask(plan: GtaskTimes.Access, due: GtaskTimes.Access) = NewKinds.NewTaskDates(plan, due)
+        val notion = NotionSource("db", "Taken")
+        val cu = ClickUpSource("list", "l1", "Lijst")
+        val g = GoogleTasksSource("l", "Lijst")
+        assertEquals(ask(all, none), NewKinds.newTaskDates(null))
+        assertEquals(ask(all, all), NewKinds.newTaskDates(notion))
+        assertEquals(ask(all, none), NewKinds.newTaskDates(notion, DateFields("Gepland", null)))
+        assertEquals(ask(none, all), NewKinds.newTaskDates(notion.copy(planFrom = "none"), DateFields(null, "Deadline")))
+        assertEquals(ask(all, all), NewKinds.newTaskDates(cu))
+        assertEquals(ask(all, none), NewKinds.newTaskDates(cu.copy(dateIs = TaskSource.PLANNING)))
+        // Google: a time and its own deadline only through Google Tasks times.
+        assertEquals(ask(day, none), NewKinds.newTaskDates(g))
+        assertEquals(ask(all, day), NewKinds.newTaskDates(g, times = true))
+        assertEquals(ask(all, day), NewKinds.newTaskDates(g.copy(planFrom = "planner", dueFrom = "date")))
+        assertEquals(ask(none, all), NewKinds.newTaskDates(g.copy(planFrom = "none", dueFrom = "date"), times = true))
     }
 
     @Test
@@ -163,6 +175,7 @@ class NewKindsTest {
         assertTrue(NewKinds.newTaskStartOnly(GoogleTasksSource("l", "Lijst")))
         assertTrue(NewKinds.newTaskStartOnly(ClickUpSource("list", "l1", "Lijst", dateIs = TaskSource.PLANNING)))
         assertFalse(NewKinds.newTaskStartOnly(ClickUpSource("list", "l1", "Lijst", dateIs = TaskSource.DEADLINE)))
+        assertTrue(NewKinds.newTaskStartOnly(ClickUpSource("list", "l1", "Lijst", planFrom = "start_date", dueFrom = "due_date")))
         assertFalse(NewKinds.newTaskStartOnly(null))
     }
 

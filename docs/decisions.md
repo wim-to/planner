@@ -1,5 +1,37 @@
 # Technical decisions
 
+## 2026-12-28: The time zone only when it matters, Open-Meteo in the weather's own line
+
+Wim found an opened appointment too full. An appointment opens as a form at once, without a separate reading mode, so
+"only when it differs, always while editing" became: the time zone shows when its clock differs from the device's, and
+always from the first date or time field opened or the first change. Paris on a phone in Brussels counts as the same: the
+clock is what matters, not the name.
+
+The line "Weer voor Gent · Open-Meteo" under the card is gone. The name stays, in the weather's line, because the licence
+(CC BY 4.0) asks for it; the place is left to hover and screen readers. As that line was the phone's way to Open-Meteo's
+website, a tap on the weather now goes there without Expressive Weather (revises 2026-12-27, when it was only text then).
+
+## 2026-12-28: Maand on the PC and the website scrolls up and down too
+
+Until now they showed one month at a time, because nothing covers the last week there (2026-12-24). Wim asked for the
+phone's scrolling here as well: weeks around the turn of a month are seen together, and both apps work alike.
+The rules are the phone's: five weeks on screen, the title follows the month in the middle, the current week on the
+second row when Maand opens and after Vandaag. What differs:
+
+- The arrows (and J / K) stay and go a month at a time. There is no scrollbar: on two hundred years of weeks it says nothing.
+- A month of six weeks no longer fits at once; its last week is one scroll away, as on the phone.
+- Only the weeks on and near the screen are drawn, and scrolling through months loads once it slows down.
+- In a phone-width window the top bar stays in Maand: the weeks share the height, so they would grow while scrolling.
+
+## 2026-12-27: Routines under their next date in the calendar's list
+
+Every routine not due today stood under Later, also one due tomorrow. Wim chose to keep them all in the list, under
+their next date as tasks are (over showing them only on the day itself), so planning ahead by dragging stays
+possible. A missed routine still isn't carried over (2026-12-13).
+
+- A planned routine shows its next planned moment as a label, as a task; one not due today has no tick circle.
+- The phone's sheet also followed the Routines tab's filter, unlike the PC. Now only the sheet's own filter applies.
+
 ## 2026-12-27: Expressive Weather opens at the place too
 
 Wim's briefing for a link `expressiveweather://open?lat=&lon=&name=&day=`, proposed to that app (its pull request 24,
@@ -4388,3 +4420,117 @@ each other what was taken away. Consequence: the watch keeps its own copy while 
 dismissed, and when its routine or task couldn't be found at that moment. Now a snoozed reminder goes
 only when all it is about was surely done or skipped, or a newer reminder of the same routine moment took
 its place. Rather one reminder too many than one missed.
+
+## 2026-12-27: One occurrence of a repeating Google task can be ticked off ahead of its day
+
+Wim: "Het hele punt is toch dat ik een terugkerende taak van morgen niet kan afvinken?" The Tasks API
+gives only the current occurrence of a repeating task; a coming one is known only to Google's
+sync service, and since 2026-12-04 Planner showed it read-only because a wrong write could damage the
+series. That was a judgement, never tested. Google Tasks doesn't show a coming occurrence either,
+so "tick it off there" was no way out. Every occurrence is its own task there with its own id,
+so the server now changes only the done field of that one task (`PUT /gtasktimes/done`, the same kind of write
+as the deadline). It then reads Google back: the occurrence must be done, and every later one of the series still
+open on its day and time; else the app says so instead of "Taak voltooid". Ongedaan maken opens it again.
+The write follows the layout read and the deadline write; it was not seen from Google's own app, so
+the first tick on a real series is the real test. Changing, moving and deleting these tasks stay in
+Google, and the panel names Google Calendar for it, which does show coming occurrences.
+
+## 2026-12-27: Repeating Google tasks: right on the screen at once
+
+The owner tried ticking off a coming occurrence (above) on a real account: it works, and Google held
+everything correctly. Two things lagged on the screen.
+
+- **A new repeating task stood there as a whole day first.** The Tasks API gives a new task at once, but
+  without its time; Google's times are read at most every 5 minutes. A load that finds an open task
+  those times don't know now reads them once more before showing it, one read for all lists together. At
+  most 3 times for the same task: a task of an account without Google Tasks (advanced) is never in them.
+- **After a tick the list followed late.** The next occurrence of the series now shows from the times
+  already read, without waiting for the next load. On the PC and the website the ticked one leaves the
+  screen before Google answers, as on the phone, and comes back with the reason when Google refuses.
+
+## 2026-12-27: Maand on the phone opens with the current week on the second row
+
+Wim asked for one fixed place: the current week is always the second row, when Maand opens and after Vandaag.
+Before, the week with the 1st was at the top and today moved down the screen as the month went on. Late in the month
+the next month is then in the middle of the screen; the title still names today's month until the weeks are
+scrolled. Choosing Maand from another view in today's month goes to the same place; Back from a tapped day still finds
+the weeks as they were, and another month still opens on its first week. The PC and the website show
+one month at a time, so nothing changes there.
+
+## 2026-12-27: A lower folded sheet, and the night under the hours
+
+Two choices by Wim from mockups, both about the bottom of Kalender on the phone.
+
+- **The folded sheet is 72dp instead of 96dp.** Only empty room went; the handle, the project chips and the
+  filter stay, at the same size. A strip with only the handle (28dp) was turned down: dragging a project chip
+  would take a step more every time.
+- **The hours run on after midnight.** Under 24:00 was an empty strip of 88dp, so the last hours scroll clear
+  of "+" and the timer. It looked unfinished, most of all without a timer. Leaving it out would put "+" over
+  Saturday's and Sunday's last hours in Week for good. It now shows the next day's first hours, tinted. They are
+  the real items: a tap opens one, and a tap on a free place or a drop counts on that next day.
+- The PC and the website keep their grid to 24:00: nothing floats over it there, so there was no strip.
+
+## 2026-12-27: Entries of a routine's history can be deleted, and a clearer tick circle
+
+Until now only the moment a routine was opened on could be taken back. Every entry of the history now has a
+delete button (phone, PC and website), at once with Ongedaan maken as every reversible action. Undo restores
+the same Notion page instead of making a new one, so "Gedaan om 19:56" stays right. Entries from Health
+Connect can't be deleted here (Wim).
+
+The circle keeps ticking the next moment, also hours ahead: limiting it to a moment that is due was
+proposed and dropped, as Wim sometimes finishes earlier. What changed is what it says: the message names
+the time when a routine has several a day, everything skipped shows a cross instead of a check, and a
+counted routine at its goal shows the check in the apps as it did on the widgets and the watch.
+A −1 button was dropped too: deleting the day's entry covers it.
+
+## 2026-12-28: A new Google task can get a deadline
+
+The new-task form had no deadline for a Google Tasks list, although an open Google task's deadline can be
+set since 2026-12-06. Wim, the day after Notities was added for the same reason: what can be filled in on an
+open task belongs on the form for a new one too. Compared field by field, the deadline was the last one missing.
+
+- The Tasks API ignores a deadline, so the task is made first and its time and deadline follow through Google
+  Tasks (advanced), one after the other. A failure is told; the task stays.
+- The form shows the deadline (and a time) only when the list's own Google account is connected. Until now any
+  connected account was enough, so in another account's list a time could be picked that Google then refused.
+- "Nieuwe taak" on the watch asks one day; for Google Tasks it stays the planning, as before.
+
+## 2026-12-28: Every task source has the same Planning and Deadline drop-downs
+
+Notion had two drop-downs, ClickUp "De datum is" and Google Tasks nothing. Wim asked for the same two
+everywhere, with one line under each that says where the date shows, and an extra choice "Enkel in
+Planner". He approved a mockup of it. The rules are in `docs/planner-spec.md`, "Task sources, one model".
+
+- "Geen" now means the tasks don't show there at all (Wim). In Notion a missing planning used to mean that
+  Planner kept it: such sources became "Enkel in Planner", so nothing changes for them.
+- Both "Geen" is impossible (Wim), and so is a planning kept in Planner without a deadline: a new task
+  would show nowhere until it is planned, which can only be done where it shows.
+- This revises three earlier choices. Planner may now keep a deadline too, not only a planning (2026-12-04),
+  when the user chooses that. Google's date may be the deadline again (2026-12-05 made it always the
+  planning). ClickUp's start date can be used and is then written (2026-11-28: never).
+- The synced documents grow by optional keys only: `planFrom` / `dueFrom` on a source and `deadlines` in
+  `planning`. `dateIs` is still written, so an older version of the app keeps working, though it doesn't show a
+  deadline kept in Planner.
+- Writing ClickUp's start date is tested with imitated answers only, not on a real task.
+
+## 2026-12-28: One calendar view instead of five
+
+Wim found the month and week views not made for a phone. After fourteen rounds of mockups he chose one calendar
+for every screen, and asked for the same behaviour on the phone, the tablet, the PC and the website.
+
+- **What:** the month with titles, a small month over the list of days, and the week with hours and one wide day are
+  stages of the same calendar. A handle on its edge moves between them. Dag, 3 dagen, the view buttons and
+  the fold-out month are gone. The rules are in `docs/planner-spec.md`, "One calendar view".
+- **Why no Dag:** the chosen day is wide in the week, so it has room for titles while the rest of the week stays in sight.
+- **Why a visible handle and not only a swipe:** the same control in every stage shows that there is more, and shows the way back.
+- **Each platform keeps its own look** (Wim): Material's drag handle and tonal blocks on Android, Fluent's splitter on the PC and the
+  website. Only Taken is a bottom sheet on the phone, as Material advises against stacked sheets.
+- **Deliberate difference:** a free hour in a narrow day makes something at once with a mouse; by touch the first tap makes
+  the day wide, as a finger can't aim at an hour there.
+- **Rejected on the way:** a week that opens inside the month on the PC (not consistent with the phone), a week without a wide day,
+  an arrow at the title to fold out the month, coloured lines for longer events in the small month, and a separate layout for very large screens.
+- **The list has no month headings any more:** the small month above it (or beside the week) shows which month it is.
+- **A small month scrolled more than a year away shows no planned hours** until a day in it is chosen, as everything in between
+  would have to load too. The list fills the screen by itself for at most half a year; further it grows only by scrolling.
+- **Stored data is unchanged:** the synced `view` keeps `month`, `schedule` and `week`; `day` and `3day` from older versions open the week.
+- This replaces the fold-out month (2026-11-29), the row of view buttons (2026-12-14) and "a clicked day always opens Dag" (2026-12-17).

@@ -94,6 +94,9 @@ class StructureTest {
         assertEquals(setOf("open", "goneLongPlan", "goneRecent", "abcd-ef12"), out.keys)
         val kept = mapOf("open" to PlanValues("2026-01-01", null))
         assertSame(kept, Planning.prunePlans(kept, listOf("open"), today))
+        // The deadlines Planner keeps go the same way.
+        val deadlines = mapOf("open" to "2020-01-01", "gone" to "2020-01-01T10:00:00+01:00", "soon" to today.toString())
+        assertEquals(setOf("open", "soon"), Planning.pruneDeadlines(deadlines, listOf("open"), today).keys)
     }
 
     @Test

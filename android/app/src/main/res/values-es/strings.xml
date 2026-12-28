@@ -43,8 +43,6 @@
     <string name="previous">Anterior</string>
     <string name="next">Siguiente</string>
     <string name="now">Ahora</string>
-    <string name="view_day">Día</string>
-    <string name="view_3day">3 días</string>
     <string name="view_week">Semana</string>
     <string name="view_month">Mes</string>
     <string name="view_schedule">Agenda</string>
@@ -54,7 +52,6 @@
     <string name="no_end">Sin fin</string>
     <string name="no_time">Sin hora</string>
     <string name="day_empty">Nada planificado</string>
-    <string name="choose_date">Elige una fecha</string>
     <string name="loading">Cargando…</string>
     <string name="events">Eventos</string>
     <string name="kind_event">Evento</string>
@@ -411,7 +408,7 @@
     <string name="source_add_gtasks">Añadir Google Tasks</string>
     <string name="gtasks_pick_list">Elige una lista</string>
     <string name="gtasks_no_lists">Sin listas</string>
-    <string name="gtasks_repeating_only">Esta tarea repetida se completa o se cambia en Google Tasks.</string>
+    <string name="gtasks_repeating_only">Esta tarea repetida se cambia en Google Calendar.</string>
     <string name="gtasks_repeating_when">La fecha y la hora de una tarea repetida se cambian en Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks solo guarda el día aquí.</string>
     <string name="notice_read_only_planning">Cambia esta planificación en el servicio de la tarea.</string>
@@ -749,12 +746,13 @@
     <string name="extra_default">Valor predeterminado</string>
     <string name="extra_default_on">Marcado por defecto</string>
     <string name="source_assignee_prop">Asignado (propiedad de persona)</string>
-    <string name="source_date_is">La fecha es</string>
-    <string name="source_date_is_deadline">La fecha límite</string>
-    <string name="source_date_is_planning">La planificación</string>
-    <string name="source_dates_none">Sin una propiedad de fecha, Planner no puede planificar ni ordenar estas tareas.</string>
-    <string name="source_dates_deadline_only">Las tareas aparecen en Tareas según su fecha límite.</string>
-    <string name="source_dates_planning_only">La fecha es la planificación: estas tareas solo aparecen en el calendario, no en Tareas ni en la barra lateral.</string>
+    <string name="source_date_planner">Solo en Planner</string>
+    <string name="source_date_day">Fecha</string>
+    <string name="source_date_due">Fecha de vencimiento</string>
+    <string name="source_date_planning_shows">Esta fecha aparece en el calendario</string>
+    <string name="source_date_planning_none">Estas tareas no aparecen en el calendario</string>
+    <string name="source_date_deadline_shows">Esta fecha aparece en Tareas</string>
+    <string name="source_date_deadline_none">Estas tareas no aparecen en Tareas</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Eliminar tus datos del servidor de Planner</string>
     <string name="forget_title">¿Eliminar tus datos del servidor de Planner?</string>
@@ -782,7 +780,10 @@
     <string name="gtt_err_invalid">Indica una dirección de correo y el oauth_token.</string>
     <string name="gtt_err_other">Algo salió mal. Inténtalo más tarde.</string>
     <string name="gtt_write_failed">La hora no se guardó en Google Tasks: %1$s</string>
-    <string name="gtt_err_unknown">Google no muestra el cambio. Compruébalo en Google Tasks.</string>
+    <string name="gtt_deadline_failed">La fecha límite no se guardó en Google Tasks: %1$s</string>
+    <string name="gtt_err_unknown">Google no muestra el cambio. Compruébalo en Google Calendar.</string>
+    <string name="gtt_err_series">Google también cambió otra repetición de esta tarea. Comprueba la serie en Google Calendar.</string>
+    <string name="gtt_done_failed">No guardado: %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d tarea abierta</item>
         <item quantity="many">%1$d tareas abiertas</item>
@@ -1207,6 +1208,7 @@
     <string name="notify_routine_supply">Casi agotado: quedan %1$s</string>
     <string name="routine_no_calendar">Esta categoría aún no tiene calendario. Elige uno en Ajustes › Rutinas.</string>
     <string name="routine_toast_open">%1$s pendiente de nuevo</string>
+    <string name="routine_entry_deleted">Registro eliminado</string>
     <string name="routine_default_duration">Duración predeterminada (minutos)</string>
     <string name="routine_cat_color_project">Color del proyecto</string>
     <string name="routine_sources_none">Aún no hay bases de datos de rutinas.</string>

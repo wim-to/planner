@@ -161,7 +161,7 @@ planner/
             │   ├── widget/           Widgets.kt: the eight Glance widgets and their receivers
             │   ├── watch/            WatchSync (snapshot to the watch), WatchListener and WatchActions (the watch's taps)
             │   ├── ui/
-            │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
+            │   │   ├── calendar/     Stages (month, list, week and the handle between them), TimeGrid (the week; sideways swipe, marking a range), MonthView, ScheduleView, DateTile, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
             │   │   ├── dialogs/      EventDialog, EventExtraRows (its time zone, visibility, Google Meet, guest permissions and attachments), TaskDialog (with its Wanneer card), TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu), ImportSheet (several events of a calendar file)
             │   │   ├── settings/     SettingsScreen (the list of pages and the pages), SettingsOverview, ThemePreview, ProjectEditor, ColorPicker

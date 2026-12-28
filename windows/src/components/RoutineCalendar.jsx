@@ -22,7 +22,7 @@ import { FoldHeading, IconButton, fmtTime, timeText, useBusy, useFolded, useT } 
 import { categoryFoldKey } from '../lib/fold.js';
 import { routinePlace } from '../lib/routineEvents.js';
 import { parseYMD } from '../lib/dates.js';
-import { resizeEnd, titleLines } from '../lib/planning.js';
+import { isTall, resizeEnd, titleLines } from '../lib/planning.js';
 import { countsPerDay, momentMenu } from '../lib/contextMenus.js';
 import { useContextMenu } from './BlockMenu.jsx';
 
@@ -86,7 +86,7 @@ function momentLabel(m, t) {
  * it. Planned in Google Calendar it is as long as its event (dayBlocks), with a bottom edge to drag to
  * change where it ends, as a task or an event; without a length it is one row, as a task without an end.
  */
-export function RoutineBlock({ block, hourH, rowH }) {
+export function RoutineBlock({ block, place, hourH, rowH }) {
   const t = useT();
   const m = block.moment;
   const color = useStore((s) => routineColor(m.routine, s.settings.routines, s.settings.projects));
@@ -95,7 +95,6 @@ export function RoutineBlock({ block, hourH, rowH }) {
   const ref = useRef(null);
   // The end while its bottom edge is dragged (minutes of the day), shown before it is saved.
   const [resizeTo, setResizeTo] = useState(null);
-  const width = 100 / block.cols;
   const long = !block.noEnd;
   const end = resizeTo ?? block.end;
   const height = long ? Math.max(rowH, ((end - block.start) / 60) * hourH - 2) : rowH;
@@ -147,12 +146,11 @@ export function RoutineBlock({ block, hourH, rowH }) {
     <div
       ref={ref}
       // Drawn as a planned task (Wim, 2026-12-14): dashed.
-      className={`block task routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${calendarPast(m.state) ? 'past' : ''}`}
+      className={`block task routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${isTall(height) ? 'tall' : ''} ${calendarPast(m.state) ? 'past' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
         height,
-        left: `calc(${block.col * width}% + 2px)`,
-        width: `calc(${width}% - 10px)`,
+        ...place,
         '--c': color,
         '--title-lines': wraps ? titleLines(height) : undefined,
       }}

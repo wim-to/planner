@@ -684,6 +684,20 @@ class RoutinesTest {
     }
 
     @Test
+    fun `nextDue - the first day after today a routine is due again`() {
+        fun d(n: Int) = LocalDate.of(2026, 12, n)
+        fun next(r: Routine) = Routines.nextDue(Routines.normalize(r.copy(id = "n", name = "n")), d(14)) // a Monday
+        assertEquals(d(15), next(Routine(repeat = "daily")))
+        assertEquals(d(17), next(Routine(repeat = "days", days = listOf(1, 4))))
+        assertEquals(d(21), next(Routine(repeat = "days", days = listOf(1))))
+        assertEquals(LocalDate.of(2027, 1, 12), next(Routine(repeat = "every", every = 30, from = "2026-12-13")))
+        assertEquals(d(15), next(Routine(repeat = "every", every = 3, from = "2026-12-12")))
+        assertEquals(d(20), next(Routine(repeat = "every", every = 3, from = "2026-12-20")))
+        assertNull(next(Routine(repeat = "daily", paused = true)))
+        assertNull(next(Routine(repeat = "count", count = 2, period = "week")))
+    }
+
+    @Test
     fun `planSections - the routines beside the calendar follow the grouping`() {
         val plants = Routines.normalize(Routine(id = "r9", name = "Planten", times = listOf("18:00"), repeat = "days", days = listOf(3), category = "Huis"))
         val vit = Routines.normalize(Routine(id = "r10", name = "Vitamines", times = listOf("09:00"), category = "Gezondheid"))
@@ -822,7 +836,9 @@ class RoutinesTest {
         assertEquals(0.5f, half.progress)
         assertTrue(half.canTick && half.canSkip && !half.done && !half.count)
         val all = Routines.tickState(pills, listOf(done("r1", 14, "08:00"), done("r1", 14, "20:00", state = "skipped")), noon)
-        assertTrue(all.done && !all.canTick)
+        assertTrue(all.done && !all.canTick && !all.skipped)
+        // Everything skipped is no check but a cross (Wim, 2026-12-27).
+        assertTrue(Routines.tickState(pills, listOf(done("r1", 14, "08:00", state = "skipped"), done("r1", 14, "20:00", state = "skipped")), noon).skipped)
         val water2 = Routines.tickState(water, listOf(done("r2", 14, null, count = 2)), noon)
         assertEquals(0.25f, water2.progress)
         assertTrue(water2.count && water2.canTick && !water2.canSkip)
@@ -846,5 +862,37 @@ class RoutinesTest {
         // 08:00 today is missed by now: yesterday's streak still stands.
         assertEquals(2, Routines.streak(pills, logs, at(14, 19)))
         assertEquals(0, Routines.streak(pills, logs, at(15, 7)))
+    }
+
+    @Test
+    fun `a routine history is newest first, without planned moments, and Health Connect entries stay`() {
+        fun log(id: String, day: Int, time: String, state: String = "done", hc: List<String> = emptyList(), routine: String = "r1") =
+            RoutineLog(id, routine, "2026-12-$day", time, state, hc = hc)
+        val logs = listOf(log("a", 22, "20:00"), log("b", 24, "08:00", "planned"), log("c", 23, "08:00", hc = listOf("x")), log("d", 23, "20:00"), log("e", 23, "20:00", routine = "r2"))
+        assertEquals(listOf("d", "c", "a"), Routines.history(pills, logs).map { it.id })
+        assertEquals(listOf("d"), Routines.history(pills, logs, 1).map { it.id })
+        assertEquals(listOf(true, false, true), Routines.history(pills, logs).map(Routines::canDelete))
+    }
+
+    @Test
+    fun `a status whose entry was deleted from the history is to do again`() {
+        val log = RoutineLog("tmp-1", "r1", "2026-12-27", "08:00")
+        val m = CalMoment("rt:1", "2026-12-27", pills, "08:00", "done", log)
+        assertFalse(Routines.entryGone(m, "done", listOf(log)))
+        // Its page got its real id meanwhile: still there.
+        assertFalse(Routines.entryGone(m, "done", listOf(log.copy(id = "page"))))
+        assertTrue(Routines.entryGone(m, "done", emptyList()))
+        assertFalse(Routines.entryGone(m.copy(log = null), "open", emptyList()))
+        assertFalse(Routines.entryGone(null, "open", emptyList()))
+    }
+
+    @Test
+    fun `a message names the moment when a routine has several a day`() {
+        assertEquals("${pills.name} 20:00", Routines.momentName(pills, "20:00"))
+        assertEquals(pills.name, Routines.momentName(pills.copy(times = listOf("20:00")), "20:00"))
+        assertEquals(water.name, Routines.momentName(water, null))
+        val noon = java.time.LocalDateTime.of(2026, 12, 14, 12, 0)
+        assertEquals("20:00", Routines.nextToday(pills, listOf(done("r1", 14, "08:00")), noon)?.time)
+        assertNull(Routines.nextToday(water, emptyList(), noon))
     }
 }

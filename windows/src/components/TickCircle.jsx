@@ -1,9 +1,10 @@
 // The one way to tick something off (Wim, 2026-12-16; Android ui/components/TickCircle.kt), for tasks
 // and routines alike, drawn as Fluent's circular checkbox (as Microsoft To Do): a thin ring in the
 // item's colour that shows a faint check on hover. `progress` (0..1) fills it as a pie (a task in
-// progress, a routine's moments, a count routine's +1s), `done` fills it with a check. `inner` (a
+// progress, a routine's moments, a count routine's +1s), `done` fills it with a check, or a cross
+// when it was `skipped`. `inner` (a
 // routine's icon) sits in the ring while it isn't done. Without `onClick` it only shows the state.
-import { Checkmark12Filled } from '@fluentui/react-icons';
+import { Checkmark12Filled, Dismiss12Filled } from '@fluentui/react-icons';
 import { readableOn } from '../lib/uiHelpers.js';
 
 /** The pie of `p` (0..1) in a circle of radius `r` around (r, r), as an SVG path. */
@@ -15,9 +16,10 @@ function pie(p, r) {
   return `M${r} ${r} L${r} 0 A${r} ${r} 0 ${p > 0.5 ? 1 : 0} 1 ${x.toFixed(3)} ${y.toFixed(3)} Z`;
 }
 
-export function TickCircle({ color, progress = 0, done = false, label, state, onClick, inner = null, disabled = false }) {
+export function TickCircle({ color, progress = 0, done = false, skipped = false, label, state, onClick, inner = null, disabled = false }) {
   const R = 10;
   const p = Math.max(0, Math.min(1, progress || 0));
+  const Mark = skipped ? Dismiss12Filled : Checkmark12Filled;
   const ring = (
     <span className="tick-ring" style={{ '--c': color }} aria-hidden="true">
       <svg width={2 * R} height={2 * R} viewBox={`0 0 ${2 * R} ${2 * R}`}>
@@ -31,7 +33,7 @@ export function TickCircle({ color, progress = 0, done = false, label, state, on
         )}
       </svg>
       {done ? (
-        <Checkmark12Filled className="tick-check" style={{ color: readableOn(color) }} />
+        <Mark className="tick-check" style={{ color: readableOn(color) }} />
       ) : inner ? (
         <span className="tick-inner">{inner}</span>
       ) : (

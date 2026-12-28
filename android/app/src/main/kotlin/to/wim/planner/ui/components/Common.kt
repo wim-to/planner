@@ -78,7 +78,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -440,7 +439,8 @@ fun ColorDot(color: Color, modifier: Modifier = Modifier, size: Int = 12, hollow
  * small above the chosen [value], a dropdown arrow at the end, and the whole row opens the menu of
  * options. [icon]: the field's icon in the form's icon column (a [FormRow] lines up with it).
  * [isError]: a required choice still empty: the label in the error colour. [groupOf]: a heading
- * above the options of each group (an account, when there are several).
+ * above the options of each group (an account, when there are several). [hint]: a line under the
+ * value. [optionEnabled]: false for an option that can't be picked now.
  */
 @Composable
 fun <T> ChoiceField(
@@ -459,10 +459,12 @@ fun <T> ChoiceField(
     icon: ImageVector? = null,
     /** Options found only by typing in the menu's search ([OptionSearch.shown]). */
     more: List<T> = emptyList(),
+    hint: String? = null,
+    optionEnabled: (T) -> Boolean = { true },
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth()) {
-        ChoiceFace(label, value, enabled, isError, icon, trailing, contentPadding) { open = true }
+        ChoiceFace(label, value, enabled, isError, icon, trailing, contentPadding, hint) { open = true }
         val labels = options.map { optionLabel(it) }
         val moreLabels = more.map { optionLabel(it) }
         OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels, more = more, moreLabels = moreLabels) { shown ->
@@ -479,6 +481,7 @@ fun <T> ChoiceField(
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
                     leadingIcon = leading?.let { { it(o) } },
+                    enabled = optionEnabled(o),
                     onClick = {
                         open = false
                         onChoose(o)
@@ -585,6 +588,7 @@ private fun ChoiceFace(
     icon: ImageVector?,
     trailing: (@Composable () -> Unit)?,
     contentPadding: PaddingValues,
+    hint: String? = null,
     onOpen: () -> Unit,
 ) {
     val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
@@ -618,6 +622,7 @@ private fun ChoiceFace(
                 trailing?.invoke()
             }
             Text(value, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else faded, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -933,11 +938,12 @@ fun PanelActions(primary: PanelAction?, secondary: PanelAction? = null, destruct
 /**
  * A row of an [InputSheet] led by an icon in a 24dp column, as the event editor's [FormRow]: the
  * field (outlined, with its own label) fills the rest. [icon] null keeps the column empty.
+ * [top] keeps the icon at the first line of a field of several lines.
  */
 @Composable
-fun SheetRow(icon: ImageVector?, content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+fun SheetRow(icon: ImageVector?, top: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = if (top) Alignment.Top else Alignment.CenterVertically) {
+        Box(Modifier.padding(top = if (top) 16.dp else 0.dp).size(24.dp), contentAlignment = Alignment.Center) {
             if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(16.dp))
@@ -1233,11 +1239,11 @@ fun PlainTextField(
 
 /** A date as text that opens the date picker (a form row's date; [end]: at the end of the row after its label). Every date in a form looks like this, never a button. */
 @Composable
-fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false, onClear: (() -> Unit)? = null) {
+fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false, onOpen: () -> Unit = {}, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val hide = rememberHideKeyboard()
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); onOpen(); open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
         contentAlignment = if (end) Alignment.CenterEnd else Alignment.CenterStart,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge, color = if (day == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
     if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false }, onClear = if (day != null) onClear else null)
@@ -1245,12 +1251,12 @@ fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -
 
 /** A time as text that opens the time picker (a form row's time). */
 @Composable
-fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onClear: (() -> Unit)? = null) {
+fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onOpen: () -> Unit = {}, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val hide = rememberHideKeyboard()
     val text = Format.minuteLabel(minute)
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); onOpen(); open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
         contentAlignment = Alignment.CenterEnd,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
     if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false }, onClear = onClear)
@@ -1485,60 +1491,6 @@ fun <T> ConnectedChoice(
                         Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
                     }
                     Text(labels[i], style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
-/**
- * A full-width connected button group whose buttons are as wide as their labels (the calendar's
- * views on a phone, Wim 2026-12-14). When the labels don't all fit, only the chosen option keeps
- * its label and the others show their icon (the same rule as the website, lib/viewRow.js).
- */
-@Composable
-fun <T> LabelOrIconChoice(
-    options: List<T>,
-    selected: T,
-    optionLabel: @Composable (T) -> String,
-    optionIcon: (T, Boolean) -> ImageVector,
-    onChoose: (T) -> Unit,
-    groupLabel: String,
-    modifier: Modifier = Modifier,
-) {
-    val labels = options.map { optionLabel(it) }
-    val style = MaterialTheme.typography.labelLarge
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = LocalDensity.current
-    val pad = 8.dp
-    val gap = ButtonGroupDefaults.ConnectedSpaceBetween
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val widths = with(density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp().value } }
-        val all = ConnectedFit.labelsFit(widths, maxWidth.value, 2 * pad.value, gap.value)
-        Row(
-            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = groupLabel },
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            options.forEachIndexed { i, o ->
-                val on = o == selected
-                val text = all || on
-                ToggleButton(
-                    checked = on,
-                    onCheckedChange = { if (!on) onChoose(o) },
-                    modifier = if (text) Modifier.weight(widths[i] + 2 * pad.value) else Modifier.width(48.dp),
-                    colors = connectedChoiceColors(),
-                    shapes = when (i) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    contentPadding = PaddingValues(horizontal = pad),
-                ) {
-                    if (text) {
-                        Text(labels[i], style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    } else {
-                        Icon(optionIcon(o, on), labels[i], Modifier.size(ToggleButtonDefaults.IconSize))
-                    }
                 }
             }
         }

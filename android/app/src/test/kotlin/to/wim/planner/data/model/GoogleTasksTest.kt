@@ -30,6 +30,15 @@ class GoogleTasksTest {
     private val source = GoogleTasksSource("L1", "Mijn taken")
 
     @Test
+    fun `a new task's notes hold what was typed and then the shared link`() {
+        assertNull(GoogleTasks.newNotes("", null))
+        assertNull(GoogleTasks.newNotes("  \n", null))
+        assertEquals("Melk\nBrood", GoogleTasks.newNotes("Melk\nBrood\n", null))
+        assertEquals("https://x.example", GoogleTasks.newNotes("", "https://x.example"))
+        assertEquals("Lezen\nhttps://x.example", GoogleTasks.newNotes("Lezen", "https://x.example"))
+    }
+
+    @Test
     fun `a gtasks source survives the settings round trip and keeps unknown keys`() {
         val doc = json(
             """{"v":1,"projects":[{"id":"p1","name":"A","color":"#3949AB",
@@ -70,7 +79,7 @@ class GoogleTasksTest {
         val o = json("""{"id":"T9","title":"Rapport","due":"2026-12-09T00:00:00.000Z","deadline":{"date":{"year":2026,"month":12,"day":18}}}""")
         val parsed = GoogleTasks.parseTask(o, "L1", source, "p1", null)!!
         assertEquals("2026-12-18", parsed.gDeadline)
-        val t = TaskDates.withModel(parsed, DateModel(TaskDates.SERVICE, false), emptyMap())
+        val t = TaskDates.withModel(parsed, DateModel(TaskDates.SERVICE, "date", TaskDates.SERVICE, "deadline"), PlanningDoc())
         assertEquals("2026-12-09", t.ps)
         assertEquals("2026-12-09", t.serviceDate)
         assertEquals("2026-12-18", t.deadline)

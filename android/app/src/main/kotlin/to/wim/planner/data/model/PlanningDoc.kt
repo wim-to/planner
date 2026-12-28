@@ -31,13 +31,14 @@ object MeetingOrder {
 }
 
 /**
- * The second synced document, `planning` (spec section 4): ClickUp planning (kept by Planner
- * only, never written to ClickUp) and the explicit task-to-meeting links.
+ * The second synced document, `planning` (spec section 4): the plannings and deadlines Planner
+ * itself keeps ([TaskDates.PLANNER], by [TaskDates.planKey]) and the explicit task-to-meeting links.
  */
 data class PlanningDoc(
     val plans: Map<String, PlanValues> = emptyMap(),
     val meetings: Map<String, MeetingLink> = emptyMap(),
     val raw: JsonObject = JsonObject(emptyMap()),
+    val deadlines: Map<String, String> = emptyMap(),
 ) {
     companion object {
         fun decode(doc: JsonObject?): PlanningDoc {
@@ -53,7 +54,8 @@ data class PlanningDoc(
                 val ev = o.s("ev") ?: return@mapNotNull null
                 k to MeetingLink(cal, ev, (o["o"] as? JsonPrimitive)?.intOrNull)
             }?.toMap().orEmpty()
-            return PlanningDoc(plans, meetings, d)
+            val deadlines = d.o("deadlines")?.let { o -> o.keys.mapNotNull { id -> o.s(id)?.takeIf { it.isNotEmpty() }?.let { id to it } } }?.toMap().orEmpty()
+            return PlanningDoc(plans, meetings, d, deadlines)
         }
 
         fun encode(p: PlanningDoc): JsonObject = overlay(
@@ -65,6 +67,8 @@ data class PlanningDoc(
                         JsonObject(mapOf("cal" to JsonPrimitive(m.cal), "ev" to JsonPrimitive(m.ev)) + (m.o?.let { mapOf("o" to JsonPrimitive(it)) } ?: emptyMap()))
                     },
                 ),
+                // Only once there is one: a document without them stays as it is.
+                "deadlines" to JsonObject(p.deadlines.mapValues { (_, v) -> JsonPrimitive(v) }).takeIf { it.isNotEmpty() || p.raw.containsKey("deadlines") },
             ),
         )
     }

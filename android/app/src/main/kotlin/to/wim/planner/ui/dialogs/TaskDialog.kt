@@ -139,7 +139,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
-private class TaskForm(private var task: Task, private var cuDueMinute: Int?) {
+private class TaskForm(private var task: Task, private val dueZone: ZoneId) {
     // Notion: the page's own properties. ClickUp: statuses and members of the list.
     var schema by mutableStateOf<NotionSchema?>(null)
     var loaded by mutableStateOf(false)
@@ -155,35 +155,36 @@ private class TaskForm(private var task: Task, private var cuDueMinute: Int?) {
     var users by mutableStateOf<List<Person>>(emptyList())
     var statuses by mutableStateOf<List<CuStatus>>(emptyList())
     var cuStatus by mutableStateOf(task.status)
-    var cuDue by mutableStateOf(Dates.parseDay(task.deadline))
-    var cuDueMin by mutableStateOf(cuDueMinute)
+    /** The deadline's day and minute, except a Notion property's ([values]). */
+    var due by mutableStateOf(dueOf(task, dueZone).first)
+    var dueMin by mutableStateOf(dueOf(task, dueZone).second)
     /** Notion: the page's relation properties, each with the keys of the related pages (their titles are read separately). */
     var relations by mutableStateOf<List<Pair<String, List<String>>>>(emptyList())
     var cuPeople by mutableStateOf(task.people.map { it.id }.toSet())
     var gtTitle by mutableStateOf(task.title)
     var gtNotes by mutableStateOf(task.notes.orEmpty())
-    var gtDue by mutableStateOf(Dates.parseDay(task.deadline))
 
     /**
      * The task changed elsewhere while the form is open: a field not touched here takes the new
      * value ([FormRebase]), so Opslaan never puts the old one back.
      */
-    fun follow(now: Task, nowDueMinute: Int?) {
+    fun follow(now: Task) {
         if (now === task) return
         val was = task
-        val wasMinute = cuDueMinute
         task = now
-        cuDueMinute = nowDueMinute
         cuStatus = FormRebase.field(cuStatus, was.status, now.status)
-        val due = FormRebase.field(cuDue to cuDueMin, Dates.parseDay(was.deadline) to wasMinute, Dates.parseDay(now.deadline) to nowDueMinute)
-        cuDue = due.first
-        cuDueMin = due.second
+        val next = FormRebase.field(due to dueMin, dueOf(was, dueZone), dueOf(now, dueZone))
+        due = next.first
+        dueMin = next.second
         cuPeople = FormRebase.set(cuPeople, was.people.map { it.id }.toSet(), now.people.map { it.id }.toSet())
         gtTitle = FormRebase.field(gtTitle, was.title, now.title)
         gtNotes = FormRebase.field(gtNotes, was.notes.orEmpty(), now.notes.orEmpty())
-        gtDue = FormRebase.field(gtDue, Dates.parseDay(was.deadline), Dates.parseDay(now.deadline))
     }
 }
+
+/** The day and the minute of [task]'s deadline in [zone]. */
+private fun dueOf(task: Task, zone: ZoneId): Pair<LocalDate?, Int?> =
+    (task.deadlineFull ?: task.deadline).let { Dates.localDay(it, zone) to NewKinds.deadlineMinute(it, zone) }
 
 /** The planning card while the screen is open: the planning fields, the time slot and the meeting link. */
 private class PlanDraft(val saved: PlanFields, val savedSlot: CalEvent?) {
@@ -199,23 +200,21 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val zone = model.zone
     // ClickUp keeps the deadline's time in its account's time zone.
     val cuZone = if (task.kind == SourceKind.CLICKUP) vm.repo.clickUpZone(task) else zone
-    val form = rememberKept(task.id) {
-        TaskForm(
-            task,
-            if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null,
-        )
-    }
-    LaunchedEffect(task) { form.follow(task, if (task.kind == SourceKind.CLICKUP) NewKinds.deadlineMinute(task.deadlineFull, cuZone) else null) }
+    // A deadline Planner keeps itself (TaskDates): not one of the service's fields.
+    val ownDue = task.dueIn == TaskDates.PLANNER
+    val dueZone = if (ownDue) zone else cuZone
+    val form = rememberKept(task.id, dueZone) { TaskForm(task, dueZone) }
+    LaunchedEffect(task) { form.follow(task) }
     // What can't be written to the service is read-only (Wim, 2026-12-04). Google Tasks keeps a time
     // only through Google Tasks times, and nothing of a repeating task can change here.
     val gtt by vm.gtaskTimes.collectAsState()
     val planAccess = remember(task, gtt) { vm.repo.planAccess(task) }
     // Google's deadline comes with every task; Planner writes its day only through Google Tasks times.
     val dlAccess = remember(task, gtt) { vm.repo.deadlineAccess(task) }
-    val gtDueEditable = task.kind == SourceKind.GTASKS && dlAccess == GtaskTimes.Access.DAY
+    val dueEditable = dlAccess != GtaskTimes.Access.NONE
     // No line for a day-only planning (no help text, docs/ui-rules.md): the fields show what can be set.
     val whenHint = when {
-        task.kind != SourceKind.GTASKS -> null
+        task.kind != SourceKind.GTASKS || task.planIn == TaskDates.NONE -> null
         task.gOnly -> stringResource(R.string.gtasks_repeating_only)
         task.gRecurring -> stringResource(R.string.gtasks_repeating_when)
         else -> null
@@ -229,13 +228,12 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     var users by form::users
     var statuses by form::statuses
     var cuStatus by form::cuStatus
-    var cuDue by form::cuDue
-    var cuDueMin by form::cuDueMin
+    var due by form::due
+    var dueMin by form::dueMin
     val relations = form.relations
     var cuPeople by form::cuPeople
     var gtTitle by form::gtTitle
     var gtNotes by form::gtNotes
-    var gtDue by form::gtDue
     var saving by rememberKept { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // Voltooien on a reminder opens the task with this question at once (Wim, 2026-12-17).
@@ -312,10 +310,12 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val types = schema?.props?.filter { it.name in values.keys }?.associate { it.name to it.type }.orEmpty()
 
     val planChange = PlanForm.change(planDraft.saved, planDraft.fields, planDraft.savedSlot?.key, planDraft.slot, zone)
+    // Notion's own deadline is one of the page's properties (values).
+    val dueChanged = dueEditable && (task.kind != SourceKind.NOTION || ownDue) && (due to dueMin) != dueOf(task, dueZone)
     val dirty = planChange != PlanChange.None || planDraft.leaveMeeting || when (task.kind) {
-        SourceKind.NOTION -> gtTitle != task.title || before.toMap() != values.toMap()
-        SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || (gtDueEditable && gtDue != Dates.parseDay(task.deadline))
-        SourceKind.CLICKUP -> gtTitle != task.title || cuStatus != task.status || cuDue != Dates.parseDay(task.deadline) || cuDueMin != NewKinds.deadlineMinute(task.deadlineFull, cuZone) || cuPeople != task.people.map { it.id }.toSet()
+        SourceKind.NOTION -> gtTitle != task.title || dueChanged || before.toMap() != values.toMap()
+        SourceKind.GTASKS -> gtTitle != task.title || gtNotes != task.notes.orEmpty() || dueChanged
+        SourceKind.CLICKUP -> gtTitle != task.title || cuStatus != task.status || dueChanged || cuPeople != task.people.map { it.id }.toSet()
     }
 
     // "Opslaan" saves the whole form: a planning changed here goes along, on the task as just saved.
@@ -340,6 +340,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             finish(updated) { then(updated) }
         }
         saving = true
+        val dueValue = NewKinds.deadlineValue(due, dueMin, dueZone)
         if (task.kind == SourceKind.GTASKS) {
             val fwd = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
             val back = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
@@ -352,11 +353,15 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 fwd["notes"] = JsonPrimitive(gtNotes)
                 back["notes"] = JsonPrimitive(task.notes.orEmpty())
             }
-            val dueChanged = gtDueEditable && gtDue != Dates.parseDay(task.deadline)
             if (fwd.isEmpty() && !dueChanged) return done(task)
-            val due = gtDue?.toString()
-            val updated = if (dueChanged) task.copy(title = title, notes = gtNotes, deadline = due, deadlineFull = due, gDeadline = due) else task.copy(title = title, notes = gtNotes)
-            vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back), dueChanged, due) { ok -> saving = false; if (ok) done(updated) }
+            val edited = task.copy(title = title, notes = gtNotes)
+            val updated = when {
+                !dueChanged -> edited
+                ownDue -> TaskDates.dueOn(edited, dueValue)
+                task.dueField == TaskDates.DATE -> TaskDates.dueOn(edited, dueValue).copy(serviceDate = due?.toString(), gTime = dueValue?.let { GtaskTimes.dayAndTime(it, zone) }?.second)
+                else -> TaskDates.dueOn(edited, dueValue).copy(gDeadline = dueValue)
+            }
+            vm.saveGoogleTask(task, JsonObject(fwd), updated, JsonObject(back), dueChanged, dueValue) { ok -> saving = false; if (ok) done(updated) }
         } else if (task.kind == SourceKind.NOTION) {
             val (props, undo) = TaskProps.diff(types, before.toMap(), values.toMap(), form.dates)
             // The title is a property too: Notion keeps it (Wim, 2026-12-05).
@@ -368,10 +373,10 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             val was = (form.page ?: seen)?.let { p -> JsonObject(p.filterKeys { it in texts }) }
             val fwd = KeepRest.keep(if (titleProp != null) JsonObject(props + (titleProp to TaskProps.title(title))) else props, was)
             val back = JsonObject((if (titleProp != null) undo + (titleProp to TaskProps.title(task.title)) else undo) + KeepRest.restored(fwd.keys, was))
-            if (fwd.isEmpty()) return done(task)
+            if (fwd.isEmpty() && !dueChanged) return done(task)
             val st = schema?.statusProp?.let { values[it] as? String } ?: task.status
             val opt = schema?.statusOptions?.firstOrNull { it.name == st }
-            val dl = task.deadlineProp?.let { if (it in values.keys) values[it] as? String else task.deadlineFull ?: task.deadline }
+            val dl = if (ownDue) dueValue else task.deadlineProp?.let { if (it in values.keys) values[it] as? String else task.deadlineFull ?: task.deadline }
             val updated = task.copy(
                 title = title,
                 status = st,
@@ -393,11 +398,9 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 fwd["status"] = JsonPrimitive(cuStatus)
                 task.status?.let { back["status"] = JsonPrimitive(it) }
             }
-            val oldDue = Dates.parseDay(task.deadline)
-            val oldMin = NewKinds.deadlineMinute(task.deadlineFull, cuZone)
-            if (cuDue != oldDue || cuDueMin != oldMin) {
-                fwd.putAll(ClickUpClient.dueFields(cuDue, cuZone, cuDueMin))
-                back.putAll(ClickUpClient.dueFields(oldDue, cuZone, oldMin))
+            if (dueChanged && !ownDue) {
+                fwd.putAll(ClickUpClient.dateFields(task.dueField, dueValue, cuZone))
+                back.putAll(ClickUpClient.dateFields(task.dueField, task.deadlineFull ?: task.deadline, cuZone))
             }
             val oldPeople = task.people.map { it.id }.toSet()
             if (cuPeople != oldPeople) {
@@ -405,15 +408,15 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 fwd["assignees"] = JsonObject(mapOf("add" to ids(cuPeople - oldPeople), "rem" to ids(oldPeople - cuPeople)))
                 back["assignees"] = JsonObject(mapOf("add" to ids(oldPeople - cuPeople), "rem" to ids(cuPeople - oldPeople)))
             }
-            if (fwd.isEmpty()) return done(task)
+            if (fwd.isEmpty() && !dueChanged) return done(task)
             val st = statuses.firstOrNull { it.name == cuStatus }
             val updated = task.copy(
                 title = title,
                 status = cuStatus,
                 statusGroup = st?.type ?: task.statusGroup,
                 statusColor = st?.color ?: task.statusColor,
-                deadline = cuDue?.toString(),
-                deadlineFull = NewKinds.deadlineValue(cuDue, cuDueMin, cuZone),
+                deadline = if (dueChanged) dueValue?.take(10) else task.deadline,
+                deadlineFull = if (dueChanged) dueValue else task.deadlineFull,
                 people = users.filter { it.id in cuPeople }.ifEmpty { task.people.filter { it.id in cuPeople } },
             )
             vm.saveClickUpTask(task, JsonObject(fwd), updated, JsonObject(back)) { ok -> saving = false; if (ok) done(updated) }
@@ -500,20 +503,25 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             val moreSlots = PlanForm.slotChoicesMore(model.data.events, model.settings, task.projectId, model.now)
             when (task.kind) {
                 SourceKind.NOTION -> {
-                    // The deadline keeps an optional time (Notion does).
+                    // The deadline keeps an optional time (Notion does, and Planner).
                     val dlProp = task.deadlineProp?.takeIf { it in values.keys }
                     val dl = dlProp?.let { values[it] as? String }
-                    val dlMin = NewKinds.deadlineMinute(dl, zone)
-                    val dlDay = Dates.localDay(dl, zone)
                     WhenSection(
                         task, model, planDraft, slots, meeting,
-                        deadline = dlDay,
+                        deadline = if (ownDue) due else Dates.localDay(dl, zone),
                         moreSlots = moreSlots,
-                        hasDeadline = dlProp != null || (partial && task.deadline != null),
-                        deadlineEditable = !partial,
-                        onDeadline = { d, m -> dlProp?.let { values[it] = NewKinds.deadlineValue(d, m, zone) } },
+                        hasDeadline = ownDue || dlProp != null || (partial && task.deadline != null),
+                        deadlineEditable = ownDue || !partial,
+                        onDeadline = { d, m ->
+                            if (ownDue) {
+                                due = d
+                                dueMin = m
+                            } else {
+                                dlProp?.let { values[it] = NewKinds.deadlineValue(d, m, zone) }
+                            }
+                        },
                         ownMinutes = { vm.repo.ownMinutes(task) },
-                        deadlineMinute = dlMin,
+                        deadlineMinute = if (ownDue) dueMin else NewKinds.deadlineMinute(dl, zone),
                         withTime = true,
                         planAccess = planAccess,
                         openPicker = planFirst && attempt == 0,
@@ -521,29 +529,32 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
                 }
                 SourceKind.GTASKS -> WhenSection(
                     task, model, planDraft, slots, meeting,
-                    deadline = gtDue,
+                    deadline = due,
                     moreSlots = moreSlots,
                     hasDeadline = !task.calendarOnly,
-                    onDeadline = { d, _ -> gtDue = d },
+                    onDeadline = { d, m -> due = d; dueMin = m },
                     ownMinutes = { vm.repo.ownMinutes(task) },
+                    deadlineMinute = dueMin,
+                    withTime = dlAccess == GtaskTimes.Access.ALL,
                     planAccess = planAccess,
-                    deadlineEditable = gtDueEditable,
+                    deadlineEditable = dueEditable,
                     hint = whenHint,
                     openPicker = planFirst && attempt == 0,
                 )
                 SourceKind.CLICKUP -> WhenSection(
-                    task, model, planDraft, slots, meeting, cuDue, !task.calendarOnly, { d, m -> cuDue = d; cuDueMin = m }, { vm.repo.ownMinutes(task) }, cuDueMin, true, planAccess,
+                    task, model, planDraft, slots, meeting, due, !task.calendarOnly, { d, m -> due = d; dueMin = m }, { vm.repo.ownMinutes(task) }, dueMin, true, planAccess,
                     openPicker = planFirst && attempt == 0,
                     moreSlots = moreSlots,
-                    extra = cu?.takeIf { it.start != null || it.estimateMin != null }?.let { d ->
+                    // ClickUp's start date and time estimate, read-only in the planning card; not a start
+                    // date that already is the planning or the deadline here.
+                    extra = cu?.let { d -> d.start?.takeIf { TaskDates.START_DATE !in listOf(task.planField, task.dueField) } to d.estimateMin }?.takeIf { it.first != null || it.second != null }?.let { (start, estimate) ->
                         {
-                            // ClickUp's start date and time estimate, read-only in the planning card.
-                            d.start?.let { st ->
+                            start?.let { st ->
                                 val day = Dates.localDay(st, cuZone)
                                 val min = NewKinds.deadlineMinute(st, cuZone)
                                 if (day != null) ReadOnlyRow(Icons.Outlined.Start, stringResource(R.string.task_start_date), Format.dayMedium(day) + (min?.let { ", " + Format.minuteLabel(it) } ?: ""), place = Place.CLICKUP)
                             }
-                            d.estimateMin?.let { m ->
+                            estimate?.let { m ->
                                 ReadOnlyRow(Icons.Outlined.HourglassEmpty, stringResource(R.string.task_estimate), Format.duration(m, stringResource(R.string.hour_short)), place = Place.CLICKUP)
                             }
                         }
@@ -747,7 +758,7 @@ private fun WhenSection(
     // can be written, no start, end or time slot.
     val canPlan = planAccess != GtaskTimes.Access.NONE
     val dayOnly = planAccess == GtaskTimes.Access.DAY
-    // Where the planning is kept: Planner itself, or the task's service (its one date).
+    // Where the planning is kept: Planner itself, or the task's service.
     val planPlace = when (task.planIn) {
         TaskDates.PLANNER -> Place.PLANNER
         TaskDates.SERVICE -> if (task.kind == SourceKind.GTASKS) Place.GTASKS else Place.CLICKUP

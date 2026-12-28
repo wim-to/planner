@@ -181,10 +181,6 @@ test('a series moved to another day takes the days of its rule along', () => {
   const wed = new Date(2026, 10, 4, 10, 0);
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO'], mon, wed), ['RRULE:FREQ=WEEKLY;BYDAY=WE']);
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR'], mon, wed), ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,SU']);
-  const sun = new Date(2026, 10, 1, 10, 0);
-  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE'], mon, sun), ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TU;WKST=SU'], 'the days of one week stay in one week');
-  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,TU'], sun, mon), ['RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=MO,WE']);
-  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO,WE'], mon, sun), ['RRULE:FREQ=WEEKLY;BYDAY=SU,TU'], 'every week: nothing to keep together');
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=WE'], wed, new Date(2026, 9, 30, 10, 0)), ['RRULE:FREQ=WEEKLY;BYDAY=FR'], 'also back, over a month');
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYMONTHDAY=2'], mon, wed), ['RRULE:FREQ=MONTHLY;BYMONTHDAY=4']);
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=MONTHLY;BYDAY=1MO'], mon, new Date(2026, 10, 10, 10, 0)), ['RRULE:FREQ=MONTHLY;BYDAY=2TU']);

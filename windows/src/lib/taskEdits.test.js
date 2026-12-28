@@ -51,6 +51,8 @@ test("timesWithDone: a repeating occurrence deleted or ticked off here doesn't c
   assert.deepEqual(googleOnlyTasks([], timesWithDone(times, 'r1'), 'L').map((x) => x.id), ['x', 'a2']);
   assert.equal(timesWithDone(times, 'a2').a2.done, true);
   assert.equal(timesWithDone(times, 'nope'), times);
+  // Opened again: the first one shows, not the next.
+  assert.deepEqual(googleOnlyTasks([], timesWithDone(timesWithDone(times, 'r1'), 'r1', false), 'L').map((x) => x.id), ['a1', 'x']);
 });
 
 test('two changes of a task right after each other are both kept over an older answer', () => {

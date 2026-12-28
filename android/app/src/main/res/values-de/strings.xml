@@ -43,8 +43,6 @@
     <string name="previous">Zurück</string>
     <string name="next">Weiter</string>
     <string name="now">Jetzt</string>
-    <string name="view_day">Tag</string>
-    <string name="view_3day">3 Tage</string>
     <string name="view_week">Woche</string>
     <string name="view_month">Monat</string>
     <string name="view_schedule">Terminübersicht</string>
@@ -54,7 +52,6 @@
     <string name="no_end">Kein Ende</string>
     <string name="no_time">Keine Uhrzeit</string>
     <string name="day_empty">Nichts geplant</string>
-    <string name="choose_date">Datum wählen</string>
     <string name="loading">Wird geladen…</string>
     <string name="events">Termine</string>
     <string name="kind_event">Termin</string>
@@ -406,7 +403,7 @@
     <string name="source_add_gtasks">Google Tasks hinzufügen</string>
     <string name="gtasks_pick_list">Liste wählen</string>
     <string name="gtasks_no_lists">Keine Listen</string>
-    <string name="gtasks_repeating_only">Diese wiederkehrende Aufgabe hakst du in Google Tasks ab oder änderst sie dort.</string>
+    <string name="gtasks_repeating_only">Diese wiederkehrende Aufgabe änderst du in Google Kalender.</string>
     <string name="gtasks_repeating_when">Datum und Uhrzeit einer wiederkehrenden Aufgabe änderst du in Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks speichert hier nur den Tag.</string>
     <string name="notice_read_only_planning">Diese Planung änderst du im Dienst der Aufgabe.</string>
@@ -735,12 +732,13 @@
     <string name="extra_default">Standardwert</string>
     <string name="extra_default_on">Standardmäßig an</string>
     <string name="source_assignee_prop">Zugewiesen (Personen-Eigenschaft)</string>
-    <string name="source_date_is">Das Datum ist</string>
-    <string name="source_date_is_deadline">Die Frist</string>
-    <string name="source_date_is_planning">Die Planung</string>
-    <string name="source_dates_none">Ohne Datums-Eigenschaft kann Planner diese Aufgaben weder planen noch sortieren.</string>
-    <string name="source_dates_deadline_only">Die Aufgaben stehen in Aufgaben nach ihrer Frist.</string>
-    <string name="source_dates_planning_only">Das Datum ist die Planung: Diese Aufgaben stehen nur im Kalender, nicht in Aufgaben oder der Seitenleiste.</string>
+    <string name="source_date_planner">Nur in Planner</string>
+    <string name="source_date_day">Datum</string>
+    <string name="source_date_due">Fälligkeitsdatum</string>
+    <string name="source_date_planning_shows">Dieses Datum erscheint im Kalender</string>
+    <string name="source_date_planning_none">Diese Aufgaben erscheinen nicht im Kalender</string>
+    <string name="source_date_deadline_shows">Dieses Datum erscheint in Aufgaben</string>
+    <string name="source_date_deadline_none">Diese Aufgaben erscheinen nicht in Aufgaben</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Deine Daten vom Planner-Server löschen</string>
     <string name="forget_title">Deine Daten vom Planner-Server löschen?</string>
@@ -768,7 +766,10 @@
     <string name="gtt_err_invalid">Gib eine E-Mail-Adresse und das oauth_token ein.</string>
     <string name="gtt_err_other">Etwas ist schiefgelaufen. Versuche es später erneut.</string>
     <string name="gtt_write_failed">Die Uhrzeit wurde nicht in Google Tasks gespeichert: %1$s</string>
-    <string name="gtt_err_unknown">Google zeigt die Änderung nicht. Prüfe es in Google Tasks.</string>
+    <string name="gtt_deadline_failed">Die Frist wurde nicht in Google Tasks gespeichert: %1$s</string>
+    <string name="gtt_err_unknown">Google zeigt die Änderung nicht. Prüfe es in Google Kalender.</string>
+    <string name="gtt_err_series">Google hat auch einen anderen Termin dieser Aufgabe geändert. Prüfe die Serie in Google Kalender.</string>
+    <string name="gtt_done_failed">Nicht gespeichert: %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d offene Aufgabe</item>
         <item quantity="other">%1$d offene Aufgaben</item>
@@ -1181,6 +1182,7 @@
     <string name="notify_routine_supply">Fast leer: noch %1$s</string>
     <string name="routine_no_calendar">Diese Kategorie hat noch keinen Kalender. Wähle einen unter Einstellungen › Routinen.</string>
     <string name="routine_toast_open">%1$s wieder offen</string>
+    <string name="routine_entry_deleted">Eintrag gelöscht</string>
     <string name="routine_default_duration">Standarddauer (Minuten)</string>
     <string name="routine_cat_color_project">Farbe des Projekts</string>
     <string name="routine_sources_none">Noch keine Routinen-Datenbanken.</string>

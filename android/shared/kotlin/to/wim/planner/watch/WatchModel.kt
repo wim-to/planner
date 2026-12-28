@@ -88,6 +88,8 @@ data class WatchRoutine(
      * True from an older phone.
      */
     val due: Boolean = true,
+    /** All of today was skipped: its tick circle shows a cross instead of the check. */
+    val skipped: Boolean = false,
 ) {
     companion object {
         const val TODAY = "today"

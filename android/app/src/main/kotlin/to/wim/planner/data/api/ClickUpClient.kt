@@ -11,6 +11,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.ClickUpSource
 import to.wim.planner.data.model.CuHook
 import to.wim.planner.data.model.Dates
+import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.PlannerJson
 import to.wim.planner.data.model.PlanValues
@@ -226,32 +227,20 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             return if (at.minute == 0 && (at.hour == 0 || at.hour == 4)) null else Dates.offsetIso(dueMs, zone)
         }
 
-        /**
-         * Fields to set the due date to a planning ([TaskSource.PLANNING] sources): a whole day, or the
-         * start moment of a timed one.
-         */
         /** A new task's assignee: the signed-in person, always (Wim, 2026-12-12); nothing without a known user. Same rule as lib/clickup.js. */
         fun assigneeFields(userId: String?): Map<String, JsonElement> =
             if (userId.isNullOrBlank()) emptyMap() else mapOf("assignees" to JsonArray(listOf(userId.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(userId))))
 
-        fun planFields(ps: String?, zone: ZoneId): JsonObject {
-            if (ps == null) return dueFields(null, zone)
-            if (Dates.isDateOnly(ps)) return dueFields(LocalDate.parse(ps.take(10)), zone)
-            val ms = Dates.parse(ps, zone) ?: return dueFields(null, zone)
-            return JsonObject(mapOf("due_date" to JsonPrimitive(ms), "due_date_time" to JsonPrimitive(true)))
-        }
-
         /**
-         * Fields to set a due date in the account's zone (or clear it): a whole day, or with
-         * [minuteOfDay] that moment (`due_date_time` true).
+         * Fields to set the date [field] ([TaskDates.START_DATE] or [TaskDates.DUE_DATE]) in the
+         * account's [zone] to [value] (null clears it): a whole day, or that moment (`…_time` true).
+         * Windows/web: dateToClickUp.
          */
-        fun dueFields(day: LocalDate?, zone: ZoneId, minuteOfDay: Int? = null): JsonObject = if (day == null) {
-            JsonObject(mapOf("due_date" to kotlinx.serialization.json.JsonNull, "due_date_time" to JsonPrimitive(false)))
-        } else if (minuteOfDay != null) {
-            JsonObject(mapOf("due_date" to JsonPrimitive(Dates.at(day, minuteOfDay, zone)), "due_date_time" to JsonPrimitive(true)))
-        } else {
-            val ms = day.atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
-            JsonObject(mapOf("due_date" to JsonPrimitive(ms), "due_date_time" to JsonPrimitive(false)))
+        fun dateFields(field: String?, value: String?, zone: ZoneId): JsonObject {
+            val name = field ?: TaskDates.DUE_DATE
+            val day = value?.takeIf(Dates::isDateOnly)?.let { LocalDate.parse(it.take(10)) }
+            val ms = if (day != null) day.atTime(4, 0).atZone(zone).toInstant().toEpochMilli() else value?.let { Dates.parse(it, zone) }
+            return JsonObject(mapOf(name to (ms?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull), "${name}_time" to JsonPrimitive(ms != null && day == null)))
         }
 
         fun parseTask(o: JsonObject, source: ClickUpSource, projectId: String, plan: PlanValues?, accountZone: ZoneId): Task? {
@@ -261,6 +250,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
             // Closed tasks only from a source that loads them ("Alleen onvoltooide taken" off).
             if ((type == "closed" || type == "done") && source.openOnly) return null
             val due = o.l("due_date")
+            val start = o.l("start_date")
             val dueDay = dueDay(due, accountZone)
             val moment = dueMoment(due, accountZone)
             return Task(
@@ -283,6 +273,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                 pe = plan?.pe,
                 deadline = dueDay?.toString(),
                 deadlineFull = moment ?: dueDay?.toString(),
+                startDate = dueMoment(start, accountZone) ?: dueDay(start, accountZone)?.toString(),
                 people = o.a("assignees").mapNotNull { a ->
                     val x = a as? JsonObject ?: return@mapNotNull null
                     Person(x.s("id") ?: x.l("id")?.toString() ?: return@mapNotNull null, x.s("username") ?: x.s("email").orEmpty(), x.s("email"))
@@ -292,7 +283,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                 tags = o.a("tags").mapNotNull { (it as? JsonObject).s("name")?.takeIf { n -> n.isNotEmpty() } },
                 doneAt = o.l("date_done") ?: o.l("date_closed"),
                 // The date to the minute.
-                seen = jsonOf("name" to o.s("name").orEmpty(), "status" to st.s("status").orEmpty(), "due_date" to due, "due_date_time" to true),
+                seen = jsonOf("name" to o.s("name").orEmpty(), "status" to st.s("status").orEmpty(), "due_date" to due, "due_date_time" to true, "start_date" to start, "start_date_time" to true),
             )
         }
     }

@@ -57,6 +57,17 @@ for theme in round; do
   open item/ev:slot;    shot item-slot
   open tasks;     up; up; up; up; shot tasks-end
   open filter;    shot filter; up; shot filter-scrolled
+  # The tiles as Wear OS shows them, with the icon it draws on top itself (manifest, android:icon).
+  FLOW=tiles
+  for tile in Timer Next Tasks Routines; do
+    adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile \
+      --ecn component $PKG/to.wim.planner.wear.tiles.${tile}Tile > "$OUT/tile.txt"
+    cat "$OUT/tile.txt"
+    index=$(grep -oE 'Index=\[[0-9]+' "$OUT/tile.txt" | grep -oE '[0-9]+$')
+    adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index "${index:-0}"
+    sleep 8
+    shot "$(echo "$tile" | tr '[:upper:]' '[:lower:]')"
+  done
   FLOW=idle
   seed idle
   open time;  shot time

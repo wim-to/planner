@@ -84,6 +84,6 @@ test('only open tasks whose service can hold done get the tick', () => {
   assert.equal(canComplete({ src: 'clickup', listId: 'l1' }), true);
   assert.equal(canComplete({ src: 'clickup', listId: 'l1', done: true }), false);
   assert.equal(canComplete({ src: 'gtasks', listId: 'l1' }), true);
-  assert.equal(canComplete({ src: 'gtasks', listId: 'l1', gOnly: true }), false);
+  assert.equal(canComplete({ src: 'gtasks', listId: 'l1', gOnly: true }), true);
   assert.equal(canComplete({ src: 'gtasks' }), false);
 });

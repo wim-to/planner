@@ -123,6 +123,12 @@ object EventExtras {
     /** Whether clocks in two zones show the same at [ms]. */
     fun sameClock(ms: Long, a: ZoneId, b: ZoneId): Boolean = Instant.ofEpochMilli(ms).let { a.rules.getOffset(it) == b.rules.getOffset(it) }
 
+    /** Whether times planned in [zone] read differently on this phone's clock ([device]). */
+    fun zoneDiffers(zone: ZoneId, device: ZoneId, start: Long, end: Long): Boolean = !sameClock(start, zone, device) || !sameClock(end, zone, device)
+
+    /** Whether the form of a timed event shows its time zone: while it is changed always, else only when its clock differs from this phone's. */
+    fun showsZone(zone: ZoneId, device: ZoneId, start: Long, end: Long, editing: Boolean): Boolean = editing || zoneDiffers(zone, device, start, end)
+
     private val UNTIL = Regex("UNTIL=(\\d{8}T\\d{6})Z")
     private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
 

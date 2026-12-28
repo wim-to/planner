@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { CALENDAR_COLORS, GOOGLE_COLORS } from './settings.js';
 import { ApiError, calendarColorBody, calendarColorFromGoogle, calendarFromGoogle, createGoogle, fromGoogle, isBirthdays, isNetworkError, patchTimes, sourceCalendar, withAccount, withBirthdays } from './google.js';
 import { VIEW_TTL_MS, assigneeProp, createNotion, doneFilter, isMultiSource, parseSchema, statusInfo, taskFilter, taskFromPage, withMeAssigned } from './notion.js';
-import { assignedToMe, createClickUp, dueFromClickUp, dueToClickUp, taskFromClickUp } from './clickup.js';
+import { assignedToMe, createClickUp, dateToClickUp, dueFromClickUp, taskFromClickUp } from './clickup.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -173,8 +173,11 @@ test('ClickUp: date-only due dates at 00:00/04:00 in the account zone; written a
   const four = Date.UTC(2026, 10, 28, 9, 0);
   assert.equal(dueFromClickUp(String(four), tz), '2026-11-28');
   assert.equal(dueFromClickUp(String(Date.UTC(2026, 10, 28, 15, 30)), tz), '2026-11-28T15:30:00.000Z');
-  assert.deepEqual(dueToClickUp('2026-11-28', tz), { due_date: four, due_date_time: false });
-  assert.deepEqual(dueToClickUp(null, tz), { due_date: null, due_date_time: false });
+  assert.deepEqual(dateToClickUp('due_date', '2026-11-28', tz), { due_date: four, due_date_time: false });
+  assert.deepEqual(dateToClickUp('due_date', null, tz), { due_date: null, due_date_time: false });
+  // The start date, when the source plans with it.
+  assert.deepEqual(dateToClickUp('start_date', '2026-11-28T15:30:00.000Z', tz), { start_date: Date.UTC(2026, 10, 28, 15, 30), start_date_time: true });
+  assert.deepEqual(dateToClickUp('start_date', null, tz), { start_date: null, start_date_time: false });
 });
 
 test('ClickUp: tasks per level with my assignee filter; planning from the synced plans', async () => {
@@ -293,6 +296,7 @@ test('deleting a task: ClickUp deletes it, Notion archives the page', async () =
   const { request, calls } = fake([
     { status: 200, data: {} },
     { status: 200, data: { id: 'pg', archived: true } },
+    { status: 200, data: { id: 'pg', archived: false } },
   ]);
   await createClickUp(request).remove('86abc');
   assert.equal(calls[0].method, 'DELETE');
@@ -302,6 +306,9 @@ test('deleting a task: ClickUp deletes it, Notion archives the page', async () =
   assert.equal(calls[1].method, 'PATCH');
   assert.equal(calls[1].path, 'pages/pg');
   assert.deepEqual(calls[1].body, { archived: true });
+  // Undo: the same page comes back.
+  await createNotion(request).restore('pg');
+  assert.deepEqual([calls[2].method, calls[2].path, calls[2].body], ['PATCH', 'pages/pg', { archived: false }]);
 });
 
 test('Google: birthdays are a read-only calendar of their own, read from the primary calendar', async () => {

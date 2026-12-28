@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountTimes, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesIndex, withGoogleTime } from './gtasktimes.js';
+import { ASK_TIMES, accountTimes, askAgain, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesEmailOf, timesIndex, withGoogleTime, withoutTimes } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -19,6 +19,13 @@ test('the client calls the server routes and keeps the error code', async () => 
   await client.disconnect('x@gmail.com');
   assert.deepEqual(await client.setTime('id1', '2026-12-06', '20:00', 'Europe/Brussels'), { time: '20:00' });
   assert.deepEqual(await client.setDeadline('id1', '2026-12-24', 'Europe/Brussels'), { deadline: '2026-12-24' });
+  answers.push({ status: 200, data: { done: true, version: 5 } }, { status: 200, data: { done: false } });
+  assert.equal((await client.setDone('id1', true, 'a@b.c')).version, 5);
+  await client.setDone('id1', false, 'a@b.c', 5);
+  assert.deepEqual(seen.splice(6).map(([, r]) => [r.method, r.path, r.body]), [
+    ['PUT', 'done', { id: 'id1', done: true, email: 'a@b.c' }],
+    ['PUT', 'done', { id: 'id1', done: false, email: 'a@b.c', version: 5 }],
+  ]);
   assert.deepEqual(seen.map(([s, r]) => [s, r.method, r.path]), [
     ['gtasktimes', 'POST', 'connect'],
     ['gtasktimes', 'POST', 'connect'],
@@ -40,6 +47,7 @@ test('errorKey names every server answer', () => {
   assert.equal(errorKey({ code: 'unreachable' }), 'gtt.errUnreachable');
   assert.equal(errorKey({ code: 'invalid_request' }), 'gtt.errInvalid');
   assert.equal(errorKey({ code: 'unknown_outcome' }), 'gtt.errUnknown');
+  assert.equal(errorKey({ code: 'series_changed' }), 'gtt.errSeries');
   assert.equal(errorKey(new Error('x')), 'gtt.errOther');
 });
 
@@ -60,6 +68,18 @@ test('accountTimes: each Google account sees its own connection, tasks and expir
   const legacy = { connected: true, email: 'wim@gmail.com', tasks: { a: { time: '09:00' } } };
   assert.deepEqual(accountTimes(legacy, 'wim@gmail.com').counts, { tasks: 1, timed: 1, recurring: 0 });
   assert.equal(accountTimes(null, 'wim@gmail.com').connected, false);
+});
+
+test('timesEmailOf: a new task gets a deadline and a time only in a list of a connected account', () => {
+  const list = [{ acct: 'main', name: 'me@x.be', main: true }, { acct: 'g2', name: 'work@x.be' }];
+  const one = { connected: true, accounts: [{ email: 'Work@x.be' }], tasks: {} };
+  assert.equal(timesEmailOf(one, list, 'g2'), 'Work@x.be');
+  assert.equal(timesEmailOf(one, list, 'main'), null);
+  assert.equal(timesEmailOf(one, list, 'gone'), null);
+  assert.equal(timesEmailOf({ connected: false }, list, 'g2'), null);
+  assert.equal(timesEmailOf(null, list, 'g2'), null);
+  // The main sign-in without an address: its primary calendar's.
+  assert.equal(timesEmailOf(one, [{ acct: 'main', main: true }, { acct: 'g2', name: 'other@x.be' }], 'main', 'work@x.be'), 'Work@x.be');
 });
 
 test('nextTimesState: expired accounts are remembered until connected again', () => {
@@ -127,6 +147,16 @@ test('withGoogleTime: Google\'s time goes to the planning (an hour long), Google
   assert.equal(withGoogleTime(plain, index), plain);
 });
 
+test("withGoogleTime: Google's time goes to the deadline where Google's date is that", () => {
+  const index = timesIndex(TIMES);
+  const base = { src: 'gtasks', id: 'pub1', title: 'Bellen', serviceDate: '2026-12-05', planWhere: 'planner', planField: null, ps: '2026-12-04', pe: null, dueWhere: 'service', dueField: 'date', deadline: '2026-12-05' };
+  const timed = withGoogleTime({ ...base, planWhere: 'service', planField: 'date', dueField: 'deadline' }, index);
+  const due = withGoogleTime(base, index);
+  assert.deepEqual([due.ps, due.pe, due.deadline, due.gTime], ['2026-12-04', null, timed.ps, timed.gTime]);
+  const own = withGoogleTime({ ...base, dueWhere: 'planner', dueField: null, deadline: '2026-12-31' }, index);
+  assert.deepEqual([own.ps, own.deadline], ['2026-12-04', '2026-12-31'], 'what Planner keeps stays');
+});
+
 test('planAccess and deadlineAccess: what the service can\'t hold is read-only', () => {
   const index = timesIndex(TIMES);
   const on = { timesConnected: true, index };
@@ -153,6 +183,14 @@ test('planAccess and deadlineAccess: what the service can\'t hold is read-only',
   assert.equal(deadlineAccess(g({ planWhere: 'service', id: 'unknown' }), on), 'none');
   assert.equal(deadlineAccess(g({ planWhere: 'service', gRecurring: true }), on), 'none');
   assert.equal(deadlineAccess(g({ planWhere: 'service', gOnly: true }), on), 'none');
+  // The source's choice (Wim, 2026-12-28): none, in Planner, or Google's date as the deadline.
+  assert.equal(planAccess(g({ planWhere: 'none' }), on), 'none');
+  assert.equal(planAccess({ src: 'notion', planWhere: 'none' }), 'none');
+  assert.equal(deadlineAccess({ src: 'clickup', dueWhere: 'none' }), 'none');
+  assert.equal(deadlineAccess(g({ dueWhere: 'planner', gOnly: true })), 'all');
+  assert.equal(deadlineAccess(g({ dueWhere: 'service', dueField: 'date' })), 'day');
+  assert.equal(deadlineAccess(g({ dueWhere: 'service', dueField: 'date' }), on), 'all');
+  assert.equal(deadlineAccess(g({ dueWhere: 'service', dueField: 'date', gRecurring: true }), on), 'none');
   assert.equal(deadlineAccess(null), 'none');
   assert.equal(googleTimeWritable(g({}), false, index), false);
   assert.equal(googleTimeWritable(g({}), true, index), true);
@@ -220,4 +258,18 @@ test('startOnly: a task planned in its service\'s one date shows no end time', (
   assert.equal(startOnly({ src: 'clickup', planWhere: 'service' }), true);
   assert.equal(startOnly({ src: 'notion', planWhere: 'notion' }), false);
   assert.equal(startOnly(null), false);
+});
+
+test('withoutTimes and askAgain: a task made since the times were read asks for them again, a few times at most', () => {
+  const index = timesIndex({ k: { title: 'Known', list: 'L', date: '2026-12-28' } });
+  const task = (id, title, extra = {}) => ({ src: 'gtasks', id, title, listId: 'L', serviceDate: '2026-12-28', ...extra });
+  const list = [task('k', 'Known'), task('other', 'Known'), task('n', 'New'), task('d', 'Done', { done: true }), task('u', 'No date', { serviceDate: null })];
+  assert.deepEqual(withoutTimes(list, index), ['n']);
+  // Not connected: nothing to ask.
+  assert.deepEqual(withoutTimes(list, null), []);
+  const asked = new Map();
+  assert.equal(askAgain([], asked), false);
+  for (let i = 0; i < ASK_TIMES; i++) assert.equal(askAgain(['n'], asked), true);
+  assert.equal(askAgain(['n'], asked), false);
+  assert.equal(askAgain(['n', 'm'], asked), true);
 });

@@ -102,8 +102,8 @@ export const acctOf = (x) => (x && isAcct(x.acct) ? x.acct : '0');
 export const googleAcctOf = (x) => (x && isAcct(x.acct) ? x.acct : 'main');
 
 /**
- * What the one date of a ClickUp task is: its deadline (default) or its planning. Google Tasks'
- * date is always the planning: Google keeps the deadline in a field of its own (Wim, 2026-12-05).
+ * What ClickUp's due date is: the deadline (default) or the planning. Since 2026-12-28 `planFrom`
+ * and `dueFrom` say it for every source (lib/taskDates.js); this stays for older versions of the app.
  */
 const dateIs = (v) => (v === 'planning' ? 'planning' : 'deadline');
 /** `openOnly` ("Alleen onvoltooide taken"): load only open tasks; on unless switched off. */
@@ -381,10 +381,4 @@ export function importSettings(text) {
   if (!data || typeof data !== 'object' || Array.isArray(data) || (data.v !== undefined && data.v !== 1)) throw new Error('Not a Planner settings file');
   if (!Array.isArray(data.projects) && !data.cal && !data.theme) throw new Error('Not a Planner settings file');
   return normalizeSettings(data);
-}
-
-/** The default view on this screen: a phone (under 600 px) shows 3 days instead of a week, which
- *  would be too narrow to read. A view the user picked on this device always wins. */
-export function defaultView(view, width) {
-  return width < 600 && view === 'week' ? '3day' : view;
 }

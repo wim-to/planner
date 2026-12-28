@@ -90,12 +90,21 @@ object Format {
         }
     }
 
+    /** A routine's planned moment: its day ("yyyy-MM-dd") and time ("HH:mm", null for the whole day), as a task's planning. */
+    fun routinePlanned(day: String, time: String?): String {
+        val date = LocalDate.parse(day)
+        val at = time?.let { date.atTime(java.time.LocalTime.parse(it)).atZone(zone).toInstant().toEpochMilli() }
+        return dayMedium(date) + if (at != null) " " + time(at) else ""
+    }
+
     fun dayShort(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).removeSuffix(".")
 
     /** "Tuesday" in the app's language. */
     fun weekday(day: LocalDate): String = day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
 
     fun dayLong(day: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMMM", locale).format(day)
+
+    fun dayMonth(day: LocalDate): String = DateTimeFormatter.ofPattern("d MMM", locale).format(day).replace(".", "")
 
     fun dayMedium(day: LocalDate): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")
 
@@ -265,6 +274,8 @@ object Format {
         is Notice.WriteFailed -> if (n.offline) res.getString(R.string.notice_write_offline) else res.getString(R.string.notice_write_failed, service(res, n.service))
         is Notice.GtaskTimesConnected -> res.getString(R.string.gtt_connected, res.getQuantityString(R.plurals.gtt_tasks_read, n.tasks, n.tasks), res.getQuantityString(R.plurals.gtt_with_time, n.timed, n.timed))
         is Notice.ServerDataDeleted -> res.getString(if (n.done) R.string.forget_done else R.string.forget_failed)
+        is Notice.GoogleDoneFailed -> res.getString(R.string.gtt_done_failed, res.getString(gttError(n.error)))
+        is Notice.GoogleDeadlineFailed -> res.getString(R.string.gtt_deadline_failed, res.getString(gttError(n.error)))
         is Notice.GoogleTimeFailed -> res.getString(R.string.gtt_write_failed, res.getString(gttError(n.error)))
         is Notice.SignInFailed -> when (n.detail) {
             // An extra Google account that is the main one, or an 11th account of a service.
@@ -290,6 +301,7 @@ object Format {
         is Notice.RoutinePlanned -> res.getString(if (n.unplanned) R.string.routine_unplanned_toast else R.string.routine_planned_toast, n.name)
         Notice.NoRoutineCalendar -> res.getString(R.string.routine_no_calendar)
         is Notice.RoutineReopened -> res.getString(R.string.routine_toast_open, n.name)
+        is Notice.RoutineEntryDeleted -> res.getString(R.string.routine_entry_deleted)
         is Notice.RoutinePaused -> res.getString(if (n.paused) R.string.routine_paused_toast else R.string.routine_resumed_toast, n.name)
         is Notice.RoutineDeleted -> res.getString(R.string.routine_deleted, n.name)
         is Notice.RoutineSaved -> if (n.created) res.getString(R.string.routine_toast_created, n.name) else res.getString(R.string.routine_toast_saved)
@@ -307,6 +319,7 @@ object Format {
         GttError.UNREACHABLE -> R.string.gtt_err_unreachable
         GttError.INVALID -> R.string.gtt_err_invalid
         GttError.UNKNOWN -> R.string.gtt_err_unknown
+        GttError.SERIES -> R.string.gtt_err_series
         GttError.OTHER -> R.string.gtt_err_other
     }
 }

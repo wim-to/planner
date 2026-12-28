@@ -50,6 +50,15 @@ class GtaskTimesClient(private val caller: ServiceCaller, private val base: Stri
         call("PUT", "deadline", jsonOf("id" to id, "date" to date, "tz" to tz, *withEmail(email)))
     }
 
+    /**
+     * Ticks one occurrence of a repeating task off in Google, or opens it again ([version]: what the
+     * tick answered). The rest of the series stays; the server checks that. The occurrence's version.
+     */
+    suspend fun setDone(id: String, done: Boolean, email: String? = null, version: Long? = null): Long? {
+        val more = if (version != null) arrayOf<Pair<String, Any?>>("version" to version) else emptyArray()
+        return call("PUT", "done", jsonOf("id" to id, "done" to done, *withEmail(email), *more)).l("version")
+    }
+
     /** The Google account the task is in, so the server reads that one first. */
     private fun withEmail(email: String?): Array<Pair<String, Any?>> = if (email != null) arrayOf("email" to email) else emptyArray()
 

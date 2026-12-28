@@ -83,6 +83,7 @@ import to.wim.planner.data.model.GttState
 import to.wim.planner.data.model.PlaceSearch
 import to.wim.planner.data.model.WeatherSearch
 import to.wim.planner.data.model.Places
+import to.wim.planner.data.model.DateModel
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.Facet
 import to.wim.planner.data.model.Facets
@@ -353,6 +354,9 @@ class PlannerRepository(
     val gtaskTimes: StateFlow<GttState?> = _gtaskTimes.asStateFlow()
     @Volatile private var gttIndex: GttIndex? = null
     @Volatile private var gttAt = 0L
+
+    /** Tasks Google's times didn't know, and how often they were read again for it ([GtaskTimes.askAgain]). */
+    private val gttAsked = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     // Google Contacts as guest suggestions, every Google account together. Memory only (never in
     // the cache file); see loadContacts.
@@ -770,9 +774,10 @@ class PlannerRepository(
         val s = _settings.value
         coroutineScope {
             // Google's real times first (at most every 5 minutes), so a Google task never shows without its time first.
+            val since = clock()
             val gttReady = if (s.projects.any { p -> p.sources.any { it is GoogleTasksSource } }) async { runSuspendCatching { loadGtaskTimes(force = manual) } } else null
             val evJob = async { loadEvents(calendars, phone, s, from, to, old, errors).also { loaded(LoadPart.CALENDAR) } }
-            val taskJob = async { loadTasks(s, old, errors, gttReady).also { loaded(LoadPart.TASKS) } }
+            val taskJob = async { loadTasks(s, old, errors, gttReady, since).also { loaded(LoadPart.TASKS) } }
             val timeJob = async { loadEntries(s, from, to, old, errors).also { loaded(LoadPart.TIME) } }
             val recentJob = async { loadRecentEntries(s, old.recent) }
             val togglJob = async { loadToggl(s, from, to, old, errors, manual).also { loaded(LoadPart.TOGGL) } }
@@ -822,11 +827,14 @@ class PlannerRepository(
                 if (writes == 0) setLoaded(shown) { withEdits(data, editSeq, startedAt) } else missedLoad = true
                 _state.update { it.copy(errors = errors, loading = false, recentError = recentFailed, loadedParts = LoadPart.entries.toSet()) }
                 saveCache()
-                // Plannings Planner keeps for tasks that are done or gone and long past, only after every source loaded.
+                // Plannings and deadlines Planner keeps for tasks that are done or gone and long past, only after every source loaded.
                 if (errors.keys.none { it.startsWith("src:") }) {
-                    val plans = _planning.value.plans
-                    val pruned = Planning.prunePlans(plans, tasks.map { it.rawId }, Dates.dayOf(clock(), z))
-                    if (pruned !== plans) updatePlanning { it.copy(plans = pruned) }
+                    val was = _planning.value
+                    val ids = tasks.map { it.rawId }
+                    val today = Dates.dayOf(clock(), z)
+                    val plans = Planning.prunePlans(was.plans, ids, today)
+                    val deadlines = Planning.pruneDeadlines(was.deadlines, ids, today)
+                    if (plans !== was.plans || deadlines !== was.deadlines) updatePlanning { it.copy(plans = plans, deadlines = deadlines) }
                 }
             }
         }
@@ -1133,7 +1141,9 @@ class PlannerRepository(
         return runSuspendCatching { clickup.account(acct).user() }.getOrNull()
     }
 
-    private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>, gttReady: Deferred<*>? = null): TaskLoad = coroutineScope {
+    private suspend fun loadTasks(s: PlannerSettings, old: PlannerData, errors: MutableMap<String, LoadError>, gttReady: Deferred<*>? = null, since: Long = 0): TaskLoad = coroutineScope {
+        // One more read of Google's times for every source together (a task made in Google since the last).
+        val timesTurn = Mutex()
         val schemas = java.util.concurrent.ConcurrentHashMap<String, NotionSchema>()
         // The user of each ClickUp account in use ("mine", its time zone), asked once per load.
         val cuAccts = s.projects.flatMap { it.sources }.filterIsInstance<ClickUpSource>().map { it.acct ?: Accounts.FIRST }.distinct()
@@ -1144,7 +1154,7 @@ class PlannerRepository(
             // Accounts from before the server kept the e-mail are labelled with the user.
             if (accounts.accounts(Service.CLICKUP).firstOrNull { it.acct == acct }?.label == null) accounts.setLabel(Service.CLICKUP, user.email ?: user.name, acct)
         }
-        val plans = _planning.value.plans
+        val planning = _planning.value
         val jobs = s.projects.flatMap { p ->
             p.sources.map { src ->
                 async {
@@ -1164,7 +1174,7 @@ class PlannerRepository(
                                 // Hundreds of pages: read off the thread that draws the screen.
                                 withContext(Dispatchers.Default) {
                                     pages.mapNotNull { page ->
-                                        NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done || !src.openOnly }?.let { TaskDates.withModel(it, model, plans) }
+                                        NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done || !src.openOnly }?.let { TaskDates.withModel(it, model, planning) }
                                     }
                                 }
                             }
@@ -1176,7 +1186,7 @@ class PlannerRepository(
                                 val raw = clickup.account(src.acct).tasks(src, user?.id)
                                 withContext(Dispatchers.Default) {
                                     raw.mapNotNull { o ->
-                                        ClickUpClient.parseTask(o, src, p.id, plans[o.s("id")], cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
+                                        ClickUpClient.parseTask(o, src, p.id, null, cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), planning) }
                                     }
                                 }
                             }
@@ -1185,8 +1195,13 @@ class PlannerRepository(
                                 val raw = gtasks.account(src.acct).tasks(src.id, src.openOnly)
                                 // Google's times are read first (errors don't matter here), so gttIndex is set.
                                 gttReady?.await()
-                                val list = raw.mapNotNull { o -> gtaskOf(o, src, p.id, plans) }
-                                list + googleOnlyOf(list, src, p.id, plans)
+                                timesTurn.withLock {
+                                    // A task those don't know is new in Google: it must not show without its time first.
+                                    val fresh = GtaskTimes.withoutTimes(raw.mapNotNull { o -> gtaskOf(o, src, p.id, planning) }, gttIndex)
+                                    if (gttAt < since && GtaskTimes.askAgain(fresh, gttAsked)) runSuspendCatching { loadGtaskTimes(force = true) }
+                                }
+                                val list = raw.mapNotNull { o -> gtaskOf(o, src, p.id, planning) }
+                                list + googleOnlyOf(list, src, p.id, planning)
                             }
                         }
                     } catch (e: Exception) {
@@ -1216,6 +1231,9 @@ class PlannerRepository(
      */
     suspend fun loadDoneTasks(since: Long, old: List<Task>): List<Task> = coroutineScope {
         val s = _settings.value
+        val planning = _planning.value
+        // Only the deadline follows the source's choice: the summary counts by it.
+        fun withDeadline(t: Task, model: DateModel): Task = TaskDates.withModel(t, model, planning).let { t.copy(deadline = it.deadline, deadlineFull = it.deadlineFull) }
         val jobs = s.projects.flatMap { p ->
             p.sources.map { src ->
                 async {
@@ -1227,20 +1245,23 @@ class PlannerRepository(
                                 val sc = client.schema(src.db)
                                 val meId = if (src.mine) notionMe(src.acct) else null
                                 val filter = NotionClient.doneFilter(src, sc, meId, since, sc.fields(src).deadline) ?: return@runCatching emptyList()
-                                client.query(src.db, filter).mapNotNull { page -> NotionClient.parseTask(page, sc, src.copy(openOnly = false), p.id)?.takeIf { it.done } }
+                                client.query(src.db, filter).mapNotNull { page -> NotionClient.parseTask(page, sc, src.copy(openOnly = false), p.id)?.takeIf { it.done }?.let { withDeadline(it, TaskDates.model(src, sc.fields(src))) } }
                             }
                             is ClickUpSource -> {
                                 if (!accounts.isConnected(Service.CLICKUP, src.acct)) return@runCatching emptyList()
                                 val client = clickup.account(src.acct)
                                 val user = if (src.mine) client.user() else runCatching { client.user() }.getOrNull()
                                 client.doneTasks(src, user?.id, since).mapNotNull { o ->
-                                    ClickUpClient.parseTask(o, src.copy(openOnly = false), p.id, null, zoneOf(user))?.takeIf { it.done }
+                                    ClickUpClient.parseTask(o, src.copy(openOnly = false), p.id, null, zoneOf(user))?.takeIf { it.done }?.let { withDeadline(it, TaskDates.model(src)) }
                                 }
                             }
                             is GoogleTasksSource -> {
                                 if (!accounts.isConnected(Service.GOOGLE, src.acct)) return@runCatching emptyList()
+                                val model = TaskDates.model(src)
                                 gtasks.account(src.acct).doneTasks(src.id, since).mapNotNull { o ->
                                     GoogleTasks.parseTask(o, src.id, src.copy(openOnly = false), p.id, null)?.takeIf { it.done && it.doneAt != null }
+                                        // Google's own deadline is not in this list: its date stands in for it.
+                                        ?.let { if (model.dueField == TaskDates.DEADLINE_FIELD) it else withDeadline(it, model) }
                                 }
                             }
                         }
@@ -1742,7 +1763,7 @@ class PlannerRepository(
         var saved = updated
         when (task.planIn) {
             TaskDates.NOTION -> notionFor(task).updatePage(task.id, JsonObject(mapOf(task.planProp!! to NotionClient.dateValue(values.ps, values.pe))))
-            // The service's one date is the planning: a day, or the start moment.
+            // A date field of the service is the planning: a day, or the start moment.
             TaskDates.SERVICE -> when (task.kind) {
                 SourceKind.GTASKS -> {
                     // Google's API keeps the day; the time goes to Google through Google Tasks
@@ -1760,7 +1781,7 @@ class PlannerRepository(
                     if (turn.waiting == 1) replaceTask(saved)
                     if (timed && turn.waiting == 1) applyGoogleTimes()
                 }
-                else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.planFields(values.ps, clickUpZone(task)))
+                else -> clickupFor(task).updateTask(task.rawId, ClickUpClient.dateFields(task.planField, values.ps, clickUpZone(task)))
             }
             else -> updatePlanning { doc ->
                 val id = TaskDates.planKey(task)
@@ -2819,15 +2840,22 @@ class PlannerRepository(
 
     /**
      * A new task in a project's Notion database or ClickUp list (quick add, share target).
-     * [link] goes in the page body (Notion) or the description (ClickUp). [deadlineMinute] is the
-     * deadline's time of day, for the sources that keep one (Notion, ClickUp; Google Tasks keeps the day only).
+     * [link] goes in the page body (Notion), the description (ClickUp) or under the [notes] (Google Tasks,
+     * the only service that takes notes here). [deadlineMinute] is the
+     * deadline's time of day, where it can have one ([newTaskDates]).
      */
-    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap(), deadlineMinute: Int? = null): Task? {
+    suspend fun createTask(projectId: String, sourceKey: String, title: String, link: String?, deadline: java.time.LocalDate?, plan: Plan?, fields: List<ExtraDef> = emptyList(), fieldValues: Map<String, String> = emptyMap(), deadlineMinute: Int? = null, notes: String = ""): Task? {
         val p = _settings.value.project(projectId) ?: return null
         val src = p.sources.firstOrNull { it.key == sourceKey } ?: return null
         val z = zone()
         return try {
             val values = Planning.values(plan, z)
+            fun due(zone: ZoneId) = NewKinds.deadlineValue(deadline, deadlineMinute, zone)
+            // What Planner keeps itself of a new task's dates (TaskDates).
+            fun keepOwn(made: Task, model: DateModel) {
+                if (plan != null && model.planWhere == TaskDates.PLANNER) updatePlanning { it.copy(plans = it.plans + (TaskDates.planKey(made) to values)) }
+                if (deadline != null && model.dueWhere == TaskDates.PLANNER) updatePlanning { TaskDates.withDeadline(it, made, due(z)) }
+            }
             val task = when (src) {
                 is NotionSource -> {
                     val client = notion.account(src.acct)
@@ -2846,10 +2874,10 @@ class PlannerRepository(
                     if (deadline != null && dlProp != null) props[dlProp] = NotionClient.dateValue(NewKinds.deadlineValue(deadline, deadlineMinute, z), null)
                     if (plan != null && planProp != null) props[planProp] = NotionClient.dateValue(values.ps, values.pe)
                     val page = client.createPage(src.db, JsonObject(props), link)
-                    // No planning property: the plan goes in Planner's plans document.
-                    val made = NotionClient.parseTask(page, sc, src, p.id)
-                    if (plan != null && planProp == null && made != null) updatePlanning { it.copy(plans = it.plans + (TaskDates.planKey(made) to values)) }
-                    made?.let { TaskDates.withModel(it, TaskDates.model(src, dates), _planning.value.plans) }
+                    val model = TaskDates.model(src, dates)
+                    NotionClient.parseTask(page, sc, src, p.id)
+                        ?.also { keepOwn(it, model) }
+                        ?.let { TaskDates.withModel(it, model, _planning.value) }
                 }
                 is ClickUpSource -> {
                     if (src.level != "list") return null
@@ -2859,40 +2887,44 @@ class PlannerRepository(
                     val cuUser = clickUpUser(src.acct)
                     fields.putAll(ClickUpClient.assigneeFields(cuUser?.id))
                     val cuZone = zoneOf(cuUser)
-                    // The one date is the planning (calendar only) or the deadline (the plan in Planner).
-                    val asPlanning = src.dateIs == TaskSource.PLANNING
-                    if (asPlanning) {
-                        if (plan != null) fields.putAll(ClickUpClient.planFields(values.ps, cuZone))
-                    } else if (deadline != null) {
-                        fields.putAll(ClickUpClient.dueFields(deadline, cuZone, deadlineMinute))
-                    }
+                    val model = TaskDates.model(src)
+                    if (plan != null && model.planField != null) fields.putAll(ClickUpClient.dateFields(model.planField, values.ps, cuZone))
+                    if (due(cuZone) != null && model.dueField != null) fields.putAll(ClickUpClient.dateFields(model.dueField, due(cuZone), cuZone))
                     val created = clickup.account(src.acct).createTask(src.id, JsonObject(fields))
-                    if (plan != null && !asPlanning) updatePlanning { it.copy(plans = it.plans + (created.s("id").orEmpty() to values)) }
-                    ClickUpClient.parseTask(created, src, p.id, values.takeIf { plan != null }, cuZone)
+                    ClickUpClient.parseTask(created, src, p.id, null, cuZone)
                         ?.let { if (it.listId == null) it.copy(listId = src.id) else it }
-                        ?.let { TaskDates.withModel(it, TaskDates.model(src), _planning.value.plans) }
+                        ?.also { keepOwn(it, model) }
+                        ?.let { TaskDates.withModel(it, model, _planning.value) }
                 }
                 is GoogleTasksSource -> {
-                    // Google's date is the planning; its deadline can't be written (Wim, 2026-12-05).
-                    val due = if (plan != null) GoogleTasks.dueFor(values.ps, z) else JsonNull
-                    val created = gtasks.account(src.acct).create(src.id, title, link, due)
+                    // Google's date is the planning or the deadline. A time and Google's own deadline
+                    // follow through Google Tasks times.
+                    val model = TaskDates.model(src)
+                    val date = if (model.planField == TaskDates.DATE) values.ps else if (model.dueField == TaskDates.DATE) due(z) else null
+                    val ownDeadline = deadline?.toString()?.takeIf { model.dueField == TaskDates.DEADLINE_FIELD }
+                    val created = gtasks.account(src.acct).create(src.id, title, GoogleTasks.newNotes(notes, link), GoogleTasks.dueFor(date, z))
                     val id = created.s("id").orEmpty()
-                    // A planned time goes to Google through Google Tasks times, never into Planner's plans.
-                    val timed = values.ps != null && !Dates.isDateOnly(values.ps)
-                    val client = gtaskTimesClient
-                    if (timed && id.isNotEmpty()) {
-                        if (client != null && _gtaskTimes.value?.connected == true) {
-                            val (day, time) = GtaskTimes.dayAndTime(values.ps!!, z) ?: (null to null)
-                            try {
-                                if (day != null) client.setTime(id, day, time, z.id)
-                            } catch (e: GtaskTimesException) {
-                                _notices.emit(Notice.GoogleTimeFailed(e.kind))
-                            }
+                    // What the Tasks API can't hold goes to Google through Google Tasks times, never into Planner's plans.
+                    val timed = date?.takeIf { !Dates.isDateOnly(it) }?.let { GtaskTimes.dayAndTime(it, z) }
+                    var savedDeadline: String? = null
+                    if ((timed != null || ownDeadline != null) && id.isNotEmpty()) {
+                        val client = gtaskTimesClient
+                        val email = googleTimesEmail(src.acct)
+                        // Made offline: the task waits here with its day; its time and deadline can't wait along.
+                        if (client != null && email != null && !Outbox.isTempId(id)) {
+                            // One after the other: each write goes on from the task's last version in Google.
+                            if (timed != null) toGoogle(Notice::GoogleTimeFailed) { client.setTime(id, timed.first, timed.second, z.id, email) }
+                            if (ownDeadline != null && toGoogle(Notice::GoogleDeadlineFailed) { client.setDeadline(id, ownDeadline, z.id, email) }) savedDeadline = ownDeadline
                             loadGtaskTimes(force = true)
-                        } else _notices.emit(Notice.GoogleDayOnly)
+                        } else {
+                            if (timed != null) _notices.emit(Notice.GoogleDayOnly)
+                            if (ownDeadline != null) _notices.emit(Notice.GoogleDeadlineFailed(GttError.OTHER))
+                        }
                     }
-                    GoogleTasks.parseTask(created, src.id, src, p.id, values.takeIf { plan != null })
-                        ?.let { TaskDates.withModel(it, TaskDates.model(src), _planning.value.plans) }
+                    GoogleTasks.parseTask(created, src.id, src, p.id, null)
+                        ?.also { keepOwn(it, model) }
+                        ?.let { TaskDates.withModel(it, model, _planning.value) }
+                        ?.let { t -> savedDeadline?.let { TaskDates.dueOn(t, it).copy(gDeadline = it) } ?: t }
                         ?.let { GtaskTimes.withGoogleTime(it, gttIndex, z) }
                 }
             }
@@ -2918,24 +2950,30 @@ class PlannerRepository(
         }
     }
 
-    /** The other properties a new task in a Notion database can get on the new-task form (NewKinds.taskFieldDefs); none for ClickUp. */
-    /**
-     * Whether a new task in this source can get a deadline (Wim, 2026-12-04: only fields the service
-     * keeps): not where the source's one date is the planning, nor in a Notion database without a
-     * deadline property.
-     */
-    suspend fun newTaskHasDeadline(projectId: String, sourceKey: String): Boolean {
-        val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } ?: return false
-        when (src) {
-            is ClickUpSource -> return src.dateIs != TaskSource.PLANNING
-            // Google's deadline can't be written (Wim, 2026-12-05): its date is the planning.
-            is GoogleTasksSource -> return false
-            is NotionSource -> Unit
-        }
-        val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.account(src.acct).schema(src.db) }.getOrNull() ?: return true
-        return sc.fields(src).deadline != null
+    /** One write of a new Google task through Google Tasks times; the task itself is made, so a failure is only told ([failed]). */
+    private suspend fun toGoogle(failed: (GttError) -> Notice, write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        _notices.emit(failed((e as? GtaskTimesException)?.kind ?: GttError.OTHER))
+        false
     }
 
+    /** The address Google Tasks times writes the lists of the Google account [acct] with; null when it can't. */
+    fun googleTimesEmail(acct: String?): String? =
+        GtaskTimes.emailOf(_gtaskTimes.value, accounts.accounts(Service.GOOGLE).associate { it.acct to it.label }, acct ?: Accounts.MAIN)
+
+    /** What the new-task form asks for a task in this source ([NewKinds.newTaskDates]). */
+    suspend fun newTaskDates(projectId: String, sourceKey: String): NewKinds.NewTaskDates {
+        val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } ?: return NewKinds.newTaskDates(null)
+        if (src !is NotionSource) return NewKinds.newTaskDates(src, times = src is GoogleTasksSource && googleTimesEmail(src.acct) != null)
+        val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.account(src.acct).schema(src.db) }.getOrNull()
+        return NewKinds.newTaskDates(src, sc?.fields(src))
+    }
+
+    /** The other properties a new task in a Notion database can get on the new-task form (NewKinds.taskFieldDefs); none for ClickUp. */
     suspend fun newTaskFields(projectId: String, sourceKey: String): List<ExtraDef> {
         val src = _settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } as? NotionSource ?: return emptyList()
         val sc = _state.value.data.schemas[NotionClient.dashless(src.db)] ?: runCatching { notion.account(src.acct).schema(src.db) }.getOrNull() ?: return emptyList()
@@ -3019,12 +3057,18 @@ class PlannerRepository(
         return known ?: runCatching { notionFor(task).schema(db) }.getOrNull()
     }
 
+    /** The deadline of [updated] into the planning document, where Planner keeps [task]'s and it changed. */
+    private fun keepDeadline(task: Task, updated: Task) {
+        if (task.dueIn == TaskDates.PLANNER && updated.deadlineFull != task.deadlineFull) updatePlanning { TaskDates.withDeadline(it, task, updated.deadlineFull) }
+    }
+
     /** Writes Notion properties of a task and reloads it. */
     suspend fun updateNotionTask(task: Task, properties: JsonObject, updated: Task, revert: JsonObject? = null): Boolean {
         writes++
         replaceTask(updated)
         return try {
-            notionFor(task).updatePage(task.id, properties)
+            if (properties.isNotEmpty()) notionFor(task).updatePage(task.id, properties)
+            keepDeadline(task, updated)
             _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateNotionTask(updated, r, task) } }))
             true
         } catch (e: Exception) {
@@ -3040,7 +3084,8 @@ class PlannerRepository(
         writes++
         replaceTask(updated)
         return try {
-            clickupFor(task).updateTask(task.rawId, fields)
+            if (fields.isNotEmpty()) clickupFor(task).updateTask(task.rawId, fields)
+            keepDeadline(task, updated)
             _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateClickUpTask(updated, r, task) } }))
             true
         } catch (e: Exception) {
@@ -3054,32 +3099,36 @@ class PlannerRepository(
 
     /**
      * Saves a Google Tasks task's title and notes ([fields] as Google wants them) and, when
-     * [writeDeadline], its deadline [deadline] (a day or null) through Google Tasks times; shows
-     * [updated] at once; [revert] undoes the title and notes from the snackbar.
+     * [writeDeadline], its deadline [deadline] (a day, a moment or null) where its source keeps it
+     * ([TaskDates]); shows [updated] at once; [revert] undoes the title and notes from the snackbar.
      */
     suspend fun updateGoogleTask(task: Task, fields: JsonObject, updated: Task, revert: JsonObject? = null, writeDeadline: Boolean = false, deadline: String? = null): Boolean {
         val list = task.listId ?: return false
         writes++
         replaceTask(updated)
         return try {
+            val own = task.dueIn == TaskDates.PLANNER
             // Nothing of a task the Tasks API can't change is written (Wim, 2026-12-04: what can't
-            // be written to the service is read-only). Google's deadline goes only through Google
-            // Tasks times: the Tasks API ignores it.
-            if (task.gOnly) {
+            // be written to the service is read-only); only what Planner keeps itself.
+            if (task.gOnly && (fields.isNotEmpty() || !own)) {
                 replaceTask(task)
                 refuse(Notice.ReadOnlyPlanning)
                 return false
             }
-            var shown = updated.copy(deadline = task.deadline, deadlineFull = task.deadlineFull)
+            var shown = updated.copy(deadline = task.deadline, deadlineFull = task.deadlineFull, gDeadline = task.gDeadline)
             replaceTask(shown)
             val body = JsonObject(fields - "due")
             if (body.isNotEmpty()) gtasksFor(task).patch(list, task.rawId, body)
-            if (writeDeadline && deadline != task.deadline) {
-                if (!inTurn(planKeyOf(task)) { writeGoogleDeadline(task, deadline) }) return false
-                shown = shown.copy(deadline = deadline, deadlineFull = deadline, gDeadline = deadline)
+            if (writeDeadline && deadline != (task.deadlineFull ?: task.deadline)) {
+                shown = when {
+                    own -> TaskDates.dueOn(shown, deadline).also { keepDeadline(task, it) }
+                    task.dueField == TaskDates.DATE -> inTurn(planKeyOf(task)) { writeDateDeadline(task, shown, list, deadline) } ?: return false
+                    // Google's own deadline goes only through Google Tasks times: the Tasks API ignores it.
+                    else -> if (inTurn(planKeyOf(task)) { writeGoogleDeadline(task, deadline) }) TaskDates.dueOn(shown, deadline).copy(gDeadline = deadline) else return false
+                }
                 replaceTask(shown)
             }
-            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(shown, r, task, writeDeadline = writeDeadline, deadline = task.deadline) } }))
+            _notices.emit(Notice.TaskSaved(revert?.let { r -> { updateGoogleTask(shown, r, task, writeDeadline = writeDeadline, deadline = task.deadlineFull ?: task.deadline) } }))
             true
         } catch (e: Exception) {
             replaceTask(task)
@@ -3093,18 +3142,38 @@ class PlannerRepository(
     /** Google tasks completed here since the start: gone from the lists, so their hidden (snoozed) reminders find them here. */
     val doneHere = java.util.concurrent.ConcurrentHashMap<String, Task>()
 
+    /**
+     * Writes Google's date as [task]'s deadline: the day through the Tasks API, with a time (or taking
+     * one off) through Google Tasks times. [shown] with it, or null when Google didn't take it.
+     */
+    private suspend fun writeDateDeadline(task: Task, shown: Task, list: String, deadline: String?): Task? {
+        val z = zone()
+        val access = deadlineAccess(task)
+        if (access == GtaskTimes.Access.NONE) {
+            refuse(Notice.ReadOnlyPlanning)
+            return null
+        }
+        val dayTime = deadline?.let { GtaskTimes.dayAndTime(it, z) }
+        val value = if (access == GtaskTimes.Access.DAY) dayTime?.first else deadline
+        val timed = value != null && !Dates.isDateOnly(value)
+        if (value != null && (timed || currentTask(task).gTime != null)) {
+            if (!writeGoogleTime(task, value)) return null
+        } else gtasksFor(task).patch(list, task.rawId, JsonObject(mapOf("due" to GoogleTasks.dueFor(value, z))))
+        return TaskDates.dueOn(shown, value).copy(serviceDate = dayTime?.first, gTime = dayTime?.second.takeIf { timed })
+    }
+
     /** Marks a Google Tasks task completed: it leaves the lists; "Ongedaan maken" sets it back to needsAction and reloads. */
     suspend fun completeGoogleTask(task: Task): Boolean {
-        // Only Google's sync service shows it: completed in Google Tasks itself.
-        if (task.gOnly) return false
+        if (task.done) return false
+        if (task.gOnly) return completeOccurrence(task)
         val list = task.listId ?: return false
         writes++
         removeTask(task)
         return try {
             gtasksFor(task).patch(list, task.rawId, JsonObject(mapOf("status" to JsonPrimitive("completed"))))
             doneHere[task.id] = task.copy(statusGroup = "complete")
-            gttDone(task)
-            _notices.emit(Notice.TaskCompleted { reopenGoogleTask(task) })
+            val gid = gttDone(task)
+            _notices.emit(Notice.TaskCompleted { reopenGoogleTask(task, gid) })
             true
         } catch (e: Exception) {
             replaceOrAdd(task)
@@ -3113,6 +3182,47 @@ class PlannerRepository(
         } finally {
             wrote()
         }
+    }
+
+    /**
+     * Ticks off one occurrence of a repeating Google task that only Google's sync service shows,
+     * through the Planner server; the rest of the series stays. "Ongedaan maken" opens it again.
+     */
+    private suspend fun completeOccurrence(task: Task): Boolean {
+        val client = gtaskTimesClient ?: return false
+        val email = gttIndex?.byId?.get(task.rawId)?.email
+        writes++
+        removeTask(task)
+        return try {
+            val version = client.setDone(task.rawId, true, email)
+            gttDone(task)
+            _notices.emit(Notice.TaskCompleted { reopenOccurrence(task, email, version) })
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            replaceOrAdd(task)
+            refuse(Notice.GoogleDoneFailed((e as? GtaskTimesException)?.kind ?: GttError.OTHER))
+            // Google may have taken it all the same: show what it holds.
+            loadGtaskTimes(force = true)
+            false
+        } finally {
+            wrote()
+        }
+    }
+
+    private suspend fun reopenOccurrence(task: Task, email: String?, version: Long?) {
+        try {
+            gtaskTimesClient?.setDone(task.rawId, false, email, version)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            refuse(Notice.GoogleDoneFailed((e as? GtaskTimesException)?.kind ?: GttError.OTHER))
+            return
+        }
+        gttDone(task, done = false)
+        replaceOrAdd(task)
+        loadGtaskTimes(force = true)
     }
 
     /** Whether [task] can be ticked off from Planner ([TaskCompletion.can]). */
@@ -3137,7 +3247,7 @@ class PlannerRepository(
      */
     suspend fun completeTask(task: Task, status: String? = null): Boolean {
         if (task.kind == SourceKind.GTASKS) return completeGoogleTask(task)
-        if (task.done || task.gOnly) return false
+        if (task.done) return false
         if (demo != null) {
             removeTask(task)
             _notices.emit(Notice.TaskCompleted { replaceOrAdd(task) })
@@ -3201,7 +3311,7 @@ class PlannerRepository(
         }
     }
 
-    private suspend fun reopenGoogleTask(task: Task) {
+    private suspend fun reopenGoogleTask(task: Task, gid: String) {
         val list = task.listId ?: return
         try {
             // Google keeps the completion date; clear it with the status.
@@ -3212,6 +3322,7 @@ class PlannerRepository(
         }
         // Back in the lists at once, then reloaded for the range on screen.
         doneHere.remove(task.id)
+        gttDone(task, done = false, known = gid)
         replaceOrAdd(task)
         val (from, to) = lastWindow ?: _state.value.data.let { it.rangeFrom to it.rangeTo }
         refresh(from, to, manual = true)
@@ -4146,6 +4257,7 @@ class PlannerRepository(
         _gtaskTimes.value = null
         gttIndex = null
         gttAt = 0
+        gttAsked.clear()
         eventEdits.clear()
         taskEdits.clear()
         entryEdits.clear()
@@ -4215,19 +4327,19 @@ class PlannerRepository(
     private fun gttTasks(): Map<String, GttEntry>? = _gtaskTimes.value?.takeIf { it.connected }?.tasks
 
     /** A task of the Tasks API's answer (or shaped as one) as Planner's task, with its date model and Google's time. */
-    private fun gtaskOf(o: JsonObject, src: GoogleTasksSource, projectId: String, plans: Map<String, PlanValues>): Task? =
-        GoogleTasks.parseTask(o, src.id, src, projectId, o.s("id")?.let { plans[it] })?.let { TaskDates.withModel(it, TaskDates.model(src), plans) }
+    private fun gtaskOf(o: JsonObject, src: GoogleTasksSource, projectId: String, planning: PlanningDoc): Task? =
+        GoogleTasks.parseTask(o, src.id, src, projectId, null)?.let { TaskDates.withModel(it, TaskDates.model(src), planning) }
             ?.let { GtaskTimes.withGoogleTime(it, gttIndex, zone()) }
 
     /** A Google Tasks source's tasks that the Tasks API leaves out (repeating ones), as Planner tasks. */
-    private fun googleOnlyOf(list: List<Task>, src: GoogleTasksSource, projectId: String, plans: Map<String, PlanValues>): List<Task> {
+    private fun googleOnlyOf(list: List<Task>, src: GoogleTasksSource, projectId: String, planning: PlanningDoc): List<Task> {
         val times = gttTasks() ?: return emptyList()
-        return GtaskTimes.googleOnlyTasks(list, times, src.id).mapNotNull { gtaskOf(it, src, projectId, plans) }
+        return GtaskTimes.googleOnlyTasks(list, times, src.id).mapNotNull { gtaskOf(it, src, projectId, planning) }
     }
 
     /** The Google Tasks tasks only Google's sync service shows, again after reading Google's times. */
     private fun applyGoogleOnly() {
-        val plans = _planning.value.plans
+        val planning = _planning.value
         val projects = _settings.value.projects
         _state.update { st ->
             var tasks = st.data.tasks
@@ -4238,7 +4350,7 @@ class PlannerRepository(
                     val mine: (Task) -> Boolean = { it.projectId == p.id && it.sourceKey == src.key }
                     val base = tasks.filter { mine(it) && !it.gOnly }
                     val ids = base.map { it.id }.toSet()
-                    val fresh = googleOnlyOf(base, src, p.id, plans).filter { it.id !in ids }
+                    val fresh = googleOnlyOf(base, src, p.id, planning).filter { it.id !in ids }
                     tasks = tasks.filterNot { mine(it) && it.gOnly } + fresh
                 }
             }
@@ -4250,17 +4362,23 @@ class PlannerRepository(
 
     /**
      * [task] deleted or ticked off here: done in Google's times as read last too, so they don't
-     * bring it back as a task only Google's sync service shows until they are read again.
+     * bring it back as a task only Google's sync service shows until they are read again ([done] false: opened again).
+     * Answers Google's id for it, which opening again needs ([known]): the index keeps no done ones.
      */
-    private fun gttDone(task: Task) {
-        val cur = _gtaskTimes.value?.takeIf { it.connected } ?: return
-        val tasks = GtaskTimes.withDone(cur.tasks, task.rawId)
-        if (tasks != cur.tasks) setGtaskTimes(cur.copy(tasks = tasks))
+    private fun gttDone(task: Task, done: Boolean = true, known: String? = null): String {
+        val cur = _gtaskTimes.value?.takeIf { it.connected } ?: return task.rawId
+        // The Tasks API can name an occurrence otherwise than Google's times do: then by title and day.
+        val id = known ?: GtaskTimes.googleEntry(gttIndex, task, task.serviceDate)?.id ?: task.rawId
+        val tasks = GtaskTimes.withDone(cur.tasks, id, done)
+        if (tasks == cur.tasks) return id
+        setGtaskTimes(cur.copy(tasks = tasks))
+        // A repeating task's next occurrence shows at once, not with the next load.
+        applyGoogleOnly()
+        return id
     }
 
     /** Every loaded Google Tasks task again with Google's times as read last. */
     private fun applyGoogleTimes() {
-        val plans = _planning.value.plans
         val z = zone()
         val index = gttIndex
         _state.update { st ->
@@ -4290,12 +4408,12 @@ class PlannerRepository(
             _gtaskTimes.value?.let { setGtaskTimes(GtaskTimes.deadlineWritten(it, task, day)) }
             true
         } catch (e: GtaskTimesException) {
-            refuse(Notice.GoogleTimeFailed(e.kind))
+            refuse(Notice.GoogleDeadlineFailed(e.kind))
             false
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            refuse(Notice.GoogleTimeFailed(GttError.OTHER))
+            refuse(Notice.GoogleDeadlineFailed(GttError.OTHER))
             false
         }
     }

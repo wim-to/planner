@@ -63,7 +63,7 @@ that a test can see (end of this page). `docs/design.md` has the rest of the loo
 - **Two or three options** are a connected choice (Android `ConnectedChoice`, or `ConnectedRow`
   for a settings row with its name above the buttons) or a segmented control (Windows/web
   `Segmented`), never a drop-down, in forms and in settings alike. Bezet / Beschikbaar is one;
-  so are 24 / 12 uur, Dag / Week / Maand and "De datum is" Deadline / Planning.
+  so are 24 / 12 uur and Dag / Week / Maand.
 - **Labels** are the plain field name in the same style on every panel. Shared words: Begin and
   Einde (never Starttijd / Eindtijd / Van / Tot), Opslaan (never Bewaren), Wissen, Annuleren,
   Klaar, Uitloggen.

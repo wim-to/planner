@@ -31,6 +31,11 @@ export function createGtaskTimesClient(request) {
     setTime: (id, date, time, tz, email) => call('PUT', 'time', { id, date, time: time || null, tz, ...(email ? { email } : {}) }),
     /** Sets (or, `date` null, clears) a task's deadline in Google: a day, Google keeps no time. */
     setDeadline: (id, date, tz, email) => call('PUT', 'deadline', { id, date: date || null, tz, ...(email ? { email } : {}) }),
+    /**
+     * Ticks one occurrence of a repeating task off in Google, or opens it again (`version`: what the
+     * tick answered). The rest of the series stays; the server checks that.
+     */
+    setDone: (id, done, email, version) => call('PUT', 'done', { id, done, ...(email ? { email } : {}), ...(version != null ? { version } : {}) }),
   };
 }
 
@@ -52,6 +57,7 @@ export function errorKey(e) {
   if (code === 'unreachable') return 'gtt.errUnreachable';
   if (code === 'invalid_request') return 'gtt.errInvalid';
   if (code === 'unknown_outcome') return 'gtt.errUnknown';
+  if (code === 'series_changed') return 'gtt.errSeries';
   return 'gtt.errOther';
 }
 
@@ -93,10 +99,26 @@ export function googleEntry(index, task, day) {
 const sameList = (t, listId) => !t.list || !listId || t.list === listId;
 
 /**
- * A Google Tasks task with what only Google's sync service knows (Wim, 2026-12-05: Google's date
- * and time are the planning, Google's own deadline is the deadline): the time of its date becomes
- * the planning's start (shown without an end, the block an hour long) while the days agree, and
- * Google's deadline (a day; Google keeps no time for it) the deadline. `gRecurring` says the task
+ * The open tasks of the Tasks API that Google's times (`index`) don't know: made in Google after those
+ * were read. Shown as they are, one would stand there without its time first (2026-12-27).
+ */
+export const withoutTimes = (list, index) => (index ? (list || []).filter((x) => !x.done && x.serviceDate && !googleEntry(index, x, x.serviceDate)).map((x) => x.id) : []);
+
+/** How often Google's times are read again for the same task they don't know (another account's never will be). */
+export const ASK_TIMES = 3;
+
+/** Whether to read the times again for the tasks `ids`; `asked` (id to count) remembers for which it was done. */
+export function askAgain(ids, asked) {
+  const now = ids.filter((id) => (asked.get(id) || 0) < ASK_TIMES);
+  for (const id of now) asked.set(id, (asked.get(id) || 0) + 1);
+  return now.length > 0;
+}
+
+/**
+ * A Google Tasks task with what only Google's sync service knows: the time of its date, while the
+ * days agree, on the planning (shown without an end, the block an hour long) or the deadline,
+ * whichever uses Google's date (taskDates.js), and Google's own deadline (a day; Google keeps no
+ * time for it) where that is the deadline. `gRecurring` says the task
  * repeats: Planner can't write its date or time to Google, so they are read-only.
  */
 export function withGoogleTime(task, index) {
@@ -104,14 +126,16 @@ export function withGoogleTime(task, index) {
   const day = task.serviceDate || null;
   const entry = googleEntry(index, task, day);
   if (!entry) return task;
-  const out = { ...task, gRecurring: !!entry.recurring, deadline: entry.deadline || task.gDeadline || null };
+  // A task from an older cache has no fields yet: Google's date as the planning, its deadline as the deadline.
+  const { planField = 'date', dueField = 'deadline' } = task;
+  const out = { ...task, gRecurring: !!entry.recurring, ...(dueField === 'deadline' && { deadline: entry.deadline || task.gDeadline || null }) };
   if (!day || entry.date !== day || !entry.time || entry.at == null) return out;
   const at = new Date(entry.at * 1000);
-  return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)), gTime: entry.time };
+  return { ...out, ...(planField === 'date' && { ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)) }), ...(dueField === 'date' && { deadline: offsetISO(at) }), gTime: entry.time };
 }
 
 /**
- * A task planned in its service's one date (ClickUp's or Google's due date): the service keeps no
+ * A task planned in a date field of its service (ClickUp's or Google's): the service keeps no
  * end, so Planner shows only the start (Wim, 2026-12-04); in the calendar its block is one row high (`noEnd`).
  */
 export const startOnly = (task) => !!(task && task.planWhere === 'service');
@@ -127,12 +151,13 @@ export const googleTimeWritable = (task, connected, index) => !!(connected && in
  * service is read-only, for every service"; only a planning the service has no field for lives in
  * Planner): 'all' (day and time), 'day' (a day without a time) or 'none' (read-only).
  * - Notion with a planning property, or planning in Planner (no planning field in the service): all.
- * - ClickUp's due date as the planning: all (a day or a moment).
+ * - ClickUp's start or due date as the planning: all (a day or a moment).
+ * - No planning (the source's choice): none.
  * - Google Tasks' date as the planning: a repeating task none (the Tasks API can't change it); a
  *   time only where Google Tasks times can write it, else the day.
  */
 export function planAccess(task, { timesConnected = false, index = null } = {}) {
-  if (!task) return 'none';
+  if (!task || task.planWhere === 'none') return 'none';
   if (task.src === 'notion' && task.planWhere !== 'planner' && !task.planningProp) return 'none';
   if (task.src !== 'gtasks' || task.planWhere !== 'service') return 'all';
   if (task.gOnly || task.gRecurring) return 'none';
@@ -140,14 +165,16 @@ export function planAccess(task, { timesConnected = false, index = null } = {}) 
 }
 
 /**
- * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day and
- * time; Google Tasks a day (Google keeps no time for it), written through Google's sync service
+ * What Planner can change of a task's deadline, by the same rule: a deadline kept in Planner, and
+ * Notion's and ClickUp's, the day and time; Google's date as the deadline as for a planning; Google's
+ * own deadline a day (Google keeps no time for it), written through Google's sync service
  * (the Tasks API ignores it), so only with Google Tasks times connected; a repeating task never
  * (Google refuses a deadline on it).
  */
 export function deadlineAccess(task, { timesConnected = false, index = null } = {}) {
-  if (!task) return 'none';
-  if (task.src !== 'gtasks') return 'all';
+  if (!task || task.dueWhere === 'none') return 'none';
+  if (task.src !== 'gtasks' || task.dueWhere === 'planner') return 'all';
+  if (task.dueField === 'date') return task.gOnly || task.gRecurring ? 'none' : googleTimeWritable(task, timesConnected, index) ? 'all' : 'day';
   return googleTimeWritable(task, timesConnected, index) ? 'day' : 'none';
 }
 
@@ -161,7 +188,7 @@ export function deadlineAccess(task, { timesConnected = false, index = null } = 
  * they not, the list holding the source's own tasks (matched by id, so the same account). Per repeating series the first open occurrence comes back
  * (as the Google Tasks app shows it), unless the API already gave one of the series. Never a task
  * without a series: the Tasks API gives every single task, so one it leaves out was deleted. Shaped as the Tasks API's answer, with `gOnly`: the
- * Tasks API can't change these, so they are read-only in Planner.
+ * Tasks API can't change these, so in Planner they can only be ticked off (`setDone`).
  */
 export function googleOnlyTasks(list, times, listId) {
   const open = Object.entries(times || {}).filter(([, t]) => t && !t.done && t.date);
@@ -242,6 +269,20 @@ export function accountTimes(state, email, others = null) {
   const expired = !hit && ((state && state.expiredEmails) || []).some((e) => sameEmail(e, email));
   const failed = hit && hit.error ? { code: hit.error, google: hit.google || null } : !hit && state && state.error ? state.error : null;
   return { connected: !!hit, email: hit ? hit.email : email, expired, error: failed, counts: testCounts(tasks) };
+}
+
+/**
+ * The address under which Google Tasks times can write to the lists of the Google account `acct`, or
+ * null: decides whether a new task there can get a deadline and a time (Wim, 2026-12-28). `list`:
+ * every Google account ({acct, name, main}); `primary`: the main account's address when its sign-in
+ * gave none.
+ */
+export function timesEmailOf(state, list, acct, primary = '') {
+  const account = (list || []).find((a) => a.acct === acct);
+  if (!account) return null;
+  const email = account.name || (account.main ? primary : '') || '';
+  const mine = accountTimes(state, email, account.main ? list.map((a) => a.name).filter(Boolean) : null);
+  return mine.connected ? mine.email : null;
 }
 
 /** Counts for the summary line. */

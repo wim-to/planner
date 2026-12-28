@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_RIGHTS, MAX_ATTACHMENTS, addPicked, callName, canMeet, changeZone, driveLink, fromZone, newMeet, onZone, ownZone, rebaseAttachments, rightsBody, rightsOf, seriesInZone, setRight, visibilityOf, zoneOf, zoneOptions } from './eventExtras.js';
+import { DEFAULT_RIGHTS, MAX_ATTACHMENTS, addPicked, callName, canMeet, changeZone, driveLink, fromZone, newMeet, onZone, ownZone, rebaseAttachments, rightsBody, rightsOf, seriesInZone, setRight, showsZone, visibilityOf, zoneOf, zoneOptions } from './eventExtras.js';
 import { fromGoogle, calendarFromGoogle, toGoogleRaw } from './google.js';
 import { guestsChanged, guestsOf, mergeAttendees, setOptional } from './guests.js';
 import { eventRevert } from './undoEdits.js';
@@ -65,6 +65,16 @@ test('an event is shown and typed on the clock of its own zone; another zone kee
   const day = { ...value, allDay: true };
   assert.equal(onZone(day, 'Asia/Tokyo'), day);
   assert.equal(zoneOf({ timeZone: 'Nowhere/Land' }), ownZone());
+});
+
+test('the time zone shows when its clock differs from here, or while the event is changed', () => {
+  const value = { start: at('2026-12-22T09:00:00Z'), end: at('2026-12-22T10:00:00Z'), allDay: false };
+  const far = ownZone() === 'Asia/Kathmandu' ? 'Asia/Tokyo' : 'Asia/Kathmandu';
+  assert.equal(showsZone(value, far, false), true);
+  assert.equal(showsZone(value, ownZone(), false), false);
+  assert.equal(showsZone(value, ownZone(), true), true);
+  assert.equal(showsZone({ ...value, allDay: true }, far, true), false);
+  assert.equal(showsZone(value, null, true), false);
 });
 
 test('a series in another zone keeps its clock times on both sides of a clock change, and its last moment', () => {

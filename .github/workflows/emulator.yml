@@ -112,8 +112,9 @@ jobs:
       - name: Picture every watch screen
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
-          target: android-wear
+          # Wear OS 6.1: the first Wear OS with the watch's own colors in tiles is 6.
+          api-level: "36.1"
+          target: android-wear-signed
           arch: x86_64
           profile: wearos_large_round
           disable-animations: true

@@ -37,12 +37,15 @@ class MonthGridTest {
     }
 
     @Test
-    fun aMonthOpensOnItsFirstWeekWithTodayClearOfTheTimerBar() {
+    fun todaysMonthOpensWithThisWeekOnTheSecondRow() {
         val top = { anchor: LocalDate, today: LocalDate, visible: Int -> MonthGrid.topWeek(anchor, today, monday, visible) }
-        // December 2026 runs from the week of 30 November to the week of 28 December.
-        assertEquals(index(2026, 12, 1), top(LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 24), 5))
-        // Today in the fifth week would lie under "+" and the timer bar: one week further.
-        assertEquals(index(2026, 12, 1) + 1, top(LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 29), 5))
+        // Early, halfway and late in the month: the week before today's is at the top.
+        for (day in listOf(1, 15, 24, 29)) {
+            val today = LocalDate.of(2026, 12, day)
+            assertEquals(index(2026, 12, day) - 1, top(today, today, 5))
+            // Also when another day of the month is the chosen one, and with only three weeks on screen.
+            assertEquals(index(2026, 12, day) - 1, top(LocalDate.of(2026, 12, 10), today, 3))
+        }
         // Another month always starts at its first week.
         assertEquals(index(2026, 11, 1), top(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 29), 5))
         // A phone on its side shows two weeks: today's is the first.
@@ -80,9 +83,9 @@ class MonthGridTest {
         // the five weeks on screen (Wim, 2026-12-24).
         assertEquals(5, MonthGrid.linesThatFit(531.dp, 5, chip))
         assertEquals(4, MonthGrid.linesThatFit(531.dp, 6, chip))
-        // Exactly five chips of 14 dp with 1 dp between, the day number and margins (26 dp): five; 1 dp less: four.
-        assertEquals(5, MonthGrid.linesThatFit(100.dp, 1, chip))
-        assertEquals(4, MonthGrid.linesThatFit(99.dp, 1, chip))
+        // Exactly five chips of 14 dp with 1 dp between, the day number and margins (28 dp): five; 1 dp less: four.
+        assertEquals(5, MonthGrid.linesThatFit(102.dp, 1, chip))
+        assertEquals(4, MonthGrid.linesThatFit(101.dp, 1, chip))
         // Larger text makes the chips higher, so fewer fit instead of being cut in half.
         assertEquals(4, MonthGrid.linesThatFit(531.dp, 5, chip * 1.15f))
         assertEquals(0, MonthGrid.linesThatFit(100.dp, 6, chip))

@@ -25,7 +25,7 @@ import {
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
-import { WeatherSource, WeatherTag, useWeatherPlace } from "./WeatherLine.jsx";
+import { WeatherTag } from "./WeatherLine.jsx";
 import { eventHasWeather } from "../lib/weather.js";
 import { ReminderField } from "./ReminderField.jsx";
 import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
@@ -132,7 +132,6 @@ import { Settings } from "./Settings.jsx";
 import { CalendarFilterPanel, DrawerFilterPanel } from "./CalendarFilter.jsx";
 import {
     canTrackTime,
-    deadlineHasTime,
     deadlineValue,
     initialKind,
     linkPickerLists,
@@ -688,7 +687,6 @@ const placeWords = (t) => ({
 });
 
 function EventPanel({ calId, id, onClose }) {
-    const [weatherPlace, onWeatherPlace] = useWeatherPlace();
     const t = useT();
     const locale = useLocale();
     const ev = useStore((s) =>
@@ -727,6 +725,8 @@ function EventPanel({ calId, id, onClose }) {
     const [busy, run] = useBusy();
     // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
     const dirty = useRef(new Set());
+    // Once something was changed here, for the time zone (ZonedTimeFields).
+    const [editing, setEditing] = useState(false);
     useEffect(() => {
         if (ev)
             setForm((f) =>
@@ -771,6 +771,7 @@ function EventPanel({ calId, id, onClose }) {
         if (patch.attachments && !dirty.current.has("attachments")) filesBefore.current = form.attachments;
         if (patch.guests && !dirty.current.has("guests")) guestsBefore.current = form.guests;
         for (const k of Object.keys(patch)) dirty.current.add(k);
+        setEditing(true);
         setForm((f) => ({ ...f, ...patch }));
     };
     const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
@@ -991,7 +992,6 @@ function EventPanel({ calId, id, onClose }) {
     // Its weather, for the times and the place as they are here; project time has no place of its own.
     const weather = (
         <WeatherTag
-            onPlace={onWeatherPlace}
             item={eventHasWeather(ev) && !rangeProblem(form) ? { start: form.start, end: form.end, allDay: form.allDay, location: isSlot ? "" : form.location } : null}
         />
     );
@@ -1133,6 +1133,7 @@ function EventPanel({ calId, id, onClose }) {
                 <ZonedTimeFields
                     value={form}
                     zone={extras ? form.zone : null}
+                    editing={editing || !!repeat}
                     onChange={(v) => edit({ start: v.start, end: v.end, allDay: v.allDay, zone: v.zone || form.zone })}
                     allowAllDay={!isSlot}
                     datePlace={weather}
@@ -1151,7 +1152,6 @@ function EventPanel({ calId, id, onClose }) {
                 {weather}
                 </div>
             )}
-            <WeatherSource place={weatherPlace} />
             </FormCard>
             {(canEdit || (!isSlot && status !== "location")) && (
                 <FormCard>
@@ -1722,16 +1722,23 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
     // Google's deadline comes with every task; writing it needs Google Tasks times (dlAccess).
     const hasDeadline =
         !task.calendarOnly &&
-        (task.src === "notion" ? !!task.deadlineProp : true);
+        (task.src !== "notion" ||
+            !!task.deadlineProp ||
+            task.dueWhere === "planner");
     const dlEditable = hasDeadline && dlAccess !== "none";
-    const deadlineTime = dlEditable && deadlineHasTime({ type: task.src });
+    const deadlineTime = dlAccess === "all" && hasDeadline;
     const canPlan = planAccess !== "none";
     // No line for a day-only planning (Wim, 2026-12-04: no help text); the read-only fields already say it.
-    const whenHint = gOnly
+    const whenHint = task.planWhere === "none" ? null : gOnly
         ? "gtasks.repeatingOnly"
         : gtasks && task.gRecurring
           ? "gtasks.repeatingWhen"
           : null;
+    // ClickUp's start date, unless it already is the planning or the deadline here.
+    const cuStart =
+        cu && ![task.planField, task.dueField].includes("start_date")
+            ? cu.start
+            : null;
     const { when, slotId } = draft;
     const meeting = meetingLink
         ? events.find(
@@ -2125,11 +2132,11 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                             }
                             />
                         )}
-                        {cu && (cu.start || cu.estimateMin) && (
+                        {cu && (cuStart || cu.estimateMin) && (
                             <div className="grid2">
-                                {cu.start && (
+                                {cuStart && (
                                     <ReadOnlyField label={t("task.startDate")}>
-                                        {`${fmtDate(parseAny(cu.start), locale)}${isDateOnly(cu.start) ? "" : `, ${fmtTime(parseAny(cu.start))}`}`}
+                                        {`${fmtDate(parseAny(cuStart), locale)}${isDateOnly(cuStart) ? "" : `, ${fmtTime(parseAny(cuStart))}`}`}
                                     </ReadOnlyField>
                                 )}
                                 {cu.estimateMin && (
@@ -3640,7 +3647,7 @@ function SearchPanel({ onClose }) {
         const s = useStore.getState();
         if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });
         else {
-            s.setAnchor(r.item.start);
+            s.setAnchor(r.item.start, { show: true });
             s.openPanel({ type: "event", calId: r.item.calId, id: r.item.id });
         }
     };

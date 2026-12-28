@@ -318,10 +318,14 @@ class ApiClientsTest {
         assertEquals("include_closed=true&subtasks=true&list_ids%5B%5D=901&assignees%5B%5D=42", ClickUpClient.query(all, "42"))
         assertTrue(ClickUpClient.parseTask(json("""{"id":"1","status":{"type":"closed"}}"""), all, "p1", null, ny)!!.done)
         assertTrue(ClickUpClient.parseTask(json("""{"id":"2","status":{"type":"done"}}"""), all, "p1", null, ny)!!.done)
-        assertEquals("""{"due_date":$due,"due_date_time":false}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny).toString())
+        assertEquals("""{"due_date":$due,"due_date_time":false}""", ClickUpClient.dateFields(null, "2026-11-30", ny).toString())
         // With a time: that moment, and due_date_time true.
         val at = LocalDate.parse("2026-11-30").atTime(14, 30).atZone(ny).toInstant().toEpochMilli()
-        assertEquals("""{"due_date":$at,"due_date_time":true}""", ClickUpClient.dueFields(LocalDate.parse("2026-11-30"), ny, 14 * 60 + 30).toString())
+        assertEquals("""{"due_date":$at,"due_date_time":true}""", ClickUpClient.dateFields("due_date", Dates.offsetIso(at, ny), ny).toString())
+        // The start date the same way, and cleared.
+        assertEquals("""{"start_date":$at,"start_date_time":true}""", ClickUpClient.dateFields("start_date", Dates.offsetIso(at, ny), ny).toString())
+        assertEquals("""{"start_date":null,"start_date_time":false}""", ClickUpClient.dateFields("start_date", null, ny).toString())
+        assertEquals("2026-11-30T14:30:00-05:00", ClickUpClient.parseTask(json("""{"id":"3","start_date":"$at"}"""), src, "p1", null, ny)!!.startDate)
     }
 
     @Test

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineHasTime, deadlineValue, initialKind, plusKind, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, linkPickerLists, taskTargets, timerLinkable, timerMode } from './newKinds.js';
+import { NEW_KINDS, canTrackTime, newEventTransparency, newItemTransparency, plusDay, deadlineValue, initialKind, plusKind, newTaskDates, newTaskStartOnly, offeredKinds, taskFieldDefs, linkPickable, linkPickerLists, taskTargets, timerLinkable, timerMode } from './newKinds.js';
 
 test('"+" offers Afspraak, Projecttijd, Taak, Routine and, with time tracking, Timer', () => {
   assert.deepEqual(NEW_KINDS, ['event', 'slot', 'task', 'routine', 'timer']);
@@ -87,10 +87,23 @@ test('the new-task form shows the other simple properties: status first, then th
   assert.deepEqual(taskFieldDefs(null), []);
 });
 
-test('a deadline gets a time only where the source keeps one', () => {
-  assert.equal(deadlineHasTime({ type: 'notion' }), true);
-  assert.equal(deadlineHasTime({ type: 'clickup' }), true);
-  assert.equal(deadlineHasTime({ type: 'gtasks' }), false);
+test('a new task asks the dates its source uses, with a time only where that is kept', () => {
+  const both = { planning: 'Gepland', deadline: 'Deadline' };
+  assert.deepEqual(newTaskDates({ type: 'notion' }, both), { planning: 'all', deadline: 'all' });
+  assert.deepEqual(newTaskDates({ type: 'notion' }, null), { planning: 'all', deadline: 'all' }, 'until the database is read');
+  assert.deepEqual(newTaskDates({ type: 'notion' }, { planning: 'Gepland', deadline: null }), { planning: 'all', deadline: 'none' });
+  assert.deepEqual(newTaskDates({ type: 'notion', planFrom: 'none' }, { planning: null, deadline: 'Deadline' }), { planning: 'none', deadline: 'all' });
+  assert.deepEqual(newTaskDates({ type: 'clickup' }), { planning: 'all', deadline: 'all' });
+  assert.deepEqual(newTaskDates({ type: 'clickup', dateIs: 'planning' }), { planning: 'all', deadline: 'none' });
+  assert.deepEqual(newTaskDates({ type: 'gtasks' }), { planning: 'day', deadline: 'none' });
+  assert.deepEqual(newTaskDates({ type: 'gtasks' }, null, true), { planning: 'all', deadline: 'day' });
+  assert.deepEqual(newTaskDates({ type: 'gtasks', planFrom: 'planner', dueFrom: 'date' }), { planning: 'all', deadline: 'day' });
+  assert.deepEqual(newTaskDates({ type: 'gtasks', planFrom: 'planner', dueFrom: 'date' }, null, true), { planning: 'all', deadline: 'all' });
+  assert.deepEqual(newTaskDates({ type: 'gtasks', planFrom: 'date', dueFrom: 'planner' }), { planning: 'day', deadline: 'all' });
+  assert.deepEqual(newTaskDates(null), { planning: 'all', deadline: 'none' });
+});
+
+test('a deadline from a day and a time', () => {
   assert.equal(deadlineValue('', '10:00'), null);
   assert.equal(deadlineValue('2026-12-05', ''), '2026-12-05');
   const v = deadlineValue('2026-12-05', '14:30');
@@ -98,10 +111,12 @@ test('a deadline gets a time only where the source keeps one', () => {
   assert.equal(new Date(v).getHours(), 14);
 });
 
-test('newTaskStartOnly: no end where the service plans in its one date', () => {
+test('newTaskStartOnly: no end where a date field of the service is the planning', () => {
   assert.equal(newTaskStartOnly({ type: 'gtasks' }), true);
   assert.equal(newTaskStartOnly({ type: 'clickup', dateIs: 'planning' }), true);
   assert.equal(newTaskStartOnly({ type: 'clickup', dateIs: 'deadline' }), false);
+  assert.equal(newTaskStartOnly({ type: 'clickup', dateIs: 'deadline', planFrom: 'start_date', dueFrom: 'due_date' }), true);
+  assert.equal(newTaskStartOnly({ type: 'gtasks', planFrom: 'planner', dueFrom: 'date' }), false);
   assert.equal(newTaskStartOnly({ type: 'notion' }), false);
   assert.equal(newTaskStartOnly(null), false);
 });
@@ -155,11 +170,10 @@ test('a new time slot starts busy or free as its project says; an event as Hele 
   assert.equal(newItemTransparency('event', false, { slotFree: true }), 'opaque');
 });
 
-test('"+" makes it on today when shown, else on the day the view shows', () => {
-  const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
-  assert.equal(plusDay(week, '2026-12-07', '2026-12-09'), '2026-12-09');
-  assert.equal(plusDay(['2026-12-23'], '2026-12-23', '2026-12-09'), '2026-12-23');
-  const later = ['2026-12-21', '2026-12-22', '2026-12-23'];
-  assert.equal(plusDay(later, '2026-12-22', '2026-12-09'), '2026-12-22');
-  assert.equal(plusDay(later, '2026-12-09', '2026-12-09'), '2026-12-21');
+test('"+" makes it on the chosen day, or in the month the full month was scrolled to', () => {
+  assert.equal(plusDay('week', '2026-12-09', null), '2026-12-09');
+  assert.equal(plusDay('month', '2026-12-09', null), '2026-12-09');
+  assert.equal(plusDay('month', '2026-12-09', '2027-02-01'), '2027-02-01');
+  // The small month scrolled on: the day in the list or the week stays the chosen one.
+  assert.equal(plusDay('schedule', '2026-12-09', '2027-02-01'), '2026-12-09');
 });

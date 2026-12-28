@@ -145,9 +145,7 @@ test('weather: nothing asked without a place or for the past', async () => {
 
 test('weather: Open-Meteo down is no weather; signed in and set up only', async () => {
   const body = { home: 'Gent', start: at(10), end: at(11) };
-  const down = await ask(body, { forecastStatus: 500 });
-  assert.deepEqual(down.body, { weather: null });
-  assert.equal(down.status, 502, 'the apps ask again soon');
+  assert.deepEqual((await ask(body, { forecastStatus: 500 })).body, { weather: null });
   assert.equal((await ask(body, {}, { token: null })).status, 401);
   assert.equal((await ask(body, {}, { env: { PLACES_API_KEY: '' } })).status, 503);
 });

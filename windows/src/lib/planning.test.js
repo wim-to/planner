@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
-import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, listDrag, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 import { withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
@@ -421,8 +421,11 @@ test('Planning items grow with their length up to a cap; all-day items are mediu
   assert.equal(scheduleItemHeight(60), 61);
   assert.equal(scheduleItemHeight(120), 78);
   assert.equal(scheduleItemHeight(600), 112);
-  assert.equal(scheduleItemHeight(null), 64);
+  assert.equal(scheduleItemHeight(null), 44);
   assert.ok(scheduleItemHeight(30) < scheduleItemHeight(90));
+  // Beside the week.
+  assert.equal(scheduleItemHeight(0, true), 34);
+  assert.equal(scheduleItemHeight(null, true), 34);
 });
 
 test('resizeEnd: snaps the dragged end, keeps a quarter and stops at midnight', () => {
@@ -893,7 +896,7 @@ test('keepTimeOnDay: a task with only a start keeps having no end; whole-day or 
   assert.equal(keepTimeOnDay({ ps: null, pe: null }, new Date(2026, 11, 15), 60), null);
 });
 
-import { eventKind, eventProjectId, followBack, followSlot, inSlotWindow, prunePlans, slotMembership, slotOwnTime, slotProject, slotProjectProp } from './planning.js';
+import { eventKind, eventProjectId, followBack, followSlot, inSlotWindow, pruneDeadlines, prunePlans, slotMembership, slotOwnTime, slotProject, slotProjectProp } from './planning.js';
 
 test('slotProject: the project id on the event first, so a renamed project keeps its slots', () => {
   const projects = [{ id: 'pw', name: 'Werk (nieuw)', slotCal: 'planner' }, { id: 'pi', name: 'Intern', slotCal: 'planner' }];
@@ -963,6 +966,14 @@ test('prunePlans: only long-past plannings of tasks that are no longer loaded go
   // Notion ids are compared without dashes and case, as Android keys them dashed.
   const dashed = { 'abcd-ef12': { ps: '2026-01-01', pe: null } };
   assert.equal(prunePlans(dashed, ['ABCDEF12'], today), dashed);
+});
+
+test('pruneDeadlines: the deadlines Planner keeps go by the same rule', () => {
+  const today = new Date(2026, 11, 15);
+  const deadlines = { open: '2026-01-01', goneOld: '2026-08-01T09:00:00+02:00', goneRecent: '2026-11-01' };
+  assert.deepEqual(pruneDeadlines(deadlines, ['open'], today), { open: '2026-01-01', goneRecent: '2026-11-01' });
+  const kept = { open: '2026-01-01' };
+  assert.equal(pruneDeadlines(kept, ['open'], today), kept);
 });
 
 test('a short event is drawn 15 minutes high but keeps its real end for the Agenda text', () => {
@@ -1062,4 +1073,16 @@ test("somebody's own numbered notes under a project time's tasks stay (audit 202
   // As Google can give it back: a paragraph per line, so a blank line between each.
   const html = list('a', 'b', 'c').split('\n').map((x) => `<p>${x}</p>`).join('');
   assert.equal(withSlotNotes(`${html}<p>Zelf</p>`, list('b')), `${list('b')}\n\nZelf`);
+});
+
+test('an event dragged from the list lands beside the hours with its own length', () => {
+  const day = new Date(2026, 11, 29);
+  const ev = { id: 'e1', start: new Date(2026, 11, 29, 9), end: new Date(2026, 11, 29, 10, 30) };
+  const p = listDrag(ev, day);
+  assert.equal(p.type, 'event');
+  assert.equal(p.grabDay, day);
+  // Dropped at 14:00 on a grid of 48 px an hour.
+  assert.equal(dropStart(14 * 48, 48, p.offset, p.duration, p), 14 * 60);
+  assert.equal(p.duration, 90);
+  assert.equal(listDrag({ start: new Date(2026, 11, 29, 23), end: new Date(2026, 11, 30, 1) }, day).overMidnight, true);
 });

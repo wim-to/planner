@@ -5,24 +5,24 @@ import { countProgress, momentStates } from './routines.js';
 /**
  * A routine's tick circle today: a count routine fills per +1 (a click adds one, also past the
  * target), a routine with moments per moment done or skipped (a click ticks the next one off, Skip
- * beside it skips it). {progress, done, canTick, canSkip, count}.
+ * beside it skips it). {progress, done, skipped (all of today: a cross), canTick, canSkip, count}.
  */
 export function routineTick(r, logs, now = new Date(), weekStart = 1) {
   const count = r.repeat === 'count';
-  if (r.paused) return { progress: 0, done: false, canTick: false, canSkip: false, count };
+  if (r.paused) return { progress: 0, done: false, skipped: false, canTick: false, canSkip: false, count };
   if (count) {
     const p = countProgress(r, now, logs, weekStart);
-    return { progress: Math.min(1, p.done / Math.max(1, p.target)), done: p.done >= p.target, canTick: true, canSkip: false, count };
+    return { progress: Math.min(1, p.done / Math.max(1, p.target)), done: p.done >= p.target, skipped: false, canTick: true, canSkip: false, count };
   }
   return momentsTick(momentStates(r, now, logs, now));
 }
 
 /** The tick circle of a routine's moments today ([states] of momentStates). */
 export function momentsTick(states) {
-  if (!states.length) return { progress: 0, done: false, canTick: false, canSkip: false, count: false };
+  if (!states.length) return { progress: 0, done: false, skipped: false, canTick: false, canSkip: false, count: false };
   const closed = states.filter((s) => s.state === 'done' || s.state === 'skipped').length;
   const left = closed < states.length;
-  return { progress: closed / states.length, done: !left, canTick: left, canSkip: left, count: false };
+  return { progress: closed / states.length, done: !left, skipped: states.every((s) => s.state === 'skipped'), canTick: left, canSkip: left, count: false };
 }
 
 /**

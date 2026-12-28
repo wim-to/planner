@@ -43,8 +43,6 @@
     <string name="previous">Précédent</string>
     <string name="next">Suivant</string>
     <string name="now">Maintenant</string>
-    <string name="view_day">Jour</string>
-    <string name="view_3day">3 jours</string>
     <string name="view_week">Semaine</string>
     <string name="view_month">Mois</string>
     <string name="view_schedule">Planning</string>
@@ -54,7 +52,6 @@
     <string name="no_end">Pas de fin</string>
     <string name="no_time">Sans heure</string>
     <string name="day_empty">Rien de prévu</string>
-    <string name="choose_date">Choisir une date</string>
     <string name="loading">Chargement…</string>
     <string name="events">Événements</string>
     <string name="kind_event">Événement</string>
@@ -411,7 +408,7 @@
     <string name="source_add_gtasks">Ajouter Google Tasks</string>
     <string name="gtasks_pick_list">Choisir une liste</string>
     <string name="gtasks_no_lists">Aucune liste</string>
-    <string name="gtasks_repeating_only">Cochez ou modifiez cette tâche récurrente dans Google Tasks.</string>
+    <string name="gtasks_repeating_only">Modifiez cette tâche récurrente dans Google Agenda.</string>
     <string name="gtasks_repeating_when">Modifiez la date et l’heure d’une tâche récurrente dans Google Tasks.</string>
     <string name="gtasks_day_only">Google Tasks ne garde ici que le jour.</string>
     <string name="notice_read_only_planning">Modifiez cette planification dans le service de la tâche.</string>
@@ -749,12 +746,13 @@
     <string name="extra_default">Valeur par défaut</string>
     <string name="extra_default_on">Coché par défaut</string>
     <string name="source_assignee_prop">Assigné (propriété personne)</string>
-    <string name="source_date_is">La date est</string>
-    <string name="source_date_is_deadline">L’échéance</string>
-    <string name="source_date_is_planning">La planification</string>
-    <string name="source_dates_none">Sans propriété de date, Planner ne peut ni planifier ni trier ces tâches.</string>
-    <string name="source_dates_deadline_only">Les tâches apparaissent dans Tâches selon leur échéance.</string>
-    <string name="source_dates_planning_only">La date est la planification : ces tâches n’apparaissent que dans le calendrier, pas dans Tâches ni dans la barre latérale.</string>
+    <string name="source_date_planner">Uniquement dans Planner</string>
+    <string name="source_date_day">Date</string>
+    <string name="source_date_due">Date d’échéance</string>
+    <string name="source_date_planning_shows">Cette date apparaît dans le calendrier</string>
+    <string name="source_date_planning_none">Ces tâches n’apparaissent pas dans le calendrier</string>
+    <string name="source_date_deadline_shows">Cette date apparaît dans Tâches</string>
+    <string name="source_date_deadline_none">Ces tâches n’apparaissent pas dans Tâches</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Supprimer vos données du serveur Planner</string>
     <string name="forget_title">Supprimer vos données du serveur Planner ?</string>
@@ -782,7 +780,10 @@
     <string name="gtt_err_invalid">Indiquez une adresse e-mail et l’oauth_token.</string>
     <string name="gtt_err_other">Une erreur s’est produite. Réessayez plus tard.</string>
     <string name="gtt_write_failed">L’heure n’a pas été enregistrée dans Google Tasks : %1$s</string>
-    <string name="gtt_err_unknown">Google n’affiche pas la modification. Vérifiez dans Google Tasks.</string>
+    <string name="gtt_deadline_failed">L’échéance n’a pas été enregistrée dans Google Tasks : %1$s</string>
+    <string name="gtt_err_unknown">Google n’affiche pas la modification. Vérifiez dans Google Agenda.</string>
+    <string name="gtt_err_series">Google a aussi modifié une autre occurrence de cette tâche. Vérifiez la série dans Google Agenda.</string>
+    <string name="gtt_done_failed">Non enregistré : %1$s</string>
     <plurals name="gtt_open_tasks">
         <item quantity="one">%1$d tâche ouverte</item>
         <item quantity="many">%1$d tâches ouvertes</item>
@@ -1207,6 +1208,7 @@
     <string name="notify_routine_supply">Presque épuisé : encore %1$s</string>
     <string name="routine_no_calendar">Cette catégorie n’a pas encore d’agenda. Choisissez-en un dans Paramètres › Routines.</string>
     <string name="routine_toast_open">%1$s à refaire</string>
+    <string name="routine_entry_deleted">Entrée supprimée</string>
     <string name="routine_default_duration">Durée par défaut (minutes)</string>
     <string name="routine_cat_color_project">Couleur du projet</string>
     <string name="routine_sources_none">Aucune base de routines pour l’instant.</string>

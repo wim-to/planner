@@ -413,6 +413,13 @@ export function prunePlans(plans, loadedIds, today, days = PLAN_KEEP_DAYS) {
   return out || plans;
 }
 
+/** The same for the document's `deadlines` (task id -> value): gone once that long past. */
+export function pruneDeadlines(deadlines, loadedIds, today, days = PLAN_KEEP_DAYS) {
+  const asPlans = Object.fromEntries(Object.entries(deadlines || {}).map(([id, v]) => [id, { ps: v }]));
+  const kept = prunePlans(asPlans, loadedIds, today, days);
+  return kept === asPlans ? deadlines : Object.fromEntries(Object.keys(kept).map((id) => [id, deadlines[id]]));
+}
+
 /**
  * The planning value for a timed range or for whole days. Whole days: `ps` is the first day and
  * `pe` the last one when `end` (the day after the last) makes it more than one day, as on Android.
@@ -583,6 +590,25 @@ export const BUCKETS = ['overdue', 'today', 'tomorrow', 'restOfWeek', 'nextWeek'
 /** Complete tasks (shown only when Taken's filter asks for them) go in a last bucket of their own. */
 const DONE = 'done';
 
+/** The exclusive end of each period of BUCKETS that has one (Te laat … Volgende maand), seen from [today]. */
+function bucketEnds(today, weekStart) {
+  const t0 = dayStart(today);
+  const offset = (t0.getDay() - weekStart + 7) % 7;
+  const weekEnd = addDays(t0, 7 - offset);
+  const monthEnd = new Date(t0.getFullYear(), t0.getMonth() + 1, 1);
+  const nextMonthEnd = new Date(t0.getFullYear(), t0.getMonth() + 2, 1);
+  // Exclusive end of each period, never before the end of the one before.
+  const ends = [t0, addDays(t0, 1), addDays(t0, 2), weekEnd, addDays(weekEnd, 7), addDays(weekEnd, 14), monthEnd, nextMonthEnd];
+  for (let i = 1; i < ends.length; i++) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1];
+  return ends;
+}
+
+/** The bucket a day (a Date) falls in, as a deadline on that day would. Android: TaskGrouping.groupOf. */
+export function dayBucket(day, today, weekStart = 1) {
+  const i = bucketEnds(today, weekStart).findIndex((end) => day < end);
+  return i === -1 ? 'later' : BUCKETS[i];
+}
+
 /**
  * Groups the open tasks by deadline into relative periods (spec section 6): Te laat, Vandaag,
  * Morgen, Rest van deze week, Volgende week, Over twee weken, Rest van deze maand, Volgende maand,
@@ -593,14 +619,7 @@ const DONE = 'done';
  * `projectOrder`: the project ids in the order of the settings.
  */
 export function deadlineBuckets(tasks, today, weekStart = 1, projectOrder = []) {
-  const t0 = dayStart(today);
-  const offset = (t0.getDay() - weekStart + 7) % 7;
-  const weekEnd = addDays(t0, 7 - offset);
-  const monthEnd = new Date(t0.getFullYear(), t0.getMonth() + 1, 1);
-  const nextMonthEnd = new Date(t0.getFullYear(), t0.getMonth() + 2, 1);
-  // Exclusive end of each period, never before the end of the one before.
-  const ends = [t0, addDays(t0, 1), addDays(t0, 2), weekEnd, addDays(weekEnd, 7), addDays(weekEnd, 14), monthEnd, nextMonthEnd];
-  for (let i = 1; i < ends.length; i++) if (ends[i] < ends[i - 1]) ends[i] = ends[i - 1];
+  const ends = bucketEnds(today, weekStart);
   const buckets = [...BUCKETS, DONE].map((kind) => ({ id: kind, kind, tasks: [], open: [], planned: [] }));
   for (const task of tasks) {
     if (task.done) {
@@ -832,6 +851,19 @@ export function dropStart(y, hourHeight, grab, duration, { step = 15, overMidnig
 export const overMidnight = (start, end) => end > start && new Date(end.getTime() - 1).toDateString() !== start.toDateString();
 
 /**
+ * What an event (`ev`) picked up from its row on `day` in the list drags with it. Beside the hours it can
+ * be dropped at a time: it then starts at the pointer and keeps its length.
+ */
+export const listDrag = (ev, day) => ({
+  type: 'event',
+  ev,
+  grabDay: day,
+  offset: 0,
+  duration: Math.round((ev.end - ev.start) / 60000),
+  overMidnight: overMidnight(ev.start, ev.end),
+});
+
+/**
  * The end (minutes of the day) of a block whose bottom edge is dragged to `pointerMinutes`: on the
  * `step` grid, at least one step after its start and not past midnight (Android: Planning.resizeMinute).
  */
@@ -910,6 +942,9 @@ export function chipLayout(height, count, title = CHIP_TITLE, line = CHIP_LINE) 
 /** How many lines of title fit in a block `height` high without tasks (borders and padding: 6 px, a line 15.6 px, index.css): at least one. */
 export const titleLines = (height) => Math.max(1, Math.floor((height - 6) / 15.6));
 
+/** Whether a block is high enough for a title that runs down it, where its day is too narrow for one across (px). */
+export const isTall = (height) => height >= 56;
+
 /** The title line of an event block and every line of tasks under it, in px (index.css). */
 export const CHIP_TITLE = 20;
 export const CHIP_LINE = 18;
@@ -917,28 +952,31 @@ export const CHIP_LINE = 18;
 /**
  * The height of an item in the Planning list: it grows with the item's length,
  * from 44 px for a short one up to 112 px from four hours on, so a long event never takes the
- * screen. An all-day item (`minutes` null) is medium high: 64 px.
+ * screen. An all-day item (`minutes` null) has no length to show: one line.
  */
-export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17, allDay: 64 };
-export function scheduleItemHeight(minutes) {
-  if (minutes == null) return SCHEDULE_ITEM.allDay;
-  const h = SCHEDULE_ITEM.min + (Math.max(0, minutes) / 60) * SCHEDULE_ITEM.perHour;
+export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17 };
+export function scheduleItemHeight(minutes, compact = false) {
+  // Beside the week (a mouse, little room) an item takes no more than its line.
+  const min = compact ? 34 : SCHEDULE_ITEM.min;
+  if (minutes == null) return min;
+  const h = min + (Math.max(0, minutes) / 60) * SCHEDULE_ITEM.perHour;
   return Math.round(Math.min(SCHEDULE_ITEM.max, h));
 }
 
 /**
  * The "Planning" list (as Google Calendar's schedule): for each of `days`, its items in order
- * (all-day first, then by start). A day without items is left out, except today; a day whose
- * events are not loaded yet is left out too. Returns [{day, items, labels}]; a day with only labels
+ * (all-day first, then by start). A day without items is left out, except today and the day that was
+ * asked for (`asked`, "2026-12-28"); a day whose events are not loaded yet is left out too, unless asked for. Returns [{day, items, labels}]; a day with only labels
  * (a holiday, a day away) shows too, as its line.
  */
-export function scheduleDays({ days, today, ...data }) {
+export function scheduleDays({ days, today, asked = [], ...data }) {
   const out = [];
   for (const day of days) {
-    if (!eventsLoadedOn(day, data.loadedRange)) continue;
+    const kept = asked.includes(ymd(day));
+    if (!kept && !eventsLoadedOn(day, data.loadedRange)) continue;
     const { allDay, timed, labels } = dayBlocks({ day, today, ...data });
     const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-    if (items.length || labels.length || sameDay(day, today)) out.push({ day, items, labels });
+    if (kept || items.length || labels.length || sameDay(day, today)) out.push({ day, items, labels, timed });
   }
   return out;
 }
