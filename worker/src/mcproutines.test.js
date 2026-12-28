@@ -261,3 +261,8 @@ test('mark_routine: a counted routine that is planned today counts for that mome
   await tools.mark_routine.run({ routine: 'Wandelen' }, later.ctx);
   assert.deepEqual(later.writes.map((w) => w.method), ['POST']);
 });
+
+test('plan_routine is marked as able to delete: with `remove` it takes the event out of the calendar', () => {
+  const tool = routineTools({ ToolError: Error }).find((t) => t.name === 'plan_routine');
+  assert.equal(tool.annotations.destructiveHint, true);
+});
