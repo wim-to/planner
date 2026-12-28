@@ -15,16 +15,16 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 ## 2. The calendar
 
 - Planner has four places: **Kalender**, **Taken**, **Routines** and **Tijd**, in the rail on the left (on a phone, and in a narrow window, the bar at the bottom).
-- On **Kalender** a panel sits next to the calendar (in a narrow window, under it): your projects as chips on top, then your tasks and routines in one list (**Te laat**, **Vandaag**, **Deze week** …). Drag a chip onto the calendar for an hour of **Projecttijd** of that project; click a chip to open **Nieuw › Projecttijd** with the project filled in. A routine that is finished for now (today's moments done or skipped, or its goal for the day, week or month met) leaves the list until the next day, week or month; **Routines** still shows it. One that isn't due today is under its next date (**Morgen**, **Rest van deze week** …), as a task with that deadline, and a planned one shows its day and time. The panel's own filter button chooses which projects, task sources and routine categories the list shows; it doesn't hide anything in the calendar. The arrow at the top folds the panel away.
+- On **Kalender** a panel sits next to the calendar (in a narrow window, under it): your projects as chips on top, then your tasks and routines in one list (**Te laat**, **Vandaag**, **Deze week** …). Drag a chip onto the calendar for an hour of **Projecttijd** of that project; click a chip to see only that project's tasks and routines, click it again to see them all. A routine that is finished for now (today's moments done or skipped, or its goal for the day, week or month met) leaves the list until the next day, week or month; **Routines** still shows it. One that isn't due today is under its next date (**Morgen**, **Rest van deze week** …), as a task with that deadline, and a planned one shows its day and time. The panel's own filter button chooses which projects, task sources and routine categories the list shows; it doesn't hide anything in the calendar. The arrow at the top folds the panel away.
 - **Taken**, **Routines** and **Tijd** each fill the window with one list. On top: the grouping (Taken **Op datum** or **Op project**, Routines **Op moment** or **Op categorie**, Tijd **Per dag** or **Per project**), on Taken and Tijd grouped per project the list's period ("Alle ▾": Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand, Aangepast…; Taken also has Te laat and Zonder datum; also in the filter), and the filter button. The list's first row is a summary that scrolls away with the list; click its top to fold it. The summary has its own period: click "Deze week ▾" on it to count another period, without changing the list. Late tasks always show.
 - A list keeps what you choose on this device until you press **Wissen** in its filter. **Opslaan als standaard** in the filter makes your choice what every device opens with. A dot on the filter button means the list differs from its default.
 - Tasks and routines have a round tick circle in their colour. Click it to tick a task off (Planner asks first) or a routine's next moment (at once, with **Ongedaan maken**); a routine with several moments fills up per moment.
 - Open a routine to see its history. The bin next to an entry deletes it, with **Ongedaan maken**; entries from Health Connect stay. For a counted routine an entry is that day's whole count.
-- **+** at the bottom right of every place makes something new; the running timer sits next to it.
+- **+** at the bottom right of every place makes something new; the running timer sits next to it (on a phone it is on **Tijd**).
 - **Instellingen** open from your profile photo (or your first letter) at the end of the top bar.
 - The calendar's filter (above the calendar) shows or hides calendars. **Opslaan als standaard** there switches the calendars you hid off on every device.
 - **Weekdoel**: in **Instellingen**, on a project's **Tijdregistratie** page, you can give a project a number of hours per week. With **Deze week** chosen, Tijd shows per project how much you tracked of the goal, how much is still **te presteren** and how much of that is still **in te plannen** (projecttijd you already planned for the rest of the week is taken off). Plan projecttijd with **+** › **Projecttijd**: the form tells you how much of the goal is left to plan after it. Every project has a calendar for its projecttijd (**Instellingen**, the project's page); until you choose one it is your main Google calendar.
-- **Planning**, **Maand**, **Week**, **3 dagen**, **Dag** at the top (on a phone, a list), then **Vandaag**; the arrows move through time. Click the period title to fold out the months (not in Maand, which already shows it) and pick a day: as many months side by side as the window is wide, starting with the month you are in. Today has a ring, the chosen day is filled and the days on screen (the week, the three days) lie on a band. On a phone, the panel under the calendar folds down while the month is open.
+- **Planning**, **Maand**, **Week**, **3 dagen**, **Dag** at the top (on a phone, in the bar at the bottom), and **Vandaag**; the arrows move through time. Click the period title to fold out the months (not in Maand, which already shows it) and pick a day: as many months side by side as the window is wide, starting with the month you are in. Today has a ring, the chosen day is filled and the days on screen (the week, the three days) lie on a band. On a phone, the panel under the calendar folds down while the month is open.
 - **Planning** lists the days from the chosen day, like Google Calendar's schedule; scroll down or up and it keeps going. Longer appointments are taller. Days without anything are left out.
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
 - Click an appointment to open it on the right: change the title, time and calendar, answer an invitation (**Ja**, **Nee**, **Misschien**: confirm with **Versturen**, which sends the answer and saves your other changes too), or **Deelnemen** to join the video call. Drag it to move it to another time or day.
@@ -93,23 +93,24 @@ Settings are the same on every device you sign in on with the same Google accoun
 
 The Android app works like the website and Windows, with these differences:
 
-- The four places are in a bar at the bottom (a rail on the left on a tablet). On **Kalender** the panel with the project chips and the list is a sheet at the bottom: pull it up to drag from it. While you drag something out of it, let go on the folded sheet to cancel. On a tablet or a wide phone in landscape it is a pane next to the calendar. Back on Taken, Routines or Tijd returns to Kalender.
+- The four places are in a bar at the bottom (a rail on the left on a tablet). On **Kalender** the panel with the project chips and the list is a sheet at the bottom: pull up its handle to drag from it. Tap a project chip to see only that project, tap it again to see everything. While you drag something out of it, let go on the folded sheet to cancel. On a tablet or a wide phone in landscape it is a pane next to the calendar. Back on Taken, Routines or Tijd returns to Kalender.
 - **Plan a task:** touch and hold it, then drag it into the calendar, onto a time slot or meeting, or
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way. In Planning,
   hold a task, routine or appointment and drop it on another day (it keeps its time) or on a slot
   or meeting; near the top or bottom of the list it scrolls on.
 - **Another day or week:** swipe the calendar left or right (Maand and Planning scroll up and down instead), or tap the month at the top to fold
-  out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (the sheet folds down while it is open; not in the month view, which is the month already). The buttons under the top bar switch between Planning, Maand, Week, 3 dagen and
-  Dag, with Vandaag at the end.
+  out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (the sheet folds down while it is open; not in the month view, which is the month already). The buttons in the bar at the bottom switch between Planning, Maand, Week, 3 dagen and
+  Dag; **Vandaag** appears above **+** while today is out of view. They leave while you scroll down and come back when you scroll up a little.
+  In Dag, 3 dagen and Week the days of the week are on top: tap one to go there.
 - **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
-  Dag (also from Week, 3 dagen and Planning); the view buttons on top lead back. Hold a day (also on
+  Dag (also from Week, 3 dagen and Planning); the view buttons lead back. Hold a day (also on
   an item) to make something new for that whole day. Drag a task from Taken onto a day to plan it
   for that day; items already in the month don't move there (open them or use Dag or Week).
-- **Whole-day item:** in Dag tap the date at the top; in Week or 3 dagen hold a date (on the PC or
+- **Whole-day item:** hold a day in the row on top (on the PC or
   website also the + beside a date, or right-click it). A tap on a date there opens Dag.
 - **New:** the + button offers Afspraak, Projecttijd, Taak, Routine and Timer. Tapping an empty spot in the calendar
   makes a new event there. Pull down to refresh.
-- **Timer:** a new timer shows the current time as **Starttijd**; change it if you started earlier. Tap the timer bar to change the
+- **Timer:** a new timer shows the current time as **Starttijd**; change it if you started earlier. The running time shows on **Tijd** in the bar at the bottom; tap the timer there to change the
   description, extra fields, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer weggooien** throws the timer away without recording it.
   The project's extra fields show in the same places as on the PC.

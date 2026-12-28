@@ -41,7 +41,7 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
 - the week swipe: quick short flicks, slow drags and fast swipes each move exactly one week, from
   14 December 2026 past the week of 28 December and back, also slow drags that drift up or down
   as a thumb does, and five quick swipes in a row each counting (recorded as a video);
-- every view from the row of view buttons (Dag, 3 dagen, Week, Maand, Planning; it slides away with Taken pulled up), swiping in them, the items in the month cells, Vandaag in Planning (also after scrolling away), the calendar filter (Agenda, its own top-bar icon), Vandaag;
+- every view from the floating toolbar (Dag, 3 dagen, Week, Maand, Planning; it leaves on scrolling down and with Taken pulled up), swiping in them, the items in the month cells, Vandaag in Planning (also after scrolling away), the calendar filter (Agenda, its own top-bar icon), Vandaag;
 - an appointment, Taken (a task opened), Tijd with the running timer, Nieuw, Zoeken, Instellingen;
 - forms (flow `forms`): a title typed in a new appointment is still there after the phone is
   turned and turned back; Sluiten then asks "Wijzigingen weggooien?" ("Verder bewerken" keeps the
@@ -63,7 +63,9 @@ workflow on a branch, or a Claude Code session starts it when a change needs a d
   the calendar goes through its sizes: shut, pulled up, full and back down with Back. The flows
   reach a list with the helpers `open_list` (full) and `to_calendar` in `emulator-flows.sh`, since
   there are no tabs to tap;
-- project chips (flow `chips`): a finger that keeps pulling the project chips on top of the list
+- the end of the hours (flows `end-week`, `end-day`): Week and Dag stop at 23:00 to midnight, the toolbar and "+" are gone there and
+  return on scrolling up a little;
+- project chips (flow `chips`): not on the folded sheet; a tap shows only that project's tasks, a second tap all of them; a finger that keeps pulling the project chips on top of the list
   past their start leaves the row as it was (no stretch at the edge), compared pixel by pixel with
   `emulator_ui.py band-diff`, and a swipe still scrolls to the last chip;
 - dragging to the edge of the hours (flow `drag-edge`): the Stand-up held just above the folded list
@@ -341,6 +343,8 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `TimeMarkTest`, `DayDotsTest`, `PanelFilterTest`, `SwipeBaseTest`, `SwipeColumnsTest`, `SwipeSlopTest`, `LoadedSpanTest` | An answer of the view model to an earlier swipe never pulls the grid back (`SwipeEchoes`); The grid swipe moves its own first day at once and only follows another first day from outside (endless swiping, also across the new year); whether a finger is a sideways swipe (the direction moved most, also after one big move on a slow frame; held still it is a long press); how far a swipe goes (a quick short flick always moves one step its way); The time range marked by press and drag (quarter hours, at least one, within the day); the mini month's dots (up to three colours per day); Taken's and Tijd's own project filters as stored on the device; the weeks kept loaded (joined, cut at 120 days, never an old running timer) and when the next weeks load ahead |
 | `MonthFollowTest`, `MonthGridTest` | Maand's endless weeks: which week and day a point is on, the week it opens on (today's on the second row, again after a new start of the app), the title following the scrolling, a late answer never pulling a fling back, Vandaag, how many items fit a day |
 | `FabPlacementTest` | + rides up with the Taken sheet, never below its place |
+| `ToolbarPlacementTest` | The toolbar and + centered together and on narrow screens too; they leave on scrolling down, return on scrolling up |
+| `WeekDaysTest`, `DayEdgeTest` | The week row's days (moved along when 3 dagen runs into the next week) and the day under a drop; the hours ending at midnight |
 | `DisplayFormatTest` | Date formats, clock times in 24h and 12h and the hour labels, the same output as Windows' `format.js` |
 | `ExtraFieldsTest` | Extra fields as on Windows: the stored list, the Notion value per type written, cleared and read back, default values, required fields |
 | `EventFormTest` | The event screen as on Windows: Opslaan only once something changed (Maken once valid); after a sent Ja / Nee / Misschien the other changes are saved, else the screen closes |

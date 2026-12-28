@@ -1,5 +1,21 @@
 # Technical decisions
 
+## 2026-12-28: The phone's views in a floating toolbar, a week row on top, the timer on Tijd
+
+Wim asked for Material 3's floating toolbar for the views, with "+" beside it, and approved the fourth mockup. It was rejected on
+2026-12-14 for taking too much room together with the Taken sheet; it fits now, because the folded sheet became 24dp, the
+timer bar left the calendar and the toolbar and "+" leave while scrolling.
+
+- **Phone only.** The PC and the website have the room: views on top, day headers, the timer bar, and compact items in Maand
+  stay (Wim). A tablet keeps its layout too. Only the project cards changed there as well.
+- **Project chips and cards** get a grip, and a tap filters the list under them for as long as it is open. Project time is made by
+  dragging one or with "+", no longer by a click on the card.
+- **The hours end at midnight again.** The tinted hours after it (2026-12-27) existed only to scroll clear of "+".
+- **The timer** shows on Tijd, with the running time as a badge in the bottom bar. Stopping it from the calendar takes two taps
+  instead of one; Wim chose this.
+- **The week row** holds only weekdays and dates; dots and compact items in it were tried and dropped (Wim).
+- Events lost their border on Android, so a border means planned. The toolbar is the one in the Material library already used; no new dependency.
+
 ## 2026-12-28: Back to the views with tabs
 
 The one calendar view (v3.26.0) and its simpler version with a month and hours (v3.27.0) did not work for Wim in use. He asked for
