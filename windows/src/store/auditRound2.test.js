@@ -188,3 +188,19 @@ test('undoing a stop while Toggl refuses: the old timer runs on, and the one lef
   assert.ok(s().toasts.some((x) => /Toggl/.test(x.text || x.message)), JSON.stringify(s().toasts));
   assert.deepEqual(s().entries.map((e) => [e.id, e.running, e.end]), [['n1', true, null]]);
 });
+
+test('undoing a stop that is refused: the timer that made way can run on, and nothing stops without a project', async () => {
+  const back = { ...togglTimer('0'), running: false, end: new Date() };
+  const seen = given({ entries: [notionTimer], togglEntries: [back] });
+  let undo = null;
+  useStore.setState({ pushUndo: (_, run) => (undo = run) });
+  toggl = { status: 402, data: null };
+  assert.equal(await s().resumeTimer({ ...back, running: true, end: null }), false);
+  toggl = null;
+  assert.deepEqual(seen.stopped, ['n1']);
+  assert.deepEqual(seen.then, { resume: { ...back, running: true, end: null } });
+  assert.equal(typeof undo, 'function');
+  const none = given({ entries: [notionTimer] });
+  assert.equal(await s().resumeTimer({ ...back, projectId: 'gone', running: true, end: null }), false);
+  assert.deepEqual(none.stopped, []);
+});

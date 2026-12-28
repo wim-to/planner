@@ -4534,3 +4534,9 @@ for every screen, and asked for the same behaviour on the phone, the tablet, the
   would have to load too. The list fills the screen by itself for at most half a year; further it grows only by scrolling.
 - **Stored data is unchanged:** the synced `view` keeps `month`, `schedule` and `week`; `day` and `3day` from older versions open the week.
 - This replaces the fold-out month (2026-11-29), the row of view buttons (2026-12-14) and "a clicked day always opens Dag" (2026-12-17).
+
+## 2026-12-28: A phone on its side gets the rail
+
+The top bar, the folded tasks and the navigation bar left about 100 dp of a small phone's height for the calendar, too little
+for the list or the month. A window under 480 dp high and at least 560 dp wide now has the layout of a tablet, as Material advises
+for low windows. Upright nothing changes.

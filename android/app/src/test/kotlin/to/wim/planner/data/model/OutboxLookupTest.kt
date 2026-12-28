@@ -155,6 +155,25 @@ class OutboxLookupTest {
     }
 
     @Test
+    fun `time tracked on a task that was made and deleted offline is kept, without the task`() = runBlocking {
+        for (tried in listOf(false, true)) {
+            val n = Notion()
+            val ob = n.outbox()
+            n.down = true
+            // Behind a write that waits, so the create itself was never sent.
+            if (!tried) ob.request("notion", newPage("Eerst"))
+            val id = idOf(ob.request("notion", newPage("Taak")))
+            ob.request("notion", OutboxRequest("POST", "pages", body = json("""{"parent":{"database_id":"time"},"properties":{"Name":{"title":[{"text":{"content":"Werk"}}]},"Task":{"relation":[{"id":"$id"}]}}}""")))
+            ob.request("notion", patch(id, """{"archived":true}"""))
+            n.down = false
+            val r = ob.flush()
+            assertEquals(listOf(0, 0), listOf(r.failed.size, r.remaining))
+            assertEquals(false, n.pages.toString().contains(id!!))
+            assertEquals(1, n.pages.count { it.toString().contains("Werk") })
+        }
+    }
+
+    @Test
     fun `undo of deleting a page that may have arrived keeps it`() = runBlocking {
         val n = Notion()
         val ob = n.outbox()

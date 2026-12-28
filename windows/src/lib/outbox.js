@@ -874,8 +874,8 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     }
     if (d.action === 'create') {
       if (op.deleted && !op.tried) {
-        // Never sent, and not wanted any more.
-        drop(op, false);
+        // Never sent, and not wanted any more. What was made with it (tracked time) goes without it.
+        drop(op, true);
         save();
         return;
       }
@@ -901,7 +901,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         }
         if (op.deleted) {
           // Never made, and not wanted any more.
-          drop(op, false);
+          drop(op, true);
           save();
           return;
         }

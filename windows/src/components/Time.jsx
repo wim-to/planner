@@ -841,6 +841,7 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
   const stopTimer = useStore((s) => s.stopTimer);
   const startTimer = useStore((s) => s.startTimer);
   const startTogglTimer = useStore((s) => s.startTogglTimer);
+  const resumeTimer = useStore((s) => s.resumeTimer);
   const deleteEntry = useStore((s) => s.deleteEntry);
   // Only what is typed or chosen here: the rest follows the entry, which can change on another device while
   // this form is open. Writing that back as it was put the old text over the new one (audit 2026-12-23).
@@ -886,7 +887,8 @@ export function StopPanel({ entry, end = null, then = null, onClose }) {
       touched.current = false;
       onClose();
       // "Timer wisselen?": the timer that was asked for starts now that this one is stopped.
-      if (then?.toggl) await startTogglTimer({ ...then.toggl, switched: true, stopped: entry });
+      if (then?.resume) await resumeTimer(then.resume, { stopped: entry });
+      else if (then?.toggl) await startTogglTimer({ ...then.toggl, switched: true, stopped: entry });
       else if (then) await startTimer({ ...then, switched: true });
     });
   };

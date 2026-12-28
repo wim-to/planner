@@ -4109,12 +4109,12 @@ class PlannerRepository(
             if (edit != null) {
                 if (!saveTogglEntry(stopped, edit.copy(stop = maxOf(end, edit.start + 1000)), quiet = true)) return null
                 val saved = _state.value.toggl.firstOrNull { it.id == entry.id } ?: stopped
-                _notices.emit(Notice.TimerStopped { resumeToggl(saved, id, workspace, acct) })
+                _notices.emit(Notice.TimerStopped({ resumeToggl(saved, id, workspace, acct) }, acct))
                 return saved
             }
             // A failure is told; the entry then ends now.
             val cut = at != null && saveTogglEntry(stopped, UndoEdits.togglEdit(stopped).copy(stop = at), quiet = true)
-            if (!quiet) _notices.emit(Notice.TimerStopped { resumeToggl(entry, id, workspace, acct) })
+            if (!quiet) _notices.emit(Notice.TimerStopped({ resumeToggl(entry, id, workspace, acct) }, acct))
             if (cut) stopped.copy(end = at) else stopped
         } catch (e: Exception) {
             val code = (e as? ApiException)?.code

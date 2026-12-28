@@ -750,7 +750,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   - **The handle** on the calendar's edge moves between the stages: Material's drag handle on Android,
     Fluent's splitter on the PC and the website. A tap or click goes one stage on, and from the week back
     to the month. Pulled, it goes to the nearest stage in that direction; pulled 30 or less it springs back.
-    With the keyboard the arrow keys move it. W and M on the PC open the week and the month.
+    With the keyboard the arrow keys move it. W and M on the PC open the week and the month. While a
+    timer runs on the phone, the full month ends above its bar, so the handle stays free.
+  - **Left open past midnight** on today, the calendar goes along to the new day, once no form is open.
   - **One day is chosen**, on every stage. In the week it is the wide one: four times the other days on a
     phone, twice on a wider screen. Narrow days have their titles on their side, and overlapping blocks lie
     over each other with a small shift; in the wide day they stand side by side.
@@ -767,7 +769,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   2026-12-03): near its end the next four weeks load and join it, and at its top the four weeks
   before, up to ten years either way, keeping the place on screen; there is no sideways swipe here. A timed item is as high as its length
   asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item one line. A tap on a date chooses that day; a task
-  dropped on a day is planned on it for the whole day.
+  dropped on a day is planned on it for the whole day. On the PC and the website the list is one stop for the
+  Tab key; the up and down arrows go through it.
 - **Month view** (Wim, 2026-12-05, every platform, as Google Calendar's): the weeks fill the whole
   calendar area and each day shows as many items (events, time slots, planned tasks; all-day first,
   then by start) as fit its cell, each a small chip in its colour; when not all fit, the last line

@@ -2084,6 +2084,7 @@ function MonthGrid({ mini = 0 }) {
     // keeps the same weeks in place. The month's own scrolling changes nothing here.
     const placed = useRef(0);
     const seen = useRef({});
+    const aimed = useRef(null);
     useLayoutEffect(() => {
         if (!weekH) return;
         const rows = Math.floor((area + 5) / weekH);
@@ -2098,7 +2099,17 @@ function MonthGrid({ mini = 0 }) {
             if (!scrolledTo && (room !== area || (before !== anchor && (week < from || week >= from + rows)))) jumps = true;
             seen.current = { day: anchor, area };
             if (jumps) follow.jumped(shown, scrolledTo ? first : smallMonthTop(first, week, rows));
-        } else if (jumps) follow.jumped(shown, topWeek(day, parseYMD(todayKey), weekStart, rows, jump.show));
+        } else {
+            // The area can still grow after the first measure: aimed again, as long as nothing was scrolled.
+            const at = follow.place();
+            const aim = aimed.current;
+            if (!jumps && aim && aim.rows !== rows && aim.shown === shown && at.top === aim.top && !at.part) jumps = true;
+            if (jumps) {
+                const to = topWeek(day, parseYMD(todayKey), weekStart, rows, jump.show);
+                follow.jumped(shown, to);
+                aimed.current = { rows, shown, top: to };
+            }
+        }
         if (jumps || placed.current !== weekH) {
             const at = follow.place();
             scroller.current.scrollTop = (at.top + at.part) * weekH;
@@ -2544,6 +2555,35 @@ function ScheduleList() {
     // later or earlier day can be reached (as on the phone).
     // From then on it no longer goes back to the day asked for.
     useDragEdgeScroll(scroller, 12, 0, hand);
+    // One stop for the Tab key, on the chosen day; the arrows go through the list. With every item a stop the
+    // list, which goes on without end, would never let the focus out.
+    useLayoutEffect(() => {
+        const el = scroller.current;
+        const inside = el.contains(document.activeElement) ? document.activeElement : null;
+        const stop = inside || el.querySelector(".sched-day.chosen .sched-date") || el.querySelector(".sched-date");
+        for (const x of el.querySelectorAll("button, [tabindex]")) x.tabIndex = x === stop ? 0 : -1;
+    });
+    const onFocus = (e) => {
+        for (const x of e.currentTarget.querySelectorAll('[tabindex="0"], button:not([tabindex])')) x.tabIndex = -1;
+        if (e.target !== e.currentTarget) e.target.tabIndex = 0;
+    };
+    const onBlur = (e) => {
+        const el = e.currentTarget;
+        if (el.contains(e.relatedTarget)) return;
+        const stop = el.querySelector(".sched-day.chosen .sched-date") || el.querySelector(".sched-date");
+        if (!stop) return;
+        e.target.tabIndex = -1;
+        stop.tabIndex = 0;
+    };
+    const onKeyDown = (e) => {
+        const to = !e.altKey && !e.ctrlKey && !e.metaKey && { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (to && e.target !== e.currentTarget) {
+            e.preventDefault();
+            const all = [...e.currentTarget.querySelectorAll("button, [tabindex]")];
+            all[all.indexOf(e.target) + to]?.focus();
+        }
+        if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " "].includes(e.key)) hand();
+    };
     return (
         <div
             className="schedule"
@@ -2554,7 +2594,9 @@ function ScheduleList() {
             onTouchEnd={() => (touchY.current = null)}
             // Its scrollbar, and the keys that scroll it.
             onPointerDown={(e) => e.target === e.currentTarget && hand()}
-            onKeyDown={(e) => ["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " ", "Tab"].includes(e.key) && hand()}
+            onKeyDown={onKeyDown}
+            onFocus={onFocus}
+            onBlur={onBlur}
         >
             {list.map(({ day, items, labels, timed }) => (
                 <ScheduleDay

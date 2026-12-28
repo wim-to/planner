@@ -770,8 +770,8 @@ class Outbox(
         if (d.action == "create") {
             val tried = op.tried
             if (op.deleted && tried == null) {
-                // Never sent, and not wanted any more.
-                drop(op, false)
+                // Never sent, and not wanted any more. What was made with it (tracked time) goes without it.
+                drop(op, true)
                 synchronized(lock) { save() }
                 return
             }
@@ -797,7 +797,7 @@ class Outbox(
                 }
                 if (op.deleted) {
                     // Never made, and not wanted any more.
-                    drop(op, false)
+                    drop(op, true)
                     synchronized(lock) { save() }
                     return
                 }

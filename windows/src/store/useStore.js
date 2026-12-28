@@ -7,7 +7,8 @@ import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
-import { oneAtATime } from '../lib/oneAtATime.js';
+import { oneAtATime, oneAtATimePer } from '../lib/oneAtATime.js';
+import { isDragging } from '../dnd.js';
 import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
 import { FOLD_LISTS, setFolded } from '../lib/fold.js';
@@ -953,6 +954,7 @@ export const useStore = create((set, get) => {
         }
       }, POLL_MS);
       let lastTickAt = Date.now();
+      let shownToday = ymd(new Date());
       setInterval(() => {
         // The PC slept (or the tab was frozen): the data is loaded again and the reminders planned
         // again, so what was missed comes late ([buildSchedule]'s fired).
@@ -976,6 +978,17 @@ export const useStore = create((set, get) => {
           get().poll();
         }
         set({ now: Date.now() });
+        // Left open past midnight on today: the calendar goes along to the new day (as the phone does), once
+        // no form or drag is busy with the old one.
+        const today = ymd(new Date());
+        if (today !== shownToday) {
+          const { device, panel, monthShown } = get();
+          if (device.anchor !== shownToday || monthShown) shownToday = today;
+          else if (!panel && !isDragging()) {
+            shownToday = today;
+            get().setAnchor(new Date());
+          }
+        }
       }, 15000);
     },
 
@@ -3619,21 +3632,29 @@ export const useStore = create((set, get) => {
      * can't run a stopped entry again, so there the same timer starts anew from the old start and the
      * stopped entry goes. Answers false when it failed.
      */
-    async resumeTimer(entry) {
+    async resumeTimer(entry, { stopped = null } = {}) {
+      const project = get().settings.projects.find((p) => p.id === entry.projectId);
+      if (!project || !(entry.togglId ? project.toggl : project.time)) return false;
       // Another timer started since the stop makes way, as everywhere: one runs at a time. A stop that
       // needs its form leaves everything as it is. In the same Toggl account Toggl stops that one itself.
       const other = get().running();
       let left = false;
-      if (other && other.id !== entry.id && other.source !== 'toggl' && !(await get().stopTimer(other, { quiet: true }))) return false;
+      if (other && other.id !== entry.id && other.source !== 'toggl' && !(await get().stopTimer(other, { quiet: true, then: { resume: entry } }))) return false;
+      let madeWay = other && other.id !== entry.id && other.source !== 'toggl' ? other : stopped;
       for (const e of get().togglEntries.filter((x) => x.running && x.id !== entry.id && !(entry.togglId && acctOf(x) === acctOf(entry)))) {
         // Toggl can't be reached or refuses: this one runs on all the same, and that one is named (as a start).
-        if (!(await get().stopTogglTimer(e, { quiet: true }))) left = true;
+        if (await get().stopTogglTimer(e, { quiet: true })) madeWay ||= e;
+        else left = true;
       }
       if (left) toast(t('timer.togglRuns'), 'error');
-      const project = get().settings.projects.find((p) => p.id === entry.projectId);
+      // Refused: the timer that made way can run on.
+      const refused = (e) => {
+        toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
+        if (madeWay) get().pushUndo(t('timer.stopped'), () => get().resumeTimer(madeWay));
+        return false;
+      };
       if (entry.togglId) {
-        const cfg = project && project.toggl;
-        if (!cfg) return false;
+        const cfg = project.toggl;
         const acct = acctOf(cfg);
         try {
           const body = togglStartBody({ workspaceId: entry.workspaceId, description: entry.description || '', projectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: typeof entry.billable === 'boolean' ? entry.billable : undefined, tags: entry.tags || [], start: new Date(entry.start) });
@@ -3657,11 +3678,9 @@ export const useStore = create((set, get) => {
           }
           return true;
         } catch (e) {
-          toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
-          return false;
+          return refused(e);
         }
       }
-      if (!project || !project.time) return false;
       const cfg = project.time;
       try {
         const page = await inTurn(entry.id, () => timeN(project).update(entry.id, resumeProperties(cfg, get().timeStatusType[project.id] || 'status', entry.start)));
@@ -3676,8 +3695,7 @@ export const useStore = create((set, get) => {
         await Promise.all([get().loadTime(), get().loadRecent()]);
         return true;
       } catch (e) {
-        toast(t('toast.saveFailed', { error: errText(e) }), 'error');
-        return false;
+        return refused(e);
       }
     },
     /**
@@ -3685,7 +3703,7 @@ export const useStore = create((set, get) => {
      * (saveTogglEntry's), written on it after the stop: before it, they would open an entry that was
      * stopped elsewhere again. One that already ended in Toggl counts as stopped; false: it runs on.
      */
-    async stopTogglTimer(entry, { quiet = false, end: at = null, fields = null } = {}) {
+    stopTogglTimer: oneAtATimePer((entry) => entry.id, async (entry, { quiet = false, end: at = null, fields = null } = {}) => {
       try {
         const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
         const end = raw && raw.stop ? new Date(raw.stop) : new Date();
@@ -3711,7 +3729,7 @@ export const useStore = create((set, get) => {
         if (!quiet) toast(isTogglLimit(e) ? t('toggl.limit') : t('toast.saveFailed', { error: errText(e) }), 'error');
         return false;
       }
-    },
+    }),
     /** Deletes a Toggl entry after a yes/no question. */
     async deleteTogglEntry(entry) {
       const ok = await get().ask({ title: t('toggl.deleteTitle'), body: t('toggl.deleteBody', { title: entry.description || t('event.untitled') }), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });

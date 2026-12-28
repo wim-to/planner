@@ -613,7 +613,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     // "Ongedaan maken" stays 6 seconds.
                     val r = withTimeoutOrNull(6000) { snackbar.showSnackbar(text, res.getString(R.string.action_undo), duration = SnackbarDuration.Indefinite) }
                     if (r == null && shown == mine) snackbar.currentSnackbarData?.dismiss()
-                    if (r == SnackbarResult.ActionPerformed) { if (n is Notice.TimerStopped) vm.undoStop(undo) else vm.undo(undo) }
+                    if (r == SnackbarResult.ActionPerformed) { if (n is Notice.TimerStopped) vm.undoStop(undo, n.toggl) else vm.undo(undo) }
                 }
                 if (shown == mine) failedStop?.let { showFailedStop(it, Format.notice(res, it) ?: return@let) }
             }
@@ -738,7 +738,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             rememberStandardBottomSheetState(initialValue = if (view.sheetOpen) SheetValue.Expanded else SheetValue.PartiallyExpanded, skipHiddenState = true),
         )
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
-            val wide = maxWidth >= 840.dp
+            val wide = WindowLayout.wide(maxWidth.value, maxHeight.value)
+            val listWidth = WindowLayout.listWidth(maxWidth.value).dp
             // From here the small month and the list stand beside the week (Stages.kt).
             val beside = maxWidth >= CalendarStage.WIDE.dp
             LaunchedEffect(beside) { vm.setWide(beside) }
@@ -983,7 +984,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         Row(Modifier.padding(pad).fillMaxSize()) {
                             calendar(Modifier.weight(1f).fillMaxHeight())
                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            lists(Modifier.width(360.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
+                            lists(Modifier.width(listWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
                         }
                     } else {
                         full(Modifier.padding(pad).fillMaxSize())

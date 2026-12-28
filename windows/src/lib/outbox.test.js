@@ -1183,3 +1183,27 @@ test('which try made the event: one that emptied fields does not win from the on
   assert.equal(madeBy('google', { ...first, later: [later] }, { id: 'e', summary: 'Overleg' }).body.summary, 'Overleg');
   assert.equal(madeBy('google', { ...first, later: [later] }, { id: 'e', summary: 'Nieuw' }).body.summary, 'Nieuw');
 });
+
+test('time tracked on a task that was made and deleted offline is kept, without the task', async () => {
+  for (const tried of [false, true]) {
+    let online = false;
+    const sent = [];
+    const send = async (_, r) => {
+      if (!online) return { status: 0, data: null };
+      sent.push(r);
+      if (JSON.stringify(r).includes('local-')) return { status: 400, data: {} };
+      if (r.path.endsWith('/query')) return { status: 200, data: { results: [] } };
+      return { status: 200, data: { id: 'made' } };
+    };
+    const ob = createOutbox({ storage: memStorage(), send });
+    // Behind a write that waits, so the create itself was never sent.
+    if (!tried) await ob.request('notion', { method: 'PATCH', path: 'pages/x', body: { properties: { A: { checkbox: true } } } });
+    const task = (await ob.request('notion', { method: 'POST', path: 'pages', body: { parent: { database_id: 'tasks' }, properties: { Name: { title: [{ text: { content: 'T' } }] } } } })).data.id;
+    await ob.request('notion', { method: 'POST', path: 'pages', body: { parent: { database_id: 'time' }, properties: { Name: { title: [{ text: { content: 'Work' } }] }, Task: { relation: [{ id: task }] } } } });
+    await ob.request('notion', { method: 'PATCH', path: `pages/${task}`, body: { archived: true } });
+    online = true;
+    const r = await ob.flush();
+    assert.deepEqual([r.failed.length, r.remaining], [0, 0]);
+    assert.deepEqual(sent.filter((x) => x.path === 'pages').map((x) => [x.body.parent.database_id, 'Task' in x.body.properties]), [['time', false]]);
+  }
+});
