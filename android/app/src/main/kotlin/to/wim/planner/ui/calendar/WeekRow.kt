@@ -190,4 +190,4 @@ internal fun ColumnDate(day: LocalDate, isToday: Boolean, logged: String, onTap:
 /** The white panel the calendar lies on under the tinted top of a phone, round at its top corners (Wim, 2026-12-28). */
 @Composable
 internal fun Modifier.calendarPanel(): Modifier =
-    this.clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+    this.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)

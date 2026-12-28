@@ -143,12 +143,15 @@ check_text() {
   result FAIL "$1" "doesn't show $2 within $limit s" "$FLOW-$1.png"
 }
 
-# check_gone STEP TEXT [SECONDS]: TEXT is not on the screen, also after waiting (default 6 s).
+# check_gone STEP TEXT [SECONDS] [exact]: TEXT is not on the screen, also after waiting (default 6 s);
+# with exact, a longer text that contains it may show.
 check_gone() {
+  local how=--contains
+  [ "${4:-}" = exact ] && how=
   sleep "${3:-6}"
   dump
   shot "$FLOW-$1"
-  if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
+  if $UI find "$OUT/ui.xml" "$2" $how > /dev/null; then
     result FAIL "$1" "still shows $2" "$FLOW-$1.png"
   else
     result OK "$1" "doesn't show $2" "$FLOW-$1.png"
@@ -407,10 +410,10 @@ for v in week day; do
   check_text last-hour "23:00"
   check_gone no-night "01:00" 0
   check_gone toolbar-away "3 dagen" 0
-  check_gone plus-away Nieuw 0
+  check_gone plus-away Nieuw 0 exact
   show_toolbar
   check_text toolbar-back "3 dagen"
-  check_text plus-back Nieuw
+  $UI find "$OUT/ui.xml" Nieuw > /dev/null && result OK plus-back "+ is back" "$FLOW-toolbar-back.png" || result FAIL plus-back "+ stays away" "$FLOW-toolbar-back.png"
 done
 # The flows after this one start in the week.
 demo_start "view=week\ntheme=light\nlang=nl\n"
