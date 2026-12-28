@@ -51,6 +51,8 @@ fun rememberGoogleSignIn(vm: PlannerViewModel, browser: () -> Unit): GoogleSignI
     val start: () -> Unit = start@{
         val activity = context as? Activity ?: return@start browser()
         if (busy) return@start
+        // Planner Dev signs in through the browser: any Google account, not only the ones on this phone.
+        if (context.packageName.endsWith(".debug")) return@start browser()
         busy = true
         scope.launch {
             val config = vm.nativeSignIn()
