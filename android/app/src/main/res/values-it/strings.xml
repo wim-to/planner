@@ -782,6 +782,7 @@
     <string name="gtt_err_invalid">Inserisci un indirizzo e-mail e l’oauth_token.</string>
     <string name="gtt_err_other">Qualcosa è andato storto. Riprova più tardi.</string>
     <string name="gtt_write_failed">L’orario non è stato salvato in Google Tasks: %1$s</string>
+    <string name="gtt_deadline_failed">La scadenza non è stata salvata in Google Tasks: %1$s</string>
     <string name="gtt_err_unknown">Google non mostra la modifica. Controlla in Google Calendar.</string>
     <string name="gtt_err_series">Google ha modificato anche un’altra ricorrenza di questa attività. Controlla la serie in Google Calendar.</string>
     <string name="gtt_done_failed">Non salvato: %1$s</string>

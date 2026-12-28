@@ -219,6 +219,17 @@ object GtaskTimes {
         return GttAccountView(hit != null, hit?.email ?: email, expired, error, detail.takeIf { error != null }, counts(tasks))
     }
 
+    /**
+     * The address under which Google Tasks times can write to the lists of the Google account [acct],
+     * or null: decides whether a new task there can get a deadline and a time (Wim, 2026-12-28).
+     * [labels]: every Google account and its address. The same rule as Windows' timesEmailOf.
+     */
+    fun emailOf(state: GttState?, labels: Map<String, String?>, acct: String): String? {
+        if (acct !in labels) return null
+        val main = acct == to.wim.planner.data.auth.Accounts.MAIN
+        return accountView(state, labels[acct].orEmpty(), if (main) labels.values.filterNotNull() else null).takeIf { it.connected }?.email
+    }
+
     private fun titleDay(title: String, day: String) = "$title\u0000$day"
 
     /** Indexed for matching; an occurrence of a repeating task is found by title and day (its own id never shows in the Tasks API). */

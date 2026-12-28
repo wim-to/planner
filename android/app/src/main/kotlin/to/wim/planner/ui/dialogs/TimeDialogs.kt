@@ -97,7 +97,6 @@ import to.wim.planner.data.model.PlanFields
 import to.wim.planner.data.model.PlanForm
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
-import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeEntry
 import to.wim.planner.data.model.TimeTracking
 import to.wim.planner.data.model.Toggl
@@ -834,15 +833,15 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         values = ExtraFields.initialValues(defs)
     }
     // Only the fields the service keeps (Wim, 2026-12-04): no deadline where the source's one date
-    // is the planning or the Notion database has none; for Google Tasks' date as the planning a time
-    // only with Google Tasks times.
+    // is the planning or the Notion database has none; for Google Tasks a deadline and a time only
+    // where Google Tasks times can write them, as on an open task (Wim, 2026-12-28).
     var hasDeadline by remember { mutableStateOf(true) }
-    LaunchedEffect(target?.first?.id, target?.second?.key) {
+    val gtt by vm.gtaskTimes.collectAsState()
+    LaunchedEffect(target?.first?.id, target?.second?.key, gtt) {
         val (p, src) = target ?: return@LaunchedEffect
         hasDeadline = vm.repo.newTaskHasDeadline(p.id, src.key)
     }
-    val gtt by vm.gtaskTimes.collectAsState()
-    val dayOnly = (target?.second as? GoogleTasksSource)?.dateIs == TaskSource.PLANNING && gtt?.connected != true
+    val dayOnly = remember(target, gtt) { (target?.second as? GoogleTasksSource)?.let { vm.repo.googleTimesEmail(it.acct) == null } == true }
     // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
     val startOnly = NewKinds.newTaskStartOnly(target?.second)
     val slots = if (dayOnly) emptyList() else PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)

@@ -266,6 +266,20 @@ export function accountTimes(state, email, others = null) {
   return { connected: !!hit, email: hit ? hit.email : email, expired, error: failed, counts: testCounts(tasks) };
 }
 
+/**
+ * The address under which Google Tasks times can write to the lists of the Google account `acct`, or
+ * null: decides whether a new task there can get a deadline and a time (Wim, 2026-12-28). `list`:
+ * every Google account ({acct, name, main}); `primary`: the main account's address when its sign-in
+ * gave none.
+ */
+export function timesEmailOf(state, list, acct, primary = '') {
+  const account = (list || []).find((a) => a.acct === acct);
+  if (!account) return null;
+  const email = account.name || (account.main ? primary : '') || '';
+  const mine = accountTimes(state, email, account.main ? list.map((a) => a.name).filter(Boolean) : null);
+  return mine.connected ? mine.email : null;
+}
+
 /** Counts for the summary line. */
 export function testCounts(times) {
   const open = Object.values(times || {}).filter((t) => t && !t.done);

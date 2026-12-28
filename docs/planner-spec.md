@@ -401,7 +401,7 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
 - Toggl and the Notion time database: every field shown is written.
 A task whose planning is read-only can't be dropped on the calendar; one that takes only a day can
 be dropped on a day but not on a time, a time slot or a meeting, and isn't offered in a slot's or
-meeting's task picker. The new-task form shows a deadline only where the source keeps one, and no end where the planning is the service's one date (Google Tasks, ClickUp with its due date as the planning): those keep only a start.
+meeting's task picker. The new-task form shows a deadline only where the source keeps one (Google Tasks: a day, where Google Tasks (advanced) is connected for the list's own account, which also decides whether a time can be picked), and no end where the planning is the service's one date (Google Tasks, ClickUp with its due date as the planning): those keep only a start.
 **Time database** (Wim, 2026-12-03): the description is always the database's title property
 (`title` follows the schema, there is no choice). `opdracht` is no longer a separate field: an
 `opdracht` from before moves into `extraProps` as the first entry, a required `relation`, and is
@@ -2363,7 +2363,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      the project's time slots; a time picked in the calendar fills it in (a click or tap gives only
      a start, a dragged range a start and an end), and a slot picked puts
      the new task into it). For a Google Tasks list also Notities, as on an open task (Wim, 2026-12-27; a
-     shared link goes under them). Android share target "Delen naar Planner": shared text/link →
+     shared link goes under them) and Deadline, a day (Wim, 2026-12-28; written through Google Tasks
+     (advanced), so only there; one Google refuses is told and the task stays without). What an open
+     task lets you fill in, this form does too. Android share target "Delen naar Planner": shared text/link →
      new task form prefilled (title = text or page title, URL in the task's URL/description).
   6. Invitations: in the Afspraak panel for an event with guests where you are an attendee:
      Ja / Nee / Misschien (writes only your own responseStatus, sendUpdates=all as Google does for

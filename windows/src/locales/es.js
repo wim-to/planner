@@ -919,6 +919,7 @@ export default {
   'gtt.errInvalid': 'Indica una dirección de correo y el oauth_token.',
   'gtt.errOther': 'Algo salió mal. Inténtalo más tarde.',
   'gtt.writeFailed': 'La hora no se guardó en Google Tasks: {error}',
+  'gtt.deadlineFailed': 'La fecha límite no se guardó en Google Tasks: {error}',
   'gtt.timeNotSaved': 'Google Tasks solo guarda el día aquí.',
   'task.readOnlyPlanning': 'Cambia esta planificación en el servicio de la tarea.',
   'gtasks.repeatingWhen': 'La fecha y la hora de una tarea repetida se cambian en Google Tasks.',
