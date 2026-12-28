@@ -1377,8 +1377,9 @@ private fun DayColumn(
         }
         // The selected block's handle: drag it up or down to change where the block ends, in
         // quarter hours (Google Calendar's handle). Only a block Planner may change has one.
+        // One that runs past midnight has it only in the day it ends: a drag ends in its own day.
         // A planned routine's moment in Google Calendar has one too (as long as its event).
-        blocks.firstOrNull { it.key == selectedKey && ((it.event != null && canResize(it.event, model)) || (it.moment != null && !it.noEnd)) }?.let { b ->
+        blocks.firstOrNull { it.key == selectedKey && ((it.event != null && canResize(it.event, model) && Planning.resizesIn(it.event.end, dayEnd)) || (it.moment != null && !it.noEnd)) }?.let { b ->
             val (bStart, bEnd) = b.event?.let { it.start to it.end } ?: (b.start to b.end)
             val itemKey = b.event?.key ?: b.key
             val save: (Long) -> Unit = { end -> b.event?.let { onResizeEvent(it, end) } ?: b.moment?.let { onResizeMoment(it, ((end - bStart) / Dates.MINUTE).toInt()) } }

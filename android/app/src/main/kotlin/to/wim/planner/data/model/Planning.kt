@@ -178,6 +178,9 @@ object Planning {
     fun resizeMinute(startMinute: Int, fingerMinute: Double, step: Int = SNAP_MINUTES): Int =
         maxOf(startMinute + step, (Math.round(fingerMinute / step) * step).toInt()).coerceAtMost(24 * 60)
 
+    /** Whether a block that ends at [end] can be resized in the day that ends at [dayEnd] (the PC's `resizable`). */
+    fun resizesIn(end: Long, dayEnd: Long): Boolean = end <= dayEnd
+
     /** Snaps a minute-of-day to the grid and keeps a block of [duration] minutes inside the day. */
     fun snapMinute(minute: Int, step: Int = SNAP_MINUTES, duration: Int = step): Int =
         (Math.round(minute / step.toDouble()) * step).toInt().coerceIn(0, latestStart(duration))

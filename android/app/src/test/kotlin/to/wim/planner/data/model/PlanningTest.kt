@@ -292,6 +292,16 @@ class PlanningTest {
     }
 
     @Test
+    fun anEventPastMidnightIsResizedOnlyInTheDayItEnds() {
+        val zone = java.time.ZoneId.of("Europe/Brussels")
+        fun at(day: Int, hour: Int) = java.time.LocalDateTime.of(2026, 12, day, hour, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = at(26, 6)
+        assertEquals("the day it starts", false, Planning.resizesIn(end, dayEnd = at(26, 0)))
+        assertEquals("the day it ends", true, Planning.resizesIn(end, dayEnd = at(27, 0)))
+        assertEquals("until 24:00", true, Planning.resizesIn(at(26, 0), dayEnd = at(26, 0)))
+    }
+
+    @Test
     fun aBlockDroppedLateStartsItsOwnLengthBeforeMidnight() {
         // 2 hours dropped at 23:30 start at 22:00.
         assertEquals(22 * 60, Planning.dropMinute(23.5 * 60, 0.0, duration = 120))

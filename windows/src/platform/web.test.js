@@ -118,6 +118,7 @@ test('a tab whose account changed in another tab writes nothing more and starts 
   assert.equal(two.storage.get('planner.sync.settings'), null);
   assert.equal((await two.request('google', { path: 'users/me/calendarList' })).status, 401);
   assert.equal(reloads, 1);
+  assert.equal(two.restarting(), true);
 });
 
 test('Google Drive: the picker opens in its own window and answers on the channel', async () => {
