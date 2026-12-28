@@ -484,7 +484,7 @@ export function routineTools({ ToolError }) {
         required: ['routine', 'date'],
         additionalProperties: false,
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       run: planRoutine,
     },
     {

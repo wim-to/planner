@@ -908,6 +908,12 @@ export const useStore = create((set, get) => {
       });
       if (typeof window !== 'undefined') {
         window.addEventListener('online', () => get().refreshAll({ quiet: true }));
+        // The browser's Back or closing the tab: the browser asks before a form with unsaved changes is lost.
+        if (platform.kind === 'web') {
+          window.addEventListener('beforeunload', (e) => {
+            if (leaveGuard.dirty() && !platform.restarting?.()) e.preventDefault();
+          });
+        }
         window.addEventListener('offline', () => set({ online: false }));
       }
       // The tray menu and the taskbar's jump list (also when Planner was started from it).
@@ -1073,6 +1079,8 @@ export const useStore = create((set, get) => {
     async signIn(service, { add = false } = {}) {
       const { platform } = get();
       const main = service === 'google' && !add;
+      // The website leaves for the sign-in: the form's own question first, as staying after the browser's would hang the sign-in.
+      if (platform.kind === 'web' && !(await get().leavePanel(leaveGuard.dirty() ? undefined : () => {}))) return;
       set({ signingIn: service });
       try {
         const signed = await platform.signIn(service, main ? undefined : { add: true });

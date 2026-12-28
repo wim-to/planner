@@ -64,7 +64,8 @@ object Restore {
     /** Whether everything [r] is about was surely done or skipped ([NotifyRestore.over]). */
     private fun over(app: PlannerApp, r: Reminder): Boolean {
         val st = app.routines.state.value
-        return NotifyRestore.over(r, app.repository.state.value.data.tasks, st.list, st.all, app.routines.now(), app.repository.settings.value.weekStart)
+        val tasks = app.repository.state.value.data.tasks + app.repository.doneHere.values
+        return NotifyRestore.over(r, tasks, st.list, st.all, app.routines.now(), app.repository.settings.value.weekStart)
     }
 
     /** Whether what [r] is about is still there and not done: a task in the loaded list, a routine moment not ticked off. */

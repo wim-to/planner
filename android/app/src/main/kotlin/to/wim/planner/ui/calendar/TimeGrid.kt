@@ -1527,8 +1527,9 @@ private fun DayColumn(
         }
         // The selected block's handle: drag it up or down to change where the block ends, in
         // quarter hours (Google Calendar's handle). Only a block Planner may change has one.
+        // One that runs past midnight has it only in the day it ends: a drag ends in its own day.
         // A planned routine's moment in Google Calendar has one too (as long as its event).
-        blocks.firstOrNull { it.key == selectedKey && ((it.event != null && canResize(it.event, model)) || (it.moment != null && !it.noEnd)) }?.let { b ->
+        blocks.firstOrNull { it.key == selectedKey && ((it.event != null && canResize(it.event, model) && Planning.resizesIn(it.event.end, dayEnd)) || (it.moment != null && !it.noEnd)) }?.let { b ->
             val (bStart, bEnd) = b.event?.let { it.start to it.end } ?: (b.start to b.end)
             val itemKey = b.event?.key ?: b.key
             val save: (Long) -> Unit = { end -> b.event?.let { onResizeEvent(it, end) } ?: b.moment?.let { onResizeMoment(it, ((end - bStart) / Dates.MINUTE).toInt()) } }
@@ -1938,10 +1939,17 @@ private fun TaskChip(
 private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, oneLine: Boolean = false, narrow: Boolean = false, upright: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
+    val kind = stringResource(R.string.kind_task)
+    val planned = Planning.planOf(t, ZoneId.systemDefault())?.let { Format.planned(t, it) }
+    // The time isn't written on the block; a screen reader still says it.
+    val spoken = Modifier.semantics {
+        contentDescription = listOfNotNull(kind, t.title, planned).joinToString()
+    }
     // One block, narrow or wide: its day changes width while it is dragged, and a new block would end the drag.
     Box(
         modifier.plannedLook(color, surface, shape)
             .clickable(onClick = onOpen)
+            .then(spoken)
             .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
             // A task with no end is [oneLine] high.
             .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (oneLine) 0.dp else if (narrow) NARROW_PAD else 2.dp),

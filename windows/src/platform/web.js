@@ -44,6 +44,8 @@ export function createWebPlatform({ storage, pending, location, history, fetchIm
   return {
     kind: 'web',
     storage: ownStorage,
+    /** This tab starts again for another account: nothing in it can be saved any more. */
+    restarting: () => restarting,
     /** Runs `fn` while no other tab does the same job; answers `busy` at once when one does. */
     alone: (name, fn, busy) => (locks ? locks.request(name, { ifAvailable: true }, (lock) => (lock ? fn() : busy)) : fn()),
     accounts: async () => sessions.accounts(),
