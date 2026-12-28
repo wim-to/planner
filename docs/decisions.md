@@ -4512,3 +4512,22 @@ Planner". He approved a mockup of it. The rules are in `docs/planner-spec.md`, "
   `planning`. `dateIs` is still written, so an older version of the app keeps working, though it doesn't show a
   deadline kept in Planner.
 - Writing ClickUp's start date is tested with imitated answers only, not on a real task.
+
+## 2026-12-28: One calendar view instead of five
+
+Wim found the month and week views not made for a phone. After fourteen rounds of mockups he chose one calendar
+for every screen, and asked for the same behaviour on the phone, the tablet, the PC and the website.
+
+- **What:** the month with titles, a small month over the list of days, and the week with hours and one wide day are
+  stages of the same calendar. A handle on its edge moves between them. Dag, 3 dagen, the view buttons and
+  the fold-out month are gone. The rules are in `docs/planner-spec.md`, "One calendar view".
+- **Why no Dag:** the chosen day is wide in the week, so it has room for titles while the rest of the week stays in sight.
+- **Why a visible handle and not only a swipe:** the same control in every stage shows that there is more, and shows the way back.
+- **Each platform keeps its own look** (Wim): Material's drag handle and tonal blocks on Android, Fluent's splitter on the PC and the
+  website. Only Taken is a bottom sheet on the phone, as Material advises against stacked sheets.
+- **Deliberate difference:** a free hour in a narrow day makes something at once with a mouse; by touch the first tap makes
+  the day wide, as a finger can't aim at an hour there.
+- **Rejected on the way:** a week that opens inside the month on the PC (not consistent with the phone), a week without a wide day,
+  an arrow at the title to fold out the month, coloured lines for longer events in the small month, and a separate layout for very large screens.
+- **Stored data is unchanged:** the synced `view` keeps `month`, `schedule` and `week`; `day` and `3day` from older versions open the week.
+- This replaces the fold-out month (2026-11-29), the row of view buttons (2026-12-14) and "a clicked day always opens Dag" (2026-12-17).
