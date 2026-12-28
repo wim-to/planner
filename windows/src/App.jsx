@@ -4,19 +4,14 @@
 // (pc-shell, 2026-12-16, as the phone). Panels, keyboard shortcuts, settings and the first-run
 // setup. Forms open in the side panel (Panels.jsx).
 import { initialOf, sizedPhoto } from "./lib/profile.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Add20Regular,
     ArrowClockwise20Regular,
     ArrowRepeatAll20Filled,
     ArrowRepeatAll20Regular,
-    Calendar3Day20Regular,
-    CalendarAgenda20Regular,
-    CalendarDay20Regular,
     CalendarLtr20Filled,
     CalendarLtr20Regular,
-    CalendarMonth20Regular,
-    CalendarWorkWeek20Regular,
     CalendarToday20Regular,
     PersonCircle20Regular,
     TaskListLtr20Filled,
@@ -37,7 +32,7 @@ import {
 import { SCROLL_START, scrollStep } from "./lib/scrollAway.js";
 import { sourceId, useStore } from "./store/useStore.js";
 import { RoutinesBoard } from "./components/Routines.jsx";
-import { parseYMD, periodTitle, shiftAnchor, todayInView, viewRange } from "./lib/dates.js";
+import { parseYMD, periodTitle, todayInView } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
 import { backAllowed } from "./lib/dayOpen.js";
@@ -47,7 +42,6 @@ import {
     Confirm,
     Dialog,
     IconButton,
-    Segmented,
     Spinner,
     Toasts,
     useLocale,
@@ -61,9 +55,8 @@ import { routineProject } from "./lib/routineEvents.js";
 import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
 import { Onboarding, SetupCard } from "./components/Onboarding.jsx";
-import { defaultView } from "./lib/settings.js";
-import { labelsFit } from "./lib/viewRow.js";
-import { radioStep } from "./lib/uiHelpers.js";
+import { currentStage } from "./lib/calendarStage.js";
+import { useStage } from "./components/Stages.jsx";
 import { formatDate, formatTime } from "./lib/format.js";
 import { ymd } from "./lib/dates.js";
 import { canTrackTime, plusDay, plusKind } from "./lib/newKinds.js";
@@ -78,9 +71,8 @@ function openNew(s) {
     if (kind) return s.openPanel({ type: "new", kind });
     let day = null;
     if (s.device.main === "calendar") {
-        const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
-        const shown = viewRange(view, parseYMD(s.device.anchor), s.settings.weekStart).days.map(ymd);
-        const d = plusDay(shown, s.device.anchor, ymd(new Date()));
+        const stage = currentStage(s.device.view, s.settings.view, window.innerWidth);
+        const d = plusDay(stage, s.device.anchor, s.monthShown);
         if (d !== ymd(new Date())) day = d;
     }
     s.openPanel(day ? { type: "new", day } : { type: "new" });
@@ -191,7 +183,7 @@ export function App() {
 const SCROLL_AWAY_FROM = ".board-body, .cal-wrap .scroller, .cal-wrap .schedule";
 
 /**
- * Narrow window (under 600 px): the top bar, Kalender's view row and the header rows of Taken,
+ * Narrow window (under 600 px): the top bar and the header rows of Taken,
  * Routines and Tijd scroll away while the list or calendar scrolls down and come back as soon as
  * it scrolls up (lib/scrollAway.js). Every scroll of a main scroller is watched in one place; a
  * wider window, another tab or view and reduced motion alike start with everything shown.
@@ -345,19 +337,10 @@ function useShortcuts({ blocked, openHelp }) {
             )
                 return;
             e.preventDefault();
-            const view =
-                s.device.view ||
-                defaultView(s.settings.view, window.innerWidth);
             if (action.startsWith("view:")) s.setView(action.slice(5));
             else if (action === "today") s.setAnchor(new Date());
             else if (action === "next" || action === "prev")
-                s.setAnchor(
-                    shiftAnchor(
-                        view,
-                        parseYMD(s.device.anchor),
-                        action === "next" ? 1 : -1,
-                    ),
-                );
+                s.step(action === "next" ? 1 : -1);
             else if (action === "new") openNew(s);
             else if (action === "help") helpOpen();
         };
@@ -365,7 +348,7 @@ function useShortcuts({ blocked, openHelp }) {
         return () => window.removeEventListener("keydown", onKey);
     }, []);
 
-    // Back after a day clicked in Planning, Maand, Week or 3 dagen (Wim, 2026-12-17, as on the phone):
+    // Back after a clicked day moved the calendar on (Wim, 2026-12-17, as on the phone):
     // the mouse's back button or Alt+Left, on the Kalender tab with nothing on top ([backAllowed]).
     useEffect(() => {
         const ok = () => {
@@ -405,27 +388,15 @@ function useShortcuts({ blocked, openHelp }) {
 function CalendarNav() {
     const t = useT();
     const locale = useLocale();
-    const view = useStore(
-        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
-    );
-    const anchor = useStore((s) => s.device.anchor);
-    const weekStart = useStore((s) => s.settings.weekStart);
-    const { setAnchor } = useStore.getState();
-    const a = parseYMD(anchor);
+    // The month on screen, or of the chosen day; the dates of the week are above its days.
+    const day = useStore((s) => s.monthShown || s.device.anchor);
+    const { setAnchor, step } = useStore.getState();
     const short = useMedia("(max-width: 1299px)");
-    const title = periodTitle(
-        view,
-        a,
-        viewRange(view, a, weekStart).days,
-        locale,
-        short,
-    );
-    const monthOpen = useStore((s) => s.monthOpen);
-    const toggleMonth = useStore((s) => s.toggleMonth);
+    const title = periodTitle("month", parseYMD(day), [], locale, short);
     const phone = useMedia("(max-width: 599px)");
     return (
         <>
-            {/* Vandaag first, as up to 1.53.3 (a phone-width window has it in the view row). */}
+            {/* Vandaag first, as up to 1.53.3 (a phone-width window has an icon at the right). */}
             {!phone && (
                 <button
                     type="button"
@@ -440,58 +411,38 @@ function CalendarNav() {
             )}
             <IconButton
                 label={t("view.prev")}
-                onClick={() => setAnchor(shiftAnchor(view, a, -1))}
+                onClick={() => step(-1)}
             >
                 <ChevronLeft20Regular />
             </IconButton>
             <IconButton
                 label={t("view.next")}
-                onClick={() => setAnchor(shiftAnchor(view, a, 1))}
+                onClick={() => step(1)}
             >
                 <ChevronRight20Regular />
             </IconButton>
             <h1 className="period ellipsis" aria-live="polite">
-                {/* Tapping the period folds a month out below it, as in Google Calendar; not in Maand, which already is the month (Wim, 2026-12-05). */}
-                {view === "month" ? (
-                    <span className="ellipsis">{title}</span>
-                ) : (
-                    <button
-                        type="button"
-                        className="period-btn"
-                        aria-expanded={monthOpen}
-                        aria-label={`${title}, ${t("view.chooseDate")}`}
-                        onClick={toggleMonth}
-                    >
-                        <span className="ellipsis">{title}</span>
-                        {monthOpen ? (
-                            <ChevronUp16Regular />
-                        ) : (
-                            <ChevronDown16Regular />
-                        )}
-                    </button>
-                )}
+                {title}
             </h1>
         </>
     );
 }
 
-/** Whether today is in view: the shown days or month, or Planning's and Maand's own report of today's row on screen. */
+/** Whether today is in view: the days of the week, the day the list is on, or the month's own report of today's week. */
 function useTodayShown() {
-    const view = useStore(
-        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
-    );
+    const stage = useStage();
     const anchor = useStore((s) => s.device.anchor);
     const weekStart = useStore((s) => s.settings.weekStart);
     const now = useStore((s) => s.now);
-    const scheduleToday = useStore((s) => s.scheduleToday);
     const monthToday = useStore((s) => s.monthToday);
-    if (view === "schedule") return scheduleToday;
-    if (view === "month" && monthToday !== null) return monthToday;
-    return todayInView(view, parseYMD(anchor), weekStart, new Date(now));
+    // The list is on its chosen day.
+    if (stage === "schedule") return anchor === ymd(new Date(now));
+    if (stage === "month" && monthToday !== null) return monthToday;
+    return todayInView(stage, parseYMD(anchor), weekStart, new Date(now));
 }
 
 /**
- * Vandaag at the end of the views (Wim, 2026-12-16, as the phone): always in its place, only dimmed
+ * Vandaag in a phone-width window's toolbar (as the phone): always in its place, only dimmed
  * while today is already in view, so nothing beside it moves.
  */
 function TodayButton() {
@@ -512,144 +463,7 @@ function TodayButton() {
     );
 }
 
-/** The views in the phone's order (Wim, 2026-12-16): Planning, Maand, Week, 3 dagen, Dag. */
-const VIEWS = [
-    ["schedule", "view.schedule"],
-    ["month", "view.month"],
-    ["week", "view.week"],
-    ["3day", "view.3day"],
-    ["day", "view.day"],
-];
-
-const VIEW_ICONS = {
-    day: CalendarDay20Regular,
-    "3day": Calendar3Day20Regular,
-    week: CalendarWorkWeek20Regular,
-    month: CalendarMonth20Regular,
-    schedule: CalendarAgenda20Regular,
-};
-
-/** The toolbar's room beside the view switch: Vandaag, the arrows, the period, the spinner, the filter and the gaps. */
-const HEAD_ROOM = 430;
-
-/**
- * The view switch in the calendar's toolbar. Beside an open Taken list in a smaller window the names
- * don't all fit: then only the chosen view keeps its name and the others show their icon, as in the
- * phone-width row, so the period stays readable.
- */
-function ViewSwitch() {
-    const t = useT();
-    const view = useStore(
-        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
-    );
-    const setView = useStore((s) => s.setView);
-    const ref = useRef(null);
-    const [all, setAll] = useState(true);
-    const labels = VIEWS.map(([, l]) => t(l)).join("|");
-    useLayoutEffect(() => {
-        const head = ref.current?.closest(".cal-head");
-        if (!head) return undefined;
-        const ctx = document.createElement("canvas").getContext("2d");
-        const measure = () => {
-            const button = ref.current?.querySelector("button");
-            if (!button) return;
-            ctx.font = getComputedStyle(button).font;
-            const widths = labels.split("|").map((l) => ctx.measureText(l).width);
-            setAll(labelsFit(widths, head.clientWidth - HEAD_ROOM, 25, 0));
-        };
-        measure();
-        const ro = new ResizeObserver(measure);
-        ro.observe(head);
-        return () => ro.disconnect();
-    }, [labels]);
-    const views = VIEWS.map(([v, l]) => {
-        const Icon = VIEW_ICONS[v];
-        return [v, t(l), all || v === view ? null : <Icon key={v} />];
-    });
-    // The views as buttons side by side, Fluent's segmented choice (Wim, 2026-12-17: no drop-down).
-    return (
-        <div className="view-seg" ref={ref}>
-            <Segmented label={t("view.label")} value={view} onChange={setView} options={views} />
-        </div>
-    );
-}
-
-/**
- * Phone-width window: the views as a row of buttons under the calendar's toolbar, then Vandaag, as
- * on the phone (Wim, 2026-12-16). When the labels don't all fit (lib/viewRow.js), only the chosen
- * view keeps its label and the others show their icon.
- */
-function ViewRow() {
-    const t = useT();
-    const view = useStore(
-        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
-    );
-    const setView = useStore((s) => s.setView);
-    // It goes with the top bar when the calendar scrolls down.
-    const folded = useStore((s) => s.scrolledAway);
-    const ref = useRef(null);
-    const [all, setAll] = useState(true);
-    const views = VIEWS.map(([v, l]) => [v, t(l)]);
-    const labels = views.map(([, l]) => l).join("|");
-    useLayoutEffect(() => {
-        const row = ref.current;
-        if (!row) return undefined;
-        const ctx = document.createElement("canvas").getContext("2d");
-        const measure = () => {
-            const button = row.querySelector("button");
-            if (!button || !row.clientWidth) return;
-            ctx.font = getComputedStyle(button).font;
-            const widths = labels.split("|").map((l) => ctx.measureText(l).width);
-            setAll(labelsFit(widths, row.clientWidth, 16, 2));
-        };
-        measure();
-        const ro = new ResizeObserver(measure);
-        ro.observe(row);
-        return () => ro.disconnect();
-    }, [labels]);
-    const current = views.findIndex(([v]) => v === view);
-    const onKeyDown = (e) => {
-        const next = radioStep(e.key, current, views.length);
-        if (next === -1) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setView(views[next][0]);
-        ref.current.querySelectorAll('[role="radio"]')[next]?.focus();
-    };
-    return (
-        <div className={`view-row-wrap${folded ? " folded" : ""}`} aria-hidden={folded || undefined}>
-            <div
-                className={`view-row${all ? "" : " icons"}`}
-                role="radiogroup"
-                aria-label={t("view.label")}
-                ref={ref}
-                onKeyDown={onKeyDown}
-            >
-                {views.map(([v, l], i) => {
-                    const on = v === view;
-                    const Icon = VIEW_ICONS[v];
-                    return (
-                        <button
-                            key={v}
-                            type="button"
-                            role="radio"
-                            aria-checked={on}
-                            aria-label={l}
-                            title={l}
-                            tabIndex={folded ? -1 : i === Math.max(0, current) ? 0 : -1}
-                            onClick={() => setView(v)}
-                        >
-                            {all || on ? l : <Icon />}
-                        </button>
-                    );
-                })}
-            </div>
-            <TodayButton />
-        </div>
-    );
-}
-
-/** The calendar's own toolbar, inside its frame: the arrows, the period, the views, Vandaag and the calendar's filter. */
+/** The calendar's own toolbar, inside its frame: the arrows, the month, Vandaag and the calendar's filter. */
 function CalendarHead() {
     const t = useT();
     const google = useStore((s) => s.accounts.google.connected);
@@ -675,7 +489,7 @@ function CalendarHead() {
                     </>
                 )}
             </span>
-            {!phone && <ViewSwitch />}
+            {phone && <TodayButton />}
             {google && (
                 <IconButton
                     label={filtered ? `${label}, ${t("shell.filterOn")}` : label}
@@ -933,7 +747,6 @@ function NavRail() {
 function Main() {
     const t = useT();
     const wide = useMedia("(min-width: 900px)");
-    const phone = useMedia("(max-width: 599px)");
     const google = useStore((s) => s.accounts.google.connected);
     const signIn = useStore((s) => s.signIn);
     const signingIn = useStore((s) => s.signingIn);
@@ -975,7 +788,6 @@ function Main() {
         <div className="main" id="main-pane">
             <main className="cal-wrap" aria-label={t("cal.label")}>
                 <CalendarHead />
-                {phone && <ViewRow />}
                 <Calendar />
             </main>
             {wide ? <Sidebar /> : <Dock />}
@@ -991,16 +803,12 @@ const BOARDS = { tasks: TasksBoard, routines: RoutinesBoard, time: TimeBoard };
  */
 function DrawerHead({ open, sheet = false }) {
     const t = useT();
-    const { setDevice, toggleMonth } = useStore.getState();
+    const { setDevice } = useStore.getState();
     const changed = useStore((s) => {
         const ids = s.calendars.map((c) => c.id);
         return drawerChanged(s.settings, ids, filterHidden(s.device.calFilter, s.settings, ids));
     });
-    const toggle = () => {
-        // The folded-out month and the open sheet do not fit together on a phone.
-        if (sheet && !open && useStore.getState().monthOpen) toggleMonth();
-        setDevice({ dockOpen: !open });
-    };
+    const toggle = () => setDevice({ dockOpen: !open });
     const Fold = open ? ChevronDown16Regular : ChevronUp16Regular;
     const label = t("shell.filterDrawer");
     return (
@@ -1062,9 +870,7 @@ function Sidebar() {
 /** Under the calendar on a narrow window: the same as a sheet, folded to its head or half open. */
 function Dock() {
     const t = useT();
-    // While the month is folded out under the title, the sheet folds down to its head so the whole
-    // month fits above it (on a phone there is no room for both). Opening the sheet folds the month back.
-    const open = useStore((s) => s.device.dockOpen && !s.monthOpen);
+    const open = useStore((s) => s.device.dockOpen);
     return (
         <section className={`dock ${open ? "" : "closed"}`} aria-label={t("side.label")}>
             <DrawerHead open={open} sheet />

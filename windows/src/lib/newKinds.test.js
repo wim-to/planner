@@ -170,11 +170,10 @@ test('a new time slot starts busy or free as its project says; an event as Hele 
   assert.equal(newItemTransparency('event', false, { slotFree: true }), 'opaque');
 });
 
-test('"+" makes it on today when shown, else on the day the view shows', () => {
-  const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
-  assert.equal(plusDay(week, '2026-12-07', '2026-12-09'), '2026-12-09');
-  assert.equal(plusDay(['2026-12-23'], '2026-12-23', '2026-12-09'), '2026-12-23');
-  const later = ['2026-12-21', '2026-12-22', '2026-12-23'];
-  assert.equal(plusDay(later, '2026-12-22', '2026-12-09'), '2026-12-22');
-  assert.equal(plusDay(later, '2026-12-09', '2026-12-09'), '2026-12-21');
+test('"+" makes it on the chosen day, or in the month the full month was scrolled to', () => {
+  assert.equal(plusDay('week', '2026-12-09', null), '2026-12-09');
+  assert.equal(plusDay('month', '2026-12-09', null), '2026-12-09');
+  assert.equal(plusDay('month', '2026-12-09', '2027-02-01'), '2027-02-01');
+  // The small month scrolled on: the day in the list or the week stays the chosen one.
+  assert.equal(plusDay('schedule', '2026-12-09', '2027-02-01'), '2026-12-09');
 });

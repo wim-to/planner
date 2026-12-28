@@ -421,8 +421,11 @@ test('Planning items grow with their length up to a cap; all-day items are mediu
   assert.equal(scheduleItemHeight(60), 61);
   assert.equal(scheduleItemHeight(120), 78);
   assert.equal(scheduleItemHeight(600), 112);
-  assert.equal(scheduleItemHeight(null), 64);
+  assert.equal(scheduleItemHeight(null), 44);
   assert.ok(scheduleItemHeight(30) < scheduleItemHeight(90));
+  // Beside the week.
+  assert.equal(scheduleItemHeight(0, true), 34);
+  assert.equal(scheduleItemHeight(null, true), 34);
 });
 
 test('resizeEnd: snaps the dragged end, keeps a quarter and stops at midnight', () => {

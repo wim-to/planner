@@ -33,8 +33,6 @@ export default {
   'signin.google': 'Se connecter avec Google',
 
   'view.label': 'Affichage',
-  'view.day': 'Jour',
-  'view.3day': '3 jours',
   'view.week': 'Semaine',
   'view.month': 'Mois',
   'view.schedule': 'Planning',
@@ -43,9 +41,6 @@ export default {
   'view.today': 'Aujourd’hui',
   'view.prev': 'Précédent',
   'view.next': 'Suivant',
-  'view.chooseDate': 'Choisir une date',
-  'view.prevMonth': 'Mois précédent',
-  'view.nextMonth': 'Mois suivant',
 
 
   'search.open': 'Rechercher (Ctrl+K)',
@@ -59,8 +54,6 @@ export default {
   'search.event': 'Événement',
 
   'shortcuts.title': 'Raccourcis clavier',
-  'shortcuts.view:day': 'Jour',
-  'shortcuts.view:3day': '3 jours',
   'shortcuts.view:week': 'Semaine',
   'shortcuts.view:month': 'Mois',
   'shortcuts.today': 'Aller à aujourd’hui',

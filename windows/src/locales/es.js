@@ -33,8 +33,6 @@ export default {
   'signin.google': 'Iniciar sesión con Google',
 
   'view.label': 'Vista',
-  'view.day': 'Día',
-  'view.3day': '3 días',
   'view.week': 'Semana',
   'view.month': 'Mes',
   'view.schedule': 'Agenda',
@@ -43,9 +41,6 @@ export default {
   'view.today': 'Hoy',
   'view.prev': 'Anterior',
   'view.next': 'Siguiente',
-  'view.chooseDate': 'Elige una fecha',
-  'view.prevMonth': 'Mes anterior',
-  'view.nextMonth': 'Mes siguiente',
 
 
   'search.open': 'Buscar (Ctrl+K)',
@@ -59,8 +54,6 @@ export default {
   'search.event': 'Evento',
 
   'shortcuts.title': 'Atajos de teclado',
-  'shortcuts.view:day': 'Día',
-  'shortcuts.view:3day': '3 días',
   'shortcuts.view:week': 'Semana',
   'shortcuts.view:month': 'Mes',
   'shortcuts.today': 'Ir a hoy',

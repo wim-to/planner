@@ -1,22 +1,28 @@
+import { WIDE } from './calendarStage.js';
+
 /**
- * A day clicked in Week, 3 dagen, Maand or Planning always opens in Dag (Wim, 2026-12-17; before,
- * it opened in Dag or Planning, whichever was used last). Android: `DayOpen`.
+ * Where a clicked day goes in the one calendar view (Wim, 2026-12-28; before, it opened Dag): from the full
+ * month to that day in the list, or on a wide window in the week beside it. In the small month, the list
+ * and the week the day is only chosen; clicked again (`again`) in the small month, it opens the week.
+ * Android: `DayOpen`.
  */
-export function dayOpenTarget() {
-  return 'day';
+export function dayOpenTarget(from, { width, again = false }) {
+  if (from === 'month') return width >= WIDE ? 'week' : 'schedule';
+  if (from === 'schedule') return again ? 'week' : 'schedule';
+  return 'week';
 }
 
 /**
- * Where Back (the mouse's back button or Alt+Left) goes after a day opened from [from] at [anchor]:
- * that view and day (Wim, 2026-12-17, as on the phone). A day clicked while already in Dag keeps the
- * [earlier] way back. Android: `DayOpen.backTo`.
+ * Where Back (the mouse's back button or Alt+Left) goes after a clicked day moved the calendar from stage
+ * [from] to [to]: that stage and its chosen day (Wim, 2026-12-17, as on the phone). A day that only is
+ * chosen keeps the [earlier] way back. Android: `DayOpen.backTo`.
  */
-export function dayBackTo(from, anchor, earlier) {
-  return from !== dayOpenTarget(from) ? { view: from, anchor } : earlier || null;
+export function dayBackTo(from, to, place, earlier) {
+  return from !== to ? { view: from, ...place } : earlier || null;
 }
 
 /**
- * Whether the mouse's back button or Alt+Left goes back to the view a day was opened from
+ * Whether the mouse's back button or Alt+Left goes back to the stage a day was opened from
  * ([dayBackTo]): on the Kalender tab with nothing on top of it (a panel, a question, onboarding or
  * Help), and not while typing.
  */
