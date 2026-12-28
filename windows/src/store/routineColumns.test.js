@@ -188,3 +188,22 @@ test("panel retry: row put back after its first move was saved", async () => {
     assert.ok(ok);
     assert.equal(get().events[0].start.getHours(), 8);
 });
+
+test("an expired Notion sign-in keeps the routines that were loaded, and says so", async () => {
+    const w = world();
+    const d = device(w.n);
+    await d.get().loadRoutines();
+    assert.equal(d.get().routines.list.length, 2);
+    const s = d.get();
+    s.accounts.notion.connected = false;
+    s.accounts.list = { notion: [{ acct: "0", expired: true }] };
+    assert.equal(s.routinesReady(), true);
+    await d.get().loadRoutines();
+    assert.equal(d.get().routines.list.length, 2);
+    assert.equal(d.get().routines.error.includes("account.expired"), true);
+    // Disconnected: nothing of it belongs here.
+    s.accounts.list = { notion: [] };
+    assert.equal(s.routinesReady(), false);
+    await d.get().loadRoutines();
+    assert.deepEqual(d.get().routines.list, []);
+});

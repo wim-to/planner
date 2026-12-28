@@ -3635,10 +3635,10 @@ function SearchPanel({ onClose }) {
         return search(
             q,
             // The loaded weeks, as the line under the results says (`events` holds the coming days too).
-            { tasks, events: events.filter((e) => eventShown(e) && (!loadedRange || (e.end > loadedRange.from && e.start < loadedRange.to))) },
+            { tasks, events: events.filter((e) => eventShown(e) && (!loadedRange || (e.end > loadedRange.from && e.start < loadedRange.to))), projects },
             20,
         );
-    }, [q, tasksMap, events, loadedRange]);
+    }, [q, tasksMap, events, loadedRange, projects]);
     const nothing = searchState({ query: q, found: results.length, loading, failed });
     // Only the loaded weeks are searched: an event outside them is not "not found" (Android too).
     const day = (d) => fmtDate(d, locale, { day: "numeric", month: "short", year: "numeric" });

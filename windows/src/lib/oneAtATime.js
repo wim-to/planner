@@ -32,3 +32,16 @@ export function oneAtATimePer(keyOf, fn, whileBusy = false) {
     }
   };
 }
+
+/**
+ * As oneAtATimePer, but a call while the same thing runs gets the running one's answer: for work whose
+ * answer counts (whether a timer stopped), where "busy" would read as "failed".
+ */
+export function sharedPer(keyOf, fn) {
+  const running = new Map();
+  return (...args) => {
+    const key = keyOf(...args);
+    if (!running.has(key)) running.set(key, (async () => fn(...args))().finally(() => running.delete(key)));
+    return running.get(key);
+  };
+}

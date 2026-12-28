@@ -7,7 +7,7 @@ import { pageBody } from '../lib/notionBlocks.js';
 import { remindersBody } from '../lib/eventReminders.js';
 import { stopPanelThen } from '../lib/timerSwitch.js';
 import { backToToday } from '../lib/startView.js';
-import { oneAtATime, oneAtATimePer } from '../lib/oneAtATime.js';
+import { oneAtATime, sharedPer } from '../lib/oneAtATime.js';
 import { isDragging } from '../dnd.js';
 import { askFor, canComplete, clickUpDone, notionDone } from '../lib/taskCompletion.js';
 import { create } from 'zustand';
@@ -3703,7 +3703,7 @@ export const useStore = create((set, get) => {
      * (saveTogglEntry's), written on it after the stop: before it, they would open an entry that was
      * stopped elsewhere again. One that already ended in Toggl counts as stopped; false: it runs on.
      */
-    stopTogglTimer: oneAtATimePer((entry) => entry.id, async (entry, { quiet = false, end: at = null, fields = null } = {}) => {
+    stopTogglTimer: sharedPer((entry) => entry.id, async (entry, { quiet = false, end: at = null, fields = null } = {}) => {
       try {
         const raw = await TG(entry.acct).stopEntry(entry.workspaceId, entry.togglId);
         const end = raw && raw.stop ? new Date(raw.stop) : new Date();

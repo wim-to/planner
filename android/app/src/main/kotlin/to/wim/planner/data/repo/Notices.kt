@@ -64,8 +64,8 @@ sealed interface Notice {
     /** Events of a calendar file were added. */
     data class EventsAdded(val count: Int) : Notice
 
-    /** A timer was stopped; [undo] lets it run on (null when there is nothing to undo), in the Toggl account [toggl]. */
-    data class TimerStopped(val undo: (suspend () -> Unit)? = null, val toggl: String? = null) : Notice
+    /** A timer was stopped; [undo] lets it run on and answers whether it does (null when there is nothing to undo), in the Toggl account [toggl]. */
+    data class TimerStopped(val undo: (suspend () -> Boolean)? = null, val toggl: String? = null) : Notice
 
     /** "Ongedaan maken" was tapped and done: confirmed like every finished action. */
     data object Undone : Notice

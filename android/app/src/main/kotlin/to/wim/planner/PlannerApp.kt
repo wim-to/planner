@@ -286,7 +286,8 @@ class PlannerApp : Application() {
             backend = demo?.server?.routines ?: NotionRoutines(NotionClient(notionCaller)),
             settings = { repository.settings.value },
             updateSettings = repository::updateSettings,
-            connected = { acct -> accounts.isConnected(Service.NOTION, acct) },
+            // An expired sign-in is still the user's: what was loaded with it stays, with the reason above it.
+            connected = { acct -> accounts.status(Service.NOTION, acct) != AccountStatus.DISCONNECTED },
             // Planned moments are events in the category's Google Calendar ([RoutineEvents]).
             calendar = object : to.wim.planner.data.repo.RoutineCalendar {
                 override suspend fun insert(cal: String, body: kotlinx.serialization.json.JsonObject, series: Boolean, keep: Boolean, edited: String) = repository.putRoutineEvent(cal, body, series, keep, edited)

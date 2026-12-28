@@ -8,12 +8,11 @@ object WindowLayout {
      */
     fun wide(width: Float, height: Float): Boolean = width >= TABLET || (height < SHORT && width >= SIDEWAYS)
 
-    /** The tasks beside the calendar: never more than half of what the rail leaves. */
-    fun listWidth(width: Float): Float = minOf(LIST, (width - RAIL) / 2)
+    /** The tasks beside the calendar: never more than half of the [room] the two share (beside the rail). */
+    fun listWidth(room: Float): Float = minOf(LIST, room / 2)
 
     private const val TABLET = 840f
     private const val SIDEWAYS = 560f
     private const val SHORT = 480f
-    private const val RAIL = 80f
     private const val LIST = 360f
 }

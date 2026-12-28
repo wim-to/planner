@@ -289,6 +289,19 @@ function movedNth(value, from, to) {
 }
 
 /**
+ * The first day of the week for a weekly rule (`parts`) whose days move by `days`, when its days no longer
+ * share a week: with "every two weeks on Monday and Thursday" moved to Sunday and Wednesday, the week has
+ * to begin on Sunday, or the two days end up in different weeks. Null when the week can stay as it is.
+ */
+function movedWeekStart(parts, days) {
+  const get = (key) => (parts.find(([k]) => k === key) || [])[1];
+  if (get('FREQ') !== 'WEEKLY' || !(Number(get('INTERVAL')) > 1)) return null;
+  const first = Math.max(0, DAYS.indexOf(get('WKST') || 'MO'));
+  const weeks = (get('BYDAY') || '').split(',').filter((d) => DAYS.includes(d)).map((d) => Math.floor((((DAYS.indexOf(d) - first + 7) % 7) + days) / 7));
+  return new Set(weeks).size > 1 ? DAYS[(((first + days) % 7) + 7) % 7] : null;
+}
+
+/**
  * The recurrence of a series of which an occurrence moves from `from` to `to` (Date), as days or
  * times (`allDay`). The days in the rule move along (every Monday becomes every Wednesday, the
  * 14th the 16th, the second Monday the second Wednesday): Google keeps the rule as it is written,
@@ -321,6 +334,11 @@ export function moveRecurrence(recurrence, from, to, allDay = false, zone = unde
       if (k === 'BYMONTH' && v === String(a.getUTCMonth() + 1)) return [k, String(b.getUTCMonth() + 1)];
       return [k, v];
     });
+    const week = movedWeekStart(parts, days);
+    if (week) {
+      const at = moved.findIndex(([k]) => k === 'WKST');
+      moved.splice(at < 0 ? moved.length : at, at < 0 ? 0 : 1, ['WKST', week]);
+    }
     return `RRULE:${moved.map(([k, v]) => `${k}=${v}`).join(';')}`;
   });
 }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.Timer as FilledTimer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
@@ -593,7 +595,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is Notice.TaskCreated -> n.undo
                 is Notice.NoteChanged -> n.undo
                 is Notice.TimerSaved -> n.undo
-                is Notice.TimerStopped -> n.undo
+                is Notice.TimerStopped -> n.undo?.let { { it(); Unit } }
                 is Notice.TaskCompleted -> n.undo
                 is Notice.TasksCompleted -> n.undo
                 is Notice.RoutineTicked -> n.undo
@@ -613,7 +615,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     // "Ongedaan maken" stays 6 seconds.
                     val r = withTimeoutOrNull(6000) { snackbar.showSnackbar(text, res.getString(R.string.action_undo), duration = SnackbarDuration.Indefinite) }
                     if (r == null && shown == mine) snackbar.currentSnackbarData?.dismiss()
-                    if (r == SnackbarResult.ActionPerformed) { if (n is Notice.TimerStopped) vm.undoStop(undo, n.toggl) else vm.undo(undo) }
+                    if (r == SnackbarResult.ActionPerformed) { if (n is Notice.TimerStopped) n.undo?.let { vm.undoStop(it, n.toggl) } else vm.undo(undo) }
                 }
                 if (shown == mine) failedStop?.let { showFailedStop(it, Format.notice(res, it) ?: return@let) }
             }
@@ -739,7 +741,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         )
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = WindowLayout.wide(maxWidth.value, maxHeight.value)
-            val listWidth = WindowLayout.listWidth(maxWidth.value).dp
             // From here the small month and the list stand beside the week (Stages.kt).
             val beside = maxWidth >= CalendarStage.WIDE.dp
             LaunchedEffect(beside) { vm.setWide(beside) }
@@ -979,12 +980,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 // A tablet: the four places as a rail, the calendar with the drawer's list beside it.
                 Row(Modifier.fillMaxSize()) {
                 PlannerNavRail(main, vm::setMain)
-                Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }, modifier = Modifier.weight(1f)) { pad ->
+                Scaffold(topBar = topBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = maxOf(80, snackLift).dp)) }, modifier = Modifier.weight(1f).consumeWindowInsets(NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start))) { pad ->
                     if (main == MainTab.CALENDAR) {
-                        Row(Modifier.padding(pad).fillMaxSize()) {
+                        BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+                        // Of the room that is left beside the rail, a notch and the navigation buttons.
+                        val listWidth = WindowLayout.listWidth(maxWidth.value).dp
+                        Row(Modifier.fillMaxSize()) {
                             calendar(Modifier.weight(1f).fillMaxHeight())
                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             lists(Modifier.width(listWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
+                        }
                         }
                     } else {
                         full(Modifier.padding(pad).fillMaxSize())

@@ -4540,3 +4540,13 @@ for every screen, and asked for the same behaviour on the phone, the tablet, the
 The top bar, the folded tasks and the navigation bar left about 100 dp of a small phone's height for the calendar, too little
 for the list or the month. A window under 480 dp high and at least 560 dp wide now has the layout of a tablet, as Material advises
 for low windows. Upright nothing changes.
+
+## 2026-12-28: Search, expired sign-ins and moved series work the same on the PC and the phone
+
+- **Search** finds a task by its title and its project, and an event by its title, place and description, without minding accents.
+  Titles that begin with what was typed come first, then the nearest in time.
+- **An expired Notion sign-in** keeps the routines that were loaded, with the reason above them, as Tijd does. Only disconnecting
+  the account takes them away.
+- **A series every two or more weeks on several days**, moved over the border of the week, also moves the day its week begins on
+  (`WKST`), so its days stay together in one week.
+- **After midnight** the phone plans the reminders again, and with them draws the widgets of the new day, without a network too.

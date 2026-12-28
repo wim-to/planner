@@ -493,17 +493,18 @@ private fun PlayButton(action: androidx.glance.action.Action, label: String, siz
 /**
  * Timing a task: play (starts it, or opens the app to switch when another timer runs), stop
  * when this task's timer is the one running, nothing when its project has no time tracking.
+ * [toggl]: a Toggl timer runs.
  * The circle at the row's start ([TaskMark]) only marks it as a task.
  */
 @Composable
-private fun TaskTimer(t: Task, settings: PlannerSettings, run: TimeEntry?) {
+private fun TaskTimer(t: Task, settings: PlannerSettings, run: TimeEntry?, toggl: Boolean) {
     val ctx = LocalContext.current
     val cfg = settings.project(t.projectId)?.time?.takeIf { it.ready } ?: return
     if (run != null && t.id in run.taskIds) {
         StopButton(run, label = ctx.getString(R.string.timer_stop_this, t.title))
     } else {
         // Another timer runs, or this one needs something filled in first: the app asks.
-        val asks = run != null || TimeTracking.needsForm(cfg, t.title, t.id.takeIf { t.kind == SourceKind.NOTION })
+        val asks = run != null || toggl || TimeTracking.needsForm(cfg, t.title, t.id.takeIf { t.kind == SourceKind.NOTION })
         val play = if (asks) Widgets.open(ctx, "play:${t.id}") else actionRunCallback<StartTimerAction>(actionParametersOf(TASK to t.id))
         PlayButton(play, ctx.getString(R.string.timer_start_for, t.title))
     }
@@ -538,7 +539,7 @@ private val NEUTRAL = Color(0xFF79747E)
 
 /** A task row: project colour, title, project and deadline under it, and its timer button. */
 @Composable
-private fun TaskRow(t: Task, settings: PlannerSettings, run: TimeEntry?) {
+private fun TaskRow(t: Task, settings: PlannerSettings, run: TimeEntry?, toggl: Boolean) {
     val ctx = LocalContext.current
     val project = settings.project(t.projectId)
     Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(Widgets.open(ctx, "task:${t.id}")), verticalAlignment = Alignment.CenterVertically) {
@@ -548,7 +549,7 @@ private fun TaskRow(t: Task, settings: PlannerSettings, run: TimeEntry?) {
             val sub = listOfNotNull(project?.name?.takeIf { it.isNotBlank() }, Format.value(t.deadlineFull ?: t.deadline).takeIf { it.isNotBlank() }).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
         }
-        TaskTimer(t, settings, run)
+        TaskTimer(t, settings, run, toggl)
     }
 }
 
@@ -872,7 +873,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
                     due.forEach { g ->
                         if (g.group == DeadlineGroup.Late) item(ids.id("group:${g.group}")) { GroupHead(Format.group(ctx.resources, g.group), g.open.size, late = true, top = false) }
                         val rowIds = g.open.map { ids.id("task:${it.id}") }
-                        items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run) }
+                        items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run, st.toggl.any { it.running }) }
                     }
                 }
             } else {
@@ -888,7 +889,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
                             due.forEach { g ->
                                 item(ids.id("group:${g.group}")) { GroupHead(Format.group(ctx.resources, g.group), g.open.size, g.group == DeadlineGroup.Late, top = false) }
                                 val rowIds = g.open.map { ids.id("task:${it.id}") }
-                                items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run) }
+                                items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run, st.toggl.any { it.running }) }
                             }
                         }
                     }
@@ -936,7 +937,7 @@ internal fun TasksContent(st: PlannerState, settings: PlannerSettings, now: Long
                 groups.forEachIndexed { i, g ->
                     item(ids.id("group:${g.group}")) { GroupHead(Format.group(ctx.resources, g.group), g.open.size, g.group == DeadlineGroup.Late, top = i == 0) }
                     val rowIds = g.open.map { ids.id("task:${it.id}") }
-                    items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run) }
+                    items(g.open.size, itemId = { rowIds[it] }) { j -> TaskRow(g.open[j], settings, run, st.toggl.any { it.running }) }
                 }
             }
         }
@@ -963,6 +964,9 @@ class StartTimerAction : ActionCallback {
                     WatchResult.ON_PHONE -> tell(app, R.string.notify_start_in_app)
                     else -> tell(app, R.string.notify_action_failed)
                 }
+            } else {
+                // One started since the widget was drawn: which goes first is asked in the app.
+                tell(app, R.string.notify_start_in_app)
             }
         }
     }
@@ -976,7 +980,9 @@ class RestartTimerAction : ActionCallback {
         val entry = (data.recent + data.entries).firstOrNull { it.id == parameters[ENTRY] } ?: return
         val d = TimeTracking.restartDetails(entry)
         app.repository.startOnce {
-            if (!app.repository.timerRuns() && app.repository.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) == null) {
+            if (app.repository.timerRuns()) {
+                tell(app, R.string.notify_start_in_app)
+            } else if (app.repository.startTimer(d.projectId, d.description, null, d.opdrachtId, null, d.extraValues, taskPageId = d.taskId) == null) {
                 tell(app, R.string.notify_action_failed)
             }
         }

@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +34,7 @@ import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.PanelAction
 import to.wim.planner.ui.components.hexColor
+import to.wim.planner.ui.components.rememberKept
 import java.time.ZoneId
 
 /**
@@ -56,7 +56,8 @@ fun ImportSheet(
         if (calId.isEmpty()) (calendars.firstOrNull { it.primary } ?: calendars.firstOrNull())?.let { calId = it.id }
     }
     var off by rememberSaveable { mutableStateOf(emptyList<Int>()) }
-    var adding by remember { mutableStateOf(false) }
+    // Kept through a rotation: the events are still being added, and a second press would add them twice.
+    var adding by rememberKept { mutableStateOf(false) }
     val chosen = events.filterIndexed { i, _ -> i !in off }
     val cal = calendars.firstOrNull { it.id == calId }
     InputSheet(

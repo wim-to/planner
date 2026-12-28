@@ -3820,7 +3820,7 @@ class PlannerRepository(
                     }
                 }
                 // "Ongedaan maken" after a stop lets the timer run on from its own start (Wim, 2026-12-19).
-                _notices.emit(if (stopping) Notice.TimerStopped(if (entry.running) ({ resumeEntry(entry); Unit }) else null) else Notice.TimerSaved(undo))
+                _notices.emit(if (stopping) Notice.TimerStopped(if (entry.running) ({ resumeEntry(entry) }) else null) else Notice.TimerSaved(undo))
             }
             true
         } catch (e: Exception) {

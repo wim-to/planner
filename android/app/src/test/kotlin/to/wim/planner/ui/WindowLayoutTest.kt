@@ -17,8 +17,8 @@ class WindowLayoutTest {
 
     @Test
     fun `the calendar keeps at least half`() {
-        assertEquals(360f, WindowLayout.listWidth(840f), 0f)
-        assertEquals(350f, WindowLayout.listWidth(780f), 0f)
-        assertEquals(280f, WindowLayout.listWidth(640f), 0f)
+        assertEquals(360f, WindowLayout.listWidth(760f), 0f)
+        assertEquals(350f, WindowLayout.listWidth(700f), 0f)
+        assertEquals(280f, WindowLayout.listWidth(560f), 0f)
     }
 }

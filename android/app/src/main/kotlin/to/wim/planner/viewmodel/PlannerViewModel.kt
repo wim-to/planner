@@ -1470,7 +1470,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * Undoes a stop: another timer started since makes way first, as everywhere (web `resumeTimer`).
      * What that one still needs is asked, and the old timer runs on once it is stopped.
      */
-    fun undoStop(resume: suspend () -> Unit, toggl: String? = null) {
+    fun undoStop(resume: suspend () -> Boolean, toggl: String? = null) {
         write {
             // In the same Toggl account ([toggl]) Toggl stops the other one itself, once this one runs.
             // Toggl can't be reached or refuses: the old timer runs on all the same, and that one is named (as a start).
@@ -1480,10 +1480,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             val back: () -> Unit = {
                 write {
                     val failed = repo.failures + routineFailures
-                    resume()
-                    if (repo.failures + routineFailures == failed) _notices.emit(if (left.isEmpty()) Notice.Undone else Notice.TimerTogglRuns)
-                    // Refused: the timer that made way can run on.
-                    else if (madeWay != null) _notices.emit(stoppedNotice(madeWay))
+                    val runs = resume()
+                    when {
+                        // It runs again, but not everything went well: that was said already.
+                        runs && repo.failures + routineFailures != failed -> Unit
+                        runs -> _notices.emit(if (left.isEmpty()) Notice.Undone else Notice.TimerTogglRuns)
+                        // Refused: the timer that made way can run on.
+                        madeWay != null -> _notices.emit(stoppedNotice(madeWay))
+                    }
                 }
             }
             if (other == null) back() else stopTimer(other, then = back)
@@ -2297,7 +2301,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                     val notion = Toggl.togglId(stopped.id) == null
                     when {
                         started != null -> _notices.emit(if (left) Notice.TimerTogglRuns else Notice.TimerSwitched)
-                        notion || !left -> _notices.emit(Notice.TimerStopped(if (notion) ({ repo.resumeEntry(stopped); Unit }) else null))
+                        notion || !left -> _notices.emit(Notice.TimerStopped(if (notion) ({ repo.resumeEntry(stopped) }) else null))
                     }
                 }
                 if (started != null) {
