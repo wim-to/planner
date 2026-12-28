@@ -413,6 +413,9 @@ for v in week day; do
     dump
     ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
   done
+  # Once more, to the very end, so the midnight line lies clear of the timer bar.
+  adb shell input swipe 300 1500 300 800 300; sleep 1
+  dump
   shot "$FLOW"
   at=$($UI find "$OUT/ui.xml" "00:00") || at=
   if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
