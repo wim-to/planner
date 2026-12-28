@@ -23,6 +23,12 @@ class FabPlacementTest {
     }
 
     @Test
+    fun `the full month leaves the timer bar's room free under its handle`() {
+        assertEquals(56 + 16, FabPlacement.barRoom(besideFab = true))
+        assertEquals(56 + 8, FabPlacement.barRoom(besideFab = false))
+    }
+
+    @Test
     fun `a snackbar keeps above plus while it shows`() {
         // "+" 16dp above the bottom: the snackbar starts 8dp above its top.
         assertEquals(16 + 56 + 8, FabPlacement.snackbarLift(fabVisible = true, fabAbove = 16))

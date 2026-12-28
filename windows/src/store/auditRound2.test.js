@@ -178,3 +178,13 @@ test('undoing a stop: the timer started since makes way first, and one that need
   assert.equal(await s().resumeTimer(notionTimer), false);
   assert.deepEqual([seen.stopped, calls], [['n2'], []]);
 });
+
+test('undoing a stop while Toggl refuses: the old timer runs on, and the one left running is named', async () => {
+  const seen = given({ entries: [{ ...notionTimer, running: false, end: new Date() }], togglEntries: [togglTimer('0')], stops: false });
+  useStore.setState({ toasts: [] });
+  const back = await s().resumeTimer(notionTimer);
+  assert.equal(back, true);
+  assert.deepEqual(seen.stopped, ['toggl:7']);
+  assert.ok(s().toasts.some((x) => /Toggl/.test(x.text || x.message)), JSON.stringify(s().toasts));
+  assert.deepEqual(s().entries.map((e) => [e.id, e.running, e.end]), [['n1', true, null]]);
+});

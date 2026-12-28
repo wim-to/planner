@@ -195,9 +195,9 @@ object WidgetData {
     }
 
     /** Open tasks per day with their deadline on that day (the Week and Maand widgets' deadline mark). */
-    fun deadlines(tasks: List<Task>, days: Collection<LocalDate>): Map<LocalDate, Int> {
+    fun deadlines(tasks: List<Task>, days: Collection<LocalDate>, zone: ZoneId): Map<LocalDate, Int> {
         val wanted = days.toSet()
-        return tasks.filter { !it.done }.mapNotNull { t -> t.deadline?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+        return tasks.filter { !it.done }.mapNotNull { t -> Dates.localDay(t.deadlineFull ?: t.deadline, zone) }
             .filter { it in wanted }.groupingBy { it }.eachCount()
     }
 

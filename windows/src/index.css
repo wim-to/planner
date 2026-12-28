@@ -1405,6 +1405,9 @@ select.input {
 @container (max-width: 72px) {
     .block:not(:has(ol)) .bt {
         display: block;
+        /* Whole lines only: no half letters at the bottom edge. */
+        max-height: calc(var(--title-lines, 100) * 1lh);
+        overflow: hidden;
     }
     .block:not(:has(ol)) .bt > svg,
     .block:not(:has(ol)) .bt > .rt-icon,
@@ -1828,6 +1831,9 @@ body.dragging-task .block.takes-tasks.drop-target {
 /* Fluent's GridSplitter (Windows Community Toolkit): a strip along the edge with a small grey thumb. */
 .stage-grip {
     flex: none;
+    /* A pull must not select the page's text. */
+    user-select: none;
+    -webkit-user-select: none;
     height: 16px;
     display: grid;
     place-items: center;
@@ -1919,7 +1925,7 @@ body.dragging-task .block.takes-tasks.drop-target {
     --tint: 55%;
 }
 /* Nothing planned: whatever is behind it shows. */
-.day-tile.tint-0:not(:hover) {
+.day-tile.tint-0:not(:hover, .chosen) {
     background: transparent;
 }
 .day-tile:hover {
@@ -2039,7 +2045,8 @@ body.dragging-task .block.takes-tasks.drop-target {
 .week-head .chosen .day-tile .dname {
     color: inherit;
 }
-.week-head.phone {
+.week-head {
+    /* A swipe over the dates goes a week on; the browser must not take it for its own Back. */
     touch-action: pan-y;
 }
 .week-head.phone .day-head {

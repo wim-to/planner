@@ -119,7 +119,7 @@ object TaskRange {
 
     /** An open task whose deadline is before [today]: Te laat. */
     fun isLate(task: Task, today: LocalDate, zone: ZoneId): Boolean =
-        !task.done && dayOf(task.deadline, zone)?.let { it < today } == true
+        !task.done && dayOf(task.deadlineFull ?: task.deadline, zone)?.let { it < today } == true
 
     /**
      * True when [task] passes the date filter: its deadline or planning day in the range. Te laat is
@@ -128,7 +128,7 @@ object TaskRange {
     fun passes(task: Task, f: TaskDateFilter, today: LocalDate, weekStart: Int, zone: ZoneId): Boolean {
         if (!on(f)) return true
         if (isLate(task, today, zone)) return true
-        val day = dayOf(if (f.field == TaskDateField.PLANNING) task.ps else task.deadline, zone)
+        val day = dayOf(if (f.field == TaskDateField.PLANNING) task.ps else task.deadlineFull ?: task.deadline, zone)
         if (f.range == TaskDateRange.NONE) return day == null
         if (day == null) return false
         if (f.range == TaskDateRange.CUSTOM) return (f.from == null || day >= f.from) && (f.to == null || day <= f.to)

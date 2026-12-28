@@ -139,3 +139,13 @@ test("another device's plan that arrives while the tasks load stays in view", as
   await load;
   assert.equal(only().ps, '2026-12-29');
 });
+
+test('undo of a ticked-off Google task brings it back, also when the list can not be read', async () => {
+  gTasks = [{ id: 'u', title: 'Bloemen', status: 'needsAction' }];
+  await withSource({ type: 'gtasks', id: 'G', title: 'Lijst', planFrom: 'planner', dueFrom: 'date' });
+  await s().completeTask(only());
+  assert.equal(only(), undefined);
+  useStore.setState({ loadTasks: async () => {} });
+  await s().undo();
+  assert.equal(only()?.title, 'Bloemen');
+});

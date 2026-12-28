@@ -1472,9 +1472,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun undoStop(resume: suspend () -> Unit) {
         write {
-            for (t in runningToggl()) if (repo.stopTogglTimer(t, quiet = true) == null) return@write
+            // Toggl can't be reached or refuses: the old timer runs on all the same, and that one is named (as a start).
+            val left = runningToggl().count { repo.stopTogglTimer(it, quiet = true) == null } > 0
+            val back = { undo(resume); if (left) write { _notices.emit(Notice.TimerTogglRuns) } }
             val other = repo.runningEntry()
-            if (other == null) undo(resume) else stopTimer(other, then = { undo(resume) })
+            if (other == null) back() else stopTimer(other, then = back)
         }
     }
 

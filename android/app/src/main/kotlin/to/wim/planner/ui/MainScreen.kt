@@ -748,6 +748,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val narrow = maxWidth < 400.dp
             // The timer bar leaves room at its right end for "+" on the same line (Wim, 2026-12-08).
             val fabBesideBar = FabPlacement.besideTimerBar(wide, main == MainTab.CALENDAR) && (main != MainTab.TIME || canTime)
+            val timerEntries by vm.timeBoard.collectAsState()
             // A list opened over the whole screen: Taken | Tijd | Routines to change it, offline, search and
             // the button that brings the calendar back with the list half open under it. A list's own
             // filter sits at the end of its period row (Wim, 2026-12-15).
@@ -848,6 +849,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                     onZoom = vm::setGridZoom,
                                 )
                             },
+                            floating = if (!wide && Toggl.barTimer(running, timerEntries.entries) != null) FabPlacement.barRoom(fabBesideBar).dp else 0.dp,
                         )
                     }
                     if (wide) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
@@ -1062,8 +1064,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             LaunchedEffect(fabVisible, main) { if (!fabVisible || !onCalendar) fabOpen = false }
             // Above the shut list under the calendar on a phone; while a timer runs on the timer
             // bar's line beside it (or above it on Kalender on a tablet). The same timer the bar shows, a running Toggl timer too.
-            val timerBoard by vm.timeBoard.collectAsState()
-            val timerShown = Toggl.barTimer(running, timerBoard.entries) != null
+            val timerShown = Toggl.barTimer(running, timerEntries.entries) != null
             // On a phone above the bottom navigation (and on Kalender above the shut drawer).
             val fabBase = if (wide) 0.dp else NAV_BAR + if (onCalendar) SHEET_PEEK else 0.dp
             val fabBottom = FabPlacement.bottom(fabBase.value.toInt(), timerShown, fabBesideBar).dp

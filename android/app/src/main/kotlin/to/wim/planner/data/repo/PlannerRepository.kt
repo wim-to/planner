@@ -2657,8 +2657,8 @@ class PlannerRepository(
             )
             true
         } catch (ex: Exception) {
-            // The event is gone: a note nobody can reach stays behind otherwise.
-            if ((ex as? ApiException)?.code in setOf(404, 410)) runCatching { client.archivePage(id) }
+            // Not linked: a note nobody can reach stays behind otherwise, one more at every try.
+            withContext(NonCancellable) { runCatching { client.archivePage(id) } }
             report(ex, Service.GOOGLE)
             false
         }
@@ -4162,8 +4162,10 @@ class PlannerRepository(
      */
     private suspend fun resumeToggl(entry: TimeEntry, id: Long, workspace: Long, acct: String): Boolean {
         startTogglTimer(entry.projectId, entry.description, start = entry.start, from = entry, tags = entry.tags) ?: return false
-        runCatching { toggl.account(acct).deleteEntry(workspace, id) }.onFailure { report(it as? Exception ?: return@onFailure, Service.TOGGL) }
-        replaceToggl { Toggl.remove(it, id) }
+        val gone = runCatching { toggl.account(acct).deleteEntry(workspace, id) }.exceptionOrNull()
+        // The stopped entry still counts too: said, and it stays in view.
+        if (gone != null && (gone as? ApiException)?.code != 404) report(gone as? Exception ?: throw gone, Service.TOGGL)
+        else replaceToggl { Toggl.remove(it, id) }
         return true
     }
 

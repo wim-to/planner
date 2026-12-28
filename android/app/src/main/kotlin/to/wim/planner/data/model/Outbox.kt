@@ -293,6 +293,8 @@ class Outbox(
             }
             val change = if (d.action == "move") null else req.body
             var body = mergeBodies(last.req.body, change)
+            // Only its Undo brings back a page that was deleted before it was sent, not a field saved late.
+            val keepsGone = service == "notion" && last.deleted && (req.body as? JsonObject)?.get("archived") != JsonPrimitive(false)
             // Notion: an item that is not sent yet is simply not archived.
             if (service == "notion" && (req.body as? JsonObject)?.containsKey("archived") == true) body = JsonObject(body - "archived")
             var lreq = last.req.copy(body = body, query = mergeQuery(last.req.query, req.query))
@@ -305,7 +307,7 @@ class Outbox(
             } else {
                 last.changes
             }
-            ops[idx] = last.copy(at = at, times = timesOf(last) + OutboxFields.times(change, at), req = lreq, deleted = false, changes = changes)
+            ops[idx] = last.copy(at = at, times = timesOf(last) + OutboxFields.times(change, at), req = lreq, deleted = keepsGone, changes = changes)
             state = state.copy(ops = ops)
             return answer
         }

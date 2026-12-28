@@ -812,7 +812,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   PC and the website a button left of the arrows. The week counts as in view with today among its days,
   the month and the list with today's week or row on screen. It chooses today, and scrolls the month
   and the list back to it, also when today already was the chosen day.
-- **Another week or month**: the arrows (PC, website, wide Android) go a week, or a month in the full month. On
+- **Another week or month**: the arrows (PC, website, wide Android) go a week in the week with hours, and a month in the full month and the list of days. On
   the phone the week swipes sideways and the month scrolls.
 
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;

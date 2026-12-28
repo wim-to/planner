@@ -782,7 +782,7 @@ private fun WhenSection(
             val urgent = shown != null && !task.done && DeadlineLabel.of(shown, model.now, zone)?.urgency != DeadlineLabel.Urgency.Later
             val chip: @Composable () -> Unit = { if (urgent) DeadlineChip(shown, model.now, zone, done = task.done) }
             if (!deadlineEditable) {
-                val day = Dates.parseDay(task.deadline)
+                val day = Dates.localDay(task.deadlineFull ?: task.deadline, zone)
                 val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
                 FormRow(Icons.Outlined.Flag) {
                     Text(

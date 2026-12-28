@@ -169,8 +169,10 @@ class DocSyncer(
         val local = normalize(s.local)
         // The server has what this phone sent itself, only the answer got lost: what changed here since
         // (undone, say) is the difference with that (audit 2026-12-22, round 10).
-        val base = normalize(s.lost.firstOrNull { it == remote.data } ?: s.base ?: defaults)
-        val merged = if (s.local.isEmpty() || local == base) remote.data else SyncMerge.withUnknown(remote.data, merge(normalize(remote.data), local, base), normalize)
+        // Compared as this app writes it: the server turns 8.0 into 8.
+        val there = normalize(remote.data)
+        val base = normalize(s.lost.firstOrNull { it == remote.data || normalize(it) == there } ?: s.base ?: defaults)
+        val merged = if (s.local.isEmpty() || local == base) remote.data else SyncMerge.withUnknown(remote.data, merge(there, local, base), normalize)
         return SyncState(local = merged, base = remote.data, baseUpdatedAt = remote.updatedAt, owner = s.owner)
     }
 

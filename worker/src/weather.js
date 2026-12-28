@@ -136,6 +136,12 @@ export function askedTime(body, now) {
   return { start: Math.max(start, now), end };
 }
 
+/** Busy or broken for now: said, so the apps ask again. A refusal that stays (400, 403, 404) is no weather: they keep that a while. */
+function unanswered(r) {
+  if (r.status === 429 || r.status >= 500) throw new WeatherUnavailable();
+  return null;
+}
+
 /** {lat, lon, place} of a text, or null. `sure`: the text was chosen as a place (home). */
 async function locate(text, options, key, fetchImpl, sure) {
   const headers = { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key };
@@ -144,14 +150,14 @@ async function locate(text, options, key, fetchImpl, sure) {
     headers: { ...headers, 'X-Goog-FieldMask': 'places.id' },
     body: JSON.stringify({ textQuery: text, pageSize: 1, ...options }),
   });
-  if (!found.ok) throw new WeatherUnavailable();
+  if (!found.ok) return unanswered(found);
   const { places } = await found.json().catch(() => ({}));
   const id = Array.isArray(places) && places[0] && places[0].id;
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,300}$/.test(id)) return null;
   const r = await fetchImpl(`${PLACES}places/${id}?${new URLSearchParams(options)}`, {
     headers: { ...headers, 'X-Goog-FieldMask': 'location,types,addressComponents' },
   });
-  if (!r.ok) throw new WeatherUnavailable();
+  if (!r.ok) return unanswered(r);
   const place = await r.json().catch(() => ({}));
   const { latitude, longitude } = place.location || {};
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !(sure || isNamedIn(text, place))) return null;

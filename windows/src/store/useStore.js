@@ -1009,6 +1009,7 @@ export const useStore = create((set, get) => {
       // An extra account that didn't answer a moment ago is asked again; one that must sign in again isn't.
       if (Object.keys(get().calAccountErrors).length && !get().calReauth) await get().loadCalendars();
       await Promise.all([get().loadTime({ fresh }), get().loadRecent(), get().loadEvents({ quiet: true, fresh }), get().loadRoutines()]);
+      if (Object.keys(get().timeBoard.errors || {}).length) await get().renewTimeBoard();
       get().ensureRoutineSeries();
       get().migratePlannedRoutines();
       get().scheduleNotifications();
@@ -1020,6 +1021,11 @@ export const useStore = create((set, get) => {
       await get().syncAccounts();
       await get().loadCalendars();
       await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines(), get().reloadDoneTasks()]);
+      await get().renewTimeBoard();
+    },
+    /** The Tijd tab's period again, when it was opened: an entry changed elsewhere can be older than Recent goes. */
+    renewTimeBoard: async () => {
+      if (get().timeBoard.key) await get().loadTimeBoard();
     },
 
     async refreshAll({ quiet = false } = {}) {
@@ -1038,6 +1044,7 @@ export const useStore = create((set, get) => {
         get().loadRecent(),
         get().loadRoutines().finally(part('routines')),
         get().reloadDoneTasks(),
+        get().renewTimeBoard(),
       ]);
       await get().reconcileMeetings();
       get().ensureRoutineSeries();
@@ -1375,9 +1382,10 @@ export const useStore = create((set, get) => {
      * once the days shown so far are loaded, and at most ten years in all.
      */
     moreSchedule() {
-      if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return;
+      if (get().scheduleLen >= SCHEDULE_MAX_DAYS || !rangeInside(shownRange(), get().loadedRange)) return false;
       set((s) => ({ scheduleLen: Math.min(SCHEDULE_MAX_DAYS, s.scheduleLen + SCHEDULE_DAYS) }));
       loadShown();
+      return true;
     },
     setScrolledAway: (away) => get().scrolledAway !== away && set({ scrolledAway: away }),
     /** The day a finger drags something over in the week: it is the wide one until the finger lets go. */
@@ -1392,7 +1400,13 @@ export const useStore = create((set, get) => {
     leavePanel: (close = () => set({ panel: null })) => leaveWith(leaveGuard, askDiscard, close),
     /** The open panel's "unsaved changes" check; returns the function that takes it off. */
     setLeaveGuard: (isDirty) => leaveGuard.set(isDirty),
-    ask: (confirm) => new Promise((resolve) => set({ confirm: { ...confirm, seq: (get().confirm?.seq || 0) + 1, resolve } })),
+    /** Asks one question; one that was still open counts as cancelled, so what waits for it goes on. */
+    ask: (confirm) =>
+      new Promise((resolve) => {
+        const open = get().confirm;
+        set({ confirm: { ...confirm, seq: (open?.seq || 0) + 1, resolve } });
+        open?.resolve(undefined);
+      }),
     answer(value) {
       const c = get().confirm;
       set({ confirm: null });
@@ -1746,7 +1760,13 @@ export const useStore = create((set, get) => {
             if (rezoned) Object.assign(body, seriesInZone(body, was, zone, series.recurrence));
             // To the other calendar first: when Google refuses that, nothing has changed yet.
             const calId = moves ? (await api.google.move(ev.calId, series.id, changes.calId)).calId : ev.calId;
-            if (Object.keys(body).length) await api.google.patch(calId, series.id, body, sendUpdates);
+            if (Object.keys(body).length) {
+              await api.google.patch(calId, series.id, body, sendUpdates).catch(async (e) => {
+                // "Niet opgeslagen" has to be true: back to its own calendar.
+                if (moves) await api.google.move(calId, series.id, ev.calId).catch(() => {});
+                throw e;
+              });
+            }
             await rename(calId, { from: place, to: { id: series.id, start: goes, asDays: days, zone: rezoned ? zone : null } }, stops ? series.id : instanceId(series.id, rezoned ? rezone(open, was, zone) : open, days));
           } else {
             // Where the instance stood in the series, also when it was moved on its own before.
@@ -1785,13 +1805,25 @@ export const useStore = create((set, get) => {
             throw e;
           }
         } else {
-          if (Object.keys(body).length) saved = await api.google.patch(ev.calId, ev.id, body, sendUpdates);
-          if (moves) saved = await api.google.move(ev.calId, ev.id, changes.calId);
+          const showAs = (from, to) => set((s) => ({ events: s.events.map((x) => (x.calId === from.calId && x.id === from.id ? to : x)) }));
+          // To the other calendar first: when Google refuses that, nothing has changed yet.
+          if (moves) {
+            saved = await api.google.move(ev.calId, ev.id, changes.calId);
+            showAs(ev, saved);
+          }
+          if (Object.keys(body).length) {
+            const there = saved;
+            saved = await api.google.patch(there.calId, there.id, body, sendUpdates).catch(async (e) => {
+              if (moves && (await api.google.move(there.calId, there.id, ev.calId).catch(() => null))) showAs(there, ev);
+              else if (moves) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: there.calId, ev: there.id }));
+              throw e;
+            });
+          }
         }
         if (moves) get().moveMeetings((l) => l.cal === ev.calId && l.ev === ev.id, () => ({ cal: saved.calId, ev: saved.id }));
         // The tasks that moved along, for the undo.
         let went = null;
-        set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
+        set((s) => ({ events: s.events.map((x) => ((x.calId === ev.calId || x.calId === saved.calId) && x.id === ev.id ? saved : x)) }));
         if (get().panel && get().panel.type === 'event' && get().panel.id === ev.id) set({ panel: { type: 'event', calId: saved.calId, id: saved.id } });
         if (changes.start && parseSlot(ev.description).keys.length && get().isSlotEvent(saved)) went = await get().planSlotTasks(ev, saved, changes.went);
         else if (changes.start && !saved.allDay) went = await get().planEventTasks(ev, saved, changes.went);
@@ -1876,8 +1908,8 @@ export const useStore = create((set, get) => {
         const page = await n.create(cfg.db, noteProperties(cfg, ev, people, t('event.untitled')), noteBody(ev, { event: t('note.eventLink'), guests: t('note.guests') }));
         const note = { id: page.id, title: ev.title || t('event.untitled') };
         const saved = await api.google.patch(ev.calId, ev.id, noteFields(note), 'none').catch(async (e) => {
-          // The event is gone: a note nobody can reach stays behind otherwise.
-          if (e?.status === 404 || e?.status === 410) await n.archive(page.id).catch(() => {});
+          // Not linked: a note nobody can reach stays behind otherwise, one more at every try.
+          await n.archive(page.id).catch(() => {});
           throw e;
         });
         set((s) => ({ events: s.events.map((x) => (x.calId === ev.calId && x.id === ev.id ? saved : x)) }));
@@ -2625,6 +2657,8 @@ export const useStore = create((set, get) => {
               await GT(task.acct).patch(task.listId, task.id, { status: 'needsAction', completed: null });
               taskEdits.record(task.key, {});
               gttDone(task, false, gid);
+              // In view at once, also when the list can't be read now.
+              putBack(task, sid);
               await get().loadTasks({ fresh: true });
             });
         } else {
@@ -3358,7 +3392,8 @@ export const useStore = create((set, get) => {
       const to = dayStart(addDays(r.end, 1));
       // A load asked later that answered first knows more: this one would put back what changed since.
       if (entriesAnswer && entriesAnswer.asked > asked && entriesAnswer.from <= from && entriesAnswer.to >= to) return;
-      entriesAnswer = { asked, from, to };
+      // Only a complete one: after a failed project the older load can still bring that project's times.
+      if (!Object.keys(timeErrors).length) entriesAnswer = { asked, from, to };
       const loaded = onePerPage(projects.map((p) => perProject.get(p.id) || []));
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device, or after an entry made offline was sent, is covered for a minute.
@@ -3588,10 +3623,13 @@ export const useStore = create((set, get) => {
       // Another timer started since the stop makes way, as everywhere: one runs at a time. A stop that
       // needs its form leaves everything as it is. In the same Toggl account Toggl stops that one itself.
       const other = get().running();
+      let left = false;
       if (other && other.id !== entry.id && other.source !== 'toggl' && !(await get().stopTimer(other, { quiet: true }))) return false;
       for (const e of get().togglEntries.filter((x) => x.running && x.id !== entry.id && !(entry.togglId && acctOf(x) === acctOf(entry)))) {
-        if (!(await get().stopTogglTimer(e, { quiet: true }))) return false;
+        // Toggl can't be reached or refuses: this one runs on all the same, and that one is named (as a start).
+        if (!(await get().stopTogglTimer(e, { quiet: true }))) left = true;
       }
+      if (left) toast(t('timer.togglRuns'), 'error');
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (entry.togglId) {
         const cfg = project && project.toggl;
@@ -3600,11 +3638,13 @@ export const useStore = create((set, get) => {
         try {
           const body = togglStartBody({ workspaceId: entry.workspaceId, description: entry.description || '', projectId: entry.togglProjectId, taskId: entry.togglTaskId, billable: typeof entry.billable === 'boolean' ? entry.billable : undefined, tags: entry.tags || [], start: new Date(entry.start) });
           const raw = await get().makeTogglEntry(acct, entry.workspaceId, body);
+          let twice = false;
           try {
             await TG(entry.acct).deleteEntry(entry.workspaceId, entry.togglId);
           } catch (e) {
-            // The timer runs on all the same, but the stopped entry still counts too: say so.
-            if (e.status !== 404) toast(t('toast.saveFailed', { error: errText(e) }), 'error');
+            // The timer runs on all the same, but the stopped entry still counts too: say so, and keep it in view.
+            twice = e.status !== 404;
+            if (twice) toast(t('toast.saveFailed', { error: errText(e) }), 'error');
           }
           const list = get().togglProjects().filter((p) => acctOf(p.toggl) === acct);
           // A project linked by its Toggl client is only found with the workspace's projects.
@@ -3613,7 +3653,7 @@ export const useStore = create((set, get) => {
           if (back) {
             // A timer started since the stop was stopped by Toggl for this one.
             set(putToggl(back.id, back, stopOthers(back)));
-            set(putToggl(entry.id, null));
+            if (!twice) set(putToggl(entry.id, null));
           }
           return true;
         } catch (e) {
@@ -4427,10 +4467,12 @@ useStore.subscribe((s, prev) => {
 // A source keeps its dates somewhere else now: what was saved the old way no longer lies over its load.
 useStore.subscribe((s, prev) => {
   if (s.settings.projects === prev.settings.projects) return;
-  const choices = (projects) => Object.fromEntries((projects || []).flatMap((p) => (p.sources || []).map((src, i) => [sourceId(p, i), dateChoice(src)])));
+  const name = (p, src) => `${p.id}|${src.type}|${src.db || src.id}`;
+  const choices = (projects) => new Map((projects || []).flatMap((p) => (p.sources || []).map((src) => [name(p, src), dateChoice(src)])));
   const [now, was] = [choices(s.settings.projects), choices(prev.settings.projects)];
-  const keys = Object.keys(now).filter((id) => was[id] && was[id] !== now[id]).flatMap((id) => (s.tasks[id]?.list || []).map((x) => x.key));
-  if (keys.length) taskEdits.forget(keys);
+  const other = new Set([...now].filter(([id, choice]) => was.has(id) && was.get(id) !== choice).map(([id]) => id));
+  if (!other.size) return;
+  taskEdits.forget(Object.values(s.tasks).flatMap((x) => x.list).filter((x) => other.has(`${x.projectId}|${x.src}|${x.srcId}`)).map((x) => x.key));
 });
 
 // Keep the offline copy up to date with every change, so the app opens offline as it was left.

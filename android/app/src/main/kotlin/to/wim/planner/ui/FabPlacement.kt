@@ -32,6 +32,9 @@ object FabPlacement {
     /** The timer bar's distance in dp below its own place's bottom: level with "+" beside it, else the usual small gap. */
     fun barBottom(besideFab: Boolean): Int = if (besideFab) MARGIN else BAR_MARGIN
 
+    /** The room (dp) the timer bar takes over the bottom of the screen under it: its height and its distance. */
+    fun barRoom(besideFab: Boolean): Int = BAR_HEIGHT + barBottom(besideFab)
+
     /**
      * Whether "+" and the timer bar riding on the drawer's top edge still fit below the top bar:
      * the drawer's top at [sheetTop] (pixels from the screen's top) leaves [need] pixels above it

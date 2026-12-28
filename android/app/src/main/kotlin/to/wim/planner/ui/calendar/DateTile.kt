@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
@@ -93,7 +94,7 @@ internal fun DateTile(
 }
 
 /** The line with the weekdays' names, as high in every stage. */
-internal val NAMES_HEIGHT: androidx.compose.ui.unit.Dp @Composable get() = textHeight(24.dp)
+internal val NAMES_HEIGHT: androidx.compose.ui.unit.Dp @Composable get() = 24.dp * LocalDensity.current.fontScale.coerceIn(1f, DENSE_MAX_FONT_SCALE)
 
 /** The name of a weekday above its dates; today's in the primary colour. */
 @Composable

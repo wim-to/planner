@@ -324,4 +324,28 @@ class DocSyncerTest {
         assertEquals("dark", (server.doc!!.data["theme"] as JsonPrimitive).content)
         assertTrue(store.state.lost.isEmpty())
     }
+
+    @Test
+    fun `the server writing 8 for 8,0 is still what this phone sent`() = runBlocking {
+        fun asServer(d: JsonObject) = json(d.toString().replace("8.0", "8"))
+        val server = FakeServer(SyncedDoc(3, json("""{"goal":8,"theme":"dark"}""")))
+        var lose = false
+        val shaky = object : DocApi by server {
+            override suspend fun put(data: JsonObject, baseUpdatedAt: Long): PutResult {
+                val r = server.put(asServer(data), baseUpdatedAt)
+                if (lose) throw ApiException(null, 0, "offline").also { lose = false }
+                return r
+            }
+        }
+        val store = MemoryState()
+        // As the settings: a goal is written as 8.0.
+        val s = DocSyncer(shaky, store, PlannerRepository::settingsMerge, { d -> JsonObject(d + ("goal" to JsonPrimitive(8.0))) })
+        s.sync()
+        s.update(json("""{"goal":8.0,"theme":"light"}"""))
+        lose = true
+        runCatching { s.sync() }
+        s.update(json("""{"goal":8.0,"theme":"dark"}"""))
+        s.sync()
+        assertEquals("dark", (server.doc!!.data["theme"] as JsonPrimitive).content)
+    }
 }

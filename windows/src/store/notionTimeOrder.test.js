@@ -13,9 +13,10 @@ const s = () => useStore.getState();
 
 const ok = (data) => ({ status: 200, data });
 const start = new Date(Date.now() - 3600000).toISOString();
+const end = new Date().toISOString();
 const page = (title) => ({ id: 'p1', url: 'https://www.notion.so/p1', properties: {
   Naam: { type: 'title', title: [{ plain_text: title, text: { content: title }, type: 'text' }] },
-  Datum: { type: 'date', date: { start, end: new Date().toISOString() } },
+  Datum: { type: 'date', date: { start, end } },
   Status: { type: 'status', status: { name: 'Klaar' } },
 } });
 /** What the time database answers, in the order it is asked: promises. */
@@ -56,4 +57,16 @@ test('recent entries that did not change keep the same list, so nothing else loa
   assert.equal(list.length, 1);
   await s().loadRecent();
   assert.equal(s().recent.list, list);
+});
+
+test('a newer load that failed does not throw the older answer away', async () => {
+  let old;
+  answers = [new Promise((r) => (old = r)), Promise.reject(new Error('busy'))];
+  answers[1].catch(() => {});
+  const first = s().loadNotionTime();
+  await new Promise((r) => setTimeout(r, 10));
+  await s().loadNotionTime();
+  old(page('good'));
+  await first;
+  assert.deepEqual(s().entries.map((e) => e.description), ['good']);
 });

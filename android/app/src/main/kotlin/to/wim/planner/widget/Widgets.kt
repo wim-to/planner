@@ -1281,7 +1281,7 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long,
         if (routines == null || !routines.loaded) byDay
         else Agenda.withRoutinesOn(byDay, routines.list, routines.all, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), zone), zone, routines.series)
     }
-    val due = WidgetData.deadlines(st.data.tasks, days)
+    val due = WidgetData.deadlines(st.data.tasks, days, zone)
     // The time logged per day, as under the dates in the phone's calendar head; a day not loaded stays empty.
     val logged = loggedPerDay(st, days, today, now)
     val size = LocalSize.current
@@ -1554,7 +1554,7 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val rows = WidgetData.month(today, settings.weekStart)
     val all = rows.flatten()
     val agenda = Agenda.days(all, input(st), st.membership, settings, zone, today).mapValues { Agenda.unlabelled(it.value) }
-    val due = WidgetData.deadlines(st.data.tasks, all)
+    val due = WidgetData.deadlines(st.data.tasks, all, zone)
     val size = LocalSize.current
     val large = size.width >= 360.dp && size.height >= 330.dp
     // The frame (24), the header (40) and the weekday row (16).

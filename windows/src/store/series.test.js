@@ -19,6 +19,8 @@ let gone = null;
 let offline = false;
 let listed = [];
 let refused = false;
+/** Which writes Google refuses, when a test says so. */
+let refuses = null;
 const platform = {
   kind: 'web',
   storage: localJson(globalThis.localStorage),
@@ -27,6 +29,7 @@ const platform = {
   async request(service, req) {
     const path = String(req.path);
     if (offline) return { status: 0, data: null };
+    if (refuses && refuses(req.method || 'GET', path)) return { status: 403, data: { error: { message: 'no' } } };
     if (gone && req.method === 'PATCH' && path.endsWith(gone)) return { status: 404, data: {} };
     if (req.method && req.method !== 'GET') {
       if (service === 'google' && path.startsWith('calendars/')) sent.push([req.method, path.replace('calendars/', ''), req.body, req.query]);
@@ -49,6 +52,7 @@ for (const name of ['syncAccounts']) platform[name] = platform.accounts;
 for (const name of ['setTheme', 'onAuthChanged', 'onFocus', 'onTrayAction', 'onUpdateReady', 'onMiniChanged', 'onCalendarPending', 'onNotificationClick', 'setTimerState', 'setLocale']) platform[name] = () => () => {};
 
 const s = () => useStore.getState();
+const realAsk = s().ask;
 const save = async (scope, changes) => {
   sent.length = 0;
   useStore.setState({ askScope: async () => scope });
@@ -256,4 +260,36 @@ test('Meet, visibility, guest permissions, attachments and the time zone reach G
   sent.length = 0;
   await s().saveEvent(fromGoogle({ id: 'e9', start: { dateTime: '2026-11-30T15:00:00Z', timeZone: 'Asia/Tokyo' }, end: { dateTime: '2026-11-30T16:00:00Z' } }, 'work'), { start: zone.start, end: zone.end, allDay: false });
   assert.equal(sent[0][2].start.timeZone, 'Asia/Tokyo');
+});
+
+test('another calendar and other fields together: refused halfway, nothing of it stays', async () => {
+  const raw = { id: 'm1', summary: 'Review', status: 'confirmed', start: MASTER.start, end: MASTER.end };
+  const ev = fromGoogle(raw, 'work');
+  // A refusal reads the calendar again.
+  listed = [raw];
+  const change = async (no) => {
+    sent.length = 0;
+    refuses = no;
+    useStore.setState({ events: [ev] });
+    await s().saveEvent(ev, { calId: 'home', title: 'New' });
+    refuses = null;
+    return sent.map(([m, p]) => [m, p]);
+  };
+  // The move is refused: the title wasn't sent either.
+  assert.deepEqual(await change((m, p) => p.endsWith('/move')), []);
+  // The title is refused: back to its own calendar.
+  assert.deepEqual(await change((m) => m === 'PATCH'), [['POST', 'work/events/m1/move'], ['POST', 'home/events/m1/move']]);
+  assert.deepEqual(s().events.filter((e) => e.id === 'm1' && !e.calId.includes('#')).map((e) => e.calId), ['work']);
+  assert.deepEqual(await change(null), [['POST', 'work/events/m1/move'], ['PATCH', 'home/events/m1']]);
+  assert.deepEqual(s().events.filter((e) => e.id === 'm1' && !e.calId.includes('#')).map((e) => [e.calId, e.title]), [['home', 'New']]);
+});
+
+test('a question another one replaces counts as cancelled', async () => {
+  // The tests above put their own answer in place.
+  useStore.setState({ ask: realAsk, confirm: null });
+  const first = s().ask({ title: 'a' });
+  const second = s().ask({ title: 'b' });
+  assert.equal(await first, undefined);
+  s().answer(true);
+  assert.equal(await second, true);
 });

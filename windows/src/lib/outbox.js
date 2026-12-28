@@ -495,9 +495,10 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
     if (last && last.d.action === 'create' && !(d.action === 'move' && (last.tried || last.restore))) {
       const body = d.action === 'move' ? {} : req.body;
+      // Only its Undo brings back a page that was deleted before it was sent, not a field saved late.
       // The event exists as it was: only what is changed after the Undo is written then.
       const changed = last.restore && d.action === 'update' ? { changes: joined(last.changes, { body, times: fieldTimes(body, at), base: base || baseOf(body, last.req.body) }) } : {};
-      const merged = { ...without(last, 'deleted'), ...changed, at, times: { ...timesOf(last), ...fieldTimes(body, at) }, req: { ...last.req, body: mergeBodies(last.req.body, body) } };
+      const merged = { ...(service === 'notion' && last.deleted && body?.archived !== false ? last : without(last, 'deleted')), ...changed, at, times: { ...timesOf(last), ...fieldTimes(body, at) }, req: { ...last.req, body: mergeBodies(last.req.body, body) } };
       const query = mergeQuery(last.req.query, req.query);
       if (query) merged.req.query = query;
       // Moving an event that is not sent yet: create it in the other calendar.
