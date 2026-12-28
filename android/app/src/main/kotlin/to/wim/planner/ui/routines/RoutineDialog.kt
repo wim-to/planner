@@ -84,7 +84,6 @@ import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.SwitchRow
 import to.wim.planner.ui.components.Tile
 import to.wim.planner.ui.components.TileGroup
-import to.wim.planner.ui.components.WeatherSource
 import to.wim.planner.ui.components.WeatherTag
 import to.wim.planner.ui.components.rememberWeather
 import to.wim.planner.ui.components.TimeText
@@ -337,20 +336,11 @@ private fun RoutinePanel(
             if (!stored.paused) {
                 SectionTitle(stringResource(R.string.task_planning))
                 val showWeather = Weather.categoryHas(settings, stored.category)
-                // Each moment with its weather, for the one line under the card.
-                val weathers = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<to.wim.planner.data.model.WeatherInfo, Weather.Item>>() }
                 TileGroup {
                     rows.forEachIndexed { i, row ->
                         val item = if (showWeather && PlanForm.valid(row.plan)) Weather.moment(row.plan, place.minutes, java.time.ZoneId.systemDefault()) else null
                         // By its moment: a row taken away never leaves its weather on the next one.
-                        val weather = androidx.compose.runtime.key(row.key) {
-                            rememberWeather(vm, item, settings.home).also { w ->
-                                androidx.compose.runtime.DisposableEffect(w, item) {
-                                    if (w != null && item != null) weathers[row.key] = w to item
-                                    onDispose { weathers.remove(row.key) }
-                                }
-                            }
-                        }
+                        val weather = androidx.compose.runtime.key(row.key) { rememberWeather(vm, item, settings.home) }
                         FormRow(Icons.Outlined.EventAvailable) {
                             // The day and times say what they are; their weather is at the end of the row, or
                             // under them when it doesn't fit (Wim, 2026-12-26).
@@ -369,7 +359,7 @@ private fun RoutinePanel(
                                 today = now.toLocalDate(),
                                 startOpen = planFirst && i == rows.lastIndex && row.m == null,
                             )
-                            if (weather != null) WeatherTag(weather, item)
+                            if (weather != null && item != null) WeatherTag(weather, item)
                             }
                         }
                         if (!PlanForm.valid(row.plan)) {
@@ -383,7 +373,6 @@ private fun RoutinePanel(
                         AddRow(stringResource(R.string.routine_add_moment)) { rows = rows + emptyRow(place.free) }
                     }
                 }
-                weathers.values.toList().let { all -> if (all.isNotEmpty()) WeatherSource(all) }
             }
             RoutineStats(vm, settings, stored)
             SupplyCard(vm, stored)

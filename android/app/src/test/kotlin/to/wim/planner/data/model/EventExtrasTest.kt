@@ -88,6 +88,20 @@ class EventExtrasTest {
         assertEquals(day, EventExtras.inZone(day, brussels, newYork))
     }
 
+    @Test fun theZoneShowsWhenItsClockDiffersOrWhileChanging() {
+        val start = ms("2026-12-22T09:00:00Z")
+        val end = ms("2026-12-22T10:00:00Z")
+        val paris = ZoneId.of("Europe/Paris")
+        assertTrue(EventExtras.showsZone(newYork, brussels, start, end, editing = false))
+        assertFalse(EventExtras.showsZone(brussels, brussels, start, end, editing = false))
+        assertFalse("another name, the same clock", EventExtras.showsZone(paris, brussels, start, end, editing = false))
+        assertTrue(EventExtras.showsZone(brussels, brussels, start, end, editing = true))
+        // Denver goes to summer time at 09:00 UTC, Phoenix never does.
+        val phoenix = ZoneId.of("America/Phoenix")
+        val denver = ZoneId.of("America/Denver")
+        assertTrue("the clock changes in between", EventExtras.showsZone(phoenix, denver, ms("2026-03-08T08:00:00Z"), ms("2026-03-08T10:00:00Z"), editing = false))
+    }
+
     @Test fun theZonesToChooseFrom() {
         val list = EventExtras.zones("Europe/Brussels", "Etc/GMT+5")
         assertEquals("Europe/Brussels", list.first())

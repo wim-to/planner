@@ -1,7 +1,7 @@
 // The weather of an opened event, project time or planned routine (docs/planner-spec.md, "Weather"; the
 // rules are in lib/weather.js): an icon, the temperature and the chance of rain beside the day it is for,
-// and once under the card which place that is. Without an answer there is nothing. Android: ui/components/WeatherLine.kt.
-import { useCallback, useEffect, useId, useState } from 'react';
+// with Open-Meteo's name as a link, as its licence asks (CC BY 4.0). Without an answer there is nothing. Android: ui/components/WeatherLine.kt.
+import { useEffect, useState } from 'react';
 import {
   WeatherCloudy20Regular,
   WeatherFog20Regular,
@@ -28,19 +28,13 @@ const ICONS = {
   storm: [WeatherThunderstorm20Regular],
 };
 
+const OPEN_METEO = 'https://open-meteo.com/';
+
 /** While a time or place is being changed: wait this long before asking again. */
 const SETTLE_MS = 1000;
 
-/** The place of a card's weather, for its WeatherSource: [place, the onPlace of each WeatherTag in it]. */
-export function useWeatherPlace() {
-  const [places, setPlaces] = useState({});
-  const onPlace = useCallback((id, place) => setPlaces((p) => ({ ...p, [id]: place })), []);
-  return [Object.values(places).find((x) => x !== null) ?? null, onPlace];
-}
-
-/** The weather beside a day's label. `item`: {start, end, allDay?, location?}, or null for none; `onPlace` from useWeatherPlace. */
-export function WeatherTag({ item, onPlace }) {
-  const id = useId();
+/** The weather beside a day's label. `item`: {start, end, allDay?, location?}, or null for none. */
+export function WeatherTag({ item }) {
   const t = useT();
   const home = useStore((s) => s.settings.home);
   const now = useStore((s) => s.now);
@@ -62,35 +56,30 @@ export function WeatherTag({ item, onPlace }) {
     };
   }, [key, first]);
   const w = key && answer && answer.key === key ? answer.weather : null;
-  const place = w && ICONS[w.kind] ? w.place : null;
-  useEffect(() => {
-    onPlace(id, place);
-    return () => onPlace(id, null);
-  }, [id, place, onPlace]);
-  if (place === null) return null;
+  if (!w || !ICONS[w.kind]) return null;
   const icons = ICONS[w.kind];
   const Icon = (!w.day && icons[1]) || icons[0];
   const rain = Number.isFinite(w.rain);
-  // Short on screen; the words are its name for a screen reader and on hover.
-  const words = [t(`weather.${w.kind}`), `${w.temp}°`, rain && t(w.kind === 'snow' ? 'weather.snowChance' : 'weather.rainChance', { p: w.rain })].filter(Boolean).join(', ');
+  // Short on screen; the words, with the place it is for, are its name for a screen reader and on hover.
+  const words = [t(`weather.${w.kind}`), `${w.temp}°`, rain && t(w.kind === 'snow' ? 'weather.snowChance' : 'weather.rainChance', { p: w.rain }), w.place && t('weather.for', { place: w.place })].filter(Boolean).join(', ');
   return (
-    <span className="weather-tag" role="img" aria-label={words} title={words}>
-      <Icon aria-hidden="true" />
-      {`${w.temp}°${rain ? ` · ${w.rain}%` : ''}`}
-    </span>
-  );
-}
-
-/** Once under a card with weather: which place it is for, and Open-Meteo's name with a link (CC BY 4.0). */
-export function WeatherSource({ place }) {
-  const t = useT();
-  if (place === null) return null;
-  return (
-    <p className="weather-source">
-      {place && `${t('weather.for', { place })} · `}
-      <button type="button" className="weather-credit" onClick={() => useStore.getState().platform.openExternal('https://open-meteo.com/')}>
+    <span className="weather-tag">
+      <span className="weather-now" role="img" aria-label={words} title={words}>
+        <Icon aria-hidden="true" />
+        {`${w.temp}°${rain ? ` · ${w.rain}%` : ''}`}
+      </span>
+      ·
+      {/* A link, not a button: inside a field's label a button would take the label from the field. */}
+      <a
+        className="weather-credit"
+        href={OPEN_METEO}
+        onClick={(e) => {
+          e.preventDefault();
+          useStore.getState().platform.openExternal(OPEN_METEO);
+        }}
+      >
         Open-Meteo
-      </button>
-    </p>
+      </a>
+    </span>
   );
 }

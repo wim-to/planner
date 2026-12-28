@@ -80,7 +80,7 @@ internal fun ZoneRow(zone: String, device: ZoneId, start: Long, end: Long, onCho
         }
     }
     val own = EventExtras.zone(zone) ?: device
-    if (!EventExtras.sameClock(start, own, device) || !EventExtras.sameClock(end, own, device)) {
+    if (EventExtras.zoneDiffers(own, device, start, end)) {
         val first = Instant.ofEpochMilli(start).atZone(device).toLocalDate()
         val last = Instant.ofEpochMilli(end).atZone(device).toLocalDate()
         val until = (if (last == first) "" else Format.dayMedium(last) + " ") + Format.time(end)
