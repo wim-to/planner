@@ -191,6 +191,10 @@ swipe_y() {
   $UI free-y "$OUT/ui.xml" 300 900 1000 1700 || echo 1350
 }
 
+# show_toolbar: the toolbar with the views, "+" and Vandaag leave on scrolling down the calendar; a
+# slow pull down of a little brings them back (Wim, 2026-12-28).
+show_toolbar() { adb shell input swipe 540 1000 540 1200 700; sleep 1.5; }
+
 # hswipe X1 X2 MS [DY]: a sideways swipe at $Y, ending DY px lower (a thumb drifts; default 0). On a busy emulator `input swipe` can send the press and
 # the release with no movement between them, which the app rightly reads as a tap on the empty
 # calendar (the "Nieuw" sheet opens); a finger never does that. Then the sheet is closed and the
@@ -352,7 +356,7 @@ else
 fi
 check_pref month-hold-stays view month
 # The weeks scroll on up and down (Wim, 2026-12-24): slowly, so the list stops where the finger does. The
-# title follows to the next month, whose days show, and the timer bar keeps its stop button.
+# title follows to the next month, whose days show, and Tijd in the bottom bar keeps the running time.
 adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
 check_pref month-scroll view month
@@ -360,8 +364,11 @@ adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
 check_text month-next-shows "15 januari" 8
 check_pref month-next anchor 2027-01-01
-check_text month-timer "Stoppen"
+check_text month-timer "Loopt ·"
+check_gone month-toolbar-away "3 dagen" 0
 # Vandaag goes back to today's weeks.
+show_toolbar
+check_text month-toolbar-back "3 dagen"
 check_tap month-today Vandaag
 check_text month-today-shows "Tweede kerstdag"
 check_tap view-4 Weergave --contains
@@ -372,10 +379,11 @@ sleep 2
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 # Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
+show_toolbar
 check_tap schedule-today Vandaag
 check_text schedule-today-shows "Verjaardag Lies"
 # Scrolled away from today, Vandaag (the list already starts there) scrolls back to it. The swipes
-# stay on the list, above the timer bar and the Taken sheet.
+# stay on the list, above the toolbar and the Taken sheet.
 adb shell input swipe 540 1450 540 450 300
 sleep 1
 adb shell input swipe 540 1450 540 450 300
@@ -388,6 +396,7 @@ else
   shot "$FLOW-schedule-away"
   result OK schedule-away "today scrolled out of view" "$FLOW-schedule-away.png"
 fi
+show_toolbar
 check_tap schedule-today-2 Vandaag
 check_text schedule-today-back "Verjaardag Lies"
 check_tap view-5 Weergave --contains
@@ -397,45 +406,32 @@ check_pref week-view view week
 check_tap filter Agenda
 check_text filter-open "Agenda’s"
 back
+# Vandaag only shows while today is out of view: two weeks on it does.
+check_gone today-hidden Vandaag 1
+Y=$(swipe_y)
+hswipe 700 400 100
+hswipe 700 400 100
 check_tap today Vandaag
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
 
-# ------------------------------------------------------------------ the night under the hours
-# Scrolled to the end, Dag and Week show the next day's first hours, down to the folded sheet
-# (Wim, 2026-12-27: no empty strip). A tap there makes something at that hour.
+# ------------------------------------------------------------------ the end of the hours
+# Scrolled to the end, Dag and Week stop at midnight; the toolbar and "+" are out of the way there and
+# come back on scrolling up a little (Wim, 2026-12-28).
 for v in week day; do
-  FLOW=night-$v
+  FLOW=end-$v
   demo_start "view=$v\ntheme=light\nlang=nl\n"
+  check_text toolbar "3 dagen"
   # The grid opens near the current hour, so it can take the whole day to get to its end.
-  for try in 1 2 3 4 5 6 7 8 9 10; do
-    adb shell input swipe 300 1500 300 800 300; sleep 1
-    dump
-    ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
-  done
-  # Once more, to the very end, so the midnight line lies clear of the timer bar.
-  adb shell input swipe 300 1500 300 800 300; sleep 1
-  dump
-  shot "$FLOW"
-  at=$($UI find "$OUT/ui.xml" "00:00") || at=
-  if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
-    result OK shown "23:00, 00:00 and 01:00 on screen" "$FLOW.png"
-  else
-    result FAIL shown "the hours after midnight are not on screen (00:00 ${at:-no})" "$FLOW.png"
-  fi
+  for try in 1 2 3 4 5 6; do adb shell input swipe 300 1500 300 700 300; sleep 1; done
+  check_text last-hour "23:00"
+  check_gone no-night "01:00" 0
+  check_gone toolbar-away "3 dagen" 0
+  check_gone plus-away Nieuw 0
+  show_toolbar
+  check_text toolbar-back "3 dagen"
+  check_text plus-back Nieuw
 done
-if [ -n "$at" ]; then
-  # Just under the midnight line: the running timer's bar lies over the hours below it.
-  adb shell input tap 400 $((${at#* } + 22)); sleep 2
-  dump
-  shot "$FLOW-tap"
-  if $UI find "$OUT/ui.xml" "00:" --contains > /dev/null && $UI find "$OUT/ui.xml" Afspraak > /dev/null; then
-    result OK tap "a tap after midnight asks what to make there" "$FLOW-tap.png"
-  else
-    result FAIL tap "a tap after midnight didn't open the choice" "$FLOW-tap.png"
-  fi
-  back
-fi
 # The flows after this one start in the week.
 demo_start "view=week\ntheme=light\nlang=nl\n"
 
@@ -488,7 +484,9 @@ back
 open_list time Tijd
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
-check_tap open-entry "Offerte uitwerken"
+# The first one is the running timer's card on top.
+check_text timer-card Stoppen
+check_tap open-entry "Offerte uitwerken" --last
 check_text entry-task Taak
 check_tap entry-open-task Taak
 check_text entry-task-opened Status
@@ -734,10 +732,8 @@ adb shell input swipe 300 900 300 1700 300; sleep 1.5
 dump
 lies=$($UI find "$OUT/ui.xml" "Verjaardag Lies" --contains) || lies=
 ly=${lies#* }
-# The running timer's bar names the same task: only look above it.
-stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=
-low=2000
-[ -n "$stop" ] && low=$(( ${stop#* } - 110 ))
+# Clear of the toolbar over the bottom of the hours.
+low=1700
 at=
 if [ -n "$lies" ]; then
   # Scroll the hours slowly (no fling) until the task's slot sits just below the all-day row.
@@ -968,6 +964,7 @@ to_calendar calendar
 check_tap sheet-half "Lijst openen"
 check_text sheet-half-open "Volledige lijst tonen"
 check_text sheet-half-plus Nieuw
+check_gone sheet-half-no-toolbar "3 dagen" 0
 back
 check_text sheet-shut "Lijst openen"
 # Routines in the shut list opens it half on Routines; the same button again opens Routines over the whole screen.
@@ -1007,7 +1004,16 @@ check_text sheet-back-shut "Lijst openen"
 FLOW=chips
 # Its own fresh start, so it doesn't depend on where the flows above left the app.
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
-# The chips show on top of the list under the calendar, also while it is shut.
+# The chips show on top of the list under the calendar, once it is pulled up.
+check_gone folded "Website herwerken" 1
+check_tap open "Lijst openen"
+# A tap on a chip shows only that project's tasks, a second tap all of them (Wim, 2026-12-28).
+check_text all "Presentatie voorbereiden"
+check_tap choose "Website herwerken" --contains
+check_text chosen "Homepage ontwerp"
+check_gone others-hidden "Presentatie voorbereiden" 1
+check_tap choose-again "Website herwerken" --contains
+check_text all-again "Presentatie voorbereiden"
 dump
 if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
   cx=${at% *} cy=${at#* }
@@ -1191,7 +1197,7 @@ for try in 1 2 3 4 5 6; do
   dump
   at=$($UI find "$OUT/ui.xml" Stand-up) || at=
 done
-# Clear of the timer bar and "+" that float over the bottom of the hours.
+# Clear of the toolbar and "+" that float over the bottom of the hours.
 if [ -n "$at" ] && [ "${at#* }" -gt 1200 ]; then
   adb shell input swipe 300 1200 300 800 1500; sleep 1.5
   dump
@@ -1204,17 +1210,17 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   sleep 1
   adb shell input motionevent MOVE $x $((y + 20))
   sleep 1
-  # Just above the shut list under the calendar (its project chips) lies the bottom edge of the hours.
-  chip=$($UI find "$OUT/ui.xml" "Website herwerken" --contains) || chip=
-  ty=1750
-  [ -n "$chip" ] && ty=$(( ${chip#* } - 190 ))
+  # Just above the shut list under the calendar (its handle) lies the bottom edge of the hours.
+  handle=$($UI find "$OUT/ui.xml" "Lijst openen") || handle=
+  ty=1950
+  [ -n "$handle" ] && ty=$(( ${handle#* } - 95 ))
   for i in 1 2 3 4 5 6 7 8 9 10; do
     adb shell input motionevent MOVE $x $((y + 20 + (ty - y - 20) * i / 10))
   done
   # Held still near the edge: the hours scroll on to their end.
   sleep 8
   adb exec-out screencap -p > "$OUT/shots/$FLOW-held.png"
-  # Then up to the evening, clear of the timer bar that floats over the last hour, and let go there.
+  # Then up to the evening, clear of the edge, and let go there.
   dy=$((ty - 450))
   for i in 1 2 3 4 5; do adb shell input motionevent MOVE $x $((ty + (dy - ty) * i / 5)); done
   sleep 1

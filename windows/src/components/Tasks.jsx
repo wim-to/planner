@@ -531,7 +531,7 @@ function SourceErrors() {
 }
 
 /** Taken has no card to show: still loading, nothing set up yet, everything filtered away, or no open tasks. */
-function TasksEmpty({ state }) {
+function TasksEmpty({ state, onShowAll = null }) {
     const t = useT();
     const dates = useStore((s) => s.device.tasksDates);
     const { openPanel, setDevice } = useStore.getState();
@@ -569,7 +569,7 @@ function TasksEmpty({ state }) {
                     type="button"
                     className="btn"
                     onClick={() =>
-                        setDevice({
+                        onShowAll ? onShowAll() : setDevice({
                             tasksHidden: [],
                             tasksFilter: {},
                             tasksDates: { ...dates, range: "any" },
@@ -595,9 +595,10 @@ function TasksEmpty({ state }) {
 
 /**
  * The tasks as buckets: on the Taken board (`board`) its columns, tasks only; beside the calendar
- * the one list of tasks and routines together (`routines`, Wim 2026-12-15).
+ * the one list of tasks and routines together (`routines`, Wim 2026-12-15). `onShowAll`: undoes the
+ * choice of one project there.
  */
-export function TaskList({ board = false, routines = !board, drawer = null }) {
+export function TaskList({ board = false, routines = !board, drawer = null, onShowAll = null }) {
     const buckets = useBuckets(routines, drawer);
     const unplan = useStore((s) => s.unplan);
     const projects = useStore((s) => s.settings.projects);
@@ -641,10 +642,11 @@ export function TaskList({ board = false, routines = !board, drawer = null }) {
             )}
             {!buckets.length && !(failed && !loading) && (
                 <TasksEmpty
+                    onShowAll={onShowAll}
                     state={taskListState({
                         loading,
                         hasSources,
-                        filtersOn,
+                        filtersOn: filtersOn || !!onShowAll,
                         unplanned,
                         settingsPending,
                     })}

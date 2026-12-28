@@ -12,6 +12,8 @@ import to.wim.planner.data.model.TaskRange
 import to.wim.planner.data.repo.DeviceKeys
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import to.wim.planner.data.model.TimePeriod
 
 class PanelFilterTest {
@@ -208,5 +210,14 @@ class PanelFilterTest {
         assertEquals(emptyList<String>(), PanelFilter.drawerCategories(listOf(r("b", "")), order))
         // Paused routines don't count.
         assertEquals(listOf("Medicatie"), PanelFilter.drawerCategories(listOf(r("a", "Medicatie"), r("b", "", paused = true), r("c", "Sport", paused = true)), order))
+    }
+
+    @Test
+    fun `a project's chip narrows the drawer to that project`() {
+        assertTrue(PanelFilter.projectChosen(null, null))
+        assertTrue(PanelFilter.projectChosen(null, "a"))
+        assertTrue(PanelFilter.projectChosen("a", "a"))
+        assertFalse(PanelFilter.projectChosen("a", "b"))
+        assertFalse(PanelFilter.projectChosen("a", null))
     }
 }

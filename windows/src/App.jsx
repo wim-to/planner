@@ -90,7 +90,7 @@ import { arrowsMoveCalendar } from "./lib/uiHelpers.js";
 import { isDragging } from "./dnd.js";
 import { gestureRunning } from "./lib/pointerGesture.js";
 import { MAX_BYTES, findLink, isIcsName } from "./lib/calendarImport.js";
-import { calendarChanged, drawerChanged, drawerTests, filterHidden } from "./lib/drawerFilter.js";
+import { calendarChanged, drawerChanged, drawerTests, filterHidden, onlyProject, projectKey } from "./lib/drawerFilter.js";
 import { LIST_ACTIONS } from "./components/TabTop.jsx";
 
 function useTheme() {
@@ -1033,14 +1033,19 @@ function DrawerList() {
     const settings = useStore((s) => s.settings);
     const calendars = useStore((s) => s.calendars);
     const tasksMap = useStore((s) => s.tasks);
-    const drawer = useMemo(() => {
+    // The project whose card was clicked, for as long as the panel is open (Wim, 2026-12-28).
+    const [chosen, setChosen] = useState(null);
+    const { drawer, only } = useMemo(() => {
         const hidden = filterHidden(calFilter, settings, calendars.map((c) => c.id));
-        return drawerTests(hidden, settings.projects, tasksMap, sourceId, (r) => routineProject(r, settings.projects)?.id || null);
-    }, [calFilter, settings, calendars, tasksMap]);
+        const projectOf = (r) => routineProject(r, settings.projects)?.id || null;
+        // A project left out by the filter or deleted meanwhile has no card to click again.
+        const only = settings.projects.some((p) => p.id === chosen) && !hidden.includes(projectKey(chosen)) ? chosen : null;
+        return { drawer: onlyProject(drawerTests(hidden, settings.projects, tasksMap, sourceId, projectOf), only, projectOf), only };
+    }, [calFilter, settings, calendars, tasksMap, chosen]);
     return (
         <div className="pane" aria-label={t("side.label")}>
-            <ProjectChips />
-            <TaskList drawer={drawer} />
+            <ProjectChips only={only} onOnly={setChosen} />
+            <TaskList drawer={drawer} onShowAll={only ? () => setChosen(null) : null} />
         </div>
     );
 }

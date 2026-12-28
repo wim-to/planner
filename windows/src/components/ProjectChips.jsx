@@ -1,12 +1,13 @@
 // The projects on top of the calendar's side panel (Wim, 2026-12-16, as the phone's drawer,
 // android ui/tasks/ProjectChips.kt): one card per project in its own colour, with the hours still
 // to plan this week when it has a weekly goal. Dragging a chip onto the grid makes project time of
-// an hour there (dnd.js, the grid's "project" drop); a click opens a new project time for it.
+// an hour there (dnd.js, the grid's "project" drop), which the grip on it says; a click shows only its
+// tasks and routines in the list under it, a second click all of them (Wim, 2026-12-28).
 import { useMemo } from "react";
+import { ReOrderDotsVertical16Regular } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { startDrag } from "../dnd.js";
 import { useDuration, useT } from "./ui.jsx";
-import { ymd } from "../lib/dates.js";
 import { periodRange, timeColumns } from "../lib/timePeriod.js";
 import { chipToPlan, weekGoals } from "../lib/weekGoal.js";
 import { filterHidden, projectKey } from "../lib/drawerFilter.js";
@@ -36,22 +37,8 @@ function useWeekGoalRows() {
     }, [projects, weekStart, entries, toggl, events, loaded, minute]);
 }
 
-/** A new project time for `project` at the next whole hour, as a tap on the phone's chip. */
-function openSlot(project) {
-    const now = new Date();
-    // As the phone: the next whole hour (after 23:00 that is 0:00 tomorrow).
-    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1);
-    useStore.getState().openPanel({
-        type: "new",
-        kind: "slot",
-        day: ymd(at),
-        start: at.getTime(),
-        end: at.getTime() + CHIP_MINUTES * 60000,
-        project: project.name,
-    });
-}
-
-export function ProjectChips() {
+/** `only`: the id of the project the list is narrowed to, or null; `onOnly` changes it. */
+export function ProjectChips({ only, onOnly }) {
     const t = useT();
     const dur = useDuration();
     const settings = useStore((s) => s.settings);
@@ -76,6 +63,7 @@ export function ProjectChips() {
                             <button
                                 type="button"
                                 className="project-card"
+                                aria-pressed={only === p.id}
                                 style={{ "--c": p.color }}
                                 title={left != null ? `${p.name}: ${t("goal.toPlan", { d: dur(left) })}` : p.name}
                                 onPointerDown={(e) =>
@@ -85,10 +73,15 @@ export function ProjectChips() {
                                         { label: p.name, source: e.currentTarget },
                                     )
                                 }
-                                onClick={() => openSlot(p)}
+                                onClick={() => onOnly(only === p.id ? null : p.id)}
                             >
-                                <span className="ttl ellipsis">{p.name}</span>
-                                {left != null && <span className="muted small ellipsis">{t("goal.toPlan", { d: dur(left) })}</span>}
+                                <span className="project-grip" aria-hidden="true">
+                                    <ReOrderDotsVertical16Regular />
+                                </span>
+                                <span className="project-text">
+                                    <span className="ttl ellipsis">{p.name}</span>
+                                    {left != null && <span className="muted small ellipsis">{t("goal.toPlan", { d: dur(left) })}</span>}
+                                </span>
                             </button>
                         </span>
                     );

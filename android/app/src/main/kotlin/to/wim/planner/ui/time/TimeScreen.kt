@@ -92,6 +92,7 @@ import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.model.WeekGoal
 import to.wim.planner.data.model.WeekGoals
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.TimerCard
 import to.wim.planner.ui.calendar.CalendarModel
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
@@ -137,6 +138,8 @@ fun TimeBoard(
     onSetup: () -> Unit,
     /** Opens the summary's own filter (the list's filter sits in the top bar). */
     onStatsFilter: () -> Unit = {},
+    /** The running timer as a card under the summary: a phone, which has no timer bar (Wim, 2026-12-28). */
+    showTimer: Boolean = false,
     modifier: Modifier = Modifier,
     /** The list's scroll position (the tab's "+" shrinks while it is scrolled down). */
     listState: LazyListState = rememberLazyListState(),
@@ -196,9 +199,12 @@ fun TimeBoard(
                     LoadFailed(errors.map { Format.loadError(res, it) }.distinct().joinToString("\n"), onRetry = { vm.loadTimeBoard(force = true) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
+            val run = if (showTimer) Toggl.barTimer(model.data.running, board.entries) else null
+            if (run != null) item(key = "timer") { TimerCard(run, model, vm, onOpenEntry, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), large = true) }
             val running = TimeTracking.runningTimers(model.data.entries)
             if (running.size > 1) {
-                item(key = "running") { RunningTimers(model, vm, running, onDelete = { confirmDelete = it }) }
+                // The card above already shows the one on this device.
+                item(key = "running") { RunningTimers(model, vm, running.filter { it.id != run?.id }, onDelete = { confirmDelete = it }) }
             }
             if (filteredAway) {
                 item(key = "filtered") {

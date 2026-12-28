@@ -148,6 +148,9 @@ object PanelFilter {
     fun itemShown(hidden: Set<String>, projectId: String?, source: String? = null): Boolean =
         (projectId == null || projectKey(projectId) !in hidden) && (source == null || sourceKey(source) !in hidden)
 
+    /** Whether something of [projectId] shows while the drawer is narrowed to the project [only] with its chip (null: not narrowed). */
+    fun projectChosen(only: String?, projectId: String?): Boolean = only == null || projectId == only
+
     /** A routine category left out of the drawer: "rc:<category>" ("rc:" for routines without a category). */
     const val ROUTINE_CATEGORY = "rc:"
 

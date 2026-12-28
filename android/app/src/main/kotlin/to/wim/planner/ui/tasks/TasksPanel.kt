@@ -168,15 +168,17 @@ fun TasksPanel(
     showTasks: Boolean = true,
     /** The drawer's filter: projects ("p:"), task databases ("s:") and routine categories ("rc:") left out ([PanelFilter]). */
     drawerHidden: Set<String> = emptySet(),
+    /** The one project whose tasks and routines show, chosen with its chip in the drawer; null: all of them. */
+    onlyProject: String? = null,
 ) {
     val res = LocalResources.current
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) && PanelFilter.itemShown(drawerHidden, it.projectId, it.sourceKey) }
+    val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) && PanelFilter.itemShown(drawerHidden, it.projectId, it.sourceKey) && PanelFilter.projectChosen(onlyProject, it.projectId) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
     // The routines in the same list: by their period, or under the project that holds their category.
-    val routineList = routines?.list?.filter { !it.paused && PanelFilter.routineShown(drawerHidden, it.category) && PanelFilter.itemShown(drawerHidden, it.projectId) }.orEmpty()
+    val routineList = routines?.list?.filter { !it.paused && PanelFilter.routineShown(drawerHidden, it.category) && PanelFilter.itemShown(drawerHidden, it.projectId) && PanelFilter.projectChosen(onlyProject, it.projectId) }.orEmpty()
     val whenGroups = remember(groups, routineList, routines?.logs, routines?.now, routines?.order, today) {
         TodoList.byWhen(groups, if (routines == null || routineList.isEmpty()) emptyList() else Routines.planSections(routineList, routines.logs, false, routines.now, model.settings.weekStart, routines.order), today, model.settings.weekStart)
     }
@@ -216,7 +218,7 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                whenGroups.isEmpty() -> Column { top?.invoke(); EmptyTasks(model, onSetup, onRetry, filter, onClearFilter, drawerHidden) }
+                whenGroups.isEmpty() -> Column { top?.invoke(); EmptyTasks(model, onSetup, onRetry, filter, onClearFilter, drawerHidden.isNotEmpty() || onlyProject != null) }
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->
@@ -279,9 +281,9 @@ fun TasksPanel(
  * failed to load (retry) or truly nothing open. A new task is made with "+".
  */
 @Composable
-private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () -> Unit, filter: PanelTaskFilter, onClearFilter: (() -> Unit)?, drawerHidden: Set<String>) {
+private fun EmptyTasks(model: CalendarModel, onSetup: () -> Unit, onRetry: () -> Unit, filter: PanelTaskFilter, onClearFilter: (() -> Unit)?, drawerFiltered: Boolean) {
     val res = LocalResources.current
-    when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys, filter.unplanned, filtered = filter.active(model.settings.projects.map { it.id }) || drawerHidden.isNotEmpty())) {
+    when (TaskGrouping.emptyCase(model.settings.projects, model.state.errors.keys, filter.unplanned, filtered = filter.active(model.settings.projects.map { it.id }) || drawerFiltered)) {
         TaskGrouping.Empty.NO_SOURCE -> Column {
             EmptyState(
                 Icons.Outlined.FolderOpen,

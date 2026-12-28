@@ -95,4 +95,17 @@ class MonthGridTest {
         assertEquals(2, MonthGrid.linesThatFit(low * 5, 5, chip))
         assertEquals(120.dp, MonthGrid.weekHeight(600.dp, 5, chip))
     }
+
+    @Test
+    fun `a month's outer corners are round`() {
+        // December 2026 starts on a Tuesday and ends on a Thursday; weeks start on Monday.
+        fun of(day: Int, col: Int) = MonthGrid.corners(java.time.LocalDate.of(2026, 12, day), col)
+        assertEquals(MonthGrid.Corners(topStart = true, topEnd = false, bottomEnd = false, bottomStart = false), of(1, 1))
+        assertEquals(MonthGrid.Corners(topStart = false, topEnd = true, bottomEnd = false, bottomStart = false), of(6, 6))
+        assertEquals(MonthGrid.Corners(topStart = true, topEnd = false, bottomEnd = false, bottomStart = false), of(7, 0))
+        assertEquals(MonthGrid.Corners(topStart = false, topEnd = false, bottomEnd = false, bottomStart = false), of(16, 2))
+        assertEquals(MonthGrid.Corners(topStart = false, topEnd = false, bottomEnd = true, bottomStart = false), of(27, 6))
+        assertEquals(MonthGrid.Corners(topStart = false, topEnd = false, bottomEnd = false, bottomStart = true), of(28, 0))
+        assertEquals(MonthGrid.Corners(topStart = false, topEnd = false, bottomEnd = true, bottomStart = false), of(31, 3))
+    }
 }
