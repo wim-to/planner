@@ -1142,8 +1142,12 @@ fi
 for v in week day; do
   FLOW=night-$v
   demo_start "view=$v\ntheme=light\nlang=nl\n"
-  for try in 1 2 3; do adb shell input swipe 300 1500 300 700 300; sleep 1; done
-  dump
+  # The grid opens near the current hour, so it can take the whole day to get to its end.
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input swipe 300 1500 300 800 300; sleep 1
+    dump
+    ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
+  done
   shot "$FLOW"
   at=$($UI find "$OUT/ui.xml" "00:00") || at=
   if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
@@ -1197,7 +1201,7 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   # Just above the shut list under the calendar (its project chips) lies the bottom edge of the hours.
   chip=$($UI find "$OUT/ui.xml" "Website herwerken" --contains) || chip=
   ty=1750
-  [ -n "$chip" ] && ty=$(( ${chip#* } - 230 ))
+  [ -n "$chip" ] && ty=$(( ${chip#* } - 190 ))
   for i in 1 2 3 4 5 6 7 8 9 10; do
     adb shell input motionevent MOVE $x $((y + 20 + (ty - y - 20) * i / 10))
   done
