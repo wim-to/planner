@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ASK_TIMES, accountTimes, askAgain, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesIndex, withGoogleTime, withoutTimes } from './gtasktimes.js';
+import { ASK_TIMES, accountTimes, askAgain, cleanToken, createGtaskTimesClient, deadlineAccess, errorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, startOnly, testCounts, timesAccounts, timesEmailOf, timesIndex, withGoogleTime, withoutTimes } from './gtasktimes.js';
 
 test('cleanToken accepts the cookie as copied from the browser', () => {
   assert.equal(cleanToken('  oauth2_4/abc  '), 'oauth2_4/abc');
@@ -68,6 +68,18 @@ test('accountTimes: each Google account sees its own connection, tasks and expir
   const legacy = { connected: true, email: 'wim@gmail.com', tasks: { a: { time: '09:00' } } };
   assert.deepEqual(accountTimes(legacy, 'wim@gmail.com').counts, { tasks: 1, timed: 1, recurring: 0 });
   assert.equal(accountTimes(null, 'wim@gmail.com').connected, false);
+});
+
+test('timesEmailOf: a new task gets a deadline and a time only in a list of a connected account', () => {
+  const list = [{ acct: 'main', name: 'me@x.be', main: true }, { acct: 'g2', name: 'work@x.be' }];
+  const one = { connected: true, accounts: [{ email: 'Work@x.be' }], tasks: {} };
+  assert.equal(timesEmailOf(one, list, 'g2'), 'Work@x.be');
+  assert.equal(timesEmailOf(one, list, 'main'), null);
+  assert.equal(timesEmailOf(one, list, 'gone'), null);
+  assert.equal(timesEmailOf({ connected: false }, list, 'g2'), null);
+  assert.equal(timesEmailOf(null, list, 'g2'), null);
+  // The main sign-in without an address: its primary calendar's.
+  assert.equal(timesEmailOf(one, [{ acct: 'main', main: true }, { acct: 'g2', name: 'other@x.be' }], 'main', 'work@x.be'), 'Work@x.be');
 });
 
 test('nextTimesState: expired accounts are remembered until connected again', () => {

@@ -919,6 +919,7 @@ export default {
   'gtt.errInvalid': 'Vul een e-mailadres en de oauth_token in.',
   'gtt.errOther': 'Er ging iets mis. Probeer later opnieuw.',
   'gtt.writeFailed': 'Het uur is niet opgeslagen in Google Tasks: {error}',
+  'gtt.deadlineFailed': 'De deadline is niet opgeslagen in Google Tasks: {error}',
   'gtt.timeNotSaved': 'Google Tasks bewaart hier alleen de dag.',
   'task.readOnlyPlanning': 'Deze planning wijzig je in de dienst van de taak.',
   'gtasks.repeatingWhen': 'Datum en uur van een herhalende taak wijzig je in Google Tasks.',

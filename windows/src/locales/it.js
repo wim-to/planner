@@ -919,6 +919,7 @@ export default {
   'gtt.errInvalid': 'Inserisci un indirizzo e-mail e l’oauth_token.',
   'gtt.errOther': 'Qualcosa è andato storto. Riprova più tardi.',
   'gtt.writeFailed': 'L’orario non è stato salvato in Google Tasks: {error}',
+  'gtt.deadlineFailed': 'La scadenza non è stata salvata in Google Tasks: {error}',
   'gtt.timeNotSaved': 'Google Tasks qui conserva solo il giorno.',
   'task.readOnlyPlanning': 'Modifica questa pianificazione nel servizio dell’attività.',
   'gtasks.repeatingWhen': 'Data e ora di un’attività ricorrente si modificano in Google Tasks.',

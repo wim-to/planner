@@ -919,6 +919,7 @@ export default {
   'gtt.errInvalid': 'Fill in an email address and the oauth_token.',
   'gtt.errOther': 'Something went wrong. Try again later.',
   'gtt.writeFailed': 'The time wasn’t saved in Google Tasks: {error}',
+  'gtt.deadlineFailed': 'The deadline wasn’t saved in Google Tasks: {error}',
   'gtt.timeNotSaved': 'Google Tasks keeps only the day here.',
   'task.readOnlyPlanning': 'Change this planning in the task’s own service.',
   'gtasks.repeatingWhen': 'Change the date and time of a repeating task in Google Tasks.',

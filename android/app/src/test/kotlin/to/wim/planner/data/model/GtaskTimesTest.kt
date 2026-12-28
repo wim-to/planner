@@ -336,6 +336,17 @@ class GtaskTimesTest {
     }
 
     @Test
+    fun `emailOf - a new task gets a deadline and a time only in a list of a connected account`() {
+        val labels = mapOf("main" to "me@x.be", "g2" to "work@x.be")
+        val one = GttState(connected = true, accounts = listOf(GttAccount("Work@x.be")))
+        assertEquals("Work@x.be", GtaskTimes.emailOf(one, labels, "g2"))
+        assertNull(GtaskTimes.emailOf(one, labels, "main"))
+        assertNull(GtaskTimes.emailOf(one, labels, "gone"))
+        assertNull(GtaskTimes.emailOf(GttState(), labels, "g2"))
+        assertNull(GtaskTimes.emailOf(null, labels, "g2"))
+    }
+
+    @Test
     fun `stateOf reads every account, and an answer from before as one account`() {
         val o = PlannerJson.parseToJsonElement(
             """{"connected":true,"email":"b@x.be","accounts":[{"email":"a@x.be","expired":true},{"email":"b@x.be","error":"refused","google":"Sync HTTP 500"}],"tasks":{"t":{"time":"09:00","email":"b@x.be"}}}""",

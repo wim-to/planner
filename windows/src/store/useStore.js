@@ -40,7 +40,7 @@ import { extraFieldDefs, extraProperties, initialExtraValues, missingRequired, a
 import { createCalsyncClient, normalizeCalsync, tokenAction } from '../lib/calsync.js';
 import { createPlacesClient, placesLocale } from '../lib/places.js';
 import { createWeather } from '../lib/weather.js';
-import { askAgain, createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesIndex, withGoogleTime, withoutTimes } from '../lib/gtasktimes.js';
+import { askAgain, createGtaskTimesClient, deadlineAccess, errorKey as gttErrorKey, googleEntry, googleOnlyTasks, googleTimeWritable, nextTimesState, planAccess, timesEmailOf, timesIndex, withGoogleTime, withoutTimes } from '../lib/gtasktimes.js';
 import { signInReason } from '../lib/pkce.js';
 import { createUndo, revertAll, rsvpAttendees } from '../lib/commands.js';
 import { createLeaveGuard, leaveWith } from '../lib/leaveGuard.js';
@@ -2210,6 +2210,8 @@ export const useStore = create((set, get) => {
       }) }])) }));
     },
 
+    /** The address Google Tasks times writes the account `acct`'s lists with; null when it can't (lib/gtasktimes.js). */
+    timesEmail: (acct) => timesEmailOf(get().gtaskTimes, get().accounts.list?.google, acct, get().calendars.find((c) => c.primary && (c.acct || 'main') === 'main')?.id),
     /** What Planner can change of a task's planning: 'all', 'day' or 'none' (lib/gtasktimes.js). */
     planAccess: (task) => planAccess(task, { timesConnected: !!get().gtaskTimes?.connected, index: gttIndex }),
     /** What Planner can change of a task's deadline: 'all', 'day' or 'none'. */
@@ -2634,20 +2636,29 @@ export const useStore = create((set, get) => {
           if (task && isTempId(page.id)) offlineTask = task;
           else madeTask = task || null;
         } else if (src.type === 'gtasks') {
-          // Google's date is the planning; its deadline can't be written (Wim, 2026-12-05).
+          // Google's date is the planning. A time and the deadline follow through Google Tasks times.
           const created = await GT(googleAcctOf(src)).create(src.id, { title: title.trim(), ...(notes.trim() ? { notes } : {}), ...(ps ? { due: dueToGoogle(ps) } : {}) });
           if (created && created.id) made = taskKey('gtasks', created.id);
-          // A planned time goes to Google through Google Tasks times, never into Planner's plans.
-          if (ps && !isDateOnly(ps) && created && created.id) {
-            // Made offline: the task waits here with its day; its time can't wait along.
-            if (get().gtaskTimes?.connected && !isTempId(created.id)) {
-              await api.gtasktimes.setTime(created.id, ymd(parseAny(ps)), hm(parseAny(ps)), Intl.DateTimeFormat().resolvedOptions().timeZone).catch((e) => toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error'));
+          // What the Tasks API can't hold goes to Google through Google Tasks times, never into Planner's plans.
+          const timed = !!ps && !isDateOnly(ps);
+          let savedDeadline = null;
+          if ((timed || deadline) && created && created.id) {
+            const email = get().timesEmail(googleAcctOf(src));
+            // Made offline: the task waits here with its day; its time and deadline can't wait along.
+            if (email && !isTempId(created.id)) {
+              const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+              // One after the other: each write goes on from the task's last version in Google.
+              if (timed) await api.gtasktimes.setTime(created.id, ymd(parseAny(ps)), hm(parseAny(ps)), tz, email).catch((e) => toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error'));
+              if (deadline) await api.gtasktimes.setDeadline(created.id, deadline, tz, email).then(() => { savedDeadline = deadline; }, (e) => toast(t('gtt.deadlineFailed', { error: t(gttErrorKey(e)) }), 'error'));
               await get().loadGtaskTimes(true);
-            } else toast(t('gtt.timeNotSaved'), 'error');
+            } else {
+              if (timed) toast(t('gtt.timeNotSaved'), 'error');
+              if (deadline) toast(t('gtt.deadlineFailed', { error: t('gtt.errOther') }), 'error');
+            }
           }
           const task = created && created.id && withDateModel(taskFromGoogleTasks(created, { projectId, listId: src.id, listName: src.title, plans: get().planning.plans }), sourceDateModel(src), get().planning.plans);
           if (task && isTempId(created.id)) offlineTask = task;
-          else madeTask = task ? withGoogleTime(task, gttIndex) : null;
+          else madeTask = task ? withGoogleTime(savedDeadline ? { ...task, deadline: savedDeadline, gDeadline: savedDeadline } : task, gttIndex) : null;
         } else {
           if (src.level !== 'list') throw new Error(t('quickAdd.needList'));
           const { user } = await get().ensureClickUp(acctOf(src));

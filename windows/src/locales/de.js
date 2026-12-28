@@ -919,6 +919,7 @@ export default {
   'gtt.errInvalid': 'Gib eine E-Mail-Adresse und das oauth_token ein.',
   'gtt.errOther': 'Etwas ist schiefgelaufen. Versuche es später erneut.',
   'gtt.writeFailed': 'Die Uhrzeit wurde nicht in Google Tasks gespeichert: {error}',
+  'gtt.deadlineFailed': 'Die Frist wurde nicht in Google Tasks gespeichert: {error}',
   'gtt.timeNotSaved': 'Google Tasks speichert hier nur den Tag.',
   'task.readOnlyPlanning': 'Diese Planung änderst du im Dienst der Aufgabe.',
   'gtasks.repeatingWhen': 'Datum und Uhrzeit einer wiederkehrenden Aufgabe änderst du in Google Tasks.',

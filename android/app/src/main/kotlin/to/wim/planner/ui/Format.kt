@@ -273,6 +273,7 @@ object Format {
         is Notice.GtaskTimesConnected -> res.getString(R.string.gtt_connected, res.getQuantityString(R.plurals.gtt_tasks_read, n.tasks, n.tasks), res.getQuantityString(R.plurals.gtt_with_time, n.timed, n.timed))
         is Notice.ServerDataDeleted -> res.getString(if (n.done) R.string.forget_done else R.string.forget_failed)
         is Notice.GoogleDoneFailed -> res.getString(R.string.gtt_done_failed, res.getString(gttError(n.error)))
+        is Notice.GoogleDeadlineFailed -> res.getString(R.string.gtt_deadline_failed, res.getString(gttError(n.error)))
         is Notice.GoogleTimeFailed -> res.getString(R.string.gtt_write_failed, res.getString(gttError(n.error)))
         is Notice.SignInFailed -> when (n.detail) {
             // An extra Google account that is the main one, or an 11th account of a service.

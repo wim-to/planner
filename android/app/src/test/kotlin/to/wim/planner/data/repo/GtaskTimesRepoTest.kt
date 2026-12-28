@@ -73,6 +73,10 @@ class GtaskTimesRepoTest {
 
         /** What the Tasks API gives for a list. */
         var items = "{}"
+        var deadlineAnswer = HttpResponse(200, "{}")
+
+        /** What the Tasks API answers for a task just made. */
+        var made = "{}"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val http = FakeHttp { method, url, _, body ->
             when {
@@ -81,13 +85,17 @@ class GtaskTimesRepoTest {
                     calls += "$method time $body"
                     timeAnswer()
                 }
+                url.endsWith("/gtasktimes/deadline") -> {
+                    calls += "$method deadline $body"
+                    deadlineAnswer
+                }
                 url.endsWith("/gtasktimes/done") -> {
                     calls += "$method done $body"
                     doneAnswer()
                 }
                 url.startsWith(GoogleTasksClient.BASE) -> {
                     calls += "$method gtasks $body"
-                    HttpResponse(200, if (method == "GET") items else "{}")
+                    HttpResponse(200, if (method == "GET") items else if (method == "POST") made else "{}")
                 }
                 else -> HttpResponse(200, "{}")
             }
@@ -129,6 +137,51 @@ class GtaskTimesRepoTest {
         id = "gtasks:t1", kind = SourceKind.GTASKS, url = "", projectId = "p", sourceKey = "gtasks:L", title = "Bellen",
         listId = "L", planWhere = TaskDates.PLANNER, deadline = "2026-12-05", deadlineFull = "2026-12-05",
     )
+
+    private val made = """{"id":"new1","title":"Winkel","status":"needsAction"}"""
+
+    @Test
+    fun `a new task gets its deadline and time through Google Tasks times`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") }).apply { made = this@GtaskTimesRepoTest.made }
+        withSource(s)
+        s.repo.loadGtaskTimes(force = true)
+        assertTrue(s.repo.newTaskHasDeadline("p", "gtasks:L"))
+        val t = s.repo.createTask("p", "gtasks:L", "Winkel", null, java.time.LocalDate.of(2026, 12, 30), Plan(ms(24, 10, 0), ms(24, 11, 0), false))
+        assertEquals(
+            listOf(
+                """PUT time {"id":"new1","date":"2026-12-24","time":"10:00","tz":"Europe/Brussels","email":"me@gmail.com"}""",
+                """PUT deadline {"id":"new1","date":"2026-12-30","tz":"Europe/Brussels","email":"me@gmail.com"}""",
+            ),
+            s.calls.drop(1),
+        )
+        assertEquals("2026-12-30", t?.deadline)
+        assertTrue(s.notices.single() is Notice.TaskCreated)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a new task's deadline Google refused is told, the task stays`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") }).apply {
+            made = this@GtaskTimesRepoTest.made
+            deadlineAnswer = HttpResponse(502, """{"error":"unknown_outcome"}""")
+        }
+        withSource(s)
+        s.repo.loadGtaskTimes(force = true)
+        val t = s.repo.createTask("p", "gtasks:L", "Winkel", null, java.time.LocalDate.of(2026, 12, 30), null)
+        assertEquals("gtasks:new1", t?.id)
+        assertNull(t?.deadline)
+        assertEquals(Notice.GoogleDeadlineFailed(GttError.UNKNOWN), s.notices.first())
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `without Google Tasks times a new task has no deadline`() = runBlocking {
+        val s = Setup({ HttpResponse(200, """{"connected":false}""") }, { HttpResponse(200, "{}") })
+        withSource(s)
+        s.repo.loadGtaskTimes(force = true)
+        assertFalse(s.repo.newTaskHasDeadline("p", "gtasks:L"))
+        s.scope.cancel()
+    }
 
     @Test
     fun `a planned time goes to Google, nothing stays in Planner`() = runBlocking {

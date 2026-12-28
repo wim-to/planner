@@ -4459,3 +4459,15 @@ proposed and dropped, as Wim sometimes finishes earlier. What changed is what it
 the time when a routine has several a day, everything skipped shows a cross instead of a check, and a
 counted routine at its goal shows the check in the apps as it did on the widgets and the watch.
 A −1 button was dropped too: deleting the day's entry covers it.
+
+## 2026-12-28: A new Google task can get a deadline
+
+The new-task form had no deadline for a Google Tasks list, although an open Google task's deadline can be
+set since 2026-12-06. Wim, the day after Notities was added for the same reason: what can be filled in on an
+open task belongs on the form for a new one too. Compared field by field, the deadline was the last one missing.
+
+- The Tasks API ignores a deadline, so the task is made first and its time and deadline follow through Google
+  Tasks (advanced), one after the other. A failure is told; the task stays.
+- The form shows the deadline (and a time) only when the list's own Google account is connected. Until now any
+  connected account was enough, so in another account's list a time could be picked that Google then refused.
+- "Nieuwe taak" on the watch asks one day; for Google Tasks it stays the planning, as before.

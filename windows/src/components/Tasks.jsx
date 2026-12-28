@@ -1131,20 +1131,25 @@ export function TaskForm({
     }, []);
     const target = options.find((o) => o.value === choice);
     // Only the fields the service keeps (Wim, 2026-12-04): no deadline where the source's one date is
-    // the planning or a Notion database has no deadline property; for Google Tasks' date as the
-    // planning a time only with Google Tasks times.
+    // the planning or a Notion database has no deadline property; for Google Tasks a deadline and a
+    // time only where Google Tasks times can write them, as on an open task (Wim, 2026-12-28).
     const [notionDeadline, setNotionDeadline] = useState(true);
-    const gttConnected = useStore((s) => !!s.gtaskTimes?.connected);
+    const timesWritable = useStore(
+        (s) =>
+            target?.src.type === "gtasks" &&
+            !!s.timesEmail(googleAcctOf(target.src)),
+    );
     const hasDeadline =
         !!target &&
         (target.src.type === "notion"
             ? notionDeadline
-            : target.src.dateIs !== "planning");
+            : target.src.type === "gtasks"
+              ? timesWritable
+              : target.src.dateIs !== "planning");
     const planAccess =
         target &&
         target.src.type === "gtasks" &&
-        target.src.dateIs === "planning" &&
-        !gttConnected
+        !timesWritable
             ? "day"
             : "all";
     const withTime = hasDeadline && deadlineHasTime(target.src);

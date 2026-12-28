@@ -21,6 +21,8 @@ const SCHEMA = { id: 'd', properties: { Name: { type: 'title', title: {} }, Datu
 /** The page as Notion has it, and what was written to it and to Google. */
 let page;
 const google = [];
+/** The path of the Google Tasks times write that fails. */
+let refused = null;
 const accounts = async () => ({
   google: { connected: true },
   notion: { connected: true },
@@ -40,6 +42,8 @@ const platform = {
     if (service === 'gtasktimes' || service === 'gtasks') {
       await wait(10);
       if (req.method && req.method !== 'GET') google.push([service, req.body]);
+      if (service === 'gtasktimes' && path === refused) return { status: 502, data: { error: 'unknown_outcome' } };
+      if (service === 'gtasks' && req.method === 'POST') return ok({ id: 'new1', status: 'needsAction', ...req.body });
       return ok({});
     }
     if (service !== 'notion') return ok({ items: [] });
@@ -119,6 +123,27 @@ test('a new Google task is made with its notes, and without any when the field i
     ['gtasks', { title: 'Winkel', notes: 'Melk\nBrood' }],
     ['gtasks', { title: 'Leeg' }],
   ]);
+});
+
+test('a new Google task gets its deadline and time through Google Tasks times, a deadline Google refused is told', async () => {
+  await s().loadGtaskTimes(true);
+  useStore.setState((st) => ({ tasks: {}, toasts: [], settings: { ...st.settings, projects: [{ id: 'P', name: 'P', sources: [{ type: 'gtasks', id: 'L', title: 'Lijst' }] }] } }));
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const task = { projectId: 'P', sourceIndex: 0, title: 'Winkel', ps: '2026-12-24T10:00:00+01:00', deadline: '2026-12-30' };
+  google.length = 0;
+  await s().createTask(task);
+  assert.deepEqual(google.slice(1), [
+    ['gtasktimes', { id: 'new1', date: '2026-12-24', time: '10:00', tz, email: 'a@x.com' }],
+    ['gtasktimes', { id: 'new1', date: '2026-12-30', tz, email: 'a@x.com' }],
+  ]);
+  assert.equal(s().findTask('gtasks:new1').deadline, '2026-12-30');
+  assert.equal(s().toasts.some((x) => x.kind === 'error'), false);
+  refused = 'deadline';
+  useStore.setState({ tasks: {}, toasts: [] });
+  assert.ok(await s().createTask({ ...task, ps: null }), 'the task itself is made');
+  refused = null;
+  assert.equal(s().findTask('gtasks:new1').deadline, null);
+  assert.match(JSON.stringify(s().toasts), /deadline/i);
 });
 
 test('a stop of a timer whose start was changed elsewhere stays stopped while Notion lags', async () => {

@@ -919,6 +919,7 @@ export default {
   'gtt.errInvalid': 'Indiquez une adresse e-mail et l’oauth_token.',
   'gtt.errOther': 'Une erreur s’est produite. Réessayez plus tard.',
   'gtt.writeFailed': 'L’heure n’a pas été enregistrée dans Google Tasks : {error}',
+  'gtt.deadlineFailed': 'L’échéance n’a pas été enregistrée dans Google Tasks : {error}',
   'gtt.timeNotSaved': 'Google Tasks ne garde ici que le jour.',
   'task.readOnlyPlanning': 'Modifiez cette planification dans le service de la tâche.',
   'gtasks.repeatingWhen': 'Modifiez la date et l’heure d’une tâche récurrente dans Google Tasks.',
