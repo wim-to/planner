@@ -61,6 +61,8 @@ android {
             // Lets a pull request's debug APK be installed next to the released app, as
             // "Planner Dev" (src/debug/res), with its own settings and sign-ins.
             applicationIdSuffix = ".debug"
+            // This test build is about how smooth zooming feels: Android runs a debuggable app much slower.
+            isDebuggable = false
             // Its own sign-in link, so signing in on the Dev build never opens the released app.
             manifestPlaceholders["authScheme"] = "planner-debug"
         }

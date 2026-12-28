@@ -938,7 +938,17 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 onTodayShown = { listToday = it },
                             )
                             // Day, 3 days and week slide their day columns themselves, the hours stay put.
-                            else -> TimeGrid(
+                            // On a phone one calendar to pinch through: weeks under each other, a week, 3 days, a day.
+                            else -> if (!wide) to.wim.planner.ui.calendar.ZoomCalendar(
+                                view.view, view.anchor, view.viewRequest, view.todayRequest, model, drag, openEvent, openTask, openEntry,
+                                onCreate = { start, end -> newAt = start; newEnd = end; newAllDay = false },
+                                onCreateAllDay = { day -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true },
+                                onOpenDay = vm::openDay,
+                                onMoved = vm::gridMoved,
+                                hourZoom = view.gridZoom,
+                                onHourZoom = vm::setGridZoom,
+                                modifier = Modifier.fillMaxSize(),
+                            ) else TimeGrid(
                                 days, model, drag, openEvent, openTask, openEntry,
                                 onCreate = { start, end -> newAt = start; newEnd = end; newAllDay = false },
                                 onCreateAllDay = { day -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true },

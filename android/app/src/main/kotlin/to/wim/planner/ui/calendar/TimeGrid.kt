@@ -365,7 +365,7 @@ private sealed interface AllDayCell {
 }
 
 /** One block in a day column. */
-private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false, val moment: CalMoment? = null,
+internal data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false, val moment: CalMoment? = null,
     /** When it really starts and ends: [start] and [end] are only its part on the day. */
     val realStart: Long = start, val realEnd: Long = end)
 
@@ -376,7 +376,7 @@ private const val ROUTINE_MINUTES = 30L
  * How long a dragged task lands: its own length in the slot it is in (kept on its line), else its
  * planned length when it has a timed one, else an hour.
  */
-private fun dragLength(t: Task, model: CalendarModel): Long {
+internal fun dragLength(t: Task, model: CalendarModel): Long {
     model.data.events.firstOrNull { model.isSlot(it) && t.id in Slots.parse(it, model.settings).taskIds }?.let { slot ->
         Slots.parse(slot, model.settings).minutes[t.id]?.let { return it * Dates.MINUTE }
     }
@@ -1092,7 +1092,7 @@ private fun rememberGridSwipe(first: LocalDate, columns: Int, byDay: Boolean): G
 }
 
 /** The events on [day]'s day line ([DayLine]) with their kind; [CalendarModel.lineLabel] makes them labels. */
-private fun lineEvents(day: LocalDate, model: CalendarModel): List<Pair<CalEvent, DayLabels.Kind>> {
+internal fun lineEvents(day: LocalDate, model: CalendarModel): List<Pair<CalEvent, DayLabels.Kind>> {
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
@@ -1257,7 +1257,7 @@ private fun drawnSpan(start: Long, end: Long, day: LocalDate, night: Boolean, zo
 
 private fun drawnSpan(b: Block, day: LocalDate, night: Boolean, zone: ZoneId, hourPx: Float) = drawnSpan(b.realStart, b.realEnd, day, night, zone, hourPx)
 
-private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
+internal fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)
@@ -1283,9 +1283,9 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
 }
 
 /** An event or task in the all-day row; the same [key] on several days makes one bar across them. */
-private data class AllDayEntry(val event: CalEvent?, val task: Task?, val key: String)
+internal data class AllDayEntry(val event: CalEvent?, val task: Task?, val key: String)
 
-private fun allDayItems(day: LocalDate, model: CalendarModel): List<AllDayEntry> {
+internal fun allDayItems(day: LocalDate, model: CalendarModel): List<AllDayEntry> {
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
     val to = Dates.startOfDay(day.plusDays(1), zone)

@@ -162,6 +162,8 @@ data class ViewState(
     val routinesUnplanned: Boolean = false,
     /** The hour grid's vertical zoom in Dag, 3 dagen and Week ([to.wim.planner.ui.calendar.GridZoom], this device only). */
     val gridZoom: Float = 1f,
+    /** Counts the views chosen with the buttons on top: the phone's zoomable calendar also goes to the one it already shows. */
+    val viewRequest: Int = 0,
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
     /** Every filter of Taken together. */
@@ -581,7 +583,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val now = _view.value
         val toToday = CalendarRange.opensOnToday(now.view, v, now.anchor, LocalDate.now())
         _view.value = now.copy(
-            view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null,
+            view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null, viewRequest = now.viewRequest + 1,
             todayRequest = if (toToday) now.todayRequest + 1 else now.todayRequest,
         )
         viewModelScope.launch { device.set(KEY_VIEW, v.id) }
@@ -1298,6 +1300,27 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _view.value = _view.value.copy(anchor = day, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
         viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
         if (visibleDays() != before) reloadIfNeeded()
+    }
+
+    /**
+     * The phone's zoomable calendar came to rest on [v] from [first]: the buttons and the title follow.
+     * A week keeps the chosen weekday, as a step to another week does. Returns the anchor it is now.
+     */
+    fun gridMoved(v: CalView, first: LocalDate): LocalDate {
+        val now = _view.value
+        val anchor = if (v != CalView.WEEK) first else {
+            val start = settings.value.weekStart
+            val days = java.time.temporal.ChronoUnit.DAYS.between(Dates.weekStartOf(now.anchor, start), Dates.weekStartOf(first, start))
+            now.anchor.plusDays(days)
+        }
+        if (v == now.view && anchor == now.anchor) return anchor
+        _view.value = now.copy(view = v, anchor = anchor, backTo = if (v == now.view) now.backTo else null, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        viewModelScope.launch {
+            device.set(KEY_ANCHOR, anchor.toString())
+            device.set(KEY_VIEW, v.id)
+        }
+        reloadIfNeeded()
+        return anchor
     }
 
     private var monthLoad: Job? = null
