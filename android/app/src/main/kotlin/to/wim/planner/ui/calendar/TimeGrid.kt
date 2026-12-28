@@ -94,7 +94,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -427,7 +432,17 @@ fun TimeGrid(
     // A pinch zooms the hours here at once; the level is saved when the fingers let go, and a
     // Reset zoom (or another level from outside) takes over.
     var liveZoom by remember { mutableFloatStateOf(GridZoom.clamp(zoom)) }
-    LaunchedEffect(zoom) { liveZoom = GridZoom.clamp(zoom) }
+    // Where the fingers have pinched to: the grid laid out at [laidZoom] is stretched to it on the GPU.
+    var pinchTarget by remember { mutableFloatStateOf(Float.NaN) }
+    LaunchedEffect(zoom) {
+        val z = GridZoom.clamp(zoom)
+        if (z != liveZoom) {
+            liveZoom = z
+            pinchTarget = Float.NaN
+        }
+    }
+    // The level this composition lays out, which can be a frame behind [liveZoom].
+    val laidZoom = liveZoom
     val hour = HOUR * liveZoom
     val hourPx = with(density) { hour.toPx() }
     val dayPx = hourPx * (to - from)
@@ -827,24 +842,12 @@ fun TimeGrid(
                 }
             }
             val outline = MaterialTheme.colorScheme.outlineVariant
-            // The time under the fingers of a pinch: the scroll keeps it there once the grid has its new height.
-            val pinchAt = remember { FloatArray(3) { Float.NaN } }
-            val currentHourPx by rememberUpdatedState(hourPx)
             val saveZoom by rememberUpdatedState(onZoom)
             val savedZoom by rememberUpdatedState(zoom)
-            // While pinching the grid is stretched on the GPU (pinchTarget / liveZoom) around the fingers and only
+            // While pinching the grid is stretched on the GPU (pinchTarget / laidZoom) around the fingers and only
             // laid out again every GridZoom.STEP, and once more when the fingers lift: smooth instead of a full
             // layout of every day per frame.
-            var pinchTarget by remember { mutableFloatStateOf(Float.NaN) }
             var pinchFocus by remember { mutableFloatStateOf(0f) }
-            val commit = { next: Float, focus: Float ->
-                if (next != liveZoom) {
-                    pinchAt[0] = scroll.value.toFloat()
-                    pinchAt[1] = focus
-                    pinchAt[2] = currentHourPx
-                    liveZoom = next
-                }
-            }
             val pinchInput = Modifier.pointerInput(drag.dragging) {
                 if (drag.dragging) return@pointerInput
                 // A drag starting mid-pinch restarts this input before the pinch ends: keep its level anyway (audit B7).
@@ -854,53 +857,61 @@ fun TimeGrid(
                             val base = if (pinchTarget.isNaN()) liveZoom else pinchTarget
                             val next = GridZoom.clamp(base * factor)
                             pinchFocus = focus
-                            if (GridZoom.relayout(liveZoom, next)) {
-                                commit(next, focus)
-                                pinchTarget = Float.NaN
-                            } else {
-                                pinchTarget = next
-                            }
+                            pinchTarget = next
+                            if (GridZoom.relayout(liveZoom, next)) liveZoom = next
                         },
                         onEnd = {
-                            if (!pinchTarget.isNaN()) commit(pinchTarget, pinchFocus)
-                            pinchTarget = Float.NaN
+                            if (!pinchTarget.isNaN()) liveZoom = pinchTarget
                             saveZoom(liveZoom)
                         },
                     )
                 } finally {
-                    if (!pinchTarget.isNaN()) commit(pinchTarget, pinchFocus)
-                    pinchTarget = Float.NaN
+                    if (!pinchTarget.isNaN()) liveZoom = pinchTarget
                     if (GridZoom.unsaved(liveZoom, savedZoom)) saveZoom(liveZoom)
                 }
             }
             // The last hours scroll clear of the timer bar and "+" that float over the grid's bottom: under
             // them the night of the next day runs on (NightHours), also with nothing floating there.
-            val nightPx = NightHours.height(scroll.viewportSize, dayPx, with(density) { NIGHT.toPx() })
+            val leastNight = with(density) { NIGHT.toPx() }
+            val nightPx = NightHours.height(scroll.viewportSize, dayPx, leastNight)
             val night = with(density) { nightPx.toDp() }
-            // The night's items are only built while it is on screen, and kept while one of them is dragged away.
-            val nightSeen by remember(dayPx) { androidx.compose.runtime.derivedStateOf { scroll.value + scroll.viewportSize > dayPx } }
+            // The night's items are only built while it is on screen (or a pinch could bring it there before
+            // the next layout, so they don't pop in), and kept while one of them is dragged away.
+            val nightSeen by remember(dayPx) { androidx.compose.runtime.derivedStateOf { scroll.value + scroll.viewportSize * (1f + 2 * GridZoom.STEP) > dayPx } }
             var nightKept by remember { mutableStateOf(false) }
             LaunchedEffect(nightSeen, drag.dragging) { nightKept = nightSeen || (nightKept && drag.dragging) }
-            Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll)) {
+            // The hours' new height and the scroll that keeps the time under the fingers must show in the same
+            // frame: the scroll moves after the hours are measured and before they are placed. A frame later,
+            // blocks of other hours flashed through the grid (Wim, 2026-12-28).
+            val laidHour = remember { FloatArray(1) { Float.NaN } }
+            val keepTime = Modifier.layout { measurable, constraints ->
+                val old = laidHour[0]
+                // Read before measuring: a shorter grid already limits the scroll itself.
+                val before = Snapshot.withoutReadObservation { scroll.value }
+                val placeable = measurable.measure(constraints)
+                laidHour[0] = hourPx
+                if (!old.isNaN() && old != hourPx) {
+                    Snapshot.withoutReadObservation {
+                        if (!pinchTarget.isNaN()) scroll.dispatchRawDelta(GridZoom.anchorScroll(before.toFloat(), pinchFocus, old, hourPx) - scroll.value)
+                    }
+                }
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
+            Box(Modifier.fillMaxSize().then(pinchInput).then(keepTime).verticalScroll(scroll)) {
                 Column(
                     Modifier.fillMaxWidth()
                         .graphicsLayer {
-                            val t = pinchTarget
-                            if (!t.isNaN() && size.height > 0f) {
-                                scaleY = t / liveZoom
-                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, ((scroll.value + pinchFocus) / size.height).coerceIn(0f, 1f))
-                            } else {
-                                scaleY = 1f
+                            // Against the level laid out here, so a frame drawn before the new layout is stretched right too.
+                            val stretch = if (pinchTarget.isNaN()) 1f else pinchTarget / laidZoom
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            scaleY = stretch
+                            translationY = if (stretch == 1f) 0f else {
+                                val day = dayPx * stretch
+                                val most = day + NightHours.height(scroll.viewportSize, day, leastNight) - scroll.viewportSize
+                                GridZoom.stretchShift(scroll.value.toFloat(), pinchFocus, stretch, most)
                             }
                         }
-                        .onGloballyPositioned { grid[0] = it }
-                        .onPlaced {
-                            if (!pinchAt[0].isNaN()) {
-                                val target = GridZoom.anchorScroll(pinchAt[0], pinchAt[1], pinchAt[2], hourPx)
-                                pinchAt[0] = Float.NaN
-                                scroll.dispatchRawDelta(target - scroll.value)
-                            }
-                        },
+                        .onGloballyPositioned { grid[0] = it },
                 ) {
                     Row(
                         Modifier.fillMaxWidth().height(hour * (to - from))
@@ -1764,28 +1775,51 @@ private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: C
         append(title)
     }
     val inline = if (icon == null) emptyMap() else mapOf(
-        NARROW_ICON to InlineTextContent(Placeholder(12.sp, 11.sp, PlaceholderVerticalAlign.TextCenter)) {
+        NARROW_ICON to InlineTextContent(NARROW_ICON_SIZE) {
             Icon(icon, null, tint = tint, modifier = Modifier.fillMaxSize().padding(end = 1.dp))
         },
     )
     // A word too wide for the column is not broken letter by letter ("Ru / n"): one clipped line instead.
-    var cut by remember(title, height) { mutableStateOf(false) }
-    val one = height == null || lines == 1 || cut
+    val (fit, onLayout) = rememberFittingLines(text, style, lines,
+        if (icon == null) emptyList() else listOf(AnnotatedString.Range(NARROW_ICON_SIZE, 0, text.length - title.length)))
+    val one = fit == 1
     Text(
         text,
         color = color,
         style = style,
-        maxLines = if (one) 1 else lines,
+        maxLines = fit,
         overflow = if (one) TextOverflow.Clip else TextOverflow.Ellipsis,
         softWrap = !one,
         inlineContent = inline,
-        onTextLayout = { r ->
-            if (!one && r.lineCount > 1 && BlockText.cutsWord(text.text, (0 until r.lineCount).map { r.getLineEnd(it) })) cut = true
-        },
+        onTextLayout = onLayout,
     )
 }
 
 private const val NARROW_ICON = "icon"
+private val NARROW_ICON_SIZE = Placeholder(12.sp, 11.sp, PlaceholderVerticalAlign.TextCenter)
+
+/**
+ * Over how many of [lines] a title is shown: one when a word would be cut ([BlockText.fitting]). Worked
+ * out from the title's width before it is drawn, whatever the block's height, so a zoom that changes
+ * the height never shows a wrapped title for one frame and then its single line (Wim, 2026-12-28).
+ * The second value takes the text's layout, to learn that width. [icons]: the room of the
+ * icons inside the text.
+ */
+@Composable
+private fun rememberFittingLines(text: AnnotatedString, style: TextStyle, lines: Int, icons: List<AnnotatedString.Range<Placeholder>> = emptyList()): Pair<Int, (TextLayoutResult) -> Unit> {
+    var width by remember { mutableIntStateOf(0) }
+    val onLayout = remember { { r: TextLayoutResult -> width = r.layoutInput.constraints.maxWidth } }
+    if (lines <= 1) return 1 to onLayout
+    val measurer = rememberTextMeasurer(0)
+    val density = LocalDensity.current
+    val ends = remember(text.text, style, width, density) {
+        if (width <= 0) emptyList() else {
+            val r = measurer.measure(text, style, constraints = Constraints(maxWidth = width), placeholders = icons, density = density)
+            (0 until r.lineCount).map { r.getLineEnd(it) }
+        }
+    }
+    return BlockText.fitting(text.text, ends, lines) to onLayout
+}
 
 /** A block's icon beside the first line of its title, as high as that line, so it stays there when the title wraps. */
 @Composable
@@ -1804,17 +1838,14 @@ fun BlockTitle(title: String, color: Color, height: Dp?, pad: Dp, modifier: Modi
     val style = MaterialTheme.typography.labelMedium.copy(lineBreak = LineBreak.Paragraph)
     // [height] includes the block's 1 dp margin above and below.
     val lines = if (height == null) 1 else BlockText.lines(height.value - 2f, with(LocalDensity.current) { style.lineHeight.toDp() }.value, pad.value)
-    var cut by remember(title, lines) { mutableStateOf(false) }
-    val one = lines == 1 || cut
+    val (fit, onLayout) = rememberFittingLines(remember(title) { AnnotatedString(title) }, style, lines)
     Text(
         title,
         color = color,
         style = style,
-        maxLines = if (one) 1 else lines,
+        maxLines = fit,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { r ->
-            if (!one && r.lineCount > 1 && BlockText.cutsWord(title, (0 until r.lineCount).map { r.getLineEnd(it) })) cut = true
-        },
+        onTextLayout = onLayout,
         modifier = modifier,
     )
 }

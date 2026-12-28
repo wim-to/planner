@@ -35,6 +35,14 @@ object GridZoom {
         if (oldHour <= 0f || newHour <= 0f) maxOf(0f, scroll) else maxOf(0f, (scroll + focus) * newHour / oldHour - focus)
 
     /**
+     * How far the stretched grid moves so that it stands where the next layout will put it: [scroll] now,
+     * [stretch] times as high around the fingers at [focus], never above its start or past its end ([most],
+     * the furthest the stretched grid scrolls).
+     */
+    fun stretchShift(scroll: Float, focus: Float, stretch: Float, most: Float): Float =
+        scroll - anchorScroll(scroll, focus, 1f, stretch).coerceAtMost(maxOf(0f, most))
+
+    /**
      * Whether a pinch has moved far enough from the laid-out level [live] to lay the grid out again at
      * [target]. In between the grid is only stretched (no new layout per frame, which stuttered: Wim, 2026-12-16).
      */

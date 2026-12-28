@@ -52,4 +52,14 @@ class BlockTextTest {
         assertEquals(false, BlockText.cutsWord("Food-bag", listOf(5, 8)))
         assertEquals(false, BlockText.cutsWord("Gym", listOf(3)))
     }
+
+    @Test
+    fun `a title wraps over its lines unless a word is cut on one of them`() {
+        assertEquals(3, BlockText.fitting("Google meet", listOf(7, 11), 3))
+        assertEquals(1, BlockText.fitting("Run", listOf(2, 3), 2))
+        assertEquals(1, BlockText.fitting("Gym", listOf(3), 1))
+        // Cut only past the lines that show, so what shows stays wrapped.
+        assertEquals(2, BlockText.fitting("On international", listOf(3, 9, 16), 2))
+        assertEquals(1, BlockText.fitting("On international", listOf(3, 9, 16), 3))
+    }
 }
