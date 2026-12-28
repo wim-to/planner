@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-28: The time zone only when it matters, Open-Meteo in the weather's own line
+
+Wim found an opened appointment too full. An appointment opens as a form at once, without a separate reading mode, so
+"only when it differs, always while editing" became: the time zone shows when its clock differs from the device's, and
+always from the first date or time field opened or the first change. Paris on a phone in Brussels counts as the same: the
+clock is what matters, not the name.
+
+The line "Weer voor Gent · Open-Meteo" under the card is gone. The name stays, in the weather's line, because the licence
+(CC BY 4.0) asks for it; the place is left to hover and screen readers. As that line was the phone's way to Open-Meteo's
+website, a tap on the weather now goes there without Expressive Weather (revises 2026-12-27, when it was only text then).
+
 ## 2026-12-28: Maand on the PC and the website scrolls up and down too
 
 Until now they showed one month at a time, because nothing covers the last week there (2026-12-24). Wim asked for the

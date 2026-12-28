@@ -10,9 +10,9 @@ import {
     driveLink,
     fromZone,
     onZone,
-    ownZone,
-    sameClock,
     setRight,
+    showsZone,
+    zoneDiffers,
     zoneOptions,
 } from "../lib/eventExtras.js";
 import { useStore } from "../store/useStore.js";
@@ -25,26 +25,30 @@ import { Field, IconButton, Segmented, fmtTime, useLocale, useT } from "./ui.jsx
  * The date and times of an event in its own time zone (`zone`), with that zone under them. Another
  * zone keeps the clock times, as in Google Calendar; while its clock differs from this device's, the
  * times here stand below. No `zone`: this device's, without a choice (project time, status events).
+ * An opened event (`editing` false) shows a zone with the same clock as here only once it is being
+ * changed: a date or time field has the focus, or the panel says so (Wim, 2026-12-28).
  * onChange({start, end, allDay, zone}).
  */
-export function ZonedTimeFields({ value, zone, onChange, allowAllDay = true, datePlace = null }) {
+export function ZonedTimeFields({ value, zone, onChange, allowAllDay = true, datePlace = null, editing = true }) {
     const t = useT();
+    const [touched, setTouched] = useState(false);
     const locale = useLocale();
-    const { start, end, allDay } = value;
+    const { start, end } = value;
     const day = ymd(start);
     // The offsets are those of the event's day (summer and winter time).
     const options = useMemo(() => (zone ? zoneOptions(new Date(`${day}T12:00:00`), zone) : []), [day, zone]);
-    const away = zone && !allDay && !(sameClock(start, zone, ownZone()) && sameClock(end, zone, ownZone()));
     const date = (d) => d.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
     return (
         <>
-            <TimeFields datePlace={datePlace} value={onZone(value, zone)} onChange={(v) => onChange({ ...fromZone(v, zone), zone })} allowAllDay={allowAllDay} />
-            {zone && !allDay && (
+            <div style={{ display: "contents" }} onFocus={(e) => !e.target.matches("a") && setTouched(true)}>
+                <TimeFields datePlace={datePlace} value={onZone(value, zone)} onChange={(v) => onChange({ ...fromZone(v, zone), zone })} allowAllDay={allowAllDay} />
+            </div>
+            {showsZone(value, zone, editing || touched) && (
                 <Field icon={FIELD_ICON.zone} label={t("event.timeZone")}>
                     <Select value={zone} options={options} onChange={(to) => onChange({ ...changeZone(value, zone, to), zone: to })} />
                 </Field>
             )}
-            {away && (
+            {zoneDiffers(value, zone) && (
                 <p className="muted small" style={{ margin: 0 }}>
                     {t("event.ownTime", { time: `${date(start)} ${fmtTime(start)} – ${ymd(end) === day ? "" : `${date(end)} `}${fmtTime(end)}` })}
                 </p>

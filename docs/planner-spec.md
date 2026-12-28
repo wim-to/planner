@@ -2331,6 +2331,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
        as it is in Drive. Everyone sees the attachments; a click or tap opens one.
      - **Tijdzone**: under the times, which are on that zone's clock; choosing another zone keeps the
        clock times. While that clock differs from the device's, the device's own times stand below.
+       An opened event shows it only when its clock differs from the device's at those times (Wim, 2026-12-28);
+       once it is being changed (a date or time field is opened, or anything in it is different) it always shows, and
+       on a new event too.
        One zone for start and end; none for all-day events. Moving an event keeps its zone, and a
        series moves with it as a whole (its last day too). The calendar itself stays on the device's
        time.
@@ -2531,14 +2534,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   routine shows an icon, the temperature and the chance of rain (of snow when it snows), "8° · 70%", with the day it is
   for, so each of a routine's moments clearly has its own (Wim, 2026-12-26): on the PC and website at the end of the
   day's label, on the phone at the end of a routine's moment (its day and times alone, without the word Dag; the weather
-  goes under them when it doesn't fit) and for an event or project time a row under its end, "8° · 70% regen". The place
-  is once under the card: "Weer voor Gent · Open-Meteo" (a link; its licence asks for the name). On the phone the link opens the app Expressive
-  Weather (`dev.vis.weather`) when it is installed, at the place and the day of the weather shown (without a
-  day for moments on several days), with its link `expressiveweather://open?lat=&lon=&name=&day=`. A version of that app without the
-  link opens at the day with the place chosen there.
-  With it installed a tap on the weather itself opens it too, at that moment's own day; without it the weather is only
-  text (Wim, 2026-12-27). A screen reader hears it in
-  words. Never in the calendar views: they are full enough.
+  goes under them when it doesn't fit) and for an event or project time a row under its end, "8° · 70% regen". "Open-Meteo"
+  stands at the end of that same line, as its licence asks for the name, and there is no separate line for it or for the place
+  (Wim, 2026-12-28); on hover (PC, website) and for a screen reader, which hears the weather in words, the place is there too:
+  "Weer voor Gent". On the PC and website the name is a link to Open-Meteo's site. On the phone a tap on the weather opens the app
+  Expressive Weather (`dev.vis.weather`) at that place and that moment's day, with its link
+  `expressiveweather://open?lat=&lon=&name=&day=` (a version of that app without the link opens at the day with the place
+  chosen there), and Open-Meteo's site on a phone without the app. Never in the calendar views: they are full enough.
   - **Which place:** the event's location; without one, or with only a video call (an address on the web, "Teams",
     "Online"), the **home location** (`home`, Weergave › Weer › Thuislocatie; empty: only events with a location). A location that is
     not found for sure shows nothing, never home's weather: Google's best guess counts only when it is itself a town or

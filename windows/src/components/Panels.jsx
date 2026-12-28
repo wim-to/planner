@@ -25,7 +25,7 @@ import {
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { LocationInput } from "./LocationInput.jsx";
-import { WeatherSource, WeatherTag, useWeatherPlace } from "./WeatherLine.jsx";
+import { WeatherTag } from "./WeatherLine.jsx";
 import { eventHasWeather } from "../lib/weather.js";
 import { ReminderField } from "./ReminderField.jsx";
 import { canRemind, defaultMinutes, ownMinutes, room, sameMinutes } from "../lib/eventReminders.js";
@@ -687,7 +687,6 @@ const placeWords = (t) => ({
 });
 
 function EventPanel({ calId, id, onClose }) {
-    const [weatherPlace, onWeatherPlace] = useWeatherPlace();
     const t = useT();
     const locale = useLocale();
     const ev = useStore((s) =>
@@ -726,6 +725,8 @@ function EventPanel({ calId, id, onClose }) {
     const [busy, run] = useBusy();
     // Fields changed here and not saved yet: a reload (the 60 s poll) never overwrites them.
     const dirty = useRef(new Set());
+    // Once something was changed here, for the time zone (ZonedTimeFields).
+    const [editing, setEditing] = useState(false);
     useEffect(() => {
         if (ev)
             setForm((f) =>
@@ -770,6 +771,7 @@ function EventPanel({ calId, id, onClose }) {
         if (patch.attachments && !dirty.current.has("attachments")) filesBefore.current = form.attachments;
         if (patch.guests && !dirty.current.has("guests")) guestsBefore.current = form.guests;
         for (const k of Object.keys(patch)) dirty.current.add(k);
+        setEditing(true);
         setForm((f) => ({ ...f, ...patch }));
     };
     const googleAccounts = useStore((s) => s.accounts.list?.google || NO_ACCOUNTS);
@@ -990,7 +992,6 @@ function EventPanel({ calId, id, onClose }) {
     // Its weather, for the times and the place as they are here; project time has no place of its own.
     const weather = (
         <WeatherTag
-            onPlace={onWeatherPlace}
             item={eventHasWeather(ev) && !rangeProblem(form) ? { start: form.start, end: form.end, allDay: form.allDay, location: isSlot ? "" : form.location } : null}
         />
     );
@@ -1132,6 +1133,7 @@ function EventPanel({ calId, id, onClose }) {
                 <ZonedTimeFields
                     value={form}
                     zone={extras ? form.zone : null}
+                    editing={editing || !!repeat}
                     onChange={(v) => edit({ start: v.start, end: v.end, allDay: v.allDay, zone: v.zone || form.zone })}
                     allowAllDay={!isSlot}
                     datePlace={weather}
@@ -1150,7 +1152,6 @@ function EventPanel({ calId, id, onClose }) {
                 {weather}
                 </div>
             )}
-            <WeatherSource place={weatherPlace} />
             </FormCard>
             {(canEdit || (!isSlot && status !== "location")) && (
                 <FormCard>

@@ -145,7 +145,6 @@ import to.wim.planner.data.model.NoteChoice
 import to.wim.planner.data.model.PlaceSearch
 import to.wim.planner.data.model.Weather
 import to.wim.planner.ui.components.WeatherRow
-import to.wim.planner.ui.components.WeatherSource
 import to.wim.planner.ui.components.rememberWeather
 import to.wim.planner.data.model.PlaceSuggestion
 import to.wim.planner.data.model.Places
@@ -371,6 +370,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
     val filled = listOf(title, day, endDay, startMin, endMin, allDay, cal, free, location, description, project, eventProject, eventColor, guests.joinToString { "${it.email} ${it.optional}" }, guestText, rights, visibility, meet, files, if (zoned) clock.id else "", slotTasks.joinToString { it.id }, slotDone.joinToString { it.id }, chosenType, autoDecline, declineMessage, place, placeLabel, reminderText, newRepeat).joinToString("\u0001")
     val opened = rememberSaveable { filled }
     val changed = filled != opened
+    // Being changed: a new event, or once a date or time was tapped or anything is different. Then its time zone always shows.
+    var editing by rememberSaveable { mutableStateOf(existing == null) }
+    LaunchedEffect(changed) { if (changed) editing = true }
     // Ja / Nee / Misschien waiting for "Versturen": the answer, then the rest of the form is saved with it.
     var answering by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
@@ -642,15 +644,15 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
         }
         FormRow(if (isSlot) Icons.Outlined.Schedule else null) {
-            DateText(stringResource(R.string.field_start_date), d, Format.dayMedium(d), { nd -> moveStart(if (allDay) Dates.startOfDay(nd, zone) else Dates.at(nd, startMin, clock)) }, enabled = canEdit, modifier = Modifier.weight(1f))
-            if (!allDay) TimeText(stringResource(R.string.field_start), startMin, { m -> moveStart(Dates.at(d, m, clock)) }, enabled = canEdit)
+            DateText(stringResource(R.string.field_start_date), d, Format.dayMedium(d), { nd -> moveStart(if (allDay) Dates.startOfDay(nd, zone) else Dates.at(nd, startMin, clock)) }, enabled = canEdit, onOpen = { editing = true }, modifier = Modifier.weight(1f))
+            if (!allDay) TimeText(stringResource(R.string.field_start), startMin, { m -> moveStart(Dates.at(d, m, clock)) }, enabled = canEdit, onOpen = { editing = true })
         }
         FormRow(null) {
-            DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, modifier = Modifier.weight(1f))
-            if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit)
+            DateText(stringResource(R.string.field_end_date), ed, Format.dayMedium(ed), { endDay = it.toString() }, enabled = canEdit, onOpen = { editing = true }, modifier = Modifier.weight(1f))
+            if (!allDay) TimeText(stringResource(R.string.field_end), endMin, { endMin = it }, enabled = canEdit, onOpen = { editing = true })
         }
-        weather?.let { WeatherRow(it, weatherItem) }
-        if (zoned) ZoneRow(clock.id, zone, startMs, endMs) { zoneId = it }
+        if (weather != null && weatherItem != null) WeatherRow(weather, weatherItem)
+        if (zoned && EventExtras.showsZone(clock, zone, startMs, endMs, editing)) ZoneRow(clock.id, zone, startMs, endMs) { zoneId = it }
         // A new slot of a project with a weekly goal: the goal split in tracked, planned, this slot and the rest. Toggl's
         // time counts too, as in Tijd and on the PC.
         if (isSlot && existing == null && !allDay) {
@@ -678,7 +680,6 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 4.dp, bottom = 12.dp)) { ErrorText(stringResource(R.string.error_end_before_start)) }
         }
         }
-        if (weather != null && weatherItem != null) WeatherSource(listOf(weather to weatherItem))
         FormDivider()
         if (isSlot) {
             // A slot starts busy or free as its project says, and can be changed here (Wim, 2026-12-09).

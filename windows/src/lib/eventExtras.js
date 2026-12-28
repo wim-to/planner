@@ -100,6 +100,12 @@ export const changeZone = (value, from, to) => (value.allDay ? value : { ...valu
 /** Whether clocks in two zones show the same at `d`. */
 export const sameClock = (d, a, b) => clockOf(d, a) === clockOf(d, b);
 
+/** Whether the times of an event in `zone` read differently on this device's clock. */
+export const zoneDiffers = ({ start, end, allDay }, zone) => !!zone && !allDay && !(sameClock(start, zone, ownZone()) && sameClock(end, zone, ownZone()));
+
+/** Whether the form shows the time zone: while the event is changed always, else only when its clock differs from this device's. */
+export const showsZone = (value, zone, editing) => !!zone && !value.allDay && (editing || zoneDiffers(value, zone));
+
 /**
  * A series' Google fields worked out in time zone `from` as a series in `to`: the same clock times
  * there, and an UNTIL and the days left out at the same clock time. `recurrence`: the rule it keeps when the body names none.

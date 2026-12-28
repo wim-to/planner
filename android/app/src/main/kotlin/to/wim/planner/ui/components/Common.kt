@@ -1240,11 +1240,11 @@ fun PlainTextField(
 
 /** A date as text that opens the date picker (a form row's date; [end]: at the end of the row after its label). Every date in a form looks like this, never a button. */
 @Composable
-fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false, onClear: (() -> Unit)? = null) {
+fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, end: Boolean = false, onOpen: () -> Unit = {}, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val hide = rememberHideKeyboard()
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); onOpen(); open = true }.then(if (end) Modifier.padding(horizontal = 8.dp) else Modifier).semantics { contentDescription = "$label: $text" },
         contentAlignment = if (end) Alignment.CenterEnd else Alignment.CenterStart,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge, color = if (day == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) }
     if (open) DatePickerDialogFor(day, onPick, onDismiss = { open = false }, onClear = if (day != null) onClear else null)
@@ -1252,12 +1252,12 @@ fun DateText(label: String, day: LocalDate?, text: String, onPick: (LocalDate) -
 
 /** A time as text that opens the time picker (a form row's time). */
 @Composable
-fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onClear: (() -> Unit)? = null) {
+fun TimeText(label: String, minute: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onOpen: () -> Unit = {}, onClear: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val hide = rememberHideKeyboard()
     val text = Format.minuteLabel(minute)
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
+        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClickLabel = label) { hide(); onOpen(); open = true }.padding(horizontal = 8.dp).semantics { contentDescription = "$label: $text" },
         contentAlignment = Alignment.CenterEnd,
     ) { Text(text, style = MaterialTheme.typography.bodyLarge) }
     if (open) TimePickerDialogFor(label, minute, onPick, onDismiss = { open = false }, onClear = onClear)
