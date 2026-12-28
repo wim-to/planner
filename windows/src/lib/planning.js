@@ -851,6 +851,19 @@ export function dropStart(y, hourHeight, grab, duration, { step = 15, overMidnig
 export const overMidnight = (start, end) => end > start && new Date(end.getTime() - 1).toDateString() !== start.toDateString();
 
 /**
+ * What an event (`ev`) picked up from its row on `day` in the list drags with it. Beside the hours it can
+ * be dropped at a time: it then starts at the pointer and keeps its length.
+ */
+export const listDrag = (ev, day) => ({
+  type: 'event',
+  ev,
+  grabDay: day,
+  offset: 0,
+  duration: Math.round((ev.end - ev.start) / 60000),
+  overMidnight: overMidnight(ev.start, ev.end),
+});
+
+/**
  * The end (minutes of the day) of a block whose bottom edge is dragged to `pointerMinutes`: on the
  * `step` grid, at least one step after its start and not past midnight (Android: Planning.resizeMinute).
  */
@@ -929,6 +942,9 @@ export function chipLayout(height, count, title = CHIP_TITLE, line = CHIP_LINE) 
 /** How many lines of title fit in a block `height` high without tasks (borders and padding: 6 px, a line 15.6 px, index.css): at least one. */
 export const titleLines = (height) => Math.max(1, Math.floor((height - 6) / 15.6));
 
+/** Whether a block is high enough for a title that runs down it, where its day is too narrow for one across (px). */
+export const isTall = (height) => height >= 56;
+
 /** The title line of an event block and every line of tasks under it, in px (index.css). */
 export const CHIP_TITLE = 20;
 export const CHIP_LINE = 18;
@@ -936,28 +952,31 @@ export const CHIP_LINE = 18;
 /**
  * The height of an item in the Planning list: it grows with the item's length,
  * from 44 px for a short one up to 112 px from four hours on, so a long event never takes the
- * screen. An all-day item (`minutes` null) is medium high: 64 px.
+ * screen. An all-day item (`minutes` null) has no length to show: one line.
  */
-export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17, allDay: 64 };
-export function scheduleItemHeight(minutes) {
-  if (minutes == null) return SCHEDULE_ITEM.allDay;
-  const h = SCHEDULE_ITEM.min + (Math.max(0, minutes) / 60) * SCHEDULE_ITEM.perHour;
+export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17 };
+export function scheduleItemHeight(minutes, compact = false) {
+  // Beside the week (a mouse, little room) an item takes no more than its line.
+  const min = compact ? 34 : SCHEDULE_ITEM.min;
+  if (minutes == null) return min;
+  const h = min + (Math.max(0, minutes) / 60) * SCHEDULE_ITEM.perHour;
   return Math.round(Math.min(SCHEDULE_ITEM.max, h));
 }
 
 /**
  * The "Planning" list (as Google Calendar's schedule): for each of `days`, its items in order
- * (all-day first, then by start). A day without items is left out, except today; a day whose
- * events are not loaded yet is left out too. Returns [{day, items, labels}]; a day with only labels
+ * (all-day first, then by start). A day without items is left out, except today and the day that was
+ * asked for (`asked`, "2026-12-28"); a day whose events are not loaded yet is left out too, unless asked for. Returns [{day, items, labels}]; a day with only labels
  * (a holiday, a day away) shows too, as its line.
  */
-export function scheduleDays({ days, today, ...data }) {
+export function scheduleDays({ days, today, asked = [], ...data }) {
   const out = [];
   for (const day of days) {
-    if (!eventsLoadedOn(day, data.loadedRange)) continue;
+    const kept = asked.includes(ymd(day));
+    if (!kept && !eventsLoadedOn(day, data.loadedRange)) continue;
     const { allDay, timed, labels } = dayBlocks({ day, today, ...data });
     const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-    if (items.length || labels.length || sameDay(day, today)) out.push({ day, items, labels });
+    if (kept || items.length || labels.length || sameDay(day, today)) out.push({ day, items, labels, timed });
   }
   return out;
 }

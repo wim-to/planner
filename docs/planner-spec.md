@@ -251,7 +251,7 @@ phone-width window (under 600 px) folds the summary and the groups; wider, they 
 weekly goal shows the goal as a bar in its form: tracked (solid), planned in other slots (striped),
 this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
 under it (what goes past the goal as "… extra").
-On the phone and tablet the hours of Dag, 3 dagen and Week run on after midnight (Wim, 2026-12-27): under a
+On the phone and tablet the hours of the week run on after midnight (Wim, 2026-12-27): under a
 stronger line the first hours of the next day show, slightly tinted, so the last hours scroll clear of + and
 the timer without an empty strip. They fill at least 88dp, and the rest of the screen when the hours are
 zoomed out. An item that runs past midnight goes on there without a seam. A tap or a drop there counts on
@@ -263,16 +263,14 @@ Deze maand, Volgende week (Taken starts with Te laat and adds Zonder datum after
 Aangepast and Alle; a filter's Groeperen uses the same words as
 the grouping chip. A project whose routine categories came from the shared routines databases, and
 that is also the first project, gets those databases once (all categories), not twice.
-Under the weekday and date of Dag, 3 dagen and Week the phone stacks everything per day, with no line
+Under the dates of the week the phone stacks everything per day, with no line
 per kind (Wim, 2026-12-16): the logged time, the day line with holidays and the like, all-day items and
 routine moments each take the first free line of their day (a bar over several days the first line free
 on all of them), so an event on one day sits level with a birthday icon on the next. The row is only as
 high as the busiest shown day needs (on the PC and the website at most two fifths of the window, then it scrolls by itself), and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
-all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17). On
-the PC and the website the views are buttons side by side too (Wim, 2026-12-17, instead of a
-dropdown). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
-icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
-default view in settings lists the views in the same order.
+all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17).
+There are no view buttons: the calendar is one view with stages (section 6, "One calendar view"). The
+default view in settings is one of its three stages.
 The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): Calendars and Projects as two
 big tiles side by side on top (2026-12-17; each with its state, "3 of 5 shown", "4 projects";
 Projects opens the projects with their arrows and New project), then Accounts, AI assistants (a page of its own),
@@ -728,8 +726,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
 
 - **Loading window** (Wim, 2026-11-29, every platform): events, time entries and Toggl are loaded
   for the whole month(s) around the shown days, from the week before to the week after. A view or
-  date change inside that window shows at once without loading, also a day tapped to open it in Dag
-  or Planning (Android reloaded on every tapped day up to 1.49.8); outside it the new window loads.
+  date change inside that window shows at once without loading, also a tapped day (Android reloaded on every tapped day up to 1.49.8); outside it the new window loads.
   The 60 s poll and Vernieuwen reload the current window (Android: every 5 minutes while open,
   since push messages from the Planner server bring changes made elsewhere at once; Wim, 2026-12-16). What was loaded before stays next to
   the new window (Wim, 2026-12-03, every platform): up to 120 days in all, cut on the side away
@@ -744,43 +741,46 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   links again. A text without an address is an ordinary text field. An event you can't edit shows
   its description this way, read-only (`splitLinks` in `windows/src/lib/links.js`, `Links.split`
   on Android).
-- **Planning view** (Wim, 2026-11-29, every platform; settings `view` value `schedule`, "Planning"
-  in Dutch): four weeks from the chosen day as one list, as Google Calendar's schedule. Each day
-  with something on it shows its date (weekday and number, today in a filled circle) and its items
-  in order (all-day first, then by start), each a card in its colour with the time and the tasks of
-  a slot or meeting. Days without items are left out, today always shows ("Niets gepland"); a month
-  heading starts each new month. The list scrolls on without end both ways (Wim, 2026-12-02 and
+- **One calendar view** (Wim, 2026-12-28, every platform; it replaced the views Dag, 3 dagen, Week, Maand
+  and Planning, their buttons and the fold-out month). The same calendar in three stages: the **month** with
+  titles, a **small month over the list** of days, and the **week** with hours. The settings `view` and the
+  view kept on a device keep their values (`month`, `schedule`, `week`); `day` and `3day` of older versions
+  read as the week. From 1200 px/dp the small month and the list stand beside the week, so there are two
+  stages: the month, and that. Windows/web: `lib/calendarStage.js`; Android: `CalendarStage`.
+  - **The handle** on the calendar's edge moves between the stages: Material's drag handle on Android,
+    Fluent's splitter on the PC and the website. A tap or click goes one stage on, and from the week back
+    to the month. Pulled, it goes to the nearest stage in that direction; pulled 30 or less it springs back.
+    With the keyboard the arrow keys move it. W and M on the PC open the week and the month.
+  - **One day is chosen**, on every stage. In the week it is the wide one: four times the other days on a
+    phone, twice on a wider screen. Narrow days have their titles on their side, and overlapping blocks lie
+    over each other with a small shift; in the wide day they stand side by side.
+  - **A date in the month** has a tint for the hours planned that day, in five steps (from 3, 5.5, 8 and 10
+    hours it gets darker); overlapping items count once and what is shown as free doesn't count. The number
+    of hours is in the date's label for screen readers.
+  - **The small month** shows the weeks around the chosen day and scrolls on by itself. A tap on a day
+    chooses it and brings the list there; on the chosen day it opens the week.
+- **The list** (Wim, 2026-11-29, as Google Calendar's schedule): four weeks from the chosen day. Each day
+  with something on it shows its date with the hours planned that day, and its items
+  in order (all-day first, then by start), each a row with a bar in its colour (an outline for a task or routine), its title, its time and the tasks of
+  a slot or meeting. Days without items are left out; today and the chosen day always show ("Niets gepland").
+  Scrolling the list makes the day at its top the chosen one. The list scrolls on without end both ways (Wim, 2026-12-02 and
   2026-12-03): near its end the next four weeks load and join it, and at its top the four weeks
-  before, up to ten years either way, keeping the place on screen; there is no sideways swipe here,
-  and previous/next or a new date starts again from that day. A timed item is as high as its length
-  asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item 64 px. A tap on a date opens that day; a task
+  before, up to ten years either way, keeping the place on screen; there is no sideways swipe here. A timed item is as high as its length
+  asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item one line. A tap on a date chooses that day; a task
   dropped on a day is planned on it for the whole day.
-- **Fold-out month** (Wim, 2026-11-29, every platform): a tap on the period title folds a month out
-  under the top bar, as in Google Calendar (the arrow turns). Its arrows, a sideways swipe (Android),
-  the mouse wheel or PageUp/PageDown (Windows/web) show another month; a tap on a day goes there in
-  the current view and folds it back. The chosen day is a filled circle; today is a bold number in
-  the accent colour with a ring (filled when it is also the chosen day). Under each day up to three
-  small dots in the colours of that day's visible events and planned tasks (Wim, 2026-12-02). It replaces the date picker. Where
-  Taken and Tijd sit below the calendar (the website on a phone or narrow window, the Android
-  phone), the whole month always shows above them: opening it folds Taken down to its tab row (the
-  website) or its peek (Android), and opening Taken again (a tab, the arrow, pulling the sheet up)
-  folds the month back. On a very short screen the month scrolls instead of running under Taken.
-- In the month view the period title is the month's name only: no arrow and no fold-out month, the
-  view itself is the month (Wim, 2026-12-05, every platform).
 - **Month view** (Wim, 2026-12-05, every platform, as Google Calendar's): the weeks fill the whole
   calendar area and each day shows as many items (events, time slots, planned tasks; all-day first,
   then by start) as fit its cell, each a small chip in its colour; when not all fit, the last line
   is "+N meer". An item on several days of a week is one bar across those days, on the lowest free
-  line (the same rule in the all-day row of Dag, 3 dagen and Week). A tap on a day (Android) or its
-  number or "+N meer" (Windows/web) opens it in the day view. Android shows a rounded tile per day
+  line (the same rule in the all-day row of the week). A tap on a day or its "+N meer" opens it (see "A tapped day"). Android shows a rounded tile per day
   with events and time slots as chips filled in their colour (a time slot with the slot icon; Wim, 2026-12-09) and planned
-  tasks and routine moments outlined as in every other view (a plain surface with a border in their colour, a task with a
+  tasks and routine moments outlined as in the week (a plain surface with a border in their colour, a task with a
   check icon, a routine with its icon; Wim, 2026-12-18), and has no list of the chosen day under the month
   any more.
 - **Maand scrolls up and down** (Wim, Android 2026-12-24, the PC and the website 2026-12-28): five weeks fill the screen and the weeks go
   on without end both ways, so a week under the phone's "+" and timer bar can always be moved clear of them.
   The title is the month in the middle of the screen, the days of other months are dimmed. Maand opens with
-  the current week on the second row (Wim, 2026-12-27), also when it is chosen from another view, and Vandaag goes
+  the current week on the second row (Wim, 2026-12-27), also when the handle brings it there, and Vandaag goes
   back there. Another month opens on the week with its 1st. When fewer than three weeks fit (a phone on
   its side) the current week is at the top. Back from a tapped day finds the same weeks. There is no sideways swipe and no
   pull to refresh in Maand (pulling down goes to earlier weeks). On the PC and the website the mouse wheel, a trackpad, a finger or
@@ -790,33 +790,34 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   whole day (a task dragged in from the task list). While something is dragged, every day gets a
   thin primary outline, and the day under the finger a thick one with a light fill. Items in the
   month itself don't move (Wim, 2026-12-11, every platform): holding or dragging a chip does nothing
-  to it; to move an item, open it or use Dag, 3 dagen or Week.
+  to it; to move an item, open it or use the week or the list.
 - **Hold a day to make something** (Wim, 2026-12-11, every platform): holding a day in the month
   (half a second, on an empty spot or on an item; a finger, pen or mouse) starts a new item for that
   whole day, as a tap on the all-day row: the choice of what to make (Afspraak or Taak for a whole
   day) with the day above, then that form. Android gives a short vibration; screen readers get it
   as the day's long-press action ("New").
-- **A date above the hours** (Wim, 2026-12-18, every platform): in Dag a tap or click on the date
-  starts a new item for that whole day, as the date has nothing else to open there. In 3 dagen and
-  Week a tap opens that day in Dag (with Back, as a tapped day below); holding the date starts a new
-  whole-day item, as holding a day in the month. On the PC and the website a small "+" appears beside
+- **A date above the hours** (Wim, 2026-12-18 and 2026-12-28, every platform): a tap or click on a narrow day's
+  date chooses that day; on the chosen day's date it starts a new item for that whole day. Holding a date
+  always starts one, as holding a day in the month. On the PC and the website a small "+" appears beside
   the date on hover or keyboard focus (not on a touch screen) and a right-click on the date does the
   same. A free spot in the all-day row, when it shows, still starts one too.
-- **A tapped day** (Wim, 2026-12-05, every platform, as Google Calendar): a day tapped or clicked in
-  the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
-  item: Windows/web too since 2026-12-10, Wim) or a date in Planning always opens in Dag (Wim,
-  2026-12-17; before, Dag or Planning, whichever was chosen last). Back (Android) or the mouse's back button or Alt+Left (Windows/web)
-  returns to the view and day it came from, such as Maand (Wim, 2026-12-17; 2026-12-16 to 12-17 it
-  didn't); choosing a view with the buttons on top ends that.
-- **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
-  day, 3 dagen and Week without today, Maand with today's week scrolled off screen, Planning with today's row scrolled off
-  screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
-- **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
-  also when it already started at today and was only scrolled away.
+- **A free hour** in the chosen day starts a new item there. In a narrow day a tap by touch first chooses the
+  day, as such a column is too narrow to aim at an hour; a mouse click makes the item at once. An item
+  always opens its details, in a narrow day too.
+- **A tapped day** (Wim, 2026-12-05, 2026-12-17 and 2026-12-28, every platform): from the full month it opens
+  in the list, or on a wide screen in the week. Back (Android) or the mouse's back button or Alt+Left
+  (Windows/web) returns to the stage and day it came from; moving to another stage with the handle ends that.
+- **Vandaag** (Wim, 2026-12-15 and 2026-12-16): on the phone an icon in the top bar that keeps its place and is
+  dimmed while today is in view; on a wide Android screen an icon beside the arrows, only while today is out of view; on the
+  PC and the website a button left of the arrows. The week counts as in view with today among its days,
+  the month and the list with today's week or row on screen. It chooses today, and scrolls the month
+  and the list back to it, also when today already was the chosen day.
+- **Another week or month**: the arrows (PC, website, wide Android) go a week, or a month in the full month. On
+  the phone the week swipes sideways and the month scrolls.
 
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
-  Niet ingepland) shows on today, first in the all-day row (Dag, 3 dagen, Week, Maand, Planning and
+  Niet ingepland) shows on today, first in the all-day row (the week, the month, the list and
   the widgets), until it is ticked off or planned again. **These are two separate items, never one
   bar, and nothing shows on the days between** (Wim, 2026-12-22). It also stays on its own day, loose or in
   its time slot or meeting (Wim, 2026-12-12). It comes to today loose (option B). A task planned
@@ -840,12 +841,12 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   `Agenda.overdue` and `Agenda.day(…, today)`.
 
 - **Where Planner opens** (Wim, 2026-12-03 and 2026-12-04, every platform): always on the Kalender
-  tab, on today, whatever tab or date was shown when it closed; the chosen view (Dag, Week, …)
+  tab, on today, whatever tab or date was shown when it closed; the chosen stage
   stays. It also comes back there after it was out of sight for 10 minutes or more (Android: in the
   background; Windows: minimized or closed to the tray; website: another tab or a minimized
   browser). A quick look at another app keeps the place, and on Windows and the website an open
   side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
-- **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
+- **Calendar**: one view with stages, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row that is the one place to drop a task for a whole
   day (Wim, 2026-12-03); day headers with the weekday and date on one line and the logged time with a timer icon ("1 u 42") under it, past items
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
@@ -1017,8 +1018,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Deze maand. `countDue` in `lib/routines.js`, Android `Routines.countDue`.
   The drawer has its own filter button (see "Filters and defaults"). On the PC and website it folds
   to a narrow strip; on the phone it is a sheet with a peek.
-  Date navigation (the arrows, the period title), the view row (Planning, Maand, Week, 3 dagen,
-  Dag, then Vandaag) and the calendar's filter belong to the calendar's own toolbar; search stays in
+  Date navigation (Vandaag, the arrows, the period title) and the calendar's filter belong to the calendar's own toolbar; search stays in
   the top bar.
   **Taken, Routines and Tijd** each fill the window with one list. **No quick filters** (Wim,
   2026-12-17): the list's filter button sits in the top bar on the phone and at the end of the
@@ -1183,7 +1183,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   moment of an "Altijd inplannen" routine. They look exactly like planned tasks (Wim, 2026-12-14:
   "just make it look like scheduled tasks"): a task's block with the category's colour (as a task
   takes its project's; neutral without one) and the routine's icon in place of the task icon. A
-  moment planned in Google Calendar is as long as its event in Dag, 3 dagen and Week (Wim,
+  moment planned in Google Calendar is as long as its event in the week (Wim,
   2026-12-16: "Fitness" 10:00–11:30 showed as a thin bar), with the time range when it fits; its end
   is dragged as an event's (PC/web: the bottom edge; phone: hold, then the handle), and a dragged
   moment keeps its length (one from the list lands as long as it plans). A moment without an event
@@ -1290,7 +1290,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   onto any other timed event (links it to that event through the `planning` document, as a meeting;
   Wim, 2026-12-02: not only meetings and slots), onto the all-day row (planned
   for that whole day; also with the hours scrolled down, the hidden hours never take it), onto Taken (unplans), reorder inside a slot with an insertion line.
-  Held near the top or bottom of the hours (Dag, 3 dagen, Week) for a moment (passing through on the
+  Held near the top or bottom of the hours for a moment (passing through on the
   way to the all-day row doesn't count), they scroll on, faster the closer to the edge, so an hour off screen can be reached; on a phone the bottom edge lies where the folded
   list starts (2026-12-19, every platform; `EdgeScroll.kt`, `lib/edgeScroll.js`). What lies under a
   finger or pointer held still is asked again as the hours or the Planning list scroll under it.
@@ -1427,8 +1427,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   counts as let go "without moving" while the finger stays within the touch slop of where it
   pressed (a wobbling finger still opens the menu).
   **Moving events to another day** (Wim, 2026-12-14, every platform): an all-day event you may
-  move (writable calendar, your own event, not a birthday) drags along the all-day row of Dag and
-  Week (PC: drag; Android: long-press and drag). It moves as many days as the pointer did, so a
+  move (writable calendar, your own event, not a birthday) drags along the all-day row of
+  the week (PC: drag; Android: long-press and drag). It moves as many days as the pointer did, so a
   trip of several days picked up on its second day lands with that day under the pointer, and it
   keeps its number of days (also over a clock change). It stays all-day: the hour grid takes no
   all-day event. A timed event dropped on the all-day row keeps its times on that day. Guests are
@@ -2007,11 +2007,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
     it or, in a narrow column, small below it. The all-day row is always there, low when no shown
     day has an all-day item, and outlined while a task is dragged; no label.
-  - Swipe sideways on the day, 3-day and week grid as in Google Calendar (Wim, 2026-12-02): the
+  - Swipe sideways on the week as in Google Calendar (Wim, 2026-12-02): the
     days follow the finger with the neighbouring days already drawn beside them while the hour
-    column stays put, and on release they settle with a spring. The 3-day view settles on the
-    nearest day (a fling glides a few days further, at most three); day and week move a whole
-    period once dragged past half of it or flung. A quick flick (faster than 400 dp/s) always
+    column stays put, and on release they settle with a spring. The week moves a whole
+    week once dragged past half of it or flung. A quick flick (faster than 400 dp/s) always
     moves at least one step its way, however short; when a slow frame leaves too few points to
     measure a flick of at most 150 ms, its average speed counts (2026-12-03: short flicks sprang
     back from the week of 28 December on). Which way a finger goes is decided by the
@@ -2020,38 +2019,30 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     the hour grid's vertical scroll took such a swipe and the week stayed put). A swipe counts the
     moment the finger lets go, while the days still glide into place: quick swipes in a row each
     move a step (up to 1.3.4 a swipe during that glide undid the one before, so only the first
-    of a burst counted). Vandaag, a picked date or another view chosen while the days still glide
+    of a burst counted). Vandaag, a picked date or another stage chosen while the days still glide
     takes over once they stop (up to 1.49.8 it was dropped, so the week could stay on the old
     days or start on another day than the first of the week); the week view always starts on
-    "Week begint op". The month view and the
-    Planning list do not swipe (they scroll on without end).
-  - Press and hold an empty spot in the day, 3-day or week grid, then drag up or down, to mark a
+    "Week begint op". The month and the
+    list do not swipe (they scroll on without end).
+  - Press and hold an empty spot between the hours, then drag up or down, to mark a
     time range in quarter hours (the range shows with its times); letting go opens the same choice
     as a tap (Afspraak · Tijdslot · Taak · Timer) for that range.
-  - The day, 3-day and week grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
+  - The hour grid always covers 00:00-24:00, as on the PC; "Dag begint om" sets
     where it opens (today: an hour before now). Android's Settings offer only "Dag begint om": the
     PC's "Dag eindigt om" fits its hour rows to the window, and the phone keeps a fixed row height.
   - Vertical zoom (Wim, 2026-12-14): a two-finger pinch on the hour grid (phone, a touch screen on
     the website) and Ctrl + scroll or a trackpad pinch (PC, website) make the hours taller or
     shorter, from 0.4 to 4 times the normal height; the time under the fingers or the pointer stays
-    in place. One level for Dag, 3 dagen and Week, kept on this device only (not synced). On the
+    in place. One level, kept on this device only (not synced). On the
     phone no button resets it (Wim, 2026-12-16: pinching back is enough); the PC and website still
-    show "Reset zoom" (Zoom herstellen) beside the view switch while zoomed until they get the new
-    layout; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
+    show "Reset zoom" (Zoom herstellen) in the toolbar while zoomed; the month, the list and the widgets don't zoom. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
     menu (Wim, 2026-12-03): the avatar at the end of the top bar
-    opens Instellingen (since 2026-12-16). On a phone (and the website under 600 px) the views
-    (Planning, Maand, Week, 3 dagen, Dag, then Vandaag) are a row of connected buttons under the top bar, each as
-    wide as its label; when the labels don't all fit, only the chosen view keeps its label and the
-    others show their icon (Android `ConnectedFit.labelsFit`, Windows `lib/viewRow.js`). The row
-    slides away while the Taken sheet (website: the dock) is open and comes back when it folds down
-    (Wim, 2026-12-14; it replaced the view menu). The Agenda filter stays an icon in the top
-    bar. A wide window keeps the segmented switch and a filter button. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
+    opens Instellingen (since 2026-12-16). The Agenda filter is an icon in the top
+    bar. The Taken sheet on Kalender has no new-task button (new tasks go through +), and the
     Taken tab's tasks have no drag handle and can't be dragged: there is no calendar there (the PC
     and the website too, Wim 2026-12-17; dragging stays in the side panel beside the calendar). On a phone the top bar has no previous/next arrows (a wide window
     keeps them) and no timer button: a new timer is made with +. While the Taken sheet is pulled up the + button rides on its top edge (the sheet never slides under it) and hides once the sheet opens fully; it also hides while a panel is open.
-  - Month: a chosen day without events shows "Geen afspraken" (adding goes through +), in an area
-    of fixed height so the weeks above don't move.
   - Every edit screen (afspraak, tijdslot, taak, tijdregistratie, Toggl entry, project) saves with
     "Opslaan" in a bar at the bottom of the screen, with "Verwijderen" next to it where the item can
     be deleted (Wim, 2026-12-05), as the side panel's footer on the PC. The top bar keeps close and

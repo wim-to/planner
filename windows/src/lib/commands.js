@@ -55,13 +55,11 @@ export function shortcutFor(e) {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') return 'search';
   if (e.key === 'Escape') return 'escape';
   if (editing || e.ctrlKey || e.metaKey || e.altKey) return null;
-  const map = { d: 'view:day', x: 'view:3day', w: 'view:week', m: 'view:month', t: 'today', j: 'next', k: 'prev', ArrowRight: 'next', ArrowLeft: 'prev', n: 'new', '/': 'search', '?': 'help' };
+  const map = { w: 'view:week', m: 'view:month', t: 'today', j: 'next', k: 'prev', ArrowRight: 'next', ArrowLeft: 'prev', n: 'new', '/': 'search', '?': 'help' };
   return map[e.key.length === 1 ? e.key.toLowerCase() : e.key] || (e.key === '?' ? 'help' : null);
 }
 
 export const SHORTCUTS = [
-  ['D', 'view:day'],
-  ['X', 'view:3day'],
   ['W', 'view:week'],
   ['M', 'view:month'],
   ['T', 'today'],

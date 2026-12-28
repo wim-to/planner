@@ -32,14 +32,10 @@ export function newItemTransparency(kind, allDay, slotProject) {
 }
 
 /**
- * The day (YYYY-MM-DD) "+" in Kalender makes something on: today when it is shown, else the day
- * the view was opened on, else its first day (Wim, 2026-12-09). `days`: the shown days as YYYY-MM-DD.
+ * The day (YYYY-MM-DD) "+" in Kalender makes something on: the chosen day, as that is the one that is wide
+ * or on top (Wim, 2026-12-28), or in a full month scrolled on to another one, the day that stands for it.
  */
-export function plusDay(days, anchor, today) {
-  if (days.includes(today)) return today;
-  if (days.includes(anchor)) return anchor;
-  return days[0] || today;
-}
+export const plusDay = (stage, chosen, monthShown) => (stage === 'month' && monthShown) || chosen;
 
 /**
  * The tab the panel opens on: the asked one when it is offered, else Afspraak. The PC and the

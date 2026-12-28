@@ -43,8 +43,6 @@
     <string name="previous">Vorige</string>
     <string name="next">Volgende</string>
     <string name="now">Nu</string>
-    <string name="view_day">Dag</string>
-    <string name="view_3day">3 dagen</string>
     <string name="view_week">Week</string>
     <string name="view_month">Maand</string>
     <string name="view_schedule">Planning</string>
@@ -54,7 +52,6 @@
     <string name="no_end">Geen einde</string>
     <string name="no_time">Geen uur</string>
     <string name="day_empty">Niets gepland</string>
-    <string name="choose_date">Kies een datum</string>
     <string name="loading">Laden…</string>
     <string name="events">Afspraken</string>
     <string name="kind_event">Afspraak</string>

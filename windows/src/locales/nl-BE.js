@@ -33,8 +33,6 @@ export default {
   'signin.google': 'Aanmelden met Google',
 
   'view.label': 'Weergave',
-  'view.day': 'Dag',
-  'view.3day': '3 dagen',
   'view.week': 'Week',
   'view.month': 'Maand',
   'view.schedule': 'Planning',
@@ -43,9 +41,6 @@ export default {
   'view.today': 'Vandaag',
   'view.prev': 'Vorige',
   'view.next': 'Volgende',
-  'view.chooseDate': 'Kies een datum',
-  'view.prevMonth': 'Vorige maand',
-  'view.nextMonth': 'Volgende maand',
 
 
   'search.open': 'Zoeken (Ctrl+K)',
@@ -59,8 +54,6 @@ export default {
   'search.event': 'Afspraak',
 
   'shortcuts.title': 'Sneltoetsen',
-  'shortcuts.view:day': 'Dag',
-  'shortcuts.view:3day': '3 dagen',
   'shortcuts.view:week': 'Week',
   'shortcuts.view:month': 'Maand',
   'shortcuts.today': 'Naar vandaag',

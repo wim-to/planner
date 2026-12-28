@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +70,6 @@ import to.wim.planner.data.model.Routines
 import to.wim.planner.ui.components.GroupCount
 import to.wim.planner.ui.components.GroupHeading
 import to.wim.planner.ui.components.IconTooltip
-import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
@@ -131,6 +131,8 @@ fun RoutineChip(
     onHold: (() -> Unit)? = null,
     /** A chip in Maand: the text of the other chips there, which is as high as the chip. */
     month: Boolean = false,
+    /** A tall block in a narrow day: the name on its side ([UprightTitle]). */
+    upright: Boolean = false,
 ) {
     val open = LocalRoutineMoment.current
     val tall = height != null
@@ -148,7 +150,12 @@ fun RoutineChip(
             .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (tall) 4.dp else 0.dp),
         verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically,
     ) {
-        TitleIcon(RoutineIcons.of(m.routine.icon), blockAccent(color))
+        if (upright) {
+            UprightTitle(m.routine.name, text, MaterialTheme.typography.labelSmall)
+            return@Row
+        }
+        // Too narrow for an icon and a word: the word.
+        if (!narrow || month) TitleIcon(RoutineIcons.of(m.routine.icon), blockAccent(color))
         Spacer(Modifier.width(if (narrow) 2.dp else 4.dp))
         val room = Modifier.weight(1f, fill = false)
         if (month) Text(m.routine.name, style = monthText(), fontWeight = FontWeight.Medium, color = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = room)
@@ -174,33 +181,20 @@ private fun StateMark(state: String) {
     Icon(icon, null, tint = tint, modifier = Modifier.size(12.dp))
 }
 
-/** A moment as a row of the Planning list: icon, name, time (or Hele dag) and state, 48 dp high. */
+/** A moment as a row of the list of days: its name, its state and its time (or Hele dag). */
 @Composable
-fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
+fun RoutineScheduleRow(m: CalMoment, drag: DragController?, shape: Shape) {
     val open = LocalRoutineMoment.current
-    val shape = RoundedCornerShape(BLOCK_RADIUS)
     val state = stringResource(stateName(m.state))
-    // As a planned task's item in the list (ScheduleItem): outlined in the category's colour.
-    val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, Routines.calendarPast(m.state))
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
+    val past = Routines.calendarPast(m.state)
+    ScheduleRow(
+        m.routine.name, m.time ?: stringResource(R.string.all_day),
+        pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, past), outlined = true, past = past, shape = shape, minutes = m.log?.event?.minutes?.toLong(),
+        modifier = Modifier.semantics { stateDescription = state }
             .clickable(role = Role.Button) { open(m) }
-            .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(RoutineIcons.of(m.routine.icon), null, tint = blockAccent(color), modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(m.routine.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                (m.time ?: stringResource(R.string.all_day)) + " · " + state,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        StateMark(m.state)
-    }
+            .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier),
+        mark = { StateMark(m.state) },
+    )
 }
 
 /**
