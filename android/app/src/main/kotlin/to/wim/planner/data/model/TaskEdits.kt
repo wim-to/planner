@@ -64,13 +64,16 @@ class TaskEdits(private val lagMs: Long = LAG_MS, private val keepMs: Long = KEE
          * [edits]: the load started before it was made, or its service doesn't list it yet. A load
          * that does have a task made here counts: it can hold what another device changed since.
          */
+        private fun Task.sameDates(o: Task) = planWhere == o.planWhere && planField == o.planField && dueWhere == o.dueWhere && dueField == o.dueField && planProp == o.planProp && deadlineProp == o.deadlineProp
+
         fun apply(tasks: List<Task>, edits: List<TaskEdit>): List<Task> {
             if (edits.isEmpty()) return tasks
             val last = edits.associateBy { it.id }
             val out = tasks.mapNotNull { t ->
                 val edit = last[t.id]
                 // A task made here that the load does have: the load knows it, and what changed since.
-                if (edit == null || edit.made) t else edit.put
+                // Its source keeps the dates somewhere else since that change: the load has them right.
+                if (edit == null || edit.made || edit.put?.sameDates(t) == false) t else edit.put
             }
             val made = edits.filter { it.made }.mapTo(LinkedHashSet()) { it.id }
             if (made.isEmpty()) return out

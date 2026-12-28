@@ -106,8 +106,9 @@ test('two changes of one item become one write', async () => {
   assert.deepEqual(ob.list()[0].req.body.properties, { A: { number: 3 }, B: { number: 2 } });
 });
 
-test('an item made offline: changes go into its create, deleting drops it', async () => {
-  const f = fakeSend(offline);
+test('an item made offline: changes go into its create; deleted it is never made, unless the delete is undone', async () => {
+  let online = false;
+  const f = fakeSend((service, req) => (online ? { status: 200, data: { id: req.method === 'POST' ? 'real' : 'other' } } : offline()));
   const ob = createOutbox({ storage: memStorage(), send: f.send });
   // Behind a write that waits, so the create itself was never sent.
   await ob.request('notion', { method: 'PATCH', path: 'pages/other', body: { properties: {} } });
@@ -118,7 +119,18 @@ test('an item made offline: changes go into its create, deleting drops it', asyn
   assert.equal(ob.count(), 2);
   assert.deepEqual(Object.keys(ob.list()[1].req.body.properties), ['Name', 'Status']);
   await ob.request('notion', { method: 'PATCH', path: `pages/${id}`, body: { archived: true } });
-  assert.deepEqual(ob.list().map((o) => o.d.target), ['other']);
+  assert.equal(ob.targets('notion').get(id), 'delete');
+  // Undo: the page is made after all, with everything it held.
+  await ob.request('notion', { method: 'PATCH', path: `pages/${id}`, body: { archived: false } });
+  assert.equal(ob.targets('notion').get(id), 'create');
+  assert.deepEqual(Object.keys(ob.list()[1].req.body.properties), ['Name', 'Status']);
+  assert.ok(!('archived' in ob.list()[1].req.body));
+  await ob.request('notion', { method: 'PATCH', path: `pages/${id}`, body: { archived: true } });
+  online = true;
+  f.calls.length = 0;
+  await ob.flush();
+  assert.equal(ob.count(), 0);
+  assert.ok(!f.calls.some((c) => (c.req || c).method === 'POST'), 'never made');
 });
 
 test('moving an event made offline creates it in the other calendar', async () => {

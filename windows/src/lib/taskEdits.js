@@ -42,6 +42,10 @@ export function createTaskEdits() {
         edits.filter((e) => e.at >= startedAt || now - e.at < LAG_MS),
       );
     },
+    /** The changes of the tasks `keys` no longer count: their source reads its dates another way now. */
+    forget(keys) {
+      edits = edits.filter((e) => !keys.includes(e.key));
+    },
     clear() {
       edits = [];
     },

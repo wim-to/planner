@@ -123,7 +123,7 @@ class NotifyRestoreTest {
     @Test fun `a reminder nobody saw is over only when it was surely done or skipped`() {
         val now = LocalDateTime.of(2026, 12, 16, 12, 0)
         fun log(state: String) = listOf(RoutineLog("l", "r1", "2026-12-16", "08:00", state, 1))
-        fun over(r: Reminder, routines: List<Routine>, logs: List<RoutineLog> = emptyList()) = NotifyRestore.over(r, emptyList(), routines, logs, now)
+        fun over(r: Reminder, routines: List<Routine>, logs: List<RoutineLog> = emptyList()) = NotifyRestore.over(r, emptyList(), routines, logs, now, 1)
         assertTrue(over(pill8, listOf(pills), log("done")))
         assertTrue(over(pill8, listOf(pills), log("skipped")))
         assertFalse("missed", over(pill8, listOf(pills)))
@@ -132,6 +132,17 @@ class NotifyRestoreTest {
         assertFalse("task not loaded", over(pill8.copy(id = "plan:t1:x", target = "task:t1"), emptyList()))
         val both = pill8.copy(id = "grp:1", parts = listOf(pill8, pill8.copy(id = "rt:r2:2026-12-16:08:00:0")))
         assertFalse("one of two still open", over(both, listOf(pills, pills.copy(id = "r2")), log("done")))
+    }
+
+    @Test fun `a low supply is not over once the dose is ticked off, only once it is filled up`() {
+        val now = LocalDateTime.of(2026, 12, 16, 12, 0)
+        val low = Routine(id = "r1", name = "Pillen", supply = Supply(stock = 2.0, warnLeft = 5.0))
+        val supply = pill8.copy(id = "rt:r1:2026-12-16:08:00:s")
+        val taken = listOf(RoutineLog("l", "r1", "2026-12-16", "08:00", "done", 1))
+        assertFalse(NotifyRestore.over(supply, emptyList(), listOf(low), taken, now, 1))
+        assertTrue(NotifyRestore.over(supply, emptyList(), listOf(low.copy(supply = Supply(stock = 30.0, warnLeft = 5.0))), taken, now, 1))
+        assertFalse("not loaded", NotifyRestore.over(supply, emptyList(), emptyList(), taken, now, 1))
+        assertFalse("paused", NotifyRestore.over(supply, emptyList(), listOf(low.copy(paused = true)), taken, now, 1))
     }
 
     @Test fun `a supply or count reminder stands while it still says something true`() {

@@ -6,10 +6,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -425,8 +428,8 @@ class PlannerRepository(
     @Volatile private var sessions = 0
     private var settingsJob: Job? = null
     private var planningJob: Job? = null
-    /** Tasks already moved along with their slot or meeting this session (no loops). */
-    private val followed = HashSet<String>()
+    /** Where each task was last moved along to with its slot or meeting this session: not twice to the same time in a row (no loops). */
+    private val followed = HashMap<String, Pair<Long, Long>>()
     /** Writes under way: a load that finishes meanwhile must not overwrite their optimistic state. */
     private var writes = 0
     /** A load finished while something was being written and was not shown: it is done again after the write ([wrote]). */
@@ -634,7 +637,7 @@ class PlannerRepository(
         scope.launch {
             _state.map { it.data }.distinctUntilChanged { a, b -> a === b }.collectLatest {
                 delay(SAVE_AFTER_MS)
-                withContext(kotlinx.coroutines.NonCancellable) { saveCache() }
+                withContext(NonCancellable) { saveCache() }
             }
         }
     }
@@ -674,7 +677,7 @@ class PlannerRepository(
         // Started at once and never cut off: a quicker next change cancels only the wait and the sync,
         // so every change reaches the stored copy, in order.
         settingsJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { settingsSync.update(SettingsCodec.encode(next), from = SettingsCodec.encode(was)) }
+            withContext(NonCancellable) { settingsSync.update(SettingsCodec.encode(next), from = SettingsCodec.encode(was)) }
             delay(DEBOUNCE_MS)
             runCatching { settingsSync.sync() }.onSuccess { _settings.value = SettingsCodec.decode(it) }
                 .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, SYNC_LABEL)) } }
@@ -725,7 +728,7 @@ class PlannerRepository(
         // Started at once and never cut off: a quicker next change cancels only the wait and the sync,
         // so every change reaches the stored copy, in order.
         planningJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { planningSync.update(PlanningDoc.encode(next), from = PlanningDoc.encode(was)) }
+            withContext(NonCancellable) { planningSync.update(PlanningDoc.encode(next), from = PlanningDoc.encode(was)) }
             delay(DEBOUNCE_MS)
             runCatching { planningSync.sync() }.onSuccess { _planning.value = PlanningDoc.decode(it) }
                 .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) _state.update { it.copy(syncError = errorOf(e, Service.GOOGLE, SYNC_LABEL)) } }
@@ -1154,7 +1157,8 @@ class PlannerRepository(
             // Accounts from before the server kept the e-mail are labelled with the user.
             if (accounts.accounts(Service.CLICKUP).firstOrNull { it.acct == acct }?.label == null) accounts.setLabel(Service.CLICKUP, user.email ?: user.name, acct)
         }
-        val planning = _planning.value
+        // Read when a source answered, not before: another device's plan can arrive meanwhile.
+        fun planning() = _planning.value
         val jobs = s.projects.flatMap { p ->
             p.sources.map { src ->
                 async {
@@ -1174,7 +1178,7 @@ class PlannerRepository(
                                 // Hundreds of pages: read off the thread that draws the screen.
                                 withContext(Dispatchers.Default) {
                                     pages.mapNotNull { page ->
-                                        NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done || !src.openOnly }?.let { TaskDates.withModel(it, model, planning) }
+                                        NotionClient.parseTask(page, sc, src, p.id)?.takeIf { !it.done || !src.openOnly }?.let { TaskDates.withModel(it, model, planning()) }
                                     }
                                 }
                             }
@@ -1186,7 +1190,7 @@ class PlannerRepository(
                                 val raw = clickup.account(src.acct).tasks(src, user?.id)
                                 withContext(Dispatchers.Default) {
                                     raw.mapNotNull { o ->
-                                        ClickUpClient.parseTask(o, src, p.id, null, cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), planning) }
+                                        ClickUpClient.parseTask(o, src, p.id, null, cuZone)?.let { TaskDates.withModel(it, TaskDates.model(src), planning()) }
                                     }
                                 }
                             }
@@ -1197,11 +1201,11 @@ class PlannerRepository(
                                 gttReady?.await()
                                 timesTurn.withLock {
                                     // A task those don't know is new in Google: it must not show without its time first.
-                                    val fresh = GtaskTimes.withoutTimes(raw.mapNotNull { o -> gtaskOf(o, src, p.id, planning) }, gttIndex)
+                                    val fresh = GtaskTimes.withoutTimes(raw.mapNotNull { o -> gtaskOf(o, src, p.id, planning()) }, gttIndex)
                                     if (gttAt < since && GtaskTimes.askAgain(fresh, gttAsked)) runSuspendCatching { loadGtaskTimes(force = true) }
                                 }
-                                val list = raw.mapNotNull { o -> gtaskOf(o, src, p.id, planning) }
-                                list + googleOnlyOf(list, src, p.id, planning)
+                                val list = raw.mapNotNull { o -> gtaskOf(o, src, p.id, planning()) }
+                                list + googleOnlyOf(list, src, p.id, planning())
                             }
                         }
                     } catch (e: Exception) {
@@ -1580,9 +1584,14 @@ class PlannerRepository(
                 !Slots.inWindow(p, Planning.noEnd(t), ev.start, ev.end) -> planTask(t, Plan(ev.start, ev.end, false), keepHosts = true, quiet = true)
             }
         }
-        val todo = _state.value.membership.corrections.filter { (t, p) -> followed.add(t.id + "@" + p.start + "-" + p.end) }
-        for ((t, p) in todo) planTask(t, p, keepHosts = true, quiet = true)
-        if (todo.isNotEmpty()) _notices.emit(Notice.FollowedHost(todo.size))
+        var moved = 0
+        for ((t, p) in _state.value.membership.corrections) {
+            currentCoroutineContext().ensureActive()
+            if (followed.put(t.id, p.start to p.end) == p.start to p.end) continue
+            // Written to the end, also when another load takes over: it would count as moved along without being it.
+            if (withContext(NonCancellable) { planTask(t, p, keepHosts = true, quiet = true) }) moved++
+        }
+        if (moved > 0) _notices.emit(Notice.FollowedHost(moved))
     }
 
     /** The planning document as the server has it now; false when that can't be told. */
@@ -1715,6 +1724,9 @@ class PlannerRepository(
             val undo: (suspend () -> Unit)? = snapshot?.let { snap -> { restore(snap) } }
             if (!quiet) _notices.emit(if (plan == null) Notice.Unplanned(updated, previous, undo) else Notice.Planned(updated, plan.start, previous, undo, allDay = plan.allDay, end = if (plan.noEnd) null else plan.end))
             return true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            planBack(updated, turn)
+            throw e
         } catch (e: Exception) {
             planBack(updated, turn)
             leftMeeting?.let { link -> updatePlanning { it.copy(meetings = it.meetings + (task.meetingKey to link)) } }

@@ -27,6 +27,9 @@ function memFlags() {
 const reply = (status, body) => ({ status, json: async () => body });
 const idToken = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y`;
 
+/** The state the server signs for a start page: it carries the challenge (worker/src/oauth.js, signState). */
+const stateOf = (u) => `${Buffer.from(JSON.stringify({ c: u.searchParams.get('challenge') })).toString('base64url')}.sig`;
+
 test('PKCE: the challenge is the base64url sha256 of the verifier', () => {
   const { verifier, challenge } = createPkce();
   assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
@@ -86,14 +89,14 @@ test('sign-in: opens the start page, catches the callback and redeems the code',
       assert.match(u.searchParams.get('challenge'), /^[A-Za-z0-9_-]{43}$/);
       const port = u.searchParams.get('port');
       // The browser comes back after consent.
-      setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=google&code=C&state=S`), 10);
+      setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=google&code=C&state=${stateOf(u)}`), 10);
     },
   });
   const account = await auth.signIn('google');
   assert.equal(account.connected, true);
   assert.equal(posted[0].url, 'https://planner.wim.to/auth/google/token');
   assert.equal(posted[0].body.code, 'C');
-  assert.equal(posted[0].body.state, 'S');
+  assert.match(posted[0].body.state, /^[A-Za-z0-9_-]+\.sig$/);
   assert.match(posted[0].body.verifier, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(tokens.get('google').refreshToken, 'ref');
   assert.deepEqual(changes, ['signedIn']);
@@ -199,7 +202,7 @@ function signInAuth({ tokens, server, answers, flags = memFlags(), onChange, ext
       opened.push(u);
       const port = u.searchParams.get('port');
       const service = u.pathname.split('/')[2];
-      setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=${service}&code=C&state=S`), 10);
+      setTimeout(() => fetch(`http://127.0.0.1:${port}/callback?service=${service}&code=C&state=${stateOf(u)}`), 10);
     },
   });
 }
@@ -446,7 +449,7 @@ test('signing out of the main Google account drops every account on this PC only
 test('Google Drive: the picker opens in the browser and its files come back by name', async () => {
   const posted = [];
   const started = [];
-  let answer = 'service=drive&code=C&state=S&picked_file_ids=a1,b2';
+  let answer = 'service=drive&code=C&picked_file_ids=a1,b2';
   let page = '';
   let files = reply(200, { files: [{ fileUrl: 'https://drive.google.com/open?id=a1', title: 'Plan', mimeType: 'application/pdf' }] });
   const make = (tokens) =>
@@ -457,7 +460,7 @@ test('Google Drive: the picker opens in the browser and its files come back by n
       openBrowser: async (url) => {
         const u = new URL(url);
         started.push(u.searchParams);
-        if (answer) setTimeout(async () => (page = await (await fetch(`http://127.0.0.1:${u.searchParams.get('port')}/callback?${answer}`)).text()), 10);
+        if (answer) setTimeout(async () => (page = await (await fetch(`http://127.0.0.1:${u.searchParams.get('port')}/callback?${answer}&state=${stateOf(u)}`)).text()), 10);
       },
     });
   const auth = make(withGoogle());
@@ -465,22 +468,22 @@ test('Google Drive: the picker opens in the browser and its files come back by n
   assert.equal(started[0].get('pick'), '1');
   assert.equal(started[0].get('platform'), 'windows');
   assert.equal(posted[0].url, 'https://planner.wim.to/auth/google/files');
-  assert.deepEqual({ ...posted[0].body, verifier: '' }, { code: 'C', state: 'S', verifier: '', picked: 'a1,b2' });
+  assert.deepEqual({ ...posted[0].body, verifier: '', state: '' }, { code: 'C', state: '', verifier: '', picked: 'a1,b2' });
   await new Promise((r) => setTimeout(r, 50));
   assert.match(page, /You can close this tab/);
   assert.doesNotMatch(page, /Signed in/);
 
   // Closed without choosing: nothing, and nothing is asked of the server.
-  for (const none of ['service=drive&error=access_denied', 'service=drive&code=C&state=S&picked_file_ids=']) {
+  for (const none of ['service=drive&error=access_denied', 'service=drive&code=C&picked_file_ids=']) {
     answer = none;
     assert.equal(await auth.pickDriveFiles(), null, none);
   }
   assert.equal(posted.length, 1);
 
   // A sign-in's answer isn't a choice of files, and a refusal is an error.
-  answer = 'service=google&code=C&state=S';
+  answer = 'service=google&code=C';
   await assert.rejects(auth.pickDriveFiles(), /invalid_callback/);
-  answer = 'service=drive&code=C&state=S&picked_file_ids=a1';
+  answer = 'service=drive&code=C&picked_file_ids=a1';
   files = reply(502, { error: 'drive_failed' });
   await assert.rejects(auth.pickDriveFiles(), /drive_failed/);
 
@@ -500,6 +503,16 @@ test('the callback listener only answers /callback on 127.0.0.1 and can be cance
   assert.equal((await fetch(`http://127.0.0.1:${port}/other`)).status, 404);
   listener.cancel();
   await assert.rejects(listener.result, /SIGN_IN_CANCELLED/);
+});
+
+test('an answer of another sign-in changes nothing: the one that waits still ends as it should', async () => {
+  const mine = 'c'.repeat(43);
+  const listener = listenForCallback({ timeoutMs: 5000, challenge: mine });
+  const at = `http://127.0.0.1:${await listener.ready}/callback?service=google`;
+  const state = (c) => stateOf(new URL(`https://x.test/?challenge=${c}`));
+  for (const other of ['&error=access_denied', '&code=C&state=S', `&code=C&state=${state('d'.repeat(43))}`]) assert.equal((await fetch(at + other)).status, 400, other);
+  assert.equal((await fetch(`${at}&code=C&state=${state(mine)}`)).status, 200);
+  assert.equal((await listener.result).code, 'C');
 });
 
 test('Toggl: the typed key is checked with Toggl, kept by the server and never renewed', async () => {

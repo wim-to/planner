@@ -379,7 +379,7 @@ function useTimeData() {
   // A start, stop, edit or delete reloads "Recent": the period follows.
   useEffect(() => {
     loadTimeBoard();
-  }, [recent, loadTimeBoard]);
+  }, [recent.list, loadTimeBoard]);
   const range = periodRange(period, new Date(now), weekStart);
   const from = range.from.getTime();
   const to = range.to.getTime();

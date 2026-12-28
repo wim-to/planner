@@ -17,8 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  # Only to push the results branch screenshots/<branch>.
-  contents: write
+  contents: read
 
 jobs:
   screenshots:
@@ -57,24 +56,6 @@ jobs:
         shell: bash
         run: cat screenshots-out/README.md >> "$GITHUB_STEP_SUMMARY" || true
 
-      - name: Publish the results to a branch
-        if: always()
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BRANCH: screenshots/${{ github.head_ref || github.ref_name }}
-        run: |
-          [ -d screenshots-out ] || exit 0
-          cd screenshots-out
-          git init -q
-          git checkout -q -b "$BRANCH"
-          git add .
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -qm "Screenshot run $GITHUB_RUN_ID ($GITHUB_SHA)"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
-          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
@@ -83,3 +64,36 @@ jobs:
           path: windows/screenshots-out/
           retention-days: 3
           if-no-files-found: ignore
+
+  # Apart from the job that runs npm packages: only this one may write to the repository.
+  publish:
+    name: Publish the results
+    needs: screenshots
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      # Only to push the results branch screenshots/<branch>.
+      contents: write
+    steps:
+      - name: Get the results
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: screenshots
+          path: results
+
+      - name: Publish the results to a branch
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: screenshots/${{ github.head_ref || github.ref_name }}
+        run: |
+          [ -d results ] || exit 0
+          cd results
+          git init -q
+          git checkout -q -b "$BRANCH"
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Screenshot run $GITHUB_RUN_ID ($GITHUB_SHA)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}" "$BRANCH"
+          echo "Results: https://github.com/${REPO}/tree/${BRANCH}" >> "$GITHUB_STEP_SUMMARY"

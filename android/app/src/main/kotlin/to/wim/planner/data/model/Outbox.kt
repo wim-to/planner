@@ -280,8 +280,9 @@ class Outbox(
         if (last != null && last.d.action == "create" && !(d.action == "move" && (last.tried != null || last.restore))) {
             if (d.action == "delete") {
                 // It may exist. A Google event has the id it got here, so its delete is sent; another
-                // item is looked for when the queue is sent, and deleted when it is there.
-                val look = last.tried != null && service != "google"
+                // item is looked for when the queue is sent, and deleted when it is there. A Notion page
+                // that never was sent is kept as deleted too: its Undo brings back the page, not a new one.
+                val look = service == "notion" || (last.tried != null && service != "google")
                 // Brought back after a delete that still waited: the event is there as it was, so its
                 // delete is sent, after a move to the calendar it is deleted from (audit 2026-12-23).
                 val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || it.n !in item || (last.restore && it.d.action == "move") }
@@ -766,6 +767,12 @@ class Outbox(
         }
         if (d.action == "create") {
             val tried = op.tried
+            if (op.deleted && tried == null) {
+                // Never sent, and not wanted any more.
+                drop(op, false)
+                synchronized(lock) { save() }
+                return
+            }
             if (tried != null && op.service != "google") {
                 val made = findMade(op, tried)
                 if (made.wait) {

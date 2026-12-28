@@ -15,6 +15,8 @@ const ok = (data) => ({ status: 200, data });
 let cuTasks = [];
 let gTasks = [];
 const sent = [];
+/** A promise ClickUp's tasks wait for, when a test sets one. */
+let wait = null;
 const accounts = async () => ({
   google: { connected: true },
   notion: { connected: false },
@@ -33,6 +35,7 @@ const platform = {
     const method = req.method || 'GET';
     if (method !== 'GET' && ['clickup', 'gtasks'].includes(service)) sent.push([method, path, req.body]);
     if (service === 'clickup') {
+      if (method === 'GET' && path === 'list/L/task' && wait) await wait;
       if (path === 'user') return ok({ user: { id: 1, timezone: 'Europe/Brussels' } });
       if (path === 'team') return ok({ teams: [] });
       if (path === 'list/L/task' && method === 'GET') return ok({ tasks: cuTasks, last_page: true });
@@ -110,4 +113,29 @@ test('a source without a planning is never planned', async () => {
   assert.deepEqual([only().ps, only().deadline], [null, '2026-12-30']);
   assert.equal(await s().setPlanning(only(), '2026-12-29', null), false);
   assert.deepEqual(sent, []);
+});
+
+test('after another choice for the planning, what was saved the old way no longer lies over the tasks', async () => {
+  cuTasks = [{ id: 'k', name: 'Offerte', status: { status: 'open', type: 'open' }, start_date: String(four(2026, 12, 28)), due_date: String(four(2026, 12, 30)) }];
+  const src = { type: 'clickup', level: 'list', id: 'L', title: 'Lijst', mine: false, dateIs: 'deadline', planFrom: 'planner', dueFrom: 'due_date' };
+  await withSource(src);
+  assert.equal(await s().setPlanning(only(), '2026-12-29', null), true);
+  assert.equal(only().ps, '2026-12-29');
+  useStore.setState({ settings: { ...s().settings, projects: [{ ...s().settings.projects[0], sources: [{ ...src, planFrom: 'start_date' }] }] } });
+  await s().loadTasks({ fresh: true });
+  assert.deepEqual([only().ps, only().planWhere], ['2026-12-28', 'service']);
+});
+
+test("another device's plan that arrives while the tasks load stays in view", async () => {
+  cuTasks = [{ id: 'm', name: 'Bellen', status: { status: 'open', type: 'open' }, due_date: String(four(2026, 12, 30)) }];
+  await withSource({ type: 'clickup', level: 'list', id: 'L', title: 'Lijst', mine: false, dateIs: 'deadline', planFrom: 'planner', dueFrom: 'due_date' });
+  let go;
+  wait = new Promise((r) => (go = r));
+  const load = s().loadTasks({ quiet: true });
+  await new Promise((r) => setTimeout(r, 10));
+  useStore.setState({ planning: { ...s().planning, plans: { m: { ps: '2026-12-29', pe: null } } } });
+  go();
+  wait = null;
+  await load;
+  assert.equal(only().ps, '2026-12-29');
 });

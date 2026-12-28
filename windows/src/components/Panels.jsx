@@ -1731,7 +1731,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
     // No line for a day-only planning (Wim, 2026-12-04: no help text); the read-only fields already say it.
     const whenHint = task.planWhere === "none" ? null : gOnly
         ? "gtasks.repeatingOnly"
-        : gtasks && task.gRecurring
+        : gtasks && task.gRecurring && task.planWhere === "service"
           ? "gtasks.repeatingWhen"
           : null;
     // ClickUp's start date, unless it already is the planning or the deadline here.

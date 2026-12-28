@@ -613,7 +613,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     // "Ongedaan maken" stays 6 seconds.
                     val r = withTimeoutOrNull(6000) { snackbar.showSnackbar(text, res.getString(R.string.action_undo), duration = SnackbarDuration.Indefinite) }
                     if (r == null && shown == mine) snackbar.currentSnackbarData?.dismiss()
-                    if (r == SnackbarResult.ActionPerformed) vm.undo(undo)
+                    if (r == SnackbarResult.ActionPerformed) { if (n is Notice.TimerStopped) vm.undoStop(undo) else vm.undo(undo) }
                 }
                 if (shown == mine) failedStop?.let { showFailedStop(it, Format.notice(res, it) ?: return@let) }
             }

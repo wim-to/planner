@@ -19,7 +19,7 @@ import { accountKnown, accountName, calendarOf, createOutbox, eventKey, isNoAnsw
 import { createGoogleTasks, dueToGoogle, taskFromGoogleTasks } from '../lib/gtasks.js';
 import { doneSince, normalizeRoutinesPeriod, normalizeStatsPeriod, statsPeriodsOf, statsWindow } from '../lib/stats.js';
 import { createNotion, dateProps, dateValue, isMultiSource, keepDateEnd, pageTitle, statusInfo, taskFromPage, withMeAssigned } from '../lib/notion.js';
-import { sourceDateModel, withDateModel } from '../lib/taskDates.js';
+import { dateChoice, sourceDateModel, withDateModel } from '../lib/taskDates.js';
 import { linkedMap, missingLinked, normalizeFilter, notionFacets, pageKey } from '../lib/facets.js';
 import { usersMap } from '../lib/people.js';
 import { normalizeDates, normalizeScope } from '../lib/taskRange.js';
@@ -207,6 +207,9 @@ let outbox = null;
 // An older load never overwrites a newer one, or what was written here meanwhile (lib/loadedSpan.js).
 const eventsGuard = createLoadGuard();
 const tasksGuard = createLoadGuard();
+/** The loads of the Notion times asked so far, and the newest one that answered ({asked, from, to}). */
+let entriesAsked = 0;
+let entriesAnswer = null;
 // Tasks deleted, ticked off or changed here, laid over every load's answer (lib/taskEdits.js).
 const taskEdits = createTaskEdits();
 // The same for what a running timer's form saved during a load of the times.
@@ -757,6 +760,7 @@ export const useStore = create((set, get) => {
         tasks: replaceId(s.tasks, temp, real),
         entries: replaceId(s.entries, temp, real),
         recent: replaceId(s.recent, temp, real),
+        timeBoard: replaceId(s.timeBoard, temp, real),
         routines: { ...s.routines, ...remapRoutines(s.routines, temp, real) },
         panel: replaceId(s.panel, temp, real),
         activeTimerId: wasActive ? real : s.activeTimerId,
@@ -2163,6 +2167,8 @@ export const useStore = create((set, get) => {
                 list = taskEdits.apply(list.map((x) => ({ ...x, acct, srcId: src.db || src.id })), startedAt);
                 if (!current()) return;
                 set((s) => ({ tasks: { ...s.tasks, [sid]: { list: withQueued(src.type, justSent.keep(list, s.tasks[sid]?.list || []), s.tasks[sid]?.list || []), error: null, note, loading: false } } }));
+                // The planning document can have changed while the source answered (another device's plan).
+                if (get().planning !== planning) get().applyPlans();
               } catch (e) {
                 // A Google sign-in from before the Tasks scope: sign in to Google again (spec section 4).
                 const reauth = src.type === 'gtasks' && isScopeError(e);
@@ -3325,6 +3331,7 @@ export const useStore = create((set, get) => {
       const timeErrors = Object.fromEntries(expired.map((p) => [p.id, t('account.expired')]));
       const same = sessionGate.mark();
       const startedAt = Date.now();
+      const asked = ++entriesAsked;
       await Promise.all(
         projects.map(async (p) => {
           const cfg = p.time;
@@ -3347,6 +3354,11 @@ export const useStore = create((set, get) => {
         }),
       );
       if (!same()) return;
+      const from = dayStart(addDays(r.start, -1));
+      const to = dayStart(addDays(r.end, 1));
+      // A load asked later that answered first knows more: this one would put back what changed since.
+      if (entriesAnswer && entriesAnswer.asked > asked && entriesAnswer.from <= from && entriesAnswer.to >= to) return;
+      entriesAnswer = { asked, from, to };
       const loaded = onePerPage(projects.map((p) => perProject.get(p.id) || []));
       // A failed query never clears entries (or the running timer); Notion's lag after a start or
       // stop on this device, or after an entry made offline was sent, is covered for a minute.
@@ -3355,8 +3367,6 @@ export const useStore = create((set, get) => {
       dropStale(recentlyStopped);
       const { entries, stoppedElsewhere } = reconcileEntries({ loaded: entryEdits.apply(withQueued('notion', justSent.keep(loaded, previous), previous), startedAt), previous, failed: Object.keys(timeErrors), recentlyStarted, recentlyStopped, now: Date.now(), preferredId: get().activeTimerId });
       // The entries of the weeks loaded before stay (never an old running timer).
-      const from = dayStart(addDays(r.start, -1));
-      const to = dayStart(addDays(r.end, 1));
       set({ entries: mergeLoaded(previous, entries, from, to, spanAfter(from, to, fresh), { keep: (e) => !e.running }), timeErrors });
       if (stoppedElsewhere && projects.some((p) => p.id === stoppedElsewhere.projectId)) toast(t('timer.stoppedElsewhere'));
     },
@@ -3575,6 +3585,13 @@ export const useStore = create((set, get) => {
      * stopped entry goes. Answers false when it failed.
      */
     async resumeTimer(entry) {
+      // Another timer started since the stop makes way, as everywhere: one runs at a time. A stop that
+      // needs its form leaves everything as it is. In the same Toggl account Toggl stops that one itself.
+      const other = get().running();
+      if (other && other.id !== entry.id && other.source !== 'toggl' && !(await get().stopTimer(other, { quiet: true }))) return false;
+      for (const e of get().togglEntries.filter((x) => x.running && x.id !== entry.id && !(entry.togglId && acctOf(x) === acctOf(entry)))) {
+        if (!(await get().stopTogglTimer(e, { quiet: true }))) return false;
+      }
       const project = get().settings.projects.find((p) => p.id === entry.projectId);
       if (entry.togglId) {
         const cfg = project && project.toggl;
@@ -3707,7 +3724,10 @@ export const useStore = create((set, get) => {
         }),
       );
       if (!same()) return;
-      set({ recent: { list: mergeRecent([withQueued('notion', entryEdits.apply(justSent.keep(onePerPage(lists), get().entries), startedAt), [...get().recent.list, ...get().entries])]), loading: false, error } });
+      const list = mergeRecent([withQueued('notion', entryEdits.apply(justSent.keep(onePerPage(lists), get().entries), startedAt), [...get().recent.list, ...get().entries])]);
+      const had = get().recent.list;
+      // Nothing new: the same list, so the Tijd tab doesn't ask its whole period again.
+      set({ recent: { list: JSON.stringify(list) === JSON.stringify(had) ? had : list, loading: false, error } });
     },
     /**
      * The Tijd tab's entries: every Notion time database and Toggl Track project, queried for the
@@ -4402,6 +4422,15 @@ useStore.subscribe((s, prev) => {
 // Re-apply the dates Planner keeps whenever the planning document changes (another device saved).
 useStore.subscribe((s, prev) => {
   if (s.planning !== prev.planning && (s.planning.plans !== prev.planning.plans || s.planning.deadlines !== prev.planning.deadlines)) s.applyPlans();
+});
+
+// A source keeps its dates somewhere else now: what was saved the old way no longer lies over its load.
+useStore.subscribe((s, prev) => {
+  if (s.settings.projects === prev.settings.projects) return;
+  const choices = (projects) => Object.fromEntries((projects || []).flatMap((p) => (p.sources || []).map((src, i) => [sourceId(p, i), dateChoice(src)])));
+  const [now, was] = [choices(s.settings.projects), choices(prev.settings.projects)];
+  const keys = Object.keys(now).filter((id) => was[id] && was[id] !== now[id]).flatMap((id) => (s.tasks[id]?.list || []).map((x) => x.key));
+  if (keys.length) taskEdits.forget(keys);
 });
 
 // Keep the offline copy up to date with every change, so the app opens offline as it was left.

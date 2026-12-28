@@ -143,7 +143,7 @@ function createWindow() {
   const accent = accentColor();
   if (accent) query.set('accent', accent);
   if (useMica) query.set('mica', '1');
-  if (process.env.VITE_DEV_SERVER_URL) {
+  if (!app.isPackaged && process.env.VITE_DEV_SERVER_URL) {
     const url = new URL(process.env.VITE_DEV_SERVER_URL);
     for (const [key, value] of query) url.searchParams.set(key, value);
     mainWindow.loadURL(url.toString());

@@ -13,7 +13,7 @@ const s = () => useStore.getState();
 
 const calls = [];
 const bodies = [];
-const real = { stopTogglTimer: s().stopTogglTimer };
+const real = { stopTogglTimer: s().stopTogglTimer, resumeTimer: s().resumeTimer };
 /** What Toggl answers, when a test says so. */
 let toggl = null;
 const shown = [];
@@ -165,4 +165,16 @@ test('Stop in a Toggl timer\'s panel saves what was typed, and keeps the end Tog
   bodies.length = 0;
   assert.equal(await s().stopTogglTimer(entry, { fields: { description: 'Getypt', togglProjectId: null, taskId: null, billable: false, start: entry.start } }), true);
   assert.deepEqual(bodies.filter(([method]) => method === 'PUT').map(([method, body]) => [method, Object.keys(body || {})])[0], ['PUT', ['description']]);
+});
+
+test('undoing a stop: the timer started since makes way first, and one that needs its form keeps running', async () => {
+  const other = { ...notionTimer, id: 'n2', description: 'Nieuw' };
+  const stopped = { ...notionTimer, running: false, end: new Date() };
+  let seen = given({ entries: [stopped, other], togglEntries: [togglTimer('0')] });
+  useStore.setState({ resumeTimer: real.resumeTimer });
+  await s().resumeTimer(notionTimer);
+  assert.deepEqual(seen.stopped, ['n2', 'toggl:7']);
+  seen = given({ entries: [stopped, other], stops: false });
+  assert.equal(await s().resumeTimer(notionTimer), false);
+  assert.deepEqual([seen.stopped, calls], [['n2'], []]);
 });

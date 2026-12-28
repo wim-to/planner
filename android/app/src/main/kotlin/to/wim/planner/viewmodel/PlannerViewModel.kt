@@ -1466,6 +1466,18 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Undoes a stop: another timer started since makes way first, as everywhere (web `resumeTimer`).
+     * What that one still needs is asked, and the old timer runs on once it is stopped.
+     */
+    fun undoStop(resume: suspend () -> Unit) {
+        write {
+            for (t in runningToggl()) if (repo.stopTogglTimer(t, quiet = true) == null) return@write
+            val other = repo.runningEntry()
+            if (other == null) undo(resume) else stopTimer(other, then = { undo(resume) })
+        }
+    }
+
     /** "Opnieuw" on a stop that failed. */
     fun retry(action: suspend () -> Unit) {
         write { action() }
@@ -2069,23 +2081,37 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { whenOpen(onDone)(repo.autoSave(entry, description, start, extraValues, opdrachtId)) }
     }
 
+    /** The timers that run now, Notion's and Toggl's. */
+    private fun runningIds(): Set<String> = state.value.let { s -> (s.data.entries + s.toggl).filter { it.running }.mapTo(HashSet()) { it.id } }
+
     fun confirmSwitch() {
         val p = _prompt.value as? TimerPrompt.Switch ?: return
         _prompt.value = null
+        // A second switch confirmed while the first still runs would start a second timer.
+        val before = runningIds()
         // The stop is quiet; one "Timer gewisseld" says both (or "Timer gestopt" when the new one did not start).
-        val start: () -> Unit = {
-            write {
+        val start: () -> Unit = start@{
+            if ((runningIds() - before).isNotEmpty() || !oneAtATime.take(startKey)) {
+                viewModelScope.launch { _notices.emit(Notice.TimerAlreadyRunning) }
+                return@start
+            }
+            var held = true
+            fun release() { if (held) oneAtATime.release(startKey).also { held = false } }
+            write { try {
                 var left = false
                 for (t in if (p.toggl != null) runningToggl(p.projectId.let { settings.value.project(it)?.toggl?.acct ?: Accounts.FIRST }) else runningToggl()) {
                     // Toggl can't be reached or refuses: the new timer starts all the same, and that one is named.
                     val stopped = repo.stopTogglTimer(t, quiet = true, at = TimeTracking.handoverEnd(t.start, p.start, System.currentTimeMillis()))
                     if (stopped != null) showStopped(stopped) else left = true
                 }
-                if (p.toggl != null) return@write p.toggl.invoke(left)
+                // Toggl's start takes the turn itself.
+                if (p.toggl != null) return@write release().also { p.toggl.invoke(left) }
                 val started = if (p.restart != null) restartNow(p.restart) else startNow(p.projectId, p.description, p.task, p.start, p.extraValues, p.opdrachtId, p.open)
                 val notion = Toggl.togglId(p.running.id) == null
                 if (left) { if (started) _notices.emit(Notice.TimerTogglRuns) } else _notices.emit(if (started) Notice.TimerSwitched else Notice.TimerStopped(if (notion) ({ repo.resumeEntry(p.running) }) else null))
-            }
+            } finally {
+                release()
+            } }
         }
         if (Toggl.togglId(p.running.id) != null) start() else stopTimer(p.running, TimeTracking.handoverEnd(p.running.start, p.start, System.currentTimeMillis()), then = start)
     }
