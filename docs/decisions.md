@@ -4540,3 +4540,10 @@ for low windows. Upright nothing changes.
 - **A series every two or more weeks on several days**, moved over the border of the week, also moves the day its week begins on
   (`WKST`), so its days stay together in one week.
 - **After midnight** the phone plans the reminders again, and with them draws the widgets of the new day, without a network too.
+
+## 2026-12-28: Signing in on Android with an account that isn't on the phone
+
+The account window of Google Play services lists only the accounts on the phone, so another Google account could
+not sign in on the welcome screen. It keeps the one-tap button and gets "Ander account gebruiken" under it, which
+opens the browser sign-in, where Google takes any account. Everywhere else (Settings, "Sign in again", the PC and
+the website) signing in already goes through the browser, with Google's account chooser.
