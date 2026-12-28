@@ -17,6 +17,7 @@ import { timeTools, togglAuth } from './mcptime.js';
 import { patchTimes } from '../../windows/src/lib/google.js';
 import { isFallbackTitle } from '../../windows/src/lib/timeTracking.js';
 import { sourceFields } from '../../windows/src/lib/settings.js';
+import { sourceDateModel } from '../../windows/src/lib/taskDates.js';
 
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 export const TASKS_API = 'https://www.googleapis.com/tasks/v1/';
@@ -763,7 +764,18 @@ const titleOf = (properties) => {
   return prop ? plain(prop.title) : '';
 };
 
-async function notionTasks(source, project, ctx, plans, incomplete) {
+/** A task's planning and deadline as its source's settings say (lib/taskDates.js), for an answer. */
+function datesOf(source, fields, planningDoc, id, valueOf) {
+  const model = sourceDateModel(source, fields);
+  const plan = model.planWhere === 'planner' ? planningDoc.plans?.[id] : null;
+  const planned = model.planField ? valueOf(model.planField) : plan && plan.ps ? { start: plan.ps, end: plan.pe } : null;
+  return {
+    planning: planned && planned.start ? { start: planned.start, end: planned.end || null } : null,
+    deadline: (model.dueField ? valueOf(model.dueField)?.start : model.dueWhere === 'planner' ? planningDoc.deadlines?.[id] : null) || null,
+  };
+}
+
+async function notionTasks(source, project, ctx, planningDoc, incomplete) {
   const token = await ctx.serviceToken('notion', source.acct || '0');
   const db = await ctx.call('notion', `${NOTION_API}databases/${enc(source.db)}`, { token });
   const status = notionStatus(db);
@@ -790,7 +802,6 @@ async function notionTasks(source, project, ctx, plans, incomplete) {
     for (const pg of data.results || []) {
       if (pg.archived || pg.in_trash) continue;
       const p = pg.properties || {};
-      const plan = fields.planning ? p[fields.planning]?.date : (plans[pg.id] ? { start: plans[pg.id].ps, end: plans[pg.id].pe } : null);
       const statusName = status ? p[status.name]?.status?.name || null : null;
       out.push({
         task_id: `notion:${pg.id}`,
@@ -799,8 +810,7 @@ async function notionTasks(source, project, ctx, plans, incomplete) {
         title: titleOf(p),
         status: statusName,
         done: !!(statusName && status.done.includes(statusName)),
-        planning: plan && plan.start ? { start: plan.start, end: plan.end || null } : null,
-        deadline: fields.deadline ? p[fields.deadline]?.date?.start || null : null,
+        ...datesOf(source, fields, planningDoc, pg.id, (name) => p[name]?.date),
         link: pg.url || null,
       });
     }
@@ -811,7 +821,7 @@ async function notionTasks(source, project, ctx, plans, incomplete) {
   return out;
 }
 
-/** A ClickUp due date (ms) as a day (00:00 or 04:00 in the zone: no time) or ISO (clickup.js dueFromClickUp). */
+/** A ClickUp start or due date (ms) as a day (00:00 or 04:00 in the zone: no time) or ISO (clickup.js dueFromClickUp). */
 export function clickUpDue(due, tz) {
   if (due == null || due === '') return null;
   const ms = Number(due);
@@ -821,7 +831,7 @@ export function clickUpDue(due, tz) {
   return new Date(ms).toISOString();
 }
 
-async function clickUpTasks(source, project, ctx, plans, incomplete) {
+async function clickUpTasks(source, project, ctx, planningDoc, incomplete) {
   const token = await ctx.serviceToken('clickup', source.acct || '0');
   const user = (await ctx.call('clickup', `${CLICKUP_API}user`, { token })).user || {};
   const tz = user.timezone || (await ctx.timeZone());
@@ -861,9 +871,6 @@ async function clickUpTasks(source, project, ctx, plans, incomplete) {
   // Without include_closed ClickUp still gives the statuses of the group "done" (as the apps filter).
   const shown = source.openOnly === false ? raw : raw.filter((t) => !['done', 'closed'].includes(t.status?.type));
   return shown.map((t) => {
-    const due = clickUpDue(t.due_date, tz);
-    const plan = plans[t.id];
-    const isPlanning = source.dateIs === 'planning';
     const type = t.status?.type || 'open';
     return {
       task_id: `clickup:${t.id}`,
@@ -872,8 +879,7 @@ async function clickUpTasks(source, project, ctx, plans, incomplete) {
       title: t.name || '',
       status: t.status?.status || null,
       done: type === 'done' || type === 'closed',
-      planning: isPlanning ? (due ? { start: due, end: null } : null) : plan && plan.ps ? { start: plan.ps, end: plan.pe || null } : null,
-      deadline: isPlanning ? null : due,
+      ...datesOf(source, {}, planningDoc, t.id, (name) => ({ start: clickUpDue(t[name], tz) })),
       link: t.url || `https://app.clickup.com/t/${t.id}`,
     };
   });
@@ -886,7 +892,7 @@ export function googleDeadline(deadline) {
   return `${d.year}-${p2(d.month)}-${p2(d.day)}`;
 }
 
-async function googleTasks(source, project, ctx, incomplete) {
+async function googleTasks(source, project, ctx, planningDoc, incomplete) {
   const token = !source.acct || source.acct === 'main' ? ctx.googleToken : await ctx.serviceToken('google', source.acct);
   const open = source.openOnly !== false;
   const query = new URLSearchParams({ maxResults: '100', showCompleted: String(!open), showHidden: String(!open) });
@@ -902,8 +908,7 @@ async function googleTasks(source, project, ctx, incomplete) {
     title: t.title || '',
     status: null,
     done: t.status === 'completed',
-    planning: typeof t.due === 'string' ? { start: t.due.slice(0, 10), end: null } : null,
-    deadline: googleDeadline(t.deadline),
+    ...datesOf(source, {}, planningDoc, t.id, (name) => ({ start: name === 'deadline' ? googleDeadline(t.deadline) : typeof t.due === 'string' ? t.due.slice(0, 10) : null })),
     ...(t.notes ? { notes: String(t.notes).slice(0, 500) } : {}),
     link: t.webViewLink || `https://tasks.google.com/task/${t.id}`,
   }));
@@ -918,7 +923,7 @@ export function sortTasks(tasks) {
 
 async function listTasks(args, ctx) {
   const settings = await ctx.settings();
-  const plans = (await ctx.planning()).plans || {};
+  const planningDoc = await ctx.planning();
   const projects = args.project ? [findProject(settings, args.project)] : projectsOf(settings);
   const tasks = [];
   const problems = [];
@@ -927,9 +932,9 @@ async function listTasks(args, ctx) {
       const s = { ...source, openOnly: !args.include_done };
       const incomplete = () => problems.push(`${project.name} (${s.title || s.type}): this list has more tasks than could be read, so some are missing.`);
       try {
-        if (s.type === 'notion' && s.db) tasks.push(...(await notionTasks(s, project, ctx, plans, incomplete)));
-        else if (s.type === 'clickup' && s.id) tasks.push(...(await clickUpTasks(s, project, ctx, plans, incomplete)));
-        else if (s.type === 'gtasks' && s.id) tasks.push(...(await googleTasks(s, project, ctx, incomplete)));
+        if (s.type === 'notion' && s.db) tasks.push(...(await notionTasks(s, project, ctx, planningDoc, incomplete)));
+        else if (s.type === 'clickup' && s.id) tasks.push(...(await clickUpTasks(s, project, ctx, planningDoc, incomplete)));
+        else if (s.type === 'gtasks' && s.id) tasks.push(...(await googleTasks(s, project, ctx, planningDoc, incomplete)));
       } catch (error) {
         if (!(error instanceof ToolError)) throw error;
         problems.push(`${project.name} (${s.title || s.type}): ${error.message}`);

@@ -103,12 +103,29 @@ export function taskFieldDefs(schema, { planning = null, deadline = null } = {})
   return ordered.map((p) => ({ name: p.name, type: p.type, required: false, defaultValue: null, options: ['select', 'multi_select', 'status'].includes(p.type) ? (p.options || []).map((o) => ({ id: o.name, name: o.name })) : [], relationDb: p.type === 'relation' ? p.relationDb || null : null }));
 }
 
-/** Whether a task source keeps a time with its deadline: Notion and ClickUp do, Google Tasks keeps the day only. */
-export const deadlineHasTime = (src) => !!src && (src.type === 'notion' || src.type === 'clickup');
+/**
+ * What a new task's form asks, as the source's settings and its service allow (lib/taskDates.js):
+ * {planning, deadline}, each 'all' (day and time), 'day' or 'none' (no such field). `fields`: a
+ * Notion source's properties (null: not known yet); `times`: Google Tasks times can write there.
+ */
+export function newTaskDates(src, fields, times = false) {
+  if (!src) return { planning: 'all', deadline: 'none' };
+  if (src.type === 'notion' && !fields) return { planning: 'all', deadline: 'all' };
+  const model = sourceDateModel(src, fields || {});
+  const google = src.type === 'gtasks';
+  const access = (where, field) => {
+    if (where === 'none') return 'none';
+    if (!google || where === 'planner') return 'all';
+    // Google keeps no time with its own deadline, and only Google Tasks times writes it.
+    if (field === 'deadline') return times ? 'day' : 'none';
+    return times ? 'all' : 'day';
+  };
+  return { planning: access(model.planWhere, model.planField), deadline: access(model.dueWhere, model.dueField) };
+}
 
 /**
- * Whether a new task in this source is planned in the service's one date (Google Tasks' date,
- * ClickUp's due date as the planning): the service keeps no end, so the form offers only a start
+ * Whether a new task in this source is planned in a date field of the service (Google Tasks' date,
+ * ClickUp's start or due date): the service keeps no end, so the form offers only a start
  * (Wim, 2026-12-05: an end picked there was never saved).
  */
 export const newTaskStartOnly = (src) => !!src && src.type !== 'notion' && sourceDateModel(src).planWhere === 'service';
@@ -126,10 +143,11 @@ export function deadlineValue(day, time) {
  * The tasks the + row of a slot's or event's tasks offers: open tasks only (Wim, 2026-12-06: completed
  * ones made the list too long), not the ones already linked (`exclude`, keys), and with a project
  * only that project's. A completed task that is already linked stays in the linked list itself.
+ * Nor the tasks of a source without a planning: they never show in the calendar (Wim, 2026-12-28).
  * In the default order: deadline, then planning (Wim, 2026-12-11, taskOrder.js).
  */
 export function linkPickable(tasks, { exclude = [], projectId = null } = {}) {
-  return sortTasks(tasks.filter((x) => !x.done && !exclude.includes(x.key) && (!projectId || x.projectId === projectId)));
+  return sortTasks(tasks.filter((x) => !x.done && x.planWhere !== 'none' && !exclude.includes(x.key) && (!projectId || x.projectId === projectId)));
 }
 
 /**

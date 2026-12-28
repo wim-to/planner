@@ -115,10 +115,10 @@ export function askAgain(ids, asked) {
 }
 
 /**
- * A Google Tasks task with what only Google's sync service knows (Wim, 2026-12-05: Google's date
- * and time are the planning, Google's own deadline is the deadline): the time of its date becomes
- * the planning's start (shown without an end, the block an hour long) while the days agree, and
- * Google's deadline (a day; Google keeps no time for it) the deadline. `gRecurring` says the task
+ * A Google Tasks task with what only Google's sync service knows: the time of its date, while the
+ * days agree, on the planning (shown without an end, the block an hour long) or the deadline,
+ * whichever uses Google's date (taskDates.js), and Google's own deadline (a day; Google keeps no
+ * time for it) where that is the deadline. `gRecurring` says the task
  * repeats: Planner can't write its date or time to Google, so they are read-only.
  */
 export function withGoogleTime(task, index) {
@@ -126,14 +126,16 @@ export function withGoogleTime(task, index) {
   const day = task.serviceDate || null;
   const entry = googleEntry(index, task, day);
   if (!entry) return task;
-  const out = { ...task, gRecurring: !!entry.recurring, deadline: entry.deadline || task.gDeadline || null };
+  // A task from an older cache has no fields yet: Google's date as the planning, its deadline as the deadline.
+  const { planField = 'date', dueField = 'deadline' } = task;
+  const out = { ...task, gRecurring: !!entry.recurring, ...(dueField === 'deadline' && { deadline: entry.deadline || task.gDeadline || null }) };
   if (!day || entry.date !== day || !entry.time || entry.at == null) return out;
   const at = new Date(entry.at * 1000);
-  return { ...out, ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)), gTime: entry.time };
+  return { ...out, ...(planField === 'date' && { ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)) }), ...(dueField === 'date' && { deadline: offsetISO(at) }), gTime: entry.time };
 }
 
 /**
- * A task planned in its service's one date (ClickUp's or Google's due date): the service keeps no
+ * A task planned in a date field of its service (ClickUp's or Google's): the service keeps no
  * end, so Planner shows only the start (Wim, 2026-12-04); in the calendar its block is one row high (`noEnd`).
  */
 export const startOnly = (task) => !!(task && task.planWhere === 'service');
@@ -149,12 +151,13 @@ export const googleTimeWritable = (task, connected, index) => !!(connected && in
  * service is read-only, for every service"; only a planning the service has no field for lives in
  * Planner): 'all' (day and time), 'day' (a day without a time) or 'none' (read-only).
  * - Notion with a planning property, or planning in Planner (no planning field in the service): all.
- * - ClickUp's due date as the planning: all (a day or a moment).
+ * - ClickUp's start or due date as the planning: all (a day or a moment).
+ * - No planning (the source's choice): none.
  * - Google Tasks' date as the planning: a repeating task none (the Tasks API can't change it); a
  *   time only where Google Tasks times can write it, else the day.
  */
 export function planAccess(task, { timesConnected = false, index = null } = {}) {
-  if (!task) return 'none';
+  if (!task || task.planWhere === 'none') return 'none';
   if (task.src === 'notion' && task.planWhere !== 'planner' && !task.planningProp) return 'none';
   if (task.src !== 'gtasks' || task.planWhere !== 'service') return 'all';
   if (task.gOnly || task.gRecurring) return 'none';
@@ -162,14 +165,16 @@ export function planAccess(task, { timesConnected = false, index = null } = {}) 
 }
 
 /**
- * What Planner can change of a task's deadline, by the same rule: Notion and ClickUp the day and
- * time; Google Tasks a day (Google keeps no time for it), written through Google's sync service
+ * What Planner can change of a task's deadline, by the same rule: a deadline kept in Planner, and
+ * Notion's and ClickUp's, the day and time; Google's date as the deadline as for a planning; Google's
+ * own deadline a day (Google keeps no time for it), written through Google's sync service
  * (the Tasks API ignores it), so only with Google Tasks times connected; a repeating task never
  * (Google refuses a deadline on it).
  */
 export function deadlineAccess(task, { timesConnected = false, index = null } = {}) {
-  if (!task) return 'none';
-  if (task.src !== 'gtasks') return 'all';
+  if (!task || task.dueWhere === 'none') return 'none';
+  if (task.src !== 'gtasks' || task.dueWhere === 'planner') return 'all';
+  if (task.dueField === 'date') return task.gOnly || task.gRecurring ? 'none' : googleTimeWritable(task, timesConnected, index) ? 'all' : 'day';
   return googleTimeWritable(task, timesConnected, index) ? 'day' : 'none';
 }
 

@@ -4483,3 +4483,21 @@ open task belongs on the form for a new one too. Compared field by field, the de
 - The form shows the deadline (and a time) only when the list's own Google account is connected. Until now any
   connected account was enough, so in another account's list a time could be picked that Google then refused.
 - "Nieuwe taak" on the watch asks one day; for Google Tasks it stays the planning, as before.
+
+## 2026-12-28: Every task source has the same Planning and Deadline drop-downs
+
+Notion had two drop-downs, ClickUp "De datum is" and Google Tasks nothing. Wim asked for the same two
+everywhere, with one line under each that says where the date shows, and an extra choice "Enkel in
+Planner". He approved a mockup of it. The rules are in `docs/planner-spec.md`, "Task sources, one model".
+
+- "Geen" now means the tasks don't show there at all (Wim). In Notion a missing planning used to mean that
+  Planner kept it: such sources became "Enkel in Planner", so nothing changes for them.
+- Both "Geen" is impossible (Wim), and so is a planning kept in Planner without a deadline: a new task
+  would show nowhere until it is planned, which can only be done where it shows.
+- This revises three earlier choices. Planner may now keep a deadline too, not only a planning (2026-12-04),
+  when the user chooses that. Google's date may be the deadline again (2026-12-05 made it always the
+  planning). ClickUp's start date can be used and is then written (2026-11-28: never).
+- The synced documents grow by optional keys only: `planFrom` / `dueFrom` on a source and `deadlines` in
+  `planning`. `dateIs` is still written, so an older version of the app keeps working, though it doesn't show a
+  deadline kept in Planner.
+- Writing ClickUp's start date is tested with imitated answers only, not on a real task.

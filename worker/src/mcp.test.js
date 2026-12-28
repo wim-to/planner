@@ -638,6 +638,41 @@ test('plan_task writes the planning where the task keeps it and leaves its meeti
   assert.match(bad.text, /after start/);
 });
 
+test('plan_task and list_tasks follow the planning and deadline chosen for the source', async () => {
+  const { env, token } = await setup();
+  const list = { id: 'L1' };
+  const use = (source) => env.SYNC.put(storageKey('1234', 'settings'), JSON.stringify({ updatedAt: 2, data: { ...structuredClone(SETTINGS), projects: [{ id: 'p1', name: 'Acme', sources: [source] }] } }));
+  await env.SYNC.put(tokenKey('1234', 'clickup'), await seal(JSON.stringify({ access_token: 'cu-token' }), SECRET));
+  await env.SYNC.put(storageKey('1234', 'planning'), JSON.stringify({ updatedAt: 1, data: { plans: { t1: { ps: '2026-12-09', pe: null } }, deadlines: { abc: '2026-12-31' }, meetings: {} } }));
+  const item = { id: 'abc', name: 'Factuur', status: { status: 'open', type: 'open' }, list, start_date: String(Date.parse('2026-12-10T03:00:00Z')), due_date: String(Date.parse('2026-12-20T03:00:00Z')) };
+  const cu = () => fakeServices({
+    ...GOOGLE,
+    'GET https://api.clickup.com/api/v2/user': () => [200, { user: { id: 1, timezone: 'Europe/Brussels' } }],
+    'GET https://api.clickup.com/api/v2/task/abc': () => [200, item],
+    'GET https://api.clickup.com/api/v2/list/L1/task': () => [200, { tasks: [item], last_page: true }],
+    'PUT https://api.clickup.com/api/v2/task/abc': (body) => [200, body],
+  });
+  await use({ type: 'clickup', level: 'list', id: 'L1', title: 'Lijst', mine: false, dateIs: 'deadline', planFrom: 'start_date', dueFrom: 'planner' });
+  const listed = await callTool(env, token, cu().fetchImpl, 'list_tasks', {});
+  assert.deepEqual([listed.data.tasks[0].planning, listed.data.tasks[0].deadline], [{ start: '2026-12-10', end: null }, '2026-12-31']);
+  const fake = cu();
+  const planned = await callTool(env, token, fake.fetchImpl, 'plan_task', { task_id: 'clickup:abc', date: '2026-12-11' });
+  assert.equal(planned.isError, false, planned.text);
+  assert.deepEqual(fake.calls.find((c) => c.method === 'PUT').body, { start_date: Date.parse('2026-12-11T03:00:00Z'), start_date_time: false });
+
+  await use({ type: 'gtasks', id: 'list1', title: 'Taken', planFrom: 'planner', dueFrom: 'date' });
+  const google = taskServices();
+  const own = await callTool(env, token, google.fetchImpl, 'plan_task', { task_id: 'gtasks:t1', date: '2026-12-11', start: '09:00' });
+  assert.equal(own.isError, false, own.text);
+  assert.ok(!google.calls.some((c) => c.method === 'PATCH'), 'nothing of it to Google');
+  assert.equal((await storedDoc(env, 'planning')).plans.t1.ps, '2026-12-11T09:00:00+01:00');
+
+  await use({ type: 'gtasks', id: 'list1', title: 'Taken', planFrom: 'none', dueFrom: 'date' });
+  const refused = await callTool(env, token, taskServices().fetchImpl, 'plan_task', { task_id: 'gtasks:t1', date: '2026-12-11' });
+  assert.equal(refused.isError, true);
+  assert.match(refused.text, /no planning/);
+});
+
 // ---------------------------------------------------------------------------------------------
 // Time: entries of a period, and Toggl timers
 

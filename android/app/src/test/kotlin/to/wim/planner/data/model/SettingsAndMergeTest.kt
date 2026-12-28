@@ -289,6 +289,12 @@ class SettingsAndMergeTest {
 
     @Test
     fun `meeting order numbers are read and written, and absent when not set`() {
+        // Planner's own deadlines come along; a document without them gets no empty key.
+        val own = PlanningDoc.decode(json("""{"plans":{},"deadlines":{"x":"2026-12-09","y":null}}"""))
+        assertEquals(mapOf("x" to "2026-12-09"), own.deadlines)
+        assertEquals(json("""{"x":"2026-12-09"}"""), PlanningDoc.encode(own)["deadlines"])
+        assertEquals(json("{}"), PlanningDoc.encode(own.copy(deadlines = emptyMap()))["deadlines"])
+        assertNull(PlanningDoc.encode(PlanningDoc())["deadlines"])
         val doc = PlanningDoc.decode(json("""{"meetings":{"notion:a":{"cal":"c","ev":"e","o":2},"notion:b":{"cal":"c","ev":"e"},"notion:c":{"cal":"c","ev":"e","o":"x"}}}"""))
         assertEquals(MeetingLink("c", "e", 2), doc.meetings["notion:a"])
         assertEquals(MeetingLink("c", "e"), doc.meetings["notion:b"])

@@ -749,12 +749,13 @@
     <string name="extra_default">Valore predefinito</string>
     <string name="extra_default_on">Selezionato per impostazione predefinita</string>
     <string name="source_assignee_prop">Assegnato (proprietà persona)</string>
-    <string name="source_date_is">La data è</string>
-    <string name="source_date_is_deadline">La scadenza</string>
-    <string name="source_date_is_planning">La pianificazione</string>
-    <string name="source_dates_none">Senza una proprietà data, Planner non può pianificare né ordinare queste attività.</string>
-    <string name="source_dates_deadline_only">Le attività compaiono in Attività in base alla scadenza.</string>
-    <string name="source_dates_planning_only">La data è la pianificazione: queste attività compaiono solo nel calendario, non in Attività né nella barra laterale.</string>
+    <string name="source_date_planner">Solo in Planner</string>
+    <string name="source_date_day">Data</string>
+    <string name="source_date_due">Data di scadenza</string>
+    <string name="source_date_planning_shows">Questa data compare nel calendario</string>
+    <string name="source_date_planning_none">Queste attività non compaiono nel calendario</string>
+    <string name="source_date_deadline_shows">Questa data compare in Attività</string>
+    <string name="source_date_deadline_none">Queste attività non compaiono in Attività</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Elimina i tuoi dati dal server di Planner</string>
     <string name="forget_title">Eliminare i tuoi dati dal server di Planner?</string>

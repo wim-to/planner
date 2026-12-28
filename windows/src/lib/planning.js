@@ -413,6 +413,13 @@ export function prunePlans(plans, loadedIds, today, days = PLAN_KEEP_DAYS) {
   return out || plans;
 }
 
+/** The same for the document's `deadlines` (task id -> value): gone once that long past. */
+export function pruneDeadlines(deadlines, loadedIds, today, days = PLAN_KEEP_DAYS) {
+  const asPlans = Object.fromEntries(Object.entries(deadlines || {}).map(([id, v]) => [id, { ps: v }]));
+  const kept = prunePlans(asPlans, loadedIds, today, days);
+  return kept === asPlans ? deadlines : Object.fromEntries(Object.keys(kept).map((id) => [id, deadlines[id]]));
+}
+
 /**
  * The planning value for a timed range or for whole days. Whole days: `ps` is the first day and
  * `pe` the last one when `end` (the day after the last) makes it more than one day, as on Android.

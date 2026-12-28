@@ -8,7 +8,7 @@ import { filterOptions, flatOptions, searchable } from "../lib/optionSearch.js";
 import { useLayer, useT } from "./ui.jsx";
 
 /**
- * `options`: `[value, label]` pairs or `{ value, label }`; an entry `{ group, options }` is a
+ * `options`: `[value, label]` pairs or `{ value, label, disabled }` (shown grey, not to be chosen); an entry `{ group, options }` is a
  * group (the accounts of a service). `onChange(value)` gets the value as text, as a select does.
  * `placeholder`: shown while no option is chosen, and not an option itself (an "add" list).
  * `label`: the accessible name when no visible label wraps the dropdown.
@@ -22,7 +22,7 @@ export function Select({ value, onChange, options, more = null, label, placehold
     }
     const current = value == null ? "" : String(value);
     const option = (o) => (
-        <option key={o.value} value={o.value}>
+        <option key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
         </option>
     );
@@ -78,6 +78,7 @@ function SearchSelect({ value, onChange, flat, more = [], label, placeholder, cl
         setOpen(true);
     };
     const choose = (o) => {
+        if (o.disabled) return;
         close(true);
         if (o.value !== current) onChange(o.value);
     };
@@ -185,6 +186,7 @@ function SearchSelect({ value, onChange, flat, more = [], label, placeholder, cl
                                     id={optionId(i)}
                                     role="option"
                                     aria-selected={o.value === current}
+                                    aria-disabled={o.disabled || undefined}
                                     data-active={i === active}
                                     className={`result${i === active ? " active" : ""}`}
                                     // Keeps the focus in the search field until the choice is made.

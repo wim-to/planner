@@ -893,7 +893,7 @@ test('keepTimeOnDay: a task with only a start keeps having no end; whole-day or 
   assert.equal(keepTimeOnDay({ ps: null, pe: null }, new Date(2026, 11, 15), 60), null);
 });
 
-import { eventKind, eventProjectId, followBack, followSlot, inSlotWindow, prunePlans, slotMembership, slotOwnTime, slotProject, slotProjectProp } from './planning.js';
+import { eventKind, eventProjectId, followBack, followSlot, inSlotWindow, pruneDeadlines, prunePlans, slotMembership, slotOwnTime, slotProject, slotProjectProp } from './planning.js';
 
 test('slotProject: the project id on the event first, so a renamed project keeps its slots', () => {
   const projects = [{ id: 'pw', name: 'Werk (nieuw)', slotCal: 'planner' }, { id: 'pi', name: 'Intern', slotCal: 'planner' }];
@@ -963,6 +963,14 @@ test('prunePlans: only long-past plannings of tasks that are no longer loaded go
   // Notion ids are compared without dashes and case, as Android keys them dashed.
   const dashed = { 'abcd-ef12': { ps: '2026-01-01', pe: null } };
   assert.equal(prunePlans(dashed, ['ABCDEF12'], today), dashed);
+});
+
+test('pruneDeadlines: the deadlines Planner keeps go by the same rule', () => {
+  const today = new Date(2026, 11, 15);
+  const deadlines = { open: '2026-01-01', goneOld: '2026-08-01T09:00:00+02:00', goneRecent: '2026-11-01' };
+  assert.deepEqual(pruneDeadlines(deadlines, ['open'], today), { open: '2026-01-01', goneRecent: '2026-11-01' });
+  const kept = { open: '2026-01-01' };
+  assert.equal(pruneDeadlines(kept, ['open'], today), kept);
 });
 
 test('a short event is drawn 15 minutes high but keeps its real end for the Agenda text', () => {

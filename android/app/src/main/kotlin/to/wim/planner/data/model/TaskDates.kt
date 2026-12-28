@@ -8,27 +8,139 @@ import java.time.ZoneId
 /** The planning and deadline date properties a Notion source uses (null = none). */
 data class DateFields(val planning: String?, val deadline: String?)
 
-/**
- * How a source's tasks keep their dates ([TaskDates.model]): [planWhere] is [TaskDates.NOTION]
- * (the planning property), [TaskDates.PLANNER] (the synced plans document) or [TaskDates.SERVICE]
- * (ClickUp's or Google's one date is the planning); [calendarOnly] when there is no deadline to
- * sort the task into a Taken group.
- */
-data class DateModel(val planWhere: String, val calendarOnly: Boolean)
+/** What the user chose for a source: each [TaskDates.NONE], [TaskDates.PLANNER] or a [TaskDates.fieldChoice]. */
+data class DateChoices(val planning: String, val deadline: String)
+
+/** One option of a source's Planning or Deadline drop-down: [field] is the service's date field it stands for. */
+data class DateOption(val value: String, val field: String?, val enabled: Boolean)
+
+/** The options of a source's two drop-downs ([TaskDates.options]). */
+data class DateOptions(val planning: List<DateOption>, val deadline: List<DateOption>)
 
 /**
- * Where a task's dates live (Wim, 2026-12-03; the same rules as Windows' lib/taskDates.js): every
- * task source follows one model. A source has a planning date, a deadline or both, and the user
- * says which is which (no guessing):
- * - planning and deadline (Notion with both properties): both live in the service;
- * - deadline only: the planning lives in Planner's synced `plans` document;
- * - planning only: the date is the planning, written to the service; the task shows in the
- *   calendar only, not in Taken or the sidebar.
+ * How a source's tasks keep their dates ([TaskDates.model]): [planWhere] is [TaskDates.NOTION]
+ * (the planning property), [TaskDates.SERVICE] (ClickUp's or Google's date field [planField]),
+ * [TaskDates.PLANNER] (the synced plans document) or [TaskDates.NONE]; [dueWhere] and [dueField]
+ * say the same of the deadline. [calendarOnly]: no deadline, so the tasks stay out of Taken.
+ */
+data class DateModel(val planWhere: String, val planField: String?, val dueWhere: String, val dueField: String?) {
+    val calendarOnly: Boolean get() = dueWhere == TaskDates.NONE
+}
+
+/**
+ * Where a task's dates live (Wim, 2026-12-03 and 2026-12-28; the same rules as Windows'
+ * lib/taskDates.js): every task source follows one model. The user says per source which date is
+ * the planning (it shows in the calendar) and which one the deadline (it shows in Taken), with no
+ * guessing. Each of the two is:
+ * - a date field of the service: a Notion date property, ClickUp's start or due date, Google
+ *   Tasks' date or (deadline only) its deadline;
+ * - Planner itself: kept in the synced `planning` document (`plans`, `deadlines`);
+ * - nothing: the source's tasks never show there.
  */
 object TaskDates {
     const val NOTION = "notion"
     const val PLANNER = "planner"
     const val SERVICE = "service"
+    const val NONE = "none"
+
+    /** ClickUp's date fields. */
+    const val START_DATE = "start_date"
+    const val DUE_DATE = "due_date"
+
+    /** Google Tasks' date, and the deadline Google keeps beside it. */
+    const val DATE = "date"
+    const val DEADLINE_FIELD = "deadline"
+
+    private const val FIELD = "field:"
+
+    /** A choice that is a date field of the service: apart from [NONE] and [PLANNER], whatever a Notion property is called. */
+    fun fieldChoice(name: String): String = FIELD + name
+
+    /** The date field a choice stands for, or null (none, or kept in Planner). */
+    fun choiceField(choice: String): String? = if (choice.startsWith(FIELD)) choice.removePrefix(FIELD) else null
+
+    private val CLICKUP_FIELDS = listOf(START_DATE, DUE_DATE)
+
+    /**
+     * The pair made possible: one field is not both, and the tasks always show somewhere. Without a
+     * deadline the planning has to be a field of the service: a task that Planner itself plans
+     * starts without a planning, so it would show nowhere.
+     */
+    private fun possible(planning: String, deadline: String): DateChoices {
+        var due = deadline
+        if (choiceField(due) != null && due == planning) due = NONE
+        if (due == NONE && choiceField(planning) == null) due = PLANNER
+        return DateChoices(planning, due)
+    }
+
+    private fun stored(value: String?, names: List<String>): String? = when (value) {
+        null -> null
+        in names -> fieldChoice(value)
+        NONE, PLANNER -> value
+        else -> null
+    }
+
+    /**
+     * The planning and deadline of a source. A Notion source needs its [fields] ([sourceFields]).
+     * Settings from before 2026-12-28, or changed since in an older version of the app, keep what
+     * they meant there.
+     */
+    fun choices(source: TaskSource, fields: DateFields = DateFields(null, null)): DateChoices = when (source) {
+        is NotionSource -> possible(
+            fields.planning?.let(::fieldChoice) ?: if (source.planFrom == NONE) NONE else PLANNER,
+            fields.deadline?.let(::fieldChoice) ?: if (source.dueFrom == PLANNER) PLANNER else NONE,
+        )
+        is GoogleTasksSource -> possible(
+            stored(source.planFrom, listOf(DATE)) ?: fieldChoice(DATE),
+            stored(source.dueFrom, listOf(DATE, DEADLINE_FIELD)) ?: fieldChoice(DEADLINE_FIELD),
+        )
+        is ClickUpSource -> {
+            val planning = stored(source.planFrom, CLICKUP_FIELDS)
+            val deadline = stored(source.dueFrom, CLICKUP_FIELDS)
+            // `dateIs` (what the due date is) is all an older version of the app knows and changes.
+            val isPlanning = source.dateIs == TaskSource.PLANNING
+            when {
+                planning != null && deadline != null && (choiceField(planning) == DUE_DATE) == isPlanning -> possible(planning, deadline)
+                isPlanning -> possible(fieldChoice(DUE_DATE), NONE)
+                else -> possible(PLANNER, fieldChoice(DUE_DATE))
+            }
+        }
+    }
+
+    /** [source] with these choices: also in the keys older versions of the app read. Windows: datesPatch. */
+    fun withChoices(source: TaskSource, planning: String, deadline: String): TaskSource {
+        val pair = possible(planning, deadline)
+        val plan = choiceField(pair.planning)
+        val due = choiceField(pair.deadline)
+        return when (source) {
+            is NotionSource -> source.copy(manual = true, planning = plan, deadline = due, planFrom = pair.planning.takeIf { plan == null }, dueFrom = pair.deadline.takeIf { due == null })
+            is ClickUpSource -> source.copy(planFrom = plan ?: pair.planning, dueFrom = due ?: pair.deadline, dateIs = if (plan == DUE_DATE) TaskSource.PLANNING else TaskSource.DEADLINE)
+            is GoogleTasksSource -> source.copy(planFrom = plan ?: pair.planning, dueFrom = due ?: pair.deadline)
+        }
+    }
+
+    /**
+     * The options of the two drop-downs. What would leave the tasks nowhere, or use a field twice,
+     * can't be picked. [dateProps]: the date properties of a Notion source; a chosen one its
+     * database lost stays in the list. Windows: dateOptions.
+     */
+    fun options(source: TaskSource, choices: DateChoices, dateProps: List<String> = emptyList()): DateOptions {
+        val (planFields, dueFields) = when (source) {
+            is NotionSource -> dateProps to dateProps
+            is ClickUpSource -> CLICKUP_FIELDS to CLICKUP_FIELDS
+            is GoogleTasksSource -> listOf(DATE) to listOf(DATE, DEADLINE_FIELD)
+        }
+        fun list(own: String, other: String, fields: List<String>, noneBlocked: Boolean, plannerBlocked: Boolean): List<DateOption> {
+            val mine = choiceField(own)
+            val all = if (mine != null && mine !in fields) listOf(mine) + fields else fields
+            return listOf(DateOption(NONE, null, !noneBlocked), DateOption(PLANNER, null, !plannerBlocked)) + all.map { DateOption(fieldChoice(it), it, fieldChoice(it) != other) }
+        }
+        val noDeadline = choices.deadline == NONE
+        return DateOptions(
+            planning = list(choices.planning, choices.deadline, planFields, noneBlocked = noDeadline, plannerBlocked = noDeadline),
+            deadline = list(choices.deadline, choices.planning, dueFields, noneBlocked = choiceField(choices.planning) == null, plannerBlocked = false),
+        )
+    }
 
     /** Guesses the planning and deadline from the property names (spec section 3), for a source from before the choice. */
     fun guess(dates: List<String>): DateFields {
@@ -58,15 +170,13 @@ object TaskDates {
         if (!source.manual) null else listOfNotNull(source.planning, source.deadline).firstOrNull { it.isNotEmpty() && it !in dates }
 
     /** The date model of a source; a Notion source needs its [fields]. */
-    fun model(source: TaskSource, fields: DateFields = DateFields(null, null)): DateModel = when (source) {
-        is NotionSource -> if (fields.planning != null) DateModel(NOTION, fields.deadline == null) else DateModel(PLANNER, false)
-        is ClickUpSource -> oneDate(source.dateIs)
-        // Google's date is the planning; Google's own deadline (read through Google Tasks times)
-        // sorts its tasks into the buckets, like Notion's with both fields (Wim, 2026-12-05).
-        is GoogleTasksSource -> DateModel(SERVICE, false)
+    fun model(source: TaskSource, fields: DateFields = DateFields(null, null)): DateModel {
+        val c = choices(source, fields)
+        val service = if (source is NotionSource) NOTION else SERVICE
+        val plan = choiceField(c.planning)
+        val due = choiceField(c.deadline)
+        return DateModel(if (plan != null) service else c.planning, plan, if (due != null) service else c.deadline, due)
     }
-
-    private fun oneDate(dateIs: String) = if (dateIs == TaskSource.PLANNING) DateModel(SERVICE, true) else DateModel(PLANNER, false)
 
     /**
      * The key of a task in the plans document: the Notion page id with dashes (as the Notion API
@@ -77,30 +187,52 @@ object TaskDates {
     /** A 32-character Notion id as 8-4-4-4-12; anything else as it is. */
     fun dashed(id: String): String = if (id.length == 32 && '-' !in id) "${id.substring(0, 8)}-${id.substring(8, 12)}-${id.substring(12, 16)}-${id.substring(16, 20)}-${id.substring(20)}" else id
 
-    /** The planning document without [task]: its plan (under either key) and its meeting link, for a deleted task. */
+    /** The planning document without [task]: its plan and deadline (under either key) and its meeting link, for a deleted task. */
     fun withoutTask(doc: PlanningDoc, task: Task): PlanningDoc =
-        doc.copy(plans = doc.plans - planKey(task) - task.rawId, meetings = doc.meetings - task.meetingKey)
+        doc.copy(plans = doc.plans - planKey(task) - task.rawId, deadlines = doc.deadlines - planKey(task) - task.rawId, meetings = doc.meetings - task.meetingKey)
 
     /** The task's plan in the plans document (also under an id without dashes). */
     fun planOf(task: Task, plans: Map<String, PlanValues>): PlanValues? = plans[planKey(task)] ?: plans[task.rawId]
 
+    /** The deadline Planner itself keeps for [task]. */
+    fun deadlineOf(task: Task, deadlines: Map<String, String>): String? = deadlines[planKey(task)] ?: deadlines[task.rawId]
+
+    /** The planning document with [value] as the deadline Planner keeps for [task] (null: none). */
+    fun withDeadline(doc: PlanningDoc, task: Task, value: String?): PlanningDoc {
+        val rest = doc.deadlines - planKey(task) - task.rawId
+        return doc.copy(deadlines = if (value == null) rest else rest + (planKey(task) to value))
+    }
+
+    /** [task] with [value] (a day, or a moment) as its deadline. */
+    fun dueOn(task: Task, value: String?): Task = task.copy(deadline = value?.take(10), deadlineFull = value)
+
     /**
-     * A task as read from its service, with the model applied: the plan from the plans document
-     * ([PLANNER]), or the service's one date as the planning ([SERVICE]: no deadline then; a
-     * moment lasts an hour, see [Planning.planOf]).
+     * A task as read from its service, with the model applied: each date from its service's field
+     * (a planned moment lasts an hour, see [Planning.planOf]) or from the planning document [doc].
      */
-    fun withModel(task: Task, model: DateModel, plans: Map<String, PlanValues>): Task {
-        val t = task.copy(planWhere = model.planWhere, calendarOnly = model.calendarOnly)
-        return when (model.planWhere) {
-            PLANNER -> planOf(task, plans).let { p -> t.copy(ps = p?.ps, pe = p?.pe) }
-            SERVICE -> {
-                val day = task.deadlineFull ?: task.deadline
-                // Google keeps a day here (a time only through Google Tasks times): never a time of
-                // Planner's own (Wim, 2026-12-04: what can't be written to the service is read-only).
-                // Google Tasks keeps a deadline of its own next to its date (read from the Tasks API).
-                val own = if (task.kind == SourceKind.GTASKS) task.gDeadline else null
-                t.copy(ps = day, pe = null, deadline = own, deadlineFull = own, serviceDate = if (task.kind == SourceKind.GTASKS) day else null)
-            }
+    fun withModel(task: Task, model: DateModel, doc: PlanningDoc): Task {
+        val date = task.deadlineFull ?: task.deadline
+        // Google keeps a day here (a time only through Google Tasks times): never a time of
+        // Planner's own (Wim, 2026-12-04: what can't be written to the service is read-only).
+        fun value(field: String?): String? = when (field) {
+            DEADLINE_FIELD -> task.gDeadline
+            START_DATE -> task.startDate
+            else -> date
+        }
+        var t = task.copy(
+            planWhere = model.planWhere, planField = model.planField, dueWhere = model.dueWhere, dueField = model.dueField, calendarOnly = model.calendarOnly,
+            serviceDate = if (task.kind == SourceKind.GTASKS) date else null,
+        )
+        t = when (model.planWhere) {
+            PLANNER -> planOf(task, doc.plans).let { p -> t.copy(ps = p?.ps, pe = p?.pe) }
+            SERVICE -> t.copy(ps = value(model.planField), pe = null)
+            NONE -> t.copy(ps = null, pe = null)
+            else -> t
+        }
+        return when (model.dueWhere) {
+            PLANNER -> dueOn(t, deadlineOf(task, doc.deadlines))
+            SERVICE -> dueOn(t, value(model.dueField))
+            NONE -> dueOn(t, null)
             else -> t
         }
     }

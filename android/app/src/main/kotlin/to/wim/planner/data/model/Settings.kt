@@ -222,6 +222,9 @@ data class NotionSource(
     override val openOnly: Boolean = true,
     /** "Status bij voltooien": the Complete group's status a ticked-off task gets; null: the group's only one, else asked ([TaskCompletion]). */
     val doneStatus: String? = null,
+    /** What the planning ([planFrom]) or deadline ([dueFrom]) is without a property: [TaskDates.NONE] or [TaskDates.PLANNER]; null: as before the choice ([TaskDates.choices]). */
+    val planFrom: String? = null,
+    val dueFrom: String? = null,
 ) : TaskSource {
     override val key: String get() = "notion:$db"
 }
@@ -237,9 +240,12 @@ data class ClickUpSource(
     val team: String? = null,
     override val raw: JsonObject = JsonObject(emptyMap()),
     override val acct: String? = null,
-    /** What the task's one date is: [TaskSource.DEADLINE] (default) or [TaskSource.PLANNING]. */
+    /** What the due date is: [TaskSource.PLANNING] only when it is the planning. All an older version of the app knows. */
     val dateIs: String = TaskSource.DEADLINE,
     override val openOnly: Boolean = true,
+    /** The planning and the deadline: a ClickUp date field, [TaskDates.NONE] or [TaskDates.PLANNER]; null: what [dateIs] says ([TaskDates.choices]). */
+    val planFrom: String? = null,
+    val dueFrom: String? = null,
 ) : TaskSource {
     override val key: String get() = "clickup:$level:$id"
 }
@@ -250,12 +256,12 @@ data class GoogleTasksSource(
     override val title: String,
     override val raw: JsonObject = JsonObject(emptyMap()),
     override val acct: String? = null,
-    /**
-     * Always [TaskSource.PLANNING]: Google's date is the planning and Google keeps the deadline in a
-     * field of its own (Wim, 2026-12-05). Still written, for older apps.
-     */
+    /** Always [TaskSource.PLANNING]: read by nothing any more, still written for older apps. */
     val dateIs: String = TaskSource.PLANNING,
     override val openOnly: Boolean = true,
+    /** The planning ("date") and the deadline ("date" or "deadline"), [TaskDates.NONE] or [TaskDates.PLANNER]; null: Google's date and Google's deadline. */
+    val planFrom: String? = null,
+    val dueFrom: String? = null,
 ) : TaskSource {
     override val key: String get() = "gtasks:$id"
 }
@@ -472,13 +478,14 @@ object SettingsCodec {
                     it, o.s("title").orEmpty(), o.s("planning")?.ifEmpty { null }, o.s("deadline")?.ifEmpty { null }, o, acctOf(o),
                     manual = o.b("manual") == true, mine = o.b("mine") == true, assignee = o.s("assignee")?.ifEmpty { null },
                     openOnly = o.b("openOnly") != false, doneStatus = o.s("doneStatus")?.ifEmpty { null },
+                    planFrom = o.s("planFrom"), dueFrom = o.s("dueFrom"),
                 )
             }
             "clickup" -> {
                 val level = o.s("level")?.takeIf { it in listOf("workspace", "space", "folder", "list") } ?: return null
-                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: true, o.s("team"), o, acctOf(o), TaskSource.dateIs(o.s("dateIs")), o.b("openOnly") != false) }
+                o.s("id")?.let { ClickUpSource(level, it, o.s("title").orEmpty(), o.b("mine") ?: true, o.s("team"), o, acctOf(o), TaskSource.dateIs(o.s("dateIs")), o.b("openOnly") != false, o.s("planFrom"), o.s("dueFrom")) }
             }
-            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o), TaskSource.PLANNING, o.b("openOnly") != false) }
+            "gtasks" -> o.s("id")?.let { GoogleTasksSource(it, o.s("title").orEmpty(), o, acctOf(o), TaskSource.PLANNING, o.b("openOnly") != false, o.s("planFrom"), o.s("dueFrom")) }
             else -> null
         }
     }
@@ -592,6 +599,7 @@ object SettingsCodec {
             mapOf("type" to JsonPrimitive("notion"), "db" to JsonPrimitive(src.db), "title" to JsonPrimitive(src.title), "planning" to str(src.planning), "deadline" to str(src.deadline),
                 "manual" to JsonPrimitive(src.manual), "mine" to JsonPrimitive(src.mine), "assignee" to str(src.assignee),
                 "openOnly" to JsonPrimitive(src.openOnly), "doneStatus" to str(src.doneStatus),
+                "planFrom" to src.planFrom?.let(::JsonPrimitive), "dueFrom" to src.dueFrom?.let(::JsonPrimitive),
                 "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )
@@ -601,12 +609,14 @@ object SettingsCodec {
                 "type" to JsonPrimitive("clickup"), "level" to JsonPrimitive(src.level), "id" to JsonPrimitive(src.id),
                 "title" to JsonPrimitive(src.title), "mine" to JsonPrimitive(src.mine), "team" to src.team?.let(::JsonPrimitive),
                 "dateIs" to JsonPrimitive(src.dateIs), "openOnly" to JsonPrimitive(src.openOnly),
+                "planFrom" to src.planFrom?.let(::JsonPrimitive), "dueFrom" to src.dueFrom?.let(::JsonPrimitive),
                 "acct" to src.acct?.let(::JsonPrimitive),
             ),
         )
         is GoogleTasksSource -> overlay(
             src.raw,
-            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title), "dateIs" to JsonPrimitive(src.dateIs), "openOnly" to JsonPrimitive(src.openOnly), "acct" to src.acct?.let(::JsonPrimitive)),
+            mapOf("type" to JsonPrimitive("gtasks"), "id" to JsonPrimitive(src.id), "title" to JsonPrimitive(src.title), "dateIs" to JsonPrimitive(src.dateIs), "openOnly" to JsonPrimitive(src.openOnly),
+                "planFrom" to src.planFrom?.let(::JsonPrimitive), "dueFrom" to src.dueFrom?.let(::JsonPrimitive), "acct" to src.acct?.let(::JsonPrimitive)),
         )
     }
 

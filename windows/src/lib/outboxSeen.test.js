@@ -2,7 +2,7 @@
 // entries too, only a field that both changed has to choose. Android: OutboxSeenTest.kt.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dueToClickUp, taskFromClickUp } from './clickup.js';
+import { dateToClickUp, taskFromClickUp } from './clickup.js';
 import { taskFromGoogleTasks } from './gtasks.js';
 import { createOutbox } from './outbox.js';
 import { editProperties, entryFromPage } from './timeTracking.js';
@@ -51,7 +51,7 @@ test('ClickUp: another field changed elsewhere stays, and so does this one', asy
 });
 
 test('ClickUp: a new deadline goes with whether it has a time; one moved elsewhere the same day stays', async () => {
-  const body = dueToClickUp('2026-12-24', 'Europe/Brussels');
+  const body = dateToClickUp('due_date', '2026-12-24', 'Europe/Brussels');
   let item = clickup();
   let r = await apart('clickup', item, taskFromClickUp(item, {}).seen, cu(body), (t) => ({ name: 'x', date_updated: String(t) }));
   assert.deepEqual(r, { sent: [body], conflicts: 0 });

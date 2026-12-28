@@ -737,12 +737,13 @@
     <string name="extra_default">Default value</string>
     <string name="extra_default_on">On by default</string>
     <string name="source_assignee_prop">Assignee (people property)</string>
-    <string name="source_date_is">The date is</string>
-    <string name="source_date_is_deadline">The deadline</string>
-    <string name="source_date_is_planning">The planning</string>
-    <string name="source_dates_none">Without a date property Planner can\'t plan or sort these tasks.</string>
-    <string name="source_dates_deadline_only">The tasks show in Tasks by their deadline.</string>
-    <string name="source_dates_planning_only">The date is the planning: these tasks show in the calendar only, not in Tasks or the sidebar.</string>
+    <string name="source_date_planner">Only in Planner</string>
+    <string name="source_date_day">Date</string>
+    <string name="source_date_due">Due date</string>
+    <string name="source_date_planning_shows">This date shows in the calendar</string>
+    <string name="source_date_planning_none">These tasks don\'t show in the calendar</string>
+    <string name="source_date_deadline_shows">This date shows in Tasks</string>
+    <string name="source_date_deadline_none">These tasks don\'t show in Tasks</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Delete your data from Planner’s server</string>
     <string name="forget_title">Delete your data from Planner’s server?</string>

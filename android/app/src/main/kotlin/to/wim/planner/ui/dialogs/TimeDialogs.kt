@@ -90,6 +90,7 @@ import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.ExtraDef
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.GoogleTasksSource
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.NewKinds
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.Plan
@@ -805,7 +806,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
     // Google Tasks only, as on an open task.
     var notes by rememberSaveable { mutableStateOf("") }
     var deadline by rememberKept { mutableStateOf<LocalDate?>(null) }
-    // The deadline's time, only for a source that keeps one (Notion, ClickUp; not Google Tasks).
+    // The deadline's time, only where it can have one.
     var deadlineMinute by rememberKept { mutableStateOf<Int?>(null) }
     // Wanneer as on the task screen (PlanForm): a day (none = not planned), a start (none = the whole
     // day), an end, or a time slot of the project.
@@ -832,29 +833,33 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         fields = defs
         values = ExtraFields.initialValues(defs)
     }
-    // Only the fields the service keeps (Wim, 2026-12-04): no deadline where the source's one date
-    // is the planning or the Notion database has none; for Google Tasks a deadline and a time only
-    // where Google Tasks times can write them, as on an open task (Wim, 2026-12-28).
-    var hasDeadline by remember { mutableStateOf(true) }
+    // Only the dates the source's settings use and its service keeps (NewKinds.newTaskDates); for
+    // Google Tasks a time and Google's own deadline only where Google Tasks times can write them,
+    // as on an open task (Wim, 2026-12-28).
+    var dates by remember { mutableStateOf(NewKinds.newTaskDates(target?.second)) }
     val gtt by vm.gtaskTimes.collectAsState()
     LaunchedEffect(target?.first?.id, target?.second?.key, gtt) {
         val (p, src) = target ?: return@LaunchedEffect
-        hasDeadline = vm.repo.newTaskHasDeadline(p.id, src.key)
+        dates = vm.repo.newTaskDates(p.id, src.key)
     }
-    val dayOnly = remember(target, gtt) { (target?.second as? GoogleTasksSource)?.let { vm.repo.googleTimesEmail(it.acct) == null } == true }
-    // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
+    val hasDeadline = dates.deadline != GtaskTimes.Access.NONE
+    val deadlineTime = dates.deadline == GtaskTimes.Access.ALL
+    val canPlan = dates.planning != GtaskTimes.Access.NONE
+    val dayOnly = dates.planning != GtaskTimes.Access.ALL
+    // A planning in Google Tasks or ClickUp keeps no end: only a start.
     val startOnly = NewKinds.newTaskStartOnly(target?.second)
     val slots = if (dayOnly) emptyList() else PlanForm.slotChoices(model.data.events, model.settings, target?.first?.id, model.now, null)
     // The other projects' slots: found by typing in the Tijdslot menu (Wim, 2026-12-20).
     val moreSlots = target?.takeUnless { dayOnly }?.let { PlanForm.slotChoicesMore(model.data.events, model.settings, it.first.id, model.now) }.orEmpty()
-    val canAdd = target != null && title.isNotBlank() && !saving && fields != null && PlanForm.valid(if (startOnly) PlanForm.withEnd(planFields, null) else planFields)
+    val canAdd = target != null && title.isNotBlank() && !saving && fields != null && (!canPlan || PlanForm.valid(if (startOnly) PlanForm.withEnd(planFields, null) else planFields))
     val add = add@{
         val (p, src) = target ?: return@add
         if (!canAdd) return@add
         saving = true
-        val picked = slot
-        val pl = if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) PlanForm.withStart(planFields, null) else if (startOnly) PlanForm.withEnd(planFields, null) else planFields, zone)
-        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { hasDeadline && NewKinds.deadlineHasTime(src) }, slotKey = picked?.key, notes = notes) { ok ->
+        // The slot picked counts only where the task can take its time.
+        val picked = slot.takeUnless { dayOnly }
+        val pl = if (!canPlan) null else if (picked != null) Plan(picked.start, picked.end, false) else PlanForm.plan(if (dayOnly) PlanForm.withStart(planFields, null) else if (startOnly) PlanForm.withEnd(planFields, null) else planFields, zone)
+        vm.createTask(p.id, src.key, title.trim(), link.trim().ifEmpty { null }, deadline.takeIf { hasDeadline }, pl, fields.orEmpty(), values, deadlineMinute = deadlineMinute.takeIf { deadlineTime }, slotKey = picked?.key, notes = notes) { ok ->
             saving = false
             if (ok) onDismiss()
         }
@@ -895,7 +900,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         }
         // Day and time in one row and one picker (Wim, 2026-12-05).
         if (hasDeadline) SheetRow(Icons.Outlined.Flag) {
-            val withTime = NewKinds.deadlineHasTime(target?.second)
+            val withTime = deadlineTime
             WhenRow(
                 stringResource(R.string.field_deadline),
                 PlanFields(deadline, deadlineMinute.takeIf { withTime && deadline != null }, null),
@@ -913,7 +918,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
                 today = Dates.dayOf(model.now, zone),
             )
         }
-        PlanRows(if (startOnly) PlanForm.withEnd(planFields, null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly, moreSlots = moreSlots)
+        if (canPlan) PlanRows(if (startOnly) PlanForm.withEnd(planFields, null) else planFields, { planFields = it }, slot, { slot = it }, slots, model, dayOnly, withEnd = !startOnly, moreSlots = moreSlots)
         if (target?.second is GoogleTasksSource) {
             SheetRow(Icons.AutoMirrored.Outlined.Notes, top = true) {
                 LinkField(notes, { notes = it }, stringResource(R.string.field_notes), Modifier.weight(1f), minLines = 3)

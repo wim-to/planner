@@ -1,5 +1,5 @@
-// ClickUp v2 client. The planning of ClickUp tasks lives in Planner's synced `planning` document
-// (never written to ClickUp); only the deadline (due_date) and the status are written.
+// ClickUp v2 client. A task's planning and deadline are ClickUp's start date, its due date or kept in
+// Planner's synced `planning` document, as the source says (lib/taskDates.js).
 
 import { call } from './google.js';
 import { taskKey } from './planning.js';
@@ -49,7 +49,7 @@ export function zonedEpoch(y, m, d, h, mi, tz) {
   return t;
 }
 
-/** A ClickUp due date (ms string) as YYYY-MM-DD (00:00 or 04:00 in the zone = date only) or ISO. */
+/** A ClickUp start or due date (ms string) as YYYY-MM-DD (00:00 or 04:00 in the zone = date only) or ISO. */
 export function dueFromClickUp(due, tz) {
   if (due == null || due === '') return null;
   const ms = Number(due);
@@ -59,14 +59,15 @@ export function dueFromClickUp(due, tz) {
   return new Date(ms).toISOString();
 }
 
-/** The PUT body for a new deadline: date-only at 04:00 in the account zone, else the moment. */
-export function dueToClickUp(value, tz) {
-  if (!value) return { due_date: null, due_date_time: false };
+/** The PUT body for a date `field` (start_date or due_date): date-only at 04:00 in the account zone, else the moment. */
+export function dateToClickUp(field, value, tz) {
+  const body = (ms, time) => ({ [field]: ms, [`${field}_time`]: time });
+  if (!value) return body(null, false);
   if (value.length === 10) {
     const [y, m, d] = value.split('-').map(Number);
-    return { due_date: zonedEpoch(y, m, d, 4, 0, tz), due_date_time: false };
+    return body(zonedEpoch(y, m, d, 4, 0, tz), false);
   }
-  return { due_date: new Date(value).getTime(), due_date_time: true };
+  return body(new Date(value).getTime(), true);
 }
 
 export function taskFromClickUp(t, { projectId, plans, tz }) {
@@ -82,6 +83,8 @@ export function taskFromClickUp(t, { projectId, plans, tz }) {
     ps: plan.ps || null,
     pe: plan.pe || null,
     deadline: dueFromClickUp(t.due_date, tz),
+    // Used when the source plans with it, or has it as the deadline (withDateModel).
+    startDate: dueFromClickUp(t.start_date, tz),
     status: t.status ? { name: t.status.status, color: t.status.color || '#87909e', type } : null,
     done: DONE_TYPES.includes(type),
     // When it was done (ms as text), for the summary strip (lib/stats.js).
@@ -91,8 +94,8 @@ export function taskFromClickUp(t, { projectId, plans, tz }) {
     assignees: (t.assignees || []).map((a) => a.username || a.email || '').filter(Boolean),
     priority: t.priority?.priority || null,
     tags: (t.tags || []).map((x) => x.name).filter(Boolean),
-    // As ClickUp said it, for a change that has to wait (lib/outboxFields.js); the date to the minute.
-    seen: { name: t.name || '', status: t.status?.status || '', due_date: t.due_date ?? null, due_date_time: true },
+    // As ClickUp said it, for a change that has to wait (lib/outboxFields.js); the dates to the minute.
+    seen: { name: t.name || '', status: t.status?.status || '', due_date: t.due_date ?? null, due_date_time: true, start_date: t.start_date ?? null, start_date_time: true },
   };
 }
 

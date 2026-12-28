@@ -81,10 +81,11 @@ object NewKinds {
      * The tasks the + row of a slot's or event's tasks offers: open tasks only (Wim, 2026-12-06: completed
      * ones made the list too long), not the ones already linked ([linkedIds]), and with a project only that
      * project's. A completed task that is already linked stays in the linked list itself.
+     * Nor the tasks of a source without a planning: they never show in the calendar (Wim, 2026-12-28).
      * In the default order: deadline, then planning (Wim, 2026-12-11, [TaskOrder]).
      */
     fun linkPickable(tasks: List<Task>, linkedIds: Set<String>, projectId: String?, zone: ZoneId = ZoneId.systemDefault()): List<Task> =
-        TaskOrder.sorted(tasks.filter { !it.done && it.id !in linkedIds && (projectId == null || it.projectId == projectId) }, zone)
+        TaskOrder.sorted(tasks.filter { !it.done && it.planIn != TaskDates.NONE && it.id !in linkedIds && (projectId == null || it.projectId == projectId) }, zone)
 
     /**
      * A slot's or event's task picker (Wim, 2026-12-20): first = the open tasks of [projectId] (all
@@ -123,14 +124,31 @@ object NewKinds {
         }
     }
 
-    /** Whether a task source keeps a time with its deadline: Notion and ClickUp do, Google Tasks keeps the day only. */
-    fun deadlineHasTime(kind: SourceKind): Boolean = kind == SourceKind.NOTION || kind == SourceKind.CLICKUP
-
-    fun deadlineHasTime(source: TaskSource?): Boolean = source is NotionSource || source is ClickUpSource
+    /** What a new task's form asks: ALL (day and time), DAY or NONE (no such field). */
+    data class NewTaskDates(val planning: GtaskTimes.Access, val deadline: GtaskTimes.Access)
 
     /**
-     * Whether a new task in this source is planned in the service's one date (Google Tasks' date,
-     * ClickUp's due date as the planning): the service keeps no end, so the form offers only a start
+     * [NewTaskDates] as the source's settings and its service allow ([TaskDates]). [fields]: a Notion
+     * source's properties (null: not known yet); [times]: Google Tasks times can write there. The
+     * same rule as Windows' newTaskDates.
+     */
+    fun newTaskDates(source: TaskSource?, fields: DateFields? = null, times: Boolean = false): NewTaskDates {
+        if (source == null) return NewTaskDates(GtaskTimes.Access.ALL, GtaskTimes.Access.NONE)
+        if (source is NotionSource && fields == null) return NewTaskDates(GtaskTimes.Access.ALL, GtaskTimes.Access.ALL)
+        val model = TaskDates.model(source, fields ?: DateFields(null, null))
+        fun access(where: String, field: String?) = when {
+            where == TaskDates.NONE -> GtaskTimes.Access.NONE
+            source !is GoogleTasksSource || where == TaskDates.PLANNER -> GtaskTimes.Access.ALL
+            // Google keeps no time with its own deadline, and only Google Tasks times writes it.
+            field == TaskDates.DEADLINE_FIELD -> if (times) GtaskTimes.Access.DAY else GtaskTimes.Access.NONE
+            else -> if (times) GtaskTimes.Access.ALL else GtaskTimes.Access.DAY
+        }
+        return NewTaskDates(access(model.planWhere, model.planField), access(model.dueWhere, model.dueField))
+    }
+
+    /**
+     * Whether a new task in this source is planned in a date field of the service (Google Tasks'
+     * date, ClickUp's start or due date): the service keeps no end, so the form offers only a start
      * (Wim, 2026-12-05: an end picked there was never saved).
      */
     fun newTaskStartOnly(source: TaskSource?): Boolean = source != null && source !is NotionSource && TaskDates.model(source).planWhere == TaskDates.SERVICE
