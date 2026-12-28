@@ -401,6 +401,41 @@ check_tap today Vandaag
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
 
+# ------------------------------------------------------------------ the night under the hours
+# Scrolled to the end, Dag and Week show the next day's first hours, down to the folded sheet
+# (Wim, 2026-12-27: no empty strip). A tap there makes something at that hour.
+for v in week day; do
+  FLOW=night-$v
+  demo_start "view=$v\ntheme=light\nlang=nl\n"
+  # The grid opens near the current hour, so it can take the whole day to get to its end.
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input swipe 300 1500 300 800 300; sleep 1
+    dump
+    ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
+  done
+  shot "$FLOW"
+  at=$($UI find "$OUT/ui.xml" "00:00") || at=
+  if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
+    result OK shown "23:00, 00:00 and 01:00 on screen" "$FLOW.png"
+  else
+    result FAIL shown "the hours after midnight are not on screen (00:00 ${at:-no})" "$FLOW.png"
+  fi
+done
+if [ -n "$at" ]; then
+  # Just under the midnight line: the running timer's bar lies over the hours below it.
+  adb shell input tap 400 $((${at#* } + 22)); sleep 2
+  dump
+  shot "$FLOW-tap"
+  if $UI find "$OUT/ui.xml" "00:" --contains > /dev/null && $UI find "$OUT/ui.xml" Afspraak > /dev/null; then
+    result OK tap "a tap after midnight asks what to make there" "$FLOW-tap.png"
+  else
+    result FAIL tap "a tap after midnight didn't open the choice" "$FLOW-tap.png"
+  fi
+  back
+fi
+# The flows after this one start in the week.
+demo_start "view=week\ntheme=light\nlang=nl\n"
+
 # ------------------------------------------------------------------ today: events and tasks
 FLOW=items
 # The week opens at the current hour; scroll the hours to their start so the 9:00 Stand-up is on
@@ -1134,38 +1169,6 @@ elif echo "$labels" | grep -q "Taken" && echo "$labels" | grep -q "Nieuwe taak";
   result OK shortcuts "launcher shortcuts in Dutch: $labels"
 else
   result FAIL shortcuts "launcher shortcuts not in the app's language: $labels"
-fi
-
-# ------------------------------------------------------------------ the night under the hours
-# Scrolled to the end, Dag and Week show the next day's first hours, down to the folded sheet
-# (Wim, 2026-12-27: no empty strip). A tap there makes something at that hour.
-for v in week day; do
-  FLOW=night-$v
-  demo_start "view=$v\ntheme=light\nlang=nl\n"
-  # The grid opens near the current hour, so it can take the whole day to get to its end.
-  for try in 1 2 3 4 5 6 7 8 9 10; do
-    adb shell input swipe 300 1500 300 800 300; sleep 1
-    dump
-    ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
-  done
-  shot "$FLOW"
-  at=$($UI find "$OUT/ui.xml" "00:00") || at=
-  if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
-    result OK shown "23:00, 00:00 and 01:00 on screen" "$FLOW.png"
-  else
-    result FAIL shown "the hours after midnight are not on screen (00:00 ${at:-no})" "$FLOW.png"
-  fi
-done
-if [ -n "$at" ]; then
-  adb shell input tap 400 $((${at#* } + 60)); sleep 2
-  dump
-  shot "$FLOW-tap"
-  if $UI find "$OUT/ui.xml" "00:" --contains > /dev/null && $UI find "$OUT/ui.xml" Afspraak > /dev/null; then
-    result OK tap "a tap after midnight asks what to make there" "$FLOW-tap.png"
-  else
-    result FAIL tap "a tap after midnight didn't open the choice" "$FLOW-tap.png"
-  fi
-  back
 fi
 
 # ------------------------------------------------------------------ dragging to the edge of the hours
