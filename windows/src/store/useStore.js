@@ -30,6 +30,7 @@ import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, accountExpired, accountGone, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields, missingDateProp } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
+import { monthSpan } from '../lib/monthScroll.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge, withSoon } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { createJustSent } from '../lib/justSent.js';
@@ -250,6 +251,7 @@ let cacheTimer = null;
 let reconnecting = false;
 let flushRun = null;
 let zoomSave = null;
+let monthLoad = null;
 
 /** Where each tab's summary period is kept on this device. */
 export const STATS_PERIOD_FIELD = { tasks: 'tasksStatsPeriod', routines: 'routinesPeriod', time: 'timeStatsPeriod' };
@@ -527,6 +529,8 @@ export const useStore = create((set, get) => {
     const s = get();
     const view = s.device.view || defaultView(s.settings.view, window.innerWidth);
     const r = viewRange(view, parseYMD(s.device.anchor), s.settings.weekStart);
+    // Maand scrolls: the weeks around its month can be on screen too (lib/monthScroll.js).
+    if (view === 'month') return monthSpan(parseYMD(s.device.anchor), s.settings.weekStart);
     // Planning scrolls on without end: it shows (and loads) as many days as scrolled to.
     return view === 'schedule' ? { ...r, end: addDays(r.start, s.scheduleLen) } : r;
   };
@@ -660,6 +664,10 @@ export const useStore = create((set, get) => {
     scrolledAway: false,
     // Planning's list: whether today's row is on screen, so Vandaag shows only while it is not.
     scheduleToday: true,
+    /** Whether today's week is on screen in Maand; null while Maand isn't open. */
+    monthToday: null,
+    /** Maand is asked to go to the chosen day: `n` counts the times, `show` when that very day must be in sight (lib/monthScroll.js). */
+    monthJump: { n: 0, show: false },
     /** Days the Planning list shows from the chosen day; grows as it is scrolled (moreSchedule). */
     scheduleLen: SCHEDULE_DAYS,
     /** The view and day a clicked day was opened from, for Back (lib/dayOpen.js); null when none. */
@@ -1241,8 +1249,9 @@ export const useStore = create((set, get) => {
         saveDevice();
         return;
       }
-      // A view chosen by hand: Back no longer returns.
-      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS, backTo: null }));
+      // A view chosen by hand: Back no longer returns, and Maand opens on its own place again.
+      const from = get().device.view || defaultView(get().settings.view, window.innerWidth);
+      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS, backTo: null, ...(view !== from ? { monthJump: { n: s.monthJump.n + 1, show: false } } : {}) }));
       saveDevice();
       loadShown();
     },
@@ -1271,10 +1280,20 @@ export const useStore = create((set, get) => {
       saveDevice();
       loadShown();
     },
-    setAnchor(date) {
-      set((s) => ({ device: { ...s.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
+    /** Goes to `date`. `show`: that day itself must be in sight in Maand (a search result), not just its month. */
+    setAnchor(date, { show = false } = {}) {
+      set((s) => ({ device: { ...s.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS, monthJump: { n: s.monthJump.n + 1, show } }));
       saveDevice();
       loadShown();
+    },
+    /** Maand was scrolled into another month: the title follows; loaded once the scrolling slows down. */
+    monthScrolled(date) {
+      set((s) => ({ device: { ...s.device, anchor: ymd(date) } }));
+      clearTimeout(monthLoad);
+      monthLoad = setTimeout(() => {
+        saveDevice();
+        loadShown();
+      }, 150);
     },
     setDevice(patch) {
       set((s) => ({ device: { ...s.device, ...patch } }));
@@ -1319,6 +1338,7 @@ export const useStore = create((set, get) => {
     },
     toggleMonth: () => set((s) => ({ monthOpen: !s.monthOpen })),
     setScrolledAway: (away) => get().scrolledAway !== away && set({ scrolledAway: away }),
+    setMonthToday: (v) => set((s) => (s.monthToday === v ? s : { monthToday: v })),
     setScheduleToday: (v) => set((s) => (s.scheduleToday === v ? s : { scheduleToday: v })),
     // Another panel replaces the open one; one with unsaved changes asks first (lib/leaveGuard.js).
     openPanel: (panel) => {

@@ -1,5 +1,17 @@
 # Technical decisions
 
+## 2026-12-28: Maand on the PC and the website scrolls up and down too
+
+Until now they showed one month at a time, because nothing covers the last week there (2026-12-24). Wim asked for the
+phone's scrolling here as well: weeks around the turn of a month are seen together, and both apps work alike.
+The rules are the phone's: five weeks on screen, the title follows the month in the middle, the current week on the
+second row when Maand opens and after Vandaag. What differs:
+
+- The arrows (and J / K) stay and go a month at a time. There is no scrollbar: on two hundred years of weeks it says nothing.
+- A month of six weeks no longer fits at once; its last week is one scroll away, as on the phone.
+- Only the weeks on and near the screen are drawn, and scrolling through months loads once it slows down.
+- In a phone-width window the top bar stays in Maand: the weeks share the height, so they would grow while scrolling.
+
 ## 2026-12-27: Routines under their next date in the calendar's list
 
 Every routine not due today stood under Later, also one due tomorrow. Wim chose to keep them all in the list, under

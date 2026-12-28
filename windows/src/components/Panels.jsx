@@ -3640,7 +3640,7 @@ function SearchPanel({ onClose }) {
         const s = useStore.getState();
         if (r.type === "task") s.openPanel({ type: "task", key: r.item.key });
         else {
-            s.setAnchor(r.item.start);
+            s.setAnchor(r.item.start, { show: true });
             s.openPanel({ type: "event", calId: r.item.calId, id: r.item.id });
         }
     };

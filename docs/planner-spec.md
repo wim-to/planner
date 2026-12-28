@@ -757,13 +757,15 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   tasks and routine moments outlined as in every other view (a plain surface with a border in their colour, a task with a
   check icon, a routine with its icon; Wim, 2026-12-18), and has no list of the chosen day under the month
   any more.
-- **Maand scrolls up and down on Android** (Wim, 2026-12-24): five weeks fill the screen and the weeks go
-  on without end both ways, so a week under "+" and the timer bar can always be moved clear of them.
+- **Maand scrolls up and down** (Wim, Android 2026-12-24, the PC and the website 2026-12-28): five weeks fill the screen and the weeks go
+  on without end both ways, so a week under the phone's "+" and timer bar can always be moved clear of them.
   The title is the month in the middle of the screen, the days of other months are dimmed. Maand opens with
   the current week on the second row (Wim, 2026-12-27), also when it is chosen from another view, and Vandaag goes
   back there. Another month opens on the week with its 1st. When fewer than three weeks fit (a phone on
   its side) the current week is at the top. Back from a tapped day finds the same weeks. There is no sideways swipe and no
-  pull to refresh in Maand (pulling down goes to earlier weeks). The PC and the website still show one month at a time.
+  pull to refresh in Maand (pulling down goes to earlier weeks). On the PC and the website the mouse wheel, a trackpad, a finger or
+  Page Up / Page Down scroll; the arrows still go a month at a time; a search result opens with its own week on
+  the second row; and the weeks scroll on while a dragged task is held near the top or bottom edge.
 - **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
   whole day (a task dragged in from the task list). While something is dragged, every day gets a
   thin primary outline, and the day under the finger a thick one with a light fill. Items in the
@@ -787,7 +789,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   returns to the view and day it came from, such as Maand (Wim, 2026-12-17; 2026-12-16 to 12-17 it
   didn't); choosing a view with the buttons on top ends that.
 - **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
-  day, 3 dagen and Week without today, Maand on another month (Android: with today's week scrolled off screen), Planning with today's row scrolled off
+  day, 3 dagen and Week without today, Maand with today's week scrolled off screen, Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.

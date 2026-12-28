@@ -3,7 +3,7 @@
 import { eventColor } from "../lib/eventStyle.js";
 import { dateTap } from "../lib/dateTap.js";
 import { placeName, statusKind } from "../lib/statusEvents.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     Add16Regular,
     Airplane16Regular,
@@ -107,6 +107,19 @@ import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
 import { MONTH_NARROW, MONTH_WIDE, allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
+import {
+    COUNT,
+    OVERSCAN,
+    createMonthFollow,
+    middleWeek,
+    monthOfWeek,
+    placeAt,
+    topWeek,
+    weekDays,
+    weekHeight,
+    weekIndex,
+    weekInSight,
+} from "../lib/monthScroll.js";
 import { linesIn, rowLines, stackLines } from "../lib/headerLines.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
 import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
@@ -278,7 +291,7 @@ export function Calendar() {
             <MiniMonth />
             <LoadBanner />
             {view === "month" ? (
-                <MonthGrid days={range.days} anchor={parseYMD(anchor)} />
+                <MonthGrid anchor={anchor} />
             ) : view === "schedule" ? (
                 <ScheduleList start={range.start} />
             ) : (
@@ -1851,31 +1864,101 @@ function OwnTime({ task, block }) {
     return own ? <span className="own-time">{fmtTime(own.start)}</span> : null;
 }
 
-function MonthGrid({ days, anchor }) {
+/** Where Maand is scrolled to; outside the view, so Back from a clicked day finds the same weeks. */
+const monthFollow = createMonthFollow();
+
+/**
+ * Maand: five weeks fill the calendar and the weeks scroll up and down without end (Wim, 2026-12-28, as
+ * the phone), with only those on and near the screen drawn. The title follows the month in the middle.
+ */
+function MonthGrid({ anchor }) {
     const locale = useLocale();
     const t = useT();
     const weekStart = useStore((s) => s.settings.weekStart);
     const openDay = useStore((s) => s.openDay);
     const now = useStore((s) => s.now);
+    const jump = useStore((s) => s.monthJump);
     const data = useVisibleData();
-    const heads = days.slice(0, 7);
-    const weeks = useMemo(() => Array.from({ length: Math.ceil(days.length / 7) }, (_, w) => days.slice(w * 7, w * 7 + 7)), [days]);
-    // As many items per day as fit (as Google Calendar): measured from the height of a cell.
-    const grid = useRef(null);
-    const [fit, setFit] = useState(3);
+    const scroller = useRef(null);
+    const [area, setArea] = useState(0);
+    const [top, setTop] = useState(() => monthFollow.place().top);
     // Lower chips under 600 px, as on the phone, so a day shows more items (Wim, 2026-12-24).
-    const sizes = useMedia("(max-width: 599px)") ? MONTH_NARROW : MONTH_WIDE;
+    const narrow = useMedia("(max-width: 599px)");
+    const sizes = narrow ? MONTH_NARROW : MONTH_WIDE;
+    const weekH = weekHeight(area, narrow ? 64 : 96);
+    // As many items per day as fit (as Google Calendar).
+    const fit = linesThatFit(weekH, sizes);
+    const todayKey = ymd(new Date(now));
     useLayoutEffect(() => {
-        const el = grid.current;
-        if (!el) return undefined;
-        const measure = () =>
-            setFit(linesThatFit(el.firstElementChild?.offsetHeight, sizes));
+        const el = scroller.current;
+        const measure = () => setArea(el.clientHeight);
         measure();
         if (typeof ResizeObserver === "undefined") return undefined;
         const ro = new ResizeObserver(measure);
         ro.observe(el);
         return () => ro.disconnect();
-    }, [sizes]);
+    }, []);
+    const reportToday = useCallback(
+        () =>
+            useStore.getState().setMonthToday(
+                weekInSight(weekIndex(parseYMD(todayKey), weekStart), monthFollow.place(), area, weekH),
+            ),
+        [todayKey, weekStart, area, weekH],
+    );
+    // Another month chosen from outside (Vandaag, the arrows, a search result) goes there; a new height
+    // keeps the same weeks in place. The month's own scrolling changes nothing here.
+    const placed = useRef(0);
+    useLayoutEffect(() => {
+        if (!weekH) return;
+        const jumps = monthFollow.jumps(anchor, jump.n);
+        if (jumps)
+            monthFollow.jumped(
+                anchor,
+                topWeek(parseYMD(anchor), parseYMD(todayKey), weekStart, Math.floor((area + 5) / weekH), jump.show),
+            );
+        if (jumps || placed.current !== weekH) {
+            const at = monthFollow.place();
+            scroller.current.scrollTop = (at.top + at.part) * weekH;
+            placed.current = weekH;
+            setTop(at.top);
+        }
+        reportToday();
+    }, [anchor, jump, weekH, area, weekStart, todayKey, reportToday]);
+    useEffect(() => () => useStore.getState().setMonthToday(null), []);
+    const onScroll = () => {
+        if (!weekH) return;
+        const at = placeAt(scroller.current.scrollTop, weekH);
+        const day = monthFollow.scrolled(
+            at,
+            monthOfWeek(middleWeek(at, area, weekH), weekStart),
+            new Date(now),
+        );
+        setTop(at.top);
+        if (day) useStore.getState().monthScrolled(day);
+        reportToday();
+    };
+    // The keys that scroll keep working when the day they were pressed on scrolls out of the list;
+    // Home and End would go to 1970 and 2161.
+    const onKeyDown = (e) => {
+        if (e.key === "Home" || e.key === "End") e.preventDefault();
+        else if (["PageUp", "PageDown", "ArrowUp", "ArrowDown"].includes(e.key))
+            scroller.current.focus({ preventScroll: true });
+    };
+    // While a task is dragged and held near the top or bottom edge, the weeks scroll on.
+    useDragEdgeScroll(scroller, 8);
+    // The same day arrays while a week stays drawn, so it isn't worked out again on every scroll.
+    const kept = useRef({ weekStart, weeks: new Map() });
+    const onScreen = weekH ? Math.ceil(area / weekH) : 0;
+    const weeks = useMemo(() => {
+        const old = kept.current.weekStart === weekStart ? kept.current.weeks : new Map();
+        const out = new Map();
+        if (onScreen)
+            for (let i = Math.max(0, top - OVERSCAN); i <= Math.min(COUNT - 1, top + onScreen + OVERSCAN); i++)
+                out.set(i, old.get(i) || weekDays(i, weekStart));
+        kept.current = { weekStart, weeks: out };
+        return [...out];
+    }, [top, onScreen, weekStart]);
+    const heads = useMemo(() => weekDays(0, weekStart), [weekStart]);
     return (
         <div
             style={{
@@ -1886,7 +1969,7 @@ function MonthGrid({ days, anchor }) {
             }}
         >
             <div
-                className="grid-head gutter"
+                className="grid-head"
                 style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}
             >
                 {heads.map((d) => (
@@ -1897,21 +1980,33 @@ function MonthGrid({ days, anchor }) {
                     </div>
                 ))}
             </div>
-            <div className="month" ref={grid}>
-                {weeks.map((week) => (
-                    <MonthWeek
-                        key={ymd(week[0])}
-                        week={week}
-                        fit={fit}
-                        sizes={sizes}
-                        anchor={anchor}
-                        now={now}
-                        data={data}
-                        onOpenDay={openDay}
-                        t={t}
-                        locale={locale}
-                    />
-                ))}
+            <div
+                className="month"
+                ref={scroller}
+                role="region"
+                aria-label={t("view.month")}
+                tabIndex={0}
+                onScroll={onScroll}
+                onKeyDown={onKeyDown}
+            >
+                <div className="month-weeks" style={{ height: COUNT * weekH }}>
+                    {weeks.map(([i, week]) => (
+                        <MonthWeek
+                            key={i}
+                            week={week}
+                            top={i * weekH}
+                            height={weekH}
+                            away={i < top || i > top + onScreen}
+                            fit={fit}
+                            sizes={sizes}
+                            month={anchor.slice(0, 7)}
+                            now={now}
+                            data={data}
+                            onOpenDay={openDay}
+                            locale={locale}
+                        />
+                    ))}
+                </div>
             </div>
         </div>
     );
@@ -1924,7 +2019,8 @@ function MonthGrid({ days, anchor }) {
  * item for that whole day, as the phone's month and the all-day row; items don't move in the
  * month (Wim, 2026-12-11).
  */
-function MonthWeek({ week, fit, sizes, anchor, now, data, onOpenDay, t, locale }) {
+const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes, month, now, data, onOpenDay, locale }) {
+    const t = useT();
     const openPanel = useStore((s) => s.openPanel);
     const row = useRef(null);
     const held = useRef(false);
@@ -1958,6 +2054,9 @@ function MonthWeek({ week, fit, sizes, anchor, now, data, onOpenDay, t, locale }
         <div
             className="mweek"
             ref={row}
+            style={{ top, height }}
+            // A week off screen is only there for the next scroll: Tab passes it by.
+            inert={away}
             onPointerDown={(e) => {
                 pointer.current = e.pointerType;
                 if (e.button === 0 && e.isPrimary) press.down(e.clientX, e.clientY);
@@ -1983,7 +2082,7 @@ function MonthWeek({ week, fit, sizes, anchor, now, data, onOpenDay, t, locale }
                     key={ymd(d)}
                     day={d}
                     labels={days[i].labels}
-                    other={d.getMonth() !== anchor.getMonth()}
+                    other={ymd(d).slice(0, 7) !== month}
                     today={sameDay(d, new Date(now))}
                     past={pastDay(d, now)}
                     onOpenDay={() => onOpenDay(d)}
@@ -2027,7 +2126,7 @@ function MonthWeek({ week, fit, sizes, anchor, now, data, onOpenDay, t, locale }
             )}
         </div>
     );
-}
+});
 
 function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);

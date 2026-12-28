@@ -187,7 +187,8 @@ export function App() {
 }
 
 /** The main scrollers whose scroll moves the top bar and the header rows away (narrow window). */
-const SCROLL_AWAY_FROM = ".board-body, .cal-wrap .scroller, .cal-wrap .month, .cal-wrap .schedule";
+// Not Maand: its weeks share the height, so a bar that goes would make them all higher while they scroll.
+const SCROLL_AWAY_FROM = ".board-body, .cal-wrap .scroller, .cal-wrap .schedule";
 
 /**
  * Narrow window (under 600 px): the top bar, Kalender's view row and the header rows of Taken,
@@ -474,7 +475,7 @@ function CalendarNav() {
     );
 }
 
-/** Whether today is in view: the shown days or month, or Planning's own report of today's row on screen. */
+/** Whether today is in view: the shown days or month, or Planning's and Maand's own report of today's row on screen. */
 function useTodayShown() {
     const view = useStore(
         (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
@@ -483,7 +484,9 @@ function useTodayShown() {
     const weekStart = useStore((s) => s.settings.weekStart);
     const now = useStore((s) => s.now);
     const scheduleToday = useStore((s) => s.scheduleToday);
+    const monthToday = useStore((s) => s.monthToday);
     if (view === "schedule") return scheduleToday;
+    if (view === "month" && monthToday !== null) return monthToday;
     return todayInView(view, parseYMD(anchor), weekStart, new Date(now));
 }
 
