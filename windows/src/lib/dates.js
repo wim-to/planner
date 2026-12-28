@@ -56,8 +56,8 @@ export function viewRange(view, anchor, weekStart = 1) {
 
 /**
  * Whether today is in view (Wim, 2026-12-15: Vandaag shows only when it is not, as on the phone):
- * Maand on today's month, the other views when their days hold today. Planning scrolls, so its
- * list reports whether today's row is on screen itself; this is only its answer before that.
+ * Maand on today's month, the other views when their days hold today. Planning and Maand scroll, so
+ * they report whether today's row is on screen themselves; this is only the answer before that.
  */
 export function todayInView(view, anchor, weekStart = 1, today = new Date()) {
   const a = dayStart(anchor);

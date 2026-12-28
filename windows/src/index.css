@@ -1769,20 +1769,29 @@ select.input {
     outline-offset: 1px;
     box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent);
 }
+/* Maand: the weeks scroll without end, so a scrollbar would say nothing; the weeks have their place from the script. */
 .month {
-    display: flex;
-    flex-direction: column;
     flex: 1;
-    overflow: auto;
-    scrollbar-gutter: stable;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overflow-anchor: none;
+    scrollbar-width: none;
+}
+.month:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+.month-weeks {
+    position: relative;
 }
 /* A week: its 7 day cells, and the items over them (absolutely placed, an item on several days as one bar). */
 .mweek {
-    position: relative;
+    position: absolute;
+    left: 0;
+    right: 0;
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    flex: 1 1 0;
-    min-height: 96px;
     /* Holding a day starts a new item: no text selection or browser menu on a long touch. */
     user-select: none;
     -webkit-user-select: none;
@@ -3383,9 +3392,6 @@ kbd {
         flex: none;
     }
     /* The month's sizes on a phone (lib/monthCells.js MONTH_NARROW): 14 px chips, 1 px between them. */
-    .mweek {
-        min-height: 64px;
-    }
     .mweek .mcell {
         padding: 2px;
     }
