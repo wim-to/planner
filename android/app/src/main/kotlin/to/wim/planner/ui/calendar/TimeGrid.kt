@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
@@ -318,6 +319,9 @@ internal val BLOCK_RADIUS = 6.dp
 private val HOUR = 52.dp
 private val GUTTER = 44.dp
 
+/** The least height of the night under the day: room for "+" (56dp and its 16dp margins). */
+private val NIGHT = 88.dp
+
 /** The largest text scale the hour labels follow, so they keep fitting [GUTTER]. */
 private const val HOUR_MAX_SCALE = 1.3f
 
@@ -361,7 +365,9 @@ private sealed interface AllDayCell {
 }
 
 /** One block in a day column. */
-private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false, val moment: CalMoment? = null)
+private data class Block(val key: String, val start: Long, val end: Long, val event: CalEvent? = null, val task: Task? = null, val noEnd: Boolean = false, val moment: CalMoment? = null,
+    /** When it really starts and ends: [start] and [end] are only its part on the day. */
+    val realStart: Long = start, val realEnd: Long = end)
 
 /** How high a routine moment without a length of its own is drawn (one row, as a task without an end; Windows: ROUTINE_MINUTES). */
 private const val ROUTINE_MINUTES = 30L
@@ -424,6 +430,7 @@ fun TimeGrid(
     LaunchedEffect(zoom) { liveZoom = GridZoom.clamp(zoom) }
     val hour = HOUR * liveZoom
     val hourPx = with(density) { hour.toPx() }
+    val dayPx = hourPx * (to - from)
     val gutterPx = with(density) { GUTTER.toPx() }
     val reachPx = with(density) { ALL_DAY_REACH.toPx() }
     val titlePx = with(density) { SLOT_TITLE.toPx() }
@@ -452,7 +459,7 @@ fun TimeGrid(
     // Worked out once per day and per change of the data, not on every frame of a scroll or drag: after
     // a swipe the days still shown keep their very same lists, so their columns are not drawn again.
     val blockCache = remember(model.content) { HashMap<LocalDate, List<Block>>() }
-    val blocksByDay = remember(model.content, shown, days) { (shown + days).distinct().associateWith { day -> blockCache.getOrPut(day) { blocks(day, model) } } }
+    val blocksByDay = remember(model.content, shown, days) { (shown + days + shown.last().plusDays(1)).distinct().associateWith { day -> blockCache.getOrPut(day) { blocks(day, model) } } }
     // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
     // its end. A tap elsewhere, Back or a finished resize lets it go.
     var selectedKey by remember { mutableStateOf<String?>(null) }
@@ -472,11 +479,14 @@ fun TimeGrid(
             // Only the part of the hours that is on screen: scrolled down, the hidden early hours
             // lie under the dates and the all-day row, which take the drop there.
             if (!c.boundsInWindow().contains(p)) return@register null
-            val local = c.windowToLocal(p)
-            if (local.x < gutterPx || local.x > c.size.width || local.y < -reachPx || local.y > c.size.height) return@register null
+            val inGrid = c.windowToLocal(p)
+            if (inGrid.x < gutterPx || inGrid.x > c.size.width || inGrid.y < -reachPx || inGrid.y > c.size.height) return@register null
+            // In the night under the day the drop counts on the next day, from its midnight.
+            val night = NightHours.isNight(inGrid.y, dayPx)
+            val local = if (night) inGrid.copy(y = inGrid.y - dayPx) else inGrid
             val dayW = (c.size.width - gutterPx) / days.size
             val col = ((local.x - gutterPx) / dayW).toInt().coerceIn(0, days.size - 1)
-            val day = days[col]
+            val day = days[col].plusDays(if (night) 1 else 0)
             // Unrounded, minus the spot where the block was picked up, then rounded once: the
             // block lands exactly where the preview shows it.
             val minute = from * 60 + local.y / hourPx * 60.0
@@ -507,17 +517,17 @@ fun TimeGrid(
                     val p = placement[b.key]
                     val cols = p?.columns ?: 1
                     val left = w * (p?.column ?: 0) / cols
-                    val top = yOf(b.start, day, from, to, zone, hourPx)
+                    val (top, bottom) = drawnSpan(b, day, night, zone, hourPx)
                     // A slot takes any task, as an event does (Wim, 2026-12-20; it used to take only its own project's).
-                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx), model.takesTasks(e))
+                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(bottom, top + minBlockPx), model.takesTasks(e))
                 }
                 areaOf = areas.associateBy { it.key }
                 DropTargets.host(areas, local.x - gutterPx - col * dayW, local.y, slopPx)
             }
             val host = hostKey?.let { k -> dayBlocks.firstOrNull { it.key == k } }
             val index = host?.let { b ->
-                val top = yOf(b.start, day, from, to, zone, hourPx)
-                val bottom = maxOf(yOf(b.end, day, from, to, zone, hourPx), top + minBlockPx)
+                val (top, end) = drawnSpan(b, day, night, zone, hourPx)
+                val bottom = maxOf(end, top + minBlockPx)
                 val area = areaOf[b.key]
                 // Counted among the rows as drawn (the dragged one included), as the insertion line shows it.
                 val count = b.event?.let(model::shownTasks)?.size ?: m.members[b.key].orEmpty().size
@@ -859,10 +869,17 @@ fun TimeGrid(
                     if (GridZoom.unsaved(liveZoom, savedZoom)) saveZoom(liveZoom)
                 }
             }
-            // The last hours scroll clear of the timer bar and "+" that float over the grid's bottom.
-            Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll).padding(bottom = 88.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().height(hour * (to - from))
+            // The last hours scroll clear of the timer bar and "+" that float over the grid's bottom: under
+            // them the night of the next day runs on (NightHours), also with nothing floating there.
+            val nightPx = NightHours.height(scroll.viewportSize, dayPx, with(density) { NIGHT.toPx() })
+            val night = with(density) { nightPx.toDp() }
+            // The night's items are only built while it is on screen, and kept while one of them is dragged away.
+            val nightSeen by remember(dayPx) { androidx.compose.runtime.derivedStateOf { scroll.value + scroll.viewportSize > dayPx } }
+            var nightKept by remember { mutableStateOf(false) }
+            LaunchedEffect(nightSeen, drag.dragging) { nightKept = nightSeen || (nightKept && drag.dragging) }
+            Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll)) {
+                Column(
+                    Modifier.fillMaxWidth()
                         .graphicsLayer {
                             val t = pinchTarget
                             if (!t.isNaN() && size.height > 0f) {
@@ -879,53 +896,115 @@ fun TimeGrid(
                                 pinchAt[0] = Float.NaN
                                 scroll.dispatchRawDelta(target - scroll.value)
                             }
-                        }
-                        .drawBehind {
-                            for (h in 0..(to - from)) {
-                                val y = h * hourPx
-                                drawLine(outline, Offset(gutterPx, y), Offset(size.width, y), 1f)
-                            }
                         },
                 ) {
-                    // The hours stay put while the days slide.
-                    // The hours grow with the text size only so far: past that "08:00" no longer fits the column and broke in two.
-                    val hourStyle = MaterialTheme.typography.labelSmall.let { st -> st.copy(fontSize = st.fontSize * (HOUR_MAX_SCALE / LocalDensity.current.fontScale).coerceAtMost(1f)) }
-                    // A tap on an hour makes something at that hour, on the first day shown (Wim, 2026-12-09).
-                    Column(
-                        Modifier.width(GUTTER).fillMaxHeight().pointerInput(swipe, hourPx) {
-                            detectTapGestures { o ->
-                                if (selectedKey != null) selectedKey = null
-                                else onCreate(Dates.at(swipe.base, TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
-                            }
-                        },
+                    Row(
+                        Modifier.fillMaxWidth().height(hour * (to - from))
+                            .drawBehind {
+                                for (h in 0..(to - from)) {
+                                    val y = h * hourPx
+                                    drawLine(outline, Offset(gutterPx, y), Offset(size.width, y), 1f)
+                                }
+                            },
                     ) {
-                        for (h in from until to) {
-                            Box(Modifier.height(hour).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
-                                if (h > from) Text(Format.hourLabel(h), style = hourStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-7).dp))
+                        // The hours stay put while the days slide.
+                        // The hours grow with the text size only so far: past that "08:00" no longer fits the column and broke in two.
+                        val hourStyle = MaterialTheme.typography.labelSmall.let { st -> st.copy(fontSize = st.fontSize * (HOUR_MAX_SCALE / LocalDensity.current.fontScale).coerceAtMost(1f)) }
+                        // A tap on an hour makes something at that hour, on the first day shown (Wim, 2026-12-09).
+                        Column(
+                            Modifier.width(GUTTER).fillMaxHeight().pointerInput(swipe, hourPx) {
+                                detectTapGestures { o ->
+                                    if (selectedKey != null) selectedKey = null
+                                    else onCreate(Dates.at(swipe.base, TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
+                                }
+                            },
+                        ) {
+                            for (h in from until to) {
+                                Box(Modifier.height(hour).fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.TopEnd) {
+                                    if (h > from) Text(Format.hourLabel(h), style = hourStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.offset(y = (-7).dp))
+                                }
+                            }
+                        }
+                        SlidingDays(shift, colW * shown.size, Modifier.fillMaxHeight()) {
+                            shown.forEach { day ->
+                                key(day) {
+                                DayColumn(
+                                    day = day,
+                                    blocks = blocksByDay[day].orEmpty(),
+                                    model = model,
+                                    drag = drag,
+                                    hourPx = hourPx,
+                                    onOpenEvent = onOpenEvent,
+                                    onOpenTask = onOpenTask,
+                                    onOpenEntry = onOpenEntry,
+                                    onCreate = onCreate,
+                                    onBlockAction = onBlockAction,
+                                    selectedKey = selectedKey,
+                                    onSelect = { selectedKey = it },
+                                    onResizeEvent = onResizeEvent,
+                                    onResizeMoment = onResizeMoment,
+                                    lane = lane,
+                                    modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
+                                )
+                                }
                             }
                         }
                     }
-                    SlidingDays(shift, colW * shown.size, Modifier.fillMaxHeight()) {
-                        shown.forEach { day ->
-                            key(day) {
-                            DayColumn(
-                                day = day,
-                                blocks = blocksByDay[day].orEmpty(),
-                                model = model,
-                                drag = drag,
-                                hourPx = hourPx,
-                                onOpenEvent = onOpenEvent,
-                                onOpenTask = onOpenTask,
-                                onOpenEntry = onOpenEntry,
-                                onCreate = onCreate,
-                                onBlockAction = onBlockAction,
-                                selectedKey = selectedKey,
-                                onSelect = { selectedKey = it },
-                                onResizeEvent = onResizeEvent,
-                                onResizeMoment = onResizeMoment,
-                                lane = lane,
-                                modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
-                            )
+                    // After midnight: the next day's first hours, tinted, under a stronger line.
+                    val nightTint = MaterialTheme.colorScheme.surfaceContainer
+                    val midnight = MaterialTheme.colorScheme.outline
+                    val nightStyle = MaterialTheme.typography.labelSmall.let { st -> st.copy(fontSize = st.fontSize * (HOUR_MAX_SCALE / LocalDensity.current.fontScale).coerceAtMost(1f)) }
+                    Row(
+                        Modifier.fillMaxWidth().height(night).background(nightTint).drawBehind {
+                            for (h in 1 until NightHours.hours(nightPx, hourPx)) drawLine(outline, Offset(gutterPx, h * hourPx), Offset(size.width, h * hourPx), 1f)
+                            drawLine(midnight, Offset(gutterPx, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                        },
+                    ) {
+                        Box(
+                            Modifier.width(GUTTER).fillMaxHeight().pointerInput(swipe, hourPx) {
+                                detectTapGestures { o ->
+                                    if (selectedKey != null) selectedKey = null
+                                    else onCreate(Dates.at(swipe.base.plusDays(1), TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
+                                }
+                            },
+                        ) {
+                            for (h in 0 until NightHours.hours(nightPx, hourPx)) {
+                                Text(
+                                    Format.hourLabel(h), style = nightStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 6.dp).offset(y = hour * h - 7.dp),
+                                )
+                            }
+                        }
+                        SlidingDays(shift, colW * shown.size, Modifier.fillMaxHeight()) {
+                            if (nightSeen || nightKept) shown.forEach { before ->
+                                key(before) {
+                                    val day = before.plusDays(1)
+                                    val all = blocksByDay[day].orEmpty()
+                                    val untilMs = Dates.at(day, NightHours.hours(nightPx, hourPx) * 60, zone)
+                                    val early = remember(all, untilMs) { all.filter { it.start < untilMs } }
+                                    DayColumn(
+                                        day = day,
+                                        blocks = early,
+                                        model = model,
+                                        drag = drag,
+                                        hourPx = hourPx,
+                                        onOpenEvent = onOpenEvent,
+                                        onOpenTask = onOpenTask,
+                                        onOpenEntry = onOpenEntry,
+                                        onCreate = onCreate,
+                                        onBlockAction = onBlockAction,
+                                        selectedKey = selectedKey,
+                                        onSelect = { selectedKey = it },
+                                        onResizeEvent = onResizeEvent,
+                                        onResizeMoment = onResizeMoment,
+                                        lane = lane,
+                                        night = true,
+                                        // The whole day laid out from its midnight, only the night's part of it shown.
+                                        modifier = Modifier.width(colW).fillMaxHeight().clipToBounds()
+                                            .drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
+                                            .wrapContentHeight(Alignment.Top, unbounded = true).height(hour * (to - from)),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1166,6 +1245,14 @@ private fun yOf(ms: Long, day: LocalDate, from: Int, to: Int, zone: ZoneId, hour
     return (minute - from * 60) / 60f * hourPx
 }
 
+/** The top and bottom of what runs from [start] to [end] in the column of [day], drawn on over midnight ([NightHours.span]). */
+private fun drawnSpan(start: Long, end: Long, day: LocalDate, night: Boolean, zone: ZoneId, hourPx: Float): Pair<Float, Float> {
+    val (s, e) = NightHours.span(start, end, day, night, zone)
+    return NightHours.minuteFrom(day, s, zone) / 60f * hourPx to NightHours.minuteFrom(day, e, zone) / 60f * hourPx
+}
+
+private fun drawnSpan(b: Block, day: LocalDate, night: Boolean, zone: ZoneId, hourPx: Float) = drawnSpan(b.realStart, b.realEnd, day, night, zone, hourPx)
+
 private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val zone = model.zone
     val from = Dates.startOfDay(day, zone)
@@ -1173,13 +1260,13 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     val m = model.state.membership
     // A working location and a whole day away sit on the day line, also when they have hours.
     val events = model.data.events.filter { !it.allDay && model.visible(it) && it.start < to && it.end > from && model.labelKind(it, day) == null }
-        .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it) }
+        .map { Block(it.key, maxOf(it.start, from), minOf(it.end, to), event = it, realStart = it.start, realEnd = it.end) }
     val loaded = model.eventsLoaded(day)
     // An open task stays on its own day (Wim, 2026-12-12); without a deadline it also shows on today's all-day row (allDayItems).
     val tasks = model.data.tasks.filter { loaded && model.taskDrawn(it) && m.hostOf[it.id] == null }.mapNotNull { t ->
         val p = Planning.planOf(t, zone) ?: return@mapNotNull null
         val end = Planning.shownEnd(t, p)
-        if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t))
+        if (p.allDay || p.start >= to || end <= from) null else Block("task:${t.id}", maxOf(p.start, from), minOf(end, to), task = t, noEnd = Planning.noEnd(t), realStart = p.start, realEnd = end)
     }
     // Planned routine moments with a time: as long as their Google event, else one row like a task without an end.
     val routines = if (!loaded) emptyList() else model.routineMoments(day).mapNotNull { m ->
@@ -1236,6 +1323,8 @@ private fun DayColumn(
     onResizeMoment: (CalMoment, Int) -> Unit,
     lane: Dp,
     modifier: Modifier,
+    /** Shown as the night under the day before ([NightHours]). */
+    night: Boolean = false,
 ) {
     val zone = model.zone
     // The end a selected block's handle is being dragged to (ms), shown before it is saved.
@@ -1244,10 +1333,13 @@ private fun DayColumn(
     val to = 24
     val density = LocalDensity.current
     val placement = remember(blocks) { Overlap.place(blocks.map { Overlap.Item(it.key, it.start, it.end) }) }
+    val dayPx = hourPx * (to - from)
     val dayStart = Dates.startOfDay(day, zone)
     val dayEnd = Dates.startOfDay(day.plusDays(1), zone)
     // Only the day under the finger recomposes while a drag moves, not every day column.
-    val hitHereState = remember(drag, dayStart, dayEnd) { androidx.compose.runtime.derivedStateOf { (drag.hit as? DropHit.Time)?.takeIf { it.start in dayStart until dayEnd } } }
+    // The night also draws the end of a drop on the evening before it.
+    val hitFrom = if (night) Dates.startOfDay(day.minusDays(1), zone) else dayStart
+    val hitHereState = remember(drag, hitFrom, dayEnd) { androidx.compose.runtime.derivedStateOf { (drag.hit as? DropHit.Time)?.takeIf { it.start in hitFrom until dayEnd } } }
     val hitHere = hitHereState.value
     fun dp(px: Float): Dp = with(density) { px.toDp() }
 
@@ -1326,17 +1418,19 @@ private fun DayColumn(
         // Where a block is picked up, in minutes below its start (the box's 1 dp padding included).
         val padPx = with(density) { 1.dp.toPx() }
         blocks.forEach { b ->
-            // The part of a block after midnight: the hours before it count too.
-            val before = ((b.start - (b.event?.start ?: b.task?.let { Planning.planOf(it, zone)?.start } ?: b.start)) / Dates.MINUTE).coerceAtLeast(0)
-            val grab = { o: Offset -> before + (o.y + padPx) / hourPx * 60.0 }
             val p = placement[b.key]
             val cols = p?.columns ?: 1
             val col = p?.column ?: 0
-            val top = yOf(b.start, day, from, to, zone, hourPx)
             val selected = b.key == selectedKey
-            val bottom = yOf((if (selected) resizeEnd else null) ?: b.end, day, from, to, zone, hourPx)
+            val (startY, endY) = drawnSpan(b, day, night, zone, hourPx)
+            val bottom = (if (selected) resizeEnd else null)?.let { yOf(it, day, from, to, zone, hourPx) } ?: endY
             // A task with no end is one row high, like a task in a time slot.
-            val h = if (b.noEnd) SLOT_ROW else dp(bottom - top).coerceAtLeast(MIN_BLOCK)
+            val h = if (b.noEnd) SLOT_ROW else dp(bottom - startY).coerceAtLeast(MIN_BLOCK)
+            // One that ends by midnight stays above the night; one over midnight goes on in it.
+            val top = if (night || b.realEnd > dayEnd) startY else NightHours.topWithin(startY, with(density) { h.toPx() }, dayPx)
+            // Where a block is picked up, from its real start: the hours it ran before this column count too.
+            val startMinute = NightHours.minuteFrom(day, b.realStart, zone)
+            val grab = { o: Offset -> (top + o.y + padPx) / hourPx * 60.0 - startMinute }
             val x = width * col / cols
             // An event fades once it is over; an open task, and a time slot or meeting holding open
             // tasks, only after the end of their day (Wim, 2026-12-12).
@@ -1470,8 +1564,7 @@ private fun DayColumn(
                 else -> target.start to target.end + len
             }
             val tint = if (target != null && dragged is DragItem.TaskItem) model.taskColor(dragged.task) else if (dragged is DragItem.ProjectItem) hexColor(dragged.project.color) else MaterialTheme.colorScheme.primary
-            val top = yOf(pStart, day, from, to, zone, hourPx)
-            val bottom = yOf(pEnd, day, from, to, zone, hourPx)
+            val (top, bottom) = drawnSpan(pStart, pEnd, day, night, zone, hourPx)
             Box(
                 Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top).coerceAtLeast(MIN_BLOCK)).padding(1.dp)
                     .border(if (target != null) 3.dp else 2.dp, tint, RoundedCornerShape(6.dp))

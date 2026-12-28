@@ -226,7 +226,7 @@ comes down again. The timer bar casts the same shadow as + beside it.
 The drawer's project chips fade
 out at an edge where more chips are hidden (toward the filter, and at the start once scrolled). A tap on
 the drawer's handle opens it half or folds it shut, with a pill-shaped highlight around the line only;
-shut, the drawer shows its handle and the chips' row (96dp). A week column's event title wraps only between words; a word that doesn't fit gives
+shut, the drawer shows its handle and the chips' row (72dp; 96dp until 2026-12-27, only empty room went). A week column's event title wraps only between words; a word that doesn't fit gives
 one clipped line instead of letters broken over lines. Tijd lists only projects (or days) with time
 in the period; with none, one line says so. A count routine counts in times in the Routines summary,
 its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
@@ -248,7 +248,11 @@ phone-width window (under 600 px) folds the summary and the groups; wider, they 
 weekly goal shows the goal as a bar in its form: tracked (solid), planned in other slots (striped),
 this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
 under it (what goes past the goal as "… extra").
-The week grid's last hours scroll clear of the timer bar and +. In a narrow week column the logged
+On the phone and tablet the hours of Dag, 3 dagen and Week run on after midnight (Wim, 2026-12-27): under a
+stronger line the first hours of the next day show, slightly tinted, so the last hours scroll clear of + and
+the timer without an empty strip. They fill at least 88dp, and the rest of the screen when the hours are
+zoomed out. An item that runs past midnight goes on there without a seam. A tap or a drop there counts on
+the next day. The PC and the website have no + over the hours and end at 24:00. In a narrow week column the logged
 time is closed up ("4u11") but keeps its timer icon, also on PC, the website and the widgets (Wim,
 2026-12-16; only a column under 40 dp drops the icon), and a routine moment shows only its icon and name. Every period list
 runs from long ago to far ahead (Wim, 2026-12-17): Vorige maand, Vorige week, Vandaag, Deze week,
