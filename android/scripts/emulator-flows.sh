@@ -306,25 +306,30 @@ FLOW=views
 # Its own start, so a stalled swipe above can't move the days this flow expects.
 demo_start "anchor=2026-12-28\nview=week\ntheme=light\nlang=nl\n"
 rec_start views
-check_tap view Weergave --contains
-check_tap day Dag
-check_pref day-view view day
+# One calendar view (Wim, 2026-12-28): the handle under the calendar goes from the week to the month, to the
+# small month with the list, and back to the week. In the week a tapped date makes that day the wide one.
+check_tap week-day "30 december" --contains
+check_pref week-day-chosen anchor 2026-12-30
+check_pref week-day-stays view week
+# The chosen day's date tapped again starts a new item for that whole day.
+check_tap week-day-again "30 december" --contains
+check_text week-day-new "Hele dag"
+back
 Y=$(swipe_y)
 hswipe 700 400 100
-check_pref day-next anchor 2026-12-29
-check_tap view-2 Weergave --contains
-check_tap three-days "3 dagen"
-check_pref three-days-view view 3day
-check_tap view-3 Weergave --contains
-check_tap month Maand
+check_pref week-next anchor 2027-01-06
+hswipe 400 700 100
+check_pref week-back anchor 2026-12-30
+check_tap grip-month Weergave
 check_pref month-view view month
 # Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
 # and the first meeting of an ordinary working day.
 check_text month-items "Tweede kerstdag"
-check_text month-meeting "Overleg 15/12"
-# A tapped day opens in Dag; Back returns to the month (Wim, 2026-12-17, as Google Calendar).
-check_tap month-day "15 december" --contains
-check_pref month-day-view view day
+check_text month-meeting "Overleg 23/12"
+# A tapped day opens in the list; Back returns to the month (Wim, 2026-12-17).
+check_tap month-day "23 december" --contains
+check_pref month-day-view view schedule
+check_pref month-day-chosen anchor 2026-12-23
 back
 check_pref month-back view month
 # Holding a day starts a new item for that whole day (Wim, 2026-12-11): the choice shows "Hele dag".
@@ -336,42 +341,47 @@ month_hold() {
   adb shell input swipe $at $at 1000
   sleep 1.5
 }
-if month_hold "15 december" --contains; then
+if month_hold "23 december" --contains; then
   check_text month-hold-day "Hele dag"
   back
 else
   shot "$FLOW-month-hold-day-missing"
-  result FAIL month-hold-day "not on screen: 15 december" "$FLOW-month-hold-day-missing.png"
+  result FAIL month-hold-day "not on screen: 23 december" "$FLOW-month-hold-day-missing.png"
 fi
-if month_hold "Overleg 15/12" --contains; then
+if month_hold "Overleg 23/12" --contains; then
   check_text month-hold-item "Hele dag"
   back
 else
   shot "$FLOW-month-hold-item-missing"
-  result FAIL month-hold-item "not on screen: Overleg 15/12" "$FLOW-month-hold-item-missing.png"
+  result FAIL month-hold-item "not on screen: Overleg 23/12" "$FLOW-month-hold-item-missing.png"
 fi
 check_pref month-hold-stays view month
 # The weeks scroll on up and down (Wim, 2026-12-24): slowly, so the list stops where the finger does. The
-# title follows to the next month, whose days show, and the timer bar keeps its stop button.
+# title follows to the next month, whose days show, the chosen day stays, and the timer bar keeps its stop button.
 adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
 check_pref month-scroll view month
 adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
 check_text month-next-shows "15 januari" 8
-check_pref month-next anchor 2027-01-01
+check_pref month-chosen anchor 2026-12-23
 check_text month-timer "Stoppen"
 # Vandaag goes back to today's weeks.
 check_tap month-today Vandaag
 check_text month-today-shows "Tweede kerstdag"
-check_tap view-4 Weergave --contains
-check_tap schedule Planning
+check_tap grip-list Weergave
 check_pref schedule-view view schedule
 adb shell input swipe 540 1700 540 700 400
 sleep 2
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
-# Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
+# Scrolling the list chooses the day at its top, in the small month too.
+if [ "$(pref anchor)" != "$(adb shell date +%Y-%m-%d | tr -d '\r')" ]; then
+  result OK schedule-follows "the chosen day is now $(pref anchor)"
+else
+  result FAIL schedule-follows "the chosen day is still today"
+fi
+# Vandaag: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
 check_tap schedule-today Vandaag
 check_text schedule-today-shows "Verjaardag Lies"
 # Scrolled away from today, Vandaag (the list already starts there) scrolls back to it. The swipes
@@ -390,9 +400,25 @@ else
 fi
 check_tap schedule-today-2 Vandaag
 check_text schedule-today-back "Verjaardag Lies"
-check_tap view-5 Weergave --contains
-check_tap week Week
+check_tap grip-week Weergave
 check_pref week-view view week
+# The handle pulled instead of tapped: down to the month, up past the small month to the week, and a
+# short pull springs back.
+pull_grip() {
+  dump
+  local at
+  at=$($UI find "$OUT/ui.xml" Weergave) || return 1
+  adb shell input swipe $at 540 $((${at#* } + $1)) 900
+  sleep 2
+}
+pull_grip 60
+check_pref pull-short view week
+pull_grip 1100
+check_pref pull-month view month
+pull_grip -600
+check_pref pull-list view schedule
+pull_grip -700
+check_pref pull-week view week
 # The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
 check_tap filter Agenda
 check_text filter-open "Agenda’s"
@@ -402,32 +428,32 @@ check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
 
 # ------------------------------------------------------------------ the night under the hours
-# Scrolled to the end, Dag and Week show the next day's first hours, down to the folded sheet
+# Scrolled to the end, the week shows the next day's first hours, down to the folded sheet
 # (Wim, 2026-12-27: no empty strip). A tap there makes something at that hour.
-for v in week day; do
-  FLOW=night-$v
-  demo_start "view=$v\ntheme=light\nlang=nl\n"
-  # The grid opens near the current hour, so it can take the whole day to get to its end.
-  for try in 1 2 3 4 5 6 7 8 9 10; do
-    adb shell input swipe 300 1500 300 800 300; sleep 1
-    dump
-    ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
-  done
-  # Once more, to the very end, so the midnight line lies clear of the timer bar.
+FLOW=night
+demo_start "view=week\ntheme=light\nlang=nl\n"
+# The grid opens near the current hour, so it can take the whole day to get to its end.
+for try in 1 2 3 4 5 6 7 8 9 10; do
   adb shell input swipe 300 1500 300 800 300; sleep 1
   dump
-  shot "$FLOW"
-  at=$($UI find "$OUT/ui.xml" "00:00") || at=
-  if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
-    result OK shown "23:00, 00:00 and 01:00 on screen" "$FLOW.png"
-  else
-    result FAIL shown "the hours after midnight are not on screen (00:00 ${at:-no})" "$FLOW.png"
-  fi
+  ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
 done
+# Once more, to the very end, so the midnight line lies clear of the timer bar.
+adb shell input swipe 300 1500 300 800 300; sleep 1
+dump
+shot "$FLOW"
+at=$($UI find "$OUT/ui.xml" "00:00") || at=
+if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
+  result OK shown "23:00, 00:00 and 01:00 on screen" "$FLOW.png"
+else
+  result FAIL shown "the hours after midnight are not on screen (00:00 ${at:-no})" "$FLOW.png"
+fi
 if [ -n "$at" ]; then
   # Just under the midnight line: the running timer's bar lies over the hours below it.
+  # On a day that isn't the chosen one the first tap chooses it, the second makes something.
   adb shell input tap 400 $((${at#* } + 22)); sleep 2
   dump
+  $UI find "$OUT/ui.xml" Afspraak > /dev/null || { adb shell input tap 400 $((${at#* } + 22)); sleep 2; dump; }
   shot "$FLOW-tap"
   if $UI find "$OUT/ui.xml" "00:" --contains > /dev/null && $UI find "$OUT/ui.xml" Afspraak > /dev/null; then
     result OK tap "a tap after midnight asks what to make there" "$FLOW-tap.png"
@@ -633,7 +659,7 @@ back
 # menu; split and fit are covered by unit tests.) Long-press and move still drags (the week-swipe and items
 # flows would catch a block that no longer opens or drags).
 FLOW=block-menu
-demo_start "anchor=$ANCHOR\nview=day\ntheme=light\nlang=nl\n"
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 check_tap today Vandaag
 # The block menu is a popup that doesn't take focus (so the end handle under it can still be
 # dragged), and a plain `uiautomator dump` reads only the window with focus. check_menu reads every
@@ -719,14 +745,14 @@ else
   shot "$FLOW-event-missing"
   result FAIL event "not on screen: Lunch met Sarah" "$FLOW-event-missing.png"
 fi
-# The menu is gone after Back, and the day view is still there.
-check_pref still-day view day
+# The menu is gone after Back, and the week is still there.
+check_pref still-week view week
 
 # ------------------------------------------------------------------ task onto the all-day row
 # A task dragged from the hours onto the all-day row is planned for that whole day, also when the
 # hours are scrolled down: the hidden early hours under the row once took the drop (Wim, 2026-12-03).
 FLOW=drag-all-day
-demo_start "view=day\ntheme=light\nlang=nl\n"
+demo_start "view=week\ntheme=light\nlang=nl\n"
 # The hours scrolled to their start, then a little down again (as after opening at the current
 # hour), with the slot that holds "Offerte uitwerken" still on screen below the all-day row.
 adb shell input swipe 300 900 300 1700 300; sleep 1
@@ -780,13 +806,13 @@ fi
 # which read the same saved copy) shows it, with the offline cloud. Twice, so an offline start
 # never wipes the saved copy either (Wim, 2026-12-03: widgets lost their data).
 FLOW=offline
-demo_start "view=day\ntheme=light\nlang=nl\n"
+demo_start "view=week\ntheme=light\nlang=nl\n"
 check_text online "Verjaardag Lies"
 sleep 3
 # restart_offline: closes the app and opens it again without network, keeping its saved data.
 restart_offline() {
   adb shell am force-stop $PKG
-  adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\nnetwork=off\n\" > files/demo'"
+  adb shell "run-as $PKG sh -c 'printf \"view=week\ntheme=light\nlang=nl\nnetwork=off\n\" > files/demo'"
   adb shell am start -W -n $ACT > /dev/null
   sleep 8
 }
@@ -796,14 +822,14 @@ check_text cloud "Offline" 8
 restart_offline
 check_text kept-again "Verjaardag Lies"
 # Back to the network for the flows below.
-adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > files/demo'"
+adb shell "run-as $PKG sh -c 'printf \"view=week\ntheme=light\nlang=nl\n\" > files/demo'"
 
 # ------------------------------------------------------------------ a widget on the home screen
 # A real Vandaag widget on the launcher keeps showing today through what a phone does to an app in
 # the background (Wim, 2026-12-03: "the widget keeps losing its data"): the app killed, a refresh
 # without network, Doze, and a restart of the phone.
 FLOW=widget
-demo_start "view=day\ntheme=light\nlang=nl\n"
+demo_start "view=week\ntheme=light\nlang=nl\n"
 JOB=1347177042   # Alarms.REFRESH_JOB
 # widget_check STEP: the widget on the home screen shows today's all-day item within 30 s. The
 # launcher may have put it on its second page (Home goes back to the first), so both are looked at.
@@ -831,7 +857,7 @@ widget_check() {
 set_network() {
   local extra=""
   [ "$1" = off ] && extra='network=off\n'
-  adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n$extra\" > files/demo'"
+  adb shell "run-as $PKG sh -c 'printf \"view=week\ntheme=light\nlang=nl\n$extra\" > files/demo'"
 }
 adb shell input keyevent KEYCODE_HOME
 sleep 2
@@ -1073,23 +1099,33 @@ sleep 2
 # while the app is open, after a restart and in the widgets' data. Kerstmis is 25 December.
 FLOW=time-zone
 set_zone Europe/Brussels
-demo_start "anchor=2026-12-24\nview=day\ntheme=light\nlang=nl\n"
-check_text brussels-24-december Kerstvakantie 20
-check_gone brussels-24-december-no-kerstmis Kerstmis 1
+# place STEP: where Kerstmis stands in the week with the wide 25th; over two days or on another one, its middle moves.
+place() {
+  dump
+  shot "$FLOW-$1"
+  $UI find "$OUT/ui.xml" Kerstmis
+}
+# check_place STEP: Kerstmis still stands where it stood in Brussels.
+check_place() {
+  local got
+  got=$(place "$1") || got=
+  if [ -n "$home" ] && [ "${got% *}" = "${home% *}" ]; then result OK "$1" "Kerstmis on its own day (x ${got% *})" "$FLOW-$1.png"
+  else result FAIL "$1" "Kerstmis at ${got:-nowhere}, in Brussels at ${home:-nowhere}" "$FLOW-$1.png"; fi
+}
+demo_start "anchor=2026-12-25\nview=week\ntheme=light\nlang=nl\n"
+check_text brussels Kerstmis 20
+home=$(place brussels-place) || home=
 # Flying west: midnight in Brussels is the evening before in New York.
 set_zone America/New_York
-check_gone new-york-24-december-open Kerstmis
+check_place new-york-open
 adb shell am force-stop $PKG
 adb shell am start -W -n $ACT > /dev/null
 sleep 6
-check_text new-york-24-december-restarted Kerstvakantie 20
-check_gone new-york-24-december-restarted-no-kerstmis Kerstmis 1
+check_text new-york-restarted Kerstmis 20
+check_place new-york-restarted-place
 # Flying east: midnight in Brussels is the morning in Tokyo, so it would reach into the 26th.
-set_zone Europe/Brussels
-demo_start "anchor=2026-12-26\nview=day\ntheme=light\nlang=nl\n"
-check_text brussels-26-december "Tweede kerstdag" 20
 set_zone Asia/Tokyo
-check_gone tokyo-26-december-open Kerstmis
+check_place tokyo-open
 set_zone Europe/Brussels
 
 # ------------------------------------------------------------------ dark theme and empty data
@@ -1179,7 +1215,7 @@ fi
 # drop lands where the finger is after the scroll (2026-12-19). Last of the item flows: it moves
 # the Stand-up, which earlier flows look for at 9:00.
 FLOW=drag-edge
-demo_start "view=day\ntheme=light\nlang=nl\n"
+demo_start "view=week\ntheme=light\nlang=nl\n"
 # The hours scrolled to their start, then slowly down until the Stand-up shows: the evening is off screen.
 adb shell input swipe 300 900 300 1700 300; sleep 1
 adb shell input swipe 300 900 300 1700 300; sleep 1.5

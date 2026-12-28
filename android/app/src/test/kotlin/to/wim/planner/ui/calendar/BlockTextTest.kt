@@ -30,10 +30,10 @@ class BlockTextTest {
     }
 
     @Test
-    fun weekHasAThinnerTimeLane() {
-        assertEquals(5f, BlockText.lane(7))
-        assertEquals(7f, BlockText.lane(3))
-        assertEquals(7f, BlockText.lane(1))
+    fun aNarrowDaysTitleStandsUprightWhenItIsHighEnough() {
+        assertEquals(true, BlockText.upright(32f, 56f))
+        assertEquals(false, BlockText.upright(32f, 40f))
+        assertEquals(false, BlockText.upright(44f, 200f))
     }
 
     @Test

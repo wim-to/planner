@@ -129,6 +129,17 @@ class AgendaTest {
     }
 
     @Test
+    fun `a chosen day shows in the list without items, also while it still loads`() {
+        val days = (0L until 5L).map { day.plusDays(it) }
+        val i = input(emptyList(), emptyList())
+        for (asked in listOf(day.plusDays(1), day.plusDays(4))) {
+            val list = Agenda.schedule(days, day, i, membership(i), settings, zone, asked) { it < day.plusDays(3) }
+            assertEquals(listOf(day, asked), list.map { it.first })
+            assertTrue(list.all { it.second.isEmpty() })
+        }
+    }
+
+    @Test
     fun `days gives each day what day alone gives, leaving out what lies outside the days`() {
         val next = day.plusDays(1)
         val i = input(
@@ -150,12 +161,12 @@ class AgendaTest {
     }
 
     @Test
-    fun planningItemsGrowWithTheirLengthUpToACapAndAllDayItemsAreMediumHigh() {
+    fun planningItemsGrowWithTheirLengthUpToACapAndAllDayItemsAreOneLine() {
         assertEquals(44, ScheduleItemSize.height(0))
         assertEquals(61, ScheduleItemSize.height(60))
         assertEquals(78, ScheduleItemSize.height(120))
         assertEquals(112, ScheduleItemSize.height(600))
-        assertEquals(64, ScheduleItemSize.height(null))
+        assertEquals(44, ScheduleItemSize.height(null))
         assertTrue(ScheduleItemSize.height(30) < ScheduleItemSize.height(90))
     }
 

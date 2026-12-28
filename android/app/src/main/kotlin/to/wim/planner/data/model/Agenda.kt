@@ -139,10 +139,11 @@ object Agenda {
         membership: Membership,
         settings: PlannerSettings,
         zone: ZoneId,
+        asked: LocalDate? = null,
         loaded: (LocalDate) -> Boolean,
-    ): List<Pair<LocalDate, List<AgendaItem>>> = days.filter(loaded).mapNotNull { d ->
-        val items = day(d, input, membership, settings, zone, today)
-        if (items.isEmpty() && d != today) null else d to items
+    ): List<Pair<LocalDate, List<AgendaItem>>> = days.filter { it == asked || loaded(it) }.mapNotNull { d ->
+        val items = if (loaded(d)) day(d, input, membership, settings, zone, today) else emptyList()
+        if (items.isEmpty() && d != today && d != asked) null else d to items
     }
 
     /** The day line's groups of a day's items in the icon order ([DayLabels.groups]); the rest is [unlabelled]. */
@@ -285,17 +286,16 @@ object Agenda {
 /**
  * The height of an item in the Planning list (Wim, 2026-12-03; the same as the PC's
  * `scheduleItemHeight`): it grows with the item's length, from 44 dp for a short one up to 112 dp
- * from four hours on, so a long event never takes the screen. An all-day item (`minutes` null) is
- * medium high: 64 dp.
+ * from four hours on, so a long event never takes the screen. An all-day item (`minutes` null) has no
+ * length to show: one line.
  */
 object ScheduleItemSize {
     const val MIN = 44
     const val MAX = 112
     const val PER_HOUR = 17
-    const val ALL_DAY = 64
 
     fun height(minutes: Long?): Int {
-        if (minutes == null) return ALL_DAY
+        if (minutes == null) return MIN
         val h = MIN + minutes.coerceAtLeast(0) / 60.0 * PER_HOUR
         return Math.round(minOf(MAX.toDouble(), h)).toInt()
     }

@@ -1,7 +1,7 @@
 package to.wim.planner.ui.calendar
 
 /**
- * What the day, 3-day and week view put under the weekday and date (Wim, 2026-12-16): only as many
+ * What the week puts under the weekday and date (Wim, 2026-12-16): only as many
  * lines as the days on screen need. Plain, so it is unit tested.
  */
 object HeaderLines {
@@ -50,18 +50,15 @@ object HeaderLines {
         else -> AllDay.NONE
     }
 
-    /** What a tap on a date above the hours does (Wim, 2026-12-18). */
+    /** What a tap on a date above the hours does (Wim, 2026-12-18 and 2026-12-28). */
     enum class DateTap {
-        /** Opens that day in Dag (with Back to this view). */
-        OPEN_DAY,
+        /** Makes it the chosen day, the wide one. */
+        CHOOSE,
 
-        /** Dag shows only that day already: the date makes a new item for the whole day. */
+        /** It is the chosen day already: the date makes a new item for the whole day. */
         NEW_ALL_DAY,
     }
 
-    /**
-     * A tap on a date: in Dag ([days] = 1) a new whole-day item, as the date has no other job there;
-     * in 3 dagen and Week it opens Dag. Holding a date always makes a whole-day item, as in Maand.
-     */
-    fun dateTap(days: Int): DateTap = if (days <= 1) DateTap.NEW_ALL_DAY else DateTap.OPEN_DAY
+    /** A tap on a date; holding one always makes a whole-day item, as in the month. */
+    fun dateTap(chosen: Boolean): DateTap = if (chosen) DateTap.NEW_ALL_DAY else DateTap.CHOOSE
 }

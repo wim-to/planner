@@ -104,6 +104,8 @@ object Format {
 
     fun dayLong(day: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMMM", locale).format(day)
 
+    fun dayMonth(day: LocalDate): String = DateTimeFormatter.ofPattern("d MMM", locale).format(day).replace(".", "")
+
     fun dayMedium(day: LocalDate): String = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day).replace(".", "")
 
     /** A day as a heading, with short day and month names: "Za 5 dec" (the widgets, Wim 2026-12-05). */

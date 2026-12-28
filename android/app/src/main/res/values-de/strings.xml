@@ -43,8 +43,6 @@
     <string name="previous">Zurück</string>
     <string name="next">Weiter</string>
     <string name="now">Jetzt</string>
-    <string name="view_day">Tag</string>
-    <string name="view_3day">3 Tage</string>
     <string name="view_week">Woche</string>
     <string name="view_month">Monat</string>
     <string name="view_schedule">Terminübersicht</string>
@@ -54,7 +52,6 @@
     <string name="no_end">Kein Ende</string>
     <string name="no_time">Keine Uhrzeit</string>
     <string name="day_empty">Nichts geplant</string>
-    <string name="choose_date">Datum wählen</string>
     <string name="loading">Wird geladen…</string>
     <string name="events">Termine</string>
     <string name="kind_event">Termin</string>

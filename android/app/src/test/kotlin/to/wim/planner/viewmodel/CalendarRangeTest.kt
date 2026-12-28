@@ -6,70 +6,64 @@ import org.junit.Test
 import java.time.LocalDate
 
 class CalendarRangeTest {
+    private val dec = LocalDate.of(2026, 12, 28)
+
+    private fun shown(stage: CalView, wide: Boolean = false, month: LocalDate? = null, from: LocalDate = dec) =
+        CalendarRange.shown(stage, wide, dec, month, from, CalendarRange.SCHEDULE_WEEKS, 1)
+
     @Test
-    fun `the view menus run from Planning to Dag, each view once`() {
-        assertEquals(listOf(CalView.SCHEDULE, CalView.MONTH, CalView.WEEK, CalView.THREE_DAYS, CalView.DAY), CalView.MENU)
-        assertEquals(CalView.entries.toSet(), CalView.MENU.toSet())
+    fun `an older version's Dag and 3 dagen are still read, an unknown view is the week`() {
+        assertEquals(CalView.DAY, CalView.of("day"))
+        assertEquals(CalView.THREE_DAYS, CalView.of("3day"))
+        assertEquals(CalView.WEEK, CalView.of("something new"))
     }
 
     @Test
-    fun stepStillMovesAWholePeriod() {
-        val d = LocalDate.of(2026, 12, 3)
-        assertEquals(d.plusDays(3), CalendarRange.step(CalView.THREE_DAYS, d, true))
-        assertEquals(d.plusWeeks(1), CalendarRange.step(CalView.WEEK, d, true))
+    fun `each stage has its own days on screen`() {
+        assertEquals(CalendarRange.week(dec, 1), shown(CalView.WEEK))
+        assertEquals(dec, shown(CalView.WEEK).first())
+        // Six weeks from the one with the 1st; another month when it was scrolled there.
+        assertEquals(LocalDate.of(2026, 11, 30), shown(CalView.MONTH).first())
+        assertEquals(42, shown(CalView.MONTH).size)
+        assertEquals(LocalDate.of(2027, 2, 1), shown(CalView.MONTH, month = LocalDate.of(2027, 2, 1)).first())
+    }
+
+    @Test
+    fun `the list has the small month's days too, and beside the week also the week's`() {
+        val list = shown(CalView.SCHEDULE)
+        assertEquals(LocalDate.of(2026, 11, 30), list.first())
+        assertEquals(LocalDate.of(2027, 1, 24), list.last())
+        assertEquals(list, shown(CalView.WEEK, wide = true))
+        // The small month scrolled far on: without a gap, up to there.
+        val far = shown(CalView.SCHEDULE, month = LocalDate.of(2027, 5, 1))
+        assertEquals(dec, far.first())
+        assertEquals(LocalDate.of(2027, 6, 6), far.last())
     }
 
     @Test
     fun `the load window covers the whole month from the week before to the week after`() {
         // Sunday 29 November 2026, weeks start on Monday (1).
-        val day = CalendarRange.days(CalView.DAY, LocalDate.of(2026, 11, 29), 1)
-        val (from, end) = CalendarRange.loadWindow(day, 1)
+        val (from, end) = CalendarRange.loadWindow(listOf(LocalDate.of(2026, 11, 29)), 1)
         assertEquals(LocalDate.of(2026, 10, 19), from)
         assertEquals(LocalDate.of(2026, 12, 14), end)
-        // Every view of a day in that month fits inside, so switching views needs no load.
-        for (v in CalView.entries) {
-            val days = CalendarRange.days(v, LocalDate.of(2026, 11, 10), 1)
+        // The week and the month of a day in that month fit inside, so going between them needs no load.
+        for (v in listOf(CalView.WEEK, CalView.MONTH)) {
+            val day = LocalDate.of(2026, 11, 10)
+            val days = CalendarRange.shown(v, false, day, null, day, 4, 1)
             assertTrue(v.name, !days.first().isBefore(from) && days.last().isBefore(end))
         }
     }
 
     @Test
-    fun `a 3-day view across a month end loads both months`() {
-        val days = CalendarRange.days(CalView.THREE_DAYS, LocalDate.of(2026, 11, 30), 1)
-        val (from, end) = CalendarRange.loadWindow(days, 1)
-        assertEquals(LocalDate.of(2026, 10, 19), from)
-        assertEquals(LocalDate.of(2027, 1, 11), end)
-    }
-
-    @Test
-    fun `today is in view only when the shown days or month hold it`() {
-        val today = LocalDate.of(2026, 12, 14)
-        fun shown(v: CalView, anchor: LocalDate) = CalendarRange.todayInView(v, anchor, CalendarRange.days(v, anchor, 1), today)
-        assertEquals(true, shown(CalView.DAY, today))
-        assertEquals(false, shown(CalView.DAY, LocalDate.of(2026, 12, 18)))
-        assertEquals(true, shown(CalView.THREE_DAYS, LocalDate.of(2026, 12, 12)))
-        assertEquals(false, shown(CalView.THREE_DAYS, LocalDate.of(2026, 12, 17)))
-        assertEquals(true, shown(CalView.WEEK, LocalDate.of(2026, 12, 20)))
-        assertEquals(false, shown(CalView.WEEK, LocalDate.of(2026, 12, 21)))
-        // Maand: today's month only, not the days of the month before or after that fill its grid.
-        assertEquals(true, shown(CalView.MONTH, LocalDate.of(2026, 12, 1)))
-        assertEquals(false, shown(CalView.MONTH, LocalDate.of(2027, 1, 1)))
-        assertEquals(false, shown(CalView.MONTH, LocalDate.of(2025, 12, 1)))
-    }
-
-    @Test
-    fun `choosing Maand goes to today's week, another month stays that month`() {
-        val today = LocalDate.of(2026, 12, 14)
-        assertEquals(true, CalendarRange.opensOnToday(CalView.DAY, CalView.MONTH, LocalDate.of(2026, 12, 30), today))
-        assertEquals(false, CalendarRange.opensOnToday(CalView.DAY, CalView.MONTH, LocalDate.of(2027, 1, 1), today))
-        assertEquals(false, CalendarRange.opensOnToday(CalView.MONTH, CalView.MONTH, today, today))
-        assertEquals(false, CalendarRange.opensOnToday(CalView.DAY, CalView.WEEK, today, today))
+    fun `a week across a month end loads both months`() {
+        val (from, end) = CalendarRange.loadWindow(CalendarRange.week(LocalDate.of(2026, 11, 30), 1), 1)
+        assertTrue(!from.isAfter(LocalDate.of(2026, 11, 23)) && !end.isBefore(LocalDate.of(2027, 1, 4)))
     }
 }
 
 class SwipeColumnsTest {
     @Test
-    fun `the 3-day view settles on the nearest day column, a fling glides further`() {
+    fun `steps of one column settle on the nearest one, a fling glides further`() {
         // 100 px per column; dragged 130 px to the left: one day forward.
         assertEquals(1, CalendarRange.swipeColumns(-130f, 0f, 100f, 1, 3))
         assertEquals(-2, CalendarRange.swipeColumns(180f, 0f, 100f, 1, 3))
@@ -80,7 +74,7 @@ class SwipeColumnsTest {
     }
 
     @Test
-    fun `day and week move a whole period or stay`() {
+    fun `the week moves a whole week or stays`() {
         // Week: 7 columns of 50 px. Less than half a week stays, more goes a whole week.
         assertEquals(0, CalendarRange.swipeColumns(-100f, 0f, 50f, 7, 7))
         assertEquals(7, CalendarRange.swipeColumns(-200f, 0f, 50f, 7, 7))
@@ -114,9 +108,8 @@ class SwipeColumnsTest {
     @Test
     fun `the Planning list grows by four weeks`() {
         val d = java.time.LocalDate.of(2026, 12, 2)
-        assertEquals(28, CalendarRange.days(CalView.SCHEDULE, d, 1).size)
-        assertEquals(56, CalendarRange.days(CalView.SCHEDULE, d, 1, 8).size)
-        assertEquals(7, CalendarRange.days(CalView.WEEK, d, 1, 8).size)
+        assertEquals(28, CalendarRange.list(d, CalendarRange.SCHEDULE_WEEKS).size)
+        assertEquals(56, CalendarRange.list(d, 8).size)
     }
 
     @Test
@@ -126,7 +119,7 @@ class SwipeColumnsTest {
         assertEquals(null, CalendarRange.earlierSchedule(day, CalendarRange.SCHEDULE_MAX_WEEKS))
         // The days shown before stay in the list: the earlier weeks come on top of them.
         val (anchor, weeks) = CalendarRange.earlierSchedule(day, 4)!!
-        val days = CalendarRange.days(CalView.SCHEDULE, anchor, 1, weeks)
-        assertEquals(CalendarRange.days(CalView.SCHEDULE, day, 1, 4), days.takeLast(28))
+        val days = CalendarRange.list(anchor, weeks)
+        assertEquals(CalendarRange.list(day, 4), days.takeLast(28))
     }
 }

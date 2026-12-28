@@ -21,16 +21,4 @@ class ConnectedFitTest {
     fun `a label too wide for the full padding gets the small padding`() {
         assertEquals(ConnectedFit.Fit(false, ConnectedFit.Padding.SMALL), fit(label = 130f, slot = 160f))
     }
-
-    @Test
-    fun labelsFitWhenTheirWidthsAndPaddingFit() {
-        // Dag, 3 dagen, Week, Maand, Planning on a 360 dp phone (328 dp between the margins).
-        assertEquals(true, ConnectedFit.labelsFit(listOf(28f, 52f, 38f, 46f, 58f), 328f, padding = 16f, gap = 2f))
-    }
-
-    @Test
-    fun labelsDoNotFitWhenOneIsLong() {
-        // Tag, 3 Tage, Woche, Monat, Terminübersicht.
-        assertEquals(false, ConnectedFit.labelsFit(listOf(28f, 44f, 44f, 40f, 110f), 328f, padding = 16f, gap = 2f))
-    }
 }

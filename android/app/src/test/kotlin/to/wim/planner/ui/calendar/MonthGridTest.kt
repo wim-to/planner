@@ -83,9 +83,9 @@ class MonthGridTest {
         // the five weeks on screen (Wim, 2026-12-24).
         assertEquals(5, MonthGrid.linesThatFit(531.dp, 5, chip))
         assertEquals(4, MonthGrid.linesThatFit(531.dp, 6, chip))
-        // Exactly five chips of 14 dp with 1 dp between, the day number and margins (26 dp): five; 1 dp less: four.
-        assertEquals(5, MonthGrid.linesThatFit(100.dp, 1, chip))
-        assertEquals(4, MonthGrid.linesThatFit(99.dp, 1, chip))
+        // Exactly five chips of 14 dp with 1 dp between, the day number and margins (28 dp): five; 1 dp less: four.
+        assertEquals(5, MonthGrid.linesThatFit(102.dp, 1, chip))
+        assertEquals(4, MonthGrid.linesThatFit(101.dp, 1, chip))
         // Larger text makes the chips higher, so fewer fit instead of being cut in half.
         assertEquals(4, MonthGrid.linesThatFit(531.dp, 5, chip * 1.15f))
         assertEquals(0, MonthGrid.linesThatFit(100.dp, 6, chip))
