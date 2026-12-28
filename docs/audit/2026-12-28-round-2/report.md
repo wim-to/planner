@@ -31,4 +31,4 @@ the same rule on the phone and the PC side by side, and security. Then the emula
 ## Not checked, and what remains
 
 - Real accounts, a real phone or watch, and a real Windows PC.
-- The points left open (all Low) are in GitHub issue 441.
+- The points left open (all Low) are in `docs/audit/2026-12-28-round-4/open-points.md`.

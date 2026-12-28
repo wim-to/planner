@@ -24,5 +24,5 @@ the watch, importing a calendar file, repeating events, search and expired sign-
 
 - Real accounts, a real phone or watch, and a real Windows PC. These ten repairs were checked with the unit tests, and the routines
   in a browser as well; not on an emulator.
-- The points left open (all Low) are in GitHub issue 441.
+- The points left open (all Low) are in `docs/audit/2026-12-28-round-4/open-points.md`.
 - No round 5: two rounds in a row found nothing serious, and the owner left that choice to us (2026-12-28).
