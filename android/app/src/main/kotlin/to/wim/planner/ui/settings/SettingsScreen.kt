@@ -11,15 +11,19 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -31,6 +35,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,8 +55,11 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FlightTakeoff
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
@@ -60,12 +70,15 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -81,16 +94,20 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,8 +115,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -107,9 +129,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -117,6 +141,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
@@ -129,6 +154,7 @@ import to.wim.planner.data.auth.AccountState
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
+import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.BirthdayAlert
 import to.wim.planner.data.model.CalendarInfo
@@ -140,6 +166,7 @@ import to.wim.planner.data.model.ClaudeConnector
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.DisplayFormat
+import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.ListReorder
@@ -147,11 +174,14 @@ import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
+import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.TogglConnect
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.ui.components.MoveArrows
 import to.wim.planner.ui.components.ChoiceRow
+import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
@@ -159,6 +189,7 @@ import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.IconPicker
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.InputSheet
+import to.wim.planner.ui.components.LocalPageScrollArea
 import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.MainSwitchRow
 import to.wim.planner.ui.components.OptionsMenu
@@ -181,8 +212,6 @@ import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.viewmodel.CalView
-import to.wim.planner.viewmodel.CalendarStage
-import to.wim.planner.ui.calendar.stageName
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.CompactIcons
 import java.time.LocalDate
@@ -1135,18 +1164,19 @@ private fun CalendarViewPage(vm: PlannerViewModel, settings: PlannerSettings) {
         )
         // The view a new device or a fresh install opens in (synced, as the PC's "Standaardweergave");
         // choosing it here also shows it now. The view picked in the calendar stays this device's own.
-        val stageOf = { v: String -> CalendarStage.of(CalView.of(v)) }
+        val viewLabel: @Composable (String) -> String = { v -> stringResource(viewName(v)) }
         ChoiceRow(
             title = stringResource(R.string.default_view),
-            value = stringResource(stageName(stageOf(settings.view))),
-            options = CalendarStage.STAGES.map { it.id },
-            optionLabel = { stringResource(stageName(CalView.of(it))) },
+            value = viewLabel(settings.view),
+            // In the calendar's order (CalView.MENU): Planning, Maand, Week, 3 dagen, Dag.
+            options = CalView.MENU.map { it.id },
+            optionLabel = viewLabel,
             onChoose = { v ->
                 vm.updateSettings { it.copy(view = v) }
                 vm.setView(CalView.of(v))
             },
             icon = Icons.Outlined.CalendarViewWeek,
-            selected = stageOf(settings.view).id,
+            selected = settings.view,
         )
         // The grid always shows the whole day; this is the hour it opens at (an hour before now on
         // today). The end hour stays in the synced settings for the PC, which fits its rows to it.
@@ -1202,6 +1232,15 @@ fun newProject(settings: PlannerSettings) = Project(
     color = SettingsCodec.nextProjectColor(settings.projects.map { it.color }),
 )
 
+
+/** The name of a calendar view, as in the view menu. */
+private fun viewName(v: String): Int = when (v) {
+    "day" -> R.string.view_day
+    "3day" -> R.string.view_3day
+    "month" -> R.string.view_month
+    "schedule" -> R.string.view_schedule
+    else -> R.string.view_week
+}
 
 private fun themeLabel(t: String) = when (t) {
     "light" -> R.string.theme_light

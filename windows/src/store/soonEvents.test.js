@@ -67,7 +67,7 @@ const reset = async () => {
   await s().loadEvents({ quiet: true, fresh: true });
 };
 const jump = async (days, opts) => {
-  useStore.setState((x) => ({ device: { ...x.device, view: 'week', anchor: ymd(addDays(today, days)) }, listFrom: ymd(addDays(today, days)) }));
+  useStore.setState((x) => ({ device: { ...x.device, view: 'week', anchor: ymd(addDays(today, days)) } }));
   await s().loadEvents({ quiet: true, ...opts });
 };
 

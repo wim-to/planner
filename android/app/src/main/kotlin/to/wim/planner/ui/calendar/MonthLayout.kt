@@ -11,10 +11,7 @@ object MonthLayout {
     data class Bar<T>(val item: T, val first: Int, val last: Int, val line: Int)
 
     /** The bars that are shown, and per column how many items it leaves out ("+N more", 0 for none) and on which line that goes. */
-    data class Week<T>(val bars: List<Bar<T>>, val hidden: IntArray, val moreLine: IntArray) {
-        /** The item on [line] of column [col], or null. */
-        fun barAt(col: Int, line: Int): T? = bars.firstOrNull { it.line == line && col in it.first..it.last }?.item
-    }
+    data class Week<T>(val bars: List<Bar<T>>, val hidden: IntArray, val moreLine: IntArray)
 
     /**
      * [days]: the items of each day of the week in their own order (all-day first, then by start);

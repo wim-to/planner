@@ -128,8 +128,9 @@ object Agenda {
     }
 
     /**
-     * The list of days: each of [days] with its agenda, also one with nothing on it. A day whose events are not
-     * loaded yet ([loaded] false) has null, so nothing flashes up in the wrong place.
+     * The Planning view (as Google Calendar's schedule): [days] that have something on them, each
+     * with its agenda; [today] always shows, even when empty. Days whose events are not loaded yet
+     * ([loaded] false) are left out, so nothing flashes up in the wrong place.
      */
     fun schedule(
         days: List<LocalDate>,
@@ -139,9 +140,9 @@ object Agenda {
         settings: PlannerSettings,
         zone: ZoneId,
         loaded: (LocalDate) -> Boolean,
-    ): List<Pair<LocalDate, List<AgendaItem>?>> {
-        val agendas = days(days.filter(loaded), input, membership, settings, zone, today)
-        return days.map { it to agendas[it] }
+    ): List<Pair<LocalDate, List<AgendaItem>>> = days.filter(loaded).mapNotNull { d ->
+        val items = day(d, input, membership, settings, zone, today)
+        if (items.isEmpty() && d != today) null else d to items
     }
 
     /** The day line's groups of a day's items in the icon order ([DayLabels.groups]); the rest is [unlabelled]. */
@@ -301,4 +302,23 @@ object Agenda {
 
     /** Puts everything past after everything to come ([search]). */
     private const val PAST = 1_000_000_000_000_000L
+}
+
+/**
+ * The height of an item in the Planning list (Wim, 2026-12-03; the same as the PC's
+ * `scheduleItemHeight`): it grows with the item's length, from 44 dp for a short one up to 112 dp
+ * from four hours on, so a long event never takes the screen. An all-day item (`minutes` null) is
+ * medium high: 64 dp.
+ */
+object ScheduleItemSize {
+    const val MIN = 44
+    const val MAX = 112
+    const val PER_HOUR = 17
+    const val ALL_DAY = 64
+
+    fun height(minutes: Long?): Int {
+        if (minutes == null) return ALL_DAY
+        val h = MIN + minutes.coerceAtLeast(0) / 60.0 * PER_HOUR
+        return Math.round(minOf(MAX.toDouble(), h)).toInt()
+    }
 }

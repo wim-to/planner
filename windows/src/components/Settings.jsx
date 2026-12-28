@@ -48,8 +48,7 @@ import { sourceColor, withSourceColor } from '../lib/sourceColor.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountRowAction } from '../lib/accountRow.js';
 import { NONE, PLANNER, dateOptions, datesPatch, sourceDates } from '../lib/taskDates.js';
-import { STAGES, stageOf } from '../lib/calendarStage.js';
-import { ROUNDING, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields, missingDateProp } from '../lib/settings.js';
+import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields, missingDateProp } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
 import { plannerCalendars } from '../lib/planning.js';
@@ -2064,12 +2063,12 @@ function Display() {
       <div className="grid2">
         <Field label={t('settings.defaultView')}>
           <Select
-            value={stageOf(s.view)}
+            value={s.view}
             onChange={(v) => {
               set({ view: v });
               setView(v);
             }}
-            options={STAGES.map((v) => [v, t(`view.${v}`)])}
+            options={VIEWS.map((v) => [v, t(`view.${v}`)])}
           />
         </Field>
         <Field label={t('settings.hoursFrom')}>

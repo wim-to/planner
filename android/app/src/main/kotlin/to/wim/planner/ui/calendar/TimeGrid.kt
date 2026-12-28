@@ -2,8 +2,6 @@ package to.wim.planner.ui.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -20,20 +18,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import to.wim.planner.ui.Buzz
+import to.wim.planner.ui.rememberBuzz
 import kotlinx.coroutines.launch
 import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.viewmodel.CalendarRange
-import to.wim.planner.viewmodel.CalendarStage
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import to.wim.planner.ui.Buzz
-import to.wim.planner.ui.rememberBuzz
-import to.wim.planner.ui.drag.DragDwell
-import to.wim.planner.ui.drag.DragEdgeScroll
-import to.wim.planner.ui.drag.DragHold
-import to.wim.planner.ui.drag.QuarterTick
-import to.wim.planner.data.model.WidgetData
 import to.wim.planner.viewmodel.PanelFilter
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -94,7 +85,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -114,7 +104,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -165,6 +154,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
+import to.wim.planner.ui.drag.EdgeScroll
 
 /** Everything the calendar draws. */
 data class CalendarModel(
@@ -326,16 +317,7 @@ fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier 
 internal val BLOCK_RADIUS = 6.dp
 
 private val HOUR = 52.dp
-
-/** The room beside the dates of a phone, where they stand as in the small month above it. */
-private val DATES_PAD = 8.dp
-
-/** How far a day that comes in past the end of the hours slides, and how long that takes. */
-private val ENTER = 48.dp
-private const val ENTER_MS = 220
-
-/** The dates above the hours: the weekday's name and its tile ([DateTile]), as high outside [DenseText] (the handle's place) as in it. */
-internal val WEEK_HEAD: Dp @Composable get() = NAMES_HEIGHT + 34.dp * LocalDensity.current.fontScale.coerceIn(1f, DENSE_MAX_FONT_SCALE)
+private val GUTTER = 44.dp
 
 /** The least height of the night under the day: room for "+" (56dp and its 16dp margins). */
 private val NIGHT = 88.dp
@@ -411,20 +393,10 @@ private fun snapItems(blocks: List<Block>, model: CalendarModel): List<SlotSnap.
     }
 }
 
-/** The days of a week. */
-private const val WEEK = 7
-
-/**
- * The hours: on a phone the dates of the week over one day, the [chosen] one; on a [wide] screen the week with
- * seven equal days (Wim, 2026-12-28). Pulled on past the end of the hours comes the next day (the next week),
- * past the top the one before ([EdgePull]); the weeks also swipe sideways, on a phone over the dates. On a wide
- * screen the arrow before the dates ([WeekToggle]) closes the week.
- */
+/** Day, 3-day and week view: header with dates and day totals, all-day row, hour grid. */
 @Composable
 fun TimeGrid(
     days: List<LocalDate>,
-    chosen: LocalDate,
-    wide: Boolean,
     model: CalendarModel,
     drag: DragController,
     onOpenEvent: (CalEvent) -> Unit,
@@ -432,25 +404,20 @@ fun TimeGrid(
     onOpenEntry: (TimeEntry) -> Unit,
     onCreate: (Long, Long?) -> Unit,
     onCreateAllDay: (LocalDate) -> Unit,
-    /** A date of a phone: the hours of that day. */
-    onPickDay: (LocalDate) -> Unit,
-    /** The arrow that closes the week of a wide screen. */
-    onMonth: () -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
     onBlockAction: (CalEvent, BlockMenu.Action) -> Unit,
     onResizeEvent: (CalEvent, Long) -> Unit,
     /** A planned routine moment's bottom edge was dragged: its new length in minutes. */
     onResizeMoment: (CalMoment, Int) -> Unit,
     onStep: (Boolean) -> Unit,
-    /** Pulled past the end (true) or the top of the hours. */
-    onPullOn: (Boolean) -> Unit,
+    onShift: (Int) -> Unit,
+    byDay: Boolean,
     modifier: Modifier = Modifier,
-    /** The room under the dates for the handle of the stages ([Stages]). */
-    gripRoom: () -> Int = { 0 },
     zoom: Float = 1f,
     onZoom: (Float) -> Unit = {},
 ) {
-    // Up to seven days side by side: text limited so day numbers and titles still fit (DenseText.kt).
-    DenseText(true) {
+    // Several days side by side: text limited so day numbers and titles still fit (DenseText.kt).
+    DenseText(days.size > 1) {
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
     // The grid always holds the whole day, as on the PC; "Dag begint om" only sets where it opens.
@@ -464,13 +431,11 @@ fun TimeGrid(
     val hour = HOUR * liveZoom
     val hourPx = with(density) { hour.toPx() }
     val dayPx = hourPx * (to - from)
-    val gutter = if (wide) WIDE_GUTTER else GUTTER
-    val gutterPx = with(density) { gutter.toPx() }
-    // On a phone the dates over the all-day row are days of their own.
-    val reachPx = with(density) { if (wide) ALL_DAY_REACH.toPx() else 0f }
+    val gutterPx = with(density) { GUTTER.toPx() }
+    val reachPx = with(density) { ALL_DAY_REACH.toPx() }
     val titlePx = with(density) { SLOT_TITLE.toPx() }
     val rowPx = with(density) { SLOT_ROW.toPx() }
-    val lane = BlockText.LANE.dp
+    val lane = BlockText.lane(days.size).dp
     val lanePx = with(density) { lane.toPx() }
     val slopPx = with(density) { 12.dp.toPx() }
     val minBlockPx = with(density) { MIN_BLOCK.toPx() }
@@ -480,26 +445,21 @@ fun TimeGrid(
     // then a drop above the dates no longer counts.
     val allDayOnDates = remember { BooleanArray(1) }
     val m = model.state.membership
-    // The columns on screen: the week, or one day.
-    val cols = if (wide) days else listOf(chosen)
-    val n = cols.size
-    val load = rememberDayLoad(model)
-    val chosenAt = days.indexOf(chosen).coerceAtLeast(0)
-    // The dates draw from their own first day ([GridSwipe.base]): a swipe moves it at once, the view model
-    // follows; another first day from outside (today, the month) takes over. The weeks before and after are drawn
-    // too, just outside the screen, so a sideways swipe shows them while the finger moves (as Google Calendar).
-    val swipe = rememberGridSwipe(days.first())
-    val weeks = (-WEEK until 2 * WEEK).map { swipe.base.plusDays(it.toLong()) }
-    // The columns drawn: on a wide screen those weeks, on a phone the one day; [page] is the one on screen.
-    val shown = if (wide) weeks else cols
-    val page = if (wide) 1 else 0
-    val pages = if (wide) 3 else 1
-    // What the hour column and the free room beside the all-day row count for.
-    val main by rememberUpdatedState(if (wide) swipe.base.plusDays(chosenAt.toLong()) else chosen)
+    // The days before and after are drawn too, just outside the screen, so a sideways swipe shows
+    // them while the finger moves (as Google Calendar) and the hour column stays where it is.
+    val n = days.size
+    // The grid draws from its own first day ([GridSwipe.base]): a swipe moves it at once, the
+    // view model follows; another first day from outside (today, the month) takes over.
+    // A fresh one for each view: a day or 3-day view's swipes must never leave the week starting on
+    // another day than its first (Wim, 2026-12-10).
+    val swipe = rememberGridSwipe(days.first(), n, byDay)
+    val shown = (-n until 2 * n).map { swipe.base.plusDays(it.toLong()) }
+    // A date opens Dag, or in Dag makes a whole-day item; holding one always does (Wim, 2026-12-18).
+    val dateTap = HeaderLines.dateTap(n)
     // Worked out once per day and per change of the data, not on every frame of a scroll or drag: after
     // a swipe the days still shown keep their very same lists, so their columns are not drawn again.
     val blockCache = remember(model.content) { HashMap<LocalDate, List<Block>>() }
-    val blocksByDay = remember(model.content, shown, cols) { (shown + cols + shown.last().plusDays(1)).distinct().associateWith { day -> blockCache.getOrPut(day) { blocks(day, model) } } }
+    val blocksByDay = remember(model.content, shown, days) { (shown + days + shown.last().plusDays(1)).distinct().associateWith { day -> blockCache.getOrPut(day) { blocks(day, model) } } }
     // The block a long press let go on: it shows its menu and a handle on its bottom edge to drag
     // its end. A tap elsewhere, Back or a finished resize lets it go.
     var selectedKey by remember { mutableStateOf<String?>(null) }
@@ -512,7 +472,7 @@ fun TimeGrid(
 
     // Drop target: the hour grid turns a finger position into a time, a slot or a meeting.
     val hourPxNow by rememberUpdatedState(hourPx)
-    DisposableEffect(drag, cols, model) {
+    DisposableEffect(drag, days, model) {
         drag.register("grid") { p ->
             // As zoomed now: a pinch changes nothing this effect starts again for.
             val hourPx = hourPxNow
@@ -528,10 +488,9 @@ fun TimeGrid(
             // In the night under the day the drop counts on the next day, from its midnight.
             val night = NightHours.isNight(inGrid.y, dayPx)
             val local = if (night) inGrid.copy(y = inGrid.y - dayPx) else inGrid
-            val dayW = (c.size.width - gutterPx) / n
-            val col = MonthGrid.column(local.x - gutterPx, c.size.width - gutterPx, n)
-            val dayLeft = col * dayW
-            val day = cols[col].plusDays(if (night) 1 else 0)
+            val dayW = (c.size.width - gutterPx) / days.size
+            val col = ((local.x - gutterPx) / dayW).toInt().coerceIn(0, days.size - 1)
+            val day = days[col].plusDays(if (night) 1 else 0)
             // Unrounded, minus the spot where the block was picked up, then rounded once: the
             // block lands exactly where the preview shows it.
             val minute = from * 60 + local.y / hourPx * 60.0
@@ -560,14 +519,14 @@ fun TimeGrid(
                 val areas = dayBlocks.mapNotNull { b ->
                     val e = b.event?.takeIf { !it.allDay } ?: return@mapNotNull null
                     val p = placement[b.key]
-                    val part = w / (p?.columns ?: 1)
-                    val left = part * (p?.column ?: 0)
+                    val cols = p?.columns ?: 1
+                    val left = w * (p?.column ?: 0) / cols
                     val (top, bottom) = drawnSpan(b, day, night, zone, hourPx)
                     // A slot takes any task, as an event does (Wim, 2026-12-20; it used to take only its own project's).
-                    DropTargets.Area(b.key, left, left + part, top, maxOf(bottom, top + minBlockPx), model.takesTasks(e))
+                    DropTargets.Area(b.key, left, left + w / cols, top, maxOf(bottom, top + minBlockPx), model.takesTasks(e))
                 }
                 areaOf = areas.associateBy { it.key }
-                DropTargets.host(areas, local.x - gutterPx - dayLeft, local.y, slopPx)
+                DropTargets.host(areas, local.x - gutterPx - col * dayW, local.y, slopPx)
             }
             val host = hostKey?.let { k -> dayBlocks.firstOrNull { it.key == k } }
             val index = host?.let { b ->
@@ -577,7 +536,7 @@ fun TimeGrid(
                 // Counted among the rows as drawn (the dragged one included), as the insertion line shows it.
                 val count = b.event?.let(model::shownTasks)?.size ?: m.members[b.key].orEmpty().size
                 val lay = ChipLayout.of(bottom - top, count, titlePx, rowPx)
-                val x = area?.let { (local.x - gutterPx - dayLeft - it.left) / (it.right - it.left).coerceAtLeast(1f) } ?: 0.5f
+                val x = area?.let { (local.x - gutterPx - col * dayW - it.left) / (it.right - it.left).coerceAtLeast(1f) } ?: 0.5f
                 ChipLayout.indexAt(lay, count, (local.y - top - titlePx) / rowPx, x.coerceIn(0f, 1f))
             }
             // Not over a slot or meeting: a task snaps onto a planned task or slot of its own project
@@ -595,7 +554,9 @@ fun TimeGrid(
             val local = c.windowToLocal(p)
             val reach = if (allDayOnDates[0]) 0f else reachPx
             if (local.x < gutterPx || local.x > c.size.width || local.y < -reach || local.y > c.size.height) return@register null
-            DropHit.AllDay(drag.dropDay(cols[MonthGrid.column(local.x - gutterPx, c.size.width - gutterPx, n)]))
+            val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
+            val allDayEvent = (drag.item as? DragItem.EventItem)?.event?.allDay == true
+            DropHit.AllDay(if (allDayEvent) EventMove.startDay(days[col], drag.grabMinutes) else days[col])
         }
         onDispose {
             drag.unregister("grid")
@@ -604,22 +565,18 @@ fun TimeGrid(
     }
 
     BoxWithConstraints(modifier) {
-        val pageW = maxWidth - gutter
-        val colW = pageW / n
-        val leftOf = { i: Int -> colW * i }
-        // The dates swipe a week at a time; on a wide screen the hours go along.
-        val dateW = if (wide) colW else (maxWidth - DATES_PAD * 2) / WEEK
-        val datePx = with(density) { dateW.toPx() }
+        val colPx = with(density) { ((maxWidth - GUTTER) / n).toPx() }
+        val colW = (maxWidth - GUTTER) / n
         val reduced = rememberReducedMotion()
         val scope = rememberCoroutineScope()
         // The columns' place: the days before sit left of the screen, plus the finger's offset.
-        val dateShift = { -WEEK * datePx + swipe.offset.value }
-        val shift = if (wide) dateShift else ({ 0f })
+        val shift = { -n * colPx + swipe.offset.value }
         // The gesture below lives across swipes: it must read the current column width and callbacks.
-        val columnPx by rememberUpdatedState(datePx)
+        val columnPx by rememberUpdatedState(colPx)
         val step by rememberUpdatedState(onStep)
+        val shiftDays by rememberUpdatedState(onShift)
         val flingPx = with(density) { FLING.toPx() }
-        val swipeInput = Modifier.pointerInput(drag.dragging) {
+        val swipeInput = Modifier.pointerInput(n, byDay, drag.dragging) {
             if (drag.dragging) return@pointerInput
             val tracker = VelocityTracker()
             // The finger's own total, kept here: the offset is moved a frame later, so on a slow
@@ -641,48 +598,50 @@ fun TimeGrid(
                     if (startMs < 0L) startMs = change.previousUptimeMillis
                     endMs = change.uptimeMillis
                     moved += amount
-                    total = (total + amount).coerceIn(-WEEK * columnPx, WEEK * columnPx)
-                    scope.launch { swipe.dragBy(amount, WEEK * columnPx) }
+                    total = (total + amount).coerceIn(-n * columnPx, n * columnPx)
+                    scope.launch { swipe.dragBy(amount, n * columnPx) }
                 },
                 onDragCancel = { scope.launch { swipe.glideHome(0f, reduced) } },
                 onDragEnd = {
                     val v = CalendarRange.flickVelocity(tracker.calculateVelocity().x, moved, endMs - startMs)
-                    val cols = CalendarRange.swipeColumns(total, v, columnPx, WEEK, WEEK, flingPx)
+                    val cols = CalendarRange.swipeColumns(total, v, columnPx, if (byDay) 1 else n, n, flingPx)
                     scope.launch {
                         // The new days count at once, before the columns glide into place: a next
                         // swipe while they still glide builds on them instead of undoing this one.
                         swipe.commit(cols, columnPx)
-                        if (cols != 0) step(cols > 0)
+                        if (cols != 0) {
+                            if (byDay) shiftDays(cols) else step(cols > 0)
+                        }
                         swipe.glideHome(v, reduced)
                     }
                 },
             )
         }
-        Column(if (wide) swipeInput else Modifier) {
+        Column(swipeInput) {
             // Only a change of the all-day day recomposes the grid, not every step of a drag over the hours.
             val hitAllDay by remember(drag) { androidx.compose.runtime.derivedStateOf { (drag.hit as? DropHit.AllDay)?.day } }
             val draggingTask = drag.item is DragItem.TaskItem || drag.item is DragItem.RoutineItem || drag.item is DragItem.ProjectItem
-            // Weekday and date. The logged time and the day line go in the row
+            // Weekday and date (today in a filled circle). The logged time and the day line go in the row
             // under it, stacked with the all-day items (Wim, 2026-12-16).
             val headerPx = remember { mutableIntStateOf(0) }
             val totals = remember(model.data.entries, model.state.toggl, model.now, shown) {
                 val all = model.data.entries + model.state.toggl
                 shown.map { day -> TimeTracking.dayTotal(all, day, model.now, zone) }
             }
-            if (wide) Row(Modifier.fillMaxWidth().onSizeChanged { headerPx.intValue = it.height }) {
-                CloseWeek(WidgetData.weekNumber(swipe.base, model.settings.weekStart), drag, onMonth, Modifier.width(gutter).height(WEEK_HEAD))
-                SlidingDays(shift, pageW * pages) {
+            Row(Modifier.fillMaxWidth().onSizeChanged { headerPx.intValue = it.height }) {
+                Spacer(Modifier.width(GUTTER))
+                SlidingDays(shift, colW * shown.size) {
                     shown.forEachIndexed { i, day ->
                         key(day) {
-                            DayHeader(
-                                day, today, filled = day == today, ring = false, load(day), totals[i], Modifier.width(colW).background(weekendFill(day)),
-                                onClick = { onCreateAllDay(day) }, onLongClick = { onCreateAllDay(day) },
-                            )
+                        DayHeader(
+                            day, day == today, totals[i], Modifier.width(colW).padding(horizontal = 1.dp),
+                            onClick = { if (dateTap == HeaderLines.DateTap.NEW_ALL_DAY) onCreateAllDay(day) else onOpenDay(day) },
+                            onLongClick = { onCreateAllDay(day) },
+                        )
                         }
                     }
                 }
-            } else WeekDates(weeks, days, chosen, chosenAt, today, model, drag, load, dateW, dateShift, swipeInput, onPickDay, onCreateAllDay, onStep)
-            Spacer(Modifier.layout { _, _ -> layout(0, gripRoom()) {} })
+            }
             // All-day events and tasks planned for a whole day, only when the days on screen have one
             // (Wim, 2026-12-16). It is the only place that plans a dropped task for the whole day (as on
             // Windows) and is outlined while a task is dragged; without a row the dates take that drop
@@ -692,7 +651,7 @@ fun TimeGrid(
             val allDay = remember(model.content, shown) { shown.map { day -> allDayItems(day, model) } }
             // Each page (the one shown and the ones a swipe slides in) on its own, and the row only as
             // high as the shown page needs: no empty line for an item on a page that isn't shown.
-            val bars = remember(allDay) { MonthLayout.pages(allDay, n) { it.key } }
+            val bars = remember(allDay, n) { MonthLayout.pages(allDay, n) { it.key } }
             // Routine moments planned for the whole day go under the bars, one line each.
             val dayRoutines = remember(model.content, shown) { shown.map { day -> if (model.eventsLoaded(day)) model.routineMoments(day).filter { it.time == null } else emptyList() } }
             val lineEvents = remember(model.content, shown) { shown.map { day -> lineEvents(day, model) } }
@@ -714,22 +673,21 @@ fun TimeGrid(
                     n,
                 )
             }
-            val lines = MonthLayout.linesOn(cells, n, page)
+            val lines = MonthLayout.linesOn(cells, n, 1)
             // At most three lines, as Google Calendar (audit S-4): more folds into "+N" on the third line;
             // "+N" or the chevron beside the row shows them all, the chevron folds them again (this session).
             val canFold = lines > ALL_DAY_MAX
             val folded = canFold && !allDayOpen
-            val fit = if (folded) MonthLayout.cap(cells.filter { it.first / n == page }.map { it.copy(first = it.first - n * page, last = it.last - n * page) }, n, ALL_DAY_MAX) else null
-            val drawn = if (fit == null) cells else cells.filter { it.first / n != page } + fit.bars.map { it.copy(first = it.first + n * page, last = it.last + n * page) }
+            val fit = if (folded) MonthLayout.cap(cells.filter { it.first / n == 1 }.map { it.copy(first = it.first - n, last = it.last - n) }, n, ALL_DAY_MAX) else null
+            val drawn = if (fit == null) cells else cells.filter { it.first / n != 1 } + fit.bars.map { it.copy(first = it.first + n, last = it.last + n) }
             val rowH = ALL_DAY_LINE * (if (folded) ALL_DAY_MAX else lines) - 2.dp
             val allDayDrag = draggingTask || (drag.item as? DragItem.EventItem)?.event?.allDay == true
-            // On a phone every date takes that drop itself ([WeekDates]).
-            val allDayMode = HeaderLines.allDay(lines, allDayDrag && wide)
+            val allDayMode = HeaderLines.allDay(lines, allDayDrag)
             SideEffect { allDayOnDates[0] = allDayMode == HeaderLines.AllDay.DROP }
             val foldLabel = stringResource(if (folded) R.string.action_expand else R.string.action_collapse)
             val foldState = stringResource(if (folded) R.string.state_collapsed else R.string.state_expanded)
             // A tap on a free part of a day there makes something for that whole day; beside it, in
-            // the hour column, for the chosen day (Wim, 2026-12-09).
+            // the hour column, for the first day shown (Wim, 2026-12-09).
             if (allDayMode == HeaderLines.AllDay.DROP) {
                 // Behind the dates (drawn first) and taking no room: the hours stay where they are.
                 val headerH = with(density) { headerPx.intValue.toDp() }
@@ -737,13 +695,13 @@ fun TimeGrid(
                     Modifier.fillMaxWidth().zIndex(-1f)
                         .layout { m, c ->
                             val p = m.measure(c)
-                            layout(p.width, 0) { p.place(0, -p.height - gripRoom()) }
+                            layout(p.width, 0) { p.place(0, -p.height) }
                         }
                         .onGloballyPositioned { allDayRow[0] = it },
                 ) {
-                    Spacer(Modifier.width(gutter))
-                    SlidingDays(shift, pageW * pages) {
-                        shown.forEachIndexed { i, day ->
+                    Spacer(Modifier.width(GUTTER))
+                    SlidingDays(shift, colW * shown.size) {
+                        shown.forEach { day ->
                             Box(
                                 Modifier.width(colW).height(headerH).padding(1.dp)
                                     .dashedBorder(MaterialTheme.colorScheme.outline, 6.dp)
@@ -754,8 +712,8 @@ fun TimeGrid(
                 }
             }
             if (allDayMode == HeaderLines.AllDay.ITEMS) Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).onGloballyPositioned { allDayRow[0] = it }) {
-                Box(Modifier.width(gutter).height(rowH)) {
-                    Spacer(Modifier.fillMaxSize().pointerInput(swipe) { detectTapGestures { onCreateAllDay(main) } })
+                Box(Modifier.width(GUTTER).height(rowH)) {
+                    Spacer(Modifier.fillMaxSize().pointerInput(swipe) { detectTapGestures { onCreateAllDay(swipe.base) } })
                     if (canFold) {
                         Box(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(minOf(rowH, 48.dp))
@@ -767,11 +725,11 @@ fun TimeGrid(
                         }
                     }
                 }
-                SlidingDays(shift, pageW * pages) {
+                SlidingDays(shift, colW * shown.size) {
                     // Clipped: a busier page sliding in shows only what fits the shown page's row.
-                    Box(Modifier.width(pageW * pages).height(rowH).clipToBounds()) {
+                    Box(Modifier.width(colW * shown.size).height(rowH).clipToBounds()) {
                         Row {
-                            shown.forEachIndexed { i, day ->
+                            shown.forEach { day ->
                                 Box(
                                     Modifier.width(colW).height(rowH).padding(horizontal = 1.dp)
                                         .pointerInput(day) { detectTapGestures { onCreateAllDay(day) } }
@@ -781,29 +739,26 @@ fun TimeGrid(
                             }
                         }
                         drawn.forEach { bar ->
-                            val barX = leftOf(bar.first)
-                            val barW = colW * (bar.last - bar.first + 1)
                             when (val c = bar.item) {
                                 is AllDayCell.Item -> AllDayChip(
                                     c.event, c.task, shown[bar.last], model, drag, onOpenEvent, onOpenTask,
-                                    shown[bar.first], bar.last - bar.first + 1, narrow = barW < 40.dp,
-                                    dayW = colW, part = if (wide) null else dayPart(c, chosen, zone)?.let { partText(it) },
-                                    modifier = Modifier.offset(x = barX + 1.dp, y = ALL_DAY_LINE * bar.line).width(barW - 2.dp),
+                                    shown[bar.first], bar.last - bar.first + 1, colW,
+                                    Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line)
+                                        .width(colW * (bar.last - bar.first + 1) - 2.dp),
                                 )
                                 is AllDayCell.Moment -> RoutineChip(
                                     c.moment, drag,
-                                    Modifier.offset(x = barX + 1.dp, y = ALL_DAY_LINE * bar.line).width(barW - 2.dp).height(ALL_DAY_LINE - 2.dp),
-                                    narrow = barW < 40.dp,
+                                    Modifier.offset(x = colW * bar.first + 1.dp, y = ALL_DAY_LINE * bar.line).width(colW - 2.dp).height(ALL_DAY_LINE - 2.dp),
                                 )
                                 is AllDayCell.Logged -> LoggedCell(
-                                    c.total, barW,
-                                    Modifier.offset(x = barX, y = ALL_DAY_LINE * bar.line).width(barW).height(ALL_DAY_LINE - 2.dp),
-                                )
+                                    c.total, colW,
+                                    Modifier.offset(x = colW * bar.first, y = ALL_DAY_LINE * bar.line).width(colW).height(ALL_DAY_LINE - 2.dp),
+                                ) { onOpenDay(shown[bar.first]) }
                                 is AllDayCell.Labels -> Box(
-                                    Modifier.offset(x = barX, y = ALL_DAY_LINE * bar.line).width(barW).height(ALL_DAY_LINE - 2.dp),
+                                    Modifier.offset(x = colW * bar.first, y = ALL_DAY_LINE * bar.line).width(colW).height(ALL_DAY_LINE - 2.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    DayLine(c.labels, iconsOnly = barW < 124.dp, rank = model.labelRank, max = 3, past = c.past, onOpenEvent = onOpenEvent, onOpenDay = { onOpenEvent(c.labels.first().event) }, modifier = Modifier.padding(horizontal = if (barW < 40.dp) 0.dp else 4.dp))
+                                    DayLine(c.labels, iconsOnly = colW < 124.dp, rank = model.labelRank, max = 3, past = c.past, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(shown[bar.first]) }, modifier = Modifier.padding(horizontal = 4.dp))
                                 }
                             }
                         }
@@ -812,7 +767,7 @@ fun TimeGrid(
                             if (count > 0) {
                                 val more = pluralStringResource(R.plurals.month_more, count, count)
                                 Box(
-                                    Modifier.offset(x = leftOf(n * page + col) + 1.dp, y = ALL_DAY_LINE * fit.moreLine[col]).width(colW - 2.dp).height(ALL_DAY_LINE - 2.dp)
+                                    Modifier.offset(x = colW * (n + col) + 1.dp, y = ALL_DAY_LINE * fit.moreLine[col]).width(colW - 2.dp).height(ALL_DAY_LINE - 2.dp)
                                         .clip(RoundedCornerShape(BLOCK_RADIUS))
                                         .clickable(onClickLabel = foldLabel) { allDayOpen = true }
                                         .semantics { contentDescription = more },
@@ -839,56 +794,37 @@ fun TimeGrid(
             LaunchedEffect(Unit) {
                 if (placed) return@LaunchedEffect
                 // Open at the current hour when today is shown, else at the start of the day range.
-                val h = GridScroll.openHour(today in cols, Dates.minuteOfDay(model.now, zone), model.settings.hoursFrom, model.settings.hoursTo)
+                val h = GridScroll.openHour(today in days, Dates.minuteOfDay(model.now, zone), model.settings.hoursFrom, model.settings.hoursTo)
                 scroll.scrollTo((h * hourPx).toInt())
                 placed = true
             }
-            // Held near the top or bottom of the hours while dragging, they scroll on, so an hour off screen can be reached.
-            DragEdgeScroll(drag, { grid[0] }, EDGE, EDGE_STEP, gutter) { scroll.scrollBy(it) != 0f }
-            // Pulled on past the end: the next day or week comes in from there, at its first hours; past the top the
-            // one before, at its last. One pull, one step. Marking a stretch or a block's end is no pull ([busy]).
-            val buzz = rememberBuzz()
-            val busy = remember { BooleanArray(1) }
-            val cameFrom = remember { IntArray(1) }
-            val enter = remember { Animatable(0f) }
-            val pullOn by rememberUpdatedState(onPullOn)
-            val pull = remember(density) { EdgePull(with(density) { EdgePull.PULL.dp.toPx() }) }
-            val pullInput = Modifier.pointerInput(pull) {
-                awaitPointerEventScope {
-                    var off = false
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val fingers = event.changes.filter { it.pressed }
-                        if (fingers.isEmpty()) {
-                            pull.lift()
-                            busy[0] = false
-                            off = false
-                            continue
-                        }
-                        // A mouse's wheel and buttons don't pull; a second finger zooms, one that drags or swipes is busy.
-                        if (fingers.size > 1 || drag.dragging || busy[0] || fingers[0].isConsumed) off = true
-                        if (off) continue
-                        val way = pull.touch(fingers[0].position.y, top = scroll.value == 0, end = scroll.value >= scroll.maxValue)
-                        if (way != 0) {
-                            buzz(Buzz.THRESHOLD)
-                            cameFrom[0] = way
-                            pullOn(way > 0)
-                        }
+            // Held near the top or bottom of the hours while dragging, they scroll on, so an hour off
+            // screen can be reached (as Planning does with its days). The edge at the bottom lies where
+            // the folded list starts to cover the hours on a phone.
+            val edgePx = with(density) { EDGE.toPx() }
+            val edgeStep = with(density) { EDGE_STEP.toPx() }
+            val probe = with(density) { 4.dp.toPx() }
+            LaunchedEffect(drag.dragging) {
+                var moved = false
+                // When the finger came into an edge: passing through it on the way to the all-day row
+                // or the list doesn't scroll, only staying there a moment does.
+                var since = -1L
+                while (drag.dragging) {
+                    val now = withFrameNanos { it }
+                    // The hours moved under a finger held still: what lies under it now.
+                    if (moved) drag.refresh()
+                    moved = false
+                    val by = run {
+                        val c = grid[0]?.takeIf { it.isAttached } ?: return@run 0f
+                        val b = c.boundsInWindow()
+                        val p = drag.position
+                        if (p.x < b.left + gutterPx || p.x > b.right) return@run 0f
+                        val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edgePx) { y -> drag.covered(Offset(p.x, y)) } ?: return@run 0f
+                        EdgeScroll.step(p.y, b.top, bottom, edgePx, edgeStep)
                     }
+                    if (by == 0f) since = -1L else if (since < 0L) since = now
+                    if (by != 0f && EdgeScroll.dwelt(since, now)) moved = scroll.scrollBy(by) != 0f
                 }
-            }
-            val firstShown = shown[n * page]
-            DisposableEffect(firstShown) {
-                val way = cameFrom[0]
-                cameFrom[0] = 0
-                if (way != 0) {
-                    scroll.dispatchRawDelta(if (way > 0) -scroll.value.toFloat() else (scroll.maxValue - scroll.value).toFloat())
-                    if (!reduced) scope.launch {
-                        enter.snapTo(way.toFloat())
-                        enter.animateTo(0f, tween(ENTER_MS))
-                    }
-                }
-                onDispose { }
             }
             val outline = MaterialTheme.colorScheme.outlineVariant
             // The time under the fingers of a pinch: the scroll keeps it there once the grid has its new height.
@@ -945,7 +881,7 @@ fun TimeGrid(
             val nightSeen by remember(dayPx) { androidx.compose.runtime.derivedStateOf { scroll.value + scroll.viewportSize > dayPx } }
             var nightKept by remember { mutableStateOf(false) }
             LaunchedEffect(nightSeen, drag.dragging) { nightKept = nightSeen || (nightKept && drag.dragging) }
-            Box(Modifier.fillMaxSize().then(pullInput).then(pinchInput).verticalScroll(scroll)) {
+            Box(Modifier.fillMaxSize().then(pinchInput).verticalScroll(scroll)) {
                 Column(
                     Modifier.fillMaxWidth()
                         .graphicsLayer {
@@ -956,8 +892,6 @@ fun TimeGrid(
                             } else {
                                 scaleY = 1f
                             }
-                            translationY = enter.value * ENTER.toPx()
-                            alpha = 1f - 0.7f * kotlin.math.abs(enter.value)
                         }
                         .onGloballyPositioned { grid[0] = it }
                         .onPlaced {
@@ -980,12 +914,12 @@ fun TimeGrid(
                         // The hours stay put while the days slide.
                         // The hours grow with the text size only so far: past that "08:00" no longer fits the column and broke in two.
                         val hourStyle = MaterialTheme.typography.labelSmall.let { st -> st.copy(fontSize = st.fontSize * (HOUR_MAX_SCALE / LocalDensity.current.fontScale).coerceAtMost(1f)) }
-                        // A tap on an hour makes something at that hour, on the chosen day (Wim, 2026-12-09).
+                        // A tap on an hour makes something at that hour, on the first day shown (Wim, 2026-12-09).
                         Column(
-                            Modifier.width(gutter).fillMaxHeight().pointerInput(swipe, hourPx) {
+                            Modifier.width(GUTTER).fillMaxHeight().pointerInput(swipe, hourPx) {
                                 detectTapGestures { o ->
                                     if (selectedKey != null) selectedKey = null
-                                    else onCreate(Dates.at(main, TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
+                                    else onCreate(Dates.at(swipe.base, TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
                                 }
                             },
                         ) {
@@ -995,8 +929,8 @@ fun TimeGrid(
                                 }
                             }
                         }
-                        SlidingDays(shift, pageW * pages, Modifier.fillMaxHeight()) {
-                            shown.forEachIndexed { i, day ->
+                        SlidingDays(shift, colW * shown.size, Modifier.fillMaxHeight()) {
+                            shown.forEach { day ->
                                 key(day) {
                                 DayColumn(
                                     day = day,
@@ -1014,8 +948,7 @@ fun TimeGrid(
                                     onResizeEvent = onResizeEvent,
                                     onResizeMoment = onResizeMoment,
                                     lane = lane,
-                                    busy = busy,
-                                    modifier = Modifier.width(colW).fillMaxHeight().background(weekendFill(day)).drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
+                                    modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
                                 )
                                 }
                             }
@@ -1032,10 +965,10 @@ fun TimeGrid(
                         },
                     ) {
                         Box(
-                            Modifier.width(gutter).fillMaxHeight().pointerInput(swipe, hourPx) {
+                            Modifier.width(GUTTER).fillMaxHeight().pointerInput(swipe, hourPx) {
                                 detectTapGestures { o ->
                                     if (selectedKey != null) selectedKey = null
-                                    else onCreate(Dates.at(main.plusDays(1), TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
+                                    else onCreate(Dates.at(swipe.base.plusDays(1), TimeMark.hourAt(o.y, hourPx) * 60, zone), null)
                                 }
                             },
                         ) {
@@ -1046,8 +979,8 @@ fun TimeGrid(
                                 )
                             }
                         }
-                        SlidingDays(shift, pageW * pages, Modifier.fillMaxHeight()) {
-                            if (nightSeen || nightKept) shown.forEachIndexed { i, before ->
+                        SlidingDays(shift, colW * shown.size, Modifier.fillMaxHeight()) {
+                            if (nightSeen || nightKept) shown.forEach { before ->
                                 key(before) {
                                     val day = before.plusDays(1)
                                     val all = blocksByDay[day].orEmpty()
@@ -1070,7 +1003,6 @@ fun TimeGrid(
                                         onResizeMoment = onResizeMoment,
                                         lane = lane,
                                         night = true,
-                                        busy = busy,
                                         // The whole day laid out from its midnight, only the night's part of it shown.
                                         modifier = Modifier.width(colW).fillMaxHeight().clipToBounds()
                                             .drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
@@ -1153,8 +1085,8 @@ private class GridSwipe(first: LocalDate) {
 }
 
 @Composable
-private fun rememberGridSwipe(first: LocalDate): GridSwipe {
-    val s = remember { GridSwipe(first) }
+private fun rememberGridSwipe(first: LocalDate, columns: Int, byDay: Boolean): GridSwipe {
+    val s = remember(columns, byDay) { GridSwipe(first) }
     LaunchedEffect(s, first) { s.follow(first) }
     return s
 }
@@ -1170,36 +1102,31 @@ private fun lineEvents(day: LocalDate, model: CalendarModel): List<Pair<CalEvent
 }
 
 /**
- * The weekday over its date ([DateTile]). The logged time and the day line go in the row under the
- * dates ([LoggedCell], [DayLine]).
+ * "za 28" on one line, today's date in a filled circle. The logged time and the day line go in the
+ * row under the dates ([LoggedCell], [DayLine]).
  */
 @Composable
 private fun DayHeader(
     day: LocalDate,
-    today: LocalDate,
-    filled: Boolean,
-    ring: Boolean,
-    planned: Int,
+    isToday: Boolean,
     total: Long,
     modifier: Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    /** On a phone: whether it is the chosen one. */
-    chosen: Boolean? = null,
-    hovered: Boolean = false,
-    actions: List<CustomAccessibilityAction> = emptyList(),
 ) {
+    val primary = MaterialTheme.colorScheme.primary
     val hours = Format.duration(total, stringResource(R.string.hour_short))
     val loggedLabel = stringResource(R.string.time_logged, hours)
     val newLabel = stringResource(R.string.action_new)
-    val label = dateLabel(day, planned) + if (total > 0) ", $loggedLabel" else ""
     val buzz = rememberBuzz()
     val tap by rememberUpdatedState(onClick)
     val hold by rememberUpdatedState(onLongClick)
     // Lit while pressed, as a clickable's ripple, so a hold shows which date it is for.
     var pressed by remember { mutableStateOf(false) }
-    Column(
-        modifier.height(WEEK_HEAD)
+    BoxWithConstraints(
+        modifier.heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (pressed) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = { pressed = true; tryAwaitRelease(); pressed = false },
@@ -1208,93 +1135,30 @@ private fun DayHeader(
                 )
             }
             .semantics(mergeDescendants = true) {
-                contentDescription = label
+                contentDescription = Format.dayLong(day) + if (total > 0) ", $loggedLabel" else ""
                 role = Role.Button
-                if (chosen != null) selected = chosen
-                customActions = actions
                 onClick { tap(); true }
                 onLongClick(newLabel) { hold(); true }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
+            }.padding(top = 8.dp, bottom = 4.dp),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Box(Modifier.height(NAMES_HEIGHT), contentAlignment = Alignment.Center) { WeekdayName(day, today) }
-        DateTile(
-            day.dayOfMonth.toString(), filled, ring, CircleShape, MaterialTheme.typography.titleSmall,
-            Modifier.widthIn(max = 40.dp).fillMaxWidth().weight(1f).padding(horizontal = 1.dp), hovered = pressed || hovered,
-        )
-    }
-}
-
-/** The arrow before the dates of a wide screen: back to the month, also when something dragged is held on it. */
-@Composable
-private fun CloseWeek(number: Int, drag: DragController, onMonth: () -> Unit, modifier: Modifier) {
-    val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val close by rememberUpdatedState(onMonth)
-    DisposableEffect(drag) {
-        val hold = { p: Offset ->
-            if (at[0]?.takeIf { it.isAttached }?.boundsInWindow()?.contains(p) == true) DragHold("close", DragDwell.ARROW) { close() } else null
-        }
-        drag.registerHold("close", hold)
-        onDispose { drag.unregisterHold("close", hold) }
-    }
-    WeekToggle(number, open = true, held = if (drag.heldOn == "close") drag.heldFor else 0f, onClick = onMonth, modifier = modifier.onGloballyPositioned { at[0] = it })
-}
-
-/**
- * The dates of the week over the one day of a phone (Wim, 2026-12-28): a tap brings the hours of that day, on the
- * chosen one it makes an item for the whole day, as holding any of them does; a sideways swipe brings another week.
- * Something dragged can be let go on a date, for that whole day, or held on it until its hours come in.
- */
-@Composable
-private fun WeekDates(
-    weeks: List<LocalDate>,
-    days: List<LocalDate>,
-    chosen: LocalDate,
-    chosenAt: Int,
-    today: LocalDate,
-    model: CalendarModel,
-    drag: DragController,
-    load: (LocalDate) -> Int,
-    dateW: Dp,
-    shift: () -> Float,
-    swipeInput: Modifier,
-    onPickDay: (LocalDate) -> Unit,
-    onCreateAllDay: (LocalDate) -> Unit,
-    onStep: (Boolean) -> Unit,
-) {
-    val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val pick by rememberUpdatedState(onPickDay)
-    DisposableEffect(drag, days, chosen) {
-        fun dayAt(p: Offset): LocalDate? {
-            val c = at[0]?.takeIf { it.isAttached && it.boundsInWindow().contains(p) } ?: return null
-            return days[MonthGrid.column(c.windowToLocal(p).x, c.size.width.toFloat())]
-        }
-        val hold = { p: Offset -> dayAt(p)?.takeIf { it != chosen }?.let { day -> DragHold("date:$day", DragDwell.PHONE) { pick(day) } } }
-        drag.register("dates") { p -> dayAt(p)?.let { DropHit.AllDay(drag.dropDay(it)) } }
-        drag.registerHold("dates", hold)
-        onDispose {
-            drag.unregister("dates")
-            drag.unregisterHold("dates", hold)
-        }
-    }
-    val hit by remember(drag) { androidx.compose.runtime.derivedStateOf { (drag.hit as? DropHit.AllDay)?.day } }
-    val takes = drag.item.let { it != null && (it !is DragItem.EventItem || it.event.allDay) }
-    val before = stringResource(R.string.previous)
-    val after = stringResource(R.string.next)
-    val step by rememberUpdatedState(onStep)
-    val actions = remember(before, after) { listOf(CustomAccessibilityAction(before) { step(false); true }, CustomAccessibilityAction(after) { step(true); true }) }
-    Row(swipeInput.fillMaxWidth().padding(horizontal = DATES_PAD).onGloballyPositioned { at[0] = it }) {
-        SlidingDays(shift, dateW * weeks.size) {
-            weeks.forEachIndexed { i, day ->
-                key(day) {
-                    // While a week slides in, its own day of the same name is the chosen one.
-                    val on = i % WEEK == chosenAt
-                    DayHeader(
-                        day, today, filled = on, ring = day == today, load(day), 0L,
-                        Modifier.width(dateW).background(weekendFill(day))
-                            .then(if (takes) Modifier.padding(1.dp).dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier),
-                        onClick = { if (HeaderLines.dateTap(on) == HeaderLines.DateTap.NEW_ALL_DAY) onCreateAllDay(day) else onPickDay(day) },
-                        onLongClick = { onCreateAllDay(day) }, chosen = on, hovered = hit == day, actions = actions,
+        val weekdayStyle = if (maxWidth < 52.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    Format.dayShort(day),
+                    style = weekdayStyle,
+                    color = if (isToday) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Box(Modifier.size(textHeight(24.dp)).background(if (isToday) primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(
+                        day.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -1302,17 +1166,11 @@ private fun WeekDates(
     }
 }
 
-/** Which day of an all-day item [c] it is on [day], when it lasts several. */
-private fun dayPart(c: AllDayCell.Item, day: LocalDate, zone: ZoneId): ScheduleWeeks.Part? {
-    val (start, end) = c.event?.let { it.start to it.end } ?: c.task?.let { Planning.planOf(it, zone) }?.let { it.start to it.end } ?: return null
-    return ScheduleWeeks.part(start, end, day, zone)
-}
-
 /** The day's logged time in the row under the dates: a timer icon and the length ("1 u 42"), closed up ("4u11") in a narrow column. */
 @Composable
-private fun LoggedCell(total: Long, colW: Dp, modifier: Modifier) {
+private fun LoggedCell(total: Long, colW: Dp, modifier: Modifier, onClick: () -> Unit) {
     // A timer icon with the length, so it doesn't read as a clock time; narrow, the icon goes so it isn't cut off.
-    // The icon stays in a narrow day too (Wim, 2026-12-16: "4u11" alone read as a time);
+    // The icon stays in Week and 3 dagen on a phone too (Wim, 2026-12-16: "4u11" alone read as a time);
     // only a column too narrow for icon and "4u11" together drops it (LoggedLook).
     val hours = Format.duration(total, stringResource(R.string.hour_short))
     val style = MaterialTheme.typography.labelSmall
@@ -1321,7 +1179,7 @@ private fun LoggedCell(total: Long, colW: Dp, modifier: Modifier) {
     fun width(text: String) = with(density) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp().value }
     val look = LoggedLook.of(colW.value, width(hours), width(hours.replace(" ", "")))
     val tight = look.closedUp
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+    Row(modifier.clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (look.icon) {
             Icon(Icons.Outlined.Timer, null, Modifier.size(if (tight) 10.dp else 12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(if (tight) 1.dp else 2.dp))
@@ -1341,16 +1199,13 @@ private fun AllDayChip(
     onOpenTask: (Task) -> Unit,
     barFirst: LocalDate,
     span: Int,
-    narrow: Boolean,
-    dayW: Dp,
-    /** Which day it is of an item of several days, at its right end. */
-    part: String?,
+    colW: Dp,
     modifier: Modifier = Modifier,
 ) {
     val zone = model.zone
     // An all-day event you may move drags to another day, keeping its days (Wim, 2026-12-14).
     val movable = e != null && EventMove.canDrag(e, model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
-    val density = LocalDensity.current
+    val dayPx = with(LocalDensity.current) { colW.toPx() }
     // An open task fades only after its day, never when brought to today (Wim, 2026-12-12).
     val past = if (e != null) model.eventPast(e) else t != null && model.taskPast(t, day)
     val color = pastColor(e?.let(model::eventColor) ?: t?.let(model::taskColor) ?: MaterialTheme.colorScheme.outline, past)
@@ -1362,14 +1217,14 @@ private fun AllDayChip(
             .then(
                 when {
                     t != null -> Modifier.dragSource(drag) { DragItem.TaskItem(t, null) }
-                    e != null && movable -> Modifier.dragSource(drag, { o -> EventMove.grabMinutes(e, barFirst, o.x, with(density) { dayW.toPx() }, span, zone) }) { DragItem.EventItem(e) }
+                    e != null && movable -> Modifier.dragSource(drag, { o -> EventMove.grabMinutes(e, barFirst, o.x, dayPx, span, zone) }) { DragItem.EventItem(e) }
                     else -> Modifier
                 },
             )
-            .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (t != null && !narrow && day == Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)) {
+        if (t != null && day == Dates.dayOf(model.now, zone) && Planning.plannedPast(t, day, zone)) {
             // Its old day in the error colour where the time would be (Wim, 2026-12-08).
             Text(
                 Format.overdueSince(t),
@@ -1381,15 +1236,11 @@ private fun AllDayChip(
         }
         Text(
             if (e != null) shownTitle(e, e.title) else t?.title.orEmpty(),
-            if (part != null) Modifier.weight(1f) else Modifier,
             maxLines = 1,
-            softWrap = false,
-            // Too narrow for "…": as many letters as fit, as in the month.
-            overflow = if (narrow) TextOverflow.Clip else TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelSmall,
             color = pastText(past),
         )
-        if (part != null) Text(part, Modifier.padding(start = 8.dp), maxLines = 1, style = MaterialTheme.typography.labelSmall, color = pastText(past))
     }
 }
 
@@ -1430,17 +1281,6 @@ private fun blocks(day: LocalDate, model: CalendarModel): List<Block> {
     }
     return (events + tasks + routines).sortedBy { it.start }
 }
-
-/** What fills [day]: its timed blocks. What is shown as free, or is time away, is no planned time. Windows: useDayLoad. */
-private fun fullBlocks(day: LocalDate, model: CalendarModel): List<Block> =
-    blocks(day, model).filterNot { b -> b.event != null && (b.event.free || b.event.eventType == StatusEvents.AWAY) }
-
-/** The minutes planned on [day], overlaps once. */
-internal fun dayMinutes(day: LocalDate, model: CalendarModel): Int = CalendarStage.plannedMinutes(fullBlocks(day, model).map { it.start to it.end })
-
-/** The minutes of [day] that are taken, from and until, for the first free time on it ([Planning.firstFree]). */
-internal fun busyMinutes(day: LocalDate, model: CalendarModel): List<Pair<Int, Int>> =
-    fullBlocks(day, model).map { Dates.minuteOn(day, it.start, model.zone) to Dates.minuteOn(day, it.end, model.zone) }
 
 /** An event or task in the all-day row; the same [key] on several days makes one bar across them. */
 private data class AllDayEntry(val event: CalEvent?, val task: Task?, val key: String)
@@ -1487,8 +1327,6 @@ private fun DayColumn(
     onResizeMoment: (CalMoment, Int) -> Unit,
     lane: Dp,
     modifier: Modifier,
-    /** Set while a stretch is marked or a block's end is dragged: the finger is not scrolling then. */
-    busy: BooleanArray,
     /** Shown as the night under the day before ([NightHours]). */
     night: Boolean = false,
 ) {
@@ -1510,14 +1348,6 @@ private fun DayColumn(
     fun dp(px: Float): Dp = with(density) { px.toDp() }
 
     val buzz = rememberBuzz()
-    // Every quarter it passes is felt, the whole hour a little more.
-    val tick = { before: Long, now: Long ->
-        when (QuarterTick.of(before, now, zone)) {
-            QuarterTick.Tick.HOUR -> buzz(Buzz.HOUR)
-            QuarterTick.Tick.QUARTER -> buzz(Buzz.QUARTER)
-            null -> {}
-        }
-    }
     // A stretch of time being marked with a long press and a drag (minutes of the day), as in Google Calendar.
     var marked by remember { mutableStateOf<IntRange?>(null) }
     // The gestures below start once: after a zoom, a selection or a new form they read what holds now.
@@ -1530,9 +1360,9 @@ private fun DayColumn(
     val onBlock = { x: Float, y: Float, w: Float ->
         blocks.any { b ->
             val p = placement[b.key]
-            val room = w / density.density - lane.value
-            val part = room * density.density / (p?.columns ?: 1)
-            x >= part * (p?.column ?: 0) && x <= part * ((p?.column ?: 0) + 1) &&
+            val cols = p?.columns ?: 1
+            val left = (w - with(density) { lane.toPx() }) * (p?.column ?: 0) / cols
+            x >= left && x <= left + (w - with(density) { lane.toPx() }) / cols &&
                 y >= yOf(b.start, day, from, to, zone, hourNow) && y <= yOf(b.end, day, from, to, zone, hourNow)
         }
     }
@@ -1553,35 +1383,23 @@ private fun DayColumn(
                 onDragStart = { o ->
                     if (drag.dragging || onBlock(o.x, o.y, size.width.toFloat())) return@detectDragGesturesAfterLongPress
                     buzz(Buzz.LIFT)
-                    busy[0] = true
                     anchor = Planning.snapMinute(minuteAt(o.y) - 15).coerceIn(0, 24 * 60 - 15)
                     marked = TimeMark.range(anchor, anchor)
                 },
                 onDrag = { change, _ ->
                     if (marked == null) return@detectDragGesturesAfterLongPress
                     change.consume()
-                    val next = TimeMark.range(anchor, minuteAt(change.position.y))
-                    marked?.let { m ->
-                        tick(Dates.at(day, m.first, zone), Dates.at(day, next.first, zone))
-                        tick(Dates.at(day, m.last, zone), Dates.at(day, next.last, zone))
-                    }
-                    marked = next
+                    marked = TimeMark.range(anchor, minuteAt(change.position.y))
                 },
                 onDragEnd = {
                     marked?.let { r -> createNow(Dates.at(day, r.first, zone), Dates.at(day, r.last, zone)) }
                     marked = null
-                    busy[0] = false
                 },
-                onDragCancel = {
-                    marked = null
-                    busy[0] = false
-                },
+                onDragCancel = { marked = null },
             )
         },
     ) {
         val width = maxWidth - lane
-        // Overlapping blocks stand side by side.
-        val placeOf = { key: String -> placement[key].let { p -> (width / (p?.columns ?: 1)).let { w -> w * (p?.column ?: 0) to w } } }
         // The marked stretch: a block in the primary colour with its times.
         marked?.let { r ->
             val top = r.first / 60f * hourPx
@@ -1604,7 +1422,9 @@ private fun DayColumn(
         // Where a block is picked up, in minutes below its start (the box's 1 dp padding included).
         val padPx = with(density) { 1.dp.toPx() }
         blocks.forEach { b ->
-            val (x, blockW) = placeOf(b.key)
+            val p = placement[b.key]
+            val cols = p?.columns ?: 1
+            val col = p?.column ?: 0
             val selected = b.key == selectedKey
             val (startY, endY) = drawnSpan(b, day, night, zone, hourPx)
             val bottom = (if (selected) resizeEnd else null)?.let { yOf(it, day, from, to, zone, hourPx) } ?: endY
@@ -1615,15 +1435,15 @@ private fun DayColumn(
             // Where a block is picked up, from its real start: the hours it ran before this column count too.
             val startMinute = NightHours.minuteFrom(day, b.realStart, zone)
             val grab = { o: Offset -> (top + o.y + padPx) / hourPx * 60.0 - startMinute }
+            val x = width * col / cols
             // An event fades once it is over; an open task, and a time slot or meeting holding open
             // tasks, only after the end of their day (Wim, 2026-12-12).
             val past = if (b.task != null) model.taskPast(b.task, day) else b.event != null && model.eventPast(b.event)
             // The block a dragged task is about to snap into: lit up in the project's colour.
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
             // A narrow block (every day in Week on a phone) wraps its title over its height (BlockText).
-            val narrow = BlockText.narrow(blockW.value)
-            val upright = BlockText.upright(blockW.value, h.value)
-            val box = Modifier.offset(x = x, y = dp(top)).width(blockW).height(h).padding(1.dp)
+            val narrow = BlockText.narrow((width / cols).value)
+            val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
                 .then(if (snapTint != null) Modifier.border(3.dp, snapTint, RoundedCornerShape(BLOCK_RADIUS)) else Modifier)
             // Keyed: a block keeps its own gesture and state when the blocks around it change.
             key(b.key) {
@@ -1633,7 +1453,6 @@ private fun DayColumn(
                     past = past,
                     compact = h < TWO_LINES,
                     narrow = narrow,
-                    upright = upright,
                     height = h,
                     insertAt = hitHere?.takeIf { it.hostKey == b.key }?.index,
                     onOpen = { onSelect(null); onOpenEvent(b.event) },
@@ -1643,10 +1462,10 @@ private fun DayColumn(
                     onSelect = { onSelect(b.key) },
                     previewEnd = if (selected) resizeEnd else null,
                 )
-                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, oneLine = b.noEnd, narrow = narrow, upright = upright, height = h) { onOpenTask(b.task) }
+                b.task != null -> TaskBlock(b.task, pastColor(model.taskColor(b.task), past), drag, box, grab, oneLine = b.noEnd, narrow = narrow, height = h) { onOpenTask(b.task) }
                 // As long as its Google event; a long press lets go of it selected, with a handle on its end.
                 b.moment != null -> RoutineChip(
-                    b.moment, drag, box, grab = grab, narrow = narrow, upright = upright && !b.noEnd,
+                    b.moment, drag, box, grab = grab, narrow = narrow,
                     height = if (!b.noEnd && h >= TWO_LINES) h else null,
                     resizing = if (selected) resizeEnd?.let { Format.range(b.start, it) } else null,
                     onHold = if (b.noEnd) null else ({ onSelect(b.key) }),
@@ -1662,12 +1481,14 @@ private fun DayColumn(
             val (bStart, bEnd) = b.event?.let { it.start to it.end } ?: (b.start to b.end)
             val itemKey = b.event?.key ?: b.key
             val save: (Long) -> Unit = { end -> b.event?.let { onResizeEvent(it, end) } ?: b.moment?.let { onResizeMoment(it, ((end - bStart) / Dates.MINUTE).toInt()) } }
-            val (left, blockW) = placeOf(b.key)
+            val p = placement[b.key]
+            val cols = p?.columns ?: 1
+            val left = width * (p?.column ?: 0) / cols
             val bottom = yOf(resizeEnd ?: bEnd, day, from, to, zone, hourPx)
             val startMinute = Dates.minuteOn(day, bStart, zone)
             val label = stringResource(R.string.resize_handle)
             Box(
-                Modifier.offset(x = left + blockW / 2 - HANDLE / 2, y = dp(bottom) - HANDLE / 2).size(HANDLE)
+                Modifier.offset(x = left + width / cols / 2 - HANDLE / 2, y = dp(bottom) - HANDLE / 2).size(HANDLE)
                     .semantics { contentDescription = label }
                     .pointerInput(itemKey, day, hourPx, bStart, bEnd) {
                         var y = 0f
@@ -1675,26 +1496,19 @@ private fun DayColumn(
                             onDragStart = {
                                 y = yOf(bEnd, day, from, to, zone, hourPx)
                                 resizeEnd = bEnd
-                                busy[0] = true
                                 buzz(Buzz.LIFT)
                             },
                             onVerticalDrag = { change, dy ->
                                 change.consume()
                                 y += dy
-                                val next = Dates.at(day, Planning.resizeMinute(startMinute, from * 60 + y / hourPx * 60.0), zone)
-                                resizeEnd?.let { tick(it, next) }
-                                resizeEnd = next
+                                resizeEnd = Dates.at(day, Planning.resizeMinute(startMinute, from * 60 + y / hourPx * 60.0), zone)
                             },
                             onDragEnd = {
                                 resizeEnd?.takeIf { it != bEnd }?.let(save)
                                 resizeEnd = null
-                                busy[0] = false
                                 onSelect(null)
                             },
-                            onDragCancel = {
-                                resizeEnd = null
-                                busy[0] = false
-                            },
+                            onDragCancel = { resizeEnd = null },
                         )
                     },
                 contentAlignment = Alignment.Center,
@@ -1791,7 +1605,6 @@ private fun EventBlock(
     past: Boolean,
     compact: Boolean,
     narrow: Boolean,
-    upright: Boolean,
     height: Dp,
     insertAt: Int?,
     onOpen: () -> Unit,
@@ -1870,7 +1683,7 @@ private fun EventBlock(
         // Narrow: the icon sits inside the title, so the title gets the width (all of the block's
         // lines when it holds no tasks, one line above its tasks).
         // As in Maand, only a time slot keeps its icon there; an event's title starts at once.
-        if (narrow && !inline) NarrowTitle(if (slot) icon else null, accent, title, if (past) pastText(true) else fg, if (wrap && !compact) height else null, upright = upright && wrap)
+        if (narrow && !inline) NarrowTitle(if (slot) icon else null, accent, title, if (past) pastText(true) else fg, if (wrap && !compact) height else null)
         else Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Top) {
             TitleIcon(icon, accent)
             Spacer(Modifier.width(2.dp))
@@ -1940,15 +1753,10 @@ private val NARROW_PAD = 1.dp
  * as many letters as fit show (Wim, 2026-12-14: Maand showed more than Week).
  */
 @Composable
-private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: Color, height: Dp?, iconLabel: String = "", upright: Boolean = false) {
+private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: Color, height: Dp?, iconLabel: String = "") {
     // Tighter lines than labelSmall's 16 sp, so more of the title fits.
     val style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp, lineBreak = LineBreak.Paragraph)
     val density = LocalDensity.current
-    // A tall block in a narrow day: the title on its side, over the height of the block.
-    if (upright) {
-        UprightTitle(title, color, style)
-        return
-    }
     // [height] includes the block's 1 dp margin above and below.
     val lines = if (height == null) 1 else BlockText.lines(height.value - 2f, with(density) { style.lineHeight.toDp() }.value, NARROW_PAD.value)
     val text = buildAnnotatedString {
@@ -1978,19 +1786,6 @@ private fun NarrowTitle(icon: ImageVector?, tint: Color, title: String, color: C
 }
 
 private const val NARROW_ICON = "icon"
-
-/** One line of text turned a quarter, read from top to bottom, as long as the block is high. */
-@Composable
-internal fun UprightTitle(title: String, color: Color, style: androidx.compose.ui.text.TextStyle) {
-    Text(
-        title,
-        Modifier.layout { measurable, constraints ->
-            val p = measurable.measure(androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxHeight))
-            layout(p.height, p.width) { p.placeWithLayer((p.height - p.width) / 2, (p.width - p.height) / 2) { rotationZ = 90f } }
-        },
-        color = color, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-    )
-}
 
 /** A block's icon beside the first line of its title, as high as that line, so it stays there when the title wraps. */
 @Composable
@@ -2072,31 +1867,32 @@ private fun TaskChip(
 }
 
 @Composable
-private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, oneLine: Boolean = false, narrow: Boolean = false, upright: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
+private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, oneLine: Boolean = false, narrow: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    val kind = stringResource(R.string.kind_task)
-    val planned = Planning.planOf(t, ZoneId.systemDefault())?.let { Format.planned(t, it) }
-    // The time isn't written on the block; a screen reader still says it.
-    val spoken = Modifier.semantics {
-        contentDescription = listOfNotNull(kind, t.title, planned).joinToString()
+    // A task with no end is [oneLine] high.
+    if (narrow) {
+        // A narrow column: the icon inside the title, wrapped over the block.
+        Box(
+            modifier.plannedLook(color, surface, shape)
+                .clickable(onClick = onOpen)
+                .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
+                .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
+            contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
+        ) {
+            NarrowTitle(Icons.Outlined.TaskAlt, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, stringResource(R.string.kind_task))
+        }
+        return
     }
-    // One block, narrow or wide: its day changes width while it is dragged, and a new block would end the drag.
-    Box(
+    Row(
         modifier.plannedLook(color, surface, shape)
             .clickable(onClick = onOpen)
-            .then(spoken)
             .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
-            // A task with no end is [oneLine] high.
-            .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (oneLine) 0.dp else if (narrow) NARROW_PAD else 2.dp),
-        contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
+            .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
+        verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
     ) {
-        // A narrow column: the icon inside the title, wrapped over the block.
-        if (narrow) NarrowTitle(Icons.Outlined.TaskAlt, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, stringResource(R.string.kind_task), upright = upright && !oneLine)
-        else Row(verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top) {
-            TitleIcon(Icons.Outlined.TaskAlt, blockAccent(color), stringResource(R.string.kind_task))
-            Spacer(Modifier.width(4.dp))
-            BlockTitle(t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, 2.dp)
-        }
+        TitleIcon(Icons.Outlined.TaskAlt, blockAccent(color), stringResource(R.string.kind_task))
+        Spacer(Modifier.width(4.dp))
+        BlockTitle(t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, 2.dp)
     }
 }

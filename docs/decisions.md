@@ -1,20 +1,16 @@
 # Technical decisions
 
-## 2026-12-28: The calendar simplified to a month and its hours, with vibrations
+## 2026-12-28: Back to the views with tabs
 
-The one calendar view of earlier today had three stages and a wide day. In use it was "nogal veel" (Wim). Now there are two:
-the month, and hours. What was weighed in the mockups:
+The one calendar view (v3.26.0) and its simpler version with a month and hours (v3.27.0) did not work for Wim in use. He asked for
+the calendar as it was before, with the tabs Planning, Maand, Week, 3 dagen and Dag on top, and everything else made since
+kept. Both were undone in the code (PR 494 and PR 497), on every platform. What stays:
 
-- **Phone**: a small month with the list, or one day with hours. A week with hours on a phone was dropped (columns too narrow),
-  a sideways swipe between days too. Every day is in the list, per week, so the week and the weekend can be seen.
-- **PC, website, tablet**: the full month and the week, both over the whole calendar. No list there: the month already
-  has the titles. A chevron per week instead of a grip or buttons.
-- **Dragging** goes to the hours by itself on a phone, since that is where a time can be aimed at; holding still
-  opens or closes a day anywhere, with times long enough not to happen while passing.
-- **An item over several days** is a row on each day, as in Google Calendar; lines and strips beside the days were tried and rejected.
-- **A drop on a day of the month** plans at the first free time instead of the whole day.
-- The synced settings keep their format: `schedule` reads as the month.
-- **Vibrations** use Compose's own haptic effects: no permission, no dependency. The plan is in `design.md`.
+- The repairs of the audits, also those in the calendar that the old views needed too: the list no longer loads on by itself for years
+  when nothing is planned, it is one stop for the Tab key, drops after a pinch land on the right hour, and an
+  open calendar goes along to the new day after midnight.
+- The layout of a tablet for a phone on its side, and the vibrations on the phone (`docs/design.md`).
+- The synced settings never changed format, so nothing has to be converted.
 
 ## 2026-12-28: The time zone only when it matters, Open-Meteo in the weather's own line
 
@@ -4528,28 +4524,6 @@ Planner". He approved a mockup of it. The rules are in `docs/planner-spec.md`, "
   `planning`. `dateIs` is still written, so an older version of the app keeps working, though it doesn't show a
   deadline kept in Planner.
 - Writing ClickUp's start date is tested with imitated answers only, not on a real task.
-
-## 2026-12-28: One calendar view instead of five
-
-Wim found the month and week views not made for a phone. After fourteen rounds of mockups he chose one calendar
-for every screen, and asked for the same behaviour on the phone, the tablet, the PC and the website.
-
-- **What:** the month with titles, a small month over the list of days, and the week with hours and one wide day are
-  stages of the same calendar. A handle on its edge moves between them. Dag, 3 dagen, the view buttons and
-  the fold-out month are gone. The rules are in `docs/planner-spec.md`, "One calendar view".
-- **Why no Dag:** the chosen day is wide in the week, so it has room for titles while the rest of the week stays in sight.
-- **Why a visible handle and not only a swipe:** the same control in every stage shows that there is more, and shows the way back.
-- **Each platform keeps its own look** (Wim): Material's drag handle and tonal blocks on Android, Fluent's splitter on the PC and the
-  website. Only Taken is a bottom sheet on the phone, as Material advises against stacked sheets.
-- **Deliberate difference:** a free hour in a narrow day makes something at once with a mouse; by touch the first tap makes
-  the day wide, as a finger can't aim at an hour there.
-- **Rejected on the way:** a week that opens inside the month on the PC (not consistent with the phone), a week without a wide day,
-  an arrow at the title to fold out the month, coloured lines for longer events in the small month, and a separate layout for very large screens.
-- **The list has no month headings any more:** the small month above it (or beside the week) shows which month it is.
-- **A small month scrolled more than a year away shows no planned hours** until a day in it is chosen, as everything in between
-  would have to load too. The list fills the screen by itself for at most half a year; further it grows only by scrolling.
-- **Stored data is unchanged:** the synced `view` keeps `month`, `schedule` and `week`; `day` and `3day` from older versions open the week.
-- This replaces the fold-out month (2026-11-29), the row of view buttons (2026-12-14) and "a clicked day always opens Dag" (2026-12-17).
 
 ## 2026-12-28: A phone on its side gets the rail
 

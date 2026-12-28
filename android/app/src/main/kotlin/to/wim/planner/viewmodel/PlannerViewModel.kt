@@ -80,18 +80,16 @@ import to.wim.planner.data.repo.PlannerState
 import to.wim.planner.data.repo.RoutineWriteException
 import to.wim.planner.data.repo.ProfileStore
 import to.wim.planner.data.repo.RoutinesState
+import to.wim.planner.ui.Buzz
 import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.Routines
 import to.wim.planner.data.model.CalMoment
-import to.wim.planner.ui.Buzz
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 
 /** Device-only view state (spec: not in the synced document). */
 data class ViewState(
-    val view: CalView = CalView.WEEK,
-    /** The chosen day: the one with hours on a phone, the one at the top of the list, the filled one in the small month. */
+    val view: CalView = CalView.THREE_DAYS,
     val anchor: LocalDate = LocalDate.now(),
     val onboarded: Boolean = false,
     /**
@@ -103,21 +101,11 @@ data class ViewState(
     val ready: Boolean = false,
     /** Material You colours from the wallpaper (Android 12+, this device only, off by default as Time Tracker). */
     val dynamicColor: Boolean = false,
-    /** Whether the calendar has the full month and the week of seven days ([CalendarStage.PHONE]); the screen tells. */
-    val wide: Boolean = false,
-    /** Whether the tasks are a sheet under the calendar, not beside it; the screen tells. */
-    val docked: Boolean = true,
-    /** A day of the month on screen when the month was scrolled away from the chosen day's; null: that one. */
-    val monthShown: LocalDate? = null,
-    /** The place a tapped day was opened from, for Back; null when Back has nothing to return to. */
-    val backTo: DayOpen.Place? = null,
-    /** Counts the taps on Vandaag, so the month scrolls back to today even when it is already on its month. */
+    /** The view and day a tapped day was opened from, for Back; null when Back has nothing to return to. */
+    val backTo: Pair<CalView, LocalDate>? = null,
+    /** Counts the taps on Vandaag, so Planning and Maand scroll back to today even when they are already on its day or month. */
     val todayRequest: Int = 0,
-    /** Counts the times the full month must go to the chosen day's (or the shown) month, and the list to the chosen day. */
-    val monthJump: Int = 0,
-    val listJump: Int = 0,
-    /** The first day of the list, and the weeks it holds; it grows as it is scrolled (endless, as Google Calendar). */
-    val listFrom: LocalDate = anchor,
+    /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
     val scheduleWeeks: Int = CalendarRange.SCHEDULE_WEEKS,
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
     val tasksHidden: Set<String> = emptySet(),
@@ -136,8 +124,6 @@ data class ViewState(
     val side: MainTab = MainTab.TASKS,
     /** On a phone the list under the calendar is half open (else folded down to its buttons; this device, remembered). */
     val sheetOpen: Boolean = false,
-    /** Whether the hours show for as long as that list is open; not once the month was opened again by hand. */
-    val sheetWeek: Boolean = true,
     /** The period Tijd's list shows (this device only; only in Tijd's filter, Alle unless chosen; Wim, 2026-12-16). */
     val timePeriod: TimePeriod = TimePeriod(TimePeriod.Kind.ALL),
     /** The period of the summary on top of Tijd ([TimePeriods.STATS], this device only): only what it counts. */
@@ -174,13 +160,10 @@ data class ViewState(
     val routinesPeriod: TimePeriod = TimePeriod(),
     /** Niet ingepland beside the calendar: only routines not planned yet in their current period. */
     val routinesUnplanned: Boolean = false,
-    /** The hour grid's vertical zoom ([to.wim.planner.ui.calendar.GridZoom], this device only). */
+    /** The hour grid's vertical zoom in Dag, 3 dagen and Week ([to.wim.planner.ui.calendar.GridZoom], this device only). */
     val gridZoom: Float = 1f,
     /** Taken shows complete tasks too (of sources that load them; this device only, off by default). */
 ) {
-    /** The stage of the calendar on screen. */
-    val stage: CalView get() = CalendarStage.of(view, docked && sheetOpen, sheetWeek)
-
     /** Every filter of Taken together. */
     val tasksPanelFilter: PanelTaskFilter get() = PanelTaskFilter(tasksHidden, tasksFilter, tasksDates, tasksUnplanned)
 }
@@ -327,11 +310,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     val notices: SharedFlow<Notice> = _notices.asSharedFlow()
 
-    /** A timer that just started: its screen opens (TimeTracking.openAfterStart). */
     /** What the phone lets feel for a task, routine or timer, at the tap itself ([Buzz]). */
     private val _felt = MutableSharedFlow<Buzz>(extraBufferCapacity = 4)
     val felt: SharedFlow<Buzz> = _felt.asSharedFlow()
 
+    /** A timer that just started: its screen opens (TimeTracking.openAfterStart). */
     private val _started = MutableSharedFlow<TimeEntry>(extraBufferCapacity = 4)
     val started: SharedFlow<TimeEntry> = _started.asSharedFlow()
 
@@ -518,7 +501,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun visibleDays(): List<LocalDate> {
         val v = _view.value
-        return CalendarRange.shown(v.stage, v.wide, v.anchor, v.monthShown, v.listFrom, v.scheduleWeeks, settings.value.weekStart)
+        return CalendarRange.days(v.view, v.anchor, settings.value.weekStart, v.scheduleWeeks)
     }
 
     /**
@@ -536,7 +519,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun window(ahead: Boolean = false): Pair<Long, Long> {
         val days = visibleDays()
-        val top = CalendarRange.firstOnScreen(_view.value.stage, days)
+        val top = CalendarRange.firstOnScreen(_view.value.view, days)
         val around = if (ahead) listOf(top.minusWeeks(AHEAD_WEEKS), days.last().plusWeeks(AHEAD_WEEKS)) else listOf(top, days.last())
         val (first, end) = CalendarRange.loadWindow(around, settings.value.weekStart)
         return Dates.startOfDay(first, zone) to Dates.startOfDay(end, zone)
@@ -553,7 +536,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val from = Dates.startOfDay(days.first(), zone)
         val to = Dates.startOfDay(days.last().plusDays(1), zone)
         val data = state.value.data
-        val top = Dates.startOfDay(CalendarRange.firstOnScreen(_view.value.stage, days), zone)
+        val top = Dates.startOfDay(CalendarRange.firstOnScreen(_view.value.view, days), zone)
         val inside = { a: Long, b: Long -> b > a && top >= a && to <= b }
         val busy = loading
         if (busy != null && inside(busy.first, busy.second)) return
@@ -593,63 +576,31 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    /**
-     * [v] with [day] as the chosen day: the month, the list and the week all go there. The list keeps its
-     * days when it holds that day already, else it starts on its week.
-     */
-    private fun goTo(v: ViewState, day: LocalDate): ViewState {
-        val listed = CalendarRange.keepsList(v.listFrom, v.scheduleWeeks, day, settings.value.weekStart)
-        return v.copy(
-            anchor = day, monthShown = null, monthJump = v.monthJump + 1, listJump = v.listJump + 1,
-            listFrom = if (listed) v.listFrom else day, scheduleWeeks = if (listed) v.scheduleWeeks else CalendarRange.SCHEDULE_WEEKS,
-        )
-    }
-
-    /** Takes over [next] as the calendar's place: kept on this device, and loaded when its days aren't yet. */
-    private fun show(next: ViewState) {
-        _view.value = next
-        viewModelScope.launch {
-            device.set(KEY_ANCHOR, next.anchor.toString())
-            device.set(KEY_VIEW, next.view.id)
-        }
-        reloadIfNeeded()
-    }
-
-    /** The handle, the arrow of a week or Settings: the calendar goes to another stage, on the chosen day. */
     fun setView(v: CalView) {
+        // A view chosen with the buttons on top: Back no longer returns.
         val now = _view.value
-        val moves = CalendarStage.of(v) != now.stage
-        // Scrolled to another month first: that month is what goes on, not the day chosen before.
-        val other = now.monthShown?.takeIf { YearMonth.from(it) != YearMonth.from(now.anchor) }
-        // The month opens again on the weeks it was left on. Back no longer returns: this stage was chosen.
-        show((if (moves) goTo(now, other ?: now.anchor) else now).copy(view = v, monthJump = now.monthJump, sheetWeek = false, backTo = null))
-    }
-
-    /** Whether the calendar is [wide], and whether the tasks lie under it ([docked]). */
-    fun setLayout(wide: Boolean, docked: Boolean) {
-        if (wide == _view.value.wide && docked == _view.value.docked) return
-        _view.value = _view.value.copy(wide = wide, docked = docked)
-        if (_view.value.ready) reloadIfNeeded()
-    }
-
-    /** The arrows and a swipe over the dates: a week on or back in the week, else a month; the full month only scrolls there. */
-    fun step(forward: Boolean) {
-        val v = _view.value
-        if (v.stage == CalView.WEEK) return pickDay(v.anchor.plusWeeks(if (forward) 1 else -1))
-        val day = CalendarStage.stepMonth(v.monthShown ?: v.anchor, forward, LocalDate.now())
-        if (!v.wide) return setAnchor(day)
-        _view.value = v.copy(monthShown = day, monthJump = v.monthJump + 1)
+        val toToday = CalendarRange.opensOnToday(now.view, v, now.anchor, LocalDate.now())
+        _view.value = now.copy(
+            view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null,
+            todayRequest = if (toToday) now.todayRequest + 1 else now.todayRequest,
+        )
+        viewModelScope.launch { device.set(KEY_VIEW, v.id) }
         reloadIfNeeded()
     }
 
-    /** Pulled on past the end or the top of the hours: the next or previous day, on a wide screen the week. */
-    fun pullOn(forward: Boolean) {
-        val v = _view.value
-        pickDay(v.anchor.plusDays((if (v.wide) 7L else 1L) * if (forward) 1 else -1))
-    }
+    fun step(forward: Boolean) = setAnchor(CalendarRange.step(_view.value.view, _view.value.anchor, forward))
 
-    /** Vandaag: today in every stage. */
-    fun today() = show(goTo(_view.value, LocalDate.now()).let { it.copy(todayRequest = it.todayRequest + 1) })
+    /** Moves the 3-day view [days] days back or forward (a swipe moves it day by day). */
+    fun shiftDays(days: Int) = setAnchor(_view.value.anchor.plusDays(days.toLong()))
+
+    /**
+     * Vandaag: today in every view. The Planning list is scrolled, not stepped, so a list that
+     * already starts at today would not move: [ViewState.todayRequest] tells it to scroll back.
+     */
+    fun today() {
+        setAnchor(LocalDate.now())
+        _view.value = _view.value.copy(todayRequest = _view.value.todayRequest + 1)
+    }
 
     /** Taken's own project filter (this device). */
     fun setTasksHidden(ids: Set<String>) {
@@ -681,7 +632,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(DeviceKeys.TIME_INVOICED, if (show) null else "0") }
     }
 
-    /** The hour grid's zoom, set by a pinch or Reset zoom (this device). */
+    /** The hour grid's zoom, set by a pinch or Reset zoom (this device; one level for Dag, 3 dagen and Week). */
     fun setGridZoom(zoom: Float) {
         val z = to.wim.planner.ui.calendar.GridZoom.clamp(zoom)
         _view.value = _view.value.copy(gridZoom = z)
@@ -854,20 +805,15 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_SIDE, list.id) }
     }
 
-    /**
-     * The phone's list under the calendar half open or folded down (this device, remembered). Open, the hours
-     * show, so a task can be dropped on one; shut, the month comes back.
-     */
-    fun setSheetOpen(open: Boolean) {
-        if (_view.value.sheetOpen == open) return
-        _view.value = _view.value.copy(sheetOpen = open, sheetWeek = open)
-        reloadIfNeeded()
-        viewModelScope.launch { device.set(KEY_SHEET_OPEN, if (open) "1" else null) }
-    }
+    /** The phone's list under the calendar half open or folded down (this device, remembered). */
+    // Only kept for the next start: the sheet itself holds whether it is open, so settling it doesn't
+    // rebuild every screen that reads the view (a stutter at the end of each drawer drag).
+    private var sheetOpenKept: Boolean? = null
 
-    /** With the list open the hours come back for the next task, after one was dropped on a day of the month. */
-    fun hoursWithSheet() {
-        if (!_view.value.sheetWeek) _view.value = _view.value.copy(sheetWeek = _view.value.sheetOpen)
+    fun setSheetOpen(open: Boolean) {
+        if ((sheetOpenKept ?: _view.value.sheetOpen) == open) return
+        sheetOpenKept = open
+        viewModelScope.launch { device.set(KEY_SHEET_OPEN, if (open) "1" else null) }
     }
 
     // Routines (docs/planner-spec.md, "Routines"): kept in the person's own Notion ([RoutineStore]).
@@ -1330,9 +1276,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** Planning scrolled to its top: four weeks earlier above it; false when it can't (yet). */
     fun earlierSchedule(): Boolean {
         val v = _view.value
-        if (state.value.loading) return false
-        val (from, weeks) = CalendarRange.earlierSchedule(v.listFrom, v.scheduleWeeks) ?: return false
-        _view.value = v.copy(listFrom = from, scheduleWeeks = weeks)
+        if (v.view != CalView.SCHEDULE || state.value.loading) return false
+        val (anchor, weeks) = CalendarRange.earlierSchedule(v.anchor, v.scheduleWeeks) ?: return false
+        _view.value = v.copy(anchor = anchor, scheduleWeeks = weeks)
+        viewModelScope.launch { device.set(KEY_ANCHOR, anchor.toString()) }
         reloadIfNeeded()
         return true
     }
@@ -1340,37 +1287,35 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** The Planning list reached its end: four more weeks, loaded as any other range. */
     fun extendSchedule() {
         val v = _view.value
-        if (v.scheduleWeeks >= CalendarRange.SCHEDULE_MAX_WEEKS) return
+        if (v.view != CalView.SCHEDULE || v.scheduleWeeks >= CalendarRange.SCHEDULE_MAX_WEEKS) return
         _view.value = v.copy(scheduleWeeks = v.scheduleWeeks + CalendarRange.SCHEDULE_WEEKS)
         reloadIfNeeded()
     }
 
-    /** Goes to [day]: the chosen one from now on. */
-    fun setAnchor(day: LocalDate) = show(goTo(_view.value, day))
+    fun setAnchor(day: LocalDate) {
+        if (day == _view.value.anchor) return
+        val before = visibleDays()
+        _view.value = _view.value.copy(anchor = day, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
+        if (visibleDays() != before) reloadIfNeeded()
+    }
 
-    private var scrollLoad: Job? = null
+    private var monthLoad: Job? = null
 
-    /** What a scroll moved on to is kept and loaded once the scrolling rests a moment, so a long fling doesn't start a load for all it passes. */
-    private fun loadOnceAtRest() {
-        scrollLoad?.cancel()
-        scrollLoad = viewModelScope.launch {
+    /**
+     * Maand scrolled to another month ([day] in it): the title follows at once, its items load once the
+     * scrolling rests there a moment, so a long fling doesn't start a load for every month it passes.
+     */
+    fun monthScrolled(day: LocalDate) {
+        _view.value = _view.value.copy(anchor = day)
+        monthLoad?.cancel()
+        monthLoad = viewModelScope.launch {
             delay(MONTH_REST_MS)
-            device.set(KEY_ANCHOR, _view.value.anchor.toString())
+            // Another day opened or chosen meanwhile has done its own loading.
+            if (_view.value.anchor != day) return@launch
+            device.set(KEY_ANCHOR, day.toString())
             reloadIfNeeded()
         }
-    }
-
-    /** The month was scrolled to another month ([day] in it): the title follows at once, the chosen day stays. */
-    fun monthScrolled(day: LocalDate) {
-        _view.value = _view.value.copy(monthShown = day)
-        loadOnceAtRest()
-    }
-
-    /** The list was scrolled to [day]: that is the chosen one, in the small month and the week too. */
-    fun listScrolled(day: LocalDate) {
-        if (day == _view.value.anchor && _view.value.monthShown == null) return
-        _view.value = _view.value.copy(anchor = day, monthShown = null)
-        loadOnceAtRest()
     }
 
     fun open(target: String?) {
@@ -1581,34 +1526,31 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { device.set(KEY_NOTIFY_ASKED, "1") }
     }
 
-    /** A day asked for from outside (a widget, a notification): in the full month it opens as a tap there does. */
-    fun showDay(day: LocalDate) = if (_view.value.let { it.stage == CalView.MONTH && it.wide }) openDay(day) else setAnchor(day)
-
-    /** A day chosen without leaving the stage: the list or the hours go there. The full month stays on its weeks. */
-    fun pickDay(day: LocalDate) {
-        val v = _view.value
-        show(goTo(v, day).copy(monthJump = v.monthJump))
-    }
-
-    /** The hours of [day]: on a phone that day, else its week. From the month Back returns ([back], Wim, 2026-12-17). */
+    /** A day tapped in another view: it opens in Dag ([DayOpen]); Back returns to that view ([back], Wim, 2026-12-17). */
     fun openDay(day: LocalDate) {
         val v = _view.value
-        val back = DayOpen.backTo(DayOpen.Place(v.stage, v.anchor, v.monthShown, v.monthJump), v.backTo)
-        show(goTo(v, day).copy(view = if (v.stage == CalView.WEEK) v.view else CalView.WEEK, monthJump = v.monthJump, backTo = back))
+        val target = DayOpen.target(v.view)
+        val back = DayOpen.backTo(v.view, v.anchor, v.backTo)
+        _view.value = v.copy(anchor = day, view = target, backTo = back, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        viewModelScope.launch {
+            device.set(KEY_ANCHOR, day.toString())
+            device.set(KEY_VIEW, target.id)
+        }
+        // Only when the day isn't loaded yet, as every other move and the PC (loadShown): a full
+        // reload on every tapped day made the day blink and wait for the network (2026-12-10).
+        reloadIfNeeded()
     }
 
-    /** A dragged item was lifted in the small month's list: the hours of the day it is on, to drop it on one. */
-    fun hoursForDrag(day: LocalDate?) {
-        val v = _view.value
-        if (v.wide || v.stage == CalView.WEEK) return
-        show(goTo(v, day ?: v.anchor).copy(view = CalView.WEEK, backTo = null))
-    }
-
-    /** Back after a tapped day: the stage and day it was opened from, the month on the weeks it had. */
+    /** Back after a tapped day: the view and day it was opened from. */
     fun back() {
         val v = _view.value
-        val to = v.backTo ?: return
-        show(goTo(v, to.anchor).copy(view = to.view, monthShown = to.monthShown, monthJump = to.monthJump, backTo = null))
+        val (view, anchor) = v.backTo ?: return
+        _view.value = v.copy(view = view, anchor = anchor, backTo = null, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        viewModelScope.launch {
+            device.set(KEY_ANCHOR, anchor.toString())
+            device.set(KEY_VIEW, view.id)
+        }
+        reloadIfNeeded()
     }
 
 
@@ -2151,7 +2093,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch { _notices.emit(Notice.TimerAlreadyRunning) }
                 return@start
             }
-            // Toggl's own start lets it feel itself.
             if (p.toggl == null) _felt.tryEmit(Buzz.TIMER_ON)
             var held = true
             fun release() { if (held) oneAtATime.release(startKey).also { held = false } }

@@ -36,18 +36,6 @@ class DragControllerTest {
     }
 
     @Test
-    fun anAllDayEventLandsAsFarBeforeTheFingerAsItWasPickedUp() {
-        val drag = DragController()
-        val day = LocalDate.of(2026, 12, 10)
-        // Picked up on its third day.
-        drag.start(DragItem.EventItem(event.copy(allDay = true)), Offset.Zero, Any(), grab = 2 * 1440.0)
-        assertEquals(LocalDate.of(2026, 12, 8), drag.dropDay(day))
-        val timed = DragController()
-        timed.start(DragItem.EventItem(event), Offset.Zero, Any(), grab = 90.0)
-        assertEquals(day, timed.dropDay(day))
-    }
-
-    @Test
     fun movingAfterTheDragEndedLeavesNoHitBehind() {
         val drag = DragController()
         drag.register("grid") { DropHit.Taken }
@@ -126,82 +114,5 @@ class DragControllerTest {
         day = LocalDate.of(2026, 12, 4)
         drag.end(src)
         assertEquals(listOf<DropHit?>(DropHit.AllDay(LocalDate.of(2026, 12, 4))), drops)
-    }
-
-    @Test
-    fun anItemLetGoWhereItWasLiftedIsOnlyHeld() {
-        val drag = DragController()
-        val drops = mutableListOf<DropHit?>()
-        var held = 0
-        drag.onDrop = { _, h -> drops += h }
-        drag.register("grid") { DropHit.AllDay(LocalDate.of(2026, 12, 3)) }
-        val src = Any()
-        drag.start(DragItem.EventItem(event), Offset.Zero, src, day = LocalDate.of(2026, 12, 3)) { held++ }
-        assertEquals(LocalDate.of(2026, 12, 3), drag.day)
-        drag.moveTo(Offset(2f, 2f), src)
-        // Another finger lifts: nothing.
-        drag.release(Any(), 8f)
-        assertTrue(drag.dragging)
-        drag.release(src, 8f)
-        assertEquals(1, held)
-        assertFalse(drag.dragging)
-        assertNull(drag.day)
-        assertTrue(drops.isEmpty())
-        // Moved away it drops, also when it came back.
-        drag.start(DragItem.EventItem(event), Offset.Zero, src) { held++ }
-        drag.moveTo(Offset(40f, 0f), src)
-        drag.moveTo(Offset.Zero, src)
-        drag.release(src, 8f)
-        assertEquals(1, held)
-        assertEquals(1, drops.size)
-    }
-
-    @Test
-    fun heldOnSomethingLongEnoughItOpensOnce() {
-        val drag = DragController()
-        var opened = 0
-        val hold = { _: Offset -> DragHold("grip", 800) { opened++ } }
-        drag.registerHold("grip", hold)
-        val src = Any()
-        // Nothing dragged: nothing opens.
-        assertFalse(drag.hold(0))
-        drag.start(DragItem.EventItem(event), Offset.Zero, src)
-        assertFalse(drag.hold(1000))
-        assertFalse(drag.hold(1400))
-        assertEquals("grip", drag.heldOn)
-        assertEquals(0.5f, drag.heldFor, 0.01f)
-        assertTrue(drag.hold(1800))
-        assertNull(drag.heldOn)
-        // Still on it: it has to leave first.
-        for (t in 1816L..6000L step 16) assertFalse(drag.hold(t))
-        assertEquals(1, opened)
-        drag.cancel(src)
-        assertEquals(0f, drag.heldFor, 0f)
-    }
-
-    @Test
-    fun aHoldThatLeavesDoesNotTakeAnothersWithIt() {
-        val drag = DragController()
-        val first = { _: Offset -> DragHold("first", 100) {} }
-        val second = { _: Offset -> DragHold("second", 100) {} }
-        drag.registerHold("month", first)
-        drag.registerHold("month", second)
-        drag.unregisterHold("month", first)
-        drag.start(DragItem.EventItem(event), Offset.Zero)
-        drag.hold(0)
-        assertEquals("second", drag.heldOn)
-        drag.stop()
-        assertFalse(drag.dragging)
-        assertNull(drag.heldOn)
-    }
-
-    @Test
-    fun whatLiesOverTheCalendarIsNotHeldOn() {
-        val drag = DragController()
-        drag.register("taken") { DropHit.Taken }
-        drag.registerHold("grip") { DragHold("grip", 100) {} }
-        drag.start(DragItem.EventItem(event), Offset.Zero)
-        drag.hold(0)
-        assertNull(drag.heldOn)
     }
 }

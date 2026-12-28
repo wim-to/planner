@@ -24,6 +24,14 @@ class HoldTrackerTest {
     }
 
     @Test
+    fun aLostFingerIsADrag() {
+        val h = HoldTracker()
+        h.start(0f, 0f)
+        h.lost()
+        assertFalse(h.isHold(21f))
+    }
+
+    @Test
     fun startResets() {
         val h = HoldTracker()
         h.start(0f, 0f)

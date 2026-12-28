@@ -64,11 +64,9 @@ Google account, and the two synced documents.
   Alle afspraken". "This and following" ends the old series just before the instance (RRULE UNTIL)
   and starts a new one with the same rule.
 - **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
-- **Moving around:** the calendar is a month and its hours (`viewmodel/CalendarStage.kt`, `ui/calendar/Stages.kt`). On a
-  phone the small month (`MonthView.kt`) over the list (`ScheduleView.kt`), or the row of dates over one day's hours
-  (`TimeGrid.kt`), with a handle between them; on a wide screen the full month or the week. Pulling past the end of the hours
-  goes on (`EdgePull.kt`); holding a dragged item opens a day or the month (`DragDwell.kt`). Vibrations: `ui/Haptics.kt`,
-  the plan is in `design.md`.
+- **Moving around:** tap the month in the top bar to fold out the months (`ui/calendar/MiniMonth.kt`; as many side by side as fit, `MiniMonthLayout.kt`, with a band under the days on screen)
+  and tap a day to go there. The view (Dag, 3 dagen, Week, Maand, Planning: `ui/calendar/ScheduleView.kt`) is chosen in the row of buttons under the top bar (it slides away while the Taken sheet is pulled up), or on a wide screen (tablet, unfolded phone) with the
+  segmented buttons in the top bar.
 - **Time:** the menu's **Tijd** opens Recent (the last 15 stopped entries, with ▶) and, when more
   than one timer runs, Lopende timers ("Hier verdergaan" makes one this phone's timer for the
   bar, the notification and the widgets). The timer notification is public, so it shows on the
@@ -114,7 +112,7 @@ Glance widgets, refreshed by `Background.update`:
 | Taken (`TasksWidgetReceiver`) | Open tasks by deadline group with counts, with Taken's own filters | ▶ starts a timer (or opens the app when one runs), ■ stops it; a task opens it |
 | Nu (`NextWidgetReceiver`) | The running timer large, or play with today's total and the last thing timed; wide, what comes next | ■ stops; ▶ opens the new-timer form; the chip starts that entry again |
 | Dag (`TodayWidgetReceiver`) | Today as a timeline with a now line; wide, the time worked beside it | A block opens it; the strip opens Tijd |
-| Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines; planned routines too | A day opens it in the calendar |
+| Week (`WeekWidgetReceiver`) | This week: rows with load, titles and deadlines, or seven mini timelines; planned routines too | A day opens it in the day view |
 | Tijd (`TimerWidgetReceiver`) | Time worked today per project, the running timer; wide, a bar per day of the week | ■ stops; ▶ opens the new-timer form |
 | Maand (`MonthWidgetReceiver`) | This month, today, deadline rings, dots or first titles | A day opens it |
 | Routines (`RoutinesWidgetReceiver`) | Today's routines and the counted ones under the Routines tab's headings, the icon drawn from the app's own icons (`IconBitmaps`) | The tick circle ticks the next moment off (or +1); a row opens the routine, the title Routines; + a new routine |

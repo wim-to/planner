@@ -28,7 +28,6 @@ test('arrows turn the calendar page only from the page or the calendar', () => {
   assert.equal(arrowsMoveCalendar({ tagName: 'BUTTON', role: '', inCalendar: true }), true);
   assert.equal(arrowsMoveCalendar({ tagName: 'BUTTON', role: 'radio', inCalendar: true }), false);
   assert.equal(arrowsMoveCalendar({ tagName: 'SELECT', inCalendar: true }), false);
-  assert.equal(arrowsMoveCalendar({ tagName: 'DIV', role: 'separator', inCalendar: true }), false);
 });
 
 test('joinParts leaves out empty parts, so no stray separators', () => {

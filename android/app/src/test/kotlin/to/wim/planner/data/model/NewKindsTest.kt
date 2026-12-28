@@ -19,12 +19,15 @@ class NewKindsTest {
     }
 
     @Test
-    fun `plus makes it on the chosen day, in a full month scrolled on in that month`() {
-        val chosen = java.time.LocalDate.of(2026, 12, 9)
-        val other = java.time.LocalDate.of(2027, 2, 1)
-        assertEquals(chosen, NewKinds.plusDay(true, chosen, null))
-        assertEquals(other, NewKinds.plusDay(true, chosen, other))
-        assertEquals(chosen, NewKinds.plusDay(false, chosen, other))
+    fun `plus makes it on today when shown, else on the day the view shows`() {
+        val today = java.time.LocalDate.of(2026, 12, 9)
+        val week = (0L until 7L).map { java.time.LocalDate.of(2026, 12, 7).plusDays(it) }
+        assertEquals(today, NewKinds.plusDay(week, java.time.LocalDate.of(2026, 12, 7), today))
+        val day = java.time.LocalDate.of(2026, 12, 23)
+        assertEquals(day, NewKinds.plusDay(listOf(day), day, today))
+        val later = week.map { it.plusWeeks(2) }
+        assertEquals(later[3], NewKinds.plusDay(later, later[3], today))
+        assertEquals(later[0], NewKinds.plusDay(later, today, today))
     }
 
     @Test

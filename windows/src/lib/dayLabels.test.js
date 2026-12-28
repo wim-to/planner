@@ -126,7 +126,7 @@ test('dayBlocks puts labels on the day line, not in the all-day row; Planning sh
   assert.deepEqual(day.allDay.map((b) => b.event.title), ['Vakantie']);
   assert.deepEqual(day.timed.map((b) => b.event.title), ['Team']);
   const list = scheduleDays({ days: [d0, at(24, 0), at(25, 0)], today: d0, ...data });
-  assert.deepEqual(list.map((x) => [x.day.getDate(), x.items.length, x.labels.length]), [[22, 2, 1], [24, 0, 0], [25, 0, 1]]);
+  assert.deepEqual(list.map((x) => [x.day.getDate(), x.items.length, x.labels.length]), [[22, 2, 1], [25, 0, 1]]);
 });
 
 test('withCompact keeps the choice only where it differs from the default', () => {
