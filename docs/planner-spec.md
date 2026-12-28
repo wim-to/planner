@@ -243,6 +243,8 @@ count routine, and a tap marks the next moment, also hours ahead (he sometimes f
 that names the moment's time when the day has several; a routine that can be skipped
 has a skip button next to it. Routines can be ticked in the drawer too. Pinch zoom on the calendar stretches
 the drawn grid and lays it out again only every 15% and when the fingers lift, so it doesn't stutter.
+The new layout and its scroll position show in the same frame, and how a title wraps is known before it is
+drawn, so no text of other hours or other line breaks flash up while pinching (Wim, 2026-12-28).
 The summary on top of Taken, Routines and Tijd folds: a tap on its top or the chevron in its corner
 hides everything under the bar (the list per project or category and the line under it), kept per tab
 on this device (the key `summary` in that tab's folded groups). On the PC and website only a

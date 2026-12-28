@@ -59,4 +59,21 @@ class GridZoomTest {
         assertTrue(GridZoom.relayout(3.8f, GridZoom.MAX))
         assertFalse(GridZoom.relayout(GridZoom.MAX, GridZoom.MAX))
     }
+
+    @Test
+    fun `the stretched grid stands where the next layout puts it`() {
+        // Where a place 700 px down the grid shows, stretched and laid out again: the same spot.
+        fun spots(scroll: Float, focus: Float, stretch: Float, most: Float): Pair<Float, Float> {
+            val stretched = 700f * stretch - scroll + GridZoom.stretchShift(scroll, focus, stretch, most)
+            val laidOut = 700f * stretch - GridZoom.anchorScroll(scroll, focus, 60f, 60f * stretch).coerceAtMost(most)
+            return stretched to laidOut
+        }
+        for ((scroll, focus, stretch) in listOf(Triple(400f, 300f, 1.14f), Triple(400f, 300f, 0.9f), Triple(0f, 500f, 0.9f), Triple(900f, 0f, 1.1f))) {
+            val (stretched, laidOut) = spots(scroll, focus, stretch, 950f)
+            assertEquals(laidOut, stretched, 0.01f)
+        }
+        // The fingers keep their time in the middle of the day, and the day never leaves its top.
+        assertEquals(-42f, GridZoom.stretchShift(400f, 300f, 1.06f, 2000f), 0.01f)
+        assertEquals(0f, GridZoom.stretchShift(0f, 500f, 0.9f, 2000f), 0f)
+    }
 }

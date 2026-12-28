@@ -34,4 +34,8 @@ object BlockText {
     fun cutsWord(text: String, lineEnds: List<Int>): Boolean = lineEnds.dropLast(1).any { end ->
         end in 1 until text.length && !text[end - 1].isWhitespace() && text[end - 1] != '-' && !text[end].isWhitespace()
     }
+
+    /** Over how many of [lines] a title breaking at [lineEnds] is shown: one when a word would be cut on them. */
+    fun fitting(text: String, lineEnds: List<Int>, lines: Int): Int =
+        if (lines <= 1 || cutsWord(text, lineEnds.take(lines))) 1 else lines
 }
