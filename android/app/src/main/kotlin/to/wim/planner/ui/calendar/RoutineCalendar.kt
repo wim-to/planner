@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -144,9 +145,12 @@ fun RoutineChip(
     val state = stringResource(stateName(m.state))
     Row(
         modifier.plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
-            .clickable(role = Role.Button) { open(m) }
-            .dragSource(drag, grab, onHold = onHold) { DragItem.RoutineItem(m.routine, m) }
-            .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
+            // In the month the week under it takes the taps (MonthWeek), and nothing moves.
+            .then(if (month) Modifier else Modifier.clickable(role = Role.Button) { open(m) }.dragSource(drag, grab, onHold = onHold) { DragItem.RoutineItem(m.routine, m) })
+            .semantics {
+                contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ")
+                if (month) onClick { open(m); true }
+            }
             .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (tall) 4.dp else 0.dp),
         verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically,
     ) {
@@ -183,16 +187,16 @@ private fun StateMark(state: String) {
 
 /** A moment as a row of the list of days: its name, its state and its time (or Hele dag). */
 @Composable
-fun RoutineScheduleRow(m: CalMoment, drag: DragController?, shape: Shape) {
+fun RoutineScheduleRow(m: CalMoment, day: java.time.LocalDate, drag: DragController, onHold: () -> Unit) {
     val open = LocalRoutineMoment.current
     val state = stringResource(stateName(m.state))
     val past = Routines.calendarPast(m.state)
     ScheduleRow(
         m.routine.name, m.time ?: stringResource(R.string.all_day),
-        pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, past), outlined = true, past = past, shape = shape, minutes = m.log?.event?.minutes?.toLong(),
+        pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, past), outlined = true, past = past,
         modifier = Modifier.semantics { stateDescription = state }
             .clickable(role = Role.Button) { open(m) }
-            .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier),
+            .dragSource(drag, onHold = onHold, day = day) { DragItem.RoutineItem(m.routine, m) },
         mark = { StateMark(m.state) },
     )
 }

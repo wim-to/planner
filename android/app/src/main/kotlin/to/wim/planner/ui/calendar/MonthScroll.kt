@@ -11,7 +11,14 @@ import java.time.YearMonth
 import java.util.UUID
 
 /** Where Maand is scrolled to ([list]) and which month that is for the rest of the app ([follow]). */
-class MonthScroll(val list: LazyListState, val follow: MonthFollow)
+class MonthScroll(val list: LazyListState, val follow: MonthFollow) {
+    /** How high a week is and where the weeks begin on screen (px), for the week that opens out of its row ([Stages]). */
+    var weekPx = 0
+    var headPx = 0
+
+    /** The top of week [index] in the month (px); it may lie above or under it. */
+    fun rowTop(index: Int): Float = (headPx + (index - list.firstVisibleItemIndex) * weekPx - list.firstVisibleItemScrollOffset).toFloat()
+}
 
 /** This run of the app: a place saved by an earlier run is not gone back to. */
 private val RUN = UUID.randomUUID().toString()

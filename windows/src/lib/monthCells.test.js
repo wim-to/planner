@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MONTH_NARROW, barTop, itemsShown, linesThatFit } from './monthCells.js';
+import { barTop, itemsShown, linesThatFit } from './monthCells.js';
 
 test('a month cell fits as many chip lines as its height allows', () => {
   // The smallest row (96 px): three lines, as before.
@@ -12,13 +12,7 @@ test('a month cell fits as many chip lines as its height allows', () => {
   assert.equal(linesThatFit(undefined), 3);
 });
 
-test('a phone-width month has lower chips, so more lines fit the same cell', () => {
-  assert.equal(linesThatFit(100, MONTH_NARROW), 5);
-  assert.equal(linesThatFit(99, MONTH_NARROW), 4);
-  assert.equal(linesThatFit(100), 3);
-  assert.equal(linesThatFit(0, MONTH_NARROW), 3);
-  // The chips stay inside the cell: the last line ends 2 px above its bottom.
-  assert.equal(barTop(4, MONTH_NARROW) + 14, 98);
+test('the chips stand under each other from below the day number', () => {
   assert.equal(barTop(0), 28);
   assert.equal(barTop(2), 72);
 });

@@ -145,6 +145,7 @@ export function RoutineBlock({ block, place, hourH, rowH }) {
   return (
     <div
       ref={ref}
+      data-item={block.id}
       // Drawn as a planned task (Wim, 2026-12-14): dashed.
       className={`block task routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${isTall(height) ? 'tall' : ''} ${calendarPast(m.state) ? 'past' : ''}`}
       style={{
@@ -209,7 +210,7 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
         type="button"
         className={`${className} routine-chip${calendarPast(m.state) ? ' past' : ''}`}
         // Dashed as a planned task's chip (Wim, 2026-12-14).
-        style={{ '--c': color, borderStyle: 'dashed' }}
+        style={{ '--c': color, ...(when ? {} : { borderStyle: 'dashed' }) }}
         aria-label={momentLabel(m, t)}
         onContextMenu={ctx.props.onContextMenu}
         onKeyDown={ctx.props.onKeyDown}

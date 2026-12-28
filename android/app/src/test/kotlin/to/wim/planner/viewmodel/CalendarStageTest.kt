@@ -7,46 +7,41 @@ import java.time.LocalDate
 /** The same rules as windows/src/lib/calendarStage.test.js. */
 class CalendarStageTest {
     private val m = CalView.MONTH
-    private val s = CalView.SCHEDULE
     private val w = CalView.WEEK
-    private val stops = mapOf(m to 600f, s to 280f, w to 60f)
+    private val stops = mapOf(m to 280f, w to 60f)
 
     @Test
-    fun `a phone has three stages, a wide screen the list beside the week`() {
-        assertEquals(listOf(m, s, w), CalendarStage.stages(false))
-        assertEquals(listOf(m, w), CalendarStage.stages(true))
-        assertEquals(s, CalendarStage.of(s, false))
-        assertEquals(w, CalendarStage.of(s, true))
+    fun `two stages, the list of an older version is the month`() {
+        assertEquals(listOf(m, w), CalendarStage.STAGES)
+        assertEquals(m, CalendarStage.of(CalView.SCHEDULE))
+        assertEquals(m, CalendarStage.of(m))
+        for (v in listOf(w, CalView.DAY, CalView.THREE_DAYS)) assertEquals(w, CalendarStage.of(v))
+        assertEquals(listOf(w, m), listOf(m, w).map(CalendarStage::other))
     }
 
     @Test
-    fun `Dag and 3 dagen of an older version open as the week`() {
-        for (v in listOf(CalView.DAY, CalView.THREE_DAYS)) for (wide in listOf(true, false)) assertEquals(w, CalendarStage.of(v, wide))
+    fun `an open list of tasks brings the hours, unless the month was opened again since`() {
+        assertEquals(w, CalendarStage.of(m, sheetOpen = true, sheetWeek = true))
+        assertEquals(m, CalendarStage.of(m, sheetOpen = true, sheetWeek = false))
+        assertEquals(m, CalendarStage.of(m, sheetOpen = false, sheetWeek = true))
+        assertEquals(w, CalendarStage.of(w, sheetOpen = false, sheetWeek = true))
     }
 
     @Test
-    fun `a tap on the handle goes one stage on and around`() {
-        assertEquals(listOf(s, w, m), listOf(m, s, w).map { CalendarStage.next(it, false) })
-        assertEquals(listOf(w, m), listOf(m, w).map { CalendarStage.next(it, true) })
-    }
-
-    @Test
-    fun `a handle pulled a little stays, further it takes the nearest stage that way`() {
-        assertEquals(s, CalendarStage.release(stops, s, 255f))
-        assertEquals(w, CalendarStage.release(stops, s, 240f))
-        assertEquals(m, CalendarStage.release(stops, s, 320f))
-        assertEquals(s, CalendarStage.release(stops, m, 560f))
-        assertEquals(w, CalendarStage.release(stops, m, 100f))
+    fun `a handle pulled a little stays, further it lets go in the other stage`() {
+        assertEquals(m, CalendarStage.release(stops, m, 255f))
+        assertEquals(w, CalendarStage.release(stops, m, 240f))
+        assertEquals(w, CalendarStage.release(stops, w, 85f))
+        assertEquals(m, CalendarStage.release(stops, w, 95f))
         // Nothing further that way.
-        assertEquals(m, CalendarStage.release(stops, m, 700f))
+        assertEquals(m, CalendarStage.release(stops, m, 400f))
     }
 
     @Test
     fun `in a very low window more than half the way is enough`() {
-        val low = mapOf(m to 90f, s to 64f, w to 40f)
-        assertEquals(m, CalendarStage.release(low, m, 80f))
-        assertEquals(s, CalendarStage.release(low, m, 70f))
-        assertEquals(s, CalendarStage.release(low, w, 60f))
+        val low = mapOf(m to 80f, w to 40f)
+        assertEquals(m, CalendarStage.release(low, m, 62f))
+        assertEquals(w, CalendarStage.release(low, m, 58f))
     }
 
     @Test
@@ -59,33 +54,8 @@ class CalendarStageTest {
 
     @Test
     fun `while pulled the stage nearest to the finger shows`() {
-        assertEquals(m, CalendarStage.nearest(stops, 500f))
-        assertEquals(s, CalendarStage.nearest(stops, 300f))
+        assertEquals(m, CalendarStage.nearest(stops, 200f))
         assertEquals(w, CalendarStage.nearest(stops, 100f))
-    }
-
-    @Test
-    fun `the chosen day is wide, four times on a phone`() {
-        assertEquals(4f, CalendarStage.chosenWeight(360f), 0f)
-        assertEquals(2f, CalendarStage.chosenWeight(700f), 0f)
-        val c = DayColumns(2, 4f, 100f)
-        assertEquals(listOf(0f, 10f, 20f, 60f, 70f, 80f, 90f), (0..6).map(c::left))
-        assertEquals(40f, c.width(2), 0f)
-        assertEquals(60f, c.span(1, 3), 0f)
-        // The weeks before and after have their wide day in the same place.
-        assertEquals(-80f, c.left(-5), 0f)
-        assertEquals(160f, c.left(10), 0f)
-        assertEquals(listOf(0, 1, 2, 2, 3, 6, 6), listOf(-5f, 10f, 21f, 59f, 60f, 95f, 120f).map(c::at))
-    }
-
-    @Test
-    fun `the day under a dragging finger stays the same when it gets wide`() {
-        for (from in 0..6) for (to in 0..6) {
-            val before = DayColumns(from, 4f, 100f)
-            // The finger comes into the day over the edge on its own side.
-            val x = if (to > from) before.left(to) + 0.1f else before.left(to) + before.width(to) - 0.1f
-            if (kotlin.math.abs(to - from) == 1) assertEquals("$from to $to", to, DayColumns(to, 4f, 100f).at(x))
-        }
     }
 
     @Test
@@ -97,24 +67,11 @@ class CalendarStageTest {
     }
 
     @Test
-    fun `more planned hours, a darker day`() {
-        assertEquals(listOf(0, 1, 1, 2, 3, 4, 5), listOf(0, 30, 179, 180, 330, 480, 600).map(CalendarStage::tint))
-    }
-
-    @Test
-    fun `the small month starts on its first week, or later to show the day`() {
+    fun `the small month keeps the chosen day in sight`() {
         assertEquals(10, CalendarStage.smallMonthTop(10, 12, 5))
         assertEquals(11, CalendarStage.smallMonthTop(10, 15, 5))
         assertEquals(14, CalendarStage.smallMonthTop(10, 15, 2))
-    }
-
-    @Test
-    fun `overlapping blocks lie side by side, in a narrow day over each other`() {
-        assertEquals(50f to 50f, CalendarStage.blockPlace(1, 2, 100f, narrow = false))
-        assertEquals(0f to 35f, CalendarStage.blockPlace(0, 1, 35f, narrow = true))
-        assertEquals(14f to 21f, CalendarStage.blockPlace(1, 2, 35f, narrow = true))
-        // Many of them: smaller steps, the last one keeps half the day.
-        assertEquals(15f to 15f, CalendarStage.blockPlace(3, 4, 30f, narrow = true))
+        assertEquals(8, CalendarStage.smallMonthTop(10, 8, 5))
     }
 
     @Test

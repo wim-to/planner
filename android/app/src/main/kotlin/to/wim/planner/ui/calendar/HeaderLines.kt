@@ -52,13 +52,13 @@ object HeaderLines {
 
     /** What a tap on a date above the hours does (Wim, 2026-12-18 and 2026-12-28). */
     enum class DateTap {
-        /** Makes it the chosen day, the wide one. */
+        /** Shows the hours of that day. */
         CHOOSE,
 
-        /** It is the chosen day already: the date makes a new item for the whole day. */
+        /** Its hours are on screen already: the date makes a new item for the whole day. */
         NEW_ALL_DAY,
     }
 
-    /** A tap on a date; holding one always makes a whole-day item, as in the month. */
-    fun dateTap(chosen: Boolean): DateTap = if (chosen) DateTap.NEW_ALL_DAY else DateTap.CHOOSE
+    /** A tap on a date whose hours are on screen ([shown]) or not; holding one always makes a whole-day item, as in the month. */
+    fun dateTap(shown: Boolean): DateTap = if (shown) DateTap.NEW_ALL_DAY else DateTap.CHOOSE
 }

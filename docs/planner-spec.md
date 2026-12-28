@@ -269,8 +269,8 @@ routine moments each take the first free line of their day (a bar over several d
 on all of them), so an event on one day sits level with a birthday icon on the next. The row is only as
 high as the busiest shown day needs (on the PC and the website at most two fifths of the window, then it scrolls by itself), and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
 all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17).
-There are no view buttons: the calendar is one view with stages (section 6, "One calendar view"). The
-default view in settings is one of its three stages.
+There are no view buttons: the calendar is a month and its hours (section 6, "One calendar view"). The
+default view in settings is one of the two.
 The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): Calendars and Projects as two
 big tiles side by side on top (2026-12-17; each with its state, "3 of 5 shown", "4 projects";
 Projects opens the projects with their arrows and New project), then Accounts, AI assistants (a page of its own),
@@ -742,35 +742,38 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   its description this way, read-only (`splitLinks` in `windows/src/lib/links.js`, `Links.split`
   on Android).
 - **One calendar view** (Wim, 2026-12-28, every platform; it replaced the views Dag, 3 dagen, Week, Maand
-  and Planning, their buttons and the fold-out month). The same calendar in three stages: the **month** with
-  titles, a **small month over the list** of days, and the **week** with hours. The settings `view` and the
-  view kept on a device keep their values (`month`, `schedule`, `week`); `day` and `3day` of older versions
-  read as the week. From 1200 px/dp the small month and the list stand beside the week, so there are two
-  stages: the month, and that. Windows/web: `lib/calendarStage.js`; Android: `CalendarStage`.
-  - **The handle** on the calendar's edge moves between the stages: Material's drag handle on Android,
-    Fluent's splitter on the PC and the website. A tap or click goes one stage on, and from the week back
-    to the month. Pulled, it goes to the nearest stage in that direction; pulled 30 or less it springs back.
-    With the keyboard the arrow keys move it. W and M on the PC open the week and the month. While a
-    timer runs on the phone, the full month ends above its bar, so the handle stays free.
+  and Planning, their buttons and the fold-out month). Simplified the same
+  evening (Wim, 2026-12-28), to two stages: the **month** and the **hours**. The settings `view` and the view kept on a
+  device keep their values (`month`, `schedule`, `week`); `schedule` reads as the month, `day` and `3day` of older
+  versions as the hours. Windows/web: `lib/calendarStage.js`; Android: `CalendarStage`.
+  - **On a phone** (and the website under 600 px): (1) a **small month with the list** of days under it, and (2) the
+    week's **row of dates with the hours of one day**. The handle under the month or the dates, tapped or pulled,
+    switches (Material's drag handle; pulled 30 or less it springs back). Opening Taken goes to the hours, closing
+    it back to where it was. A tap on a date chooses that day in the stage that is open; in the list a tap on a day's
+    date opens its hours.
+  - **On the PC, the website from 600 px and a wide Android screen**: the full **month** with titles and the **week**
+    with seven equal days, each over the whole calendar. The gutter at the left holds the week number with a chevron
+    that opens that week, and closes it again in the week. A click on a day or its "+N" opens its week too. Esc or the
+    chevron goes back to the same place in the month; Ctrl + scroll zooms in and out. W and M open the week and the
+    month. The week grows out of its row (on Android a simple expansion).
+  - **Past the end of the hours**: scrolling down past the end goes on to the next day (phone) or week (wide), up to the
+    one before, once per movement and only after a clear extra pull (96 px by touch), so it doesn't happen by accident.
+    There is no sideways swipe between days on a phone; a swipe on the row of dates goes a week on.
+  - **Dragging opens and closes**: an item lifted from the list goes to the hours by itself, and the calendar stays there
+    after the drop. Held on a day, a date or the chevron, a dragged item opens that day or week; held on the handle or the
+    closing chevron it brings the month back (0.8 s on a phone; 0.65 s on a day and 0.5 s on the chevron elsewhere).
+    Dropped on a day of the month at once, it is planned at the first free time of that day.
   - **Left open past midnight** on today, the calendar goes along to the new day, once no form is open.
-  - **One day is chosen**, on every stage. In the week it is the wide one: four times the other days on a
-    phone, twice on a wider screen. Narrow days have their titles on their side, and overlapping blocks lie
-    over each other with a small shift; in the wide day they stand side by side.
-  - **A date in the month** has a tint for the hours planned that day, in five steps (from 3, 5.5, 8 and 10
-    hours it gets darker); overlapping items count once and what is shown as free doesn't count. The number
-    of hours is in the date's label for screen readers.
-  - **The small month** shows the weeks around the chosen day and scrolls on by itself. A tap on a day
-    chooses it and brings the list there; on the chosen day it opens the week.
-- **The list** (Wim, 2026-11-29, as Google Calendar's schedule): four weeks from the chosen day. Each day
-  with something on it shows its date with the hours planned that day, and its items
-  in order (all-day first, then by start), each a row with a bar in its colour (an outline for a task or routine), its title, its time and the tasks of
-  a slot or meeting. Days without items are left out; today and the chosen day always show ("Niets gepland").
-  Scrolling the list makes the day at its top the chosen one. The list scrolls on without end both ways (Wim, 2026-12-02 and
-  2026-12-03): near its end the next four weeks load and join it, and at its top the four weeks
-  before, up to ten years either way, keeping the place on screen; there is no sideways swipe here. A timed item is as high as its length
-  asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item one line. A tap on a date chooses that day; a task
-  dropped on a day is planned on it for the whole day. On the PC and the website the list is one stop for the
-  Tab key; the up and down arrows go through it.
+  - **One day is chosen**, on every stage. Weekends have a very light grey background.
+  - **The small month** has a small block per item in its colour, eight at most, outlined for a task or routine. An item over
+    several days is a thin pale line, two per week at most. It scrolls by itself, and follows the list.
+- **The list** (Wim, 2026-11-29 and 2026-12-28), on a phone only: the days in blocks per week, each with a title
+  (the week number and its dates) that stays while its days pass. Every day is there, also an empty one. Each item is a row with
+  its colour (an outline for a task or routine), its title, its time and the tasks of a slot or meeting. An item over
+  several days is a slim pale row on each of them, with "dag 8/14", and on its first and last day also "vanaf 18:00"
+  or "tot 16:00". Scrolling the list makes the day at its top the chosen one. It goes on without end both ways, up to
+  ten years, keeping its place while more loads. On the website the list is one stop for the Tab key; the up and
+  down arrows go through it.
 - **Month view** (Wim, 2026-12-05, every platform, as Google Calendar's): the weeks fill the whole
   calendar area and each day shows as many items (events, time slots, planned tasks; all-day first,
   then by start) as fit its cell, each a small chip in its colour; when not all fit, the last line
@@ -789,34 +792,31 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   pull to refresh in Maand (pulling down goes to earlier weeks). On the PC and the website the mouse wheel, a trackpad, a finger or
   Page Up / Page Down scroll; the arrows still go a month at a time; a search result opens with its own week on
   the second row; and the weeks scroll on while a dragged task is held near the top or bottom edge.
-- **Month view drag and drop** (Wim, 2026-11-29): a task dropped on a day is planned on it for the
-  whole day (a task dragged in from the task list). While something is dragged, every day gets a
-  thin primary outline, and the day under the finger a thick one with a light fill. Items in the
-  month itself don't move (Wim, 2026-12-11, every platform): holding or dragging a chip does nothing
-  to it; to move an item, open it or use the week or the list.
+- **Month view drag and drop** (Wim, 2026-11-29 and 2026-12-28): a task or routine dropped on a day is planned at that
+  day's first free time (for the whole day when the day is full or not loaded yet); held there, the day's hours open
+  first. While something is dragged, every day gets a thin primary outline, and the day under the finger a thick
+  one with a light fill. Items in the full month itself don't move (Wim, 2026-12-11, every platform): to move one,
+  open its week or use the list on the phone.
 - **Hold a day to make something** (Wim, 2026-12-11, every platform): holding a day in the month
   (half a second, on an empty spot or on an item; a finger, pen or mouse) starts a new item for that
   whole day, as a tap on the all-day row: the choice of what to make (Afspraak or Taak for a whole
   day) with the day above, then that form. Android gives a short vibration; screen readers get it
   as the day's long-press action ("New").
-- **A date above the hours** (Wim, 2026-12-18 and 2026-12-28, every platform): a tap or click on a narrow day's
-  date chooses that day; on the chosen day's date it starts a new item for that whole day. Holding a date
-  always starts one, as holding a day in the month. On the PC and the website a small "+" appears beside
+- **A date above the hours** (Wim, 2026-12-18 and 2026-12-28, every platform): on a phone a tap on another date chooses
+  that day; on the chosen day's date, and on every date of a wide week, it starts a new item for that whole day.
+  Holding a date always starts one, as holding a day in the month. On the PC and the website a small "+" appears beside
   the date on hover or keyboard focus (not on a touch screen) and a right-click on the date does the
   same. A free spot in the all-day row, when it shows, still starts one too.
-- **A free hour** in the chosen day starts a new item there. In a narrow day a tap by touch first chooses the
-  day, as such a column is too narrow to aim at an hour; a mouse click makes the item at once. An item
-  always opens its details, in a narrow day too.
-- **A tapped day** (Wim, 2026-12-05, 2026-12-17 and 2026-12-28, every platform): from the full month it opens
-  in the list, or on a wide screen in the week. Back (Android) or the mouse's back button or Alt+Left
-  (Windows/web) returns to the stage and day it came from; moving to another stage with the handle ends that.
+- **A free hour** starts a new item there. An item always opens its details.
+- **A tapped day** (Wim, 2026-12-05, 2026-12-17 and 2026-12-28): from the full month, or its date in the list, it
+  opens in the hours. Back (Android) or the mouse's back button or Alt+Left (Windows/web) returns to the month as it
+  was.
 - **Vandaag** (Wim, 2026-12-15 and 2026-12-16): on the phone an icon in the top bar that keeps its place and is
   dimmed while today is in view; on a wide Android screen an icon beside the arrows, only while today is out of view; on the
-  PC and the website a button left of the arrows. The week counts as in view with today among its days,
-  the month and the list with today's week or row on screen. It chooses today, and scrolls the month
-  and the list back to it, also when today already was the chosen day.
-- **Another week or month**: the arrows (PC, website, wide Android) go a week in the week with hours, and a month in the full month and the list of days. On
-  the phone the week swipes sideways and the month scrolls.
+  PC and the website a button left of the arrows. It chooses today, and scrolls the month and the list back to
+  it, also when today already was the chosen day.
+- **Another week or month**: the arrows (PC, website, wide Android) go a week in the week and a month in the month. On
+  the phone the row of dates swipes a week and the small month scrolls.
 
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's

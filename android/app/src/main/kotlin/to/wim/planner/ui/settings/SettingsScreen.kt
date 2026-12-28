@@ -1135,11 +1135,11 @@ private fun CalendarViewPage(vm: PlannerViewModel, settings: PlannerSettings) {
         )
         // The view a new device or a fresh install opens in (synced, as the PC's "Standaardweergave");
         // choosing it here also shows it now. The view picked in the calendar stays this device's own.
-        val stageOf = { v: String -> CalendarStage.of(CalView.of(v), wide = false) }
+        val stageOf = { v: String -> CalendarStage.of(CalView.of(v)) }
         ChoiceRow(
             title = stringResource(R.string.default_view),
             value = stringResource(stageName(stageOf(settings.view))),
-            options = CalendarStage.stages(wide = false).map { it.id },
+            options = CalendarStage.STAGES.map { it.id },
             optionLabel = { stringResource(stageName(CalView.of(it))) },
             onChoose = { v ->
                 vm.updateSettings { it.copy(view = v) }

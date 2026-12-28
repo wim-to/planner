@@ -185,10 +185,24 @@ front() { adb shell am start -n $ACT > /dev/null; sleep 1.5; }
 
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1.2; }
 
-# A y on the calendar where a sideways swipe starts on no event (it would open it instead).
+# The y of the dates over the hours, where a sideways swipe goes to another week: just above the handle.
 swipe_y() {
   dump
-  $UI free-y "$OUT/ui.xml" 300 900 1000 1700 || echo 1350
+  local at
+  at=$($UI find "$OUT/ui.xml" Weergave) || { echo 420; return; }
+  echo $((${at#* } - 75))
+}
+
+# hours_to LABEL DY: scrolls the hours by DY px at a time until LABEL is on screen. Small steps: pulled on far
+# past their end or top, the hours go to the next day or the one before.
+hours_to() {
+  local try
+  for try in $(seq 1 20); do
+    dump
+    $UI find "$OUT/ui.xml" "$1" > /dev/null && return 0
+    adb shell input swipe 300 1300 300 $((1300 + $2)) 600; sleep 0.8
+  done
+  return 1
 }
 
 # hswipe X1 X2 MS [DY]: a sideways swipe at $Y, ending DY px lower (a thumb drifts; default 0). On a busy emulator `input swipe` can send the press and
@@ -306,8 +320,8 @@ FLOW=views
 # Its own start, so a stalled swipe above can't move the days this flow expects.
 demo_start "anchor=2026-12-28\nview=week\ntheme=light\nlang=nl\n"
 rec_start views
-# One calendar view (Wim, 2026-12-28): the handle under the calendar goes from the week to the month, to the
-# small month with the list, and back to the week. In the week a tapped date makes that day the wide one.
+# Two stages (Wim, 2026-12-28): the hours of one day under the dates of its week, and the small month over the
+# list of days. A tapped date brings the hours of that day.
 check_tap week-day "30 december" --contains
 check_pref week-day-chosen anchor 2026-12-30
 check_pref week-day-stays view week
@@ -320,20 +334,22 @@ hswipe 700 400 100
 check_pref week-next anchor 2027-01-06
 hswipe 400 700 100
 check_pref week-back anchor 2026-12-30
+# Pulled on past the end of the hours comes the next day.
+for try in $(seq 1 12); do
+  [ "$(pref anchor)" = 2026-12-31 ] && break
+  adb shell input swipe 300 1500 300 900 500; sleep 1.2
+done
+check_pref day-next anchor 2026-12-31
 check_tap grip-month Weergave
 check_pref month-view view month
-# Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
-# and the first meeting of an ordinary working day.
-check_text month-items "Tweede kerstdag"
-check_text month-meeting "Overleg 23/12"
-# A tapped day opens in the list; Back returns to the month (Wim, 2026-12-17).
+# The list has a head per week, and what lasts several days says which day it is.
+check_text month-week-head "Deze week"
+# A day tapped in the small month: the list goes there.
 check_tap month-day "23 december" --contains
-check_pref month-day-view view schedule
+check_pref month-day-view view month
 check_pref month-day-chosen anchor 2026-12-23
-back
-check_pref month-back view month
+check_text month-meeting "Overleg 23/12"
 # Holding a day starts a new item for that whole day (Wim, 2026-12-11): the choice shows "Hele dag".
-# Holding an item does the same; it no longer lifts the item to drag it.
 month_hold() {
   dump
   local at
@@ -348,29 +364,17 @@ else
   shot "$FLOW-month-hold-day-missing"
   result FAIL month-hold-day "not on screen: 23 december" "$FLOW-month-hold-day-missing.png"
 fi
+# An item of the list held and let go where it was: lifted, but nothing changes and the month is back.
 if month_hold "Overleg 23/12" --contains; then
-  check_text month-hold-item "Hele dag"
-  back
+  check_pref month-hold-item view month
 else
   shot "$FLOW-month-hold-item-missing"
   result FAIL month-hold-item "not on screen: Overleg 23/12" "$FLOW-month-hold-item-missing.png"
 fi
 check_pref month-hold-stays view month
-# The weeks scroll on up and down (Wim, 2026-12-24): slowly, so the list stops where the finger does. The
-# title follows to the next month, whose days show, the chosen day stays, and the timer bar keeps its stop button.
-adb shell input swipe 540 1400 540 700 1500
-sleep 1.5
-check_pref month-scroll view month
-adb shell input swipe 540 1400 540 700 1500
-sleep 1.5
-check_text month-next-shows "15 januari" 8
-check_pref month-chosen anchor 2026-12-23
 check_text month-timer "Stoppen"
-# Vandaag goes back to today's weeks.
+# Vandaag goes back to today.
 check_tap month-today Vandaag
-check_text month-today-shows "Tweede kerstdag"
-check_tap grip-list Weergave
-check_pref schedule-view view schedule
 adb shell input swipe 540 1700 540 700 400
 sleep 2
 shot views-schedule-scrolled
@@ -402,8 +406,7 @@ check_tap schedule-today-2 Vandaag
 check_text schedule-today-back "Verjaardag Lies"
 check_tap grip-week Weergave
 check_pref week-view view week
-# The handle pulled instead of tapped: down to the month, up past the small month to the week, and a
-# short pull springs back.
+# The handle pulled instead of tapped: down to the month, up to the hours, and a short pull springs back.
 pull_grip() {
   dump
   local at
@@ -411,13 +414,11 @@ pull_grip() {
   adb shell input swipe $at 540 $((${at#* } + $1)) 900
   sleep 2
 }
-pull_grip 60
+pull_grip 50
 check_pref pull-short view week
-pull_grip 1100
+pull_grip 600
 check_pref pull-month view month
-pull_grip -600
-check_pref pull-list view schedule
-pull_grip -700
+pull_grip -500
 check_pref pull-week view week
 # The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
 check_tap filter Agenda
@@ -428,18 +429,13 @@ check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
 
 # ------------------------------------------------------------------ the night under the hours
-# Scrolled to the end, the week shows the next day's first hours, down to the folded sheet
+# Scrolled to the end, the hours show the next day's first hours, down to the folded sheet
 # (Wim, 2026-12-27: no empty strip). A tap there makes something at that hour.
 FLOW=night
 demo_start "view=week\ntheme=light\nlang=nl\n"
-# The grid opens near the current hour, so it can take the whole day to get to its end.
-for try in 1 2 3 4 5 6 7 8 9 10; do
-  adb shell input swipe 300 1500 300 800 300; sleep 1
-  dump
-  ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
-done
-# Once more, to the very end, so the midnight line lies clear of the timer bar.
-adb shell input swipe 300 1500 300 800 300; sleep 1
+# To the end in small steps, so the hours don't go on to the next day.
+hours_to "01:00" -220
+adb shell input swipe 300 1300 300 1100 600; sleep 1
 dump
 shot "$FLOW"
 at=$($UI find "$OUT/ui.xml" "00:00") || at=
@@ -450,10 +446,8 @@ else
 fi
 if [ -n "$at" ]; then
   # Just under the midnight line: the running timer's bar lies over the hours below it.
-  # On a day that isn't the chosen one the first tap chooses it, the second makes something.
   adb shell input tap 400 $((${at#* } + 22)); sleep 2
   dump
-  $UI find "$OUT/ui.xml" Afspraak > /dev/null || { adb shell input tap 400 $((${at#* } + 22)); sleep 2; dump; }
   shot "$FLOW-tap"
   if $UI find "$OUT/ui.xml" "00:" --contains > /dev/null && $UI find "$OUT/ui.xml" Afspraak > /dev/null; then
     result OK tap "a tap after midnight asks what to make there" "$FLOW-tap.png"
@@ -467,14 +461,8 @@ demo_start "view=week\ntheme=light\nlang=nl\n"
 
 # ------------------------------------------------------------------ today: events and tasks
 FLOW=items
-# The week opens at the current hour; scroll the hours to their start so the 9:00 Stand-up is on
-# screen whatever the emulator's clock says.
-adb shell input swipe 300 900 300 1700 300; sleep 1
-adb shell input swipe 300 900 300 1700 300; sleep 1.5
-# When the hour grid is short (a day with an all-day row, as on a Sunday with a birthday), 9:00
-# lies below its start: scroll the hours up a little, inside the grid.
-dump
-$UI find "$OUT/ui.xml" Stand-up > /dev/null || { adb shell input swipe 300 1450 300 850 400; sleep 1.5; }
+# The day opens at the current hour: scroll until the 9:00 Stand-up is on screen, whatever the emulator's clock says.
+hours_to Stand-up 220 || hours_to Stand-up -220
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back

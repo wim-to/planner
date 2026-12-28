@@ -30,7 +30,7 @@ import { createSyncDoc, emptyPlanning, syncKey } from '../lib/syncDoc.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, accountExpired, accountGone, acctOf, defaultSettings, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields, missingDateProp } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, shiftAnchor, viewRange, ymd } from '../lib/dates.js';
-import { WIDE, currentStage, keepsList, spanOf, stageOf } from '../lib/calendarStage.js';
+import { PHONE, keepsList, listSpan, spanOf, stageIn, stageOf } from '../lib/calendarStage.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { monthSpan } from '../lib/monthScroll.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge, withSoon } from '../lib/loadedSpan.js';
@@ -67,7 +67,7 @@ import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notes
 import { POLL_MS, focusRefresh, pollTick } from '../lib/poll.js';
 import { STATS_FILTER_FIELD, normalizeStatsFilter } from '../lib/statsFilter.js';
 import { TIME_BACK_STEP, loadRange, normalizePeriod, normalizeTimeGroup, periodQuery, togglFrom } from '../lib/timePeriod.js';
-import { dayBackTo, dayOpenTarget } from '../lib/dayOpen.js';
+import { dayBackTo } from '../lib/dayOpen.js';
 import { clampZoom } from '../lib/gridZoom.js';
 import { SESSION_ENDED, createSessionGate, isSessionEnded } from '../lib/sessionGate.js';
 import { routinesSlice } from './routinesSlice.js';
@@ -179,6 +179,8 @@ export const SIDE_TABS = ['tasks', 'routines'];
 // Planning: four weeks at first, four more each time it is scrolled to either end (endless in
 // practice: ten years at most, so a stuck observer can't load without end).
 const SCHEDULE_DAYS = 28;
+/** The first day of the list when it starts on `date`: the first of that week, as it is drawn per week. */
+const listStart = (date, weekStart) => ymd(listSpan(ymd(date), 0, weekStart).start);
 const SCHEDULE_MAX_DAYS = 3650;
 /** The project of the last timer started on this device (device-only, never synced). */
 export const LAST_TIME_PROJECT_KEY = 'planner.lastTimeProject';
@@ -269,8 +271,9 @@ function readDevice(storage) {
   // main: the tab of the top bar (Kalender, Taken, Tijd); timePeriod: the period the Tijd tab shows.
   // Planner opens on today, in the place (Kalender, Taken, Routines, Tijd) chosen last on this device (pc-shell, 2026-12-16).
   // calFilter: the keys the calendar's and the side panel's filters leave out on this device; null: the defaults (lib/drawerFilter.js).
+  // dockOpen: a phone-width window opens on the month and the list, so with the tasks folded.
   const { tasksDates, tasksStatsPeriod, timeStatsPeriod, timePeriod } = statsPeriodsOf(d);
-  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', view: d.view || null, anchor: ymd(new Date()), dockOpen: d.dockOpen !== false, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod, timeStatsPeriod, tasksStatsPeriod, tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates, tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), tasksStats: normalizeStatsFilter(d.tasksStats), timeStats: normalizeStatsFilter(d.timeStats), routinesStats: normalizeStatsFilter(d.routinesStats), gridZoom: clampZoom(d.gridZoom), notify: d.notify && typeof d.notify === 'object' ? normalizeDeviceNotify(d.notify) : null };
+  return { main: MAIN_TABS.includes(d.main) ? d.main : 'calendar', calFilter: Array.isArray(d.calFilter) ? ids(d.calFilter) : null, side: SIDE_TABS.includes(d.side) ? d.side : 'tasks', view: d.view || null, anchor: ymd(new Date()), dockOpen: d.dockOpen !== false && window.innerWidth >= PHONE, tasksHidden: ids(d.tasksHidden), timeHidden: ids(d.timeHidden), calHidden: ids(d.calHidden), listTasks: true, listRoutines: true, timeGroup: normalizeTimeGroup(d.timeGroup), timeCollapsed: ids(d.timeCollapsed), tasksCollapsed: ids(d.tasksCollapsed), routinesCollapsed: ids(d.routinesCollapsed), timePeriod, timeStatsPeriod, tasksStatsPeriod, tasksFilter: normalizeFilter(d.tasksFilter), timeFilter: normalizeFilter(d.timeFilter), tasksGroup: d.tasksGroup === 'project' ? 'project' : 'deadline', tasksDates, tasksScope: normalizeScope(d.tasksScope), timeInvoiced: d.timeInvoiced !== false, routinesFilter: normalizeRoutinesFilter(d.routinesFilter), routinesGroup: d.routinesGroup === 'category' ? 'category' : 'period', routinesScope: normalizeScope(d.routinesScope), routinesPeriod: normalizeRoutinesPeriod(d.routinesPeriod), tasksStats: normalizeStatsFilter(d.tasksStats), timeStats: normalizeStatsFilter(d.timeStats), routinesStats: normalizeStatsFilter(d.routinesStats), gridZoom: clampZoom(d.gridZoom), notify: d.notify && typeof d.notify === 'object' ? normalizeDeviceNotify(d.notify) : null };
 }
 
 /**
@@ -537,9 +540,9 @@ export const useStore = create((set, get) => {
     savePlanning(planning);
   };
   const findTask = (key) => allTasks().find((x) => x.key === key) || null;
-  const stageNow = (s) => currentStage(s.device.view, s.settings.view, window.innerWidth);
+  const stageNow = (s) => stageIn(s, window.innerWidth);
   // The state with `date` as the chosen day: the month, the list and the week all go there. The list keeps
-  // its days when it holds that day already, else it starts on it.
+  // its days when it holds that day already, else it starts on that day's week.
   const goTo = (date, show = false) => (s) => {
     const listed = keepsList(parseYMD(s.listFrom), s.scheduleLen, dayStart(date));
     return {
@@ -547,22 +550,18 @@ export const useStore = create((set, get) => {
       monthShown: null,
       monthJump: { n: s.monthJump.n + 1, show },
       listJump: { n: s.listJump.n + 1, day: ymd(date) },
-      ...(listed ? {} : { listFrom: ymd(date), scheduleLen: SCHEDULE_DAYS }),
+      ...(listed ? {} : { listFrom: listStart(date, s.settings.weekStart), scheduleLen: SCHEDULE_DAYS }),
     };
   };
   const shownRange = () => {
     const s = get();
     const weekStart = s.settings.weekStart;
-    const stage = stageNow(s);
-    const week = viewRange('week', parseYMD(s.device.anchor), weekStart);
-    if (stage === 'week' && window.innerWidth < WIDE) return week;
-    // Maand scrolls: the weeks around its month can be on screen too (lib/monthScroll.js).
+    if (stageNow(s) === 'week') return viewRange('week', parseYMD(s.device.anchor), weekStart);
+    // The month scrolls: the weeks around it can be on screen too (lib/monthScroll.js). A phone's list under
+    // it scrolls on without end: it shows (and loads) as many days as scrolled to.
     const month = monthSpan(parseYMD(s.monthShown || s.device.anchor), weekStart);
-    if (stage === 'month') return month;
-    // The list scrolls on without end: it shows (and loads) as many days as scrolled to, under or beside
-    // the small month and (on a wide window) the week.
-    const list = { start: parseYMD(s.listFrom), end: addDays(parseYMD(s.listFrom), s.scheduleLen) };
-    return spanOf(month, [list, week]);
+    if (window.innerWidth >= PHONE) return month;
+    return spanOf(month, [listSpan(s.listFrom, s.scheduleLen, weekStart)]);
   };
   // For the outbox: the item as this device has it (raw, for the answer to a queued change) and its name.
   const currentRaw = (service, { target: id, check }) => {
@@ -635,6 +634,8 @@ export const useStore = create((set, get) => {
     syncStatus: 'saved',
     /** The view and day a clicked day was opened from, for Back; null when Back has nothing to return to. */
     backTo: null,
+    /** Whether the hours show for as long as the dock under the calendar is open (setDock); not once the month was opened again by hand. */
+    dockWeek: true,
     device: { main: 'calendar', calFilter: null, side: 'tasks', view: null, anchor: ymd(new Date()), dockOpen: true, tasksHidden: [], timeHidden: [], calHidden: [], listTasks: true, listRoutines: true, timeGroup: 'date', timeCollapsed: [], tasksCollapsed: [], routinesCollapsed: [], timePeriod: { kind: 'all' }, timeStatsPeriod: { kind: 'week' }, tasksStatsPeriod: { kind: 'week' }, tasksFilter: {}, timeFilter: {}, tasksGroup: 'deadline', tasksDates: normalizeDates(null), tasksScope: 'all', timeInvoiced: true, routinesFilter: normalizeRoutinesFilter(null), routinesGroup: 'period', routinesScope: 'all', routinesPeriod: { kind: 'week' }, tasksStats: normalizeStatsFilter(null), timeStats: normalizeStatsFilter(null), routinesStats: normalizeStatsFilter(null), gridZoom: 1, notify: null },
     /** The main Google account's name and photo (lib/profile.js), for the account button; this device only. */
     me: null,
@@ -691,7 +692,6 @@ export const useStore = create((set, get) => {
     scrolledAway: false,
     /** Whether today's week is on screen in the month (full or small); null while no month is. */
     monthToday: null,
-    dragDay: null,
     /** Maand is asked to go to the chosen day: `n` counts the times, `show` when that very day must be in sight (lib/monthScroll.js). */
     monthJump: { n: 0, show: false },
     /** The month was scrolled or stepped away from the chosen day: a day of the month it shows (its title), else null. */
@@ -1304,23 +1304,37 @@ export const useStore = create((set, get) => {
     setView(view) {
       const s = get();
       const from = stageNow(s);
-      const to = stageOf(view, window.innerWidth);
+      const to = stageOf(view);
       // Scrolled to another month first: that month is what goes on, not the day chosen before.
       const day = from !== to && s.monthShown && s.monthShown.slice(0, 7) !== s.device.anchor.slice(0, 7) ? s.monthShown : s.device.anchor;
-      set((st) => ({ ...(from !== to ? goTo(parseYMD(day))(st) : {}), device: { ...st.device, view, anchor: day }, backTo: null }));
+      // The month opens again on the weeks it was left on; it moves only when the chosen day isn't among them.
+      set((st) => ({ ...(from !== to ? goTo(parseYMD(day))(st) : {}), monthJump: st.monthJump, device: { ...st.device, view, anchor: day }, dockWeek: false, backTo: null }));
       saveDevice();
       loadShown();
     },
-    /** A clicked day is the chosen one (lib/dayOpen.js); when that moves the calendar on, Back returns ([back], Wim, 2026-12-17). */
+    /** The hours of a day: its week, on a phone that day alone. Back returns ([back], Wim, 2026-12-17). */
     openDay(date) {
       const s = get();
       const from = stageNow(s);
-      const view = dayOpenTarget(from, { width: window.innerWidth, again: ymd(date) === s.device.anchor });
-      const backTo = dayBackTo(from, view, { anchor: s.device.anchor, monthShown: s.monthShown, monthJump: s.monthJump }, s.backTo);
+      const backTo = dayBackTo(from, { anchor: s.device.anchor, monthShown: s.monthShown, monthJump: s.monthJump }, s.backTo);
       set((st) => {
         const next = goTo(date)(st);
-        return { ...next, device: { ...next.device, view: view === from ? st.device.view : view }, backTo };
+        return { ...next, monthJump: st.monthJump, device: { ...next.device, view: from === 'week' ? st.device.view : 'week' }, backTo };
       });
+      saveDevice();
+      loadShown();
+    },
+    /** A day chosen without leaving the stage: the list or the hours go there. The month only scrolls for a day of another month or out of sight. */
+    pickDay(date) {
+      const s = get();
+      if ((s.monthShown || s.device.anchor).slice(0, 7) !== ymd(date).slice(0, 7)) return s.setAnchor(date);
+      set((st) => ({ ...goTo(date)(st), monthJump: st.monthJump }));
+      saveDevice();
+      loadShown();
+    },
+    /** Folds the dock under the calendar open or shut. Open, the hours show, so a task can be dropped on one; shut, the month comes back. */
+    setDock(open) {
+      set((s) => ({ device: { ...s.device, dockOpen: open }, dockWeek: open }));
       saveDevice();
       loadShown();
     },
@@ -1338,15 +1352,14 @@ export const useStore = create((set, get) => {
       saveDevice();
       loadShown();
     },
-    /** The arrows: a week on (1) or back (-1) in the week, else a month; the full month only scrolls there. */
+    /** The arrows: a week on (1) or back (-1) in the hours, a month in the month. The full month only scrolls there. */
     step(dir) {
       const s = get();
-      const stage = stageNow(s);
-      if (stage === 'week') return s.setAnchor(shiftAnchor('week', parseYMD(s.device.anchor), dir));
+      if (stageNow(s) === 'week') return s.pickDay(shiftAnchor('week', parseYMD(s.device.anchor), dir));
       const first = shiftAnchor('month', parseYMD(s.monthShown || s.device.anchor), dir);
       const today = new Date();
       const day = ymd(first).slice(0, 7) === ymd(today).slice(0, 7) ? today : first;
-      if (stage === 'schedule') return s.setAnchor(day);
+      if (window.innerWidth < PHONE) return s.setAnchor(day);
       set((st) => ({ monthShown: ymd(day), monthJump: { n: st.monthJump.n + 1, show: false } }));
       loadShown();
     },
@@ -1356,7 +1369,7 @@ export const useStore = create((set, get) => {
       clearTimeout(monthLoad);
       monthLoad = setTimeout(loadShown, 150);
     },
-    /** The list was scrolled to another day: that is the chosen one, in the small month and the week too. */
+    /** The list was scrolled to another day: that is the chosen one, in the month and the week too. */
     listScrolled(date) {
       set((s) => ({ device: { ...s.device, anchor: ymd(date) }, monthShown: null }));
       clearTimeout(monthLoad);
@@ -1409,8 +1422,6 @@ export const useStore = create((set, get) => {
       return true;
     },
     setScrolledAway: (away) => get().scrolledAway !== away && set({ scrolledAway: away }),
-    /** The day a finger drags something over in the week: it is the wide one until the finger lets go. */
-    setDragDay: (day) => get().dragDay !== day && set({ dragDay: day }),
     setMonthToday: (v) => set((s) => (s.monthToday === v ? s : { monthToday: v })),
     // Another panel replaces the open one; one with unsaved changes asks first (lib/leaveGuard.js).
     openPanel: (panel) => {

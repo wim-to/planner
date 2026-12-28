@@ -45,7 +45,12 @@
     <string name="now">Ahora</string>
     <string name="view_week">Semana</string>
     <string name="view_month">Mes</string>
-    <string name="view_schedule">Agenda</string>
+    <string name="week_number">Semana %1$d</string>
+    <string name="open_week">Abrir la semana %1$d</string>
+    <string name="to_month">Volver al mes</string>
+    <string name="day_of">día %1$d/%2$d</string>
+    <string name="from_time">desde las %1$s</string>
+    <string name="until_time">hasta las %1$s</string>
     <string name="schedule_nothing">Nada previsto</string>
     <string name="all_day">Todo el día</string>
     <string name="add_time">Añadir hora</string>

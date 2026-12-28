@@ -1,41 +1,37 @@
 // The stages of the one calendar view (lib/calendarStage.js): which one is on screen, and the grip that
-// moves between them. The grip is Fluent's GridSplitter (Windows Community Toolkit): a strip along the
-// whole edge with a small grey thumb, that drags, takes the arrow keys and, with a click, goes one stage on.
+// moves between them on a phone-width window. The grip is Fluent's GridSplitter (Windows Community Toolkit): a strip along the
+// whole edge with a small grey thumb, that drags, takes the arrow keys and, with a click, goes to the other stage.
 import { useRef } from "react";
 import { useStore } from "../store/useStore.js";
-import { WIDE, currentStage, nextStage, releaseStage, stagesFor, stepStage } from "../lib/calendarStage.js";
+import { DOCKED, PHONE, STAGES, otherStage, releaseStage, stageIn } from "../lib/calendarStage.js";
 import { pointerGesture } from "../lib/pointerGesture.js";
 import { afterTouch } from "../lib/dragHold.js";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { useMedia, useT } from "./ui.jsx";
 
-/** Whether the small month and the list stand beside the week. */
-export const useWide = () => useMedia(`(min-width: ${WIDE}px)`);
-
-/** The stage on screen: "month", "schedule" or "week". */
+/** The stage on screen: "month" or "week" (the hours). */
 export function useStage() {
-    // A window that gets wider or narrower draws again: the list is a stage of its own under WIDE only.
-    useWide();
-    return useStore((s) => currentStage(s.device.view, s.settings.view, window.innerWidth));
+    const docked = useMedia(`(max-width: ${DOCKED - 1}px)`);
+    const phone = useMedia(`(max-width: ${PHONE - 1}px)`);
+    return useStore((s) => stageIn(s, phone ? 0 : docked ? PHONE : DOCKED));
 }
 
 /** Less movement than this is a click on the grip (px). */
 const CLICK = 4;
 
 /**
- * The grip on the edge of the month. `stops()`: where that edge is in every stage (px), `onPull(at)`:
+ * The grip on the edge of the month. `stops()`: where that edge is in both stages (px), `onPull(at)`:
  * where it is while it is pulled, null once it is released.
  */
-export function Grip({ stage, vertical = false, stops, onPull }) {
+export function Grip({ stage, stops, onPull }) {
     const t = useT();
     const setView = useStore((s) => s.setView);
-    const all = stagesFor(window.innerWidth);
-    const next = nextStage(stage, window.innerWidth);
+    const next = otherStage(stage);
     const moved = useRef(false);
     const onPointerDown = (e) => {
         if (e.button !== 0 || !e.isPrimary) return;
         const places = stops();
-        const from = vertical ? e.clientX : e.clientY;
+        const from = e.clientY;
         const values = Object.values(places);
         const [least, most] = [Math.min(...values), Math.max(...values)];
         let at = places[stage];
@@ -43,7 +39,7 @@ export function Grip({ stage, vertical = false, stops, onPull }) {
         pointerGesture({
             onMove: (m) => {
                 if (m.pointerId !== e.pointerId) return;
-                const by = (vertical ? m.clientX : m.clientY) - from;
+                const by = m.clientY - from;
                 if (!moved.current && Math.abs(by) < CLICK) return;
                 moved.current = true;
                 at = Math.min(most, Math.max(least, places[stage] + by));
@@ -62,13 +58,12 @@ export function Grip({ stage, vertical = false, stops, onPull }) {
     };
     const onKeyDown = (e) => {
         if (e.altKey || e.ctrlKey || e.metaKey) return;
-        const [back, on] = vertical ? ["ArrowRight", "ArrowLeft"] : ["ArrowDown", "ArrowUp"];
         let to = null;
         if (e.key === "Enter" || e.key === " ") to = next;
-        else if (e.key === back) to = stepStage(stage, -1, window.innerWidth);
-        else if (e.key === on) to = stepStage(stage, 1, window.innerWidth);
-        else if (e.key === "Home") to = all[0];
-        else if (e.key === "End") to = all[all.length - 1];
+        else if (e.key === "ArrowDown") to = "month";
+        else if (e.key === "ArrowUp") to = "week";
+        else if (e.key === "Home") to = STAGES[0];
+        else if (e.key === "End") to = STAGES[1];
         if (!to) return;
         e.preventDefault();
         e.stopPropagation();
@@ -76,14 +71,14 @@ export function Grip({ stage, vertical = false, stops, onPull }) {
     };
     return (
         <div
-            className={`stage-grip${vertical ? " vertical" : ""}`}
+            className="stage-grip"
             role="separator"
             tabIndex={0}
-            aria-orientation={vertical ? "vertical" : "horizontal"}
+            aria-orientation="horizontal"
             aria-label={t("view.label")}
             aria-valuemin={0}
-            aria-valuemax={all.length - 1}
-            aria-valuenow={all.length - 1 - all.indexOf(stage)}
+            aria-valuemax={1}
+            aria-valuenow={stage === "month" ? 1 : 0}
             aria-valuetext={t(`view.${stage}`)}
             title={t(`view.${next}`)}
             onPointerDown={onPointerDown}

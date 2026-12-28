@@ -1,5 +1,21 @@
 # Technical decisions
 
+## 2026-12-28: The calendar simplified to a month and its hours, with vibrations
+
+The one calendar view of earlier today had three stages and a wide day. In use it was "nogal veel" (Wim). Now there are two:
+the month, and hours. What was weighed in the mockups:
+
+- **Phone**: a small month with the list, or one day with hours. A week with hours on a phone was dropped (columns too narrow),
+  a sideways swipe between days too. Every day is in the list, per week, so the week and the weekend can be seen.
+- **PC, website, tablet**: the full month and the week, both over the whole calendar. No list there: the month already
+  has the titles. A chevron per week instead of a grip or buttons.
+- **Dragging** goes to the hours by itself on a phone, since that is where a time can be aimed at; holding still
+  opens or closes a day anywhere, with times long enough not to happen while passing.
+- **An item over several days** is a row on each day, as in Google Calendar; lines and strips beside the days were tried and rejected.
+- **A drop on a day of the month** plans at the first free time instead of the whole day.
+- The synced settings keep their format: `schedule` reads as the month.
+- **Vibrations** use Compose's own haptic effects: no permission, no dependency. The plan is in `design.md`.
+
 ## 2026-12-28: The time zone only when it matters, Open-Meteo in the weather's own line
 
 Wim found an opened appointment too full. An appointment opens as a form at once, without a separate reading mode, so
