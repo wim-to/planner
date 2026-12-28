@@ -31,6 +31,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.auth.StoredAccount
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.GoogleTasksSource
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.Plan
 import to.wim.planner.data.model.PlanValues
@@ -145,7 +146,7 @@ class GtaskTimesRepoTest {
         val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") }).apply { made = this@GtaskTimesRepoTest.made }
         withSource(s)
         s.repo.loadGtaskTimes(force = true)
-        assertTrue(s.repo.newTaskHasDeadline("p", "gtasks:L"))
+        assertEquals(GtaskTimes.Access.DAY, s.repo.newTaskDates("p", "gtasks:L").deadline)
         val t = s.repo.createTask("p", "gtasks:L", "Winkel", null, java.time.LocalDate.of(2026, 12, 30), Plan(ms(24, 10, 0), ms(24, 11, 0), false))
         assertEquals(
             listOf(
@@ -179,7 +180,46 @@ class GtaskTimesRepoTest {
         val s = Setup({ HttpResponse(200, """{"connected":false}""") }, { HttpResponse(200, "{}") })
         withSource(s)
         s.repo.loadGtaskTimes(force = true)
-        assertFalse(s.repo.newTaskHasDeadline("p", "gtasks:L"))
+        assertEquals(GtaskTimes.Access.NONE, s.repo.newTaskDates("p", "gtasks:L").deadline)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a deadline Planner keeps goes into the planning document, nothing of it to Google, and undo takes it out`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
+        val own = deadline.copy(planWhere = TaskDates.SERVICE, dueWhere = TaskDates.PLANNER, deadline = null, deadlineFull = null)
+        val value = "2026-12-08T17:00:00+01:00"
+        assertTrue(s.repo.updateGoogleTask(own, JsonObject(emptyMap()), TaskDates.dueOn(own, value), JsonObject(emptyMap()), writeDeadline = true, deadline = value))
+        assertEquals(emptyList<String>(), s.calls)
+        assertEquals(mapOf("t1" to value), s.repo.planning.value.deadlines)
+        (s.notices.single() as Notice.TaskSaved).undo!!.invoke()
+        assertEquals(emptyMap<String, String>(), s.repo.planning.value.deadlines)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `Google's date as the deadline - the day through the Tasks API, a time through Google Tasks times`() = runBlocking {
+        val s = Setup({ HttpResponse(200, connected) }, { HttpResponse(200, "{}") })
+        val t = deadline.copy(dueWhere = TaskDates.SERVICE, dueField = TaskDates.DATE, serviceDate = "2026-12-05")
+        assertTrue(s.repo.updateGoogleTask(t, JsonObject(emptyMap()), t, JsonObject(emptyMap()), writeDeadline = true, deadline = "2026-12-08"))
+        assertEquals(listOf("""PATCH gtasks {"due":"2026-12-08T00:00:00.000Z"}"""), s.calls)
+        s.calls.clear()
+        s.repo.loadGtaskTimes(force = true)
+        assertTrue(s.repo.updateGoogleTask(t, JsonObject(emptyMap()), t, JsonObject(emptyMap()), writeDeadline = true, deadline = "2026-12-08T17:00:00+01:00"))
+        assertEquals(listOf("""PUT time {"id":"t1","date":"2026-12-08","time":"17:00","tz":"Europe/Brussels"}"""), s.calls)
+        s.scope.cancel()
+    }
+
+    @Test
+    fun `a new task keeps in Planner what its source keeps there`() = runBlocking {
+        val s = Setup({ HttpResponse(200, """{"connected":false}""") }, { HttpResponse(200, "{}") }).apply { made = this@GtaskTimesRepoTest.made }
+        withSource(s)
+        s.repo.updateSettings { st -> st.copy(projects = st.projects.map { p -> p.copy(sources = p.sources.map { TaskDates.withChoices(it, TaskDates.PLANNER, TaskDates.PLANNER) }) }) }
+        val t = s.repo.createTask("p", "gtasks:L", "Winkel", null, java.time.LocalDate.of(2026, 12, 30), Plan(ms(24, 10, 0), ms(24, 11, 0), false), deadlineMinute = 17 * 60)
+        assertEquals(listOf("""POST gtasks {"title":"Winkel"}"""), s.calls)
+        assertEquals("2026-12-30T17:00:00+01:00", s.repo.planning.value.deadlines["new1"])
+        assertEquals("2026-12-24T10:00:00+01:00", s.repo.planning.value.plans["new1"]?.ps)
+        assertEquals(listOf("2026-12-30", "2026-12-24T10:00:00+01:00"), listOf(t?.deadline, t?.ps))
         s.scope.cancel()
     }
 

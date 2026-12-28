@@ -735,12 +735,13 @@
     <string name="extra_default">Standardwert</string>
     <string name="extra_default_on">Standardmäßig an</string>
     <string name="source_assignee_prop">Zugewiesen (Personen-Eigenschaft)</string>
-    <string name="source_date_is">Das Datum ist</string>
-    <string name="source_date_is_deadline">Die Frist</string>
-    <string name="source_date_is_planning">Die Planung</string>
-    <string name="source_dates_none">Ohne Datums-Eigenschaft kann Planner diese Aufgaben weder planen noch sortieren.</string>
-    <string name="source_dates_deadline_only">Die Aufgaben stehen in Aufgaben nach ihrer Frist.</string>
-    <string name="source_dates_planning_only">Das Datum ist die Planung: Diese Aufgaben stehen nur im Kalender, nicht in Aufgaben oder der Seitenleiste.</string>
+    <string name="source_date_planner">Nur in Planner</string>
+    <string name="source_date_day">Datum</string>
+    <string name="source_date_due">Fälligkeitsdatum</string>
+    <string name="source_date_planning_shows">Dieses Datum erscheint im Kalender</string>
+    <string name="source_date_planning_none">Diese Aufgaben erscheinen nicht im Kalender</string>
+    <string name="source_date_deadline_shows">Dieses Datum erscheint in Aufgaben</string>
+    <string name="source_date_deadline_none">Diese Aufgaben erscheinen nicht in Aufgaben</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Deine Daten vom Planner-Server löschen</string>
     <string name="forget_title">Deine Daten vom Planner-Server löschen?</string>

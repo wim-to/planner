@@ -30,8 +30,8 @@ import { STATS_PERIOD_FIELD, useStore } from "../store/useStore.js";
 import { deadlineBuckets, slotProject } from "../lib/planning.js";
 import { calendarsByAccount } from "../lib/calendars.js";
 import {
-    deadlineHasTime,
     deadlineValue,
+    newTaskDates,
     newTaskStartOnly,
     taskFieldDefs,
     taskTargets,
@@ -1130,30 +1130,20 @@ export function TaskForm({
         titleRef.current?.focus();
     }, []);
     const target = options.find((o) => o.value === choice);
-    // Only the fields the service keeps (Wim, 2026-12-04): no deadline where the source's one date is
-    // the planning or a Notion database has no deadline property; for Google Tasks a deadline and a
-    // time only where Google Tasks times can write them, as on an open task (Wim, 2026-12-28).
-    const [notionDeadline, setNotionDeadline] = useState(true);
+    // Only the dates the source's settings use and its service keeps (lib/newKinds.js newTaskDates);
+    // for Google Tasks a time and Google's own deadline only where Google Tasks times can write
+    // them, as on an open task (Wim, 2026-12-28).
+    const [notionDates, setNotionDates] = useState(null);
     const timesWritable = useStore(
         (s) =>
             target?.src.type === "gtasks" &&
             !!s.timesEmail(googleAcctOf(target.src)),
     );
-    const hasDeadline =
-        !!target &&
-        (target.src.type === "notion"
-            ? notionDeadline
-            : target.src.type === "gtasks"
-              ? timesWritable
-              : target.src.dateIs !== "planning");
-    const planAccess =
-        target &&
-        target.src.type === "gtasks" &&
-        !timesWritable
-            ? "day"
-            : "all";
-    const withTime = hasDeadline && deadlineHasTime(target.src);
-    // Google Tasks and ClickUp's due date as the planning keep no end: only a start.
+    const access = newTaskDates(target?.src, notionDates, timesWritable);
+    const hasDeadline = access.deadline !== "none";
+    const planAccess = access.planning;
+    const withTime = access.deadline === "all";
+    // A planning in Google Tasks or ClickUp keeps no end: only a start.
     const startOnlyTarget = !!target && newTaskStartOnly(target.src);
     const whenShown = startOnlyTarget && when.end ? withEnd(when, "") : when;
     const db = target && target.src.type === "notion" ? target.src.db : null;
@@ -1170,6 +1160,7 @@ export function TaskForm({
     const anySlot = [...slots, ...moreSlots.map((x) => x.ev)];
     const slot = slotId ? anySlot.find((ev) => ev.id === slotId) || null : null;
     const plan = planOf(whenShown);
+    const badPlan = planAccess !== "none" && !newTaskPlan(whenShown, slot);
     const pickDay = (day) => {
         setWhen(withDay(when, day));
         if (slot && (!day || ymd(new Date(slot.start)) !== day)) setSlotId("");
@@ -1189,6 +1180,7 @@ export function TaskForm({
     useEffect(() => {
         let live = true;
         setFields(db ? null : { defs: [], missing: 0 });
+        setNotionDates(null);
         if (!db) return undefined;
         const { schemaFor, settings, relationOptions } = useStore.getState();
         const [projectId, i] = choice.split("#");
@@ -1199,7 +1191,7 @@ export function TaskForm({
             (schema) => {
                 if (!live) return;
                 const dates = sourceFields(src || {}, dateProps(schema));
-                setNotionDeadline(!!dates.deadline);
+                setNotionDates(dates);
                 const base = taskFieldDefs(schema, dates);
                 setValues(initialExtraValues(base));
                 // A relation field picks from the related database's open pages (Wim, 2026-12-04).
@@ -1222,7 +1214,7 @@ export function TaskForm({
     }, [db, choice]);
     const submit = async (e) => {
         e.preventDefault();
-        if (!title.trim() || busy || !newTaskPlan(whenShown, slot)) return;
+        if (!title.trim() || busy || badPlan) return;
         setBusy(true);
         // Made and put into a slot: one "Ongedaan maken" takes the task away again.
         const key = await useStore.getState().undoTogether(make);
@@ -1233,12 +1225,17 @@ export function TaskForm({
     const make = async (tell) => {
         const [projectId, i] = choice.split("#");
         const properties = fields ? extraProperties(fields.defs, values) : {};
-        const range = newTaskPlan(
-            planAccess === "day" && when.day
-                ? { day: when.day, start: "", end: "" }
-                : whenShown,
-            planAccess === "day" ? null : slot,
-        );
+        // The slot picked counts only where the task can take its time.
+        const inSlot = planAccess === "all" ? slot : null;
+        const range =
+            planAccess === "none"
+                ? { ps: null, pe: null }
+                : newTaskPlan(
+                      planAccess === "day" && when.day
+                          ? { day: when.day, start: "", end: "" }
+                          : whenShown,
+                      inSlot,
+                  );
         const key = await createTask({
             projectId,
             sourceIndex: Number(i),
@@ -1252,10 +1249,10 @@ export function TaskForm({
             notes: target.src.type === "gtasks" ? notes : "",
         }, tell);
         // Into the time slot picked, as from the task panel.
-        if (key && slot && planAccess !== "day") {
+        if (key && inSlot) {
             const st = useStore.getState();
             const made = st.findTask(key);
-            if (made) await st.snapIntoSlot(made, slot, null, tell);
+            if (made) await st.snapIntoSlot(made, inSlot, null, tell);
         }
         return key;
     };
@@ -1310,20 +1307,22 @@ export function TaskForm({
                     />
                 </FormCard>
             )}
-            <FormCard title={t("task.planning")}>
-                <PlanInputs
-                    when={whenShown}
-                    dayLabel={t("task.day")}
-                    noEnd={startOnlyTarget}
-                    onDay={pickDay}
-                    onWhen={setWhen}
-                    slots={slots}
-                    moreSlots={moreSlots}
-                    slotId={slotId}
-                    onSlot={pickSlot}
-                    access={planAccess}
-                />
-            </FormCard>
+            {planAccess !== "none" && (
+                <FormCard title={t("task.planning")}>
+                    <PlanInputs
+                        when={whenShown}
+                        dayLabel={t("task.day")}
+                        noEnd={startOnlyTarget}
+                        onDay={pickDay}
+                        onWhen={setWhen}
+                        slots={slots}
+                        moreSlots={moreSlots}
+                        slotId={slotId}
+                        onSlot={pickSlot}
+                        access={planAccess}
+                    />
+                </FormCard>
+            )}
             {target?.src.type === "gtasks" && (
                 <Field icon={FIELD_ICON.description} label={t("gtasks.notes")}>
                     <LinkTextArea rows={4} value={notes} onChange={setNotes} />

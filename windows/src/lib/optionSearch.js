@@ -39,7 +39,7 @@ export function flatOptions(options) {
 
 function one(o) {
     if (Array.isArray(o)) return { value: String(o[0]), label: String(o[1] ?? o[0]) };
-    return { value: String(o.value), label: String(o.label ?? o.value) };
+    return { value: String(o.value), label: String(o.label ?? o.value), ...(o.disabled && { disabled: true }) };
 }
 
 /** True when a dropdown with these options shows a search field. */

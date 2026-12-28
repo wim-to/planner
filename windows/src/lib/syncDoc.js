@@ -1,7 +1,7 @@
 // A synced document (spec section 3): a local copy that works offline, a debounced save, a pull
 // on start / focus / every minute, and the 409 merge. Two kinds:
 //   'settings': conflicts are merged per top-level key;
-//   'planning': {plans, meetings}, merged per key inside plans and meetings.
+//   'planning': {plans, deadlines, meetings}, merged per key inside each of them.
 // No DOM imports: storage, the request function and the timers are passed in.
 //
 // A conflict is merged three ways (merge3.js) against `baseData`, the version this device last
@@ -24,7 +24,7 @@ import { deepEqual, merge3 } from './merge3.js';
  */
 const GONE_MS = 6 * 60000;
 
-const SECTIONS = ['plans', 'meetings'];
+const SECTIONS = ['plans', 'deadlines', 'meetings'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The keys that differ between two versions of a document. */
@@ -54,7 +54,7 @@ export function mergeDoc(kind, remote, local, dirty) {
   const l = local || {};
   if (kind === 'planning') {
     const out = { ...r };
-    for (const section of SECTIONS) out[section] = { ...(r[section] || {}) };
+    for (const section of SECTIONS) if (r[section] || l[section] || section !== 'deadlines') out[section] = { ...(r[section] || {}) };
     for (const key of dirty) {
       const i = key.indexOf(':');
       const section = key.slice(0, i);
@@ -86,7 +86,7 @@ export function withUnknown(raw, data, normalize) {
   return deepEqual(normalize(structuredClone(out)), data) ? out : data;
 }
 
-export const emptyPlanning = () => ({ plans: {}, meetings: {} });
+export const emptyPlanning = () => ({ plans: {}, deadlines: {}, meetings: {} });
 
 export const SYNC_DOCS = ['settings', 'planning'];
 /** Where a synced document keeps its local copy ({data, base, dirty}). */

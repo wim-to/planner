@@ -91,6 +91,7 @@ import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
 import to.wim.planner.data.model.TaskCompletion
 import to.wim.planner.data.model.DateFields
+import to.wim.planner.data.model.DateOption
 import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.TaskSource
 import to.wim.planner.data.model.TimeConfig
@@ -103,7 +104,6 @@ import to.wim.planner.ui.components.ChoiceField
 import to.wim.planner.ui.components.ChoiceRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
-import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.ConnectedRow
 import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.ExtraFieldInputs
@@ -619,7 +619,7 @@ private fun AddButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * A Notion source: the planning and the deadline property, chosen by the user (no guess), and
+ * A Notion source: the planning and the deadline, chosen by the user (no guess), and
  * "only tasks assigned to me". An older source with guessed properties is made explicit once.
  */
 @Composable
@@ -648,39 +648,12 @@ private fun NotionSourceRow(src: NotionSource, vm: PlannerViewModel, account: St
     ) {
         SourceColorRow(src, projectColor) { onChange(it as NotionSource) }
         if (sc != null && fields != null) {
-            val none = stringResource(R.string.none)
             // A chosen property the database lost stays the choice until another one is picked.
             val missing = TaskDates.missingDateProp(src, sc.dates)
             val chosen = if (src.manual) DateFields(src.planning?.ifEmpty { null }, src.deadline?.ifEmpty { null }) else fields
-            fun set(planning: String?, deadline: String?) = onChange(src.copy(manual = true, planning = planning, deadline = deadline))
-            ChoiceField(
-                label = stringResource(R.string.field_planning_property),
-                value = chosen.planning ?: none,
-                options = listOf("") + sc.dates.filter { it != chosen.deadline },
-                optionLabel = { it.ifEmpty { none } },
-                onChoose = { set(it.ifEmpty { null }, chosen.deadline) },
-                contentPadding = CardField,
-                isError = chosen.planning != null && chosen.planning !in sc.dates,
-            )
-            ChoiceField(
-                label = stringResource(R.string.field_deadline_property),
-                value = chosen.deadline ?: none,
-                options = listOf("") + sc.dates.filter { it != chosen.planning },
-                optionLabel = { it.ifEmpty { none } },
-                onChoose = { set(chosen.planning, it.ifEmpty { null }) },
-                contentPadding = CardField,
-                isError = chosen.deadline != null && chosen.deadline !in sc.dates,
-            )
-            val hint = when {
-                fields.planning == null && fields.deadline == null -> R.string.source_dates_none
-                fields.planning == null -> R.string.source_dates_deadline_only
-                fields.deadline == null -> R.string.source_dates_planning_only
-                else -> null
-            }
+            SourceDates(src, chosen, sc.dates) { onChange(it as NotionSource) }
             if (missing != null) {
                 Text(stringResource(R.string.error_prop_missing, missing, src.title), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            } else {
-                hint?.let { SourceHint(it) }
             }
             val people = sc.people
             if (people.isNotEmpty()) SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
@@ -723,25 +696,50 @@ private fun OpenOnlyRow(openOnly: Boolean, onChange: (Boolean) -> Unit) {
     SwitchRow(title = stringResource(R.string.source_open_only), checked = openOnly, onChange = onChange)
 }
 
+/**
+ * Planning and Deadline of any task source (Wim, 2026-12-28): a date field of its service, only in
+ * Planner, or none, with a line that says where the tasks show ([TaskDates]). [fields] and
+ * [dateProps]: a Notion source's chosen properties and all its date properties.
+ */
 @Composable
-private fun SourceHint(text: Int) {
-    Text(stringResource(text), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** ClickUp and Google Tasks have one date: the user says whether it is the deadline or the planning. */
-@Composable
-private fun DateIsField(dateIs: String, onChange: (String) -> Unit) {
-    // Two options: the connected buttons, never a drop-down (docs/ui-rules.md).
-    Column(Modifier.padding(CardField)) {
-        Text(stringResource(R.string.source_date_is), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ConnectedChoice(
-            options = listOf(TaskSource.DEADLINE, TaskSource.PLANNING),
-            selected = dateIs,
-            optionLabel = { stringResource(if (it == TaskSource.PLANNING) R.string.source_date_is_planning else R.string.source_date_is_deadline) },
-            onChoose = onChange,
+private fun SourceDates(src: TaskSource, fields: DateFields = DateFields(null, null), dateProps: List<String> = emptyList(), onChange: (TaskSource) -> Unit) {
+    val choices = TaskDates.choices(src, fields)
+    val options = TaskDates.options(src, choices, dateProps)
+    @Composable
+    fun name(o: DateOption): String = when {
+        o.value == TaskDates.NONE -> stringResource(R.string.none)
+        o.value == TaskDates.PLANNER -> stringResource(R.string.source_date_planner)
+        src is NotionSource -> o.field.orEmpty()
+        else -> stringResource(
+            when (o.field) {
+                TaskDates.START_DATE -> R.string.task_start_date
+                TaskDates.DUE_DATE -> R.string.source_date_due
+                TaskDates.DEADLINE_FIELD -> R.string.field_deadline
+                else -> R.string.source_date_day
+            },
         )
     }
-    SourceHint(if (dateIs == TaskSource.PLANNING) R.string.source_dates_planning_only else R.string.source_dates_deadline_only)
+    @Composable
+    fun field(label: Int, value: String, list: List<DateOption>, hint: Int, hintNone: Int, onChoose: (String) -> Unit) {
+        val own = TaskDates.choiceField(value)
+        ChoiceField(
+            label = stringResource(label),
+            value = name(list.first { it.value == value }),
+            options = list,
+            optionLabel = { name(it) },
+            onChoose = { onChoose(it.value) },
+            contentPadding = CardField,
+            isError = src is NotionSource && own != null && own !in dateProps,
+            hint = stringResource(if (value == TaskDates.NONE) hintNone else hint),
+            optionEnabled = { it.enabled },
+        )
+    }
+    field(R.string.field_planning_property, choices.planning, options.planning, R.string.source_date_planning_shows, R.string.source_date_planning_none) {
+        onChange(TaskDates.withChoices(src, it, choices.deadline))
+    }
+    field(R.string.field_deadline_property, choices.deadline, options.deadline, R.string.source_date_deadline_shows, R.string.source_date_deadline_none) {
+        onChange(TaskDates.withChoices(src, choices.planning, it))
+    }
 }
 
 @Composable
@@ -753,7 +751,7 @@ private fun ClickUpSourceRow(src: ClickUpSource, account: String?, projectColor:
         actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         SourceColorRow(src, projectColor) { onChange(it as ClickUpSource) }
-        DateIsField(src.dateIs) { onChange(src.copy(dateIs = it)) }
+        SourceDates(src) { onChange(it as ClickUpSource) }
         SwitchRow(title = stringResource(R.string.source_mine), checked = src.mine, onChange = { onChange(src.copy(mine = it)) })
         OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
     }
@@ -768,7 +766,7 @@ private fun GoogleTasksSourceRow(src: GoogleTasksSource, account: String?, proje
         actions = { IconTooltip(stringResource(R.string.source_remove)) { IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.source_remove)) } } },
     ) {
         SourceColorRow(src, projectColor) { onChange(it as GoogleTasksSource) }
-        // Google's date is always the planning (Wim, 2026-12-05): nothing to choose.
+        SourceDates(src) { onChange(it as GoogleTasksSource) }
         OpenOnlyRow(src.openOnly) { onChange(src.copy(openOnly = it)) }
     }
 }

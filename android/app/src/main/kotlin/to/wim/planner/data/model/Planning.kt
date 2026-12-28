@@ -45,6 +45,13 @@ object Planning {
         return if (gone.isEmpty()) plans else plans - gone
     }
 
+    /** The same for the document's `deadlines` (task id to value): gone once that long past. */
+    fun pruneDeadlines(deadlines: Map<String, String>, loadedIds: Collection<String>, today: LocalDate, days: Long = PLAN_KEEP_DAYS): Map<String, String> {
+        val asPlans = deadlines.mapValues { PlanValues(it.value, null) }
+        val kept = prunePlans(asPlans, loadedIds, today, days)
+        return if (kept === asPlans) deadlines else deadlines.filterKeys { it in kept }
+    }
+
     const val SNAP_MINUTES = 15
 
     /**

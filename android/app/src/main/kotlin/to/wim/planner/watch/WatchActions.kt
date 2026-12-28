@@ -5,8 +5,10 @@ import to.wim.planner.data.api.EventDraft
 import to.wim.planner.data.model.EventTimer
 import to.wim.planner.data.model.ExtraFields
 import to.wim.planner.data.model.GoogleTasksSource
+import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.Slots
 import to.wim.planner.data.model.Task
+import to.wim.planner.data.model.TaskDates
 import to.wim.planner.data.model.NotionSource
 import to.wim.planner.data.model.WatchData
 import to.wim.planner.data.model.SourceKind
@@ -94,8 +96,9 @@ object WatchActions {
                 val src = repo.settings.value.project(projectId)?.sources?.firstOrNull { it.key == sourceKey } ?: return answer(false, WatchResult.GONE)
                 if (title.isEmpty()) return answer(false, WatchResult.FAILED)
                 val day = action.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                // The one day asked for is Google's date, the planning, also where the phone's form has a deadline.
-                val (deadline, plan) = WatchData.newTaskDates(day, day != null && src !is GoogleTasksSource && repo.newTaskHasDeadline(projectId, sourceKey), ZoneId.systemDefault())
+                // The one day asked for is Google's date where that is the planning, also where the phone's form has a deadline.
+                val planned = src is GoogleTasksSource && TaskDates.model(src).planField == TaskDates.DATE
+                val (deadline, plan) = WatchData.newTaskDates(day, day != null && !planned && repo.newTaskDates(projectId, sourceKey).deadline != GtaskTimes.Access.NONE, ZoneId.systemDefault())
                 val fields = if (src is NotionSource) repo.newTaskFields(projectId, sourceKey) else emptyList()
                 answer(repo.createTask(projectId, sourceKey, title, null, deadline, plan, fields, ExtraFields.initialValues(fields)) != null, WatchResult.FAILED)
             }

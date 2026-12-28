@@ -30,7 +30,7 @@ Planner on Windows and the web is one React UI (`windows/src/`) that runs in two
 ```
 
 - **The external service is the source of truth.** Events live in Google Calendar, tasks in Notion, ClickUp or Google Tasks, time entries in Notion or Toggl Track. Planner keeps only a local copy to open quickly and offline.
-- **Two synced documents** on the server, per Google account: `settings` (projects, calendars, colours, notifications, calendar sync) and `planning` (the planning Planner keeps itself: ClickUp and Google Tasks sources whose date is the deadline, Notion sources without a planning field; which tasks belong to which meeting). Plannings of tasks that are done or gone and ended more than 90 days ago are dropped after a full load (`prunePlans` / `Planning.prunePlans`). See [planner-spec.md](planner-spec.md), sections 3 and 4, and `src/lib/syncDoc.js`.
+- **Two synced documents** on the server, per Google account: `settings` (projects, calendars, colours, notifications, calendar sync) and `planning` (the plannings and deadlines Planner keeps itself, for sources set to Enkel in Planner; which tasks belong to which meeting). Plannings of tasks that are done or gone and ended more than 90 days ago are dropped after a full load (`prunePlans` / `Planning.prunePlans`, deadlines likewise with `pruneDeadlines`). See [planner-spec.md](planner-spec.md), sections 3 and 4, and `src/lib/syncDoc.js`.
 - **One UI, one platform door.** The UI reaches the system only through `src/platform/` (`kind`, `storage`, `request`, `signIn`, `notify`, `openExternal`, ...). On Windows that is `window.plannerAPI`; on the web, `platform/web.js` and `lib/webSession.js`.
 
 ## Components (Windows and website)

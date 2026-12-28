@@ -79,7 +79,7 @@ class GoogleTasksTest {
         val o = json("""{"id":"T9","title":"Rapport","due":"2026-12-09T00:00:00.000Z","deadline":{"date":{"year":2026,"month":12,"day":18}}}""")
         val parsed = GoogleTasks.parseTask(o, "L1", source, "p1", null)!!
         assertEquals("2026-12-18", parsed.gDeadline)
-        val t = TaskDates.withModel(parsed, DateModel(TaskDates.SERVICE, false), emptyMap())
+        val t = TaskDates.withModel(parsed, DateModel(TaskDates.SERVICE, "date", TaskDates.SERVICE, "deadline"), PlanningDoc())
         assertEquals("2026-12-09", t.ps)
         assertEquals("2026-12-09", t.serviceDate)
         assertEquals("2026-12-18", t.deadline)

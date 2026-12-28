@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGoogleTasks, deadlineFromGoogle, dueFromGoogle, dueToGoogle, taskFromGoogleTasks } from './gtasks.js';
-import { withDateModel } from './taskDates.js';
+import { sourceDateModel, withDateModel } from './taskDates.js';
 import { ApiError, isScopeError } from './google.js';
 
 process.env.TZ = 'Europe/Brussels';
@@ -63,9 +63,9 @@ test("Google's own deadline from the Tasks API: a day, read-only, next to the da
   assert.equal(deadlineFromGoogle(api.deadline), '2026-12-18');
   assert.equal(deadlineFromGoogle(undefined), null);
   assert.equal(deadlineFromGoogle({ date: { year: 2026, month: 13, day: 1 } }), null);
-  const task = withDateModel(taskFromGoogleTasks(api, { projectId: 'p', listId: 'L', plans: {} }), { planWhere: 'service', calendarOnly: false });
+  const task = withDateModel(taskFromGoogleTasks(api, { projectId: 'p', listId: 'L', plans: {} }), sourceDateModel({ type: 'gtasks' }));
   assert.deepEqual([task.ps, task.serviceDate, task.deadline], ['2026-12-09', '2026-12-09', '2026-12-18']);
-  const none = withDateModel(taskFromGoogleTasks({ id: 't2', due: api.due }, { projectId: 'p', listId: 'L', plans: {} }), { planWhere: 'service', calendarOnly: false });
+  const none = withDateModel(taskFromGoogleTasks({ id: 't2', due: api.due }, { projectId: 'p', listId: 'L', plans: {} }), sourceDateModel({ type: 'gtasks' }));
   assert.equal(none.deadline, null);
 });
 

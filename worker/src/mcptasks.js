@@ -4,6 +4,7 @@
 // `PlannerRepository.planTask`). A plan Planner keeps itself goes into the synced planning document,
 // saved through the account's writer as the apps save it (sync.js).
 
+import { sourceDateModel } from '../../windows/src/lib/taskDates.js';
 import { isDay } from './days.js';
 import { MAX_BYTES, readDoc, saveDoc, saveThroughWriter, storageKey } from './sync.js';
 
@@ -20,14 +21,15 @@ export function dateValue(ps, pe) {
   return { date: pe ? { start: ps, end: pe } : { start: ps } };
 }
 
-/** ClickUp's due date for a planning: a day at 04:00 in the zone without a time, else the moment (lib/clickup.js dueToClickUp). */
-export function dueToClickUp(value, tz, zonedEpoch) {
-  if (!value) return { due_date: null, due_date_time: false };
+/** ClickUp's date `field` for a planning: a day at 04:00 in the zone without a time, else the moment (lib/clickup.js dateToClickUp). */
+export function dateToClickUp(field, value, tz, zonedEpoch) {
+  const body = (ms, time) => ({ [field]: ms, [`${field}_time`]: time });
+  if (!value) return body(null, false);
   if (isDay(value)) {
     const [y, m, d] = value.split('-').map(Number);
-    return { due_date: zonedEpoch(y, m, d, 4, 0, tz), due_date_time: false };
+    return body(zonedEpoch(y, m, d, 4, 0, tz), false);
   }
-  return { due_date: Date.parse(value), due_date_time: true };
+  return body(Date.parse(value), true);
 }
 
 /** ClickUp: the list's first done status, else its closed one (lib/taskCompletion.js clickUpDone). */
@@ -256,20 +258,21 @@ export function taskTools(h) {
     const tz = await ctx.timeZone();
     let { ps, pe } = planFromArgs(args, tz, { zonedEpoch, offsetIso, ToolError });
     const note = [];
-    let keepPlan = false;
-    if (t.src === 'notion') {
-      const db = await ctx.call('notion', `${NOTION_API}databases/${enc(t.source.db)}`, { token: t.token });
-      const field = notionFields(t.source, db).planning;
-      if (field) await ctx.call('notion', `${NOTION_API}pages/${enc(t.id)}`, { method: 'PATCH', token: t.token, body: { properties: { [field]: dateValue(ps, pe) } } });
-      else keepPlan = true;
+    const fields = t.src === 'notion' ? notionFields(t.source, await ctx.call('notion', `${NOTION_API}databases/${enc(t.source.db)}`, { token: t.token })) : {};
+    // Where the source's settings keep the planning (lib/taskDates.js).
+    const { planWhere, planField: field } = sourceDateModel(t.source, fields);
+    if (planWhere === 'none') throw new ToolError(`The tasks of ${t.source.title || t.project.name || 'this source'} have no planning: it is set to None in Planner's settings, so "${t.title}" can't be planned.`);
+    const keepPlan = planWhere === 'planner';
+    if (keepPlan) {
+      // Only in Planner's own planning document, below.
+    } else if (t.src === 'notion') {
+      await ctx.call('notion', `${NOTION_API}pages/${enc(t.id)}`, { method: 'PATCH', token: t.token, body: { properties: { [field]: dateValue(ps, pe) } } });
     } else if (t.src === 'clickup') {
-      if (t.source.dateIs === 'planning') {
-        // The task's one date is its planning: a day, or the start moment.
-        if (pe) note.push('ClickUp keeps only the start of this planning.');
-        pe = null;
-        const user = (await ctx.call('clickup', `${CLICKUP_API}user`, { token: t.token })).user || {};
-        await ctx.call('clickup', `${CLICKUP_API}task/${enc(t.id)}`, { method: 'PUT', token: t.token, body: dueToClickUp(ps, user.timezone || tz, zonedEpoch) });
-      } else keepPlan = true;
+      // ClickUp's start or due date is the planning: a day, or the start moment.
+      if (pe) note.push('ClickUp keeps only the start of this planning.');
+      pe = null;
+      const user = (await ctx.call('clickup', `${CLICKUP_API}user`, { token: t.token })).user || {};
+      await ctx.call('clickup', `${CLICKUP_API}task/${enc(t.id)}`, { method: 'PUT', token: t.token, body: dateToClickUp(field, ps, user.timezone || tz, zonedEpoch) });
     } else {
       // Google's API keeps only the day of a task's date.
       if (ps && !isDay(ps)) note.push('Google Tasks keeps only the day, so the task is planned for that day without a time.');

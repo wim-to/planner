@@ -147,6 +147,16 @@ test('withGoogleTime: Google\'s time goes to the planning (an hour long), Google
   assert.equal(withGoogleTime(plain, index), plain);
 });
 
+test("withGoogleTime: Google's time goes to the deadline where Google's date is that", () => {
+  const index = timesIndex(TIMES);
+  const base = { src: 'gtasks', id: 'pub1', title: 'Bellen', serviceDate: '2026-12-05', planWhere: 'planner', planField: null, ps: '2026-12-04', pe: null, dueWhere: 'service', dueField: 'date', deadline: '2026-12-05' };
+  const timed = withGoogleTime({ ...base, planWhere: 'service', planField: 'date', dueField: 'deadline' }, index);
+  const due = withGoogleTime(base, index);
+  assert.deepEqual([due.ps, due.pe, due.deadline, due.gTime], ['2026-12-04', null, timed.ps, timed.gTime]);
+  const own = withGoogleTime({ ...base, dueWhere: 'planner', dueField: null, deadline: '2026-12-31' }, index);
+  assert.deepEqual([own.ps, own.deadline], ['2026-12-04', '2026-12-31'], 'what Planner keeps stays');
+});
+
 test('planAccess and deadlineAccess: what the service can\'t hold is read-only', () => {
   const index = timesIndex(TIMES);
   const on = { timesConnected: true, index };
@@ -173,6 +183,14 @@ test('planAccess and deadlineAccess: what the service can\'t hold is read-only',
   assert.equal(deadlineAccess(g({ planWhere: 'service', id: 'unknown' }), on), 'none');
   assert.equal(deadlineAccess(g({ planWhere: 'service', gRecurring: true }), on), 'none');
   assert.equal(deadlineAccess(g({ planWhere: 'service', gOnly: true }), on), 'none');
+  // The source's choice (Wim, 2026-12-28): none, in Planner, or Google's date as the deadline.
+  assert.equal(planAccess(g({ planWhere: 'none' }), on), 'none');
+  assert.equal(planAccess({ src: 'notion', planWhere: 'none' }), 'none');
+  assert.equal(deadlineAccess({ src: 'clickup', dueWhere: 'none' }), 'none');
+  assert.equal(deadlineAccess(g({ dueWhere: 'planner', gOnly: true })), 'all');
+  assert.equal(deadlineAccess(g({ dueWhere: 'service', dueField: 'date' })), 'day');
+  assert.equal(deadlineAccess(g({ dueWhere: 'service', dueField: 'date' }), on), 'all');
+  assert.equal(deadlineAccess(g({ dueWhere: 'service', dueField: 'date', gRecurring: true }), on), 'none');
   assert.equal(deadlineAccess(null), 'none');
   assert.equal(googleTimeWritable(g({}), false, index), false);
   assert.equal(googleTimeWritable(g({}), true, index), true);

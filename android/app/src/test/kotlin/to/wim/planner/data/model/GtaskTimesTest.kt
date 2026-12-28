@@ -136,6 +136,14 @@ class GtaskTimesTest {
         assertEquals(none, GtaskTimes.deadlineAccess(task("unknown", "X"), true, index))
         assertEquals(none, GtaskTimes.deadlineAccess(service.copy(gRecurring = true), true, index))
         assertEquals(none, GtaskTimes.deadlineAccess(null))
+        // No planning or deadline at all, kept in Planner, or Google's date as the deadline (2026-12-28).
+        assertEquals(none, GtaskTimes.planAccess(task("c", "C", SourceKind.CLICKUP, planWhere = TaskDates.NONE)))
+        assertEquals(none, GtaskTimes.deadlineAccess(task("c", "C", SourceKind.CLICKUP).copy(dueWhere = TaskDates.NONE)))
+        assertEquals(all, GtaskTimes.deadlineAccess(service.copy(dueWhere = TaskDates.PLANNER, gOnly = true)))
+        val onDate = planner.copy(dueWhere = TaskDates.SERVICE, dueField = TaskDates.DATE)
+        assertEquals(day, GtaskTimes.deadlineAccess(onDate))
+        assertEquals(all, GtaskTimes.deadlineAccess(onDate, true, index))
+        assertEquals(none, GtaskTimes.deadlineAccess(onDate.copy(gRecurring = true), true, index))
     }
 
     @Test
@@ -144,6 +152,18 @@ class GtaskTimesTest {
         assertTrue(GtaskTimes.startOnly(task("a", "A", SourceKind.CLICKUP, planWhere = TaskDates.SERVICE)))
         assertFalse(GtaskTimes.startOnly(task("a", "A", planWhere = TaskDates.PLANNER)))
         assertFalse(GtaskTimes.startOnly(null))
+    }
+
+    @Test
+    fun `Google's time goes to the deadline when its date is that, a planning kept in Planner stays`() {
+        val at = java.time.ZonedDateTime.of(2026, 12, 5, 14, 30, 0, 0, zone).toEpochSecond()
+        val index = GtaskTimes.index(mapOf("x1" to GttEntry("x1", title = "Bellen", date = "2026-12-05", time = "14:30", at = at, deadline = "2026-12-20")))
+        val own = PlanningDoc(plans = mapOf("x1" to PlanValues("2026-12-01", null)))
+        val t = TaskDates.withModel(task("x1", "Bellen", deadline = "2026-12-05"), DateModel(TaskDates.PLANNER, null, TaskDates.SERVICE, "date"), own)
+        val timed = GtaskTimes.withGoogleTime(t, index, zone)
+        assertEquals(listOf("2026-12-01", "2026-12-05", "2026-12-05T14:30:00+01:00", "14:30"), listOf(timed.ps, timed.deadline, timed.deadlineFull, timed.gTime))
+        val back = GtaskTimes.reapply(timed, null, zone)
+        assertEquals(listOf("2026-12-01", "2026-12-05", null), listOf(back.ps, back.deadlineFull, back.gTime))
     }
 
     @Test
@@ -205,7 +225,7 @@ class GtaskTimesTest {
     @Test
     fun `a Google Tasks task with the planning model keeps Google's day`() {
         val t = task("a", "A", planWhere = null).copy(deadline = "2026-12-05", deadlineFull = "2026-12-05")
-        val out = TaskDates.withModel(t, DateModel(TaskDates.SERVICE, true), emptyMap())
+        val out = TaskDates.withModel(t, DateModel(TaskDates.SERVICE, "date", TaskDates.NONE, null), PlanningDoc())
         assertEquals("2026-12-05", out.serviceDate)
         assertEquals("2026-12-05", out.ps)
     }

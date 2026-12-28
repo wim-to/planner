@@ -440,7 +440,8 @@ fun ColorDot(color: Color, modifier: Modifier = Modifier, size: Int = 12, hollow
  * small above the chosen [value], a dropdown arrow at the end, and the whole row opens the menu of
  * options. [icon]: the field's icon in the form's icon column (a [FormRow] lines up with it).
  * [isError]: a required choice still empty: the label in the error colour. [groupOf]: a heading
- * above the options of each group (an account, when there are several).
+ * above the options of each group (an account, when there are several). [hint]: a line under the
+ * value. [optionEnabled]: false for an option that can't be picked now.
  */
 @Composable
 fun <T> ChoiceField(
@@ -459,10 +460,12 @@ fun <T> ChoiceField(
     icon: ImageVector? = null,
     /** Options found only by typing in the menu's search ([OptionSearch.shown]). */
     more: List<T> = emptyList(),
+    hint: String? = null,
+    optionEnabled: (T) -> Boolean = { true },
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth()) {
-        ChoiceFace(label, value, enabled, isError, icon, trailing, contentPadding) { open = true }
+        ChoiceFace(label, value, enabled, isError, icon, trailing, contentPadding, hint) { open = true }
         val labels = options.map { optionLabel(it) }
         val moreLabels = more.map { optionLabel(it) }
         OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = labels, more = more, moreLabels = moreLabels) { shown ->
@@ -479,6 +482,7 @@ fun <T> ChoiceField(
                 DropdownMenuItem(
                     text = { Text(optionLabel(o)) },
                     leadingIcon = leading?.let { { it(o) } },
+                    enabled = optionEnabled(o),
                     onClick = {
                         open = false
                         onChoose(o)
@@ -585,6 +589,7 @@ private fun ChoiceFace(
     icon: ImageVector?,
     trailing: (@Composable () -> Unit)?,
     contentPadding: PaddingValues,
+    hint: String? = null,
     onOpen: () -> Unit,
 ) {
     val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
@@ -618,6 +623,7 @@ private fun ChoiceFace(
                 trailing?.invoke()
             }
             Text(value, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else faded, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (enabled) Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }

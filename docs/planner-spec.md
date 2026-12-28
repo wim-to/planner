@@ -117,10 +117,13 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
      slotFree: bool,                     // new time slots of this project show as free (default busy)
      sources: [ {type: "notion", db: <databaseId>, title, planning: <date prop>|null, deadline: <date prop>|null,
                  manual: bool, mine: bool, assignee: <people prop>|null, openOnly: bool,
-                 doneStatus: <Complete status>|null, acct?},
+                 doneStatus: <Complete status>|null, acct?,
+                 planFrom?: "none"|"planner"|null, dueFrom?: "none"|"planner"|null}, // where the property is null (2026-12-28)
                 {type: "clickup", level: "workspace"|"space"|"folder"|"list", id, title, mine: bool,
-                 dateIs: "deadline"|"planning", openOnly: bool, acct?},
-                {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?} ],
+                 dateIs: "deadline"|"planning", openOnly: bool, acct?,
+                 planFrom?, dueFrom?: "none"|"planner"|"start_date"|"due_date"},     // 2026-12-28
+                {type: "gtasks", id: <listId>, title, dateIs: "planning", openOnly: bool, acct?,
+                 planFrom?: "none"|"planner"|"date", dueFrom?: "none"|"planner"|"date"|"deadline"} ],
                                          // every source may hold color?: "#hex" (2026-12-15), only written
                                          // once set: see "Colour per source"; and notify?: false
                                          // (2026-12-16), only read as a new device's start: see "Per device"
@@ -313,9 +316,24 @@ uses exactly the `planning` and `deadline` properties chosen in Settings (`manua
 may be "Geen"). A source saved before the choice (`manual` missing) keeps its stored names, else
 the old guess from names (plan|gepland|inplan|schedul|werkdatum|do date; deadline|due|vervaldatum|
 einddatum|uiterlijk), and the apps write it back with `manual: true` the next time Settings shows
-it. A ClickUp source has one date; `dateIs` says whether it is the deadline (default) or the
-planning. A Google Tasks source is always `dateIs: "planning"` (Wim, 2026-12-05; the apps write it
-so for older versions): Google's date (and time) is the planning, and Google's own deadline field
+it. **Every source has the same two drop-downs, Planning and Deadline** (Wim, 2026-12-28; Windows/web
+`lib/taskDates.js`, Android `TaskDates`), each with Geen, Enkel in Planner and the service's date
+fields: Notion its date properties; ClickUp Startdatum and Vervaldatum; Google Tasks Datum, and for the
+deadline also Deadline. The line under each says where the date shows: "Deze datum verschijnt in de
+kalender" / "Deze datum verschijnt in Taken", with Geen "Deze taken verschijnen niet in de kalender" /
+"Deze taken verschijnen niet in Taken".
+- Geen is strict: with Planning Geen the source's tasks never show in the calendar and can't be planned,
+  with Deadline Geen they never show in Taken, also not those without a date.
+- A field one drop-down uses is greyed in the other. A task must always show somewhere, so Deadline
+  Geen needs a planning in a field of the service: both Geen is impossible, and so is Planning Enkel in
+  Planner with Deadline Geen (a task starts without a planning, so it would show nowhere). The
+  choices that would lead there are greyed.
+- Saved as `planFrom` and `dueFrom` (section 3). Without them a source keeps what it did: ClickUp from
+  `dateIs` (planning: Vervaldatum and Geen; else Enkel in Planner and Vervaldatum), Google Tasks Datum and
+  Deadline, Notion its two properties, where no planning property means Enkel in Planner and no deadline
+  property Geen (neither: Enkel in Planner for both). `dateIs` is still written for older versions of
+  the app, and wins when one of them changed it since.
+By default Google's date (and time) is the planning, and Google's own deadline field
 (a day; Google keeps no time for it) is the deadline. The Tasks API documents no deadline field
 (its `due` "doesn't represent the deadline", reference of 2026-12-01), but returns an undocumented
 `deadline` (`{date: {year, month, day}}`) on a read and ignores it on a write. So every Google task
@@ -324,8 +342,9 @@ times, and without them it is read-only. Its
 tasks sort into the Taken buckets by that deadline. What follows from the choice, the same for
 every source:
 - both dates: as before, planning and deadline in the service;
-- deadline only: the planning is kept in Planner's `planning` document (`plans`, section 4);
-- planning only: the task is shown in the calendar only (no deadline, not in the Taken deadline
+- Enkel in Planner: that date is kept in Planner's `planning` document (`plans` for the planning,
+  `deadlines` for the deadline, section 4) and never written to the service;
+- Deadline Geen: the task is shown in the calendar only (no deadline, not in the Taken deadline
   buckets) and planning it writes the service's date. The service keeps no end, so such a task shows
   only its start, never an end (`startOnly`). A task with a start and no end (this one, or a
   Notion planning with a start time only, `noEnd`) is one row high in the day grid, as a task in a
@@ -353,8 +372,7 @@ every source:
   open occurrence, which Planner can tick off (only that occurrence, `PUT /gtasktimes/done`; Ongedaan maken opens it
   again) but otherwise shows read-only (edited and planned in Google);
   Openen in Google Tasks opens tasks.google.com for them. A repeating task's date and time are
-  read-only in Planner;
-- neither: the task has no dates in the service; its planning goes in the `planning` document.
+  read-only in Planner.
 `openOnly` on every source (Wim, 2026-12-03, "Alleen open taken", default true; missing =
 true): off, complete tasks load too (Notion: the complete pages edited in the last 90 days;
 ClickUp `include_closed=true`; Google Tasks `showCompleted=true&showHidden=true`).
@@ -370,16 +388,16 @@ Tasks has no assignee.
 geschreven worden, moet het alleen-lezen zijn, punt. Voor alle services. Eén uitzondering: als de
 service geen planner datum veld heeft (notion, clickup) dan mag dat in Planner bewaard worden.").
 Every field Planner offers to change is written to the task's service; what the service can't take
-is shown as text. The only thing Planner keeps of its own is a planning for a source without a
-planning field (a Notion database without a planning property, a ClickUp source whose one date is
-the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
+is shown as text. The only things Planner keeps of its own are the planning and the deadline of a
+source where the user chose Enkel in Planner for them (2026-12-28; until then only a planning):
+`plans` and `deadlines`. Per service (`planAccess` / `deadlineAccess`, Windows
 `lib/gtasktimes.js`, Android `GtaskTimes`):
 - Notion: title, status, deadline (day and time) and the planning property (start and end) are
-  written; the other properties are shown only. Without a planning property: planning in Planner.
+  written; the other properties are shown only. With Enkel in Planner: kept in Planner.
   **Verwijderen** archives the page (`PATCH pages/{id}` with `{"archived": true}`: Notion's trash).
 - Every kind of task can be deleted (see "Verwijderen").
-- ClickUp: title, status, people and the due date (day and time) are written; the due date as the
-  planning shows only its start (ClickUp keeps no end). **Verwijderen** deletes the task
+- ClickUp: title, status, people and the start and due date (day and time) that Settings gives a
+  meaning are written; as the planning such a date shows only its start (Planner writes no end). **Verwijderen** deletes the task
   (`DELETE task/{id}`).
 - Verwijderen (Wim, 2026-12-05) is in the task panel for every source, with the same yes/no question
   as an event's ("Taak verwijderen?", what happens to it in the service); afterwards the task leaves
@@ -387,7 +405,8 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
 - Notion people (Wim, 2026-12-05) are shown by name, never by user id: the name the page carries,
   else the workspace's users list, else "Onbekend". A people picker offers the workspace's users and
   the people known only from pages (Windows `lib/people.js`).
-- Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning) its day
+- Google Tasks: title, notes, done and delete through the Tasks API; the date (the planning, or the
+  deadline when Settings says so) its day
   through the Tasks API, its time only through Google Tasks (advanced); the deadline (a day) only
   through Google Tasks (advanced), read-only without them. A
   repeating task (`gRecurring`): its date and
@@ -401,7 +420,7 @@ the deadline): `plans`. Per service (`planAccess` / `deadlineAccess`, Windows
 - Toggl and the Notion time database: every field shown is written.
 A task whose planning is read-only can't be dropped on the calendar; one that takes only a day can
 be dropped on a day but not on a time, a time slot or a meeting, and isn't offered in a slot's or
-meeting's task picker. The new-task form shows a deadline only where the source keeps one (Google Tasks: a day, where Google Tasks (advanced) is connected for the list's own account, which also decides whether a time can be picked), and no end where the planning is the service's one date (Google Tasks, ClickUp with its due date as the planning): those keep only a start.
+meeting's task picker. The new-task form shows a planning and a deadline only where the source's settings don't say Geen and the date can be kept (`newTaskDates`; Google Tasks' own deadline: a day, where Google Tasks (advanced) is connected for the list's own account, which also decides whether a time can be picked), and no end where the planning is the service's one date (Google Tasks, ClickUp): those keep only a start.
 **Time database** (Wim, 2026-12-03): the description is always the database's title property
 (`title` follows the schema, there is no choice). `opdracht` is no longer a separate field: an
 `opdracht` from before moves into `extraProps` as the first entry, a required `relation`, and is
@@ -630,13 +649,14 @@ running entries as stopped (Toggl stops them itself).
 ## 4. Planning document, time slots and recognising events
 
 **The `planning` document** (synced like the settings, section 3): `plans` holds the planning that
-Planner keeps itself, per task id (`{ps, pe}`, the same values as on a task): for ClickUp and Google
-Tasks sources whose date is the deadline, and Notion sources without a planning field. `meetings`
+Planner keeps itself, per task id (`{ps, pe}`, the same values as on a task): for sources whose
+Planning is Enkel in Planner. `deadlines` (2026-12-28, optional) holds the deadlines of sources whose
+Deadline is Enkel in Planner, per task id: a day or a day and time, as on a task. `meetings`
 holds the explicit task-to-meeting links (`"<notion|clickup>:<taskId>" → {cal, ev, o?}`). The
 document has the same 256 KB limit as the settings, so after a load in which every task source
 answered, each app drops the `plans` of tasks that are no longer loaded (completed or deleted in
-their service) whose planning ended more than 90 days ago; ids are compared without dashes and
-case (2026-12-15; Windows/web `prunePlans`, Android `Planning.prunePlans`).
+their service) whose planning ended more than 90 days ago, and `deadlines` that long past; ids are compared without dashes and
+case (2026-12-15; Windows/web `prunePlans`, Android `Planning.prunePlans`; `pruneDeadlines` on both).
 
 **Time slots** are Google Calendar events, normally in the project's slot calendar (section 3). Their
 description starts with "Tijdslot van de Planner", then `Project: <name>` and the numbered tasks

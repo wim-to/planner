@@ -749,12 +749,13 @@
     <string name="extra_default">Valeur par défaut</string>
     <string name="extra_default_on">Coché par défaut</string>
     <string name="source_assignee_prop">Assigné (propriété personne)</string>
-    <string name="source_date_is">La date est</string>
-    <string name="source_date_is_deadline">L’échéance</string>
-    <string name="source_date_is_planning">La planification</string>
-    <string name="source_dates_none">Sans propriété de date, Planner ne peut ni planifier ni trier ces tâches.</string>
-    <string name="source_dates_deadline_only">Les tâches apparaissent dans Tâches selon leur échéance.</string>
-    <string name="source_dates_planning_only">La date est la planification : ces tâches n’apparaissent que dans le calendrier, pas dans Tâches ni dans la barre latérale.</string>
+    <string name="source_date_planner">Uniquement dans Planner</string>
+    <string name="source_date_day">Date</string>
+    <string name="source_date_due">Date d’échéance</string>
+    <string name="source_date_planning_shows">Cette date apparaît dans le calendrier</string>
+    <string name="source_date_planning_none">Ces tâches n’apparaissent pas dans le calendrier</string>
+    <string name="source_date_deadline_shows">Cette date apparaît dans Tâches</string>
+    <string name="source_date_deadline_none">Ces tâches n’apparaissent pas dans Tâches</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Supprimer vos données du serveur Planner</string>
     <string name="forget_title">Supprimer vos données du serveur Planner ?</string>

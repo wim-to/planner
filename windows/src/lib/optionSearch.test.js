@@ -27,6 +27,7 @@ test("options are flattened with their group and values as text", () => {
         { value: "2", label: "Twee", group: null },
         { value: "3", label: "Drie", group: "G" },
     ]);
+    assert.deepEqual(flatOptions([{ value: "a", label: "A", disabled: true }]), [{ value: "a", label: "A", disabled: true, group: null }]);
 });
 
 test("filtering keeps the order and the groups", () => {

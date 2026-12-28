@@ -161,20 +161,26 @@ data class Task(
     val notes: String? = null,
     /**
      * Where its planning lives ([TaskDates]): "notion" (the planning property), "planner" (the
-     * synced plans document) or "service" (ClickUp's or Google's one date); null = as before the
-     * model (Notion in Notion, the others in Planner).
+     * synced plans document), "service" (ClickUp's or Google's date field [planField]) or "none";
+     * null = as before the model (Notion in Notion, the others in Planner).
      */
     val planWhere: String? = null,
-    /** Only in the calendar: a planning but no deadline, so not in Taken or the sidebar. */
+    val planField: String? = null,
+    /** The same of its deadline; null = a task from a cache from before 2026-12-28. */
+    val dueWhere: String? = null,
+    val dueField: String? = null,
+    /** ClickUp: the start date, a day or a moment, as the service gave it. */
+    val startDate: String? = null,
+    /** Only in the calendar: its source has no deadline, so not in Taken or the sidebar. */
     val calendarOnly: Boolean = false,
     /** ClickUp: the priority and the tags (for the filters). */
     val priority: String? = null,
     val tags: List<String> = emptyList(),
     /** Notion: the page's select, multi-select, status, people and checkbox values (for the filters). */
     val propFacets: List<Facet> = emptyList(),
-    /** Google Tasks with the planning model ([TaskDates.SERVICE]): Google's day, which the planning is built on. */
+    /** Google Tasks: the day of Google's date, which the planning or the deadline can be built on. */
     val serviceDate: String? = null,
-    /** Google Tasks: Google's own deadline from the Tasks API, the deadline once the date is the planning ([TaskDates.withModel]). */
+    /** Google Tasks: Google's own deadline from the Tasks API. */
     val gDeadline: String? = null,
     /**
      * Google Tasks times ([GtaskTimes]): whether the task repeats ([gRecurring]: Planner can't write
@@ -199,6 +205,9 @@ data class Task(
 ) {
     /** [planWhere], or what it was before the model for a task from an older cache. */
     val planIn: String get() = planWhere ?: if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.PLANNER
+
+    /** [dueWhere], or what it was before 2026-12-28. */
+    val dueIn: String get() = dueWhere ?: if (calendarOnly) TaskDates.NONE else if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.SERVICE
 
     val rawId: String get() = when (kind) {
         SourceKind.CLICKUP -> id.removePrefix("cu:")

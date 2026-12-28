@@ -132,7 +132,6 @@ import { Settings } from "./Settings.jsx";
 import { CalendarFilterPanel, DrawerFilterPanel } from "./CalendarFilter.jsx";
 import {
     canTrackTime,
-    deadlineHasTime,
     deadlineValue,
     initialKind,
     linkPickerLists,
@@ -1722,16 +1721,23 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
     // Google's deadline comes with every task; writing it needs Google Tasks times (dlAccess).
     const hasDeadline =
         !task.calendarOnly &&
-        (task.src === "notion" ? !!task.deadlineProp : true);
+        (task.src !== "notion" ||
+            !!task.deadlineProp ||
+            task.dueWhere === "planner");
     const dlEditable = hasDeadline && dlAccess !== "none";
-    const deadlineTime = dlEditable && deadlineHasTime({ type: task.src });
+    const deadlineTime = dlAccess === "all" && hasDeadline;
     const canPlan = planAccess !== "none";
     // No line for a day-only planning (Wim, 2026-12-04: no help text); the read-only fields already say it.
-    const whenHint = gOnly
+    const whenHint = task.planWhere === "none" ? null : gOnly
         ? "gtasks.repeatingOnly"
         : gtasks && task.gRecurring
           ? "gtasks.repeatingWhen"
           : null;
+    // ClickUp's start date, unless it already is the planning or the deadline here.
+    const cuStart =
+        cu && ![task.planField, task.dueField].includes("start_date")
+            ? cu.start
+            : null;
     const { when, slotId } = draft;
     const meeting = meetingLink
         ? events.find(
@@ -2125,11 +2131,11 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                             }
                             />
                         )}
-                        {cu && (cu.start || cu.estimateMin) && (
+                        {cu && (cuStart || cu.estimateMin) && (
                             <div className="grid2">
-                                {cu.start && (
+                                {cuStart && (
                                     <ReadOnlyField label={t("task.startDate")}>
-                                        {`${fmtDate(parseAny(cu.start), locale)}${isDateOnly(cu.start) ? "" : `, ${fmtTime(parseAny(cu.start))}`}`}
+                                        {`${fmtDate(parseAny(cuStart), locale)}${isDateOnly(cuStart) ? "" : `, ${fmtTime(parseAny(cuStart))}`}`}
                                     </ReadOnlyField>
                                 )}
                                 {cu.estimateMin && (

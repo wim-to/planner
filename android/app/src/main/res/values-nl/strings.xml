@@ -735,12 +735,13 @@
     <string name="extra_default">Standaardwaarde</string>
     <string name="extra_default_on">Standaard aangevinkt</string>
     <string name="source_assignee_prop">Toegewezen (persoon-eigenschap)</string>
-    <string name="source_date_is">De datum is</string>
-    <string name="source_date_is_deadline">De deadline</string>
-    <string name="source_date_is_planning">De planning</string>
-    <string name="source_dates_none">Zonder datum-eigenschap kan Planner deze taken niet plannen of sorteren.</string>
-    <string name="source_dates_deadline_only">De taken staan in Taken volgens hun deadline.</string>
-    <string name="source_dates_planning_only">De datum is de planning: deze taken staan alleen in de kalender, niet in Taken of de zijbalk.</string>
+    <string name="source_date_planner">Enkel in Planner</string>
+    <string name="source_date_day">Datum</string>
+    <string name="source_date_due">Vervaldatum</string>
+    <string name="source_date_planning_shows">Deze datum verschijnt in de kalender</string>
+    <string name="source_date_planning_none">Deze taken verschijnen niet in de kalender</string>
+    <string name="source_date_deadline_shows">Deze datum verschijnt in Taken</string>
+    <string name="source_date_deadline_none">Deze taken verschijnen niet in Taken</string>
     <!-- Google Tasks times (data/model/GtaskTimes.kt) -->
     <string name="forget_row">Je gegevens op de Planner-server verwijderen</string>
     <string name="forget_title">Je gegevens op de Planner-server verwijderen?</string>
