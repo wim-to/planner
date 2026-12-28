@@ -2444,7 +2444,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
      Google), Notion, ClickUp, Toggl Track → first project, whose own Settings page holds Taken,
      Routines, Tijdregistratie, Projecttijd and Weekdoel). On Android the Google button signs in
      in one tap through Google Play services (the phone's account list); without Google Play
-     services, or when Google or the server refuses it, the browser sign-in takes over. Skippable
+     services, or when Google or the server refuses it, the browser sign-in takes over. "Ander account
+     gebruiken" under it always opens the browser sign-in, for an account that isn't on the phone.
+     Skippable
      ("Overslaan" on the steps after Google; the welcome step has none on any platform, because
      Planner needs the main Google account, Wim 2026-12-18), never shown again. An account that used
      Planner before (its synced settings hold a project) skips the steps.

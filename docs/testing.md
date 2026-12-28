@@ -331,6 +331,7 @@ Android: JVM tests in `android/app/src/test/` (532 tests; the table names the ma
 | `NewKindsTest` | What + offers (the same kinds and order as Windows' `newKinds.js`), a timer now or for a picked time (one hour), a widget's "+" asking first while other targets open their form, the new-task form's other properties (same rule as `taskFieldDefs`) |
 | `EventTimerTest` | The same rules as Windows' `eventTimer.test.js` for an event's or slot's "Timer starten" |
 | `PanelActionsRuleTest` | The panel buttons rule (`docs/design.md`): Save, Create, Cancel, Clear, Done, Delete and the timer buttons are only built by the shared `PanelActions` row (InputSheet, FullScreenDialog); a hand-built one outside a yes/no AlertDialog fails the test |
+| `SignInRuleTest` | The welcome screen offers Android's account window and, under it, the browser sign-in for an account that isn't on the phone |
 | `RequiredFieldsRuleTest` | Required fields (`docs/ui-rules.md`): marked only by the shared `requiredLabel` (an asterisk after the name); a hand-built " *" label or a "… is verplicht" placeholder fails the test |
 | `FiltersApplyRuleTest` | Filters apply at once (`docs/ui-rules.md`): the filter sheets (`PanelFilterSheet.kt`, the Agenda's `CalendarFilterSheet`) keep no draft state, and Klaar is only `onDismiss` |
 | `ListReorderTest` | Where a dragged row of a slot's tasks lands |

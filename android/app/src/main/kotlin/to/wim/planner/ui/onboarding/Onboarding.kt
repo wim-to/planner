@@ -118,6 +118,10 @@ fun Onboarding(
                         Text(stringResource(R.string.onboarding_welcome), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                         Button(onClick = signIn.start, enabled = !signIn.busy, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.onboarding_google)) }
+                        // The phone's own account window only lists the accounts on the phone; the browser takes any.
+                        TextButton(onClick = { onSignIn(Service.GOOGLE) }, enabled = !signIn.busy, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.onboarding_other_google))
+                        }
                         if (signIn.busy) CircularProgressIndicator(Modifier.size(24.dp))
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
