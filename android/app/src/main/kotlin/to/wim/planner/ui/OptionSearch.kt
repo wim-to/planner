@@ -1,6 +1,6 @@
 package to.wim.planner.ui
 
-import java.text.Normalizer
+import to.wim.planner.data.model.SearchText
 
 /**
  * Long dropdowns get a search field above their options (Wim, 2026-12-06: "dropdowns met veel
@@ -14,8 +14,7 @@ object OptionSearch {
     fun searchable(count: Int): Boolean = count > SEARCH_ABOVE
 
     /** Lower case without accents, so "e" finds "é" and "Uber" finds "Über". */
-    fun fold(text: String): String =
-        Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase().trim()
+    fun fold(text: String): String = SearchText.fold(text)
 
     /** True when [label] holds every word of [query], in any order. An empty query matches all. */
     fun matches(label: String, query: String): Boolean {

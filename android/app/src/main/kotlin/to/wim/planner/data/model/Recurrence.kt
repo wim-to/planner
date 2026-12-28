@@ -226,6 +226,20 @@ object Recurrence {
     }
 
     /**
+     * The first day of the week for a weekly rule ([parts]) whose days move by [days], when its days no
+     * longer share a week: with "every two weeks on Monday and Thursday" moved to Sunday and Wednesday,
+     * the week has to begin on Sunday, or the two days end up in different weeks. Null when the week
+     * can stay as it is. Windows: movedWeekStart.
+     */
+    private fun movedWeekStart(parts: List<Pair<String, String>>, days: Long): String? {
+        fun get(key: String) = parts.firstOrNull { it.first == key }?.second
+        if (get("FREQ") != "WEEKLY" || (get("INTERVAL")?.toIntOrNull() ?: 1) <= 1) return null
+        val first = maxOf(0, DAYS.indexOf(get("WKST") ?: "MO"))
+        val weeks = get("BYDAY").orEmpty().split(',').filter { it in DAYS }.map { Math.floorDiv(Math.floorMod(DAYS.indexOf(it) - first, 7) + days, 7L) }
+        return if (weeks.toSet().size > 1) DAYS[Math.floorMod(first + days, 7L).toInt()] else null
+    }
+
+    /**
      * The recurrence of a series of which an occurrence moves from [from] to [to], as days or times
      * ([allDay]). The days in the rule move along (every Monday becomes every Wednesday, the 14th
      * the 16th): Google keeps the rule as it is written, so without this the series stays on its
@@ -244,10 +258,13 @@ object Recurrence {
             if (!line.startsWith("RRULE:")) return@mapNotNull mapDates(line, zone, allDay, next) { if (months != null) months.occurrence(it) else moveOn(it, from, to, allDay, zone, next) }
             val parts = line.removePrefix("RRULE:").split(';').filter { it.isNotEmpty() }.map { it.substringBefore('=').uppercase() to it.substringAfter('=').uppercase() }
             val freq = parts.firstOrNull { it.first == "FREQ" }?.second
-            "RRULE:" + parts.joinToString(";") { (k, v) ->
+            val week = movedWeekStart(parts, days)
+            val all = if (week == null || parts.any { it.first == "WKST" }) parts else parts + ("WKST" to week)
+            "RRULE:" + all.joinToString(";") { (k, v) ->
                 val value = when {
                     k == "UNTIL" -> readUntil(v, a, zone)?.let { it.atZone(zone).toInstant().toEpochMilli() }?.let { until(months?.until(it) ?: moveOn(it, from, to, allDay, zone, next), allDay, next) }
                     days == 0L -> null
+                    k == "WKST" -> week
                     k == "BYDAY" && freq == "WEEKLY" -> v.split(',').joinToString(",") { d -> DAYS.indexOf(d).let { if (it < 0) d else DAYS[Math.floorMod(it + days, 7)] } }
                     k == "BYDAY" && (freq == "MONTHLY" || freq == "YEARLY") -> movedNth(v, a.toLocalDate(), b.toLocalDate())
                     k == "BYMONTHDAY" && v == a.dayOfMonth.toString() -> b.dayOfMonth.toString()

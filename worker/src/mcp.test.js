@@ -58,6 +58,7 @@ function fakeServices(routes) {
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
     const method = init.method || 'GET';
+    if (String(url).startsWith('https://oauth2.googleapis.com/tokeninfo')) return new Response(JSON.stringify({ azp: 'gid', sub: '1234' }));
     const body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({ method, url: String(url), body, headers: init.headers });
     const key = Object.keys(routes).find((k) => {
@@ -70,6 +71,9 @@ function fakeServices(routes) {
   };
   return { calls, fetchImpl };
 }
+
+/** Google answers who the token belongs to; nothing else is asked. */
+const signedIn = fakeServices({}).fetchImpl;
 
 const CAL = 'https://www.googleapis.com/calendar/v3/';
 const calendarList = () => [
@@ -105,14 +109,14 @@ const callTool = async (env, token, fetchImpl, name, args = {}) => {
 
 test('initialize, server/discover, tools/list and notifications', async () => {
   const { env, token } = await setup();
-  const init = await rpc(env, token, fetch, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+  const init = await rpc(env, token, signedIn, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
   assert.equal(init.body.result.protocolVersion, '2025-06-18');
   assert.ok(init.body.result.capabilities.tools);
-  const unknown = await rpc(env, token, fetch, 'initialize', { protocolVersion: '1999-01-01' });
+  const unknown = await rpc(env, token, signedIn, 'initialize', { protocolVersion: '1999-01-01' });
   assert.equal(unknown.body.result.protocolVersion, '2025-11-25');
-  const discover = await rpc(env, token, fetch, 'server/discover');
+  const discover = await rpc(env, token, signedIn, 'server/discover');
   assert.ok(discover.body.result.supportedVersions.includes('2026-07-28'));
-  const list = await rpc(env, token, fetch, 'tools/list');
+  const list = await rpc(env, token, signedIn, 'tools/list');
   const names = list.body.result.tools.map((t) => t.name);
   assert.deepEqual(names, ['list_calendars', 'list_events', 'create_event', 'update_event', 'delete_event', 'respond_to_invite', 'list_projects', 'list_tasks', 'complete_task', 'plan_task', 'get_running_timers', 'start_timer', 'stop_timer', 'list_time_entries', 'list_routines', 'mark_routine', 'plan_routine', 'restock_routine', 'routine_history']);
   for (const tool of list.body.result.tools) {
@@ -120,9 +124,9 @@ test('initialize, server/discover, tools/list and notifications', async () => {
     assert.equal(tool.run, undefined);
   }
   assert.equal(list.body.result.tools.find((t) => t.name === 'delete_event').annotations.destructiveHint, true);
-  const note = await handleRequest(new Request(`${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), headers: { Authorization: `Bearer ${token}` } }), env, fetch, { now: NOW });
+  const note = await handleRequest(new Request(`${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), headers: { Authorization: `Bearer ${token}` } }), env, signedIn, { now: NOW });
   assert.equal(note.status, 202);
-  const missing = await rpc(env, token, fetch, 'resources/list');
+  const missing = await rpc(env, token, signedIn, 'resources/list');
   assert.equal(missing.body.error.code, -32601);
   const getStream = await handleRequest(new Request(`${ORIGIN}/mcp`, { headers: { Authorization: `Bearer ${token}` } }), env);
   assert.equal(getStream.status, 405);
@@ -131,7 +135,7 @@ test('initialize, server/discover, tools/list and notifications', async () => {
 test('an expired MCP token is refused with 401', async () => {
   const { env } = await setup();
   const old = await sealMcp({ t: 'access', sub: '1234', g: 'g', exp: NOW - 1 }, SECRET);
-  const response = await rpc(env, old, fetch, 'tools/list');
+  const response = await rpc(env, old, signedIn, 'tools/list');
   assert.equal(response.status, 401);
 });
 
@@ -1188,4 +1192,17 @@ test('respond_to_invite answers an invitation whose other guests are hidden, not
   assert.deepEqual(fake.calls.find((c) => c.method === 'PATCH').body.attendees.map((a) => a.responseStatus), ['accepted']);
   const mine = services({ ...event, organizer: { email: 'me@gmail.com', self: true } });
   assert.equal((await callTool(env, token, mine.fetchImpl, 'respond_to_invite', args)).isError, true);
+});
+
+test('access taken away at Google ends for Claude too, also while the sealed token still counts', async () => {
+  const { env } = await setup();
+  const ask = async (g, tokeninfo) => {
+    const token = await sealMcp({ t: 'access', sub: '1234', g, exp: NOW + 3600000 }, SECRET);
+    return (await rpc(env, token, async () => tokeninfo(), 'tools/list')).status;
+  };
+  assert.equal(await ask('g-revoked', () => new Response('{"error":"invalid_token"}', { status: 400 })), 401);
+  assert.equal(await ask('g-other', () => new Response(JSON.stringify({ azp: 'gid', sub: '99' }))), 401);
+  // Google has trouble: no reason to sign in again.
+  assert.equal(await ask('g-down', () => new Response('', { status: 503 })), 502);
+  assert.equal(await ask('g-fine', () => new Response(JSON.stringify({ azp: 'gid', sub: '1234' }))), 200);
 });

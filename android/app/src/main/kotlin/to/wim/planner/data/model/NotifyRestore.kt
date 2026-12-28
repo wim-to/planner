@@ -104,13 +104,17 @@ object NotifyRestore {
 
     /**
      * Whether everything [r] is about was surely done: its tasks are there and done, its routine moments
-     * ticked off or skipped. Something that can't be found (not loaded, an account that is signed
+     * ticked off or skipped, a count reached. A low supply never is: ticking off the dose doesn't fill it. Something that can't be found (not loaded, an account that is signed
      * out for a moment) is not: a reminder nobody saw yet must not be lost (Wim, 2026-12-25).
      */
-    fun over(r: Reminder, tasks: List<Task>, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime): Boolean =
+    fun over(r: Reminder, tasks: List<Task>, routines: List<Routine>, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int): Boolean =
         (if (r.combined) r.parts else listOf(r)).all { p ->
             if (p.target.startsWith("task:")) {
                 tasks.any { "task:${it.id}" == p.target && it.done }
+            } else if (Reminders.isSupply(p) || Reminders.isCount(p)) {
+                // Gone only when its routine is there and it no longer says something true.
+                val key = Reminders.routineMoment(p.id)?.first
+                routines.any { it.key == key && !it.paused } && !routineStands(p, routines, logs, now, weekStart)
             } else {
                 momentState(p, routines, logs, now).let { it == "done" || it == "skipped" }
             }

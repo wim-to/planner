@@ -189,6 +189,14 @@ test('a series moved to another day takes the days of its rule along', () => {
   // Another time on the same day keeps the days; a day left out by hand is left out at the new time too, or it would come back.
   assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T090000Z'], mon, new Date(2026, 10, 2, 15, 0)), ['RRULE:FREQ=WEEKLY;BYDAY=MO', 'EXDATE:20261109T140000Z']);
   assert.deepEqual(moveRecurrence(null, mon, wed), []);
+  // Over the border of the week the two days stay in one week: it begins as many days later or earlier.
+  const at = (m, d) => new Date(2027, m - 1, d, 10, 0);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH'], at(1, 7), at(1, 6)), ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,WE;WKST=SU']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,FR'], at(1, 8), at(1, 11)), ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR,MO;WKST=TH']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,WE'], at(1, 6), at(1, 7)), ['RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=MO,TH']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,WE'], at(1, 6), at(1, 5)), ['RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SA;BYDAY=SA,TU']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH'], at(1, 4), at(1, 11)), ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH']);
+  assert.deepEqual(moveRecurrence(['RRULE:FREQ=WEEKLY;BYDAY=MO,TH'], at(1, 7), at(1, 6)), ['RRULE:FREQ=WEEKLY;BYDAY=SU,WE']);
 });
 
 test('a monthly rule never names a fifth week, which not every month has', () => {

@@ -272,10 +272,11 @@ object Reminders {
     /**
      * When the reminders are planned again from the stored data, without a network or the periodic
      * refresh (which Doze can hold back for hours, and which waits for a network): within
-     * [RENEW_MS], and no later than the last alarm set when [total] reminders didn't all fit.
+     * [RENEW_MS], and no later than the last alarm set when [total] reminders didn't all fit. Also just
+     * after midnight in [zone]: the widgets then show the new day, on a phone without a network too.
      */
-    fun renewAt(kept: List<Reminder>, total: Int, now: Long): Long {
-        val cap = now + RENEW_MS
+    fun renewAt(kept: List<Reminder>, total: Int, now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val cap = minOf(now + RENEW_MS, Dates.startOfDay(Dates.dayOf(now, zone).plusDays(1), zone) + Dates.MINUTE)
         if (total <= kept.size || kept.isEmpty()) return cap
         // A minute after the last one, so that one has shown and is marked before the renewal looks for missed ones.
         return minOf(cap, maxOf(kept.maxOf { it.at } + Dates.MINUTE, now + Dates.MINUTE))

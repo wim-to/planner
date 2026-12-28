@@ -1731,7 +1731,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
     // No line for a day-only planning (Wim, 2026-12-04: no help text); the read-only fields already say it.
     const whenHint = task.planWhere === "none" ? null : gOnly
         ? "gtasks.repeatingOnly"
-        : gtasks && task.gRecurring
+        : gtasks && task.gRecurring && task.planWhere === "service"
           ? "gtasks.repeatingWhen"
           : null;
     // ClickUp's start date, unless it already is the planning or the deadline here.
@@ -3635,10 +3635,10 @@ function SearchPanel({ onClose }) {
         return search(
             q,
             // The loaded weeks, as the line under the results says (`events` holds the coming days too).
-            { tasks, events: events.filter((e) => eventShown(e) && (!loadedRange || (e.end > loadedRange.from && e.start < loadedRange.to))) },
+            { tasks, events: events.filter((e) => eventShown(e) && (!loadedRange || (e.end > loadedRange.from && e.start < loadedRange.to))), projects },
             20,
         );
-    }, [q, tasksMap, events, loadedRange]);
+    }, [q, tasksMap, events, loadedRange, projects]);
     const nothing = searchState({ query: q, found: results.length, loading, failed });
     // Only the loaded weeks are searched: an event outside them is not "not found" (Android too).
     const day = (d) => fmtDate(d, locale, { day: "numeric", month: "short", year: "numeric" });

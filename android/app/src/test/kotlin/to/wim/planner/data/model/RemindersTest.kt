@@ -181,6 +181,10 @@ class RemindersTest {
         assertEquals(now + 3 * Dates.HOUR + Dates.MINUTE, Reminders.renewAt(r, 10, now))
         val far = r.map { it.copy(at = it.at + Dates.DAY) }
         assertEquals(now + Reminders.RENEW_MS, Reminders.renewAt(far, 10, now))
+        // Just after midnight in any case: the widgets go to the new day, without a network too.
+        val brussels = java.time.ZoneId.of("Europe/Brussels")
+        val evening = Dates.parse("2026-11-28T22:30:00", brussels)!!
+        assertEquals(Dates.parse("2026-11-29T00:01:00", brussels), Reminders.renewAt(emptyList(), 0, evening, brussels))
     }
 
     @Test

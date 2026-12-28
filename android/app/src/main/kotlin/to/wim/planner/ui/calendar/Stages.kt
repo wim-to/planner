@@ -133,6 +133,8 @@ private class StageEdge(stage: CalView, stops: Map<CalView, Float>) {
             if (!reduced) move.animateTo(stops.getValue(stage), SPRING)
         } finally {
             returning = false
+            // Grabbed again while it still glided to this stage: it has arrived now.
+            rest = stage
         }
     }
 
@@ -178,9 +180,11 @@ fun Stages(
     /** The week, with this room (px, read while laying out) under its dates for the handle. */
     week: @Composable (gripRoom: () -> Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** What floats over the bottom edge (the timer bar): the full month ends above it, handle and all. */
+    floating: Dp = 0.dp,
 ) {
     if (wide) BesideStages(stage, onStage, month, small, list, week, modifier)
-    else StackedStages(stage, onStage, month, small, list, week, modifier)
+    else StackedStages(stage, onStage, month, small, list, week, floating, modifier)
 }
 
 @Composable
@@ -191,6 +195,7 @@ private fun StackedStages(
     small: @Composable (Int, Dp) -> Unit,
     list: @Composable () -> Unit,
     week: @Composable (() -> Int) -> Unit,
+    floating: Dp,
     modifier: Modifier,
 ) {
     BoxWithConstraints(modifier.clipToBounds()) {
@@ -200,7 +205,7 @@ private fun StackedStages(
         val rowH = textHeight(SMALL_ROW)
         // The small month takes at most 60% of the height, so the list keeps the rest.
         val rows = ((maxHeight * 0.6f - names) / rowH).toInt().coerceIn(1, MonthGrid.WEEKS)
-        val monthH = maxHeight - GRIP - 8.dp
+        val monthH = maxHeight - GRIP - 8.dp - floating
         val smallH = names + rowH * rows + 4.dp
         val stops = remember(density, monthH, smallH, head) {
             with(density) { mapOf(CalView.MONTH to maxOf(monthH, smallH + 1.dp).toPx(), CalView.SCHEDULE to smallH.toPx(), CalView.WEEK to head.toPx()) }

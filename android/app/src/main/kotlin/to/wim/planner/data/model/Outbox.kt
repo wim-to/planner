@@ -280,8 +280,9 @@ class Outbox(
         if (last != null && last.d.action == "create" && !(d.action == "move" && (last.tried != null || last.restore))) {
             if (d.action == "delete") {
                 // It may exist. A Google event has the id it got here, so its delete is sent; another
-                // item is looked for when the queue is sent, and deleted when it is there.
-                val look = last.tried != null && service != "google"
+                // item is looked for when the queue is sent, and deleted when it is there. A Notion page
+                // that never was sent is kept as deleted too: its Undo brings back the page, not a new one.
+                val look = service == "notion" || (last.tried != null && service != "google")
                 // Brought back after a delete that still waited: the event is there as it was, so its
                 // delete is sent, after a move to the calendar it is deleted from (audit 2026-12-23).
                 val rest = ops.filter { it.n == inflight || (look && it.n == last.n) || it.n !in item || (last.restore && it.d.action == "move") }
@@ -292,6 +293,8 @@ class Outbox(
             }
             val change = if (d.action == "move") null else req.body
             var body = mergeBodies(last.req.body, change)
+            // Only its Undo brings back a page that was deleted before it was sent, not a field saved late.
+            val keepsGone = service == "notion" && last.deleted && (req.body as? JsonObject)?.get("archived") != JsonPrimitive(false)
             // Notion: an item that is not sent yet is simply not archived.
             if (service == "notion" && (req.body as? JsonObject)?.containsKey("archived") == true) body = JsonObject(body - "archived")
             var lreq = last.req.copy(body = body, query = mergeQuery(last.req.query, req.query))
@@ -304,7 +307,7 @@ class Outbox(
             } else {
                 last.changes
             }
-            ops[idx] = last.copy(at = at, times = timesOf(last) + OutboxFields.times(change, at), req = lreq, deleted = false, changes = changes)
+            ops[idx] = last.copy(at = at, times = timesOf(last) + OutboxFields.times(change, at), req = lreq, deleted = keepsGone, changes = changes)
             state = state.copy(ops = ops)
             return answer
         }
@@ -766,6 +769,12 @@ class Outbox(
         }
         if (d.action == "create") {
             val tried = op.tried
+            if (op.deleted && tried == null) {
+                // Never sent, and not wanted any more. What was made with it (tracked time) goes without it.
+                drop(op, true)
+                synchronized(lock) { save() }
+                return
+            }
             if (tried != null && op.service != "google") {
                 val made = findMade(op, tried)
                 if (made.wait) {
@@ -788,7 +797,7 @@ class Outbox(
                 }
                 if (op.deleted) {
                     // Never made, and not wanted any more.
-                    drop(op, false)
+                    drop(op, true)
                     synchronized(lock) { save() }
                     return
                 }

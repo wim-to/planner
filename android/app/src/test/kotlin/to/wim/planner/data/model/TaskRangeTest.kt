@@ -48,6 +48,17 @@ class TaskRangeTest {
     }
 
     @Test
+    fun `a deadline stored with another offset counts on the day it is here`() {
+        // 2 December 23:30 in London is 3 December in Brussels; 3 December 3:00 in Tokyo is the 2nd.
+        val today = t("2026-12-02").copy(deadlineFull = "2026-12-02T23:30:00.000+00:00")
+        val yesterday = t("2026-12-03").copy(deadlineFull = "2026-12-03T03:00:00.000+09:00")
+        assertFalse(TaskRange.isLate(today, this.today, zone))
+        assertTrue(passes(today, f(TaskDateRange.TODAY)))
+        assertTrue(TaskRange.isLate(yesterday, this.today, zone))
+        assertEquals(1, Stats.taskOverview(listOf(today, yesterday), emptyList(), emptyList(), TaskDateFilter(), this.today, 1, zone).late)
+    }
+
+    @Test
     fun `ranges relative to today, by deadline`() {
         assertTrue(passes(t("2026-12-02"), f(TaskDateRange.OVERDUE)))
         assertFalse(passes(t("2026-12-03"), f(TaskDateRange.OVERDUE)))

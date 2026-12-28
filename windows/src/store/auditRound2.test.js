@@ -13,7 +13,7 @@ const s = () => useStore.getState();
 
 const calls = [];
 const bodies = [];
-const real = { stopTogglTimer: s().stopTogglTimer };
+const real = { stopTogglTimer: s().stopTogglTimer, resumeTimer: s().resumeTimer };
 /** What Toggl answers, when a test says so. */
 let toggl = null;
 const shown = [];
@@ -165,4 +165,42 @@ test('Stop in a Toggl timer\'s panel saves what was typed, and keeps the end Tog
   bodies.length = 0;
   assert.equal(await s().stopTogglTimer(entry, { fields: { description: 'Getypt', togglProjectId: null, taskId: null, billable: false, start: entry.start } }), true);
   assert.deepEqual(bodies.filter(([method]) => method === 'PUT').map(([method, body]) => [method, Object.keys(body || {})])[0], ['PUT', ['description']]);
+});
+
+test('undoing a stop: the timer started since makes way first, and one that needs its form keeps running', async () => {
+  const other = { ...notionTimer, id: 'n2', description: 'Nieuw' };
+  const stopped = { ...notionTimer, running: false, end: new Date() };
+  let seen = given({ entries: [stopped, other], togglEntries: [togglTimer('0')] });
+  useStore.setState({ resumeTimer: real.resumeTimer });
+  await s().resumeTimer(notionTimer);
+  assert.deepEqual(seen.stopped, ['n2', 'toggl:7']);
+  seen = given({ entries: [stopped, other], stops: false });
+  assert.equal(await s().resumeTimer(notionTimer), false);
+  assert.deepEqual([seen.stopped, calls], [['n2'], []]);
+});
+
+test('undoing a stop while Toggl refuses: the old timer runs on, and the one left running is named', async () => {
+  const seen = given({ entries: [{ ...notionTimer, running: false, end: new Date() }], togglEntries: [togglTimer('0')], stops: false });
+  useStore.setState({ toasts: [] });
+  const back = await s().resumeTimer(notionTimer);
+  assert.equal(back, true);
+  assert.deepEqual(seen.stopped, ['toggl:7']);
+  assert.ok(s().toasts.some((x) => /Toggl/.test(x.text || x.message)), JSON.stringify(s().toasts));
+  assert.deepEqual(s().entries.map((e) => [e.id, e.running, e.end]), [['n1', true, null]]);
+});
+
+test('undoing a stop that is refused: the timer that made way can run on, and nothing stops without a project', async () => {
+  const back = { ...togglTimer('0'), running: false, end: new Date() };
+  const seen = given({ entries: [notionTimer], togglEntries: [back] });
+  let undo = null;
+  useStore.setState({ pushUndo: (_, run) => (undo = run) });
+  toggl = { status: 402, data: null };
+  assert.equal(await s().resumeTimer({ ...back, running: true, end: null }), false);
+  toggl = null;
+  assert.deepEqual(seen.stopped, ['n1']);
+  assert.deepEqual(seen.then, { resume: { ...back, running: true, end: null } });
+  assert.equal(typeof undo, 'function');
+  const none = given({ entries: [notionTimer] });
+  assert.equal(await s().resumeTimer({ ...back, projectId: 'gone', running: true, end: null }), false);
+  assert.deepEqual(none.stopped, []);
 });

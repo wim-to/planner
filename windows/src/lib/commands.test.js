@@ -9,6 +9,8 @@ test('search: every word, accents ignored, title starts first', () => {
   assert.deepEqual(search('offerte', { tasks, events }).map((r) => r.key), ['t1', 't2']);
   assert.deepEqual(search('cafe', { tasks, events }).map((r) => r.key), ['t1', 'c:e']);
   assert.deepEqual(search('  ', { tasks, events }), []);
+  // A task is found by its project too, as on the phone.
+  assert.deepEqual(search('offerte klant', { tasks: [{ key: 'p', title: 'Offerte', projectId: 'k' }, { key: 'q', title: 'Offerte', projectId: 'x' }], projects: [{ id: 'k', name: 'Klant A' }] }).map((r) => r.key), ['p']);
 });
 
 const key = (k, extra = {}) => ({ key: k, target: { tagName: 'DIV' }, ...extra });

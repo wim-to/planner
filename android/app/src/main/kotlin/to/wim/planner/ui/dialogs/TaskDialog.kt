@@ -216,7 +216,8 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
     val whenHint = when {
         task.kind != SourceKind.GTASKS || task.planIn == TaskDates.NONE -> null
         task.gOnly -> stringResource(R.string.gtasks_repeating_only)
-        task.gRecurring -> stringResource(R.string.gtasks_repeating_when)
+        // A planning Planner keeps can change, repeating or not.
+        task.gRecurring && task.planIn == TaskDates.SERVICE -> stringResource(R.string.gtasks_repeating_when)
         else -> null
     }
     var schema by form::schema
@@ -781,7 +782,7 @@ private fun WhenSection(
             val urgent = shown != null && !task.done && DeadlineLabel.of(shown, model.now, zone)?.urgency != DeadlineLabel.Urgency.Later
             val chip: @Composable () -> Unit = { if (urgent) DeadlineChip(shown, model.now, zone, done = task.done) }
             if (!deadlineEditable) {
-                val day = Dates.parseDay(task.deadline)
+                val day = Dates.localDay(task.deadlineFull ?: task.deadline, zone)
                 val minute = NewKinds.deadlineMinute(task.deadlineFull, zone)
                 FormRow(Icons.Outlined.Flag) {
                     Text(

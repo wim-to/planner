@@ -92,7 +92,10 @@ class WidgetDataTest {
     @Test
     fun `deadlines count open tasks per day`() {
         val tasks = listOf(task("a", "2026-12-05"), task("b", "2026-12-05"), task("c", "2026-12-07"), task("klaar", "2026-12-05", "complete"), task("geen", null))
-        assertEquals(mapOf(day to 2, LocalDate.parse("2026-12-07") to 1), WidgetData.deadlines(tasks, listOf(day, day.plusDays(2))))
+        assertEquals(mapOf(day to 2, LocalDate.parse("2026-12-07") to 1), WidgetData.deadlines(tasks, listOf(day, day.plusDays(2)), java.time.ZoneId.of("Europe/Brussels")))
+        // A moment stored with another offset counts on the day it is here.
+        val utc = task("u", "2026-12-04").copy(deadlineFull = "2026-12-04T23:30:00.000+00:00")
+        assertEquals(mapOf(day to 1), WidgetData.deadlines(listOf(utc), listOf(day), java.time.ZoneId.of("Europe/Brussels")))
     }
 
     @Test

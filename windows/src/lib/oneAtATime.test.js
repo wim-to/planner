@@ -36,3 +36,19 @@ test('per key: a second call for the same key waits its turn, another key runs',
   tick({ id: 'a' });
   assert.deepEqual(runs, ['a', 'b', 'a']);
 });
+
+test('work whose answer counts: a second call gets the first one\'s answer', async () => {
+  const { sharedPer } = await import('./oneAtATime.js');
+  let runs = 0;
+  let release;
+  const stop = sharedPer((e) => e.id, () => { runs += 1; return new Promise((res) => (release = res)); });
+  const a = stop({ id: 'a' });
+  const b = stop({ id: 'a' });
+  release(true);
+  assert.deepEqual(await Promise.all([a, b]), [true, true]);
+  assert.equal(runs, 1);
+  const c = stop({ id: 'a' });
+  release(false);
+  assert.equal(await c, false);
+  assert.equal(runs, 2);
+});

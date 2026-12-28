@@ -178,8 +178,16 @@ class OutboxTest {
     }
 
     @Test
-    fun `an item made offline - changes go into its create, deleting drops it`() = runBlocking {
-        val f = FakeSend { _, _, _ -> offline }
+    fun `an item made offline - changes go into its create, deleted it is never made unless the delete is undone`() = runBlocking {
+        var online = false
+        var made0 = 0
+        val f = FakeSend { _, r, _ ->
+            if (!online) offline
+            else {
+                if (r.method == "POST") made0++
+                OutboxResponse(200, PlannerJson.parseToJsonElement("""{"id":"other"}"""))
+            }
+        }
         val ob = Outbox(MemStorage(), f.send)
         // Behind a write that waits, so the create itself was never sent.
         ob.request("notion", req("PATCH", "pages/other", """{"properties":{}}"""))
@@ -190,7 +198,16 @@ class OutboxTest {
         assertEquals(2, ob.count())
         assertEquals(listOf("Name", "Status"), (ob.list()[1].req.body as JsonObject).o("properties")!!.keys.toList())
         ob.request("notion", req("PATCH", "pages/$id", """{"archived":true}"""))
-        assertEquals(listOf("other"), ob.list().map { it.d.target })
+        assertTrue(ob.list()[1].deleted)
+        // Undo: the page is made after all, with everything it held.
+        ob.request("notion", req("PATCH", "pages/$id", """{"archived":false}"""))
+        assertFalse(ob.list()[1].deleted)
+        assertEquals(listOf("Name", "Status"), (ob.list()[1].req.body as JsonObject).o("properties")!!.keys.toList())
+        ob.request("notion", req("PATCH", "pages/$id", """{"archived":true}"""))
+        online = true
+        ob.flush()
+        assertEquals(0, ob.count())
+        assertEquals("never made", 0, made0)
     }
 
     @Test

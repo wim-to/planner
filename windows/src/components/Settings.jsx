@@ -1147,7 +1147,7 @@ function SourceRow({ project, index, src, count, onMove }) {
     const name = src.title || t(`service.${src.type}`);
     const ok = await ask({ title: t('settings.removeSourceTitle', { name }), body: t('settings.removeSourceBody'), options: [{ value: true, label: t('common.delete'), danger: true }], cancel: true });
     if (!ok) return;
-    updateProject(project.id, (x) => ({ ...x, sources: x.sources.filter((_, i) => i !== index) }));
+    updateProject(project.id, (x) => ({ ...x, sources: x.sources.filter((y, i) => (x.sources.includes(src) ? y !== src : i !== index)) }));
     useStore.getState().loadTasks();
   };
   return (
