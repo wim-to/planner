@@ -44,6 +44,16 @@ object CalendarRange {
      */
     const val SCHEDULE_MAX_WEEKS = 520
 
+    /** With few items the list grows by itself to fill the screen, up to this many days. */
+    const val SCHEDULE_FILL = 182
+
+    /** The longest stretch shown (and loaded) at once for the small month, the list and the week together (days). */
+    private const val FAR_DAYS = 366L
+
+    /** Whether the list of [weeks] from [from] goes on with [day]: it holds it already and hasn't grown long; else it starts on it. */
+    fun keepsList(from: LocalDate, weeks: Int, day: LocalDate): Boolean =
+        !day.isBefore(from) && day.isBefore(from.plusWeeks(weeks.toLong())) && weeks <= 12
+
     /**
      * Planning scrolled to its top: the first day and the weeks of the list with
      * [SCHEDULE_WEEKS] earlier weeks added above, or null when it holds the most already.
@@ -53,16 +63,20 @@ object CalendarRange {
 
     /**
      * Every day [stage] has on screen, from the first to the last: the week, the month that is shown, or the
-     * list with its small month and, on a [wide] screen, the week beside them.
+     * list with its small month and, on a [wide] screen, the week beside them. A small month scrolled more than
+     * a year from them is left out, or everything in between would load; it loads once a day in it is chosen.
      */
     fun shown(stage: CalView, wide: Boolean, anchor: LocalDate, monthShown: LocalDate?, listFrom: LocalDate, weeks: Int, weekStart: Int): List<LocalDate> {
         val week = week(anchor, weekStart)
         if (stage == CalView.WEEK && !wide) return week
         val month = month(monthShown ?: anchor, weekStart)
         if (stage == CalView.MONTH) return month
-        val parts = listOf(week, month, list(listFrom, weeks))
-        val first = parts.minOf { it.first() }
-        return (0L..java.time.temporal.ChronoUnit.DAYS.between(first, parts.maxOf { it.last() })).map(first::plusDays)
+        val own = listOf(week, list(listFrom, weeks))
+        fun over(parts: List<List<LocalDate>>) = parts.minOf { it.first() }.let { first ->
+            first to java.time.temporal.ChronoUnit.DAYS.between(first, parts.maxOf { it.last() })
+        }
+        val (first, last) = over(own + listOf(month)).takeIf { it.second < FAR_DAYS } ?: over(own)
+        return (0L..last).map(first::plusDays)
     }
 
     /**

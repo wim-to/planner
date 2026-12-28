@@ -41,16 +41,19 @@ object CalendarStage {
     /** The stage whose edge is nearest to [at]: what shows while the handle is pulled. */
     fun nearest(stops: Map<CalView, Float>, at: Float): CalView = stops.minBy { abs(it.value - at) }.key
 
+    /** Whether the small month, scrolled to the month of [shown] (null: on the chosen day), is on [today]'s month. */
+    fun onMonth(shown: LocalDate?, today: LocalDate): Boolean = shown == null || YearMonth.from(shown) == YearMonth.from(today)
+
     /**
      * The stage a pulled handle lets go in: [stops] says where its edge is in every stage, [at] where it is
-     * now. Pulled no more than [pull] it stays; further it takes the nearest stage in that direction.
+     * now. Pulled no more than [pull] (or half the way, where a stage is nearer than that) it stays; further it takes the nearest stage in that direction.
      */
     fun release(stops: Map<CalView, Float>, from: CalView, at: Float, pull: Float = PULL): CalView {
         val start = stops.getValue(from)
         val moved = at - start
-        if (abs(moved) <= pull) return from
         val ahead = stops.filter { (it.value - start) * moved > 0f }
-        return if (ahead.isEmpty()) from else nearest(ahead, at)
+        if (ahead.isEmpty() || abs(moved) <= minOf(pull, ahead.values.minOf { abs(it - start) } / 2)) return from
+        return nearest(ahead, at)
     }
 
     /**

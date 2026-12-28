@@ -300,8 +300,10 @@ private fun Grip(stage: CalView, vertical: Boolean, edge: StageEdge, onStage: (C
     val current by rememberUpdatedState(stage)
     val interaction = remember { MutableInteractionSource() }
     val drag = rememberDraggableState { edge.pull(it) }
-    // The full month ends right above the handle of Taken: its own reaches up over the last week instead.
-    val reachPx = with(density) { GRIP_REACH.roundToPx() }
+    // The full month ends right above the handle of Taken: its own reaches up over the last week instead. In
+    // the week it lies between the dates and the all-day row, which both take taps: there it keeps to its strip.
+    val reach = if (!vertical && stage == CalView.WEEK) 0.dp else GRIP_REACH
+    val reachPx = with(density) { reach.roundToPx() }
     val before = if (!vertical && stage == CalView.MONTH) reachPx else if (vertical) reachPx / 2 else 0
     val next = CalendarStage.next(stage, vertical)
     val label = stringResource(R.string.view_label)
@@ -310,7 +312,7 @@ private fun Grip(stage: CalView, vertical: Boolean, edge: StageEdge, onStage: (C
     val at = { (edge.at().roundToInt() - before).let { if (vertical) IntOffset(it, 0) else IntOffset(0, it) } }
     Box(
         Modifier.offset { at() }
-            .then(if (vertical) Modifier.fillMaxHeight().width(GRIP + GRIP_REACH) else Modifier.fillMaxWidth().height(GRIP + GRIP_REACH))
+            .then(if (vertical) Modifier.fillMaxHeight().width(GRIP + reach) else Modifier.fillMaxWidth().height(GRIP + reach))
             .draggable(
                 drag, if (vertical) Orientation.Horizontal else Orientation.Vertical,
                 interactionSource = interaction,

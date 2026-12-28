@@ -163,8 +163,11 @@ fun MonthView(
             }
             val reportMonth by rememberUpdatedState(onMonth)
             val now by rememberUpdatedState(today)
+            val still by rememberUpdatedState(active)
             LaunchedEffect(scroll, weekStart, weekPx, areaPx) {
                 snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+                    // Still rolling on while another stage comes in: that one's month counts.
+                    if (!still) return@collect
                     val middle = MonthGrid.weekAt(index, offset, areaPx / 2f, weekPx)
                     scroll.follow.scrolled(index, offset, MonthGrid.monthOf(middle, weekStart), now)?.let { reportMonth(it) }
                 }
@@ -181,7 +184,7 @@ fun MonthView(
                     val c = area[0]?.takeIf { it.isAttached && it.boundsInWindow().contains(p) } ?: return@register null
                     val local = c.windowToLocal(p)
                     val week = MonthGrid.weekAt(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, local.y, weekPx)
-                    DropHit.AllDay(MonthGrid.week(week, weekStart)[MonthGrid.column(local.x, c.size.width.toFloat())])
+                    DropHit.AllDay(drag.dropDay(MonthGrid.week(week, weekStart)[MonthGrid.column(local.x, c.size.width.toFloat())]))
                 }
                 onDispose { drag.unregister("month") }
             }
@@ -401,7 +404,7 @@ fun SmallMonth(
             val c = area[0]?.takeIf { it.isAttached && it.boundsInWindow().contains(p) } ?: return@register null
             val local = c.windowToLocal(p)
             val week = MonthGrid.weekAt(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, local.y, rowPx)
-            DropHit.AllDay(MonthGrid.week(week, weekStart)[MonthGrid.column(local.x, c.size.width.toFloat())])
+            DropHit.AllDay(drag.dropDay(MonthGrid.week(week, weekStart)[MonthGrid.column(local.x, c.size.width.toFloat())]))
         }
         onDispose { drag.unregister("month") }
     }

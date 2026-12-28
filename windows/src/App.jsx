@@ -435,9 +435,11 @@ function useTodayShown() {
     const weekStart = useStore((s) => s.settings.weekStart);
     const now = useStore((s) => s.now);
     const monthToday = useStore((s) => s.monthToday);
+    if (stage === "month" && monthToday !== null) return monthToday;
+    // The small month can be scrolled away from today.
+    if (monthToday === false) return false;
     // The list is on its chosen day.
     if (stage === "schedule") return anchor === ymd(new Date(now));
-    if (stage === "month" && monthToday !== null) return monthToday;
     return todayInView(stage, parseYMD(anchor), weekStart, new Date(now));
 }
 

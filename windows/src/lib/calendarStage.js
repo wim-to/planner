@@ -38,12 +38,13 @@ export function stepStage(stage, dir, width) {
 
 /**
  * The stage a pulled grip lets go in: `stops` says where its edge is in every stage ({month: 600, week: 280}),
- * `at` where it is now. Pulled a little it stays; further it takes the nearest stage in that direction.
+ * `at` where it is now. Pulled a little it stays (`pull` px, or half the way in a window so low that a stage is
+ * nearer than that); further it takes the nearest stage in that direction.
  */
 export function releaseStage(stops, from, at, pull = PULL) {
   const moved = at - stops[from];
-  if (Math.abs(moved) <= pull) return from;
   const ahead = Object.keys(stops).filter((s) => (stops[s] - stops[from]) * moved > 0);
+  if (Math.abs(moved) <= Math.min(pull, ...ahead.map((s) => Math.abs(stops[s] - stops[from]) / 2))) return from;
   return ahead.reduce((best, s) => (best === null || Math.abs(stops[s] - at) < Math.abs(stops[best] - at) ? s : best), null) || from;
 }
 
@@ -105,3 +106,20 @@ export function blockPlace({ col, cols }, { narrow = false, shift = 14, room = 1
   const step = `min(${shift}px, ${50 / (cols - 1)}%)`;
   return { left: `calc(${col} * ${step} + 2px)`, width: `calc(100% - ${cols - 1} * ${step} - ${room}px)` };
 }
+
+/** The longest stretch loaded at once for the small month, the list and the week together (days). */
+export const FAR_DAYS = 366;
+
+/**
+ * What is on screen from the first to the last day, for loading: the small month `month` over (or beside)
+ * the other `parts` ({start, end}, days). A month scrolled more than a year from them is left out, or
+ * everything in between would load; it loads once a day in it is chosen.
+ */
+export function spanOf(month, parts) {
+  const over = (all) => ({ start: new Date(Math.min(...all.map((x) => x.start))), end: new Date(Math.max(...all.map((x) => x.end))) });
+  const all = over([month, ...parts]);
+  return all.end - all.start <= FAR_DAYS * 86400000 ? all : over(parts);
+}
+
+/** Whether the list (`len` days from `from`) goes on with day `date`: it holds it already and hasn't grown long; else it starts on it. */
+export const keepsList = (from, len, date) => date >= from && date < new Date(from.getFullYear(), from.getMonth(), from.getDate() + len) && len <= 84;

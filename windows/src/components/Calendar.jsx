@@ -42,6 +42,7 @@ import {
     dayBlocks,
     eventsLoadedOn,
     dropStart,
+    listDrag,
     overMidnight,
     chipLayout,
     titleLines,
@@ -285,6 +286,14 @@ const sizeOf = (el) => ({ width: el ? el.clientWidth : 0, height: el ? el.client
 export function Calendar() {
     const wide = useWide();
     const stage = useStage();
+    const loadShown = useStore((s) => s.loadShown);
+    // Another width can put other days on screen; the first load isn't this one's.
+    const before = useRef(wide);
+    useEffect(() => {
+        if (before.current === wide) return;
+        before.current = wide;
+        loadShown();
+    }, [wide, loadShown]);
     return (
         <>
             <LoadBanner />
@@ -474,9 +483,11 @@ function kindIcon(kind) {
  * While something is dragged and held near the top or bottom of `scroller` (the hours, the Planning
  * list), it scrolls on, faster the closer to the edge, up to `max` pixels a frame; what lies under
  * the pointer is asked again as it moves under a pointer held still (as on the phone). `gutter`:
- * the hour labels at the left, which don't scroll it.
+ * the hour labels at the left, which don't scroll it. `onScrolled`: told before each step it scrolls.
  */
-function useDragEdgeScroll(scroller, max, gutter = 0) {
+function useDragEdgeScroll(scroller, max, gutter = 0, onScrolled = null) {
+    const scrolled = useRef(onScrolled);
+    scrolled.current = onScrolled;
     useEffect(() => {
         let y = null;
         let x = null;
@@ -499,6 +510,7 @@ function useDragEdgeScroll(scroller, max, gutter = 0) {
             frame = requestAnimationFrame(tick);
             if (!dwelt(since, now)) return;
             const before = el.scrollTop;
+            if (scrolled.current) scrolled.current();
             el.scrollTop += step;
             if (el.scrollTop !== before) retarget();
         };
@@ -2112,6 +2124,7 @@ function MonthGrid({ mini = 0 }) {
     // Home and End would go to 1970 and 2161. In the small month the arrows choose another day.
     const byKey = useRef(false);
     const onKeyDown = (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
         const days = mini && e.target !== e.currentTarget && { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
         if (days) {
             e.preventDefault();
@@ -2140,8 +2153,9 @@ function MonthGrid({ mini = 0 }) {
         if (!byKey.current) return;
         const day = scroller.current.querySelector(`[data-day="${anchor}"]`);
         if (!day) return;
-        byKey.current = false;
         day.focus({ preventScroll: true });
+        // A week that just came into sight can't take the focus yet: tried again once it can.
+        if (document.activeElement === day) byKey.current = false;
     }, [anchor, weeks]);
     const heads = useMemo(() => weekDays(0, weekStart), [weekStart]);
     const Week = mini ? SmallWeek : MonthWeek;
@@ -2256,6 +2270,7 @@ function SmallDay({ day, other, today, chosen, load, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
     const ref = useDropTarget(dayDrop(dayStart(day), planAt));
+    const pointer = useRef(null);
     return (
         <button
             type="button"
@@ -2268,8 +2283,11 @@ function SmallDay({ day, other, today, chosen, load, onOpenDay, locale }) {
             aria-pressed={chosen}
             aria-label={[longDate(day, locale), load.text].filter(Boolean).join(", ")}
             onClick={() => onOpenDay(day)}
+            onPointerDown={(e) => (pointer.current = e.pointerType)}
             onContextMenu={(e) => {
                 e.preventDefault();
+                // A finger held on the day already makes something for the whole day.
+                if (pointer.current === "touch") return;
                 openPanel({ type: "new", day: ymd(day) });
             }}
         >
@@ -2418,6 +2436,9 @@ function MonthCell({ day, labels, other, today, past, chosen, load, onOpenDay, l
  * Dragging works as in the week (Wim, 2026-12-14): see ScheduleEntry and dayDrop; a task or routine without
  * a time dropped on a day gets the whole day, as in the month.
  */
+/** With few items the list grows by itself to fill its area, up to this many days; further only by scrolling. */
+const SCHEDULE_FILL = 182;
+
 function ScheduleList() {
     const locale = useLocale();
     const t = useT();
@@ -2438,8 +2459,8 @@ function ScheduleList() {
         [startKey, len],
     );
     const list = useMemo(
-        () => scheduleDays({ days, today: parseYMD(todayKey), asked: jump.day, ...data }),
-        [days, data, todayKey, jump.day],
+        () => scheduleDays({ days, today: parseYMD(todayKey), asked: [jump.day, anchor], ...data }),
+        [days, data, todayKey, jump.day, anchor],
     );
     const scroller = useRef(null);
     const end = useRef(null);
@@ -2478,7 +2499,9 @@ function ScheduleList() {
     // At the very top a scroll gives no scroll event: the wheel (or a finger pulling down) still asks for earlier weeks.
     const onWheel = (e) => {
         hand();
-        if (e.deltaY < 0 && e.currentTarget.scrollTop === 0) earlier(e.currentTarget);
+        const el = e.currentTarget;
+        if (e.deltaY < 0 && el.scrollTop === 0) earlier(el);
+        if (e.deltaY > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) moreSchedule();
     };
     const touchY = useRef(null);
     const onTouchMove = (e) => {
@@ -2499,7 +2522,7 @@ function ScheduleList() {
             return undefined;
         const io = new IntersectionObserver(
             (entries) =>
-                entries.some((x) => x.isIntersecting) && moreSchedule(),
+                entries.some((x) => x.isIntersecting) && (byHand.current || len < SCHEDULE_FILL) && moreSchedule(),
             { root: scroller.current, rootMargin: "0px 0px 400px 0px" },
         );
         io.observe(end.current);
@@ -2507,7 +2530,8 @@ function ScheduleList() {
     }, [len, data.loadedRange, moreSchedule]);
     // While something is dragged and held near the top or bottom edge, the list scrolls on, so a
     // later or earlier day can be reached (as on the phone).
-    useDragEdgeScroll(scroller, 12);
+    // From then on it no longer goes back to the day asked for.
+    useDragEdgeScroll(scroller, 12, 0, hand);
     return (
         <div
             className="schedule"
@@ -2678,7 +2702,7 @@ function ScheduleEntry({ block, day, t }) {
                           e,
                           isTask
                               ? { type: "task", task: block.task }
-                              : { type: "event", ev, grabDay: day },
+                              : listDrag(ev, day),
                           {
                               label: title,
                               onClick: open,

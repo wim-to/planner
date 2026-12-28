@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import to.wim.planner.data.model.EventMove
+import to.wim.planner.viewmodel.CalendarRange
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
@@ -112,7 +113,6 @@ fun ScheduleView(
     val listState = rememberLazyListState()
     // Near the end of the list, the next weeks are added (and loaded): it scrolls on without end.
     val nearEnd by remember { derivedStateOf { listState.layoutInfo.run { totalItemsCount > 0 && (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - 4 } } }
-    LaunchedEffect(nearEnd, days.size, model.state.loading) { if (nearEnd && !model.state.loading) onEndReached() }
     val today = Dates.dayOf(model.now, model.zone)
     // Worked out again only when the days or what they show change, not on every redraw or load status.
     val asked = remember(jump) { chosen }
@@ -124,6 +124,10 @@ fun ScheduleView(
     var byHand by remember(jump) { mutableStateOf(false) }
     val askedAt0 = list.indexOfFirst { it.first == asked }
     LaunchedEffect(jump, askedAt0, list.size) { if (!byHand && askedAt0 >= 0) listState.scrollToItem(askedAt0) }
+    // With few items it grows by itself to fill the screen, up to half a year; further only by scrolling.
+    LaunchedEffect(nearEnd, days.size, model.state.loading, byHand) {
+        if (nearEnd && !model.state.loading && (byHand || days.size < CalendarRange.SCHEDULE_FILL)) onEndReached()
+    }
     val listNow by rememberUpdatedState(list)
     val reportTop by rememberUpdatedState(onTopDay)
     val almost = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -183,8 +187,7 @@ fun ScheduleView(
                     }
                 }
                 val day = dayRows.entries.firstOrNull { (_, rc) -> rc.isAttached && rc.boundsInWindow().contains(p) }?.key ?: return@register null
-                // An all-day event lands on the day it would start on, as far from the finger as where it was picked up.
-                DropHit.Day(if ((drag.item as? DragItem.EventItem)?.event?.allDay == true) EventMove.startDay(day, drag.grabMinutes) else day)
+                DropHit.Day(drag.dropDay(day))
             }
             onDispose { drag.unregister("schedule") }
         }

@@ -377,8 +377,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val monthScroll = rememberMonthScroll(view.monthJump)
     val todayShown = when (view.stage) {
         CalView.MONTH -> monthToday
-        CalView.SCHEDULE -> view.anchor == today
-        else -> today in weekDays
+        // The small month can be scrolled away from it.
+        CalView.SCHEDULE -> view.anchor == today && CalendarStage.onMonth(view.monthShown, today)
+        else -> today in weekDays && (!view.wide || CalendarStage.onMonth(view.monthShown, today))
     }
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbars.current?.state ?: remember { SnackbarHostState() }

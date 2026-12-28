@@ -61,6 +61,7 @@ export function Grip({ stage, vertical = false, stops, onPull }) {
         });
     };
     const onKeyDown = (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
         const [back, on] = vertical ? ["ArrowRight", "ArrowLeft"] : ["ArrowDown", "ArrowUp"];
         let to = null;
         if (e.key === "Enter" || e.key === " ") to = next;

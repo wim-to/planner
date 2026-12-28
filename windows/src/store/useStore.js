@@ -29,7 +29,7 @@ import { createSyncDoc, emptyPlanning, syncKey } from '../lib/syncDoc.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, accountExpired, accountGone, acctOf, defaultSettings, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields, missingDateProp } from '../lib/settings.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, shiftAnchor, viewRange, ymd } from '../lib/dates.js';
-import { WIDE, currentStage, stageOf } from '../lib/calendarStage.js';
+import { WIDE, currentStage, keepsList, spanOf, stageOf } from '../lib/calendarStage.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { monthSpan } from '../lib/monthScroll.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge, withSoon } from '../lib/loadedSpan.js';
@@ -537,8 +537,7 @@ export const useStore = create((set, get) => {
   // The state with `date` as the chosen day: the month, the list and the week all go there. The list keeps
   // its days when it holds that day already, else it starts on it.
   const goTo = (date, show = false) => (s) => {
-    const from = parseYMD(s.listFrom);
-    const listed = dayStart(date) >= from && dayStart(date) < addDays(from, s.scheduleLen);
+    const listed = keepsList(parseYMD(s.listFrom), s.scheduleLen, dayStart(date));
     return {
       device: { ...s.device, anchor: ymd(date) },
       monthShown: null,
@@ -559,8 +558,7 @@ export const useStore = create((set, get) => {
     // The list scrolls on without end: it shows (and loads) as many days as scrolled to, under or beside
     // the small month and (on a wide window) the week.
     const list = { start: parseYMD(s.listFrom), end: addDays(parseYMD(s.listFrom), s.scheduleLen) };
-    const all = [list, month, week];
-    return { start: new Date(Math.min(...all.map((x) => x.start))), end: new Date(Math.max(...all.map((x) => x.end))) };
+    return spanOf(month, [list, week]);
   };
   // For the outbox: the item as this device has it (raw, for the answer to a queued change) and its name.
   const currentRaw = (service, { target: id, check }) => {
@@ -1357,6 +1355,8 @@ export const useStore = create((set, get) => {
       if (!field) return;
       get().setDevice({ [field]: setFolded(get().device[field], key, shut) });
     },
+    /** The window got wide or narrow: other days can be on screen. */
+    loadShown,
     range,
     saveCacheSoon,
     /** Planning scrolled near its top: four weeks earlier, the list keeps its place (Calendar.jsx). */

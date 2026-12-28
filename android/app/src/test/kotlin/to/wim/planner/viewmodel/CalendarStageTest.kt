@@ -42,6 +42,22 @@ class CalendarStageTest {
     }
 
     @Test
+    fun `in a very low window more than half the way is enough`() {
+        val low = mapOf(m to 90f, s to 64f, w to 40f)
+        assertEquals(m, CalendarStage.release(low, m, 80f))
+        assertEquals(s, CalendarStage.release(low, m, 70f))
+        assertEquals(s, CalendarStage.release(low, w, 60f))
+    }
+
+    @Test
+    fun `Vandaag counts a small month scrolled to another month as away`() {
+        val today = java.time.LocalDate.of(2026, 12, 28)
+        assertEquals(true, CalendarStage.onMonth(null, today))
+        assertEquals(true, CalendarStage.onMonth(today.withDayOfMonth(1), today))
+        assertEquals(false, CalendarStage.onMonth(today.plusMonths(1), today))
+    }
+
+    @Test
     fun `while pulled the stage nearest to the finger shows`() {
         assertEquals(m, CalendarStage.nearest(stops, 500f))
         assertEquals(s, CalendarStage.nearest(stops, 300f))

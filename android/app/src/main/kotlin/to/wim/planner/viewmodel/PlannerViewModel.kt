@@ -587,7 +587,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
      * days when it holds that day already, else it starts on it.
      */
     private fun goTo(v: ViewState, day: LocalDate): ViewState {
-        val listed = !day.isBefore(v.listFrom) && day.isBefore(v.listFrom.plusWeeks(v.scheduleWeeks.toLong()))
+        val listed = CalendarRange.keepsList(v.listFrom, v.scheduleWeeks, day)
         return v.copy(
             anchor = day, monthShown = null, monthJump = v.monthJump + 1, listJump = v.listJump + 1,
             listFrom = if (listed) v.listFrom else day, scheduleWeeks = if (listed) v.scheduleWeeks else CalendarRange.SCHEDULE_WEEKS,

@@ -4529,5 +4529,8 @@ for every screen, and asked for the same behaviour on the phone, the tablet, the
   the day wide, as a finger can't aim at an hour there.
 - **Rejected on the way:** a week that opens inside the month on the PC (not consistent with the phone), a week without a wide day,
   an arrow at the title to fold out the month, coloured lines for longer events in the small month, and a separate layout for very large screens.
+- **The list has no month headings any more:** the small month above it (or beside the week) shows which month it is.
+- **A small month scrolled more than a year away shows no planned hours** until a day in it is chosen, as everything in between
+  would have to load too. The list fills the screen by itself for at most half a year; further it grows only by scrolling.
 - **Stored data is unchanged:** the synced `view` keeps `month`, `schedule` and `week`; `day` and `3day` from older versions open the week.
 - This replaces the fold-out month (2026-11-29), the row of view buttons (2026-12-14) and "a clicked day always opens Dag" (2026-12-17).

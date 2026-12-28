@@ -36,6 +36,18 @@ class DragControllerTest {
     }
 
     @Test
+    fun anAllDayEventLandsAsFarBeforeTheFingerAsItWasPickedUp() {
+        val drag = DragController()
+        val day = LocalDate.of(2026, 12, 10)
+        // Picked up on its third day.
+        drag.start(DragItem.EventItem(event.copy(allDay = true)), Offset.Zero, Any(), grab = 2 * 1440.0)
+        assertEquals(LocalDate.of(2026, 12, 8), drag.dropDay(day))
+        val timed = DragController()
+        timed.start(DragItem.EventItem(event), Offset.Zero, Any(), grab = 90.0)
+        assertEquals(day, timed.dropDay(day))
+    }
+
+    @Test
     fun movingAfterTheDragEndedLeavesNoHitBehind() {
         val drag = DragController()
         drag.register("grid") { DropHit.Taken }

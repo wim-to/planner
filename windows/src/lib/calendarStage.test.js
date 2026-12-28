@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WIDE, blockPlace, chosenWeight, currentStage, dayParts, nextStage, plannedMinutes, releaseStage, smallMonthTop, stageOf, stagesFor, stepStage, tintLevel } from './calendarStage.js';
+import { WIDE, blockPlace, chosenWeight, currentStage, dayParts, keepsList, nextStage, plannedMinutes, releaseStage, smallMonthTop, spanOf, stageOf, stagesFor, stepStage, tintLevel } from './calendarStage.js';
 
 const PHONE = 390;
 
@@ -86,4 +86,27 @@ test('overlapping blocks lie side by side in the wide day and over each other in
     left: 'calc(1 * min(7px, 25%) + 2px)',
     width: 'calc(100% - 2 * min(7px, 25%) - 5px)',
   });
+});
+
+test('in a very low window a pull over more than half the way reaches the next stage', () => {
+  const stops = { month: 90, schedule: 64, week: 40 };
+  assert.equal(releaseStage(stops, 'month', 80), 'month');
+  assert.equal(releaseStage(stops, 'month', 70), 'schedule');
+  assert.equal(releaseStage(stops, 'week', 60), 'schedule');
+});
+
+test('a small month scrolled far away does not load everything in between', () => {
+  const span = (from, to) => ({ start: new Date(...from), end: new Date(...to) });
+  const list = span([2026, 11, 28], [2027, 0, 25]);
+  const week = span([2026, 11, 28], [2027, 0, 4]);
+  assert.deepEqual(spanOf(span([2027, 1, 1], [2027, 2, 15]), [list, week]), span([2026, 11, 28], [2027, 2, 15]));
+  assert.deepEqual(spanOf(span([2031, 1, 1], [2031, 2, 15]), [list, week]), span([2026, 11, 28], [2027, 0, 25]));
+});
+
+test('the list goes on with a day it holds, unless it grew long', () => {
+  const from = new Date(2026, 11, 28);
+  assert.equal(keepsList(from, 28, new Date(2027, 0, 10)), true);
+  assert.equal(keepsList(from, 28, new Date(2027, 0, 25)), false);
+  assert.equal(keepsList(from, 28, new Date(2026, 11, 27)), false);
+  assert.equal(keepsList(from, 364, new Date(2027, 0, 10)), false);
 });

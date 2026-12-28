@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
-import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, listDrag, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
 import { withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
@@ -1073,4 +1073,16 @@ test("somebody's own numbered notes under a project time's tasks stay (audit 202
   // As Google can give it back: a paragraph per line, so a blank line between each.
   const html = list('a', 'b', 'c').split('\n').map((x) => `<p>${x}</p>`).join('');
   assert.equal(withSlotNotes(`${html}<p>Zelf</p>`, list('b')), `${list('b')}\n\nZelf`);
+});
+
+test('an event dragged from the list lands beside the hours with its own length', () => {
+  const day = new Date(2026, 11, 29);
+  const ev = { id: 'e1', start: new Date(2026, 11, 29, 9), end: new Date(2026, 11, 29, 10, 30) };
+  const p = listDrag(ev, day);
+  assert.equal(p.type, 'event');
+  assert.equal(p.grabDay, day);
+  // Dropped at 14:00 on a grid of 48 px an hour.
+  assert.equal(dropStart(14 * 48, 48, p.offset, p.duration, p), 14 * 60);
+  assert.equal(p.duration, 90);
+  assert.equal(listDrag({ start: new Date(2026, 11, 29, 23), end: new Date(2026, 11, 30, 1) }, day).overMidnight, true);
 });

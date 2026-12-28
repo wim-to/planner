@@ -851,6 +851,19 @@ export function dropStart(y, hourHeight, grab, duration, { step = 15, overMidnig
 export const overMidnight = (start, end) => end > start && new Date(end.getTime() - 1).toDateString() !== start.toDateString();
 
 /**
+ * What an event (`ev`) picked up from its row on `day` in the list drags with it. Beside the hours it can
+ * be dropped at a time: it then starts at the pointer and keeps its length.
+ */
+export const listDrag = (ev, day) => ({
+  type: 'event',
+  ev,
+  grabDay: day,
+  offset: 0,
+  duration: Math.round((ev.end - ev.start) / 60000),
+  overMidnight: overMidnight(ev.start, ev.end),
+});
+
+/**
  * The end (minutes of the day) of a block whose bottom edge is dragged to `pointerMinutes`: on the
  * `step` grid, at least one step after its start and not past midnight (Android: Planning.resizeMinute).
  */
@@ -956,10 +969,10 @@ export function scheduleItemHeight(minutes, compact = false) {
  * asked for (`asked`, "2026-12-28"); a day whose events are not loaded yet is left out too, unless asked for. Returns [{day, items, labels}]; a day with only labels
  * (a holiday, a day away) shows too, as its line.
  */
-export function scheduleDays({ days, today, asked = null, ...data }) {
+export function scheduleDays({ days, today, asked = [], ...data }) {
   const out = [];
   for (const day of days) {
-    const kept = ymd(day) === asked;
+    const kept = asked.includes(ymd(day));
     if (!kept && !eventsLoadedOn(day, data.loadedRange)) continue;
     const { allDay, timed, labels } = dayBlocks({ day, today, ...data });
     const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];

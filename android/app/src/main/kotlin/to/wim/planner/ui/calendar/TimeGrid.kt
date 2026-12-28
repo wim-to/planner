@@ -86,6 +86,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -321,8 +323,8 @@ internal val BLOCK_RADIUS = 6.dp
 private val HOUR = 52.dp
 private val GUTTER = 44.dp
 
-/** The dates above the hours: the weekday's name and its tile ([DateTile]). */
-internal val WEEK_HEAD: Dp @Composable get() = NAMES_HEIGHT + textHeight(34.dp)
+/** The dates above the hours: the weekday's name and its tile ([DateTile]), as high outside [DenseText] (the handle's place) as in it. */
+internal val WEEK_HEAD: Dp @Composable get() = NAMES_HEIGHT + 34.dp * LocalDensity.current.fontScale.coerceIn(1f, DENSE_MAX_FONT_SCALE)
 
 /** How far overlapping blocks in a narrow day lie to the right of each other (dp). */
 private const val LAP = 7f
@@ -579,8 +581,7 @@ fun TimeGrid(
             if (local.x < gutterPx || local.x > c.size.width || local.y < -reach || local.y > c.size.height) return@register null
             val col = columnsNow(c.size.width).at(local.x - gutterPx)
             over = col
-            val allDayEvent = (drag.item as? DragItem.EventItem)?.event?.allDay == true
-            DropHit.AllDay(if (allDayEvent) EventMove.startDay(days[col], drag.grabMinutes) else days[col])
+            DropHit.AllDay(drag.dropDay(days[col]))
         }
         onDispose {
             drag.unregister("grid")
@@ -1399,15 +1400,21 @@ private fun DayColumn(
                 y >= yOf(b.start, day, from, to, zone, hourNow) && y <= yOf(b.end, day, from, to, zone, hourNow)
         }
     }
+    // A mouse points precisely enough to make something in a narrow day at once; a finger first makes the day wide.
+    val mouse = remember { booleanArrayOf(false) }
     BoxWithConstraints(
-        modifier.pointerInput(day, from) {
+        modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) mouse[0] = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.type == PointerType.Mouse }
+            }
+        }.pointerInput(day, from) {
             detectTapGestures { o ->
                 // A tap beside a selected block only lets it go.
                 if (selectedNow != null) {
                     selectNow(null)
                     return@detectTapGestures
                 }
-                chooseNow?.let { choose ->
+                chooseNow?.takeIf { !mouse[0] }?.let { choose ->
                     choose()
                     return@detectTapGestures
                 }
@@ -1927,29 +1934,21 @@ private fun TaskChip(
 private fun TaskBlock(t: Task, color: Color, drag: DragController, modifier: Modifier, grab: (Offset) -> Double, oneLine: Boolean = false, narrow: Boolean = false, upright: Boolean = false, height: Dp = 0.dp, onOpen: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surfaceContainerLowest
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    // A task with no end is [oneLine] high.
-    if (narrow) {
-        // A narrow column: the icon inside the title, wrapped over the block.
-        Box(
-            modifier.plannedLook(color, surface, shape)
-                .clickable(onClick = onOpen)
-                .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
-                .padding(horizontal = 2.dp, vertical = if (oneLine) 0.dp else NARROW_PAD),
-            contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
-        ) {
-            NarrowTitle(Icons.Outlined.TaskAlt, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, stringResource(R.string.kind_task), upright = upright && !oneLine)
-        }
-        return
-    }
-    Row(
+    // One block, narrow or wide: its day changes width while it is dragged, and a new block would end the drag.
+    Box(
         modifier.plannedLook(color, surface, shape)
             .clickable(onClick = onOpen)
             .dragSource(drag, grab) { DragItem.TaskItem(t, null) }
-            .padding(horizontal = 4.dp, vertical = if (oneLine) 0.dp else 2.dp),
-        verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top,
+            // A task with no end is [oneLine] high.
+            .padding(horizontal = if (narrow) 2.dp else 4.dp, vertical = if (oneLine) 0.dp else if (narrow) NARROW_PAD else 2.dp),
+        contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart,
     ) {
-        TitleIcon(Icons.Outlined.TaskAlt, blockAccent(color), stringResource(R.string.kind_task))
-        Spacer(Modifier.width(4.dp))
-        BlockTitle(t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, 2.dp)
+        // A narrow column: the icon inside the title, wrapped over the block.
+        if (narrow) NarrowTitle(Icons.Outlined.TaskAlt, blockAccent(color), t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, stringResource(R.string.kind_task), upright = upright && !oneLine)
+        else Row(verticalAlignment = if (oneLine) Alignment.CenterVertically else Alignment.Top) {
+            TitleIcon(Icons.Outlined.TaskAlt, blockAccent(color), stringResource(R.string.kind_task))
+            Spacer(Modifier.width(4.dp))
+            BlockTitle(t.title, MaterialTheme.colorScheme.onSurface, if (oneLine) null else height, 2.dp)
+        }
     }
 }

@@ -1,6 +1,7 @@
 package to.wim.planner.viewmodel
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -38,6 +39,18 @@ class CalendarRangeTest {
         val far = shown(CalView.SCHEDULE, month = LocalDate.of(2027, 5, 1))
         assertEquals(dec, far.first())
         assertEquals(LocalDate.of(2027, 6, 6), far.last())
+        // Years on: only the list and the week, not everything in between.
+        val years = shown(CalView.SCHEDULE, month = LocalDate.of(2031, 5, 1))
+        assertEquals(dec, years.first())
+        assertEquals(LocalDate.of(2027, 1, 24), years.last())
+    }
+
+    @Test
+    fun `the list goes on with a day it holds, unless it grew long`() {
+        assertTrue(CalendarRange.keepsList(dec, 4, dec.plusDays(10)))
+        assertFalse(CalendarRange.keepsList(dec, 4, dec.plusWeeks(4)))
+        assertFalse(CalendarRange.keepsList(dec, 4, dec.minusDays(1)))
+        assertFalse(CalendarRange.keepsList(dec, 52, dec.plusDays(10)))
     }
 
     @Test
