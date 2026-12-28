@@ -4534,3 +4534,19 @@ for every screen, and asked for the same behaviour on the phone, the tablet, the
   would have to load too. The list fills the screen by itself for at most half a year; further it grows only by scrolling.
 - **Stored data is unchanged:** the synced `view` keeps `month`, `schedule` and `week`; `day` and `3day` from older versions open the week.
 - This replaces the fold-out month (2026-11-29), the row of view buttons (2026-12-14) and "a clicked day always opens Dag" (2026-12-17).
+
+## 2026-12-28: A phone on its side gets the rail
+
+The top bar, the folded tasks and the navigation bar left about 100 dp of a small phone's height for the calendar, too little
+for the list or the month. A window under 480 dp high and at least 560 dp wide now has the layout of a tablet, as Material advises
+for low windows. Upright nothing changes.
+
+## 2026-12-28: Search, expired sign-ins and moved series work the same on the PC and the phone
+
+- **Search** finds a task by its title and its project, and an event by its title, place and description, without minding accents.
+  Titles that begin with what was typed come first, then the nearest in time.
+- **An expired Notion sign-in** keeps the routines that were loaded, with the reason above them, as Tijd does. Only disconnecting
+  the account takes them away.
+- **A series every two or more weeks on several days**, moved over the border of the week, also moves the day its week begins on
+  (`WKST`), so its days stay together in one week.
+- **After midnight** the phone plans the reminders again, and with them draws the widgets of the new day, without a network too.

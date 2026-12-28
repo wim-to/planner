@@ -33,6 +33,8 @@ class DrivePicker(private val http: HttpTransport, private val baseUrl: String =
     /** The answer in the app link; null when nothing was chosen or nothing was asked. */
     suspend fun finish(code: String?, state: String?, picked: String?, error: String?): DrivePick? {
         val mine = verifier ?: return null
+        // Any app can open the app link: only the answer that names this choice ends it (as Accounts.completeSignIn).
+        if (AuthServer.challengeOf(state) != Pkce.challengeFor(mine)) return null
         verifier = null
         if (error == "access_denied") return null
         if (error != null || code.isNullOrBlank() || state.isNullOrBlank()) return DrivePick(failed = true)

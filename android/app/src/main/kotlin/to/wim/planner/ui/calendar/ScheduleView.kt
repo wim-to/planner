@@ -124,9 +124,19 @@ fun ScheduleView(
     var byHand by remember(jump) { mutableStateOf(false) }
     val askedAt0 = list.indexOfFirst { it.first == asked }
     LaunchedEffect(jump, askedAt0, list.size) { if (!byHand && askedAt0 >= 0) listState.scrollToItem(askedAt0) }
-    // With few items it grows by itself to fill the screen, up to half a year; further only by scrolling.
-    LaunchedEffect(nearEnd, days.size, model.state.loading, byHand) {
-        if (nearEnd && !model.state.loading && (byHand || days.size < CalendarRange.SCHEDULE_FILL)) onEndReached()
+    // With few items it grows by itself to fill the screen, up to half a year. Further one scroll towards
+    // the end adds one stretch: with nothing planned there, the end stays near and it would go on for years.
+    LaunchedEffect(nearEnd, days.size, model.state.loading) {
+        if (nearEnd && !model.state.loading && days.size < CalendarRange.SCHEDULE_FILL) onEndReached()
+    }
+    val onward by remember { derivedStateOf { listState.isScrollInProgress && listState.lastScrolledForward } }
+    var wants by remember(jump) { mutableStateOf(false) }
+    LaunchedEffect(nearEnd, onward) { if (nearEnd && onward && byHand) wants = true }
+    LaunchedEffect(wants, model.state.loading) {
+        if (wants && !model.state.loading) {
+            wants = false
+            if (days.size >= CalendarRange.SCHEDULE_FILL) onEndReached()
+        }
     }
     val listNow by rememberUpdatedState(list)
     val reportTop by rememberUpdatedState(onTopDay)
@@ -145,6 +155,15 @@ fun ScheduleView(
         }
     }
     val askEarlier by rememberUpdatedState(earlier)
+    // Pulled up at the very end (a list shorter than the screen never scrolls).
+    var laterAt by remember { mutableLongStateOf(0L) }
+    val askLater by rememberUpdatedState {
+        val now = System.currentTimeMillis()
+        if (now - laterAt > 1000) {
+            laterAt = now
+            wants = true
+        }
+    }
     // Scrolled up to the top, or pulled down while there (a scroll with nothing left to move).
     val nearTop by remember { derivedStateOf { listState.isScrollInProgress && listState.lastScrolledBackward && listState.firstVisibleItemIndex <= 1 } }
     LaunchedEffect(nearTop) { if (nearTop) earlier() }
@@ -158,12 +177,14 @@ fun ScheduleView(
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 0f && source == NestedScrollSource.UserInput && !listState.canScrollBackward) askEarlier()
+                if (available.y < 0f && source == NestedScrollSource.UserInput && !listState.canScrollForward) askLater()
                 return Offset.Zero
             }
         }
     }
     // Drop targets: where each day row and each slot or meeting (with its task rows) is on screen.
-    // A row scrolled out of the list is detached and takes nothing.
+    // A row scrolled out of the list is taken off: the list draws another day in its place, which would
+    // give the old day that spot.
     val zone = model.zone
     val dayRows = remember { HashMap<LocalDate, LayoutCoordinates>() }
     val hosts = remember { HashMap<String, Pair<CalEvent, LayoutCoordinates>>() }
@@ -257,10 +278,15 @@ private fun ScheduleDay(
 ) {
     // The day under a dragged item is tinted, as a day in the month is.
     val hovered = reg.hitDay == day
+    val spot = remember(day) { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(day) { onDispose { if (reg.dayRows[day] === spot[0]) reg.dayRows.remove(day) } }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp))
             .background(if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
-            .onGloballyPositioned { reg.dayRows[day] = it },
+            .onGloballyPositioned {
+                spot[0] = it
+                reg.dayRows[day] = it
+            },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         // The date with the time planned on it.
@@ -394,6 +420,15 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
         else -> false
     }
     val takes = drag != null && e != null && model.takesTasks(e)
+    val hostSpot = remember(e?.key) { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(e?.key) {
+        onDispose {
+            if (e != null && hostSpot[0] != null && reg.hosts[e.key]?.second === hostSpot[0]) {
+                reg.hosts.remove(e.key)
+                reg.hostRows.remove(e.key)
+            }
+        }
+    }
     val primary = MaterialTheme.colorScheme.primary
     // While a task is dragged, every slot or meeting that takes it is marked; the one under the finger stands out.
     val outline = when {
@@ -431,7 +466,10 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
         shownTitle(a.event, a.title), if (a.allDay) stringResource(R.string.all_day) else if (a.overdue) "" else Format.time(a.start),
         color, outlined = a.task != null, past = past, shape = shape, minutes = if (a.allDay) null else (a.end - a.start) / Dates.MINUTE,
         modifier = outline
-            .then(if (takes) Modifier.onGloballyPositioned { reg.hosts[e!!.key] = e to it } else Modifier)
+            .then(if (takes) Modifier.onGloballyPositioned {
+                hostSpot[0] = it
+                reg.hosts[e!!.key] = e to it
+            } else Modifier)
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
             .then(
                 if (!movable) Modifier

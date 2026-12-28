@@ -6,6 +6,7 @@
 // mcptools.js. See docs/mcp.md.
 
 import { mcpUser, unauthorized } from './mcpauth.js';
+import { googleUser } from './sync.js';
 import { AuthError, makeContext, ToolError, TOOLS, toolList } from './mcptools.js';
 import { isTimeout } from './timeout.js';
 
@@ -112,6 +113,9 @@ export async function handleMcp(request, env, fetchImpl = fetch, { now = Date.no
   // Every request needs the sign-in; the 401 tells Claude where to get one.
   const user = await mcpUser(request, env, now);
   if (!user) return unauthorized(origin, request.headers.get('Authorization') ? 'invalid_token' : null);
+  // Access taken away at Google (or a deleted account) ends here too, not only once the sealed token runs out.
+  const google = new Request(request.url, { headers: { Authorization: `Bearer ${user.googleToken}` } });
+  if ((await googleUser(google, env, fetchImpl, now)) !== user.sub) return unauthorized(origin, 'invalid_token');
 
   const raw = await request.text();
   if (raw.length > MAX_BODY) return json(413, rpcError(null, -32600, 'Request too large'));

@@ -9,12 +9,12 @@ export const fold = (s) =>
     .toLowerCase();
 
 /**
- * Tasks and events matching every word of the query; titles that start with it come first. Then by
+ * Tasks (by title, list and project) and events (by title, place and description) matching every word of the query; titles that start with it come first. Then by
  * date, as on the phone: upcoming (and running) ones from the soonest, so today's come first, then
  * past ones from the latest (AI testers, 2026-12-11: a list that began weeks ago; audit 2026-12-14:
  * not by title, which pushed today's "Overleg" off the list); the title only breaks a tie.
  */
-export function search(query, { tasks = [], events = [] }, limit = 30, now = Date.now()) {
+export function search(query, { tasks = [], events = [], projects = [] }, limit = 30, now = Date.now()) {
   const q = fold(query).trim();
   if (!q) return [];
   const words = q.split(/\s+/);
@@ -25,8 +25,9 @@ export function search(query, { tasks = [], events = [] }, limit = 30, now = Dat
     return t.startsWith(q) ? 0 : t.includes(q) ? 1 : 2;
   };
   const out = [];
+  const projectName = new Map(projects.map((p) => [p.id, p.name || '']));
   for (const task of tasks) {
-    const s = score(task.title, task.listName || '');
+    const s = score(task.title, `${task.listName || ''} ${projectName.get(task.projectId) || ''}`);
     if (s >= 0) out.push({ type: 'task', score: s, title: task.title, key: task.key, when: task.ps || task.deadline || null, item: task });
   }
   for (const ev of events) {

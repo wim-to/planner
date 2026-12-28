@@ -29,6 +29,16 @@ class TaskEditsTest {
     }
 
     @Test
+    fun `a change saved before the source's dates moved elsewhere doesn't lie over its load`() {
+        val edits = TaskEdits()
+        val was = task("a").copy(planWhere = TaskDates.PLANNER, dueWhere = TaskDates.SERVICE, dueField = "due_date", ps = "2026-12-29")
+        edits.record(100, "a", was)
+        val loaded = was.copy(planWhere = TaskDates.SERVICE, planField = "start_date", ps = "2026-12-30")
+        assertEquals(listOf(loaded), edits.apply(listOf(loaded), startedAt = 50, now = 200))
+        assertEquals(listOf(was), edits.apply(listOf(was.copy(ps = null)), startedAt = 50, now = 200))
+    }
+
+    @Test
     fun `a status ticked off here is kept over an older answer`() {
         val edits = TaskEdits()
         edits.record(100, "a", task("a", "Done"))

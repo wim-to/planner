@@ -153,12 +153,12 @@ object Stats {
      * ([doneDay]). Late = open with a deadline before today; planned = open and not still to plan.
      */
     fun taskOverview(open: List<Task>, done: List<Task>, projects: List<Project>, dates: TaskDateFilter, today: LocalDate, weekStart: Int, zone: ZoneId): TaskOverview {
-        val late = open.count { t -> t.deadline?.let { Dates.parse(it, zone) }?.let { Dates.dayOf(it, zone).isBefore(today) } == true }
+        val late = open.count { t -> Dates.localDay(t.deadlineFull ?: t.deadline, zone)?.isBefore(today) == true }
         val planned = open.count { !Planning.stillToPlan(it, today, zone) }
         val bounded = TaskRange.on(dates) && dates.range != TaskDateRange.OVERDUE && dates.range != TaskDateRange.NONE
         val finished = if (!bounded) null else {
             val seen = open.map { it.id }.toHashSet()
-            done.count { it.done && seen.add(it.id) && TaskRange.passes(it.copy(deadline = doneDay(it, dates.field, zone)?.toString()), dates.copy(field = TaskDateField.DEADLINE), today, weekStart, zone) }
+            done.count { it.done && seen.add(it.id) && TaskRange.passes(it.copy(deadline = doneDay(it, dates.field, zone)?.toString(), deadlineFull = null), dates.copy(field = TaskDateField.DEADLINE), today, weekStart, zone) }
         }
         val known = projects.map { it.id }.toSet()
         val per = LinkedHashMap<String, Long>()
@@ -175,7 +175,7 @@ object Stats {
      */
     private fun doneDay(t: Task, field: TaskDateField, zone: ZoneId): LocalDate? {
         if (t.kind != SourceKind.NOTION && t.doneAt != null) return Dates.dayOf(t.doneAt, zone)
-        val at = (if (field == TaskDateField.PLANNING) t.ps else t.deadline) ?: t.edited ?: return null
+        val at = (if (field == TaskDateField.PLANNING) t.ps else t.deadlineFull ?: t.deadline) ?: t.edited ?: return null
         return Dates.parse(at, zone)?.let { Dates.dayOf(it, zone) }
     }
 

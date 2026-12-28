@@ -72,10 +72,24 @@ function callbackPage(locale, outcome) {
 }
 
 /**
- * Listens on a free 127.0.0.1 port for one GET /callback. `result` resolves with
- * { service, code, state } or { error }, and rejects on timeout or cancel().
+ * The challenge of the sign-in that the `state` of an answer belongs to (`base64url(json).signature`,
+ * worker/src/oauth.js; as Android's AuthServer.challengeOf), or null when it can't be read that way.
  */
-function listenForCallback({ locale = () => 'en', timeoutMs = SIGN_IN_TIMEOUT_MS } = {}) {
+function challengeOf(state) {
+  try {
+    const { c } = JSON.parse(Buffer.from(String(state).split('.')[0], 'base64url').toString('utf8'));
+    return typeof c === 'string' ? c : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Listens on a free 127.0.0.1 port for one GET /callback. `result` resolves with
+ * { service, code, state } or { error }, and rejects on timeout or cancel(). An answer of another
+ * sign-in than the one with `challenge` (any program or page can call this address) changes nothing.
+ */
+function listenForCallback({ locale = () => 'en', timeoutMs = SIGN_IN_TIMEOUT_MS, challenge = null } = {}) {
   let settle;
   const result = new Promise((resolve, reject) => {
     settle = { resolve, reject };
@@ -91,6 +105,10 @@ function listenForCallback({ locale = () => 'en', timeoutMs = SIGN_IN_TIMEOUT_MS
     }
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
+    if (challenge && challengeOf(state) !== challenge) {
+      res.writeHead(400).end();
+      return;
+    }
     const ok = !!code && !!state;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
@@ -474,7 +492,7 @@ function createAuth({
     const same = alive();
     pending?.cancel();
     const { verifier, challenge } = createPkce();
-    const listener = listenForCallback({ locale, timeoutMs });
+    const listener = listenForCallback({ locale, timeoutMs, challenge });
     pending = listener;
     try {
       const port = await listener.ready;
@@ -526,7 +544,7 @@ function createAuth({
     if (!tokens.get('google')) throw new Error('Sign-in failed (google_required)');
     picking?.cancel();
     const { verifier, challenge } = createPkce();
-    const listener = listenForCallback({ locale, timeoutMs });
+    const listener = listenForCallback({ locale, timeoutMs, challenge });
     picking = listener;
     try {
       const start = new URL('/auth/google/start', authUrl);

@@ -178,6 +178,7 @@ import to.wim.planner.ui.components.DeadlineChip
 import to.wim.planner.ui.components.ErrorText
 import to.wim.planner.ui.components.FormIndent
 import to.wim.planner.ui.components.FormRow
+import to.wim.planner.ui.components.DiscardDialog
 import to.wim.planner.ui.components.FullScreenDialog
 import to.wim.planner.ui.components.GoogleMapsAttribution
 import to.wim.planner.ui.components.IconTooltip
@@ -474,6 +475,8 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
         }
     }
 
+    // An action of the menu works on the event as it is saved: what was typed is asked about first.
+    var actionAfter by rememberSaveable { mutableStateOf<BlockMenu.Action?>(null) }
     FullScreenDialog(
         title = "",
         confirm = if (!canSave) null else stringResource(if (existing == null) R.string.action_create else R.string.action_save),
@@ -530,8 +533,12 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                                     text = { Text(stringResource(blockActionLabel(a))) },
                                     onClick = {
                                         more = false
-                                        onDismiss()
-                                        onAction(existing, a)
+                                        if (canSave && changed) {
+                                            actionAfter = a
+                                        } else {
+                                            onDismiss()
+                                            onAction(existing, a)
+                                        }
                                     },
                                 )
                             }
@@ -857,6 +864,16 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
                 }
             },
             onDismiss = { answering = null },
+        )
+    }
+    actionAfter?.takeIf { existing != null }?.let { a ->
+        DiscardDialog(
+            onDiscard = {
+                actionAfter = null
+                onDismiss()
+                existing?.let { onAction(it, a) }
+            },
+            onKeep = { actionAfter = null },
         )
     }
     if (confirmDelete && existing != null) {

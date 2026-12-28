@@ -35,6 +35,8 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
 - Preset chips keep Material's 48dp touch target.
 - Chips that wrap onto several rows (filters, multi-select fields, guests) sit 8dp apart both
   ways, with a 40dp touch area (`ChipRow`), so wrapped rows don't drift apart.
+- A phone on its side has the tablet's layout: the rail, and the tasks beside the calendar on at most half the
+  width (`WindowLayout`). With the bars above and below each other the calendar had no height left.
 - While the timer bar shows (a running Toggl timer included), "+" sits on its line at the right end and the bar leaves room for it; on Kalender on a tablet the bar stays under the calendar and "+" above it.
 - Every notification shows its own icon (calendar, check, timer), also on Android 17 and later, which otherwise shows the app icon; titles carry no emoji.
 - Notifications show the tab's icon in the status bar, as a full-size 24dp one-colour icon:

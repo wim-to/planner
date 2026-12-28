@@ -72,6 +72,7 @@ const GTASKTIMES = ['POST connect', 'DELETE connect', 'GET tasks', 'PUT time', '
 // Place suggestions: the suggestions while typing, then the chosen place's address.
 const PLACES = ['autocomplete', 'pick', 'weather'];
 const MAX_BODY = 512 * 1024;
+const TOO_LARGE = 'Body too large';
 /** An account id: "0" or one the Planner server gave out ("a" + 10 lowercase letters and digits). */
 const ACCT_RE = /^(0|a[a-z0-9]{10})$/;
 // Percent-encoded path characters; no "?", "#", backslash or spaces.
@@ -145,7 +146,7 @@ function validate(service, req) {
     if (method === 'GET' || method === 'DELETE') throw new Error('Body not allowed');
     if (!req.body || typeof req.body !== 'object') throw new Error('Invalid body');
     body = JSON.stringify(req.body);
-    if (body.length > MAX_BODY) throw new Error('Body too large');
+    if (body.length > MAX_BODY) throw new Error(TOO_LARGE);
   }
   return { method, path, query, body, acct, ...(newer ? { newer } : {}) };
 }
@@ -205,7 +206,14 @@ function createApi({ auth, fetchImpl = (...args) => fetch(...args), sleep = paus
   }
 
   async function request(service, req) {
-    const clean = validate(service, req);
+    let clean;
+    try {
+      clean = validate(service, req);
+    } catch (err) {
+      // Too big can never be sent: said as the service would, so it doesn't keep the offline queue waiting.
+      if (err.message === TOO_LARGE) return { status: 413, data: { error: TOO_LARGE } };
+      throw err;
+    }
     const account = GOOGLE_ACCOUNT.includes(service) ? 'google' : service;
     // Turning on the server's calendar sync hands it the Google refresh token, which only this
     // process holds: the renderer asks without a body and the token is added here.

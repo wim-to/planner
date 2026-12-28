@@ -495,8 +495,12 @@ fun TimeGrid(
     LaunchedEffect(selectedGone) { if (selectedGone) selectedKey = null }
 
     // Drop target: the hour grid turns a finger position into a time, a slot or a meeting.
+    val hourPxNow by rememberUpdatedState(hourPx)
     DisposableEffect(drag, days, model) {
         drag.register("grid") { p ->
+            // As zoomed now: a pinch changes nothing this effect starts again for.
+            val hourPx = hourPxNow
+            val dayPx = hourPx * (to - from)
             // An all-day event moves between days in the all-day row only (as on Windows and the website).
             if ((drag.item as? DragItem.EventItem)?.event?.allDay == true) return@register null
             val c = grid[0]?.takeIf { it.isAttached } ?: return@register null

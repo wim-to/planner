@@ -264,7 +264,7 @@ class RoutineStore(
     private val backend: RoutineBackend,
     private val settings: () -> PlannerSettings,
     private val updateSettings: ((PlannerSettings) -> PlannerSettings) -> Unit,
-    /** Whether Notion account [acct] is signed in. */
+    /** Whether Notion account [acct] is this user's: signed in, or its sign-in expired. */
     private val connected: (String) -> Boolean,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -462,7 +462,7 @@ class RoutineStore(
     /** The categories' settings (`routines.cats`). */
     private fun cats(): Map<String, RoutineCat> = settings().routines?.cats.orEmpty()
 
-    /** A project has both databases of a routine source and their Notion account is signed in. */
+    /** A project has both databases of a routine source and their Notion account is connected (its sign-in may have expired). */
     fun ready(): Boolean = pairs().isNotEmpty()
 
     fun now(): LocalDateTime = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(clock()), zone())

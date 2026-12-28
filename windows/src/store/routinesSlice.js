@@ -2,7 +2,7 @@
 // Notion databases chosen under each project's Routines (lib/routineSources.js). The rules (what is due, done, missed) are
 // in lib/routines.js; here are only the reads and writes, each shown at once and undone on failure.
 import { isSessionEnded } from '../lib/sessionGate.js';
-import { accountConnected } from '../lib/settings.js';
+import { accountConnected, accountExpired } from '../lib/settings.js';
 import { addRoutineSource, moveRoutineSource, projectOf, removeRoutineSource, routinePairs, routineSourcesOf, sourceKey, sourceReady } from '../lib/routineSources.js';
 import { resolveLang } from '../lib/language.js';
 import { detectVocab, vocabFor } from '../lib/routineNames.js';
@@ -23,8 +23,10 @@ const tempId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
 /** The routines state and actions; [ctx] gives the store's own helpers (`waits`: whether the page with this id is still in the offline queue). */
 export function routinesSlice(set, get, { N, toast, t, errText, google, waits = isTempId, unsent = isTempId, queued = () => new Map(), pullSettings = async () => false }) {
-  // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first.
-  const pairs = () => routinePairs(get().settings).filter((p) => accountConnected(get().accounts, 'notion', p.acct));
+  const signedIn = (p) => accountConnected(get().accounts, 'notion', p.acct);
+  // The pairs of databases whose Notion account is connected ({acct, db, log, key, …}), first first. An
+  // expired sign-in is still the user's: what was loaded with it stays, with the reason above it.
+  const pairs = () => routinePairs(get().settings).filter((p) => signedIn(p) || accountExpired(get().accounts, 'notion', p.acct));
   const ready = () => pairs().length > 0;
   // The databases [r] lives in: its own pair, else its project's first, else the first one.
   const confOf = (r) => {
@@ -553,6 +555,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const since = ymd(addDays(new Date(), -LOG_DAYS));
         const failed = new Map();
         const readPair = async (c) => {
+          if (!signedIn(c)) throw new Error(t('account.expired'));
           const n = N(c.acct);
           const v = await names(n, c);
           const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(since, v.log))]);

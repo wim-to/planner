@@ -52,6 +52,9 @@ export function townOf(place) {
   return '';
 }
 
+/** Google or Open-Meteo can't answer now, so nothing is known about the weather. */
+export class WeatherUnavailable extends Error {}
+
 /**
  * Whether Google's best guess is really the place the text names: it is a town, or its town or
  * postal code is in the text. "Room 3" or a chain's name alone finds something, somewhere.
@@ -133,6 +136,12 @@ export function askedTime(body, now) {
   return { start: Math.max(start, now), end };
 }
 
+/** Busy or broken for now: said, so the apps ask again. A refusal that stays (400, 403, 404) is no weather: they keep that a while. */
+function unanswered(r) {
+  if (r.status === 429 || r.status >= 500) throw new WeatherUnavailable();
+  return null;
+}
+
 /** {lat, lon, place} of a text, or null. `sure`: the text was chosen as a place (home). */
 async function locate(text, options, key, fetchImpl, sure) {
   const headers = { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key };
@@ -141,21 +150,24 @@ async function locate(text, options, key, fetchImpl, sure) {
     headers: { ...headers, 'X-Goog-FieldMask': 'places.id' },
     body: JSON.stringify({ textQuery: text, pageSize: 1, ...options }),
   });
-  if (!found.ok) return null;
+  if (!found.ok) return unanswered(found);
   const { places } = await found.json().catch(() => ({}));
   const id = Array.isArray(places) && places[0] && places[0].id;
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,300}$/.test(id)) return null;
   const r = await fetchImpl(`${PLACES}places/${id}?${new URLSearchParams(options)}`, {
     headers: { ...headers, 'X-Goog-FieldMask': 'location,types,addressComponents' },
   });
-  if (!r.ok) return null;
+  if (!r.ok) return unanswered(r);
   const place = await r.json().catch(() => ({}));
   const { latitude, longitude } = place.location || {};
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !(sure || isNamedIn(text, place))) return null;
   return { lat: latitude.toFixed(2), lon: longitude.toFixed(2), place: townOf(place) || text.split(',')[0].trim() };
 }
 
-/** `body.weather` for the apps, or null. `options`: Google's language and region. */
+/**
+ * `body.weather` for the apps, or null when there is none to show. `options`: Google's language and region.
+ * Throws WeatherUnavailable when Google or Open-Meteo can't answer now: the apps keep a null for a while.
+ */
 export async function weatherFor(body, options, key, fetchImpl, now) {
   const time = askedTime(body, now);
   if (!time) return null;
@@ -176,7 +188,7 @@ export async function weatherFor(body, options, key, fetchImpl, now) {
     forecast_days: String(FORECAST_DAYS),
   });
   const r = await fetchImpl(`${FORECAST}?${query}`);
-  if (!r.ok) return null;
+  if (!r.ok) throw new WeatherUnavailable();
   const weather = pickWeather(await r.json().catch(() => ({})), time);
   return weather && { ...weather, place: spot.place, lat: Number(spot.lat), lon: Number(spot.lon) };
 }

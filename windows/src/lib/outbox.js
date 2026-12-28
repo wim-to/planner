@@ -477,8 +477,9 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     const idx = state.ops.findLastIndex(mine);
     const last = idx === -1 || isSending(state.ops[idx]) ? null : state.ops[idx];
     if (last && last.d.action === 'create') {
-      if (d.action === 'delete' && last.tried && service !== 'google') {
-        // It may exist: it is looked for when the queue is sent, and deleted when it is there.
+      if (d.action === 'delete' && service !== 'google' && (last.tried || service === 'notion')) {
+        // It may exist: it is looked for when the queue is sent, and deleted when it is there. A Notion page
+        // that never was sent is kept as deleted too: its Undo brings back the page, not a new one.
         state.ops = state.ops.filter((o) => isSending(o) || o.k === last.k || !mine(o)).map((o) => (o.k === last.k ? { ...o, at, deleted: true } : o));
         return answered();
       }
@@ -494,9 +495,10 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
     // An event that may exist already is moved after its create: made again in the other calendar it would be there twice.
     if (last && last.d.action === 'create' && !(d.action === 'move' && (last.tried || last.restore))) {
       const body = d.action === 'move' ? {} : req.body;
+      // Only its Undo brings back a page that was deleted before it was sent, not a field saved late.
       // The event exists as it was: only what is changed after the Undo is written then.
       const changed = last.restore && d.action === 'update' ? { changes: joined(last.changes, { body, times: fieldTimes(body, at), base: base || baseOf(body, last.req.body) }) } : {};
-      const merged = { ...without(last, 'deleted'), ...changed, at, times: { ...timesOf(last), ...fieldTimes(body, at) }, req: { ...last.req, body: mergeBodies(last.req.body, body) } };
+      const merged = { ...(service === 'notion' && last.deleted && body?.archived !== false ? last : without(last, 'deleted')), ...changed, at, times: { ...timesOf(last), ...fieldTimes(body, at) }, req: { ...last.req, body: mergeBodies(last.req.body, body) } };
       const query = mergeQuery(last.req.query, req.query);
       if (query) merged.req.query = query;
       // Moving an event that is not sent yet: create it in the other calendar.
@@ -871,6 +873,12 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
       }
     }
     if (d.action === 'create') {
+      if (op.deleted && !op.tried) {
+        // Never sent, and not wanted any more. What was made with it (tracked time) goes without it.
+        drop(op, true);
+        save();
+        return;
+      }
       if (op.tried && op.service !== 'google') {
         const made = await findMade(op);
         if (made.wait) {
@@ -893,7 +901,7 @@ export function createOutbox({ storage, key = 'planner.outbox', send, current = 
         }
         if (op.deleted) {
           // Never made, and not wanted any more.
-          drop(op, false);
+          drop(op, true);
           save();
           return;
         }

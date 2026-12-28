@@ -321,3 +321,9 @@ test("Toggl's own API token never comes back to the page with an answer", async 
   assert.equal(JSON.stringify(result).includes(KEY), false);
   assert.equal(result.data.id, 1);
 });
+
+test('a write that is too big is refused as the service would, not told as offline', async () => {
+  const api = createApi({ auth: { token: async () => 't' }, fetchImpl: () => assert.fail('nothing sent') });
+  const res = await api.request('notion', { method: 'POST', path: 'pages', body: { big: 'a'.repeat(600000) } });
+  assert.equal(res.status, 413);
+});

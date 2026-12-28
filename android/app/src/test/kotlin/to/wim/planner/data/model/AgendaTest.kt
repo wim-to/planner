@@ -91,6 +91,23 @@ class AgendaTest {
     }
 
     @Test
+    fun `search passes over accents, reads the description and puts titles that begin with it first`() {
+        val i = input(
+            listOf(
+                event("cafe", "09:00", "10:00", title = "Café bezoek"),
+                event("note", "11:00", "12:00", title = "Lunch").copy(description = "In het café op de hoek"),
+                event("mid", "10:00", "11:00", title = "Naar het cafe"),
+                event("begin", "15:00", "16:00", title = "Cafe openen"),
+            ),
+            listOf(task("late", "2026-11-30", title = "Offerte B"), task("soon", "2026-11-28", title = "Offerte A"), task("past", "2026-11-20", title = "Offerte C"), task("none", null, title = "Offerte D"), task("in", "2026-11-28", title = "Nieuwe offerte")),
+        )
+        val now = at("08:00")
+        assertEquals(listOf("cafe", "begin", "mid", "note"), Agenda.search("cafe", i, settings, now = now, zone = zone).second.map { it.id })
+        assertEquals(listOf("cafe", "begin", "mid", "note"), Agenda.search("CAFÉ", i, settings, now = now, zone = zone).second.map { it.id })
+        assertEquals(listOf("soon", "late", "past", "none", "in"), Agenda.search("offerte", i, settings, now = now, zone = zone).first.map { it.id })
+    }
+
+    @Test
     fun `search shows the nearest events first, upcoming before past`() {
         val i = input(
             listOf(

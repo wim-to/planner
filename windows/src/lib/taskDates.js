@@ -58,6 +58,9 @@ export function sourceDates(src, fields = {}) {
   return isPlanning ? possible(fieldChoice('due_date'), NONE) : possible(PLANNER, fieldChoice('due_date'));
 }
 
+/** What a source stores about where its dates are, as text to compare. */
+export const dateChoice = (src) => JSON.stringify([src.type, src.db || src.id, src.manual, src.planning, src.deadline, src.planFrom, src.dueFrom, src.dateIs].map((x) => x ?? null));
+
 /** What to store of a source for these choices: also the keys older versions of the app read. */
 export function datesPatch(src, { planning, deadline }) {
   const pair = possible(planning, deadline);

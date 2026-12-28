@@ -106,6 +106,13 @@ class RecurrenceTest {
         assertEquals("FREQ=MONTHLY;BYDAY=-1MO", move("FREQ=MONTHLY;BYDAY=1MO", "2026-11-02", "2026-11-30"))
         assertEquals("FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=5", move("FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=2", "2026-11-02", "2026-12-05"))
         assertEquals("FREQ=WEEKLY;BYDAY=MO", move("FREQ=WEEKLY;BYDAY=MO", "2026-11-02", "2026-11-02", 15))
+        // Over the border of the week the two days stay in one week: it begins as many days later or earlier.
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,WE;WKST=SU", move("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH", "2027-01-07", "2027-01-06"))
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;BYDAY=FR,MO;WKST=TH", move("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,FR", "2027-01-08", "2027-01-11"))
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=MO,TH", move("FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,WE", "2027-01-06", "2027-01-07"))
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;WKST=SA;BYDAY=SA,TU", move("FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,WE", "2027-01-06", "2027-01-05"))
+        assertEquals("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH", move("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH", "2027-01-04", "2027-01-11"))
+        assertEquals("FREQ=WEEKLY;BYDAY=SU,WE", move("FREQ=WEEKLY;BYDAY=MO,TH", "2027-01-07", "2027-01-06"))
     }
 
     @Test

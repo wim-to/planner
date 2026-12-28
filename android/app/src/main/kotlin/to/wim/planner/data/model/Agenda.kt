@@ -267,20 +267,42 @@ object Agenda {
     }
 
     /**
-     * Tasks and events whose title (or a task's project name) holds every word of [query]. Events
-     * nearest first: upcoming (and running) ones from the soonest, then past ones from the latest
-     * (AI testers, 2026-12-11: a list that began weeks ago; as on Windows).
+     * Tasks (by title and project) and events (by title, place and description) that hold every word of
+     * [query], accents and capitals aside. Titles that begin with it come first, then those that hold
+     * it; then the nearest: upcoming (and running) ones from the soonest, then past ones from the latest
+     * (AI testers, 2026-12-11: a list that began weeks ago). Windows: search (lib/commands.js).
      */
-    fun search(query: String, input: ScheduleInput, settings: PlannerSettings, limit: Int = 50, now: Long = System.currentTimeMillis()): Pair<List<Task>, List<CalEvent>> {
-        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    fun search(query: String, input: ScheduleInput, settings: PlannerSettings, limit: Int = 50, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Pair<List<Task>, List<CalEvent>> {
+        val asked = SearchText.fold(query)
+        val words = asked.split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList<Task>() to emptyList()
-        fun hit(text: String) = text.lowercase().let { t -> words.all { it in t } }
-        val tasks = input.tasks.filter { !it.done && hit(it.title + " " + settings.project(it.projectId)?.name.orEmpty()) }.take(limit)
-        val events = input.events.filter { visible(it, settings) && hit(it.title + " " + it.location) }
-            .sortedWith(compareBy<CalEvent> { it.end < now }.thenBy { if (it.end < now) now - it.start else it.start - now })
-            .take(limit)
+        /** 0: the title begins with it, 1: holds it, 2: the words are spread; null: not found. */
+        fun score(title: String, extra: String): Int? {
+            val t = SearchText.fold(title)
+            val all = t + " " + SearchText.fold(extra)
+            return if (!words.all { it in all }) null else if (t.startsWith(asked)) 0 else if (asked in t) 1 else 2
+        }
+        /** Upcoming and running ones, soonest first, before past ones, latest first; no date last. */
+        fun nearness(start: Long?, end: Long?): Long = when {
+            start == null || end == null -> Long.MAX_VALUE
+            end >= now -> start - now
+            else -> PAST + (now - start)
+        }
+        fun near(t: Task): Long {
+            val planned = t.ps ?: t.deadlineFull ?: t.deadline
+            val start = Dates.parse(planned, zone)
+            val until = if (planned == t.ps) Dates.parse(t.pe, zone) else null
+            return nearness(start, until ?: if (planned != null && Dates.isDateOnly(planned)) start?.plus(Dates.DAY - 1) else start)
+        }
+        fun <T> found(all: List<T>, score: (T) -> Int?, near: (T) -> Long): List<T> =
+            all.mapNotNull { x -> score(x)?.let { Triple(x, it, near(x)) } }.sortedWith(compareBy({ it.second }, { it.third })).take(limit).map { it.first }
+        val tasks = found(input.tasks.filter { !it.done }, { score(it.title, settings.project(it.projectId)?.name.orEmpty()) }, ::near)
+        val events = found(input.events.filter { visible(it, settings) }, { score(it.title, it.location + " " + it.description) }) { nearness(it.start, it.end) }
         return tasks to events
     }
+
+    /** Puts everything past after everything to come ([search]). */
+    private const val PAST = 1_000_000_000_000_000L
 }
 
 /**
