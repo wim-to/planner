@@ -70,40 +70,18 @@ check_tap() {
   fi
 }
 
-# open_time STEP: Tijd, a page of its own, opened with its icon in the calendar's top bar.
-open_time() {
-  local step=$1 ok=1
-  dump
-  # From Tijd itself, a list over the whole screen or a sheet: back to the calendar first.
-  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null && tap "Terug naar kalender" && dump
-  $UI find "$OUT/ui.xml" "Terug" > /dev/null && ! $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null && back && dump
-  tap Tijd || ok=0
-  dump
-  $UI find "$OUT/ui.xml" Terug > /dev/null || ok=0
-  shot "$FLOW-$step"
-  if [ $ok = 1 ]; then result OK "$step" "Tijd opened as its own page" "$FLOW-$step.png"
-  else result FAIL "$step" "Tijd did not open as its own page" "$FLOW-$step.png"; fi
-}
+# sheet_shut: the handle of the list under the calendar lies at the bottom of the screen (folded shut).
+sheet_shut() { $UI find "$OUT/ui.xml" Sleepgreep --between 1700 2400 > /dev/null; }
 
-# open_list STEP NAME: the list NAME (Taken, Routines) opened over the whole screen, from the
-# calendar (its list shut or half open) or from another opened list. Tijd: open_time.
+# open_list STEP NAME: the place NAME (Taken, Routines, Tijd) opened with its button in the bottom bar.
 open_list() {
   local step=$1 name=$2 ok=1
-  if [ "$name" = Tijd ]; then open_time "$step"; return; fi
+  tap "$name" --last || ok=0
+  sleep 1
   dump
-  if $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null; then
-    tap "$name" || ok=0
-  else
-    # The list's own row is under the calendar: the last NAME on screen.
-    tap "$name" --last || ok=0
-    dump
-    if ! $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null; then
-      $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null && tap "Lijst openen"
-      tap "Volledige lijst tonen" || ok=0
-    fi
-  fi
-  dump
-  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null || ok=0
+  # The calendar's list, with its handle, is gone there; the list's own filter button is on top.
+  $UI find "$OUT/ui.xml" Sleepgreep > /dev/null && ok=0
+  $UI find "$OUT/ui.xml" "$name filteren" --contains > /dev/null || ok=0
   shot "$FLOW-$step"
   if [ $ok = 1 ]; then result OK "$step" "$name opened over the whole screen" "$FLOW-$step.png"
   else result FAIL "$step" "$name did not open over the whole screen" "$FLOW-$step.png"; fi
@@ -111,14 +89,18 @@ open_list() {
 
 # to_calendar STEP: the calendar with the list under it folded shut, from wherever the app is.
 to_calendar() {
+  tap Kalender --last
   dump
-  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null && tap "Terug naar kalender"
-  dump
-  # Lowered from an opened list, the list is half open: Back folds it shut.
-  $UI find "$OUT/ui.xml" "Volledige lijst tonen" > /dev/null && back
+  # Back folds an open list shut.
+  sheet_shut || { back; dump; }
+  check_shut "$1"
+}
+
+# check_shut STEP: the calendar with the list under it folded shut.
+check_shut() {
   dump
   shot "$FLOW-$1"
-  if $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null; then result OK "$1" "the calendar, its list shut" "$FLOW-$1.png"
+  if sheet_shut; then result OK "$1" "the calendar, its list shut" "$FLOW-$1.png"
   else result FAIL "$1" "not on the calendar with its list shut" "$FLOW-$1.png"; fi
 }
 
@@ -323,11 +305,11 @@ check_tap view-3 Weergave --contains
 check_tap month Maand
 check_pref month-view view month
 # Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
-# and the first meeting of an ordinary working day.
+# and the first meeting of an ordinary working day (last week is the first row).
 check_text month-items "Tweede kerstdag"
-check_text month-meeting "Overleg 15/12"
+check_text month-meeting "Overleg 22/12"
 # A tapped day opens in Dag; Back returns to the month (Wim, 2026-12-17, as Google Calendar).
-check_tap month-day "15 december" --contains
+check_tap month-day "22 december" --contains
 check_pref month-day-view view day
 back
 check_pref month-back view month
@@ -340,19 +322,19 @@ month_hold() {
   adb shell input swipe $at $at 1000
   sleep 1.5
 }
-if month_hold "15 december" --contains; then
+if month_hold "22 december" --contains; then
   check_text month-hold-day "Hele dag"
   back
 else
   shot "$FLOW-month-hold-day-missing"
-  result FAIL month-hold-day "not on screen: 15 december" "$FLOW-month-hold-day-missing.png"
+  result FAIL month-hold-day "not on screen: 22 december" "$FLOW-month-hold-day-missing.png"
 fi
-if month_hold "Overleg 15/12" --contains; then
+if month_hold "Overleg 22/12" --contains; then
   check_text month-hold-item "Hele dag"
   back
 else
   shot "$FLOW-month-hold-item-missing"
-  result FAIL month-hold-item "not on screen: Overleg 15/12" "$FLOW-month-hold-item-missing.png"
+  result FAIL month-hold-item "not on screen: Overleg 22/12" "$FLOW-month-hold-item-missing.png"
 fi
 check_pref month-hold-stays view month
 # The weeks scroll on up and down (Wim, 2026-12-24): slowly, so the list stops where the finger does. The
@@ -360,8 +342,6 @@ check_pref month-hold-stays view month
 adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
 check_pref month-scroll view month
-adb shell input swipe 540 1400 540 700 1500
-sleep 1.5
 check_text month-next-shows "15 januari" 8
 check_pref month-next anchor 2027-01-01
 check_text month-timer "Loopt ·"
@@ -403,7 +383,7 @@ check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
 # The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
-check_tap filter Agenda
+check_tap filter "Agenda filteren" --contains
 check_text filter-open "Agenda’s"
 back
 # Vandaag only shows while today is out of view: two weeks on it does.
@@ -472,14 +452,14 @@ check_tap unplan-open "Backup controleren"
 check_text unplan-planned "15:00"
 check_tap unplan-picker "15:00–16:00" --contains
 check_tap unplan-clear Verwijderen
-check_text unplan-cleared "Planning: Niet ingepland"
+check_text unplan-cleared "Dag: Niet ingepland"
 check_tap unplan-save Opslaan
 check_text unplan-toast "staat terug in Taken"
 sleep 3
 adb shell input swipe 540 1700 540 700 400; sleep 1.5
 check_tap unplan-reopen "Backup controleren"
 # The row itself: Taken's own "Niet ingepland" filter is on screen too.
-check_text unplan-stays "Planning: Niet ingepland"
+check_text unplan-stays "Dag: Niet ingepland"
 back
 open_list time Tijd
 check_text time-running "Offerte uitwerken"
@@ -961,24 +941,17 @@ check_tap new-timer-cancel Annuleren
 # The list under the calendar (Wim, 2026-12-15): shut, half open ("+" stays, on the list's edge) and
 # Back folds it shut again.
 to_calendar calendar
-check_tap sheet-half "Lijst openen"
-check_text sheet-half-open "Volledige lijst tonen"
+check_tap sheet-half Sleepgreep
+check_text sheet-half-open "Website herwerken"
 check_text sheet-half-plus Nieuw
 check_gone sheet-half-no-toolbar "3 dagen" 0
 back
-check_text sheet-shut "Lijst openen"
-# Routines in the shut list opens it half on Routines; the same button again opens Routines over the whole screen.
-check_tap sheet-routines Routines --last
-check_text sheet-routines-half "Volledige lijst tonen"
-# The list's quick switch: Taken by deadline or per project, Routines by period or by category (Wim, 2026-12-15).
-check_text sheet-routines-switch Categorie
-check_tap sheet-routines-full Routines --last
-check_text sheet-routines-opened "Terug naar kalender"
+check_shut sheet-shut
+open_list sheet-routines Routines
 # A routine's page: its history says when a moment was ticked off ("Gedaan om 07:52", the log
 # page's creation time), and the Voorraad card has its two buttons in a row under the stock
 # (Wim, 2026-12-18: "Ander aantal" sat oddly next to Aangevuld; no "Zelf" under own ticks).
-# From the Routines tab (bottom bar): the row's own title, not the summary's "Medicatie · bijna op".
-check_tap routine-tab Routines --last
+# The row's own title, not the summary's "Medicatie · bijna op".
 check_tap routine-page Medicatie
 check_text routine-done-time "Gedaan om"
 check_gone routine-no-self Zelf 0
@@ -991,11 +964,9 @@ done
 check_text routine-supply "Ander aantal"
 back
 check_text routine-back Vandaag
-# Back from there: the calendar again with the list half open under it, then shut.
+# Back from there: the calendar again.
 back
-check_text sheet-back-half "Volledige lijst tonen"
-back
-check_text sheet-back-shut "Lijst openen"
+check_shut sheet-back-shut
 
 # ------------------------------------------------------------------ project chips
 # The project chips on top of the list scroll plainly and stop at the ends, without Android's
@@ -1006,7 +977,7 @@ FLOW=chips
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
 # The chips show on top of the list under the calendar, once it is pulled up.
 check_gone folded "Website herwerken" 1
-check_tap open "Lijst openen"
+check_tap open Sleepgreep
 # A tap on a chip shows only that project's tasks, a second tap all of them (Wim, 2026-12-28).
 check_text all "Presentatie voorbereiden"
 check_tap choose "Website herwerken" --contains
@@ -1113,9 +1084,9 @@ check_pref opens view week
 # purpose), then once the permissions screen when something is missing, then the calendar.
 FLOW=onboarding-back
 adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
-demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=9000\n"
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=20000\n"
 check_text welcome-back "Welkom terug" 10
-check_text permissions "Toestaan" 20
+check_text permissions "Toestaan" 30
 check_tap skip-permissions "Overslaan"
 # A new account: the steps after Google (calendars per account, tasks and time, first project).
 FLOW=onboarding-new
@@ -1211,7 +1182,7 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   adb shell input motionevent MOVE $x $((y + 20))
   sleep 1
   # Just above the shut list under the calendar (its handle) lies the bottom edge of the hours.
-  handle=$($UI find "$OUT/ui.xml" "Lijst openen") || handle=
+  handle=$($UI find "$OUT/ui.xml" Sleepgreep) || handle=
   ty=1950
   [ -n "$handle" ] && ty=$(( ${handle#* } - 95 ))
   for i in 1 2 3 4 5 6 7 8 9 10; do
