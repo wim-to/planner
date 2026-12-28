@@ -64,9 +64,11 @@ Google account, and the two synced documents.
   Alle afspraken". "This and following" ends the old series just before the instance (RRULE UNTIL)
   and starts a new one with the same rule.
 - **Undo:** moving or deleting an event and saving a task show a snackbar with Undo for 6 seconds.
-- **Moving around:** the calendar is one view with stages (`viewmodel/CalendarStage.kt`, `ui/calendar/Stages.kt`): the
-  month (`MonthView.kt`), the small month over the list (`ScheduleView.kt`) and the week (`TimeGrid.kt`). The
-  handle on its edge, tapped or pulled, moves between them; from 1200dp the small month and the list stand beside the week.
+- **Moving around:** the calendar is a month and its hours (`viewmodel/CalendarStage.kt`, `ui/calendar/Stages.kt`). On a
+  phone the small month (`MonthView.kt`) over the list (`ScheduleView.kt`), or the row of dates over one day's hours
+  (`TimeGrid.kt`), with a handle between them; on a wide screen the full month or the week. Pulling past the end of the hours
+  goes on (`EdgePull.kt`); holding a dragged item opens a day or the month (`DragDwell.kt`). Vibrations: `ui/Haptics.kt`,
+  the plan is in `design.md`.
 - **Time:** the menu's **Tijd** opens Recent (the last 15 stopped entries, with ▶) and, when more
   than one timer runs, Lopende timers ("Hier verdergaan" makes one this phone's timer for the
   bar, the notification and the widgets). The timer notification is public, so it shows on the

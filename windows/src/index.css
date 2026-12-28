@@ -16,6 +16,8 @@
     --surface: #ffffff;
     --surface-2: #f3f3f3;
     --surface-3: #e9e9e9;
+    /* Saturday and Sunday in the month and the list. */
+    --weekend: #f6f6f8;
     --border: #e0e0e0;
     --border-strong: #c7c7c7;
     --text: #242424;
@@ -49,6 +51,7 @@
     --surface: #242424;
     --surface-2: #2c2c2c;
     --surface-3: #363636;
+    --weekend: #2b2f38;
     --border: #3a3a3a;
     --border-strong: #545454;
     --text: #f0f0f0;
@@ -923,23 +926,6 @@ select.input {
     gap: 2px;
     position: relative;
 }
-/* "+" for the whole day beside a date in 3 dagen and Week (Wim, 2026-12-18): on hover or keyboard focus;
-   not on a touch screen, where holding the date does it. */
-.day-head .day-new {
-    position: absolute;
-    right: 4px;
-    top: 4px;
-    opacity: 0;
-}
-.day-head:hover .day-new,
-.day-head:focus-within .day-new {
-    opacity: 1;
-}
-@media (hover: none) {
-    .day-head .day-new {
-        display: none;
-    }
-}
 /* While a task is dragged the dates take it for a whole day: a dashed frame and "Hele dag" show it. */
 .grid-head .day-head.drop-target {
     background-color: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -1723,6 +1709,56 @@ select.input {
 .month-weeks {
     position: relative;
 }
+/* Before the days: the week's number with the arrow that opens it (WeekToggle), as wide as the hours of the
+   week, so the arrow and the days keep their place. */
+.stages.full .month-names,
+.stages.full .month-weeks {
+    margin-left: 56px;
+}
+.week-toggle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    width: 56px;
+    padding: 6px 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+}
+.week-toggle svg {
+    padding: 5px;
+    box-sizing: content-box;
+    border-radius: var(--r-s);
+}
+.week-toggle:hover {
+    color: var(--text);
+}
+.week-toggle:hover svg {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.week-toggle:active svg {
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+.week-toggle:focus-visible {
+    outline-offset: -2px;
+}
+/* An item held on it while it is dragged: it fills until it opens. */
+.week-toggle.drop-target svg {
+    color: var(--on-accent);
+    background: var(--accent-strong);
+}
+.mweek > .week-toggle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -56px;
+    justify-content: flex-start;
+    border-bottom: 1px solid var(--border);
+}
 /* A week: its 7 day cells, and the items over them (absolutely placed, an item on several days as one bar). */
 .mweek {
     position: absolute;
@@ -1775,8 +1811,8 @@ select.input {
 .mcell.other {
     background: var(--surface-2);
 }
-.mcell.chosen {
-    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+.mcell.weekend {
+    background: var(--weekend);
 }
 .mcell.drop-target,
 .cell.drop-target,
@@ -1792,12 +1828,40 @@ body.dragging-task .block.takes-tasks.drop-target {
     outline: 2px solid var(--accent);
     background-color: color-mix(in srgb, var(--accent) 16%, var(--surface));
 }
-/* ---- the stages of the calendar (Stages.jsx): the month, its grip, and the list or the week ---- */
+/* ---- the stages of the calendar (Stages.jsx): the month, and the list or the hours ---- */
+.stages-box {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+}
 .stages {
     flex: 1;
     min-height: 0;
     min-width: 0;
     display: flex;
+}
+.stages.full {
+    flex-direction: column;
+    background: var(--surface);
+}
+/* The stage that goes, while the other one comes (stageMorph.js). */
+.stage-ghost {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+}
+.stages.full.stage-ghost {
+    background: transparent;
+}
+.stage-ghost .mweek {
+    background: var(--surface);
+}
+.stage-ghost * {
+    pointer-events: none;
 }
 .stages.stacked {
     flex-direction: column;
@@ -1810,23 +1874,6 @@ body.dragging-task .block.takes-tasks.drop-target {
     flex-direction: column;
     overflow: hidden;
     background: var(--surface);
-}
-.stage-small {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-}
-.stage-week {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    overflow: hidden;
-}
-.stage-week > div {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
 }
 /* Fluent's GridSplitter (Windows Community Toolkit): a strip along the edge with a small grey thumb. */
 .stage-grip {
@@ -1844,22 +1891,11 @@ body.dragging-task .block.takes-tasks.drop-target {
     position: relative;
     z-index: 6;
 }
-.stage-grip.vertical {
-    height: auto;
-    width: 16px;
-    cursor: ew-resize;
-    border-bottom: 0;
-    border-left: 1px solid var(--border);
-}
 .stage-grip > span {
     width: 24px;
     height: 4px;
     border-radius: 2px;
     background: color-mix(in srgb, var(--text) 55%, var(--surface));
-}
-.stage-grip.vertical > span {
-    width: 4px;
-    height: 24px;
 }
 .stage-grip:hover {
     background: color-mix(in srgb, var(--text) 6%, var(--surface));
@@ -1877,83 +1913,64 @@ body.dragging-task .block.takes-tasks.drop-target {
         position: absolute;
         inset: -10px 0 -6px;
     }
-    .stage-grip.vertical::before {
-        inset: 0 -6px 0 -14px;
-    }
 }
 @media (prefers-reduced-motion: no-preference) {
     .stages:not(.pulled) > .stage-month {
-        transition:
-            width 0.2s ease,
-            height 0.2s ease;
+        transition: height 0.2s ease;
     }
-    .week-head,
-    .allday,
-    .grid-body {
-        transition: grid-template-columns 0.15s ease;
+}
+/* While something is dragged the grip widens under it: held there, the month opens again. */
+.grip-target {
+    flex: none;
+}
+.grip-target.drop-target .stage-grip {
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.grip-target.drop-target .stage-grip > span {
+    width: 96px;
+    background: var(--accent-strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .grip-target.drop-target .stage-grip > span {
+        transition: width 0.8s linear;
     }
 }
 
-/* A date: a tile tinted by the hours planned on that day (lib/calendarStage.js tintLevel); the chosen day is
-   filled with a ring in it, today has only the ring. */
+/* A date: today is filled where no day is chosen (wide); on a phone the chosen day is, and today has a ring. */
 .day-tile {
-    --tint: 0%;
     border: 0;
     margin: 0;
     padding: 0 4px;
     min-width: 0;
     border-radius: var(--r-s);
-    background: color-mix(in srgb, var(--accent) var(--tint), var(--surface));
+    background: transparent;
     color: var(--text);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-.day-tile.tint-1 {
-    --tint: 10%;
-}
-.day-tile.tint-2 {
-    --tint: 18%;
-}
-.day-tile.tint-3 {
-    --tint: 28%;
-}
-.day-tile.tint-4 {
-    --tint: 40%;
-}
-.day-tile.tint-5 {
-    --tint: 55%;
-}
-/* Nothing planned: whatever is behind it shows. */
-.day-tile.tint-0:not(:hover, .chosen) {
-    background: transparent;
-}
 .day-tile:hover {
-    background: color-mix(in srgb, var(--accent) calc(var(--tint) + 8%), var(--surface));
+    background: color-mix(in srgb, var(--text) 8%, transparent);
 }
-/* A day of another month in the small month: half the tint, so its quieter number stays readable. */
-.day-tile.other {
+.mcell.other .day-tile,
+.mini-day.other .day-tile {
     color: var(--text-2);
     font-weight: 400;
-    background: color-mix(in srgb, var(--accent) calc(var(--tint) * 0.4), var(--surface));
 }
-.day-tile.today,
-.day-head.today .day-tile {
+.stages.stacked .today .day-tile {
     box-shadow: inset 0 0 0 2px var(--accent-strong);
 }
-.day-tile.chosen,
-.day-head.chosen .day-tile {
+.stages.full .day-tile.today,
+.stages.full .today .day-tile,
+.stages.stacked .mini-day.chosen .day-tile,
+.stages.stacked .day-head.chosen .day-tile {
     background: var(--accent-strong);
     color: var(--on-accent);
     font-weight: 600;
-    box-shadow:
-        inset 0 0 0 2px var(--accent-strong),
-        inset 0 0 0 3.5px var(--surface);
 }
 .day-tile:focus-visible {
     outline-offset: 1px;
 }
-.day-tile.drop-target,
 .day-head.drop-target .day-tile {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
@@ -1982,13 +1999,10 @@ body.dragging-task .block.takes-tasks.drop-target {
     white-space: nowrap;
 }
 .month-names > span::first-letter,
-.sched-date::first-letter,
-.sched-date > span::first-letter,
 .period::first-letter {
     text-transform: uppercase;
 }
-.month-names > .today,
-.week-head .today .dname {
+.month-names > .today {
     color: var(--accent-text);
     font-weight: 600;
 }
@@ -2009,14 +2023,69 @@ body.dragging-task .block.takes-tasks.drop-target {
     text-align: center;
 }
 .month-box.mini .mweek {
-    padding: 1.5px 0;
+    border-radius: var(--r-m);
 }
-.month-box.mini .day-tile {
-    margin: 0 1.5px;
-    font-size: 13px;
+/* The week of the chosen day, which is the one the list is on. */
+.month-box.mini .mweek.chosen {
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
-.stages.stacked .month-box.mini .day-tile {
-    font-size: 15px;
+/* A day of the small month: its number, thin lines for what lasts several days and a block per item. */
+.mini-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    margin: 0;
+    padding: 2px 0 0;
+    border: 0;
+    border-radius: var(--r-s);
+    background: transparent;
+    color: var(--text);
+}
+.mini-day.weekend {
+    background: var(--weekend);
+}
+.mini-day .day-tile {
+    min-width: 30px;
+    height: 22px;
+    font-size: 14px;
+    line-height: 22px;
+}
+.mini-day.other {
+    opacity: 0.75;
+}
+.mini-day.drop-target {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.mini-day:focus-visible {
+    outline-offset: -2px;
+}
+.mini-line {
+    position: absolute;
+    top: calc(27px + var(--line) * 4px);
+    height: 2px;
+    border-radius: 1px;
+    background: var(--c);
+    opacity: 0.42;
+    pointer-events: none;
+}
+.mini-blocks {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+    width: 34px;
+    margin-top: calc(3px + var(--under) * 4px);
+}
+.mini-blocks > i {
+    width: 7px;
+    height: 5px;
+    border-radius: 1.5px;
+    background: var(--c);
+}
+.mini-blocks > i.todo {
+    border: 1px solid var(--c);
+    background: transparent;
 }
 
 /* The week's dates: the name beside the number in one tile, above it on a phone-width window. */
@@ -2042,9 +2111,6 @@ body.dragging-task .block.takes-tasks.drop-target {
     font-size: 17px;
     line-height: 1.4;
 }
-.week-head .chosen .day-tile .dname {
-    color: inherit;
-}
 .week-head {
     /* A swipe over the dates goes a week on; the browser must not take it for its own Back. */
     touch-action: pan-y;
@@ -2068,20 +2134,36 @@ body.dragging-task .block.takes-tasks.drop-target {
     font-size: 15px;
 }
 
-/* Overlapping blocks in a narrow day lie over each other: a line of the background sets them apart. */
-.col.narrow .block:not(:hover) {
-    box-shadow: 0 0 0 1px var(--surface);
+/* One day on a phone: the others keep their place in the page, without room (a drag out of one goes on). */
+.col.weekend {
+    background-color: var(--weekend);
 }
-@media (max-width: 599px) {
-    .col.narrow .time-lane {
-        width: 3px;
-    }
-    .col.narrow .block {
-        padding: 1px 1px 1px 3px;
-        border-left-width: 2px;
-        font-size: 11px;
-    }
+.week-head .day-head.weekend {
+    background: var(--weekend);
 }
+.col.away {
+    visibility: hidden;
+    overflow: hidden;
+    border: 0;
+}
+.scroller.one-day {
+    touch-action: pan-y;
+}
+/* Past the end of the hours comes the next day or week (useEdgePull), not the page's own stretch or refresh. */
+.stages .scroller {
+    overscroll-behavior-y: contain;
+}
+/* Which day of several an all-day item is on, at its right. */
+.chip-ev:has(.chip-part) {
+    display: flex;
+}
+.chip-ev .chip-part {
+    flex: none;
+    margin-left: auto;
+    padding-left: 8px;
+    font-weight: 400;
+}
+
 /* Too narrow for a word across: the title of a high block runs down it. */
 @container (max-width: 40px) {
     .block.tall:not(:has(ol)) .bt,
@@ -2094,119 +2176,207 @@ body.dragging-task .block.takes-tasks.drop-target {
     }
 }
 
-/* The list of days: a heading per day, its items as cards with their colour at the left. */
+/* The list of days: a card per week under a heading that stays, a row per day, a line per item. */
 .schedule {
     flex: 1;
     min-height: 0;
     position: relative;
     overflow: auto;
     overflow-anchor: none;
-    padding: 0 12px;
+    padding: 0 8px;
     background: var(--bg);
-}
-.stages.beside .schedule {
-    border-top: 1px solid var(--border);
+    container: schedule / inline-size;
+    scrollbar-width: thin;
 }
 /* Room under the last day, so it can be at the top too. */
 .sched-end {
     height: 60%;
 }
-.sched-day {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 4px 0 10px;
-    border-radius: var(--r-m);
+.sched-week {
+    margin-bottom: 14px;
 }
-.sched-day.drop-target {
-    background-color: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-.sched-day h3 {
-    margin: 0;
-    font: inherit;
-}
-.sched-date {
+.sched-week-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
     display: flex;
     align-items: baseline;
     gap: 8px;
+    height: 40px;
+    margin: 0;
+    padding: 0 8px;
+    background: var(--bg);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 44px;
+}
+.sched-week-head.current > span {
+    color: var(--accent-text);
+}
+.sched-week-head small {
+    flex: 0 1 auto;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+.sched-week-head > .sched-total {
+    flex: none;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+.sched-card {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-m);
+    /* Not hidden: the dates stay in sight in a long day. */
+    overflow: clip;
+}
+.sched-day {
+    position: relative;
+    padding: 3px 8px 3px 0;
+    background: var(--surface);
+}
+.sched-day + .sched-day {
+    border-top: 1px solid var(--border);
+}
+.sched-day.weekend {
+    background: var(--weekend);
+}
+.sched-day.drop-target {
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.sched-row {
+    display: flex;
+    align-items: flex-start;
+}
+.sched-date {
+    position: sticky;
+    top: 40px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 72px;
+    height: 32px;
+    padding: 0 0 0 8px;
+    border: 0;
+    border-radius: var(--r-s);
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    text-align: left;
+}
+.sched-date > span {
+    width: 24px;
+}
+.sched-date > b {
+    min-width: 30px;
+    height: 26px;
+    border-radius: var(--r-s);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 26px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.sched-day.past .sched-date > b {
+    color: var(--text-2);
+}
+.sched-day.today .sched-date {
+    color: var(--accent-text);
+    font-weight: 600;
+}
+.sched-day.today .sched-date > b {
+    box-shadow: inset 0 0 0 2px var(--accent-strong);
+}
+.sched-day.chosen .sched-date > b {
+    background: var(--accent-strong);
+    color: var(--on-accent);
+}
+.sched-date:hover > b {
+    text-decoration: underline;
+}
+.sched-items {
+    flex: 1;
+    min-width: 0;
+}
+.sched-items > .day-line {
+    min-height: 32px;
+    padding: 0 6px;
+    align-items: center;
+}
+.sched-none {
+    padding: 0 6px;
+    font-size: 13px;
+    line-height: 32px;
+    color: var(--text-2);
+}
+.sched-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
     width: 100%;
     min-height: 32px;
-    padding: 6px 2px;
+    padding: 0 6px;
     border: 0;
     border-radius: var(--r-s);
     background: transparent;
     color: var(--text);
-    font-weight: 600;
     text-align: left;
-}
-.sched-date > .ellipsis {
-    flex: 1;
-    display: block;
-}
-.sched-day.today .sched-date,
-.sched-day.chosen .sched-date {
-    color: var(--accent-text);
-}
-.sched-date > .sched-total {
-    flex: none;
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
-}
-.sched-day > .day-line {
-    padding: 0 2px 2px;
-}
-.sched-none {
-    font-size: 13px;
-    color: var(--text-2);
-    padding: 4px 2px;
-}
-.sched-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-content: start;
-    gap: 2px 8px;
-    width: 100%;
-    text-align: left;
-    padding: 6px 10px;
-    border-radius: var(--r-s);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-left: 4px solid var(--c);
-    color: var(--text);
 }
 .sched-item:hover {
-    border-color: var(--border-strong);
-    border-left-color: var(--c);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+/* Its colour: filled, or an outline for what is still to do (a task or a routine). */
+.sched-item::before {
+    content: "";
+    order: 2;
+    flex: none;
+    width: 4px;
+    height: 20px;
+    border-radius: 2px;
+    background: var(--c);
+}
+.sched-item.todo::before {
+    /* A pixel wider than a filled one, to be seen as hollow; the title stays in line. */
+    width: 6px;
+    margin-right: -2px;
+    background: var(--surface);
+    border: 1.5px solid var(--c);
 }
 /* What is over fades (Android: ScheduleView's past). */
 .sched-item.past {
-    border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface));
     color: var(--text-2);
 }
+.sched-item.past::before {
+    opacity: 0.5;
+}
 .sched-title {
-    font-weight: 600;
-    font-size: 13px;
+    order: 3;
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
     line-height: 20px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
-}
-.sched-item.past .sched-title {
-    font-weight: 500;
 }
 .sched-when {
+    order: 4;
+    flex: none;
     font-size: 12px;
     line-height: 20px;
     color: var(--text-2);
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 .sched-tasks {
-    grid-column: 1 / -1;
-    margin: 2px 0 0;
-    padding-left: 18px;
+    order: 5;
+    flex: 0 0 100%;
+    margin: 0 0 4px;
+    padding-left: 28px;
     font-size: 12px;
     color: var(--text-2);
 }
@@ -2217,6 +2387,41 @@ body.dragging-task .block.takes-tasks.drop-target {
     height: 2px;
     background: var(--accent);
     margin: 1px 0;
+}
+/* An item of several days: a slim pale row on every day of it. */
+.sched-row .sched-item.long {
+    min-height: 26px;
+    height: 26px;
+    margin: 2px 0;
+    padding: 0 8px;
+    background: color-mix(in srgb, var(--c) 14%, var(--surface));
+}
+.sched-row .sched-item.long.todo {
+    border: 1px dashed var(--c);
+    background: var(--surface);
+}
+.sched-item.long::before {
+    display: none;
+}
+@container schedule (max-width: 340px) {
+    .sched-date {
+        width: 62px;
+        padding-left: 4px;
+        gap: 0;
+    }
+    .sched-item {
+        gap: 0 7px;
+    }
+}
+@media (pointer: coarse) {
+    .sched-row .sched-item,
+    .sched-items > .day-line,
+    .sched-date {
+        min-height: 44px;
+    }
+    .sched-none {
+        line-height: 44px;
+    }
 }
 /* While a task is dragged: the slots and meetings it can go into are outlined, as in the week. */
 body.dragging-task .sched-item.takes-tasks {
@@ -3469,20 +3674,6 @@ kbd {
         width: min(360px, calc(100vw - 48px));
         flex: none;
     }
-    /* The month's sizes on a phone (lib/monthCells.js MONTH_NARROW): 14 px chips, 1 px between them. */
-    .mweek .mcell {
-        padding: 2px;
-    }
-    .mweek .mbar {
-        height: 14px;
-    }
-    .mweek .mbar .chip-ev,
-    .mweek .mbar.planned-toggle {
-        height: 14px;
-        line-height: 12px;
-        padding: 0 3px;
-        border-radius: 3px;
-    }
     .mbar .chip-ev,
     .mbar.planned-toggle {
         font-size: 11px;
@@ -4687,18 +4878,20 @@ fieldset > legend.section-title {
     color: var(--text-2);
 }
 .sched-item.routine-chip {
-    display: flex;
-    align-items: center;
+    gap: 0 10px;
+}
+.sched-item.routine-chip .rt-icon {
+    order: 3;
+    margin-right: -4px;
 }
 .sched-item.routine-chip .ellipsis {
-    font-weight: 600;
-    font-size: 13px;
+    order: 3;
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
 }
 .sched-item.routine-chip .rt-mark {
-    margin-left: 4px;
-}
-.sched-item.routine-chip .sched-when {
-    margin-left: auto;
+    order: 3;
 }
 .routine-plan-list ul,
 .bucket-routines,

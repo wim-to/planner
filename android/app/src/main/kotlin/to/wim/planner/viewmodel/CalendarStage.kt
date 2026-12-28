@@ -5,62 +5,51 @@ import java.time.YearMonth
 import kotlin.math.abs
 
 /**
- * The one calendar view (Wim, 2026-12-28): the same calendar in stages, from the full month to the week
- * with hours, moved between with the handle on its edge instead of view buttons. Plain, so it is unit
- * tested. Windows: `lib/calendarStage.js`.
+ * The calendar's two stages (Wim, 2026-12-28): the month and the hours. On a phone the month is small, over
+ * a list of days, and folds to one row of dates over one day; on a wide screen both fill the calendar, the
+ * week with seven equal days. Plain, so it is unit tested. Windows: `lib/calendarStage.js`.
  *
  * The stages keep the names of the views they grew out of, so the "Default view" of the synced settings
- * and the view kept on a phone stay readable for every version: [CalView.MONTH] (the full month with
- * titles), [CalView.SCHEDULE] (a small month over the list of days) and [CalView.WEEK] (the hours, the
- * chosen day wide).
+ * and the view kept on a phone stay readable for every version.
  */
 object CalendarStage {
-    /** From this screen width (dp) the small month and the list stand beside the week, so they are one stage. */
-    const val WIDE = 1200
+    /** From this width (dp) the calendar has the full month and the week of seven days. */
+    const val PHONE = 600
 
-    /** The width of the small month and the list beside the week (dp). */
-    const val SIDE = 280
-
-    /** How far the handle must be pulled before it lets go in another stage (dp). */
+    /** How far the handle must be pulled before it lets go in the other stage (dp). */
     const val PULL = 30f
 
-    /** The stages a screen has, from the most days to the fewest. */
-    fun stages(wide: Boolean): List<CalView> =
-        if (wide) listOf(CalView.MONTH, CalView.WEEK) else listOf(CalView.MONTH, CalView.SCHEDULE, CalView.WEEK)
+    val STAGES = listOf(CalView.MONTH, CalView.WEEK)
 
-    /** The stage for a kept or chosen [view]: Dag and 3 dagen of older versions are the week, and so is the list where it stands beside it. */
-    fun of(view: CalView, wide: Boolean): CalView = when {
-        view == CalView.MONTH -> CalView.MONTH
-        view == CalView.SCHEDULE && !wide -> CalView.SCHEDULE
+    /** The stage for a kept or chosen [view]: the list of an older version is the month, Dag and 3 dagen are the week. */
+    fun of(view: CalView): CalView = when (view) {
+        CalView.MONTH, CalView.SCHEDULE -> CalView.MONTH
         else -> CalView.WEEK
     }
 
-    /** Where a tap on the handle goes: one stage on, and from the last back to the month. */
-    fun next(stage: CalView, wide: Boolean): CalView = stages(wide).let { it[(it.indexOf(stage) + 1) % it.size] }
+    /**
+     * The stage on screen: an open Taken sheet under the calendar ([sheetOpen]) brings the hours for as long as
+     * it is open, unless the month was opened again by hand since ([sheetWeek] false).
+     */
+    fun of(view: CalView, sheetOpen: Boolean, sheetWeek: Boolean): CalView = if (sheetOpen && sheetWeek) CalView.WEEK else of(view)
+
+    fun other(stage: CalView): CalView = if (stage == CalView.MONTH) CalView.WEEK else CalView.MONTH
 
     /** The stage whose edge is nearest to [at]: what shows while the handle is pulled. */
     fun nearest(stops: Map<CalView, Float>, at: Float): CalView = stops.minBy { abs(it.value - at) }.key
 
-    /** Whether the small month, scrolled to the month of [shown] (null: on the chosen day), is on [today]'s month. */
+    /** Whether the month, scrolled to the month of [shown] (null: on the chosen day), is on [today]'s month. */
     fun onMonth(shown: LocalDate?, today: LocalDate): Boolean = shown == null || YearMonth.from(shown) == YearMonth.from(today)
 
     /**
-     * The stage a pulled handle lets go in: [stops] says where its edge is in every stage, [at] where it is
-     * now. Pulled no more than [pull] (or half the way, where a stage is nearer than that) it stays; further it takes the nearest stage in that direction.
+     * The stage a pulled handle lets go in: [stops] says where its edge is in either stage, [at] where it is
+     * now. Pulled no more than [pull] (or half the way, where the other stage is nearer than that) it stays.
      */
     fun release(stops: Map<CalView, Float>, from: CalView, at: Float, pull: Float = PULL): CalView {
-        val start = stops.getValue(from)
-        val moved = at - start
-        val ahead = stops.filter { (it.value - start) * moved > 0f }
-        if (ahead.isEmpty() || abs(moved) <= minOf(pull, ahead.values.minOf { abs(it - start) } / 2)) return from
-        return nearest(ahead, at)
+        val way = stops.getValue(other(from)) - stops.getValue(from)
+        val moved = at - stops.getValue(from)
+        return if (moved * way > 0f && abs(moved) > minOf(pull, abs(way) / 2)) other(from) else from
     }
-
-    /**
-     * How much wider the chosen day of the week is than the others: twice, and four times in a calendar as
-     * narrow as a phone ([width] in dp), where seven equal days leave no room for a title.
-     */
-    fun chosenWeight(width: Float): Float = if (width < 600f) 4f else 2f
 
     /** Minutes planned on a day: its timed blocks as (start, end) in ms, overlapping ones counted once. */
     fun plannedMinutes(blocks: List<Pair<Long, Long>>): Int {
@@ -74,28 +63,11 @@ object CalendarStage {
         return (sum / 60_000).toInt()
     }
 
-    /** Hours from which a day gets the next darker tint. */
-    private val TINTS = listOf(3.0, 5.5, 8.0, 10.0)
-
-    /** The tint of a day in the month: 0 with nothing planned, else 1 (light) to 5 (dark) by its planned hours. */
-    fun tint(minutes: Int): Int = if (minutes <= 0) 0 else 1 + TINTS.count { minutes >= it * 60 }
-
     /**
-     * The top week of the small month ([rows] weeks high) that shows a day in week [dayWeek]: its month's
-     * first week, or later when the day would be under the edge.
+     * The top week of the small month ([rows] weeks high): the week it wants to [start] on, or the nearest one
+     * that keeps a day in week [dayWeek] in sight.
      */
-    fun smallMonthTop(firstWeek: Int, dayWeek: Int, rows: Int): Int = maxOf(firstWeek, dayWeek - rows + 1)
-
-    /**
-     * Where a block stands in its day column [width] wide: its left edge and its width. Overlapping blocks
-     * lie side by side; in a narrow day that leaves nothing to read, so there each one lies over the one
-     * before it, [shift] further in, or less when there are many, so the last one keeps half the day.
-     */
-    fun blockPlace(col: Int, cols: Int, width: Float, narrow: Boolean, shift: Float = 14f): Pair<Float, Float> {
-        if (!narrow || cols < 2) return width * col / cols to width / cols
-        val step = minOf(shift, width / 2 / (cols - 1))
-        return step * col to width - step * (cols - 1)
-    }
+    fun smallMonthTop(start: Int, dayWeek: Int, rows: Int): Int = start.coerceIn(dayWeek - rows + 1, dayWeek)
 
     /** The first day of the month after or before [shown]'s, or [today] when that is today's month: where the arrows go. */
     fun stepMonth(shown: LocalDate, forward: Boolean, today: LocalDate): LocalDate {
@@ -104,48 +76,11 @@ object CalendarStage {
     }
 }
 
-/** The seven days of a week side by side, day [chosen] [weight] times as wide as the others, together [width] wide. */
-class DayColumns(private val chosen: Int, private val weight: Float, val width: Float) {
-    private val unit = width / (COUNT - 1 + weight)
-
-    /** The left edge of day [i]; days of the weeks before and after count on (−7, 7…). */
-    fun left(i: Int): Float {
-        val page = Math.floorDiv(i, COUNT)
-        val day = Math.floorMod(i, COUNT)
-        return page * width + unit * day + if (day > chosen) unit * (weight - 1) else 0f
-    }
-
-    fun width(i: Int): Float = if (Math.floorMod(i, COUNT) == chosen) unit * weight else unit
-
-    /** From the left edge of day [first] to the right edge of day [last]. */
-    fun span(first: Int, last: Int): Float = left(last) + width(last) - left(first)
-
-    /** The day of the week under [x]. */
-    fun at(x: Float): Int = (COUNT - 1 downTo 0).firstOrNull { x >= left(it) } ?: 0
-
-    companion object {
-        const val COUNT = 7
-    }
-}
-
-/** What a tapped day does in the one calendar view (Wim, 2026-12-28; before, it opened Dag). Windows: `lib/dayOpen.js`. */
+/** The way back from a day opened in the month (Wim, 2026-12-17 and 2026-12-28). Windows: `lib/dayOpen.js`. */
 object DayOpen {
     /** Where Back goes: the stage, its chosen day and the month it was scrolled to ([monthJump]: ViewState's, so the weeks stay where they were). */
     data class Place(val view: CalView, val anchor: LocalDate, val monthShown: LocalDate? = null, val monthJump: Int = 0)
 
-    /**
-     * From the full month the tapped day opens in the list, or on a [wide] screen in the week beside it. In the
-     * small month, the list and the week the day is only chosen; tapped [again] in the small month, it opens the week.
-     */
-    fun target(from: CalView, wide: Boolean, again: Boolean = false): CalView = when (from) {
-        CalView.MONTH -> if (wide) CalView.WEEK else CalView.SCHEDULE
-        CalView.SCHEDULE -> if (again) CalView.WEEK else CalView.SCHEDULE
-        else -> CalView.WEEK
-    }
-
-    /**
-     * Where Back goes after a tapped day moved the calendar from the stage of [place] to [to] (Wim,
-     * 2026-12-17): that stage and its chosen day. A day that only is chosen keeps the [earlier] way back.
-     */
-    fun backTo(place: Place, to: CalView, earlier: Place?): Place? = if (place.view != to) place else earlier
+    /** A day opened from the month goes back there; one chosen in the week already open keeps the [earlier] way back. */
+    fun backTo(place: Place, earlier: Place?): Place? = if (place.view == CalView.MONTH) place else earlier
 }

@@ -1,24 +1,10 @@
-import { WIDE } from './calendarStage.js';
-
 /**
- * Where a clicked day goes in the one calendar view (Wim, 2026-12-28; before, it opened Dag): from the full
- * month to that day in the list, or on a wide window in the week beside it. In the small month, the list
- * and the week the day is only chosen; clicked again (`again`) in the small month, it opens the week.
- * Android: `DayOpen`.
+ * Where Back (the mouse's back button or Alt+Left) goes after a date clicked in the list opened the week
+ * from stage [from]: that stage and its chosen day (Wim, 2026-12-17, as on the phone). In the week a
+ * date only is chosen, which keeps the [earlier] way back. Android: `DayOpen.backTo`.
  */
-export function dayOpenTarget(from, { width, again = false }) {
-  if (from === 'month') return width >= WIDE ? 'week' : 'schedule';
-  if (from === 'schedule') return again ? 'week' : 'schedule';
-  return 'week';
-}
-
-/**
- * Where Back (the mouse's back button or Alt+Left) goes after a clicked day moved the calendar from stage
- * [from] to [to]: that stage and its chosen day (Wim, 2026-12-17, as on the phone). A day that only is
- * chosen keeps the [earlier] way back. Android: `DayOpen.backTo`.
- */
-export function dayBackTo(from, to, place, earlier) {
-  return from !== to ? { view: from, ...place } : earlier || null;
+export function dayBackTo(from, place, earlier) {
+  return from !== 'week' ? { view: from, ...place } : earlier || null;
 }
 
 /**

@@ -89,7 +89,7 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   24 px circle, else the first letter on the strong accent colour. No FAB and no floating timer on
   the desktop or the website. Under 600 px the places move to a bar at the bottom (icon above its
   name, a short accent bar over the current one). The calendar's toolbar runs Vandaag, the arrows,
-  the month's name and the filter; it has no view buttons, the grip on the calendar's edge moves between the stages. Kalender has the side panel on the
+  the month's name and the filter; it has no view buttons, the chevron beside a week opens and closes it (under 600 px the grip under the month). Kalender has the side panel on the
   right, 420 px wide (360 below 1024 px) like an item's panel so the calendar keeps its width when one opens: its head
   "Taken" with its own filter (a dot when it differs from its default); it doesn't fold (Wim,
   2026-12-17); then the projects as small cards that wrap (the project's colour on the left, the
@@ -251,13 +251,25 @@ switch on Android 12+ (device-only, off by default).
 - Top app bar: the month as the title (the year only when it isn't this year), Vandaag, the filter,
   search, settings. On a phone Vandaag keeps its place and is disabled (dimmed) while today is in view
   (Wim, 2026-12-16). On wide windows it stands beside the arrows, only while today is out of view.
-- **The calendar is one sheet with a handle** (Wim, 2026-12-28): the month or the week lies in a white card
-  with 24dp corners on a surfaceContainer background, with Material's 32 × 4dp drag handle inside its
-  bottom edge (the vertical handle on its side from 1200dp). The list under it lies flat on the background:
-  only Taken is a bottom sheet, as Material advises against sheets on top of each other. The PC and the website
-  have Fluent's splitter there: a 12 px strip along the whole edge with a small grey thumb.
-- **Date tiles**: a day in the month and above the week has a tint of the primary colour by its planned
-  hours (five steps); the chosen day is filled, today has a ring.
+- **The calendar is a month and its hours** (Wim, 2026-12-28; `docs/planner-spec.md`, "One calendar view"). On a phone the
+  small month or the row of dates lies in a white card with 24dp corners on a surfaceContainer background, with
+  Material's 32 × 4dp drag handle inside its bottom edge. The list or the hours lie flat under it: only Taken is a
+  bottom sheet, as Material advises against sheets on top of each other. From 600 px, and on a wide Android screen,
+  the month or the week fills the calendar, with the week number and a chevron in the gutter (as Fluent's expander).
+- **Weekends** have a very light grey background (#f6f6f8 in the light theme) in every stage.
+- **Small month**: a 5 px block per item in its colour, no text; items over several days are 2 px lines at 42%.
+- **Vibrations** (Android, `ui/Haptics.kt`; the system's own effects, so the phone's setting for touch feedback counts
+  and no permission is needed). Only where something changes under the finger:
+
+  | Moment | Effect |
+  | --- | --- |
+  | Lifting an item | LongPress |
+  | Dragging past a quarter; past a whole hour | a light tick; a stronger one |
+  | The handle past halfway, a day or the month opening while dragging, the pull to the next day | GestureThresholdActivate |
+  | Dropping, ticking off | Confirm |
+  | Unticking | ToggleOff |
+  | Starting and stopping a timer | ToggleOn, ToggleOff |
+- **Date tiles**: the chosen day is filled, today has a ring or a primary circle.
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on
@@ -266,10 +278,7 @@ switch on Android 12+ (device-only, off by default).
   planned tasks and routine moments are a plain surface with a 1.5dp border in their colour in
   the week and the month (`plannedLook`, Wim, 2026-12-18); in the list the bar before the row is outlined instead of filled. Today is a primary
   circle; the current time is an error-coloured line with a dot.
-- Month: weeks are separated by a hairline, not a box per day; each date is a tinted pill with its number. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
-  between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items
-  with five weeks on screen (Wim, 2026-12-24). On Android the weeks scroll on up and down, so the last week can be moved clear of
-  "+" and the timer bar, which lie over it. The PC keeps its 20 px chips.
+- Month: weeks are separated by a hairline, not a box per day; chips are 20 px high.
 - Tasks: rows show the tick circle (open, busy, done) in the project colour, the title, then the
   project's dot and name, the deadline (error colour when late) and the planning. Group headings
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no

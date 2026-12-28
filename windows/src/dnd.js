@@ -25,6 +25,13 @@ if (typeof window !== 'undefined') {
   );
 }
 
+const starts = new Set();
+/** Calls `fn(source)` whenever an item is lifted, `source` its element; answers how to stop. */
+export function onDragStart(fn) {
+  starts.add(fn);
+  return () => starts.delete(fn);
+}
+
 export function useDropTarget(handlers) {
   const ref = useRef(null);
   const h = useRef(handlers);
@@ -81,8 +88,15 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     aim(last);
     if (source) source.classList.add('dragging');
     document.body.classList.add(`dragging-${payload.type}`);
+    document.body.classList.add('dragging-any');
     document.body.style.userSelect = 'none';
+    // The calendar can go to other hours for it, which takes the element away: the touch's moves then only
+    // reach the element itself, and still must not scroll the page.
+    if (touch && held) held.addEventListener('touchmove', stay, { passive: false });
+    for (const fn of [...starts]) fn(source);
   };
+  const held = e.target;
+  const stay = (ev) => ev.cancelable && ev.preventDefault();
   const point = (ev) => ({ x: ev.clientX, y: ev.clientY });
   const move = (ev) => {
     if (cancelled) return;
@@ -159,7 +173,8 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
       over.handlers.onLeave && over.handlers.onLeave();
     }
     if (source) source.classList.remove('dragging');
-    document.body.classList.remove(`dragging-${payload.type}`);
+    document.body.classList.remove(`dragging-${payload.type}`, 'dragging-any');
+    if (held) held.removeEventListener('touchmove', stay);
     document.body.style.userSelect = '';
     active = null;
     reaim = null;

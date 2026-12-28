@@ -32,7 +32,7 @@ import {
 import { SCROLL_START, scrollStep } from "./lib/scrollAway.js";
 import { sourceId, useStore } from "./store/useStore.js";
 import { RoutinesBoard } from "./components/Routines.jsx";
-import { parseYMD, periodTitle, todayInView } from "./lib/dates.js";
+import { parseYMD, periodTitle } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
 import { backAllowed } from "./lib/dayOpen.js";
@@ -55,7 +55,7 @@ import { routineProject } from "./lib/routineEvents.js";
 import { MiniTimer, TimeBoard, TimerChip } from "./components/Time.jsx";
 import { Panel } from "./components/Panels.jsx";
 import { Onboarding, SetupCard } from "./components/Onboarding.jsx";
-import { currentStage } from "./lib/calendarStage.js";
+import { PHONE, currentStage, stageIn } from "./lib/calendarStage.js";
 import { useStage } from "./components/Stages.jsx";
 import { formatDate, formatTime } from "./lib/format.js";
 import { ymd } from "./lib/dates.js";
@@ -71,7 +71,7 @@ function openNew(s) {
     if (kind) return s.openPanel({ type: "new", kind });
     let day = null;
     if (s.device.main === "calendar") {
-        const stage = currentStage(s.device.view, s.settings.view, window.innerWidth);
+        const stage = currentStage(s.device.view, s.settings.view);
         const d = plusDay(stage, s.device.anchor, s.monthShown);
         if (d !== ymd(new Date())) day = d;
     }
@@ -283,6 +283,16 @@ function useCalendarDrop() {
     }, []);
 }
 
+/** Escape with nothing else open: the week over the whole calendar closes to the month (Wim, 2026-12-28). */
+function closeWeek() {
+    const s = useStore.getState();
+    const el = document.activeElement;
+    const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    if (typing || s.panel || s.device.main !== "calendar" || window.innerWidth < PHONE || stageIn(s, window.innerWidth) !== "week") return false;
+    s.setView("month");
+    return true;
+}
+
 function useShortcuts({ blocked, openHelp }) {
     const ref = useRef({});
     useEffect(() => {
@@ -293,7 +303,7 @@ function useShortcuts({ blocked, openHelp }) {
     // resize or a selection on the grid (lib/pointerGesture.js).
     useEffect(() => {
         const onEscape = (e) => {
-            if (e.key !== "Escape" || isDragging() || gestureRunning() || !closeTopLayer()) return;
+            if (e.key !== "Escape" || isDragging() || gestureRunning() || !(closeTopLayer() || closeWeek())) return;
             e.preventDefault();
             e.stopPropagation();
         };
@@ -428,19 +438,13 @@ function CalendarNav() {
     );
 }
 
-/** Whether today is in view: the days of the week, the day the list is on, or the month's own report of today's week. */
+/** On a phone-width window: whether today is the day of the list or the hours, with its week in sight in the month. */
 function useTodayShown() {
     const stage = useStage();
     const anchor = useStore((s) => s.device.anchor);
-    const weekStart = useStore((s) => s.settings.weekStart);
     const now = useStore((s) => s.now);
     const monthToday = useStore((s) => s.monthToday);
-    if (stage === "month" && monthToday !== null) return monthToday;
-    // The small month can be scrolled away from today.
-    if (monthToday === false) return false;
-    // The list is on its chosen day.
-    if (stage === "schedule") return anchor === ymd(new Date(now));
-    return todayInView(stage, parseYMD(anchor), weekStart, new Date(now));
+    return anchor === ymd(new Date(now)) && (stage === "week" || monthToday !== false);
 }
 
 /**
@@ -805,12 +809,12 @@ const BOARDS = { tasks: TasksBoard, routines: RoutinesBoard, time: TimeBoard };
  */
 function DrawerHead({ open, sheet = false }) {
     const t = useT();
-    const { setDevice } = useStore.getState();
+    const { setDock } = useStore.getState();
     const changed = useStore((s) => {
         const ids = s.calendars.map((c) => c.id);
         return drawerChanged(s.settings, ids, filterHidden(s.device.calFilter, s.settings, ids));
     });
-    const toggle = () => setDevice({ dockOpen: !open });
+    const toggle = () => setDock(!open);
     const Fold = open ? ChevronDown16Regular : ChevronUp16Regular;
     const label = t("shell.filterDrawer");
     return (

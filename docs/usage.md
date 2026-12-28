@@ -24,10 +24,11 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 - **Instellingen** open from your profile photo (or your first letter) at the end of the top bar.
 - The calendar's filter (above the calendar) shows or hides calendars. **Opslaan als standaard** there switches the calendars you hid off on every device.
 - **Weekdoel**: in **Instellingen**, on a project's **Tijdregistratie** page, you can give a project a number of hours per week. With **Deze week** chosen, Tijd shows per project how much you tracked of the goal, how much is still **te presteren** and how much of that is still **in te plannen** (projecttijd you already planned for the rest of the week is taken off). Plan projecttijd with **+** › **Projecttijd**: the form tells you how much of the goal is left to plan after it. Every project has a calendar for its projecttijd (**Instellingen**, the project's page); until you choose one it is your main Google calendar.
-- The calendar is one view that you pull open or shut with the **grip** on its edge (the small thumb; on the phone the little bar). It goes from the whole **month** to a **small month with a list** of your days, to the **week** with hours. A click or tap on the grip goes one step on, and from the week back to the month. On a wide window the small month and the list stand beside the week.
-- One day is always chosen. In the week that is the wide day: click or tap another date to make that one wide. A darker day in the month has more hours planned.
-- **Vandaag** and the arrows move through time (on the phone: swipe the week left or right, or scroll the month).
-- The list lists the days from the chosen day; scroll down or up and it keeps going. Longer appointments are taller. Days without anything are left out.
+- **On the PC and the website** the calendar shows the **month** or one **week** with hours. The arrow under the week number, on the left, opens that week; in the week the same arrow goes back to the month. A click on a day or on "+N" opens its week too, **Esc** goes back, and **Ctrl** + scroll zooms in and out. Scroll on past the end of the hours for the next week.
+- **On the phone** you see a **small month with the list** of your days, or the **hours of one day**. The little bar under the month switches between them: tap it, or pull it up or down. In the hours, pull on past the end for the next day; swipe the row of dates for another week.
+- **Dragging:** hold a dragged task on a day (or on the arrow beside a week) and its hours open; hold it on the little bar (phone) or the arrow (PC) to go back to the month. Drop it on a day of the month at once and it is planned at the first free time.
+- **Vandaag** and the arrows move through time (on the phone: scroll the month).
+- The list shows every day, week by week, with the weekend in light grey. Something that lasts several days is a slim row on each day, with "dag 2/5".
 - Appointments show an icon for their kind: a plain appointment, a meeting with guests, or a time slot with its tasks listed.
 - Click an appointment to open it on the right: change the title, time and calendar, answer an invitation (**Ja**, **Nee**, **Misschien**: confirm with **Versturen**, which sends the answer and saves your other changes too), or **Deelnemen** to join the video call. Drag it to move it to another time or day.
 - The map button beside an appointment's **Locatie** opens the place in Google Maps (also on the phone, and a tap on the place on the watch).
@@ -100,18 +101,20 @@ The Android app works like the website and Windows, with these differences:
   back onto Tasks. A task inside a slot or meeting can be dragged out the same way. In the list,
   hold a task, routine or appointment and drop it on another day (it keeps its time) or on a slot
   or meeting; near the top or bottom of the list it scrolls on.
-- **Month, list or week:** tap the small bar on the calendar's edge, or pull it up or down. The month becomes a small
-  month with the list of your days, then the week with hours.
-- **Another day or week:** tap a date; in the week that day becomes the wide one. Swipe the week left or right, scroll the
-  month and the list. **Vandaag** in the top bar brings you back.
-- **The month:** each day shows as many items as fit, then **+N meer**; tap a day to open it in the
-  list, and Back to return. Hold a day (also on
-  an item) to make something new for that whole day. Drag a task from Taken onto a day to plan it
-  for that day; items already in the month don't move there (open them or use the week or the list).
-- **Whole-day item:** in the week tap the date of the chosen (wide) day, or hold any date (on the PC or
+- **Month or hours:** tap the small bar under the month, or pull it up or down. You see a small month with the list
+  of your days, or one day with its hours. **Vandaag** in the top bar brings you back to today.
+- **Another day or week:** tap a date. Swipe the row of dates left or right for another week, scroll the
+  small month for another month, or keep pulling past the end of the hours for the next day.
+- **The month:** each small block is an item, a thin line something of several days. Tap a day to see it in the list,
+  tap its date in the list for its hours. Hold a day to make something new for that whole day. Drag a task from
+  Taken: the hours open by themselves; hold it on the small bar for the month and drop it on a day to plan it at
+  the first free time.
+- **Vibrations:** the phone gives a short tick when you lift, move and drop an item, tick something off and start or stop a timer.
+  They follow the phone's own setting for touch feedback.
+- **Whole-day item:** above the hours tap the date of the chosen day, or hold any date (on the PC or
   website also the + beside a date, or right-click it).
-- **New:** the + button offers Afspraak, Projecttijd, Taak, Routine and Timer. Tapping an empty spot in the wide day
-  makes a new event there; in a narrow day the first tap makes that day wide. Pull down to refresh.
+- **New:** the + button offers Afspraak, Projecttijd, Taak, Routine and Timer. Tapping an empty spot in the hours
+  makes a new event there. Pull down in the month to refresh.
 - **Timer:** a new timer shows the current time as **Starttijd**; change it if you started earlier. Tap the timer bar to change the
   description, extra fields, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer weggooien** throws the timer away without recording it.

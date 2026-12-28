@@ -353,4 +353,15 @@ class PlanningTest {
         assertNull(Planning.keepTimeOnDay(task(ps = "2026-12-14"), LocalDate.of(2026, 12, 15), zone))
         assertNull(Planning.keepTimeOnDay(task(), LocalDate.of(2026, 12, 15), zone))
     }
+
+    @Test
+    fun `the first free time on a day, on a quarter, or none when it is full`() {
+        assertEquals(480, Planning.firstFree(emptyList(), 60, 480))
+        assertEquals(540, Planning.firstFree(listOf(600 to 700, 480 to 540), 60, 480))
+        assertEquals(705, Planning.firstFree(listOf(480 to 540, 570 to 700), 60, 480))
+        // Overlapping ones, one that is over, and a start between two quarters.
+        assertEquals(720, Planning.firstFree(listOf(300 to 400, 480 to 720, 500 to 530), 30, 487))
+        assertEquals(495, Planning.firstFree(emptyList(), 30, 487))
+        assertNull(Planning.firstFree(listOf(480 to 1410), 60, 480))
+    }
 }

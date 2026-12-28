@@ -20,6 +20,8 @@ fun RefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False where a pull past the top does something else (the hours: the day before). */
+    enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val state = rememberPullToRefreshState()
@@ -27,6 +29,7 @@ fun RefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         modifier = modifier,
+        enabled = enabled,
         state = state,
         indicator = {
             PullToRefreshDefaults.LoadingIndicator(

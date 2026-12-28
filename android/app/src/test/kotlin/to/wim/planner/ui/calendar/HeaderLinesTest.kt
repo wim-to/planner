@@ -41,7 +41,7 @@ class HeaderLinesTest {
 
     @Test
     fun aTapOnADateChoosesItAndOnTheChosenOneMakesAWholeDayItem() {
-        assertEquals(HeaderLines.DateTap.CHOOSE, HeaderLines.dateTap(chosen = false))
-        assertEquals(HeaderLines.DateTap.NEW_ALL_DAY, HeaderLines.dateTap(chosen = true))
+        assertEquals(HeaderLines.DateTap.CHOOSE, HeaderLines.dateTap(shown = false))
+        assertEquals(HeaderLines.DateTap.NEW_ALL_DAY, HeaderLines.dateTap(shown = true))
     }
 }

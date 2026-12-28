@@ -950,35 +950,32 @@ export const CHIP_TITLE = 20;
 export const CHIP_LINE = 18;
 
 /**
- * The height of an item in the Planning list: it grows with the item's length,
- * from 44 px for a short one up to 112 px from four hours on, so a long event never takes the
- * screen. An all-day item (`minutes` null) has no length to show: one line.
+ * The list of days beside or under the month: for each of `days` its items in order (all-day first,
+ * then by start) and its labels. Every day is in it, an empty one too, so a week reads as a week (Wim,
+ * 2026-12-28); a day whose events aren't loaded yet has `loaded` false and nothing on it.
  */
-export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17 };
-export function scheduleItemHeight(minutes, compact = false) {
-  // Beside the week (a mouse, little room) an item takes no more than its line.
-  const min = compact ? 34 : SCHEDULE_ITEM.min;
-  if (minutes == null) return min;
-  const h = min + (Math.max(0, minutes) / 60) * SCHEDULE_ITEM.perHour;
-  return Math.round(Math.min(SCHEDULE_ITEM.max, h));
+export function scheduleDays({ days, today, ...data }) {
+  return days.map((day) => {
+    if (!eventsLoadedOn(day, data.loadedRange)) return { day, items: [], labels: [], timed: [], loaded: false };
+    const { allDay, timed, labels } = dayBlocks({ day, today, ...data });
+    return { day, items: [...allDay, ...timed.sort((a, b) => a.start - b.start)], labels, timed, loaded: true };
+  });
 }
 
 /**
- * The "Planning" list (as Google Calendar's schedule): for each of `days`, its items in order
- * (all-day first, then by start). A day without items is left out, except today and the day that was
- * asked for (`asked`, "2026-12-28"); a day whose events are not loaded yet is left out too, unless asked for. Returns [{day, items, labels}]; a day with only labels
- * (a holiday, a day away) shows too, as its line.
+ * The first free time of `minutes` long on a day with these timed `blocks` (minutes of the day; dayBlocks),
+ * from minute `from` on, at a whole quarter of an hour. Null when the day has no such room left.
+ * Android: Planning.firstFree.
  */
-export function scheduleDays({ days, today, asked = [], ...data }) {
-  const out = [];
-  for (const day of days) {
-    const kept = asked.includes(ymd(day));
-    if (!kept && !eventsLoadedOn(day, data.loadedRange)) continue;
-    const { allDay, timed, labels } = dayBlocks({ day, today, ...data });
-    const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-    if (kept || items.length || labels.length || sameDay(day, today)) out.push({ day, items, labels, timed });
+export function firstFree(blocks, minutes, from) {
+  const quarter = (x) => Math.ceil(x / 15) * 15;
+  let at = quarter(from);
+  for (const b of [...blocks].sort((x, y) => x.start - y.start)) {
+    if (b.end <= at) continue;
+    if (b.start - at >= minutes) break;
+    at = quarter(b.end);
   }
-  return out;
+  return at + minutes <= 1440 ? at : null;
 }
 
 // Snapping tasks of one project into a time slot.

@@ -45,7 +45,12 @@
     <string name="now">Jetzt</string>
     <string name="view_week">Woche</string>
     <string name="view_month">Monat</string>
-    <string name="view_schedule">Terminübersicht</string>
+    <string name="week_number">Woche %1$d</string>
+    <string name="open_week">Woche %1$d öffnen</string>
+    <string name="to_month">Zurück zum Monat</string>
+    <string name="day_of">Tag %1$d/%2$d</string>
+    <string name="from_time">ab %1$s</string>
+    <string name="until_time">bis %1$s</string>
     <string name="schedule_nothing">Nichts geplant</string>
     <string name="all_day">Ganztägig</string>
     <string name="add_time">Uhrzeit hinzufügen</string>

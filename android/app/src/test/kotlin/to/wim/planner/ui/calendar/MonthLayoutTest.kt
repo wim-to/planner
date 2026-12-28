@@ -22,6 +22,14 @@ class MonthLayoutTest {
     }
 
     @Test
+    fun aPointOnADayFindsTheItemDrawnThere() {
+        val w = week(listOf(listOf("a"), listOf("vakantie", "b"), listOf("vakantie")) + List(4) { emptyList() }, 4)
+        assertEquals(listOf("a", null, "vakantie", "b", "vakantie"), listOf(w.barAt(0, 0), w.barAt(0, 1), w.barAt(1, 0), w.barAt(1, 1), w.barAt(2, 0)))
+        // On the number, above the first line.
+        assertEquals(null, w.barAt(1, -1))
+    }
+
+    @Test
     fun aFullDayShowsOneLineLessAndMore() {
         val busy = listOf("1", "2", "3", "4", "5")
         val w = week(listOf(busy, listOf("x")) + List(5) { emptyList() }, 4)

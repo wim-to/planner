@@ -14,11 +14,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import to.wim.planner.data.model.ScheduleItemSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -43,14 +41,21 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.selected
 import to.wim.planner.data.model.CalMoment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.heading
+import to.wim.planner.data.model.WidgetData
+import to.wim.planner.ui.drag.DragEdgeScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,20 +81,21 @@ import to.wim.planner.data.model.Task
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
-import to.wim.planner.ui.drag.EdgeScroll
 
 /**
- * The list of days, without end either way: near its end four more weeks are added, at its top four
- * earlier ones ([onStartReached], false when it can't yet) and the list keeps its place. It opens on the
- * [chosen] day, and scrolled by hand the day at its top is the chosen one ([onTopDay], Wim, 2026-12-28).
- * Each item is as high as its length asks ([ScheduleItemSize]). A day with nothing on it is left out;
- * today and a day that was asked for always show. A tap on a date chooses that day, a tap on an item opens it.
+ * The list of days per week (Wim, 2026-12-28), without end either way: near its end four more weeks are added,
+ * at its top four earlier ones ([onStartReached], false when it can't yet) and the list keeps its place. Every
+ * day shows, also one with nothing on it; what lasts several days is a slim row on each of them ([ScheduleWeeks]).
+ * It opens on the [chosen] day, and scrolled by hand the day at its top is the chosen one ([onTopDay]).
+ * A tap on a date opens the hours of that day, a tap on an item opens the item.
  *
- * Dragging works as in the week (Wim, 2026-12-14): a task, routine or event you may move goes
- * to another day (one planned at a time keeps that time, [DropHit.Day]), back to Taken or Routines,
- * and a task into a slot or meeting ([DropHit.Time] with its key). Held near the top or bottom
- * edge, the list scrolls on. Windows: ScheduleList in components/Calendar.jsx.
+ * A task, routine or event you may move is dragged from here: held it is lifted and the hours come in under it;
+ * let go without having moved, [onHeldStill] brings the list back. While the list shows it is itself a place to
+ * drop on: a day (one planned at a time keeps that time, [DropHit.Day]) and, for a task, a slot or meeting
+ * ([DropHit.Time] with its key). Held near the top or bottom edge, it scrolls on. Windows: ScheduleList in
+ * components/Calendar.jsx.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ScheduleView(
     days: List<LocalDate>,
@@ -104,8 +110,9 @@ fun ScheduleView(
     onEndReached: () -> Unit,
     onStartReached: () -> Boolean,
     modifier: Modifier = Modifier,
-    /** Lets tasks, routines and events be held and dragged (null: nothing drags, nothing drops). */
-    drag: DragController? = null,
+    /** Lets tasks, routines and events be held and dragged. */
+    drag: DragController,
+    onHeldStill: () -> Unit,
     /** What Planner can change of a task's planning: a day-only task skips slots and meetings, a read-only one doesn't drag. */
     planAccess: (Task) -> GtaskTimes.Access = { GtaskTimes.Access.ALL },
 ) {
@@ -116,16 +123,22 @@ fun ScheduleView(
     val today = Dates.dayOf(model.now, model.zone)
     // Worked out again only when the days or what they show change, not on every redraw or load status.
     val asked = remember(jump) { chosen }
-    val list = remember(model.content, model.viewSettings, days, today, asked) {
+    val weekStart = model.settings.weekStart
+    val weeks = remember(model.content, model.viewSettings, days, today, weekStart) {
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
-        Agenda.schedule(days, today, input, model.state.membership, model.viewSettings, model.zone, asked) { model.eventsLoaded(it) }
+        ScheduleWeeks.weeks(Agenda.schedule(days, today, input, model.state.membership, model.viewSettings, model.zone) { model.eventsLoaded(it) }, weekStart, model.zone)
     }
+    // The rows as the list lays them out: the head of a week (null), then its days.
+    val rows = remember(weeks) { weeks.flatMap { w -> listOf(null) + w.days.map { it.day } } }
+    val headH = WEEK_HEADING * LocalDensity.current.fontScale
+    val headPx = with(LocalDensity.current) { headH.roundToPx() }
     // On the asked day until it is scrolled by hand: days loaded meanwhile above or under it don't move it.
     var byHand by remember(jump) { mutableStateOf(false) }
-    val askedAt0 = list.indexOfFirst { it.first == asked }
-    LaunchedEffect(jump, askedAt0, list.size) { if (!byHand && askedAt0 >= 0) listState.scrollToItem(askedAt0) }
-    // With few items it grows by itself to fill the screen, up to half a year. Further one scroll towards
-    // the end adds one stretch: with nothing planned there, the end stays near and it would go on for years.
+    val askedAt0 = rows.indexOf(asked)
+    // Under the head of its week, which stays at the top.
+    LaunchedEffect(jump, askedAt0, rows.size, headPx) { if (!byHand && askedAt0 >= 0) listState.scrollToItem(askedAt0, -headPx) }
+    // It grows by itself to fill the screen, up to half a year. Further one scroll towards the end adds one
+    // stretch, so it never goes on by itself for years.
     LaunchedEffect(nearEnd, days.size, model.state.loading) {
         if (nearEnd && !model.state.loading && days.size < CalendarRange.SCHEDULE_FILL) onEndReached()
     }
@@ -138,18 +151,18 @@ fun ScheduleView(
             if (days.size >= CalendarRange.SCHEDULE_FILL) onEndReached()
         }
     }
-    val listNow by rememberUpdatedState(list)
+    val rowsNow by rememberUpdatedState(rows)
     val reportTop by rememberUpdatedState(onTopDay)
     val almost = with(LocalDensity.current) { 8.dp.roundToPx() }
-    LaunchedEffect(byHand) {
-        if (byHand) snapshotFlow { topDay(listState, almost)?.let { listNow.getOrNull(it)?.first } }.collect { day -> day?.let { reportTop(it) } }
+    LaunchedEffect(byHand, headPx) {
+        if (byHand) snapshotFlow { topDay(listState, rowsNow, headPx + almost) }.collect { day -> day?.let { reportTop(it) } }
     }
     // Earlier weeks come in above; every row is keyed by its day, so the day at the top stays in
     // place. Asked at most once a second (a pull reports many scroll steps).
     var askedAt by remember { mutableLongStateOf(0L) }
     val earlier = {
         val now = System.currentTimeMillis()
-        if (list.isNotEmpty() && now - askedAt > 1000) {
+        if (rows.isNotEmpty() && now - askedAt > 1000) {
             askedAt = now
             onStartReached()
         }
@@ -165,7 +178,7 @@ fun ScheduleView(
         }
     }
     // Scrolled up to the top, or pulled down while there (a scroll with nothing left to move).
-    val nearTop by remember { derivedStateOf { listState.isScrollInProgress && listState.lastScrolledBackward && listState.firstVisibleItemIndex <= 1 } }
+    val nearTop by remember { derivedStateOf { listState.isScrollInProgress && listState.lastScrolledBackward && listState.firstVisibleItemIndex <= 2 } }
     LaunchedEffect(nearTop) { if (nearTop) earlier() }
     val touched by rememberUpdatedState { byHand = true }
     val pull = remember {
@@ -190,145 +203,158 @@ fun ScheduleView(
     val hosts = remember { HashMap<String, Pair<CalEvent, LayoutCoordinates>>() }
     val hostRows = remember { HashMap<String, MutableMap<Int, LayoutCoordinates>>() }
     val area = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    if (drag != null) {
-        DisposableEffect(drag, model) {
-            drag.register("schedule") { p ->
-                val c = area[0]?.takeIf { it.isAttached } ?: return@register null
-                if (!c.boundsInWindow().contains(p)) return@register null
-                val task = (drag.item as? DragItem.TaskItem)?.task
-                if (task != null && access(task).takesTime) {
-                    hosts.entries.firstOrNull { (key, h) ->
-                        val (e, hc) = h
-                        hc.isAttached && hc.boundsInWindow().contains(p) && model.takesTasks(e)
-                    }?.let { (key, h) ->
-                        // The row it goes before: as many task rows as lie above the finger.
-                        val rows = hostRows[key].orEmpty().entries.sortedBy { it.key }.map { it.value }.filter { it.isAttached }
-                        val index = rows.count { r -> r.boundsInWindow().center.y < p.y }
-                        return@register DropHit.Time(h.first.start, key, index)
-                    }
-                }
-                val day = dayRows.entries.firstOrNull { (_, rc) -> rc.isAttached && rc.boundsInWindow().contains(p) }?.key ?: return@register null
-                DropHit.Day(drag.dropDay(day))
-            }
-            onDispose { drag.unregister("schedule") }
-        }
-        // Held near the top or bottom edge of the list, it scrolls on, so a later or earlier day can be
-        // reached; faster the closer to the edge. On a phone the folded list over the calendar's
-        // bottom is where the edge lies.
-        val edge = with(LocalDensity.current) { 56.dp.toPx() }
-        val step = with(LocalDensity.current) { 12.dp.toPx() }
-        val probe = with(LocalDensity.current) { 4.dp.toPx() }
-        LaunchedEffect(drag.dragging) {
-            var moved = false
-            // When the finger came into an edge: passing through it doesn't scroll, only staying there a moment does.
-            var since = -1L
-            while (drag.dragging) {
-                val now = withFrameNanos { it }
-                // The days moved under a finger held still: what lies under it now.
-                if (moved) drag.refresh()
-                moved = false
-                val by = run {
-                    val c = area[0]?.takeIf { it.isAttached } ?: return@run 0f
-                    val b = c.boundsInWindow()
-                    val p = drag.position
-                    if (p.x !in b.left..b.right) return@run 0f
-                    val bottom = EdgeScroll.coveredBottom(p.y, b.bottom, probe, edge) { y -> drag.covered(Offset(p.x, y)) } ?: return@run 0f
-                    EdgeScroll.step(p.y, b.top, bottom, edge, step)
-                }
-                if (by == 0f) since = -1L else if (since < 0L) since = now
-                if (by != 0f && EdgeScroll.dwelt(since, now)) {
-                    // Scrolled on from here: a load must not take it back to the asked day.
-                    touched()
-                    moved = listState.scrollBy(by) != 0f
+    DisposableEffect(drag, model) {
+        drag.register("schedule") { p ->
+            val c = area[0]?.takeIf { it.isAttached } ?: return@register null
+            if (!c.boundsInWindow().contains(p)) return@register null
+            val task = (drag.item as? DragItem.TaskItem)?.task
+            if (task != null && access(task).takesTime) {
+                hosts.entries.firstOrNull { (key, h) ->
+                    val (e, hc) = h
+                    hc.isAttached && hc.boundsInWindow().contains(p) && model.takesTasks(e)
+                }?.let { (key, h) ->
+                    // The row it goes before: as many task rows as lie above the finger.
+                    val rows = hostRows[key].orEmpty().entries.sortedBy { it.key }.map { it.value }.filter { it.isAttached }
+                    val index = rows.count { r -> r.boundsInWindow().center.y < p.y }
+                    return@register DropHit.Time(h.first.start, key, index)
                 }
             }
+            val day = dayRows.entries.firstOrNull { (_, rc) -> rc.isAttached && rc.boundsInWindow().contains(p) }?.key ?: return@register null
+            DropHit.Day(drag.dropDay(day))
         }
+        onDispose { drag.unregister("schedule") }
     }
-    val hitDay = (drag?.hit as? DropHit.Day)?.day
-    val hitHost = (drag?.hit as? DropHit.Time)?.hostKey
+    DragEdgeScroll(drag, { area[0] }, 56.dp, 12.dp) {
+        // Scrolled on from here: a load must not take it back to the asked day.
+        touched()
+        listState.scrollBy(it) != 0f
+    }
+    val hitDay = (drag.hit as? DropHit.Day)?.day
+    val hitHost = (drag.hit as? DropHit.Time)?.hostKey
     val reg = Registry(dayRows, hosts, hostRows, hitDay, hitHost, access)
     val load = rememberDayLoad(model)
+    val thisWeek = Dates.weekStartOf(today, weekStart)
     LazyColumn(modifier.nestedScroll(pull).onGloballyPositioned { area[0] = it }, state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
-        items(list, key = { "d:${it.first}" }) { (d, items) ->
-            ScheduleDay(d, d == today, d == chosen, d < today, load(d), items, model, onOpenDay, onOpenEvent, onOpenTask, drag, reg)
+        weeks.forEach { week ->
+            stickyHeader(key = "w:${week.start}", contentType = "week") { WeekHeading(week, thisWeek, weekStart, load, Modifier.height(headH)) }
+            itemsIndexed(week.days, key = { _, d -> "d:${d.day}" }, contentType = { _, _ -> "day" }) { i, d ->
+                ScheduleDay(
+                    d, today, chosen = d.day == chosen, first = i == 0, last = i == week.days.lastIndex, planned = load(d.day), model,
+                    onOpenDay, onOpenEvent, onOpenTask, drag, onHeldStill, reg,
+                )
+            }
         }
     }
 }
 
-/** The day at the top of the list: the first one on screen, or the next when only [almost] pixels of it are left. */
-private fun topDay(state: androidx.compose.foundation.lazy.LazyListState, almost: Int): Int? {
-    val rows = state.layoutInfo.visibleItemsInfo
-    return (rows.firstOrNull { it.offset + it.size > almost } ?: rows.firstOrNull())?.index
-}
+/** The head of a week in the list; it stays at the top while its days pass under it. */
+private val WEEK_HEADING = 44.dp
+
+/** The column of the dates, and the round behind a day's number. */
+private val DATE_COLUMN = 64.dp
+private val DATE_SIZE = 32.dp
+
+/** The first day still on screen under the head of its week, of which more than [from] px from the top is left. */
+private fun topDay(state: LazyListState, rows: List<LocalDate?>, from: Int): LocalDate? =
+    state.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size > from && rows.getOrNull(it.index) != null }?.let { rows[it.index] }
 
 @Composable
+private fun WeekHeading(week: ScheduleWeeks.Week, thisWeek: LocalDate, weekStart: Int, load: (LocalDate) -> Int, modifier: Modifier) {
+    val name = when (week.start) {
+        thisWeek -> stringResource(R.string.period_week)
+        thisWeek.plusWeeks(1) -> stringResource(R.string.period_next_week)
+        else -> stringResource(R.string.week_number, WidgetData.weekNumber(week.start, weekStart))
+    }
+    val colors = MaterialTheme.colorScheme
+    val total = week.days.sumOf { load(it.day) }
+    val time = Format.duration(total.toLong(), stringResource(R.string.hour_short))
+    val spoken = stringResource(R.string.goal_part_planned, time)
+    Row(
+        modifier.fillMaxWidth().background(colors.surfaceContainer).semantics(mergeDescendants = true) { heading() }.padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, style = MaterialTheme.typography.titleSmall, color = if (week.start == thisWeek) colors.primary else colors.onSurface, maxLines = 1)
+        Text(
+            Format.dayMonth(week.start) + " – " + Format.dayMonth(week.end), Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (total > 0) Text(time, Modifier.semantics { contentDescription = spoken }, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+/** One day of the list: its date at the left, and beside it what is on it. The days of a week stand together on one card. */
+@Composable
 private fun ScheduleDay(
-    day: LocalDate,
-    isToday: Boolean,
+    d: ScheduleWeeks.Day,
+    today: LocalDate,
     chosen: Boolean,
-    past: Boolean,
+    first: Boolean,
+    last: Boolean,
     planned: Int,
-    items: List<AgendaItem>,
     model: CalendarModel,
     onOpenDay: (LocalDate) -> Unit,
     onOpenEvent: (CalEvent) -> Unit,
     onOpenTask: (Task) -> Unit,
-    drag: DragController?,
+    drag: DragController,
+    onHeldStill: () -> Unit,
     reg: Registry,
 ) {
+    val day = d.day
+    val past = day < today
+    val colors = MaterialTheme.colorScheme
     // The day under a dragged item is tinted, as a day in the month is.
     val hovered = reg.hitDay == day
     val spot = remember(day) { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(day) { onDispose { if (reg.dayRows[day] === spot[0]) reg.dayRows.remove(day) } }
+    val top = if (first) 20.dp else 0.dp
+    val bottom = if (last) 20.dp else 0.dp
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp))
-            .background(if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = if (last) 8.dp else 0.dp)
+            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+            .background(colors.surfaceContainerLowest).background(weekendFill(day))
+            .background(if (hovered) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
             .onGloballyPositioned {
                 spot[0] = it
                 reg.dayRows[day] = it
             },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // The date with the time planned on it.
-        val label = dateLabel(day, planned)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { onOpenDay(day) }
-                .semantics(mergeDescendants = true) { contentDescription = label; selected = chosen }.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                Format.dayLong(day).replaceFirstChar { it.titlecase() },
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (isToday || chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (planned > 0) {
-                Text(Format.duration(planned.toLong(), stringResource(R.string.hour_short)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        if (!first) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+        Row(Modifier.fillMaxWidth()) {
+            val label = dateLabel(day, planned)
+            Column(
+                Modifier.width(DATE_COLUMN).heightIn(min = 60.dp).clickable(role = Role.Button) { onOpenDay(day) }
+                    .semantics(mergeDescendants = true) { contentDescription = label; selected = chosen }.padding(top = 6.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                WeekdayName(day, if (day == today) today else day.minusDays(1))
+                DateTile(
+                    day.dayOfMonth.toString(), filled = chosen, ring = day == today, CircleShape, MaterialTheme.typography.titleMedium,
+                    Modifier.size(DATE_SIZE * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), other = past,
+                )
             }
-        }
-        // The day line on top (Wim, 2026-12-09); a day with only holidays or out of office is one line.
-        val labels = items.filter { it.label != null && it.event != null }
-            .map { model.lineLabel(it.event!!, it.label!!) }
-        DayLine(labels, iconsOnly = false, rank = model.labelRank, past = past, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(day) }, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp))
-        // Routine moments planned on the day: the whole-day ones first, the others at their time.
-        val loaded = model.eventsLoaded(day)
-        val rows = remember(items, model.content, day) { scheduleRows(Agenda.unlabelled(items), if (loaded) model.routineMoments(day) else emptyList(), model::momentStart) }
-        // A day whose events aren't in yet isn't an empty one.
-        if (loaded && rows.isEmpty() && items.isEmpty()) {
-            Text(
-                stringResource(R.string.schedule_nothing),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-            )
-        }
-        rows.forEachIndexed { i, row ->
-            val shape = rowShape(i, rows.size)
-            when (row) {
-                is AgendaItem -> ScheduleItem(row, day, model, onOpenEvent, onOpenTask, drag, reg, shape)
-                is CalMoment -> RoutineScheduleRow(row, drag, shape)
+            Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 6.dp, end = 8.dp)) {
+                d.long.orEmpty().forEach { a -> ScheduleItem(a, day, model, onOpenEvent, onOpenTask, drag, onHeldStill, reg, ScheduleWeeks.part(a, day, model.zone)) }
+                // The day line on top (Wim, 2026-12-09); a day with only holidays or out of office is one line.
+                val labels = d.labels.filter { it.event != null }.map { model.lineLabel(it.event!!, it.label!!) }
+                DayLine(
+                    labels, iconsOnly = false, rank = model.labelRank, past = past, onOpenEvent = onOpenEvent, onOpenDay = { onOpenDay(day) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                val loaded = d.long != null
+                // Routine moments planned on the day: the whole-day ones first, the others at their time.
+                val rows = remember(d, model.content) { scheduleRows(d.items, if (loaded) model.routineMoments(day) else emptyList(), model::momentStart) }
+                rows.forEach { row ->
+                    when (row) {
+                        is AgendaItem -> ScheduleItem(row, day, model, onOpenEvent, onOpenTask, drag, onHeldStill, reg, null)
+                        is CalMoment -> RoutineScheduleRow(row, day, drag, onHeldStill)
+                    }
+                }
+                // A day whose events aren't in yet isn't an empty one.
+                if (rows.isEmpty() && labels.isEmpty() && d.long.isNullOrEmpty()) {
+                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+                        Text(if (loaded) stringResource(R.string.schedule_nothing) else "…", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
@@ -345,16 +371,9 @@ internal fun scheduleRows(items: List<AgendaItem>, moments: List<CalMoment>, sta
     addAll(timed)
 }
 
-/** Row [i] of [n] in a group: round on the outside of the group, nearly square between its rows. */
-private fun rowShape(i: Int, n: Int): RoundedCornerShape {
-    val top = if (i == 0) 20.dp else 4.dp
-    val bottom = if (i == n - 1) 20.dp else 4.dp
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-}
-
 /**
  * One line of a day in the list: a bar in its colour (an outline for what is still to do: a task or a
- * routine), its title and the time it starts. What belongs to it ([below]) stands under the title.
+ * routine), its title and its time. What belongs to it ([below]) stands under the title.
  */
 @Composable
 internal fun ScheduleRow(
@@ -363,38 +382,58 @@ internal fun ScheduleRow(
     color: Color,
     outlined: Boolean,
     past: Boolean,
-    shape: Shape,
-    minutes: Long?,
     modifier: Modifier = Modifier,
     mark: @Composable () -> Unit = {},
     below: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = maxOf(48, ScheduleItemSize.height(minutes)).dp).height(IntrinsicSize.Min).clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest).then(modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        val bar = RoundedCornerShape(4.dp)
-        Box(Modifier.width(7.dp).fillMaxHeight().then(if (outlined) Modifier.border(2.dp, color, bar) else Modifier.background(color, bar)))
-        Spacer(Modifier.width(12.dp))
+    // With large text the time goes under the title, which would have no room beside it.
+    val stacked = LocalDensity.current.fontScale > 1.3f
+    val at = @Composable { Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).height(IntrinsicSize.Min).clip(ROW_SHAPE).then(modifier).padding(horizontal = 8.dp, vertical = 6.dp)) {
+        val bar = RoundedCornerShape(2.dp)
+        Box(Modifier.padding(vertical = 4.dp).width(5.dp).fillMaxHeight().then(if (outlined) Modifier.border(1.5.dp, color, bar) else Modifier.background(color, bar)))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = pastText(past),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge, color = pastText(past), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (stacked && time.isNotEmpty()) at()
+                }
                 mark()
-                Spacer(Modifier.width(8.dp))
-                Text(time, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (!stacked && time.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    at()
+                }
             }
             below?.invoke()
         }
     }
 }
+
+private val ROW_SHAPE = RoundedCornerShape(12.dp)
+
+/** What lasts several days on one of them: a slim pale row, as in Google Calendar; still to do has a dashed edge. The place to tap is higher. */
+@Composable
+private fun LongRow(title: String, part: String, color: Color, outlined: Boolean, past: Boolean, modifier: Modifier) {
+    val shape = RoundedCornerShape(BLOCK_RADIUS)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 40.dp).then(modifier).padding(horizontal = 8.dp, vertical = 5.dp)
+            .clip(shape).background(blockFill(color, if (outlined) 0.4f else 0.8f)).then(if (outlined) Modifier.dashedBorder(color, BLOCK_RADIUS) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = pastText(past), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(part, style = MaterialTheme.typography.labelMedium, color = pastText(past), maxLines = 1)
+    }
+}
+
+/** "day 2/5", with when it starts on its first day and ends on its last: "from 18:00 · day 1/3". Windows: partText. */
+@Composable
+internal fun partText(part: ScheduleWeeks.Part): String = listOfNotNull(
+    part.from?.let { stringResource(R.string.from_time, Format.time(it)) },
+    part.until?.let { stringResource(R.string.until_time, Format.time(it)) },
+    stringResource(R.string.day_of, part.n, part.of),
+).joinToString(" · ")
 
 /** Where the Planning list's drop targets are, and what a drag is over now. */
 class Registry(
@@ -406,20 +445,30 @@ class Registry(
     val access: (Task) -> GtaskTimes.Access = { GtaskTimes.Access.ALL },
 )
 
-/** One item: its title and time, and a slot's or meeting's tasks. */
+/** One item: its title and time, and a slot's or meeting's tasks. [part]: which day it is of an item of several days, a slim row. */
 @Composable
-private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit, drag: DragController?, reg: Registry, shape: Shape) {
+private fun ScheduleItem(
+    a: AgendaItem,
+    day: LocalDate,
+    model: CalendarModel,
+    onOpenEvent: (CalEvent) -> Unit,
+    onOpenTask: (Task) -> Unit,
+    drag: DragController,
+    onHeldStill: () -> Unit,
+    reg: Registry,
+    part: ScheduleWeeks.Part?,
+) {
     // An open task keeps its colour after its time, until it is ticked off (Wim, 2026-12-08).
     val past = Agenda.past(a, model.now, model.zone)
     val color = pastColor(hexColor(a.color), past)
     val e = a.event
     // The same rules as a block in the day grid: what may move, and which events take tasks.
-    val movable = drag != null && when {
+    val movable = when {
         a.task != null -> reg.access(a.task).canMove
         e != null -> EventMove.canDrag(e, model.data.calendars.firstOrNull { it.id == e.calendarId }?.writable == true)
         else -> false
     }
-    val takes = drag != null && e != null && model.takesTasks(e)
+    val takes = e != null && model.takesTasks(e)
     val hostSpot = remember(e?.key) { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(e?.key) {
         onDispose {
@@ -432,8 +481,8 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     val primary = MaterialTheme.colorScheme.primary
     // While a task is dragged, every slot or meeting that takes it is marked; the one under the finger stands out.
     val outline = when {
-        takes && reg.hitHost == e!!.key -> Modifier.border(2.dp, primary, shape)
-        takes && drag!!.item is DragItem.TaskItem -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), shape)
+        takes && reg.hitHost == e!!.key -> Modifier.border(2.dp, primary, ROW_SHAPE)
+        takes && drag.item is DragItem.TaskItem -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), ROW_SHAPE)
         else -> Modifier
     }
     val below: (@Composable () -> Unit)? = if (a.tasks.isEmpty() && !a.overdue) null else ({
@@ -452,7 +501,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
             // A whole row of 48dp opens the task, not only its small text. In a slot or meeting that
             // takes tasks it drags out, to another place in it or onto another one, as in the day grid.
             val rowDrag = if (takes) Modifier.onGloballyPositioned { reg.hostRows.getOrPut(e!!.key) { HashMap() }[i] = it }
-                .dragSource(drag!!) { DragItem.TaskItem(t, e!!.key) } else Modifier
+                .dragSource(drag, onHold = onHeldStill, day = day) { DragItem.TaskItem(t, e!!.key) } else Modifier
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpenTask(t) }.then(rowDrag),
                 contentAlignment = Alignment.CenterStart,
@@ -462,21 +511,22 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
             }
         }
     })
+    val touch = outline
+        .then(if (takes) Modifier.onGloballyPositioned {
+            hostSpot[0] = it
+            reg.hosts[e!!.key] = e to it
+        } else Modifier)
+        .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
+        .then(
+            if (!movable) Modifier
+            else if (a.task != null) Modifier.dragSource(drag, onHold = onHeldStill, day = day) { DragItem.TaskItem(a.task, null) }
+            // An all-day event of several days keeps how far into it it was picked up (the day of this row).
+            else Modifier.dragSource(drag, { _ -> if (e!!.allDay) EventMove.grabMinutes(e, day, 0f, 1f, 1, model.zone) else 0.0 }, onHeldStill, day) { DragItem.EventItem(e!!) },
+        )
+    val title = shownTitle(a.event, a.title)
+    if (part != null) return LongRow(title, partText(part), color, outlined = a.task != null, past = past, modifier = touch)
     ScheduleRow(
-        shownTitle(a.event, a.title), if (a.allDay) stringResource(R.string.all_day) else if (a.overdue) "" else Format.time(a.start),
-        color, outlined = a.task != null, past = past, shape = shape, minutes = if (a.allDay) null else (a.end - a.start) / Dates.MINUTE,
-        modifier = outline
-            .then(if (takes) Modifier.onGloballyPositioned {
-                hostSpot[0] = it
-                reg.hosts[e!!.key] = e to it
-            } else Modifier)
-            .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
-            .then(
-                if (!movable) Modifier
-                else if (a.task != null) Modifier.dragSource(drag!!) { DragItem.TaskItem(a.task, null) }
-                // An all-day event of several days keeps how far into it it was picked up (the day of this row).
-                else Modifier.dragSource(drag!!, { _ -> if (e!!.allDay) EventMove.grabMinutes(e, day, 0f, 1f, 1, model.zone) else 0.0 }) { DragItem.EventItem(e!!) },
-            ),
-        below = below,
+        title, if (a.allDay) stringResource(R.string.all_day) else if (a.overdue) "" else Format.range(a),
+        color, outlined = a.task != null, past = past, modifier = touch, below = below,
     )
 }

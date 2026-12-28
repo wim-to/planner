@@ -23,10 +23,5 @@ class HoldTracker {
         farthest = maxOf(farthest, hypot(x - this.x, y - this.y))
     }
 
-    /** The finger's place is no longer known: count it as a drag. */
-    fun lost() {
-        farthest = Float.MAX_VALUE
-    }
-
     fun isHold(slop: Float): Boolean = farthest < slop
 }
