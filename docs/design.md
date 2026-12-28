@@ -89,7 +89,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   24 px circle, else the first letter on the strong accent colour. No FAB and no floating timer on
   the desktop or the website. Under 600 px the places move to a bar at the bottom (icon above its
   name, a short accent bar over the current one). The calendar's toolbar runs Vandaag, the arrows,
-  the month's name and the filter; it has no view buttons, the chevron beside a week opens and closes it (under 600 px the grip under the month). Kalender has the side panel on the
+  the period, then the view buttons side by side and the filter; when the names do not fit, only the
+  chosen view keeps its name and the others show their icon. Kalender has the side panel on the
   right, 420 px wide (360 below 1024 px) like an item's panel so the calendar keeps its width when one opens: its head
   "Taken" with its own filter (a dot when it differs from its default); it doesn't fold (Wim,
   2026-12-17); then the projects as small cards that wrap (the project's colour on the left, the
@@ -105,10 +106,10 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
 - A block takes its calendar's colour, or its project's colour for tasks and time slots. Kinds of
   appointment are told apart by an icon (plain, meeting with guests, time slot with its tasks), not
   by colour alone. Past blocks are faded; the current time is a red line; tracked time shows as a
-  thin bar beside each day. A block between the hours shows no time (Wim, 2026-12-24): the hours
+  thin bar beside each day. A block in Dag, 3 dagen and Week shows no time (Wim, 2026-12-24): the hours
   beside the grid do, and its title wraps over the lines that fit. Only while its end is dragged does it
-  show its times; a task with a time of its own inside a slot keeps that time before its title. The list
-  is the one place that shows every time. While events load, a small ring shows
+  show its times; a task with a time of its own inside a slot keeps that time before its title. Planning
+  is the one view that shows every time. While events load, a small ring shows
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
   title the room, in Maand's chip text (11sp medium, 14sp lines): an event drops its icon (as in
@@ -248,37 +249,39 @@ switch on Android 12+ (device-only, off by default).
   their background is the launcher's wallpaper-tinted widget tone (accent2 50, 800 in the dark;
   Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
   and a bold 16sp title, like the app's heavier titles.
-- Top app bar: the month as the title (the year only when it isn't this year), Vandaag, the filter,
-  search, settings. On a phone Vandaag keeps its place and is disabled (dimmed) while today is in view
-  (Wim, 2026-12-16). On wide windows it stands beside the arrows, only while today is out of view.
-- **The calendar is a month and its hours** (Wim, 2026-12-28; `docs/planner-spec.md`, "One calendar view"). On a phone the
-  small month or the row of dates lies in a white card with 24dp corners on a surfaceContainer background, with
-  Material's 32 × 4dp drag handle inside its bottom edge. The list or the hours lie flat under it: only Taken is a
-  bottom sheet, as Material advises against sheets on top of each other. From 600 px, and on a wide Android screen,
-  the month or the week fills the calendar, with the week number and a chevron in the gutter (as Fluent's expander).
-- **Weekends** have a very light grey background (#f6f6f8 in the light theme) in every stage.
-- **Small month**: a 5 px block per item in its colour, no text; items over several days are 2 px lines at 42%.
-- **Vibrations** (Android, `ui/Haptics.kt`; the system's own effects, so the phone's setting for touch feedback counts
-  and no permission is needed). Only where something changes under the finger:
+- Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
+  that opens a date picker, the filter, search, settings. On a phone Vandaag is an icon button at the
+  end of the views' row under the bar (Wim, 2026-12-16, instead of a small FAB beside "+"); it keeps
+  its place and is disabled (dimmed) while today is in view. On wide windows it is an icon in the bar
+  beside the arrows, only while today is out of view. Every view menu on Android runs Planning, Maand,
+  Week, 3 dagen, Dag (Wim, 2026-12-16; `CalView.MENU`). On wide windows (840dp and up) the
+  view switch is a connected button group in the bar; on a phone it is
+  a full-width connected button group under the bar, each button as wide as its label; when the
+  labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
+  the others show their icon. It slides away while the Taken sheet is pulled up.
+- **Vibrations** (Android, `ui/Haptics.kt`, Wim, 2026-12-28; the system's own effects, so the phone's setting for touch feedback
+  counts and no permission is needed):
 
   | Moment | Effect |
   | --- | --- |
-  | Lifting an item | LongPress |
-  | Dragging past a quarter; past a whole hour | a light tick; a stronger one |
-  | The handle past halfway, a day or the month opening while dragging, the pull to the next day | GestureThresholdActivate |
-  | Dropping, ticking off | Confirm |
-  | Unticking | ToggleOff |
-  | Starting and stopping a timer | ToggleOn, ToggleOff |
-- **Date tiles**: the chosen day is filled, today has a ring or a primary circle.
+  | Lifting an item | LONG_PRESS |
+  | Dragging past a quarter; past a whole hour | SEGMENT_FREQUENT_TICK; SEGMENT_TICK |
+  | Dropping, ticking off | CONFIRM |
+  | Unticking | TOGGLE_OFF |
+  | Starting and stopping a timer | TOGGLE_ON, TOGGLE_OFF |
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
   38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on
   month chips; Wim, 2026-12-09); an event or time slot shown as free (Beschikbaar) has a dashed
   border, a busy one a solid border (Wim, 2026-12-09);
   planned tasks and routine moments are a plain surface with a 1.5dp border in their colour in
-  the week and the month (`plannedLook`, Wim, 2026-12-18); in the list the bar before the row is outlined instead of filled. Today is a primary
+  every view: Dag, 3 dagen, Week, Maand and Planning (`plannedLook`, Wim, 2026-12-18). Today is a primary
   circle; the current time is an error-coloured line with a dot.
-- Month: weeks are separated by a hairline, not a box per day; chips are 20 px high.
+- Month: weeks are separated by a hairline, not a box per day; the chosen day is a
+  secondaryContainer tile with 8dp corners. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
+  between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items
+  with five weeks on screen (Wim, 2026-12-24). On Android the weeks scroll on up and down, so the last week can be moved clear of
+  "+" and the timer bar, which lie over it. The PC keeps its 20 px chips.
 - Tasks: rows show the tick circle (open, busy, done) in the project colour, the title, then the
   project's dot and name, the deadline (error colour when late) and the planning. Group headings
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no
@@ -388,8 +391,8 @@ switch on Android 12+ (device-only, off by default).
   button is stretched to 48dp, so buttons side by side line up. A button with a leading icon uses
   Material's icon size, gap and padding (`ButtonDefaults.IconSize`, `IconSpacing`,
   `ButtonWithIconContentPadding` / `TextButtonWithIconContentPadding`).
-- Touch targets are at least 48dp, also the handle that changes a block's length
-  and the task rows of a time slot in the list.
+- Touch targets are at least 48dp, also the handle that changes a block's length in the day
+  views and the task rows of a time slot in the Planning view.
 - On wide windows the Taken sheet and the Tijd screen keep a readable column of at most 640dp
   (`readableWidth`, `ui/theme/Layout.kt`), centred.
 - Tijd without a project that keeps time shows the empty state (`EmptyState`) with a button to Settings.
@@ -436,7 +439,7 @@ switch on Android 12+ (device-only, off by default).
 
 - **Tops of Taken, Routines and Tijd** (2026-12-16, phone, PC and web): one row with the grouping chip, the list's period chip (only grouped per project) and the filter, then the list with the summary (its own period menu) as its first row. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
 - **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to the timer bar or its pill. Kalender keeps its menu FAB.
-- **All-day row** of the week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
+- **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
 - **Sticky group headings** with a count (Tijd: total) on every grouped list.
 - **Bottom sheets:** fields scroll, the buttons stay visible underneath.
 - **PC under 600 px:** the rail of four places becomes a bar at the bottom (2026-12-16).

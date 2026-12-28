@@ -12,14 +12,8 @@ object BlockText {
 
     fun narrow(width: Float): Boolean = width < NARROW
 
-    /** The logged-time lane beside each day (dp): thin, so the seven days keep room for their titles. */
-    const val LANE = 5f
-
-    /**
-     * Whether a block [width] wide and [height] high has its title on its side: too narrow for a word, and
-     * high enough to hold one. Windows: planning.js isTall.
-     */
-    fun upright(width: Float, height: Float): Boolean = width < 44f && height >= 56f
+    /** The logged-time lane beside each day (dp): thinner in Week, so the seven days keep room for their titles. */
+    fun lane(days: Int): Float = if (days >= 7) 5f else 7f
 
     /** How many title lines fit a block [height] high with [line]-high lines and [padding] above and below: at least one. */
     fun lines(height: Float, line: Float, padding: Float): Int =

@@ -102,22 +102,6 @@ object Planning {
     }
 
     /**
-     * The first start, on a quarter and in minutes of the day, from [from] on where [minutes] fit between the
-     * [busy] stretches (start and end in minutes); null when the day is full. A task without a time dropped on a
-     * day of the month goes there (Wim, 2026-12-28). Windows: firstFree in lib/planning.js.
-     */
-    fun firstFree(busy: List<Pair<Int, Int>>, minutes: Int, from: Int): Int? {
-        fun quarter(m: Int) = (m + 14).floorDiv(15) * 15
-        var at = quarter(from)
-        for ((start, end) in busy.sortedBy { it.first }) {
-            if (end <= at) continue
-            if (start - at >= minutes) break
-            at = quarter(end)
-        }
-        return at.takeIf { it + minutes <= 24 * 60 }
-    }
-
-    /**
      * Niet ingepland on Taken (Wim, 2026-12-06): no planning, or one that ended before [today] (it has
      * to be planned again). The same rule as [inTaken] and Windows' lib/taskRange.js stillToPlan.
      */

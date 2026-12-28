@@ -4,10 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.ripple
@@ -37,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -46,7 +50,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarMonth as FilledCalendarMonth
@@ -58,24 +66,46 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.AddTask
+import androidx.compose.material.icons.outlined.CalendarViewDay
+import androidx.compose.material.icons.outlined.CalendarViewMonth
+import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.CalendarViewDay
+import androidx.compose.material.icons.rounded.CalendarViewMonth
+import androidx.compose.material.icons.rounded.CalendarViewWeek
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -89,6 +119,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -110,7 +141,6 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
@@ -134,6 +164,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -158,6 +189,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -170,6 +202,7 @@ import to.wim.planner.data.auth.Service
 import to.wim.planner.data.model.BlockMenu
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalMoment
+import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.EventMove
@@ -192,21 +225,25 @@ import to.wim.planner.data.model.Toggl
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.PlannerRepository
 import to.wim.planner.ui.calendar.CalendarModel
+import to.wim.planner.ui.calendar.DayDots
 import to.wim.planner.ui.calendar.LocalRoutineMoment
+import to.wim.planner.ui.calendar.MiniMonth
+import to.wim.planner.ui.calendar.MiniMonthLayout
 import to.wim.planner.ui.calendar.MonthView
-import to.wim.planner.ui.calendar.SmallMonth
-import to.wim.planner.ui.calendar.Stages
 import to.wim.planner.ui.calendar.rememberMonthScroll
+import to.wim.planner.ui.calendar.RoutinePlanList
 import to.wim.planner.ui.calendar.ScheduleView
 import to.wim.planner.ui.calendar.TimeGrid
 import to.wim.planner.ui.components.BaseSnackbarHost
 import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
+import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.FilterSection
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.InputSheet
 import to.wim.planner.ui.components.DiscardDialog
+import to.wim.planner.ui.components.LabelOrIconChoice
 import to.wim.planner.ui.components.LocalOpenForm
 import to.wim.planner.ui.components.LocalSnackbars
 import to.wim.planner.ui.components.OpenForm
@@ -227,10 +264,6 @@ import to.wim.planner.ui.dialogs.TimerPromptDialog
 import to.wim.planner.ui.dialogs.TogglEntryDialog
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragFeel
-import to.wim.planner.ui.drag.dragHost
-import to.wim.planner.ui.calendar.MonthGrid
-import to.wim.planner.ui.calendar.busyMinutes
-import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.ui.drag.DragItem
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.routines.RoutineDialog
@@ -253,7 +286,6 @@ import to.wim.planner.ui.time.TimeBoard
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.CalendarOpen
 import to.wim.planner.viewmodel.CalendarRange
-import to.wim.planner.viewmodel.CalendarStage
 import to.wim.planner.viewmodel.MainTab
 import to.wim.planner.viewmodel.PanelFilter
 import to.wim.planner.viewmodel.PlannerViewModel
@@ -262,6 +294,19 @@ import to.wim.planner.viewmodel.ViewState
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.sign
+
+/** The peer views, in the menus' order ([CalView.MENU]), with their outlined and selected (Rounded, filled) icons. */
+private data class ViewOption(val view: CalView, val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
+
+private val VIEWS = CalView.MENU.map { v ->
+    when (v) {
+        CalView.DAY -> ViewOption(v, R.string.view_day, Icons.Outlined.CalendarViewDay, Icons.Rounded.CalendarViewDay)
+        CalView.THREE_DAYS -> ViewOption(v, R.string.view_3day, Icons.Outlined.ViewWeek, Icons.Rounded.ViewWeek)
+        CalView.WEEK -> ViewOption(v, R.string.view_week, Icons.Outlined.CalendarViewWeek, Icons.Rounded.CalendarViewWeek)
+        CalView.MONTH -> ViewOption(v, R.string.view_month, Icons.Outlined.CalendarViewMonth, Icons.Rounded.CalendarViewMonth)
+        CalView.SCHEDULE -> ViewOption(v, R.string.view_schedule, Icons.Outlined.ViewAgenda, Icons.Rounded.ViewAgenda)
+    }
+}
 
 /** Room under a list's last row for "+" (56dp and its 16dp margins). */
 private val FAB_SPACE = 88.dp
@@ -373,21 +418,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val model = remember(state, settings, now, zone, calHidden, routineList, routinesNow.all, routinesNow.series) {
         CalendarModel(state, settings, now, zone, calHidden, routineList, routinesNow.all, routinesNow.series)
     }
+    // The same list while the days stay the same, so the calendar is not drawn again for any other change of the view.
+    val days = remember(view.view, view.anchor, settings.weekStart, view.scheduleWeeks) { CalendarRange.days(view.view, view.anchor, settings.weekStart, view.scheduleWeeks) }
     val today = Dates.dayOf(now, zone)
-    // The same lists while their days stay the same, so the calendar is not drawn again for any other change of the view.
-    val weekFirst = Dates.weekStartOf(view.anchor, settings.weekStart)
-    val weekDays = remember(weekFirst) { CalendarRange.week(weekFirst, settings.weekStart) }
-    val listDays = remember(view.listFrom, view.scheduleWeeks, settings.weekStart) { CalendarRange.list(view.listFrom, view.scheduleWeeks, settings.weekStart) }
-    // Vandaag has a job only while today is out of view (Wim, 2026-12-15); the full month scrolls, so it tells whether today's week is on screen.
-    var monthToday by remember { mutableStateOf(true) }
-    // Where the full month is scrolled to: kept here, so Back from a tapped day finds the same weeks.
-    val monthScroll = rememberMonthScroll(view.monthJump)
-    val todayShown = when {
-        view.stage == CalView.WEEK -> if (view.wide) today in weekDays else view.anchor == today
-        view.wide -> monthToday
-        // The small month can be scrolled away from it.
-        else -> view.anchor == today && CalendarStage.onMonth(view.monthShown, today)
-    }
+    // Vandaag shows only while today is out of view (Wim, 2026-12-15); Planning and Maand scroll, so they tell whether today's row is on screen.
+    var listToday by remember { mutableStateOf(true) }
+    // Where Maand is scrolled to: kept here, so Back from a tapped day finds the same weeks.
+    val monthScroll = rememberMonthScroll(view.todayRequest)
+    val todayShown = if (view.view == CalView.SCHEDULE || view.view == CalView.MONTH) listToday else CalendarRange.todayInView(view.view, view.anchor, days, today)
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbars.current?.state ?: remember { SnackbarHostState() }
     val drag = remember { DragController() }
@@ -395,13 +433,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     DragFeel(drag, zone)
     // A task or routine ticked off, a timer started or stopped: also from a screen over this one.
     LaunchedEffect(vm) { vm.felt.collect { buzz(it) } }
-    // An item lifted from the list goes to the hours of its day by itself (Wim, 2026-12-28).
-    LaunchedEffect(drag.dragging) {
-        val now = vm.view.value
-        if (!drag.dragging || now.wide || now.stage != CalView.MONTH) return@LaunchedEffect
-        vm.hoursForDrag(drag.day)
-        drag.opened()
-    }
     val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
 
     // Which panel is open is kept through a rotation (rememberKept), so an open form stays open.
@@ -475,6 +506,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     var snackLift by remember { mutableIntStateOf(0) }
     // A widget's "+": the choice what to make, with no time picked.
     var chooseNew by rememberSaveable { mutableStateOf(false) }
+    var monthOpen by rememberSaveable { mutableStateOf(false) }
+    // The month view has no folded-out month of its own.
+    LaunchedEffect(view.view) { if (view.view == CalView.MONTH) monthOpen = false }
     // The block menu's actions, from a long press in the calendar or the event's own screen.
     val blockAction = { e: CalEvent, a: BlockMenu.Action ->
         when (a) {
@@ -537,7 +571,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             "day" -> runCatching { java.time.LocalDate.parse(id) }.getOrNull()?.let {
                 // A day is the calendar's: a list open over the whole screen makes room.
                 vm.setMain(MainTab.CALENDAR)
-                vm.showDay(it)
+                vm.openDay(it)
             }
             // A widget's "+" asks first what to make, as "+" in the app.
             "new" -> if (id == NewKinds.CHOOSE) chooseNew = true else when (NewKinds.ofTarget(id)) {
@@ -638,14 +672,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         }
     }
 
-    // Where a task without a time goes on a day of the month: its first free time there, or null.
-    val firstFree = { t: Task, day: LocalDate ->
-        val minute = Dates.minuteOfDay(now, zone)
-        val from = maxOf(settings.hoursFrom * 60, if (day == today) minute else 0)
-        // Today is full, or its events aren't in yet: the whole day.
-        if (t.ps != null || !model.eventsLoaded(day)) null
-        else Planning.firstFree(busyMinutes(day, model), vm.repo.ownMinutes(t), from)?.let { Dates.at(day, it, zone) }
-    }
     drag.onDrop = { item, hit ->
         if (hit != null && hit != DropHit.Cancel) buzz(Buzz.DROP)
         when (item) {
@@ -653,7 +679,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index, hit.snapKey)
                 is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
                 is DropHit.Day -> {
-                    val at = if (vm.repo.planAccess(item.task) == to.wim.planner.data.model.GtaskTimes.Access.ALL) Planning.keepTimeOnDay(item.task, hit.day, zone) ?: firstFree(item.task, hit.day) else null
+                    val at = if (vm.repo.planAccess(item.task) == to.wim.planner.data.model.GtaskTimes.Access.ALL) Planning.keepTimeOnDay(item.task, hit.day, zone) else null
                     if (at != null) vm.dropTask(item.task, at, null, null) else vm.planAllDay(item.task, hit.day)
                 }
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
@@ -694,11 +720,6 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     moveEvent(e, times.first, times.second)
                 }
             }
-        }
-        // Let go on a day of the small month: that day is the chosen one, and with the tasks open the hours come back.
-        if (hit is DropHit.Day && !view.wide) {
-            vm.pickDay(hit.day)
-            vm.hoursWithSheet()
         }
     }
 
@@ -769,11 +790,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         val sheet = rememberBottomSheetScaffoldState(
             rememberStandardBottomSheetState(initialValue = if (view.sheetOpen) SheetValue.Expanded else SheetValue.PartiallyExpanded, skipHiddenState = true),
         )
-        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }.dragHost(drag)) {
+        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             val wide = WindowLayout.wide(maxWidth.value, maxHeight.value)
-            // From here the calendar has the full month and the week of seven days (Stages.kt).
-            val wideCal = wide || maxWidth >= CalendarStage.PHONE.dp
-            LaunchedEffect(wideCal, wide) { vm.setLayout(wideCal, docked = !wide) }
+            // The views fit in the calendar's bar beside its icons only on a really wide screen: a
+            // tablet held sideways has them in a row under the bar, as a phone (the AI testers lost
+            // search and settings off the bar's end).
+            val viewsInBar = wide && maxWidth >= VIEWS_IN_BAR_WIDTH
             // The list tab last chosen: on a phone it stays built under the calendar (KeepTabs).
             val lastList = remember { arrayOf(MainTab.TASKS) }
             if (main != MainTab.CALENDAR) lastList[0] = main
@@ -804,97 +826,134 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     },
                 )
             }
-            // The month on screen: the one scrolled to, in the week the chosen day's.
-            val monthDay = if (view.stage == CalView.WEEK) view.anchor else view.monthShown ?: view.anchor
             // The month is cut short when the buttons beside it leave no room for it in full
             // (a phone shows four, five with the offline sign; a wide window has its own layout).
-            val barIcons = (if (offline || waiting > 0) 5 else 4) + if (wideCal) 2 else 0
-            val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(monthDay, today), maxWidth.value, barIcons))
-            val calendarTop: @Composable () -> Unit = {
+            val barIcons = if (offline || waiting > 0) 5 else 4
+            val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(view.anchor, today), maxWidth.value, barIcons))
+            // Reset zoom shows only while Dag, 3 dagen or Week is pinched away from the normal height.
+            val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    title = { Text(Format.monthTitle(monthDay, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    actions = {
-                        // On a phone Vandaag keeps its place, dimmed while today is in view (Wim, 2026-12-16); a wide bar only has it while it is not.
-                        if (!wide || !todayShown) {
-                            IconTooltip(stringResource(R.string.today)) {
-                                IconButton(onClick = vm::today, enabled = !todayShown, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today)) }
+                    title = {
+                        // The month view already is a month: its title is only the month's name (Wim, 2026-12-05).
+                        if (view.view == CalView.MONTH) {
+                            Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            // The period is the title; tapping it folds a month out below, as in Google Calendar.
+                            val choose = stringResource(R.string.choose_date)
+                            val turn by animateFloatAsState(if (monthOpen) 180f else 0f, label = "month-arrow")
+                            Row(
+                                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
                             }
                         }
-                        // On a phone the weeks swipe sideways and the months scroll.
-                        if (wideCal) {
-                            IconTooltip(stringResource(R.string.previous)) { IconButton(onClick = { vm.step(false) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.previous)) } }
-                            IconTooltip(stringResource(R.string.next)) { IconButton(onClick = { vm.step(true) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.next)) } }
+                    },
+                    actions = {
+                        // A phone has the views as a row under this bar (calendarTop); the filter keeps its own icon.
+                        // Reset zoom only while Dag, 3 dagen or Week is pinched away from the normal height,
+                        // beside the views (as on the PC).
+                        if (viewsInBar) {
+                            ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
                         }
                         CalendarFilterButton(calIds, settings, calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
+                        // On a phone Vandaag is at the end of the views' row (calendarTop); here an icon, only while today is out of view.
+                        if (viewsInBar && !todayShown) IconTooltip(stringResource(R.string.today)) { IconButton(onClick = vm::today, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today)) } }
+                        // On a phone a sideways swipe on the calendar goes to the previous or next period.
+                        if (wide) {
+                            IconTooltip(stringResource(R.string.previous)) { IconButton(onClick = { vm.step(false) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.previous)) } }
+                            IconTooltip(stringResource(R.string.next)) { IconButton(onClick = { vm.step(true) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.next)) } }
+                        }
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
                         SettingsButton(vm) { showSettings = true }
                     },
                 )
             }
-            val topBar: @Composable () -> Unit = { if (main == MainTab.CALENDAR) calendarTop() else listBar() }
-            // Holding a day starts a new item for that whole day, as the all-day row (Wim, 2026-12-11).
-            val createDay = { day: java.time.LocalDate -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true }
-            // A tapped item of the full month: an event, a task or a routine moment.
-            val openMoment = { m: CalMoment -> routinePlan = false; routineMoment = m; routineOpen = m.routine.id }
-            val openItem = { item: Any ->
-                when (item) {
-                    is AgendaItem -> item.event?.let(openEvent) ?: item.task?.let(openTask) ?: Unit
-                    is CalMoment -> openMoment(item)
-                    else -> Unit
+            // On a phone the views are a row of buttons under the bar (Wim, 2026-12-14). It stays while the
+            // list under the calendar is half open: the calendar above it is still the one being planned in.
+            val calendarTop: @Composable () -> Unit = {
+                Column {
+                    calendarBar()
+                    if (!viewsInBar) {
+                        // Planning - Maand - Week - 3 dagen - Dag, then Vandaag at the end of the row (Wim,
+                        // 2026-12-16), instead of a floating button over the calendar. It stays in its place
+                        // and is only dimmed (disabled) while today is already in view.
+                        Row(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LabelOrIconChoice(
+                                options = VIEWS,
+                                selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS.first { it.view == CalView.WEEK },
+                                optionLabel = { stringResource(it.label) },
+                                optionIcon = { o, on -> if (on) o.selectedIcon else o.icon },
+                                onChoose = { vm.setView(it.view) },
+                                groupLabel = stringResource(R.string.view_label),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            IconTooltip(stringResource(R.string.today)) {
+                                IconButton(onClick = vm::today, enabled = !todayShown, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today))
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            val calendar: @Composable (Modifier) -> Unit = { mod ->
-                CompositionLocalProvider(LocalRoutineMoment provides openMoment) {
-                Column(mod.background(MaterialTheme.colorScheme.surfaceContainer)) {
-                    Errors(model, onSignIn, onRetry = vm::pullToRefresh)
-                    RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f), enabled = view.stage == CalView.MONTH) {
-                        val monthOf = view.monthShown ?: view.anchor
-                        Stages(
-                            view.stage, view.wide, onStage = vm::setView, drag = drag, modifier = Modifier.fillMaxSize(),
-                            month = { active ->
-                                MonthView(
-                                    monthOf, view.anchor, monthScroll, model, drag, onOpenDay = { vm.openDay(it) }, onOpenItem = openItem, onCreateDay = createDay,
-                                    onMonth = vm::monthScrolled, jump = view.monthJump, active = active, onTodayShown = { monthToday = it },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            },
-                            weekRow = { monthScroll.rowTop(MonthGrid.indexOf(view.anchor, settings.weekStart)) to monthScroll.weekPx.toFloat() },
-                            small = { rows, row ->
-                                SmallMonth(
-                                    monthOf, view.anchor, rows, row, model, drag, onPickDay = vm::pickDay, onHoldDay = { vm.openDay(it) }, onCreateDay = createDay,
-                                    onMonth = vm::monthScrolled, toToday = view.todayRequest,
-                                )
-                            },
-                            list = {
-                                ScheduleView(
-                                    listDays, view.anchor, view.listJump, vm::listScrolled, model, onOpenDay = { vm.openDay(it) }, onOpenEvent = openEvent, onOpenTask = openTask,
-                                    onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, modifier = Modifier.fillMaxSize(), drag = drag, onHeldStill = { vm.setView(CalView.MONTH) },
-                                    planAccess = { t -> vm.repo.planAccess(t) },
-                                )
-                            },
-                            // The week slides its day columns itself, the hours stay put.
-                            week = { gripRoom ->
-                                TimeGrid(
-                                    weekDays, view.anchor, view.wide, model, drag, openEvent, openTask, openEntry,
-                                    onCreate = { start, end -> newAt = start; newEnd = end; newAllDay = false },
-                                    onCreateAllDay = createDay,
-                                    onPickDay = vm::pickDay,
-                                    onMonth = { vm.setView(CalView.MONTH) },
-                                    onBlockAction = blockAction,
-                                    onResizeEvent = { e, end -> moveEvent(e, e.start, end) },
-                                    onResizeMoment = { m, minutes -> vm.dropRoutine(m.routine, m, java.time.LocalDate.parse(m.day), m.time, minutes) },
-                                    onStep = vm::step,
-                                    onPullOn = vm::pullOn,
-                                    modifier = Modifier.fillMaxSize(),
-                                    gripRoom = gripRoom,
-                                    zoom = view.gridZoom,
-                                    onZoom = vm::setGridZoom,
-                                )
-                            },
-                            floating = if (!wide && Toggl.barTimer(running, timerEntries.entries) != null) FabPlacement.barRoom(fabBesideBar).dp else 0.dp,
+            val topBar: @Composable () -> Unit = { if (main == MainTab.CALENDAR) calendarTop() else listBar() }
+            // monthMax: the room the folded-out month may take. On a phone that is the space above the
+            // Taken sheet's peek, so the sheet never covers its last week; on a very short screen it scrolls.
+            val calendar: @Composable (Modifier, Dp) -> Unit = { mod, monthMax ->
+                CompositionLocalProvider(LocalRoutineMoment provides { m: CalMoment -> routinePlan = false; routineMoment = m; routineOpen = m.routine.id }) {
+                Column(mod) {
+                    AnimatedVisibility(monthOpen, enter = expandVertically(), exit = shrinkVertically()) {
+                        // A dot per colour of what is on a day: the shown events and planned tasks.
+                        val dotItems = remember(model.data.events, model.data.tasks, model.viewSettings) {
+                            model.data.events.filter(model::visible).map { Triple(it.start, it.end, model.eventColor(it)) } +
+                                model.data.tasks.filter(model::taskDrawn).mapNotNull { t -> Planning.planOf(t, zone)?.let { p -> Triple(p.start, p.end, model.taskColor(t)) } }
+                        }
+                        MiniMonth(
+                            view.anchor, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false },
+                            modifier = Modifier.heightIn(max = monthMax).verticalScroll(rememberScrollState()),
+                            range = remember(view.view, view.anchor, settings.weekStart) { MiniMonthLayout.shownRange(view.view, view.anchor, settings.weekStart) },
+                            dots = { d -> DayDots.colors(Dates.startOfDay(d, zone), Dates.startOfDay(d.plusDays(1), zone), dotItems, { it.first }, { it.second }, { it.third }) },
                         )
+                    }
+                    Errors(model, onSignIn, onRetry = vm::pullToRefresh)
+                    RefreshBox(isRefreshing = refreshShown && !state.initial, onRefresh = vm::pullToRefresh, modifier = Modifier.weight(1f)) {
+                        when (view.view) {
+                            // Maand scrolls on and on through the weeks, up and down (Wim, 2026-12-24): no sideways steps.
+                            CalView.MONTH -> MonthView(
+                                view.anchor, monthScroll, model, drag, onOpenDay = vm::openDay,
+                                // Holding a day starts a new item for that whole day, as the all-day row (Wim, 2026-12-11).
+                                onCreateDay = { day -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true },
+                                onMonth = vm::monthScrolled, toToday = view.todayRequest, onTodayShown = { listToday = it },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            // Planning scrolls on and on downwards, as Google Calendar's schedule: no sideways steps.
+                            CalView.SCHEDULE -> ScheduleView(
+                                days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
+                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = Modifier.fillMaxSize(), drag = drag,
+                                planAccess = { t -> vm.repo.planAccess(t) },
+                                onTodayShown = { listToday = it },
+                            )
+                            // Day, 3 days and week slide their day columns themselves, the hours stay put.
+                            else -> TimeGrid(
+                                days, model, drag, openEvent, openTask, openEntry,
+                                onCreate = { start, end -> newAt = start; newEnd = end; newAllDay = false },
+                                onCreateAllDay = { day -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true },
+                                onOpenDay = vm::openDay,
+                                onBlockAction = blockAction,
+                                onResizeEvent = { e, end -> moveEvent(e, e.start, end) },
+                                onResizeMoment = { m, minutes -> vm.dropRoutine(m.routine, m, java.time.LocalDate.parse(m.day), m.time, minutes) },
+                                onStep = vm::step,
+                                onShift = vm::shiftDays,
+                                byDay = view.view == CalView.THREE_DAYS,
+                                modifier = Modifier.fillMaxSize(),
+                                zoom = view.gridZoom,
+                                onZoom = vm::setGridZoom,
+                            )
+                        }
                     }
                     if (wide) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
                 }
@@ -1004,8 +1063,10 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             }
             // Back on a list opened over the whole screen brings the calendar back, the list half open under it.
             BackHandler(main != MainTab.CALENDAR) { vm.setMain(MainTab.CALENDAR) }
-            // A tapped day that moved the calendar on: Back returns to where it was (Wim, 2026-12-17, as Google Calendar).
+            // A day opened from Planning, Maand, Week or 3 dagen: Back returns there (Wim, 2026-12-17, as Google Calendar).
             BackHandler(main == MainTab.CALENDAR && view.backTo != null) { vm.back() }
+            // The month folded out under the title: Back folds it first, before anything else.
+            BackHandler(main == MainTab.CALENDAR && monthOpen) { monthOpen = false }
             // Back with the list half open folds it shut first.
             // Read in its own small scope: the sheet's state changes mid-drag and must not rebuild the whole screen.
             if (!wide && main == MainTab.CALENDAR) SheetBack(sheet.bottomSheetState) { scope.launch { sheet.bottomSheetState.partialExpand() } }
@@ -1028,7 +1089,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         // Of the room that is left beside the rail, a notch and the navigation buttons.
                         val listWidth = WindowLayout.listWidth(maxWidth.value).dp
                         Row(Modifier.fillMaxSize()) {
-                            calendar(Modifier.weight(1f).fillMaxHeight())
+                            calendar(Modifier.weight(1f).fillMaxHeight(), Dp.Unspecified)
                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             lists(Modifier.width(listWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow))
                         }
@@ -1064,6 +1125,14 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         LaunchedEffect(dragging, foldedForDrag) {
                             if (!dragging && !foldedForDrag) snapshotFlow { sheet.bottomSheetState.currentValue }.collect { vm.setSheetOpen(it == SheetValue.Expanded) }
                         }
+                        // The month folded out under the title and the half open list don't fit together:
+                        // opening the month folds the list shut, opening the list folds the month back.
+                        LaunchedEffect(monthOpen) {
+                            if (monthOpen && sheet.bottomSheetState.currentValue == SheetValue.Expanded) sheet.bottomSheetState.partialExpand()
+                        }
+                        LaunchedEffect(Unit) {
+                            snapshotFlow { sheet.bottomSheetState.targetValue }.collect { if (it == SheetValue.Expanded) monthOpen = false }
+                        }
                             BottomSheetScaffold(
                                 scaffoldState = sheet,
                                 topBar = calendarTop,
@@ -1092,7 +1161,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             ) { pad ->
                                 // The calendar ends on the shut drawer: the scaffold's padding already holds the drawer's
                                 // peek (Wim, 2026-12-16: no white band between the hours and the drawer).
-                                Box(Modifier.padding(pad).fillMaxSize()) { calendar(Modifier.fillMaxSize()) }
+                                BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+                                    calendar(Modifier.fillMaxSize(), maxHeight.coerceAtLeast(96.dp))
+                                }
                             }
                     }) {
                         Scaffold(topBar = listBar, snackbarHost = { BaseSnackbarHost(Modifier.padding(bottom = snackLift.dp)) }, contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) { pad ->
@@ -1154,7 +1225,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     .padding(end = 16.dp, bottom = fabBottom),
             ) {
                 when (main) {
-                    MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null, NewKinds.plusDay(view.wide && view.stage == CalView.MONTH, view.anchor, view.monthShown)) }
+                    MainTab.CALENDAR -> FabMenu(fabOpen, { fabOpen = it }, kinds) { onNew(it, null, NewKinds.plusDay(days, view.anchor, today)) }
                     // The same plain "+" on every tab (Wim, 2026-12-16), as on the calendar.
                     MainTab.TASKS -> TabFab(stringResource(R.string.task_add), { quickAdd = QuickAdd() }) { label -> Icon(Icons.Outlined.AddTask, label) }
                     MainTab.ROUTINES -> TabFab(stringResource(R.string.routine_new), { if (vm.routinesReady()) routineOpen = "" else { settingsStart = SettingsPage.ROUTINES; showSettings = true } }) { label -> RoutineAddIcon(label) }
@@ -1541,6 +1612,9 @@ private fun DrawerFilterButton(active: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** The views with an hour grid, which a pinch zooms. */
+private val TIMED_VIEWS = setOf(CalView.DAY, CalView.THREE_DAYS, CalView.WEEK)
+
 /** Which calendars and projects the calendar shows, with a dot while some are hidden (as Taken's and Tijd's filter). */
 @Composable
 private fun CalendarFilterButton(calendarIds: List<String>, settings: to.wim.planner.data.model.PlannerSettings, hidden: Set<String>, onClick: () -> Unit) {
@@ -1640,6 +1714,22 @@ private fun DrawerFilterSheet(
             }
         }
     }
+}
+
+/** The views (Planning, Maand, Week, 3 dagen, Dag) as a connected button group, in the app bar of a wide window. */
+/** The width from which the calendar's views fit in its top bar (rail, calendar and the 360 dp list). */
+private val VIEWS_IN_BAR_WIDTH = 1360.dp
+
+@Composable
+private fun ViewSwitch(current: CalView, onChoose: (CalView) -> Unit, modifier: Modifier = Modifier) {
+    ConnectedChoice(
+        options = VIEWS,
+        selected = VIEWS.first { it.view == current },
+        optionLabel = { stringResource(it.label) },
+        onChoose = { onChoose(it.view) },
+        modifier = modifier,
+        fill = false,
+    )
 }
 
 /** The icon and label of each kind "+" can make; the same in the FAB menu and the choice at a time. */

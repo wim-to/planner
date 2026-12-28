@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, clock, hhmm, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, shiftEnd, viewRange, weekday, ymd, weekNumber } from './dates.js';
+import { addDays, clock, hhmm, offsetISO, parseAny, loadWindow, periodTitle, rangeInside, shiftAnchor, shiftEnd, todayInView, viewRange, weekday, ymd } from './dates.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -124,6 +124,21 @@ test('moving an item keeps its length on the clock, also over a clock change', (
   assert.equal(hhmm(late), '02:30');
 });
 
+test('todayInView: only when the shown days or month hold today', () => {
+  const today = new Date(2026, 11, 14, 22, 10);
+  const at = (y, m, d) => new Date(y, m, d);
+  assert.equal(todayInView('day', at(2026, 11, 14), 1, today), true);
+  assert.equal(todayInView('day', at(2026, 11, 18), 1, today), false);
+  assert.equal(todayInView('3day', at(2026, 11, 12), 1, today), true);
+  assert.equal(todayInView('3day', at(2026, 11, 17), 1, today), false);
+  assert.equal(todayInView('week', at(2026, 11, 20), 1, today), true);
+  assert.equal(todayInView('week', at(2026, 11, 21), 1, today), false);
+  // Maand: today's month only, not the days of the months around it that fill its grid.
+  assert.equal(todayInView('month', at(2026, 11, 1), 1, today), true);
+  assert.equal(todayInView('month', at(2027, 0, 1), 1, today), false);
+  assert.equal(todayInView('month', at(2025, 11, 1), 1, today), false);
+});
+
 test('an end typed before the start stays once the new start comes before it (audit 2026-12-23, round 8)', () => {
   const d = (h) => new Date(2026, 11, 4, h);
   assert.equal(shiftEnd(d(14), d(11), d(10)).getTime(), d(11).getTime());
@@ -131,11 +146,4 @@ test('an end typed before the start stays once the new start comes before it (au
   // A time too early on the same day moves along to another day; an end on an earlier day stays.
   assert.equal(shiftEnd(d(10), d(9), new Date(2026, 11, 3, 10)).getTime(), new Date(2026, 11, 3, 9).getTime());
   assert.equal(shiftEnd(d(10), new Date(2026, 11, 2, 11), new Date(2026, 11, 2, 10)).getTime(), new Date(2026, 11, 2, 11).getTime());
-});
-
-test('weekNumber: the ISO number, also around New Year and for a week that starts on Sunday', () => {
-  assert.equal(weekNumber(new Date(2026, 11, 28)), 53);
-  assert.equal(weekNumber(new Date(2027, 0, 4)), 1);
-  assert.equal(weekNumber(new Date(2026, 11, 27)), 53);
-  assert.equal(weekNumber(new Date(2026, 5, 15)), 25);
 });

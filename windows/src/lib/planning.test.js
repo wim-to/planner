@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
-import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, listDrag, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, firstFree, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
+import { withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -302,13 +302,13 @@ test('stepItem moves one place up or down', () => {
   assert.deepEqual(stepItem(['a', 'b', 'c'], 2, -1), ['a', 'c', 'b']);
 });
 
-test('schedule list: every day, also an empty one and one that is not loaded yet', () => {
+test('schedule list: only days with items, today always, nothing for days not loaded yet', () => {
   const days = [0, 1, 2, 3].map((i) => new Date(2026, 10, 29 + i));
   const late = meeting(new Date(2026, 10, 30, 14), new Date(2026, 10, 30, 15), { id: 'b', title: 'Later' });
   const early = meeting(new Date(2026, 10, 30, 9), new Date(2026, 10, 30, 10), { id: 'a', title: 'Eerder' });
   const loadedRange = { from: new Date(2026, 10, 29), to: new Date(2026, 11, 2) };
   const out = scheduleDays({ days, today: new Date(2026, 10, 29, 12), events: [late, early], tasks: [], meetings: {}, projects: SLOT_PROJECTS, loadedRange });
-  assert.deepEqual(out.map((d) => [d.day.getDate(), d.loaded]), [[29, true], [30, true], [1, true], [2, false]]);
+  assert.deepEqual(out.map((d) => d.day.getDate()), [29, 30]);
   assert.equal(out[0].items.length, 0);
   assert.deepEqual(out[1].items.map((b) => b.event.title), ['Eerder', 'Later']);
 });
@@ -416,15 +416,13 @@ test('slotSequence plans a slot\'s tasks one after another', async () => {
 });
 
 
-test('the first free time of a day: after what is planned, at a whole quarter, null when the day is full', () => {
-  const at = (start, end) => ({ start, end });
-  assert.equal(firstFree([], 60, 480), 480);
-  assert.equal(firstFree([at(600, 700), at(480, 540)], 60, 480), 540);
-  assert.equal(firstFree([at(480, 540), at(570, 700)], 60, 480), 705);
-  // Overlapping ones, one that is over, and a start between two quarters.
-  assert.equal(firstFree([at(300, 400), at(480, 720), at(500, 530)], 30, 487), 720);
-  assert.equal(firstFree([], 30, 487), 495);
-  assert.equal(firstFree([at(480, 1410)], 60, 480), null);
+test('Planning items grow with their length up to a cap; all-day items are medium high', () => {
+  assert.equal(scheduleItemHeight(0), 44);
+  assert.equal(scheduleItemHeight(60), 61);
+  assert.equal(scheduleItemHeight(120), 78);
+  assert.equal(scheduleItemHeight(600), 112);
+  assert.equal(scheduleItemHeight(null), 64);
+  assert.ok(scheduleItemHeight(30) < scheduleItemHeight(90));
 });
 
 test('resizeEnd: snaps the dragged end, keeps a quarter and stops at midnight', () => {
@@ -1072,16 +1070,4 @@ test("somebody's own numbered notes under a project time's tasks stay (audit 202
   // As Google can give it back: a paragraph per line, so a blank line between each.
   const html = list('a', 'b', 'c').split('\n').map((x) => `<p>${x}</p>`).join('');
   assert.equal(withSlotNotes(`${html}<p>Zelf</p>`, list('b')), `${list('b')}\n\nZelf`);
-});
-
-test('an event dragged from the list lands beside the hours with its own length', () => {
-  const day = new Date(2026, 11, 29);
-  const ev = { id: 'e1', start: new Date(2026, 11, 29, 9), end: new Date(2026, 11, 29, 10, 30) };
-  const p = listDrag(ev, day);
-  assert.equal(p.type, 'event');
-  assert.equal(p.grabDay, day);
-  // Dropped at 14:00 on a grid of 48 px an hour.
-  assert.equal(dropStart(14 * 48, 48, p.offset, p.duration, p), 14 * 60);
-  assert.equal(p.duration, 90);
-  assert.equal(listDrag({ start: new Date(2026, 11, 29, 23), end: new Date(2026, 11, 30, 1) }, day).overMidnight, true);
 });

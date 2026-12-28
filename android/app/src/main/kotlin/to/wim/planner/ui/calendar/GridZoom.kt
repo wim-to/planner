@@ -3,7 +3,7 @@ package to.wim.planner.ui.calendar
 import kotlin.math.abs
 
 /**
- * Vertical zoom of the hour grid: one level, kept on this
+ * Vertical zoom of the hour grid (Dag, 3 dagen, Week): one level for the three views, kept on this
  * device only. 1 is the normal height; the PC and website have the same rules (gridZoom.js).
  */
 object GridZoom {

@@ -55,6 +55,19 @@ export function viewRange(view, anchor, weekStart = 1) {
 }
 
 /**
+ * Whether today is in view (Wim, 2026-12-15: Vandaag shows only when it is not, as on the phone):
+ * Maand on today's month, the other views when their days hold today. Planning and Maand scroll, so
+ * they report whether today's row is on screen themselves; this is only the answer before that.
+ */
+export function todayInView(view, anchor, weekStart = 1, today = new Date()) {
+  const a = dayStart(anchor);
+  const t = dayStart(today);
+  if (view === 'month') return a.getFullYear() === t.getFullYear() && a.getMonth() === t.getMonth();
+  const key = ymd(t);
+  return viewRange(view, a, weekStart).days.some((d) => ymd(d) === key);
+}
+
+/**
  * What is loaded for a view range: the whole month(s) it is in, from the week before to the week
  * after, so switching views and moving around inside that stretch needs no new load (as on Android).
  */
@@ -75,13 +88,6 @@ export const rangeInside = (range, loaded) => !!loaded && range.start >= loaded.
 export function shiftAnchor(view, anchor, dir) {
   if (view === 'month') return new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1);
   return addDays(dayStart(anchor), dir * (view === 'day' ? 1 : view === '3day' ? 3 : view === 'schedule' ? 28 : 7));
-}
-
-/** The ISO number of the week that starts on `start`: the one of its Thursday. */
-export function weekNumber(start) {
-  const thursday = addDays(start, (11 - start.getDay()) % 7);
-  const day = Date.UTC(thursday.getFullYear(), thursday.getMonth(), thursday.getDate());
-  return Math.floor((day - Date.UTC(thursday.getFullYear(), 0, 1)) / 864e5 / 7) + 1;
 }
 
 /** "HH:MM" of a moment, for a time field (24-hour, as <input type="time"> wants). */

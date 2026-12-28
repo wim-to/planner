@@ -6,7 +6,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * The first hours of the next day under the hour grid (Wim, 2026-12-27). They
+ * The first hours of the next day under the hour grid (Dag, 3 dagen, Week; Wim, 2026-12-27). They
  * fill the room that lets the last hours scroll clear of "+" and the timer, which was an empty strip.
  * Plain, so it is unit tested; everything in pixels unless it says otherwise.
  */

@@ -1,11 +1,11 @@
-// The one calendar view (lib/calendarStage.js): the full month and one week with its hours, or on a phone
-// the small month over the list of days and one day with its hours. Events, slots with their tasks,
+// The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // every other event with its linked tasks, loose planned tasks, the now line and the time lane.
 import { eventColor } from "../lib/eventStyle.js";
 import { dateTap } from "../lib/dateTap.js";
 import { placeName, statusKind } from "../lib/statusEvents.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+    Add16Regular,
     Airplane16Regular,
     Building16Regular,
     CalendarLtr16Regular,
@@ -13,7 +13,8 @@ import {
     Headphones16Regular,
     Home16Regular,
     Location16Regular,
-    ChevronDown16Regular,
+    ChevronLeft20Regular,
+    ChevronRight20Regular,
     ChevronUp16Regular,
     ErrorCircle16Regular,
     People16Regular,
@@ -30,11 +31,9 @@ import {
     sameDay,
     viewRange,
     weekday,
-    weekNumber,
     ymd,
     parseYMD,
 } from "../lib/dates.js";
-import { dayPart, scheduleWeeks, smallWeek } from "../lib/scheduleWeeks.js";
 import {
     DEFAULT_TASK_MINUTES,
     blockMenu,
@@ -44,11 +43,9 @@ import {
     dayBlocks,
     eventsLoadedOn,
     dropStart,
-    listDrag,
     overMidnight,
     chipLayout,
     titleLines,
-    isTall,
     insertIndex,
     minutesAt,
     moveItem,
@@ -56,7 +53,7 @@ import {
     keepTimeOnDay,
     planDays,
     scheduleDays,
-    firstFree,
+    scheduleItemHeight,
     snapTarget,
     taskMinutes,
     taskTimes,
@@ -68,6 +65,7 @@ import {
     inSlotWindow,
 } from "../lib/planning.js";
 import { totalsByDay } from "../lib/timeTracking.js";
+import { dotColorsByDay } from "../lib/dayDots.js";
 import {
     calIcon,
     compactOn,
@@ -79,9 +77,9 @@ import {
     typeOn,
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
-import { isDragging, onDragStart, retarget, startDrag, useDropTarget } from "../dnd.js";
+import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
 import { afterTouch } from "../lib/dragHold.js";
-import { gestureRunning, pointerGesture } from "../lib/pointerGesture.js";
+import { pointerGesture } from "../lib/pointerGesture.js";
 import { dwelt, edgeStep } from "../lib/edgeScroll.js";
 import {
     canDragEvent,
@@ -106,13 +104,9 @@ import { RoutineBlock, RoutineChip, routineColor } from "./RoutineCalendar.jsx";
 import { calendarMoments } from "../lib/routines.js";
 import { filterHidden } from "../lib/drawerFilter.js";
 import { hourLabel } from "../lib/format.js";
-import { blockPlace, dayOfWeek, dayParts, listSpan, plannedMinutes, smallMonthTop } from "../lib/calendarStage.js";
-import { HOLD_ARROW, HOLD_DAY, HOLD_PHONE, createDwell } from "../lib/dragDwell.js";
-import { createEdgePull } from "../lib/edgePull.js";
-import { Grip, useStage } from "./Stages.jsx";
-import { MORPH_MS, useStageMorph } from "./stageMorph.js";
+import { defaultView } from "../lib/settings.js";
 import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
-import { allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { MONTH_NARROW, MONTH_WIDE, allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import {
     COUNT,
     OVERSCAN,
@@ -129,6 +123,12 @@ import {
 import { linesIn, rowLines, stackLines } from "../lib/headerLines.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
 import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
+import {
+    bandPart,
+    monthsThatFit,
+    shownMonths,
+    shownRange,
+} from "../lib/miniMonths.js";
 
 /** Pixels: the height of a task with no end, and the least height of any block (one line of text). */
 const NO_END_ROW = 20;
@@ -142,13 +142,13 @@ const ROUTINE_MINUTES = 30;
 const clockOf = (min) =>
     `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 /**
- * A drop on a day. On the all-day row or a date of the week: a task is planned for the whole day, a routine
- * goes there without a time. On a day of the month or the list (`on`: { timed, loaded }, what the day holds),
- * which show no hours: a task or routine planned at a time keeps that time on the new day (Wim, 2026-12-14),
- * and a task without one gets the first free time (Wim, 2026-12-28), or the whole day when none is left.
- * An all-day event moves as many days as the pointer did, keeping its length; a timed one keeps its times.
+ * A drop on a whole day (the all-day row, a month day, a Planning day): a task is planned for the
+ * whole day, a routine goes there without a time. An all-day event moves as many days as the
+ * pointer did, keeping its length; a timed one keeps its times on that day (Wim, 2026-12-14, as
+ * on the phone). `keepTime` (Planning, which has no hours): a task or routine planned at a time
+ * keeps that time on the new day, as a timed event does; one without a time gets the whole day.
  */
-const dayDrop = (day, planAt, on = null) => ({
+const dayDrop = (day, planAt, keepTime = false) => ({
     accepts: (p) =>
         (p.type === "task" && canDay(p.task)) ||
         p.type === "routine" ||
@@ -162,7 +162,7 @@ const dayDrop = (day, planAt, on = null) => ({
             return st.dropRoutine(
                 p,
                 day,
-                on && p.moment ? p.moment.time || null : null,
+                keepTime && p.moment ? p.moment.time || null : null,
             );
         if (p.type === "event") {
             const to = p.ev.allDay
@@ -173,25 +173,14 @@ const dayDrop = (day, planAt, on = null) => ({
             return;
         }
         const timed =
-            on && canTime(p.task)
-                ? keepTimeOnDay(p.task, day, st.ownMinutes(p.task)) || freeTime(p.task, day, on)
+            keepTime && canTime(p.task)
+                ? keepTimeOnDay(p.task, day, st.ownMinutes(p.task))
                 : null;
         if (timed) planAt(p.task, timed.start, timed.minutes);
         // Whole days keep how many they are, as an all-day event does.
         else planAt(p.task, day, 0, true, planDays(p.task));
     },
 });
-
-/** The first free time for `task` on `day`, from the hours the calendar starts at and not before now. Null: no room, or whole days. */
-function freeTime(task, day, { timed, loaded }) {
-    if (!loaded || task.ps) return null;
-    const st = useStore.getState();
-    const now = new Date();
-    const from = Math.max(st.settings.hours.from * 60, sameDay(day, now) ? minutesOfDay(now) : 0);
-    const minutes = st.ownMinutes(task);
-    const at = firstFree(timed.filter((b) => !isFree(b)), minutes, from);
-    return at === null ? null : { start: atMinutes(day, at), minutes };
-}
 
 export function useVisibleData() {
     const events = useStore((s) => s.events);
@@ -289,162 +278,26 @@ export function useColors() {
     return colorsOf(settings, calColor, sourceColorsOf(settings.projects, tasksMap));
 }
 
-/** The heights of the small month (px): its weekday names and a week. */
-const MINI_HEAD = 24;
-const MINI_ROW = 46;
-/** The height of the dates above the hours of a phone (px): where the edge is there. */
-const WEEK_HEAD = 60;
-
-const sizeOf = (el) => ({ width: el ? el.clientWidth : 0, height: el ? el.clientHeight : 0 });
-
 export function Calendar() {
-    const stage = useStage();
-    const phone = useMedia("(max-width: 599px)");
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
+    const anchor = useStore((s) => s.device.anchor);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    // Kept per view, day and week start: new day arrays each render made every month week rebuild its blocks (audit 2026-12-16).
+    const range = useMemo(() => viewRange(view, parseYMD(anchor), weekStart), [view, anchor, weekStart]);
     return (
         <>
+            <MiniMonth />
             <LoadBanner />
-            {phone ? <Stacked stage={stage} /> : <Full stage={stage} />}
-        </>
-    );
-}
-
-// An item held on a day or an arrow while it is dragged goes there (lib/dragDwell.js).
-const dwell = createDwell({
-    settle: (done) =>
-        setTimeout(() => {
-            retarget();
-            done();
-        }, MORPH_MS + 40),
-});
-/** The handlers of a drop target that does `go` once an item is held on it for `ms`. */
-const holdOn = (key, ms, go) => ({ onHover: () => dwell.over(key, ms, go), onLeave: () => dwell.out(key) });
-
-// Ctrl + scroll that opened or closed a week does nothing more until it rests, or it would go on zooming there.
-let zoomed = 0;
-const zoomBusy = () => {
-    const now = performance.now();
-    const busy = now - zoomed < 350;
-    if (busy) zoomed = now;
-    return busy;
-};
-const zoomDone = () => (zoomed = performance.now());
-
-/** Wide: the full month, or one week over the whole calendar; the week's arrow goes from one to the other. */
-function Full({ stage }) {
-    const box = useRef(null);
-    useStageMorph(box, stage);
-    return (
-        <div className="stages-box">
-            <div className="stages full" ref={box}>
-                {stage === "month" ? (
-                    <MonthGrid />
-                ) : (
-                    <>
-                        <WeekHead />
-                        <WeekBody />
-                    </>
-                )}
-            </div>
-        </div>
-    );
-}
-
-/**
- * The arrow under a week's number: it opens that week over the whole calendar, and stands in the same
- * place there to close it again (Wim, 2026-12-28). An item held on it while it is dragged does so too.
- */
-function WeekToggle({ keys, open = false }) {
-    const t = useT();
-    const n = weekNumber(parseYMD(keys[0]));
-    const go = () => {
-        const s = useStore.getState();
-        if (open) s.setView("month");
-        else s.openDay(parseYMD(dayOfWeek(keys, s.device.anchor, ymd(new Date(s.now)))));
-    };
-    const ref = useDropTarget({ accepts: () => true, ...holdOn(`${open ? "close" : "open"}:${keys[0]}`, HOLD_ARROW, go) });
-    const label = open ? t("cal.toMonth") : t("cal.openWeek", { n });
-    return (
-        <button
-            type="button"
-            ref={ref}
-            className="week-toggle"
-            aria-expanded={open}
-            aria-label={label}
-            title={label}
-            // Holding it makes no new item, as holding a day does.
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={go}
-        >
-            <span aria-hidden="true">{n}</span>
-            {open ? <ChevronUp16Regular aria-hidden="true" /> : <ChevronDown16Regular aria-hidden="true" />}
-        </button>
-    );
-}
-
-/** The size of a box, kept up to date. */
-function useSize(ref) {
-    const [size, setSize] = useState({ width: 0, height: 0 });
-    useLayoutEffect(() => {
-        const el = ref.current;
-        const measure = () =>
-            setSize((old) => {
-                const now = sizeOf(el);
-                return old.width === now.width && old.height === now.height ? old : now;
-            });
-        measure();
-        if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => ro.disconnect();
-    }, [ref]);
-    return size;
-}
-
-/** The stage whose edge is nearest to `at`: what shows while the grip is pulled. */
-const nearest = (stops, at) =>
-    Object.keys(stops).reduce((best, s) => (Math.abs(stops[s] - at) < Math.abs(stops[best] - at) ? s : best));
-
-/**
- * A phone: the small month over the list of days, or a row of dates over the hours of one day (Wim,
- * 2026-12-28), with the grip on the edge between them. A dragged item goes to the hours by itself; held on
- * the grip, it opens the month again.
- */
-function Stacked({ stage }) {
-    const box = useRef(null);
-    const { height } = useSize(box);
-    const [pull, setPull] = useState(null);
-    // With the Taken dock open there is less room: fewer whole weeks, so the list keeps a part.
-    const rows = Math.min(5, Math.max(1, Math.floor((height * 0.6 - MINI_HEAD) / MINI_ROW)));
-    const small = MINI_HEAD + rows * MINI_ROW;
-    const stops = () => ({ month: small, week: Math.min(WEEK_HEAD, small - 1) });
-    const shown = pull === null ? stage : nearest(stops(), pull);
-    useEffect(
-        () =>
-            onDragStart((source) => {
-                if (stage !== "month") return;
-                const day = source?.closest("[data-day]")?.dataset.day;
-                const s = useStore.getState();
-                if (day) s.pickDay(parseYMD(day));
-                s.setView("week");
-            }),
-        [stage],
-    );
-    const ref = useDropTarget({
-        accepts: () => stage === "week",
-        ...holdOn("grip", HOLD_PHONE, () => useStore.getState().setView("month")),
-    });
-    return (
-        <div className={`stages stacked${pull === null ? "" : " pulled"}`} ref={box}>
-            {height > 0 && (
-                <div className="stage-month" style={{ height: pull ?? (stage === "month" ? small : "auto") }}>
-                    {shown === "month" ? <MonthGrid mini={MINI_ROW} /> : <WeekHead />}
-                </div>
+            {view === "month" ? (
+                <MonthGrid anchor={anchor} />
+            ) : view === "schedule" ? (
+                <ScheduleList start={range.start} />
+            ) : (
+                <TimeGrid days={range.days} />
             )}
-            <div ref={ref} className="grip-target">
-                <Grip stage={stage} stops={stops} onPull={setPull} />
-            </div>
-            {height > 0 && (shown === "month" ? <ScheduleList /> : <WeekBody />)}
-        </div>
+        </>
     );
 }
 
@@ -545,11 +398,9 @@ function kindIcon(kind) {
  * While something is dragged and held near the top or bottom of `scroller` (the hours, the Planning
  * list), it scrolls on, faster the closer to the edge, up to `max` pixels a frame; what lies under
  * the pointer is asked again as it moves under a pointer held still (as on the phone). `gutter`:
- * the hour labels at the left, which don't scroll it. `onScrolled`: told before each step it scrolls.
+ * the hour labels at the left, which don't scroll it.
  */
-function useDragEdgeScroll(scroller, max, gutter = 0, onScrolled = null, zone = 48) {
-    const scrolled = useRef(onScrolled);
-    scrolled.current = onScrolled;
+function useDragEdgeScroll(scroller, max, gutter = 0) {
     useEffect(() => {
         let y = null;
         let x = null;
@@ -562,7 +413,7 @@ function useDragEdgeScroll(scroller, max, gutter = 0, onScrolled = null, zone = 
             const r = el && el.getBoundingClientRect();
             const step =
                 el && y != null && isDragging() && x >= r.left + gutter && x <= r.right
-                    ? edgeStep(y, r.top, r.bottom, zone, max)
+                    ? edgeStep(y, r.top, r.bottom, 48, max)
                     : 0;
             if (!step) {
                 since = null;
@@ -572,7 +423,6 @@ function useDragEdgeScroll(scroller, max, gutter = 0, onScrolled = null, zone = 
             frame = requestAnimationFrame(tick);
             if (!dwelt(since, now)) return;
             const before = el.scrollTop;
-            if (scrolled.current) scrolled.current();
             el.scrollTop += step;
             if (el.scrollTop !== before) retarget();
         };
@@ -586,7 +436,7 @@ function useDragEdgeScroll(scroller, max, gutter = 0, onScrolled = null, zone = 
             window.removeEventListener("pointermove", move);
             if (frame) cancelAnimationFrame(frame);
         };
-    }, [scroller, max, gutter, zone]);
+    }, [scroller, max, gutter]);
 }
 
 function useHourHeight(scroller, hours) {
@@ -616,29 +466,19 @@ function useHourHeight(scroller, hours) {
  * Vertical zoom of the hour grid: Ctrl + scroll and a trackpad pinch (both arrive as a wheel
  * event with Ctrl), Safari's pinch (gesture events) and a two-finger pinch on a touch screen. The
  * time under the pointer stays where it is: the returned ref holds that time until the grid has
- * its new height. One level for this device only (Wim, 2026-12-14). `onOut`: zoomed out past the smallest hours.
+ * its new height. One level for Dag, 3 dagen and Week, this device only (Wim, 2026-12-14).
  */
-function useGridZoom(scroller, hourH, onOut) {
+function useGridZoom(scroller, hourH) {
     const anchor = useRef(null);
     const hour = useRef(hourH);
     hour.current = hourH;
-    const out = useRef(onOut);
-    out.current = onOut;
     useEffect(() => {
         const el = scroller.current;
         if (!el) return;
         const zoomBy = (factor, clientY) => {
-            if (zoomBusy()) return;
             const { device, setGridZoom } = useStore.getState();
             const next = clampZoom(device.gridZoom * factor);
-            if (next === device.gridZoom) {
-                // Zoomed out as far as the hours go: further is the month.
-                if (factor < 1 && out.current) {
-                    zoomDone();
-                    out.current();
-                }
-                return;
-            }
+            if (next === device.gridZoom) return;
             const focus = clientY - el.getBoundingClientRect().top;
             anchor.current = { scroll: el.scrollTop, focus, hour: hour.current };
             setGridZoom(next);
@@ -708,127 +548,27 @@ function useGridZoom(scroller, hourH, onOut) {
     return anchor;
 }
 
-const sameDays = keepLast((key, weekStart) => viewRange("week", parseYMD(key), weekStart).days);
-
-/**
- * The week: its days and where every column lies ({left, width} as parts of the width), all equally wide. On
- * a phone only the chosen day has room (`one`, its place); the others stay in the page without it.
- */
-function useWeek() {
-    const anchor = useStore((s) => s.device.anchor);
-    const weekStart = useStore((s) => s.settings.weekStart);
-    const phone = useMedia("(max-width: 599px)");
-    const days = sameDays(anchor, weekStart);
-    const one = phone ? Math.max(0, days.findIndex((d) => ymd(d) === anchor)) : -1;
-    const parts = useMemo(() => dayParts(7, one), [one]);
-    const gutter = phone ? 40 : 56;
-    const cols = `${gutter}px ${days.map((_, i) => (one < 0 || i === one ? "minmax(0, 1fr)" : "0")).join(" ")}`;
-    return { days, one, parts, cols, gutter, phone };
-}
-
-/** What shows as free, or is time away, is no planned time. */
-const isFree = (b) => b.type === "event" && (b.kind === "away" || showsFree(b.event));
-
-/** The time planned on a day (minutes) and how a screen reader hears it. */
-function useDayLoad() {
+function TimeGrid({ days }) {
     const t = useT();
-    const dur = useDuration();
-    return (timed) => {
-        const minutes = plannedMinutes(timed, isFree);
-        return { minutes, text: minutes ? t("shell.goalPlanned", { d: dur(minutes) }) : "" };
-    };
-}
-
-/** All time entries: Toggl Track's (read only) share the lane and the day totals with Notion's. */
-function useEntries() {
-    const notion = useStore((s) => s.entries);
-    const toggl = useStore((s) => s.togglEntries);
-    return useMemo(() => (toggl.length ? [...notion, ...toggl] : notion), [notion, toggl]);
-}
-
-/** The handlers of an element a finger swipes sideways: `onSwipe(1)` on, `onSwipe(-1)` back. What lies under the finger isn't clicked then. */
-function useSwipe(onSwipe) {
-    const from = useRef(null);
-    const swiped = useRef(false);
-    return {
-        onPointerDown: (e) => {
-            swiped.current = false;
-            from.current = e.pointerType === "touch" && e.isPrimary ? { x: e.clientX, y: e.clientY } : null;
-        },
-        onPointerUp: (e) => {
-            const start = from.current;
-            from.current = null;
-            if (!start || isDragging()) return;
-            const dx = e.clientX - start.x;
-            if (Math.abs(dx) < 40 || Math.abs(dx) < 2 * Math.abs(e.clientY - start.y)) return;
-            swiped.current = true;
-            onSwipe(dx < 0 ? 1 : -1);
-        },
-        onPointerCancel: () => (from.current = null),
-        onClickCapture: (e) => {
-            if (!swiped.current) return;
-            swiped.current = false;
-            e.preventDefault();
-            e.stopPropagation();
-        },
-    };
-}
-
-/** The dates above the hours, with the arrow back to the month before them. A finger that swipes over them goes a week on or back. */
-function WeekHead() {
-    const { days, one, cols, phone } = useWeek();
-    const now = useStore((s) => s.now);
-    const pickDay = useStore((s) => s.pickDay);
-    const entries = useEntries();
-    const data = useVisibleData();
-    const load = useDayLoad();
-    const totals = useMemo(() => totalsByDay(entries, new Date(now), ymd), [entries, now]);
-    const loads = useMemo(() => days.map((d) => dayBlocks({ day: d, ...data }).timed), [days, data]);
-    const swipe = useSwipe((by) => useStore.getState().step(by));
-    return (
-        <div
-            data-open-week={ymd(days[0])}
-            className={`grid-head gutter week-head${phone ? " phone" : ""}`}
-            style={{ gridTemplateColumns: phone ? "repeat(7, minmax(0, 1fr))" : cols }}
-            {...swipe}
-        >
-            {!phone && <WeekToggle open keys={days.map(ymd)} />}
-            {days.map((d, i) => (
-                <DayHead
-                    key={weekday(d, days[0].getDay())}
-                    day={d}
-                    today={sameDay(d, new Date(now))}
-                    chosen={i === one}
-                    phone={phone}
-                    load={load(loads[i])}
-                    total={totals[ymd(d)]}
-                    onOpen={() => pickDay(d)}
-                />
-            ))}
-        </div>
-    );
-}
-
-/** The week under its dates: what takes whole days, then the hours. */
-function WeekBody() {
-    const t = useT();
-    const { days, one, parts, cols, gutter, phone: narrow } = useWeek();
     const hours = useStore((s) => s.settings.hours);
     const timeFormat = useStore((s) => s.settings.timeFormat);
-    const entries = useEntries();
+    const notionEntries = useStore((s) => s.entries);
+    const togglEntries = useStore((s) => s.togglEntries);
+    // Toggl Track's entries (read only) share the lane and the day totals.
+    const entries = useMemo(
+        () =>
+            togglEntries.length
+                ? [...notionEntries, ...togglEntries]
+                : notionEntries,
+        [notionEntries, togglEntries],
+    );
     const now = useStore((s) => s.now);
+    const openDay = useStore((s) => s.openDay);
     const openPanel = useStore((s) => s.openPanel);
     const data = useVisibleData();
-    // The day of a phone. The hour labels and the edge of the all-day row belong to it; seven days have no such one.
-    const main = narrow ? days[one] : null;
-    /** The place of days `first` to `last` over the columns. */
-    const over = (first, last) => ({
-        left: `calc(${parts[first].left * 100}% + 2px)`,
-        width: `calc(${(parts[last].left + parts[last].width - parts[first].left) * 100}% - 4px)`,
-    });
     const scroller = useRef(null);
-    // A tap on the hour column of a phone makes something at that hour; one on the free part of the
-    // all-day row for that whole day (Wim, 2026-12-09).
+    // A click on the hour column makes something at that hour, on the first day shown; one on the
+    // all-day row (its label or a free part of a day) for that whole day (Wim, 2026-12-09).
     const newAtHour = (e) => {
         const min = minutesAt(
             e.clientY - e.currentTarget.getBoundingClientRect().top,
@@ -838,29 +578,34 @@ function WeekBody() {
         );
         openPanel({
             type: "new",
-            start: atMinutes(main, min).getTime(),
-            end: atMinutes(main, min + 60).getTime(),
+            start: atMinutes(days[0], min).getTime(),
+            end: atMinutes(days[0], min + 60).getTime(),
             moment: true,
         });
     };
     // The height that fits the day range, times this device's zoom (Ctrl + scroll, a pinch).
     const zoom = useStore((s) => s.device.gridZoom);
     const hourH = zoomedHour(useHourHeight(scroller, hours), zoom);
-    const anchor = useGridZoom(scroller, hourH, narrow ? null : () => useStore.getState().setView("month"));
-    useEdgePull(scroller, narrow ? 1 : 7);
+    const anchor = useGridZoom(scroller, hourH);
     // Held near the top or bottom of the hours while dragging, they scroll on, so an hour off
-    // screen can be reached. Not over the hour labels, as on the phone.
-    useDragEdgeScroll(scroller, 6, gutter);
+    // screen can be reached. Not over the hour labels (56 px), as on the phone.
+    useDragEdgeScroll(scroller, 6, 56);
+    const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
+    const totals = useMemo(
+        () => totalsByDay(entries, new Date(now), ymd),
+        [entries, now],
+    );
     const blocks = useMemo(
         () => days.map((d) => dayBlocks({ day: d, ...data })),
         [days, data],
     );
     // A narrow window shows three lines and "+N" for a day with more; "+N" opens the whole row
     // and the arrow under "Hele dag" folds it again (PC-04).
+    const narrow = useMedia("(max-width: 599px)");
     const [allDayOpen, setAllDayOpen] = useState(false);
     const allDayBars = useMemo(
-        () => allDayRow(blocks.map((b, i) => (narrow && i !== one ? [] : b.allDay)), narrow && !allDayOpen, (b) => b.id),
-        [blocks, narrow, one, allDayOpen],
+        () => allDayRow(blocks.map((b) => b.allDay), narrow && !allDayOpen, (b) => b.id),
+        [blocks, narrow, allDayOpen],
     );
     // Everything under the dates stacks per day (lib/headerLines.js, as the phone): the day line
     // first, then the all-day bars, each on the first free line of its day(s), so a day without a
@@ -868,10 +613,10 @@ function WeekBody() {
     const stacked = useMemo(
         () =>
             stackLines(
-                blocks.map((b, i) => (b.labels && b.labels.length && (!narrow || i === one) ? [{ dayLine: true, id: `dl:${i}`, labels: b.labels }] : [])),
+                blocks.map((b, i) => (b.labels && b.labels.length ? [{ dayLine: true, id: `dl:${i}`, labels: b.labels }] : [])),
                 allDayBars.bars,
             ),
-        [blocks, allDayBars, narrow, one],
+        [blocks, allDayBars],
     );
     const moreLine = allDayBars.hidden.map((n, col) => (n ? linesIn(stacked, col) : 0));
     const lines = Math.max(rowLines(stacked), ...moreLine.map((l, col) => (allDayBars.hidden[col] ? l + 1 : 0)));
@@ -899,6 +644,22 @@ function WeekBody() {
                 "--hour": `${hourH}px`,
             }}
         >
+            <div
+                className="grid-head gutter"
+                style={{ gridTemplateColumns: cols }}
+            >
+                <div />
+                {days.map((d) => (
+                    <DayHead
+                        key={ymd(d)}
+                        day={d}
+                        today={sameDay(d, today)}
+                        total={totals[ymd(d)]}
+                        onOpen={() => openDay(d)}
+                        count={days.length}
+                    />
+                ))}
+            </div>
             {/* Only as high as the days on screen need and gone when nothing is there (as the phone): the
                 dates then take a whole-day drop. An item on several days is one bar (weekLayout). */}
             {lines > 0 && (
@@ -911,7 +672,7 @@ function WeekBody() {
             >
                 <div
                     className="gutter-label"
-                    onClick={() => main && openAllDay(openPanel, main)}
+                    onClick={() => openAllDay(openPanel, days[0])}
                 >
                     {narrow && allDayOpen && allDayBars.foldable && (
                         <IconButton
@@ -933,10 +694,10 @@ function WeekBody() {
                     {stacked.map((bar) => (
                         <div
                             key={bar.item.id}
-                            data-item={bar.item.id}
                             className={bar.item.dayLine ? "mbar head-line" : "mbar"}
                             style={{
-                                ...over(bar.first, bar.last),
+                                left: `calc(${(bar.first / days.length) * 100}% + 2px)`,
+                                width: `calc(${((bar.last - bar.first + 1) / days.length) * 100}% - 4px)`,
                                 top: 2 + bar.line * 22,
                             }}
                         >
@@ -945,8 +706,7 @@ function WeekBody() {
                                     labels={bar.item.labels}
                                     past={pastDay(days[bar.first], today)}
                                     max={5}
-                                    // No room for the names: the first one opens.
-                                    onOpenDay={() => openPanel({ type: "event", calId: bar.item.labels[0].event.calId, id: bar.item.labels[0].event.id })}
+                                    onOpenDay={() => openDay(days[bar.first])}
                                     className="one-line"
                                 />
                             ) : (
@@ -956,7 +716,6 @@ function WeekBody() {
                                     past={blockPast(bar.item, now)}
                                     firstDay={days[bar.first]}
                                     span={bar.last - bar.first + 1}
-                                    part={narrow ? dayPart(bar.item, days[bar.first]) : null}
                                 />
                             )}
                         </div>
@@ -969,7 +728,8 @@ function WeekBody() {
                                 className="planned-toggle mbar"
                                 aria-expanded="false"
                                 style={{
-                                    ...over(col, col),
+                                    left: `calc(${(col / days.length) * 100}% + 2px)`,
+                                    width: `calc(${100 / days.length}% - 4px)`,
                                     top: 2 + moreLine[col] * 22,
                                 }}
                                 onClick={() => setAllDayOpen(true)}
@@ -981,7 +741,7 @@ function WeekBody() {
                 </div>
             </div>
             )}
-            <div className={`scroller${narrow ? " one-day" : ""}`} ref={scroller}>
+            <div className="scroller" ref={scroller}>
                 <div
                     className="grid-body"
                     style={{ gridTemplateColumns: cols, height: 24 * hourH }}
@@ -989,7 +749,7 @@ function WeekBody() {
                     <div
                         className="hours"
                         aria-hidden="true"
-                        onClick={main ? newAtHour : undefined}
+                        onClick={newAtHour}
                     >
                         {Array.from({ length: 23 }, (_, i) => (
                             <div
@@ -1003,7 +763,6 @@ function WeekBody() {
                     </div>
                     {days.map((d, i) => (
                         <DayColumn
-                            away={narrow && i !== one}
                             key={ymd(d)}
                             day={d}
                             blocks={blocks[i].timed}
@@ -1020,60 +779,18 @@ function WeekBody() {
 }
 
 /**
- * Scrolled past the end of the hours, the calendar goes on to the next day (`days` 1) or week (7), only after
- * a longer pull (lib/edgePull.js): down at its first hours, up at its last.
+ * A day's date above the grid, with the time logged that day under it (as the phone); it opens that
+ * day. A whole-day drop on it plans for the whole day (when the all-day row is not there, it is the
+ * only place for one); a right-click makes something for the whole day.
  */
-function useEdgePull(scroller, days) {
-    useEffect(() => {
-        const el = scroller.current;
-        const pull = createEdgePull();
-        const edges = () => ({ top: el.scrollTop <= 0, end: el.scrollTop + el.clientHeight >= el.scrollHeight - 1 });
-        const go = (by) => {
-            if (!by) return;
-            const s = useStore.getState();
-            s.pickDay(addDays(parseYMD(s.device.anchor), by * days));
-            el.scrollTop = by > 0 ? 0 : el.scrollHeight;
-        };
-        const onWheel = (e) => !e.ctrlKey && !e.shiftKey && go(pull.wheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY, edges(), e.timeStamp));
-        const onTouchMove = (e) => e.touches.length === 1 && !isDragging() && !gestureRunning() && go(pull.touch(e.touches[0].clientY, edges()));
-        const lift = () => pull.lift();
-        // While the browser scrolls it reports only a few of the finger's moves: where it lets go counts too.
-        const onTouchEnd = (e) => {
-            if (!e.touches.length && !isDragging() && !gestureRunning()) go(pull.touch(e.changedTouches[0].clientY, edges()));
-            lift();
-        };
-        el.addEventListener("wheel", onWheel, { passive: true });
-        el.addEventListener("touchmove", onTouchMove, { passive: true });
-        el.addEventListener("touchstart", onTouchMove, { passive: true });
-        el.addEventListener("touchend", onTouchEnd);
-        el.addEventListener("touchcancel", lift);
-        return () => {
-            el.removeEventListener("wheel", onWheel);
-            el.removeEventListener("touchmove", onTouchMove);
-            el.removeEventListener("touchstart", onTouchMove);
-            el.removeEventListener("touchend", onTouchEnd);
-            el.removeEventListener("touchcancel", lift);
-        };
-    }, [scroller, days]);
-}
-
-/**
- * A day's date above the hours, with the time logged that day under it (as the phone). On a phone a tap
- * chooses the day, and an item held on it brings that day's hours. A click on a date whose hours show makes
- * something for the whole day, as a right-click does; a whole-day drop on it plans for the whole day (when
- * the all-day row is not there, it is the only place for one).
- */
-function DayHead({ day, today, chosen, phone, load, total, onOpen }) {
+function DayHead({ day, today, total, onOpen, count = 1 }) {
     const t = useT();
     const locale = useLocale();
     const dur = useDuration();
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
-    const ref = useDropTarget({
-        ...dayDrop(day, planAt),
-        ...(phone && !chosen ? holdOn(`date:${ymd(day)}`, HOLD_PHONE, onOpen) : {}),
-    });
-    const newHere = dateTap(!phone || chosen) === "newAllDay";
+    const ref = useDropTarget(dayDrop(day, planAt));
+    const newHere = dateTap(count) === "newAllDay";
     // Holding the date makes a whole-day item too, as in the month and on the phone (Wim, 2026-12-18).
     const held = useRef(false);
     const touch = useRef(false);
@@ -1082,7 +799,7 @@ function DayHead({ day, today, chosen, phone, load, total, onOpen }) {
     return (
         <div
             ref={ref}
-            className={`day-head${today ? " today" : ""}${chosen ? " chosen" : ""}${isWeekend(day) ? " weekend" : ""}`}
+            className={`day-head ${today ? "today" : ""}`}
             onPointerDownCapture={(e) => {
                 touch.current = e.pointerType === "touch";
                 held.current = false;
@@ -1096,10 +813,17 @@ function DayHead({ day, today, chosen, phone, load, total, onOpen }) {
         >
             <button
                 type="button"
-                className="day-tile"
-                aria-current={today ? "date" : undefined}
-                aria-pressed={phone ? chosen : undefined}
-                aria-label={[longDate(day, locale), load.text, newHere ? t("cal.newAllDay") : ""].filter(Boolean).join(", ")}
+                aria-label={[
+                    day.toLocaleDateString(locale, {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                    }),
+                    newHere ? t("cal.newAllDay") : null,
+                ]
+                    .filter(Boolean)
+                    .join(", ")}
+                // In Dag the date makes a whole-day item; elsewhere it opens Dag (Wim, 2026-12-18, lib/dateTap.js).
                 title={newHere ? t("cal.newAllDay") : undefined}
                 onPointerDown={(e) => e.button === 0 && e.isPrimary && press.down(e.clientX, e.clientY)}
                 onPointerMove={(e) => press.move(e.clientX, e.clientY)}
@@ -1123,6 +847,16 @@ function DayHead({ day, today, chosen, phone, load, total, onOpen }) {
                 </span>
                 <span className="dnum">{day.getDate()}</span>
             </button>
+            {!newHere && (
+                /* Beside the date in 3 dagen and Week, shown on hover or focus: a whole-day item, as a hold on the phone. */
+                <IconButton
+                    className="icon-btn day-new"
+                    label={t("cal.newAllDay")}
+                    onClick={() => openAllDay(openPanel, day)}
+                >
+                    <Add16Regular />
+                </IconButton>
+            )}
             {total ? (
                 <span className="total" title={t("time.loggedToday")}>
                     {/* A timer icon in front, as on the phone, so the length doesn't read as a clock time. */}
@@ -1133,9 +867,6 @@ function DayHead({ day, today, chosen, phone, load, total, onOpen }) {
         </div>
     );
 }
-
-/** "maandag 28 december", for a screen reader and the list. */
-const longDate = (day, locale) => day.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
 
 /**
  * The icon of a group on the day line, in its calendar's colour: the compact calendar's own icon,
@@ -1305,10 +1036,9 @@ function OverdueMark({ task, locale, time = false }) {
 /**
  * `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11).
  * In the all-day row (`firstDay`: the day the bar starts on, `span`: its days shown) an all-day
- * event you may move drags to another day too (Wim, 2026-12-14). `part`: which day of several this is
- * (dayPart), on a phone, where only that day shows.
+ * event you may move drags to another day too (Wim, 2026-12-14).
  */
-function BlockChip({ block, past = false, drag = true, firstDay, span = 1, part = null }) {
+function BlockChip({ block, past = false, drag = true, firstDay, span = 1 }) {
     if (block.type === "routine") return <RoutineChip block={block} drag={drag} />;
     return (
         <ItemChip
@@ -1317,12 +1047,11 @@ function BlockChip({ block, past = false, drag = true, firstDay, span = 1, part 
             drag={drag}
             firstDay={firstDay}
             span={span}
-            part={part}
         />
     );
 }
 
-function ItemChip({ block, past, drag, firstDay, span, part }) {
+function ItemChip({ block, past, drag, firstDay, span }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
     const calendars = useStore((s) => s.calendars);
@@ -1437,11 +1166,6 @@ function ItemChip({ block, past, drag, firstDay, span, part }) {
                     {kindIcon("slot")}
                     <span className="ellipsis">{title}</span>
                 </>
-            ) : part ? (
-                <>
-                    <span className="ellipsis">{title}</span>
-                    <span className="chip-part">{partText(part, t)}</span>
-                </>
             ) : (
                 title
             )}
@@ -1450,7 +1174,7 @@ function ItemChip({ block, past, drag, firstDay, span, part }) {
     );
 }
 
-function DayColumn({ day, away, blocks, hourH, today, now, entries }) {
+function DayColumn({ day, blocks, hourH, today, now, entries }) {
     const t = useT();
     const dropRoutine = useStore((s) => s.dropRoutine);
     const locale = useLocale();
@@ -1654,10 +1378,9 @@ function DayColumn({ day, away, blocks, hourH, today, now, entries }) {
     const dayEntries = entries.filter(
         (en) => en.start && sameDay(en.start, day),
     );
-    const place = (b) => blockPlace(b);
     return (
         <div
-            className={`col${isWeekend(day) ? " weekend" : ""}${away ? " away" : ""}`}
+            className={`col ${today ? "today" : ""}`}
             ref={setRefs}
             onPointerDown={onPointerDown}
             onClick={onClick}
@@ -1674,7 +1397,6 @@ function DayColumn({ day, away, blocks, hourH, today, now, entries }) {
                     <RoutineBlock
                         key={b.id}
                         block={b}
-                        place={place(b)}
                         hourH={hourH}
                         rowH={NO_END_ROW}
                     />
@@ -1682,7 +1404,6 @@ function DayColumn({ day, away, blocks, hourH, today, now, entries }) {
                     <Block
                         key={b.id}
                         block={b}
-                        place={place(b)}
                         day={day}
                         hourH={hourH}
                         now={now}
@@ -1753,7 +1474,7 @@ function DayColumn({ day, away, blocks, hourH, today, now, entries }) {
     );
 }
 
-function Block({ block, place, day, hourH, now, snap }) {
+function Block({ block, day, hourH, now, snap }) {
     const t = useT();
     useLocale();
     const colors = useColors();
@@ -1789,6 +1510,7 @@ function Block({ block, place, day, hourH, now, snap }) {
         ? (calendars.find((c) => c.id === ev.calId) || {}).writable !== false &&
           (ev.organizerSelf || !ev.hasGuests)
         : true;
+    const width = 100 / block.cols;
     const style = {
         top: (block.start / 60) * hourH,
         height: noEnd
@@ -1797,7 +1519,8 @@ function Block({ block, place, day, hourH, now, snap }) {
                   NO_END_ROW,
                   (((resizeTo ?? block.end) - block.start) / 60) * hourH - 2,
               ),
-        ...place,
+        left: `calc(${block.col * width}% + 2px)`,
+        width: `calc(${width}% - 10px)`,
         "--c": colors.blockColor(block),
     };
     // Every timed event takes tasks: a slot in its description, any other event (with or without
@@ -2015,8 +1738,7 @@ function Block({ block, place, day, hourH, now, snap }) {
     return (
         <div
             ref={setRefs}
-            data-item={block.id}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${isTall(style.height) ? "tall" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
+            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
             style={wraps ? { ...style, "--title-lines": titleLines(style.height) } : style}
             role="group"
             aria-label={title}
@@ -2142,35 +1864,30 @@ function OwnTime({ task, block }) {
     return own ? <span className="own-time">{fmtTime(own.start)}</span> : null;
 }
 
-/** Where the full and the small month are scrolled to; outside them, so Back from a clicked day finds the same weeks. */
+/** Where Maand is scrolled to; outside the view, so Back from a clicked day finds the same weeks. */
 const monthFollow = createMonthFollow();
-const smallFollow = createMonthFollow();
 
 /**
- * The month: five weeks fill the calendar and the weeks scroll up and down without end (Wim, 2026-12-28, as
- * the phone), with only those on and near the screen drawn. The title follows the month in the middle; the
- * chosen day stays. `mini`: the small month over the list, with weeks of that height (px) and a block per item.
- * A click on a day opens its week; in the small month it only chooses the day.
+ * Maand: five weeks fill the calendar and the weeks scroll up and down without end (Wim, 2026-12-28, as
+ * the phone), with only those on and near the screen drawn. The title follows the month in the middle.
  */
-function MonthGrid({ mini = 0 }) {
+function MonthGrid({ anchor }) {
     const locale = useLocale();
     const t = useT();
     const weekStart = useStore((s) => s.settings.weekStart);
-    const pickDay = useStore((s) => s.pickDay);
+    const openDay = useStore((s) => s.openDay);
     const now = useStore((s) => s.now);
     const jump = useStore((s) => s.monthJump);
-    const anchor = useStore((s) => s.device.anchor);
-    const scrolledTo = useStore((s) => s.monthShown);
-    const shown = scrolledTo || anchor;
-    const follow = mini ? smallFollow : monthFollow;
     const data = useVisibleData();
     const scroller = useRef(null);
     const [area, setArea] = useState(0);
-    const [top, setTop] = useState(() => follow.place().top);
-    const openDay = useStore((s) => s.openDay);
-    const weekH = mini ? (area ? mini : 0) : weekHeight(area, 96);
+    const [top, setTop] = useState(() => monthFollow.place().top);
+    // Lower chips under 600 px, as on the phone, so a day shows more items (Wim, 2026-12-24).
+    const narrow = useMedia("(max-width: 599px)");
+    const sizes = narrow ? MONTH_NARROW : MONTH_WIDE;
+    const weekH = weekHeight(area, narrow ? 64 : 96);
     // As many items per day as fit (as Google Calendar).
-    const fit = linesThatFit(weekH);
+    const fit = linesThatFit(weekH, sizes);
     const todayKey = ymd(new Date(now));
     useLayoutEffect(() => {
         const el = scroller.current;
@@ -2184,56 +1901,40 @@ function MonthGrid({ mini = 0 }) {
     const reportToday = useCallback(
         () =>
             useStore.getState().setMonthToday(
-                weekInSight(weekIndex(parseYMD(todayKey), weekStart), follow.place(), area, weekH),
+                weekInSight(weekIndex(parseYMD(todayKey), weekStart), monthFollow.place(), area, weekH),
             ),
-        [follow, todayKey, weekStart, area, weekH],
+        [todayKey, weekStart, area, weekH],
     );
     // Another month chosen from outside (Vandaag, the arrows, a search result) goes there; a new height
     // keeps the same weeks in place. The month's own scrolling changes nothing here.
     const placed = useRef(0);
-    const seen = useRef({});
     const aimed = useRef(null);
     useLayoutEffect(() => {
         if (!weekH) return;
         const rows = Math.floor((area + 5) / weekH);
-        const day = parseYMD(shown);
-        const week = weekIndex(parseYMD(anchor), weekStart);
-        const first = weekIndex(new Date(day.getFullYear(), day.getMonth(), 1), weekStart);
-        const { day: before, area: room, n } = seen.current;
-        const from = follow.place().top;
-        let jumps = follow.jumps(shown, jump.n);
-        // The list scrolled to a day out of sight, or the small month has more or less room: it comes along.
-        const lost = !scrolledTo && ((mini && room !== area) || (before !== anchor && (week < from || week >= from + rows)));
-        // Where that is: the month's first week, or later when the day would be under the edge.
-        const near = scrolledTo ? first : smallMonthTop(first, week, rows);
-        let to = near;
-        // Vandaag, a search result and opening the calendar have a place of their own (topWeek). The area
-        // can still grow after the first measure: aimed again, as long as nothing was scrolled.
-        const at = follow.place();
+        let jumps = monthFollow.jumps(anchor, jump.n);
+        // The area can still grow after the first measure: aimed again, as long as nothing was scrolled.
+        const at = monthFollow.place();
         const aim = aimed.current;
-        const again = !jumps && aim && aim.rows !== rows && aim.shown === shown && at.top === aim.top && !at.part;
-        if (again || (jumps && n !== jump.n)) {
-            jumps = true;
-            to = topWeek(day, parseYMD(todayKey), weekStart, rows, jump.show);
-            if (!scrolledTo && (week < to || week >= to + rows)) to = near;
-            aimed.current = { rows, shown, top: to };
+        if (!jumps && aim && aim.rows !== rows && aim.anchor === anchor && at.top === aim.top && !at.part) jumps = true;
+        if (jumps) {
+            const to = topWeek(parseYMD(anchor), parseYMD(todayKey), weekStart, rows, jump.show);
+            monthFollow.jumped(anchor, to);
+            aimed.current = { rows, anchor, top: to };
         }
-        seen.current = { day: anchor, area, n: jump.n };
-        if (lost) jumps = true;
-        if (jumps) follow.jumped(shown, to);
         if (jumps || placed.current !== weekH) {
-            const at = follow.place();
+            const at = monthFollow.place();
             scroller.current.scrollTop = (at.top + at.part) * weekH;
             placed.current = weekH;
             setTop(at.top);
         }
         reportToday();
-    }, [follow, mini, anchor, scrolledTo, shown, jump, weekH, area, weekStart, todayKey, reportToday]);
-    useLayoutEffect(() => () => useStore.getState().setMonthToday(null), []);
+    }, [anchor, jump, weekH, area, weekStart, todayKey, reportToday]);
+    useEffect(() => () => useStore.getState().setMonthToday(null), []);
     const onScroll = () => {
         if (!weekH) return;
         const at = placeAt(scroller.current.scrollTop, weekH);
-        const day = follow.scrolled(
+        const day = monthFollow.scrolled(
             at,
             monthOfWeek(middleWeek(at, area, weekH), weekStart),
             new Date(now),
@@ -2243,39 +1944,14 @@ function MonthGrid({ mini = 0 }) {
         reportToday();
     };
     // The keys that scroll keep working when the day they were pressed on scrolls out of the list;
-    // Home and End would go to 1970 and 2161. On a day the arrows choose another one.
-    const byKey = useRef(false);
+    // Home and End would go to 1970 and 2161.
     const onKeyDown = (e) => {
-        if (e.altKey || e.ctrlKey || e.metaKey) return;
-        const days = e.target.dataset.day && { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-        if (days) {
-            e.preventDefault();
-            e.stopPropagation();
-            byKey.current = true;
-            pickDay(addDays(parseYMD(anchor), days));
-        } else if (e.key === "Home" || e.key === "End") e.preventDefault();
+        if (e.key === "Home" || e.key === "End") e.preventDefault();
         else if (["PageUp", "PageDown", "ArrowUp", "ArrowDown"].includes(e.key))
             scroller.current.focus({ preventScroll: true });
     };
-    // Ctrl + scroll or a trackpad pinch on a week zooms in on it: its hours.
-    useEffect(() => {
-        const el = scroller.current;
-        if (mini) return undefined;
-        const onWheel = (e) => {
-            if (!e.ctrlKey) return;
-            e.preventDefault();
-            if (zoomBusy() || e.deltaY >= 0) return;
-            const day = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.dataset.cell);
-            if (!day) return;
-            zoomDone();
-            openDay(parseYMD(day.dataset.cell));
-        };
-        el.addEventListener("wheel", onWheel, { passive: false });
-        return () => el.removeEventListener("wheel", onWheel);
-    }, [mini, openDay]);
     // While a task is dragged and held near the top or bottom edge, the weeks scroll on.
-    // Only at the very edge of the small month, so an item can be held on a day of its last row.
-    useDragEdgeScroll(scroller, mini ? 3 : 8, 0, null, mini ? 10 : 48);
+    useDragEdgeScroll(scroller, 8);
     // The same day arrays while a week stays drawn, so it isn't worked out again on every scroll.
     const kept = useRef({ weekStart, weeks: new Map() });
     const onScreen = weekH ? Math.ceil(area / weekH) : 0;
@@ -2288,23 +1964,26 @@ function MonthGrid({ mini = 0 }) {
         kept.current = { weekStart, weeks: out };
         return [...out];
     }, [top, onScreen, weekStart]);
-    useEffect(() => {
-        if (!byKey.current) return;
-        const day = scroller.current.querySelector(`[data-day="${anchor}"]`);
-        if (!day) return;
-        day.focus({ preventScroll: true });
-        // A week that just came into sight can't take the focus yet: tried again once it can.
-        if (document.activeElement === day) byKey.current = false;
-    }, [anchor, weeks]);
     const heads = useMemo(() => weekDays(0, weekStart), [weekStart]);
-    const Week = mini ? SmallWeek : MonthWeek;
     return (
-        <div className={`month-box${mini ? " mini" : ""}`}>
-            <div className="month-names" aria-hidden="true">
+        <div
+            style={{
+                display: "flex",
+                flexDirection: "column",
+                flex: 1,
+                minHeight: 0,
+            }}
+        >
+            <div
+                className="grid-head"
+                style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}
+            >
                 {heads.map((d) => (
-                    <span key={d.getDay()} className={d.getDay() === new Date(now).getDay() ? "today" : undefined}>
-                        {d.toLocaleDateString(locale, { weekday: "short" })}
-                    </span>
+                    <div key={weekday(d, weekStart)} className="day-head">
+                        <div className="dname">
+                            {d.toLocaleDateString(locale, { weekday: "short" })}
+                        </div>
+                    </div>
                 ))}
             </div>
             <div
@@ -2318,18 +1997,18 @@ function MonthGrid({ mini = 0 }) {
             >
                 <div className="month-weeks" style={{ height: COUNT * weekH }}>
                     {weeks.map(([i, week]) => (
-                        <Week
+                        <MonthWeek
                             key={i}
                             week={week}
                             top={i * weekH}
                             height={weekH}
                             away={i < top || i > top + onScreen}
                             fit={fit}
-                            month={shown.slice(0, 7)}
-                            chosen={week.some((d) => ymd(d) === anchor) ? anchor : null}
+                            sizes={sizes}
+                            month={anchor.slice(0, 7)}
                             now={now}
                             data={data}
-                            onPickDay={mini ? pickDay : openDay}
+                            onOpenDay={openDay}
                             locale={locale}
                         />
                     ))}
@@ -2339,13 +2018,17 @@ function MonthGrid({ mini = 0 }) {
     );
 }
 
-/** The number of a day; the 1st says its month too ("1 jan"), as the weeks run on without a heading. */
-const dayNumber = (day, locale) =>
-    day.getDate() === 1 ? day.toLocaleDateString(locale, { day: "numeric", month: "short" }) : day.getDate();
-
-/** Holding a day of `week` (px place in `row`) starts a new item for that whole day: the handlers for its row. */
-function useHoldDay(row, week) {
+/**
+ * One week of the month: the day cells (drop targets; a click on a day or its number opens it) with the items
+ * over them, an item on several days as one bar across them (weekLayout, as Google Calendar and
+ * the Android app), and "+N meer" where not all fit. Holding a day (on an item too) starts a new
+ * item for that whole day, as the phone's month and the all-day row; items don't move in the
+ * month (Wim, 2026-12-11).
+ */
+const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes, month, now, data, onOpenDay, locale }) {
+    const t = useT();
     const openPanel = useStore((s) => s.openPanel);
+    const row = useRef(null);
     const held = useRef(false);
     const pointer = useRef(null);
     const press = useMemo(
@@ -2354,139 +2037,9 @@ function useHoldDay(row, week) {
                 const r = row.current?.getBoundingClientRect();
                 if (r) openAllDay(openPanel, week[weekColumn(x, r.left, r.width)]);
             }),
-        [openPanel, row, week],
+        [openPanel, week],
     );
     useEffect(() => () => press.cancel(), [press]);
-    return {
-        onPointerDown: (e) => {
-            pointer.current = e.pointerType;
-            if (e.button === 0 && e.isPrimary) press.down(e.clientX, e.clientY);
-        },
-        onPointerMove: (e) => press.move(e.clientX, e.clientY),
-        onPointerUp: () => {
-            held.current = press.up();
-        },
-        onPointerCancel: () => press.cancel(),
-        onPointerLeave: () => press.cancel(),
-        // The click that ends a hold opens nothing (the new item is already open); a long
-        // touch doesn't bring up the browser's menu.
-        onClickCapture: (e) => {
-            if (!held.current) return;
-            held.current = false;
-            e.preventDefault();
-            e.stopPropagation();
-        },
-        onContextMenu: (e) => pointer.current === "touch" && e.preventDefault(),
-    };
-}
-
-/** Saturday or Sunday: its background is tinted in the month and the list, so a week shows where it ends (Wim, 2026-12-28). */
-const isWeekend = (day) => day.getDay() % 6 === 0;
-
-/** One week of the small month: seven dates with a block per item, the items of several days as thin lines (smallWeek). */
-const SmallWeek = memo(function SmallWeek({ week, top, height, away, month, chosen, now, data, onPickDay, locale }) {
-    const row = useRef(null);
-    const hold = useHoldDay(row, week);
-    const load = useDayLoad();
-    const colorOf = useMonthColor();
-    const days = useMemo(() => week.map((day) => dayBlocks({ day, ...data })), [week, data]);
-    const { lines, blocks } = useMemo(() => smallWeek(days), [days]);
-    return (
-        <div className={`mweek${chosen ? " chosen" : ""}`} ref={row} style={{ top, height }} inert={away} {...hold}>
-            {week.map((d, i) => (
-                <SmallDay
-                    key={ymd(d)}
-                    day={d}
-                    other={ymd(d).slice(0, 7) !== month}
-                    today={sameDay(d, new Date(now))}
-                    chosen={ymd(d) === chosen}
-                    load={load(days[i].timed)}
-                    // Under the lines of its own day.
-                    under={lines.reduce((n, l) => (l.first <= i && i <= l.last ? Math.max(n, l.line + 1) : n), 0)}
-                    blocks={blocks[i]}
-                    colorOf={colorOf}
-                    holds={{ timed: days[i].timed, loaded: eventsLoadedOn(d, data.loadedRange) }}
-                    onPickDay={onPickDay}
-                    locale={locale}
-                />
-            ))}
-            {lines.map(({ item, first, last, line }) => (
-                <span
-                    key={item.id}
-                    aria-hidden="true"
-                    className="mini-line"
-                    style={{ "--c": colorOf(item), "--line": line, left: `calc(${(first / 7) * 100}% + 6px)`, width: `calc(${((last - first + 1) / 7) * 100}% - 12px)` }}
-                />
-            ))}
-        </div>
-    );
-});
-
-/** The colour of an item, also of one of a compact calendar. */
-function useMonthColor() {
-    const colors = useColors();
-    return (b) => colors.blockColor(b.type === "label" ? { ...b, type: "event" } : b);
-}
-
-function SmallDay({ day, other, today, chosen, load, under, blocks, colorOf, holds, onPickDay, locale }) {
-    const planAt = useStore((s) => s.planAt);
-    const openPanel = useStore((s) => s.openPanel);
-    const drop = dayDrop(dayStart(day), planAt, holds);
-    const ref = useDropTarget({
-        ...drop,
-        // Held on a day the item brings its hours; dropped at once it takes the first free time.
-        ...holdOn(`day:${ymd(day)}`, HOLD_PHONE, () => useStore.getState().openDay(day)),
-        onDrop: (pt, p) => {
-            drop.onDrop(pt, p);
-            const s = useStore.getState();
-            s.pickDay(day);
-            // With the tasks open the hours come back for the next one.
-            if (s.device.dockOpen) s.setDock(true);
-        },
-    });
-    const pointer = useRef(null);
-    return (
-        <button
-            type="button"
-            ref={ref}
-            data-day={ymd(day)}
-            className={`mini-day${other ? " other" : ""}${isWeekend(day) ? " weekend" : ""}${today ? " today" : ""}${chosen ? " chosen" : ""}`}
-            // One stop for Tab; the arrow keys go to the other days.
-            tabIndex={chosen ? 0 : -1}
-            aria-current={today ? "date" : undefined}
-            aria-pressed={chosen}
-            aria-label={[longDate(day, locale), load.text].filter(Boolean).join(", ")}
-            onClick={() => onPickDay(day)}
-            onPointerDown={(e) => (pointer.current = e.pointerType)}
-            onContextMenu={(e) => {
-                e.preventDefault();
-                // A finger held on the day already makes something for the whole day.
-                if (pointer.current === "touch") return;
-                openPanel({ type: "new", day: ymd(day) });
-            }}
-        >
-            <span className="day-tile">{day.getDate()}</span>
-            <span className="mini-blocks" style={{ "--under": under }} aria-hidden="true">
-                {blocks.map((b) => (
-                    <i key={b.id} className={b.type === "event" ? undefined : "todo"} style={{ "--c": colorOf(b) }} />
-                ))}
-            </span>
-        </button>
-    );
-}
-
-/**
- * One week of the month: the day cells (drop targets; a click on a day or its number opens it) with the items
- * over them, an item on several days as one bar across them (weekLayout, as Google Calendar and
- * the Android app), and "+N meer" where not all fit. Holding a day (on an item too) starts a new
- * item for that whole day, as the phone's month and the all-day row; items don't move in the
- * month (Wim, 2026-12-11). Before the days the week's number and its arrow (WeekToggle).
- */
-const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, month, chosen, now, data, onPickDay, locale }) {
-    const t = useT();
-    const row = useRef(null);
-    const hold = useHoldDay(row, week);
-    const load = useDayLoad();
     const days = useMemo(
         () => week.map((day) => dayBlocks({ day, ...data })),
         [week, data],
@@ -2506,14 +2059,30 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, month,
     return (
         <div
             className="mweek"
-            data-week={ymd(week[0])}
             ref={row}
             style={{ top, height }}
             // A week off screen is only there for the next scroll: Tab passes it by.
             inert={away}
-            {...hold}
+            onPointerDown={(e) => {
+                pointer.current = e.pointerType;
+                if (e.button === 0 && e.isPrimary) press.down(e.clientX, e.clientY);
+            }}
+            onPointerMove={(e) => press.move(e.clientX, e.clientY)}
+            onPointerUp={() => {
+                held.current = press.up();
+            }}
+            onPointerCancel={() => press.cancel()}
+            onPointerLeave={() => press.cancel()}
+            // The click that ends a hold opens nothing (the new item is already open); a long
+            // touch doesn't bring up the browser's menu.
+            onClickCapture={(e) => {
+                if (!held.current) return;
+                held.current = false;
+                e.preventDefault();
+                e.stopPropagation();
+            }}
+            onContextMenu={(e) => pointer.current === "touch" && e.preventDefault()}
         >
-            <WeekToggle keys={week.map(ymd)} />
             {week.map((d, i) => (
                 <MonthCell
                     key={ymd(d)}
@@ -2522,22 +2091,18 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, month,
                     other={ymd(d).slice(0, 7) !== month}
                     today={sameDay(d, new Date(now))}
                     past={pastDay(d, now)}
-                    chosen={ymd(d) === chosen}
-                    load={load(days[i].timed)}
-                    holds={{ timed: days[i].timed, loaded: eventsLoadedOn(d, data.loadedRange) }}
-                    onPickDay={() => onPickDay(d)}
+                    onOpenDay={() => onOpenDay(d)}
                     locale={locale}
                 />
             ))}
             {layout.bars.map((bar) => (
                 <div
                     key={bar.item.id}
-                    data-item={bar.item.id}
                     className="mbar"
                     style={{
                         left: `calc(${(bar.first / 7) * 100}% + 3px)`,
                         width: `calc(${((bar.last - bar.first + 1) / 7) * 100}% - 6px)`,
-                        top: barTop(bar.line),
+                        top: barTop(bar.line, sizes),
                     }}
                 >
                     {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
@@ -2557,9 +2122,9 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, month,
                         style={{
                             left: `calc(${(col / 7) * 100}% + 3px)`,
                             width: `calc(${100 / 7}% - 6px)`,
-                            top: barTop(layout.moreLine[col]),
+                            top: barTop(layout.moreLine[col], sizes),
                         }}
-                        onClick={() => onPickDay(week[col])}
+                        onClick={() => onOpenDay(week[col])}
                     >
                         {t("cal.more", { n })}
                     </button>
@@ -2569,22 +2134,17 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, month,
     );
 });
 
-function MonthCell({ day, labels, other, today, past, chosen, load, holds, onPickDay, locale }) {
+function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
-    const ref = useDropTarget({
-        ...dayDrop(dayStart(day), planAt, holds),
-        // Held on a day the item opens its week, to drop it on an hour; dropped at once it takes the first free time.
-        ...holdOn(`day:${ymd(day)}`, HOLD_DAY, onPickDay),
-    });
+    const ref = useDropTarget(dayDrop(dayStart(day), planAt));
     return (
         <div
-            className={`mcell${other ? " other" : ""}${isWeekend(day) ? " weekend" : ""}`}
-            data-cell={ymd(day)}
+            className={`mcell ${other ? "other" : ""} ${today ? "today" : ""}`}
             ref={ref}
-            // A click anywhere on the day opens its week; the number stays the button for the keyboard
-            // and screen readers.
-            onClick={(e) => !e.target.closest("button") && onPickDay()}
+            // A click anywhere on the day opens it, as a tap on the phone's month does; the number
+            // stays the button for the keyboard and screen readers.
+            onClick={(e) => !e.target.closest("button") && onOpenDay()}
             // A right-click on the day makes something on it, as "+" on a day shown (Wim, 2026-12-11).
             onContextMenu={(e) => {
                 if (e.target.closest("button")) return;
@@ -2596,22 +2156,22 @@ function MonthCell({ day, labels, other, today, past, chosen, load, holds, onPic
             <div className="mhead">
                 <button
                     type="button"
-                    className={`day-tile${today ? " today" : ""}`}
-                    data-day={ymd(day)}
-                    // One stop for Tab; the arrow keys go to the other days.
-                    tabIndex={chosen ? 0 : -1}
-                    onClick={onPickDay}
-                    aria-current={today ? "date" : undefined}
-                    aria-label={[longDate(day, locale), load.text].filter(Boolean).join(", ")}
+                    className="mnum"
+                    onClick={onOpenDay}
+                    aria-label={day.toLocaleDateString(locale, {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                    })}
                 >
-                    {dayNumber(day, locale)}
+                    {day.getDate()}
                 </button>
                 {/* No working location in the month: it is there nearly every day (as on Android). */}
                 <DayLine
                     labels={(labels || []).filter((l) => l.kind !== "location")}
                     past={past}
                     max={4}
-                    onOpenDay={onPickDay}
+                    onOpenDay={onOpenDay}
                 />
             </div>
         </div>
@@ -2619,67 +2179,69 @@ function MonthCell({ day, labels, other, today, past, chosen, load, holds, onPic
 }
 
 /**
- * The list of days under the small month, a block per week (lib/scheduleWeeks.js), without end either
- * way: four weeks first, four more each time its end scrolls into view (moreSchedule) and four earlier ones
- * when its top does (earlierSchedule; the list keeps its place). Every day shows, an empty one too. The day
- * at the top is the chosen one, in the month and the week too. Dragging works as in the week (Wim,
- * 2026-12-14): see ScheduleEntry and dayDrop.
+ * "Planning": the days from the chosen day as one list, as Google Calendar's schedule, without end
+ * either way: four weeks first, four more each time the end of the list scrolls into view
+ * (moreSchedule) and four earlier ones when its top does (earlierSchedule; the list keeps its
+ * place). Days without anything are left out (today always shows); a month heading starts each new
+ * month. Dragging works as in Dag and Week (Wim, 2026-12-14): see ScheduleEntry and dayDrop; a
+ * task or routine without a time dropped on a day gets the whole day, as in the month view.
  */
-/** With few items the list grows by itself to fill its area, up to this many days; further only by scrolling. */
+/** With few items the list grows by itself to fill the screen, up to this many days. */
 const SCHEDULE_FILL = 182;
-/** The height of a week's heading, which stays at the top of the list while its days scroll under it (px). */
-const LIST_HEAD = 40;
 
-function ScheduleList() {
+function ScheduleList({ start }) {
     const locale = useLocale();
     const t = useT();
     const now = useStore((s) => s.now);
-    const anchor = useStore((s) => s.device.anchor);
     const openDay = useStore((s) => s.openDay);
-    const startKey = useStore((s) => s.listFrom);
     const len = useStore((s) => s.scheduleLen);
-    const jump = useStore((s) => s.listJump);
     const moreSchedule = useStore((s) => s.moreSchedule);
     const earlierSchedule = useStore((s) => s.earlierSchedule);
-    const listScrolled = useStore((s) => s.listScrolled);
     const data = useVisibleData();
-    const load = useDayLoad();
     const todayKey = ymd(new Date(now));
-    const weekStart = useStore((s) => s.settings.weekStart);
-    const weeks = useMemo(() => {
-        const { start, end } = listSpan(startKey, len, weekStart);
-        const days = [];
-        for (let d = start; d < end; d = addDays(d, 1)) days.push(d);
-        return scheduleWeeks(scheduleDays({ days, today: parseYMD(todayKey), ...data }), weekStart);
-    }, [startKey, len, weekStart, data, todayKey]);
-    const thisWeek = ymd(viewRange("week", parseYMD(todayKey), weekStart).start);
-    const nextWeek = ymd(addDays(parseYMD(thisWeek), 7));
+    const startKey = ymd(start);
+    const days = useMemo(
+        () =>
+            Array.from({ length: len }, (_, i) =>
+                addDays(parseYMD(startKey), i),
+            ),
+        [startKey, len],
+    );
+    const list = useMemo(
+        () => scheduleDays({ days, today: parseYMD(todayKey), ...data }),
+        [days, data, todayKey],
+    );
     const scroller = useRef(null);
     const end = useRef(null);
-    // The day asked for stays at the top while its neighbours load, until the list is scrolled by hand.
-    const pinned = useRef(0);
-    const byHand = useRef(false);
+    // Today's row on screen or not (a list without today counts as not), for Vandaag in the toolbar.
+    const [todayRow, setTodayRow] = useState(null);
+    const setScheduleToday = useStore((s) => s.setScheduleToday);
+    useEffect(() => {
+        if (!todayRow || typeof IntersectionObserver === "undefined") {
+            setScheduleToday(!!todayRow);
+            return undefined;
+        }
+        const io = new IntersectionObserver(
+            (entries) => setScheduleToday(entries.some((x) => x.isIntersecting)),
+            { root: scroller.current },
+        );
+        io.observe(todayRow);
+        return () => io.disconnect();
+    }, [todayRow, setScheduleToday]);
     // Earlier weeks are added above: the distance to the bottom is kept, so what was in view stays put.
     const keep = useRef(null);
     useLayoutEffect(() => {
         const el = scroller.current;
-        if (pinned.current !== jump.n) {
-            pinned.current = jump.n;
-            byHand.current = false;
+        if (el && keep.current != null) {
+            el.scrollTop = el.scrollHeight - keep.current;
+            keep.current = null;
         }
-        if (!byHand.current) {
-            const day = el.querySelector(`[data-day="${jump.day}"]`);
-            // The card's own edge stays in sight above the first day.
-        if (day) el.scrollTop = day.offsetTop - LIST_HEAD - 1;
-        } else if (keep.current != null) el.scrollTop = el.scrollHeight - keep.current;
-        keep.current = null;
     });
     const earlier = (el) => {
-        if (keep.current != null) return;
+        if (keep.current != null || !list.length) return;
         const from = el.scrollHeight - el.scrollTop;
         if (earlierSchedule()) keep.current = from;
     };
-    const hand = () => (byHand.current = true);
     // Past half a year one scroll towards the end adds one stretch: with nothing planned there, the end
     // stays in view and the list would go on by itself for years.
     const wants = useRef(false);
@@ -2691,24 +2253,17 @@ function ScheduleList() {
         const el = e.currentTarget;
         const down = el.scrollTop > lastTop.current;
         lastTop.current = el.scrollTop;
-        if (!byHand.current) return;
         if (down && el.scrollTop + el.clientHeight >= el.scrollHeight - 400) later();
-        // The day at the top edge; the one before it goes on until its last item is gone.
-        const all = [...el.querySelectorAll("[data-day]")];
-        const at = all.reduce((best, x) => (x.offsetTop <= el.scrollTop + LIST_HEAD + 8 ? x : best), all[0]);
-        if (at && at.dataset.day !== useStore.getState().device.anchor) listScrolled(parseYMD(at.dataset.day));
         if (el.scrollTop < 200) earlier(el);
     };
-    // At the very top a scroll gives no scroll event: the wheel (or a finger pulling down) still asks for earlier weeks.
+    // At the very top or end a scroll gives no scroll event: the wheel (or a finger) still asks for more weeks.
     const onWheel = (e) => {
-        hand();
         const el = e.currentTarget;
         if (e.deltaY < 0 && el.scrollTop === 0) earlier(el);
         if (e.deltaY > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) later();
     };
     const touchY = useRef(null);
     const onTouchMove = (e) => {
-        hand();
         const y = e.touches[0].clientY;
         if (
             touchY.current != null &&
@@ -2735,14 +2290,13 @@ function ScheduleList() {
     }, [len, data.loadedRange, later]);
     // While something is dragged and held near the top or bottom edge, the list scrolls on, so a
     // later or earlier day can be reached (as on the phone).
-    // From then on it no longer goes back to the day asked for.
-    useDragEdgeScroll(scroller, 12, 0, hand);
-    // One stop for the Tab key, on the chosen day; the arrows go through the list. With every item a stop the
+    useDragEdgeScroll(scroller, 12);
+    // One stop for the Tab key, on today; the arrows go through the list. With every item a stop the
     // list, which goes on without end, would never let the focus out.
+    const tabStop = (el) => el.querySelector(".sched-day.today .sched-date") || el.querySelector(".sched-date");
     useLayoutEffect(() => {
         const el = scroller.current;
-        const inside = el.contains(document.activeElement) ? document.activeElement : null;
-        const stop = inside || el.querySelector(".sched-day.chosen .sched-date") || el.querySelector(".sched-date");
+        const stop = el.contains(document.activeElement) ? document.activeElement : tabStop(el);
         for (const x of el.querySelectorAll("button, [tabindex]")) x.tabIndex = x === stop ? 0 : -1;
     });
     const onFocus = (e) => {
@@ -2752,19 +2306,17 @@ function ScheduleList() {
     const onBlur = (e) => {
         const el = e.currentTarget;
         if (el.contains(e.relatedTarget)) return;
-        const stop = el.querySelector(".sched-day.chosen .sched-date") || el.querySelector(".sched-date");
+        const stop = tabStop(el);
         if (!stop) return;
         e.target.tabIndex = -1;
         stop.tabIndex = 0;
     };
     const onKeyDown = (e) => {
         const to = !e.altKey && !e.ctrlKey && !e.metaKey && { ArrowUp: -1, ArrowDown: 1 }[e.key];
-        if (to && e.target !== e.currentTarget) {
-            e.preventDefault();
-            const all = [...e.currentTarget.querySelectorAll("button, [tabindex]")];
-            all[all.indexOf(e.target) + to]?.focus();
-        }
-        if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " "].includes(e.key)) hand();
+        if (!to || e.target === e.currentTarget) return;
+        e.preventDefault();
+        const all = [...e.currentTarget.querySelectorAll("button, [tabindex]")];
+        all[all.indexOf(e.target) + to]?.focus();
     };
     return (
         <div
@@ -2774,127 +2326,84 @@ function ScheduleList() {
             onWheel={onWheel}
             onTouchMove={onTouchMove}
             onTouchEnd={() => (touchY.current = null)}
-            // Its scrollbar, and the keys that scroll it.
-            onPointerDown={(e) => e.target === e.currentTarget && hand()}
             onKeyDown={onKeyDown}
             onFocus={onFocus}
             onBlur={onBlur}
         >
-            {weeks.map((week) => (
-                <ScheduleWeek
-                    key={week.key}
-                    week={week}
-                    name={week.key === thisWeek ? t("period.week") : week.key === nextWeek ? t("period.nextWeek") : t("cal.weekNumber", { n: weekNumber(week.start) })}
-                    current={week.key === thisWeek}
-                    todayKey={todayKey}
-                    anchor={anchor}
-                    load={load}
-                    onOpenDay={openDay}
-                    t={t}
-                    locale={locale}
-                />
-            ))}
-            <div ref={end} aria-hidden="true" className="sched-end" />
-        </div>
-    );
-}
-
-/** "28 dec – 3 jan". */
-const dateSpan = (first, last, locale) => {
-    const text = (d) => fmtDate(d, locale, { day: "numeric", month: "short" });
-    return `${text(first)} – ${text(last)}`;
-};
-
-function ScheduleWeek({ week, name, current, todayKey, anchor, load, onOpenDay, t, locale }) {
-    const dur = useDuration();
-    const loads = week.days.map((d) => load(d.timed));
-    const total = loads.reduce((sum, x) => sum + x.minutes, 0);
-    const id = `week-${week.key}`;
-    return (
-        <section className="sched-week" aria-labelledby={id}>
-            <h2 className={`sched-week-head${current ? " current" : ""}`} id={id}>
-                <span className="ellipsis">{name}</span>
-                <small className="ellipsis">{dateSpan(week.start, week.end, locale)}</small>
-                {total > 0 && (
-                    <small className="sched-total" aria-label={t("shell.goalPlanned", { d: dur(total) })}>
-                        {dur(total)}
-                    </small>
-                )}
-            </h2>
-            <div className="sched-card">
-                {week.days.map((d, i) => (
+            {list.map(({ day, items, labels }, i) => (
+                <div
+                    key={ymd(day)}
+                    ref={ymd(day) === todayKey ? setTodayRow : undefined}
+                >
+                    {(i === 0 ||
+                        day.getMonth() !== list[i - 1].day.getMonth()) && (
+                        <h3 className="sched-month">
+                            {day.toLocaleDateString(locale, {
+                                month: "long",
+                                year: "numeric",
+                            })}
+                        </h3>
+                    )}
                     <ScheduleDay
-                        key={ymd(d.day)}
-                        data={d}
-                        load={loads[i]}
-                        today={ymd(d.day) === todayKey}
-                        chosen={ymd(d.day) === anchor}
-                        past={ymd(d.day) < todayKey}
-                        onOpen={() => onOpenDay(d.day)}
+                        day={day}
+                        items={items}
+                        labels={labels}
+                        loaded={eventsLoadedOn(day, data.loadedRange)}
+                        today={ymd(day) === todayKey}
+                        past={ymd(day) < todayKey}
+                        onOpenDay={() => openDay(day)}
                         t={t}
                         locale={locale}
                     />
-                ))}
-            </div>
-        </section>
-    );
-}
-
-function ScheduleDay({ data, load, today, chosen, past, onOpen, t, locale }) {
-    const { day, items, labels, long, timed, loaded } = data;
-    const planAt = useStore((s) => s.planAt);
-    const ref = useDropTarget(dayDrop(dayStart(day), planAt, { timed, loaded }));
-    const empty = !items.length && !labels.length && !long.length;
-    const cls = [isWeekend(day) && "weekend", today && "today", chosen && "chosen", past && "past", empty && "free"];
-    return (
-        <div className={["sched-day", ...cls.filter(Boolean)].join(" ")} ref={ref} data-day={ymd(day)}>
-            <div className="sched-row">
-                <button
-                    type="button"
-                    className="sched-date"
-                    onClick={onOpen}
-                    aria-current={today ? "date" : undefined}
-                    aria-label={[longDate(day, locale), load.text].filter(Boolean).join(", ")}
-                >
-                    <span>{fmtDate(day, locale, { weekday: "short" })}</span>
-                    <b>{day.getDate()}</b>
-                </button>
-                <div className="sched-items">
-                    {long.map((b) => (
-                        <ScheduleEntry
-                            key={b.id}
-                            block={b.type === "label" ? { ...b, type: "event", tasks: [] } : b}
-                            day={day}
-                            t={t}
-                            part={dayPart(b, day)}
-                        />
-                    ))}
-                    <DayLine labels={labels} past={past} onOpenDay={onOpen} />
-                    {items.map((b) => (
-                        <ScheduleItem key={b.id} block={b} day={day} t={t} />
-                    ))}
-                    {/* A day whose events aren't in yet isn't an empty one. */}
-                    {empty && <div className="sched-none">{loaded ? t("cal.nothingPlanned") : "…"}</div>}
                 </div>
-            </div>
+            ))}
+            <div ref={end} aria-hidden="true" style={{ height: 1 }} />
         </div>
     );
 }
 
-/** "dag 2/5", with when it starts on its first day and ends on its last: "vanaf 18:00 · dag 1/3". */
-const partText = ({ n, of, from, until }, t) =>
-    [from && t("cal.fromTime", { time: fmtTime(from) }), until && t("cal.untilTime", { time: fmtTime(until) }), t("cal.dayOf", { n, of })].filter(Boolean).join(" · ");
-
-/** "9:00–10:30", or only the start of what has no end. */
-const timeSpan = (start, end) => (end ? `${fmtTime(start)}–${fmtTime(end)}` : fmtTime(start));
+function ScheduleDay({ day, items, labels, loaded, today, past, onOpenDay, t, locale }) {
+    const planAt = useStore((s) => s.planAt);
+    const ref = useDropTarget(dayDrop(dayStart(day), planAt, true));
+    return (
+        <div className={`sched-day ${today ? "today" : ""}`} ref={ref}>
+            <button
+                type="button"
+                className="sched-date"
+                onClick={onOpenDay}
+                aria-label={day.toLocaleDateString(locale, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                })}
+            >
+                <span className="dname">
+                    {day.toLocaleDateString(locale, { weekday: "short" })}
+                </span>
+                <span className="mnum">{day.getDate()}</span>
+            </button>
+            <div className="sched-items">
+                <DayLine labels={labels} past={past} onOpenDay={onOpenDay} />
+                {items.length ? (
+                    items.map((b) => (
+                        <ScheduleItem key={b.id} block={b} day={day} t={t} />
+                    ))
+                ) : labels && labels.length ? null : (
+                    // A day whose events aren't in yet isn't an empty one.
+                    <div className="sched-none">{loaded ? t("cal.nothingPlanned") : "…"}</div>
+                )}
+            </div>
+        </div>
+    );
+}
 
 function ScheduleItem({ block, day, t }) {
     if (block.type === "routine")
         return (
             <RoutineChip
                 block={block}
-                className="sched-item todo"
-                when={block.moment.time ? timeSpan(atMinutes(day, block.start), block.noEnd ? null : atMinutes(day, block.end)) : t("cal.allDay")}
+                className="sched-item"
+                when={block.moment.time ? fmtTime(atMinutes(day, block.start)) : t("cal.allDay")}
             />
         );
     return <ScheduleEntry block={block} day={day} t={t} />;
@@ -2904,10 +2413,9 @@ function ScheduleItem({ block, day, t }) {
  * An item of the Planning list. It drags as in Dag and Week (Wim, 2026-12-14): a task or an event you
  * may move goes to another day (keeping its time), back to Taken, or a task into a slot or meeting.
  * A slot or meeting takes a dragged task as its block in the grid does, at the row the pointer is
- * at; its own tasks drag out of it, to another place in it or onto another one. `part`: which day of an item
- * of several days this is (dayPart); it is a slim row then.
+ * at; its own tasks drag out of it, to another place in it or onto another one.
  */
-function ScheduleEntry({ block, day, t, part = null }) {
+function ScheduleEntry({ block, day, t }) {
     const colors = useColors();
     const now = useStore((s) => s.now);
     // A past event fades as in the other views and on Android's list; an open task after its day (2026-12-12).
@@ -2974,27 +2482,34 @@ function ScheduleEntry({ block, day, t, part = null }) {
     };
     // Timed blocks carry their minutes of the day; all-day ones don't.
     const allDay = block.start === undefined;
-    const when = part ? partText(part, t) : (allDay
+    const when = allDay
         ? t("cal.allDay")
-        : // Its own times, not this day's part of an event past midnight.
-          timeSpan(
-              block.event ? block.event.start : atMinutes(day, block.start),
-              block.noEnd ? null : block.event ? block.event.end : atMinutes(day, block.end),
-          ));
+        : isTask && block.noEnd
+          ? fmtTime(atMinutes(day, block.start))
+          : block.event
+            ? // Its own times, not this day's part of an event past midnight.
+              `${fmtTime(block.event.start)} – ${fmtTime(block.event.end)}`
+            : `${fmtTime(atMinutes(day, block.start))} – ${fmtTime(atMinutes(day, block.shownEnd ?? block.end))}`;
     const tasks = block.tasks || [];
     return (
         <button
             type="button"
             ref={ref}
-            className={`sched-item${part ? " long" : ""}${isTask ? " todo" : ""}${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
-            style={{ "--c": colors.blockColor(block) }}
+            className={`sched-item${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
+            style={{
+                "--c": colors.blockColor(block),
+                borderStyle: isTask ? "dashed" : "solid",
+                minHeight: scheduleItemHeight(
+                    allDay ? null : block.end - block.start,
+                ),
+            }}
             onPointerDown={(e) =>
                 movable
                     ? startDrag(
                           e,
                           isTask
                               ? { type: "task", task: block.task }
-                              : listDrag(ev, day),
+                              : { type: "event", ev, grabDay: day },
                           {
                               label: title,
                               onClick: open,
@@ -3038,5 +2553,210 @@ function ScheduleEntry({ block, day, t, part = null }) {
                 </ul>
             )}
         </button>
+    );
+}
+
+/**
+ * The months folded out under the period title, as in Google Calendar: as many side by side as the
+ * width allows, from one on a narrow window up to six (Wim, 2026-12-06), the first one the month
+ * of the chosen day. A click on a day goes there and folds it back; the arrows, the mouse wheel
+ * over the months (or a sideways trackpad swipe) and PageUp / PageDown move one month. Six weeks
+ * each, so it keeps its height. Today has a ring, the chosen day is filled and the days the
+ * calendar shows (the week, the three days) lie on a band. Under each day up to three dots in the
+ * colours of that day's events and planned tasks.
+ */
+function MiniMonth() {
+    const open = useStore(
+        (s) =>
+            s.monthOpen &&
+            (s.device.view ||
+                defaultView(s.settings.view, window.innerWidth)) !== "month",
+    );
+    const anchor = useStore((s) => s.device.anchor);
+    // Mounted fresh each time it opens, so it starts at the chosen day's month.
+    return open ? <MiniMonthBody key={anchor} anchor={anchor} /> : null;
+}
+
+function MiniMonthBody({ anchor }) {
+    const toggleMonth = useStore((s) => s.toggleMonth);
+    const setAnchor = useStore((s) => s.setAnchor);
+    const weekStart = useStore((s) => s.settings.weekStart);
+    const view = useStore(
+        (s) => s.device.view || defaultView(s.settings.view, window.innerWidth),
+    );
+    const now = useStore((s) => s.now);
+    const locale = useLocale();
+    const t = useT();
+    const data = useVisibleData();
+    const colors = useColors();
+    const [month, setMonth] = useState(() => {
+        const a = parseYMD(anchor);
+        return new Date(a.getFullYear(), a.getMonth(), 1);
+    });
+    // How many months fit: measured before the first paint, again when the window changes size.
+    const box = useRef(null);
+    const [count, setCount] = useState(1);
+    useLayoutEffect(() => {
+        const el = box.current;
+        if (!el) return undefined;
+        const fit = () => {
+            const cs = getComputedStyle(el);
+            const inner =
+                el.clientWidth -
+                parseFloat(cs.paddingLeft) -
+                parseFloat(cs.paddingRight);
+            const one = el.querySelector(".mini-one");
+            setCount(monthsThatFit(inner, one ? one.offsetWidth : undefined));
+        };
+        fit();
+        if (typeof ResizeObserver === "undefined") return undefined;
+        const ro = new ResizeObserver(fit);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    const months = useMemo(
+        () =>
+            shownMonths(month, count).map((m) => ({
+                month: m,
+                days: viewRange("month", m, weekStart).days.slice(0, 42),
+            })),
+        [month, count, weekStart],
+    );
+    const range = useMemo(
+        () => shownRange(view, parseYMD(anchor), weekStart),
+        [view, anchor, weekStart],
+    );
+    const todayKey = ymd(new Date(now));
+    const dots = useMemo(
+        () =>
+            dotColorsByDay(
+                months.flatMap((m) => m.days),
+                data,
+                colors.blockColor,
+            ),
+        [months, data, colors],
+    );
+    const step = (dir) =>
+        setMonth((m) => new Date(m.getFullYear(), m.getMonth() + dir, 1));
+    // A trackpad sends many small wheel events for one swipe: add them up and turn one month per
+    // swipe, then wait a moment before the next.
+    const wheel = useRef({ sum: 0, until: 0 });
+    const onWheel = (e) => {
+        const w = wheel.current;
+        const delta =
+            Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (Date.now() < w.until) return;
+        w.sum += delta;
+        if (Math.abs(w.sum) < 40) return;
+        step(w.sum > 0 ? 1 : -1);
+        w.sum = 0;
+        w.until = Date.now() + 350;
+    };
+    const onKeyDown = (e) => {
+        if (e.key !== "PageUp" && e.key !== "PageDown") return;
+        e.preventDefault();
+        step(e.key === "PageDown" ? 1 : -1);
+    };
+    return (
+        <div
+            ref={box}
+            className="mini-month"
+            role="group"
+            aria-label={t("view.chooseDate")}
+            aria-keyshortcuts="PageUp PageDown"
+            onKeyDown={onKeyDown}
+        >
+            <div className="mini-months" onWheel={onWheel}>
+                {months.map(({ month: m, days }, i) => (
+                    <div className="mini-one" key={ymd(m)}>
+                        <div className="mini-head">
+                            <span className="mini-title">
+                                {m.toLocaleDateString(locale, {
+                                    month: "long",
+                                    year: "numeric",
+                                })}
+                            </span>
+                            {i === months.length - 1 && (
+                                <>
+                                    <IconButton
+                                        label={t("view.prevMonth")}
+                                        onClick={() => step(-1)}
+                                    >
+                                        <ChevronLeft20Regular />
+                                    </IconButton>
+                                    <IconButton
+                                        label={t("view.nextMonth")}
+                                        onClick={() => step(1)}
+                                    >
+                                        <ChevronRight20Regular />
+                                    </IconButton>
+                                </>
+                            )}
+                        </div>
+                        <div className="mini-grid">
+                            {days.slice(0, 7).map((d) => (
+                                <span
+                                    key={`h${weekday(d, weekStart)}`}
+                                    className="mini-dname"
+                                >
+                                    {d.toLocaleDateString(locale, {
+                                        weekday: "narrow",
+                                    })}
+                                </span>
+                            ))}
+                            {days.map((d, j) => {
+                                const key = ymd(d);
+                                const band = bandPart(days, j, range);
+                                const cls = [
+                                    "mini-day",
+                                    d.getMonth() !== m.getMonth() && "other",
+                                    key === todayKey && "today",
+                                    key === anchor && "sel",
+                                    band && "band",
+                                    band?.start && "band-start",
+                                    band?.end && "band-end",
+                                ]
+                                    .filter(Boolean)
+                                    .join(" ");
+                                return (
+                                    <button
+                                        type="button"
+                                        key={key}
+                                        className={cls}
+                                        aria-pressed={key === anchor}
+                                        aria-label={d.toLocaleDateString(
+                                            locale,
+                                            {
+                                                weekday: "long",
+                                                day: "numeric",
+                                                month: "long",
+                                            },
+                                        )}
+                                        onClick={() => (
+                                            setAnchor(d), toggleMonth()
+                                        )}
+                                    >
+                                        <span className="mini-num">
+                                            {d.getDate()}
+                                        </span>
+                                        <span
+                                            className="mini-dots"
+                                            aria-hidden="true"
+                                        >
+                                            {(dots[key] || []).map((c) => (
+                                                <i
+                                                    key={c}
+                                                    style={{ "--c": c }}
+                                                />
+                                            ))}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
     );
 }

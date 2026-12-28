@@ -133,14 +133,16 @@ class AgendaTest {
     }
 
     @Test
-    fun `the list has every day, also without items, and null for one that still loads`() {
+    fun `the planning view lists days with something on them, today always, loaded days only`() {
         val days = (0L until 5L).map { day.plusDays(it) }
         val later = CalEvent("work", "later", "Later", start = at("10:00", day.plusDays(2)), end = at("11:00", day.plusDays(2)))
         val far = CalEvent("work", "far", "Ver", start = at("10:00", day.plusDays(4)), end = at("11:00", day.plusDays(4)))
         val i = input(listOf(later, far), emptyList())
-        val list = Agenda.schedule(days, day.plusDays(1), i, membership(i), settings, zone) { it < day.plusDays(4) }
-        assertEquals(days, list.map { it.first })
-        assertEquals(listOf(emptyList(), emptyList(), listOf("work|later"), emptyList(), null), list.map { d -> d.second?.map { it.key } })
+        val today = day.plusDays(1)
+        val list = Agenda.schedule(days, today, i, membership(i), settings, zone) { it < day.plusDays(4) }
+        assertEquals(listOf(today, day.plusDays(2)), list.map { it.first })
+        assertTrue(list[0].second.isEmpty())
+        assertEquals(listOf("work|later"), list[1].second.map { it.key })
     }
 
     @Test
@@ -162,6 +164,16 @@ class AgendaTest {
         assertEquals(listOf("work|long", "work|a", "task:t1"), both[day]!!.map { it.key })
         assertEquals(listOf("work|long", "work|b"), both[next]!!.map { it.key })
         assertTrue(Agenda.days(emptyList(), i, m, settings, zone).isEmpty())
+    }
+
+    @Test
+    fun planningItemsGrowWithTheirLengthUpToACapAndAllDayItemsAreMediumHigh() {
+        assertEquals(44, ScheduleItemSize.height(0))
+        assertEquals(61, ScheduleItemSize.height(60))
+        assertEquals(78, ScheduleItemSize.height(120))
+        assertEquals(112, ScheduleItemSize.height(600))
+        assertEquals(64, ScheduleItemSize.height(null))
+        assertTrue(ScheduleItemSize.height(30) < ScheduleItemSize.height(90))
     }
 
     @Test

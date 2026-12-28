@@ -20,10 +20,14 @@ object NewKinds {
     fun defaultFree(allDay: Boolean): Boolean = allDay
 
     /**
-     * The day "+" in Kalender makes something on: the [chosen] day, as that is the one that is wide or on top
-     * (Wim, 2026-12-28), or in a full month scrolled on to another one, the day that stands for it ([monthShown]).
+     * The day "+" in Kalender makes something on: today when it is shown, else the day the view was
+     * opened on, else its first day (Wim, 2026-12-09).
      */
-    fun plusDay(fullMonth: Boolean, chosen: LocalDate, monthShown: LocalDate?): LocalDate = if (fullMonth) monthShown ?: chosen else chosen
+    fun plusDay(days: List<LocalDate>, anchor: LocalDate, today: LocalDate): LocalDate = when {
+        today in days -> today
+        anchor in days -> anchor
+        else -> days.firstOrNull() ?: today
+    }
 
     /** What "+" on a widget opens: the same choice as "+" in the app, then the chosen form (Wim, 2026-12-05). */
     const val CHOOSE = "choose"

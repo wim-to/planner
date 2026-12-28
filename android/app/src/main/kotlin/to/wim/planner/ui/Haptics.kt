@@ -11,7 +11,7 @@ import androidx.core.view.ViewCompat
  * with the phone's touch feedback, and the nearest older one where the phone doesn't know it yet.
  */
 enum class Buzz(val feedback: Int) {
-    /** An item is lifted, a new one starts, or a handle is taken. */
+    /** An item is lifted, or a new one starts. */
     LIFT(HapticFeedbackConstantsCompat.LONG_PRESS),
 
     /** The item was dropped where it changes something. */
@@ -22,9 +22,6 @@ enum class Buzz(val feedback: Int) {
 
     /** It came on a whole hour. */
     HOUR(HapticFeedbackConstantsCompat.SEGMENT_TICK),
-
-    /** Past the point where something else comes in: the handle halfway, a day or the month opening, the next day. */
-    THRESHOLD(HapticFeedbackConstantsCompat.GESTURE_THRESHOLD_ACTIVATE),
 
     /** A task or routine ticked off, or open again. */
     DONE(HapticFeedbackConstantsCompat.CONFIRM),
