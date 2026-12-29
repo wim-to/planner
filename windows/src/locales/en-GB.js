@@ -65,6 +65,7 @@ export default {
   'shortcuts.view:3day': '3 days',
   'shortcuts.view:week': 'Week',
   'shortcuts.view:month': 'Month',
+  'shortcuts.view:schedule': 'Schedule',
   'shortcuts.today': 'Go to today',
   'shortcuts.next': 'Next period',
   'shortcuts.prev': 'Previous period',

@@ -1382,11 +1382,6 @@ select.input {
     border-style: dashed;
     border-left-style: solid;
 }
-/* Shown as free (Beschikbaar): dashed, an event or a time slot alike (docs/design.md). */
-.block.free {
-    border-style: dashed;
-    border-left-style: solid;
-}
 /* Out of office for some hours: striped, as Google Calendar shows it (docs/design.md). */
 .block.away {
     background: repeating-linear-gradient(
@@ -1563,8 +1558,7 @@ select.input {
     }
 }
 /* A planned task or routine: a dashed outline, as its block in the hours. */
-.chip-ev.planned,
-.sched-item.planned {
+.chip-ev.planned {
     border-style: dashed;
 }
 /* Above the hours an item looks like a block in them, only one line high (Wim, 2026-12-29). */
@@ -1655,10 +1649,6 @@ select.input {
     background: color-mix(in srgb, var(--c) 4%, var(--surface));
     border-color: color-mix(in srgb, var(--c) 12%, var(--surface));
     color: var(--text-2);
-}
-.allday .chip-ev.free {
-    border-style: dashed;
-    border-left-style: solid;
 }
 .allday .chip-ev.settled {
     border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface));
@@ -1950,6 +1940,11 @@ body.dragging-task .block.takes-tasks.drop-target {
     border-left: 4px solid var(--c);
     color: var(--text);
 }
+/* A planned task or routine: dashed, its colour strip solid, as its block in the hours. */
+.sched-item.planned {
+    border-style: dashed;
+    border-left-style: solid;
+}
 /* For the whole day: one slim line (lib/planning.js scheduleItemHeight). */
 .sched-item.whole {
     align-content: center;
@@ -2217,7 +2212,7 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     min-width: 0;
     flex: 0 1 auto;
 }
-/* The status: a neutral button with a coloured icon; its select fills it, so the whole button opens it. */
+/* The status: a normal drop-down with a coloured dot in it; its select fills it, so all of it opens the list. */
 .status-btn {
     position: relative;
     display: inline-flex;
@@ -2234,19 +2229,8 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
 }
 .status-btn select.status-sel,
 .status-btn .status-sel {
-    min-height: 28px;
-    padding: 3px 8px 3px 28px;
-    border-radius: 14px;
-    border: 1px solid var(--border-strong);
-    background-color: var(--surface-2);
-    color: var(--text);
-    font-weight: 600;
-    font-size: 12px;
+    padding-left: 28px;
     width: auto;
-}
-.status-btn .status-sel:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
 }
 .chips {
     display: flex;
@@ -3313,11 +3297,6 @@ kbd {
     .view-row button {
         min-height: 44px;
     }
-    .status-btn select.status-sel,
-    .status-btn .status-sel {
-        min-height: 44px;
-        border-radius: 22px;
-    }
     .date-input-btn {
         width: 44px;
         height: 44px;
@@ -4367,6 +4346,18 @@ fieldset > legend.section-title {
     align-items: center;
     min-height: 32px;
     gap: 8px;
+}
+/* One width for every line, wide enough for the longest status with its time. */
+.routine-history .status-btn {
+    width: 212px;
+}
+.routine-history .status-btn .status-sel {
+    width: 100%;
+}
+@media (max-width: 599px) {
+    .routine-history .status-btn {
+        width: 184px;
+    }
 }
 .routine-history .grow {
     min-width: 0;

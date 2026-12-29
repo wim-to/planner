@@ -263,7 +263,7 @@ fun settledColor(color: Color, settled: Boolean): Color = if (settled) lerp(colo
 @Composable
 fun blockAccent(color: Color): Color = lerp(color, MaterialTheme.colorScheme.onSurface, 0.3f)
 
-/** A dashed rounded outline: events and time slots that leave the time free. */
+/** A dashed rounded outline: a place that takes what is being dragged. */
 fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier = drawBehind {
     val w = width.toPx()
     drawRoundRect(
@@ -1093,8 +1093,7 @@ private fun AllDayChip(
     val radius = if (narrow) 6.dp else BLOCK_RADIUS
     val shape = RoundedCornerShape(radius)
     // An event filled, a task outlined, as in the hours.
-    // One with times that is shown as free keeps its dashed border (an all-day event is nearly always free, so there it says nothing).
-    val look = if (e != null) Modifier.clip(shape).background(blockFill(color)).then(if (raised && e.free) Modifier.dashedBorder(color, radius) else Modifier) else Modifier.plannedLook(color, calendarTones().panel, shape)
+    val look = if (e != null) Modifier.clip(shape).background(blockFill(color)) else Modifier.plannedLook(color, calendarTones().panel, shape)
     val style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
     Row(
         modifier.then(look)
@@ -1526,9 +1525,8 @@ private fun EventBlock(
         selected -> Modifier.border(2.dp, primary, shape)
         insertAt != null -> Modifier.border(2.dp, primary, shape).background(primary.copy(alpha = 0.16f))
         target -> Modifier.border(1.5.dp, primary.copy(alpha = 0.7f), shape)
-        // Dashed: shown as free (Beschikbaar), a time slot as much as an event; a busy slot keeps its line (Wim, 2026-12-09).
-        e.free -> Modifier.dashedBorder(color, BLOCK_RADIUS)
-        // Filled without a line: an outline means a planned task ([plannedLook], Wim, 2026-12-28).
+        // Filled without a line: an outline means a planned task ([plannedLook], Wim, 2026-12-28). Shown as
+        // free (Beschikbaar) looks the same; only its details say it (Wim, 2026-12-29).
         else -> Modifier
     }
     val kids = model.shownTasks(e)

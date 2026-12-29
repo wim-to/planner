@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise20Regular, Delete16Regular, Delete20Regular, ErrorCircle16Regular, Filter20Filled, Filter20Regular, Filter24Regular, FullScreenMaximize20Regular, Open16Regular, Play16Filled, Stop16Filled, Timer24Regular } from '@fluentui/react-icons';
 import { LAST_TIME_PROJECT_KEY, useStore } from '../store/useStore.js';
 import { clock, sameDay, ymd } from '../lib/dates.js';
-import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
+import { Field, FoldHeading, IconButton, PanelActions, PanelForm, PlaceIcon, SidePanel, Spinner, TitleInput, fmtDate, fmtTime, useBusy, useDuration, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { projectFoldKey } from '../lib/fold.js';
 import { currentRunning, recentList, pickedStart as startPicked, runningTimers, shownRunning, startedBy, taskMissing } from '../lib/timeTracking.js';
 import { normalizeStatsPeriod, timeScopeSplit } from '../lib/stats.js';
@@ -22,7 +22,7 @@ import { weekGoals } from '../lib/weekGoal.js';
 import { TOGGL_EDIT_URL, scopeProjects, startProjectId } from '../lib/toggl.js';
 import { initialExtraValues, missingRequired } from '../lib/extraFields.js';
 import { ExtraFields, useExtraDefs } from './ExtraFields.jsx';
-import { mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
+import { loadErrorShown, mergeLoadErrors, timeBoardState } from '../lib/emptyStates.js';
 import { useLinkedTasks } from './Tasks.jsx';
 import { FIELD_ICON } from './fieldIcons.jsx';
 import { TimeFields } from './TimeFields.jsx';
@@ -108,12 +108,13 @@ function TimeSetupHint() {
 }
 
 /** The projects whose time could not be loaded; when every one failed, one message. Always one "Opnieuw proberen". */
-function TimeErrors({ errors, total, onRetry }) {
+function TimeErrors({ errors, total, empty, onRetry }) {
   const t = useT();
+  const online = useStore((s) => s.online);
   const projects = useStore((s) => s.settings.projects);
   const [busy, run] = useBusy();
   const list = Object.entries(errors).map(([pid, err]) => ({ text: t('time.loadError', { project: (projects.find((p) => p.id === pid) || {}).name || '', error: err }) }));
-  if (!list.length) return null;
+  if (!list.length || !loadErrorShown({ online, empty })) return null;
   const merged = mergeLoadErrors(list, total);
   return (
     <div className="error-line load-errors" role="alert">
@@ -135,13 +136,14 @@ export function TimePane() {
   // Timers need a Notion time database; Toggl Track projects are only shown.
   // An expired sign-in keeps the hours, with the reason above them.
   const expired = useStore((s) => s.expiredTime('notion').length + s.expiredTime('toggl').length > 0);
+  const empty = useStore((s) => !recentList(s.recent.list, s.togglEntries, s.device.timeHidden).length);
   const timers = notion && projects.some((p) => p.time);
   const togglOn = toggl && projects.some((p) => p.toggl);
   const timeErrors = { ...notionErrors, ...togglErrors };
   if (!timers && !togglOn && !expired) return <TimeSetupHint />;
   return (
     <div className="stack">
-      <TimeErrors errors={timeErrors} total={projects.filter((p) => p.time || p.toggl).length} onRetry={() => useStore.getState().loadTime({ fresh: true })} />
+      <TimeErrors empty={empty} errors={timeErrors} total={projects.filter((p) => p.time || p.toggl).length} onRetry={() => useStore.getState().loadTime({ fresh: true })} />
       <RunningTimers />
       <RecentEntries />
     </div>
@@ -209,6 +211,7 @@ function RunningTimers() {
 function RecentEntries() {
   const t = useT();
   const locale = useLocale();
+  const online = useStore((s) => s.online);
   const recent = useStore((s) => s.recent);
   const togglEntries = useStore((s) => s.togglEntries);
   const hidden = useStore((s) => s.device.timeHidden);
@@ -221,7 +224,7 @@ function RecentEntries() {
   return (
     <section className="stack" style={{ gap: 8 }} aria-labelledby="recent-title">
       <h3 id="recent-title" style={{ fontSize: 14 }}>{t('time.recent')}</h3>
-      {recent.error && (
+      {recent.error && loadErrorShown({ online, empty: !list.length }) && (
         <div className="error-line" role="alert">
           <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
           <span className="grow">{t('time.recentError')}</span>
@@ -466,7 +469,7 @@ export function TimeBoard() {
           The total is the summary's (Wim, 2026-12-14: it was shown twice). */}
       <TabBar tab="time">{state !== 'setup' && <TimeFilterButton />}</TabBar>
       <div className="board-body">
-        <TimeErrors errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
+        <TimeErrors empty={!all.length} errors={errors} total={tracked.length} onRetry={() => Promise.all([useStore.getState().loadTime({ fresh: true }), loadTimeBoard({ force: true })])} />
         {/* More than one timer runs: "Lopende timers" on top, as on the phone and in the mini timer. */}
         <RunningTimers />
         {stats}
@@ -557,6 +560,7 @@ export function MiniTimer() {
   const google = useStore((s) => s.accounts.google.connected);
   const canTrack = useStore((s) => canTrackTime(s.settings.projects, s.accounts));
   const { stopShown, openPanel, refreshNow, platform } = useStore.getState();
+  const refreshing = useStore((s) => s.refreshing);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!running) return undefined;
@@ -568,8 +572,8 @@ export function MiniTimer() {
       <header className="row mini-bar">
         <h1 className="grow" style={{ fontSize: 14 }}>{t('mini.open')}</h1>
         {google && (
-          <IconButton label={t('common.refresh')} onClick={() => refreshNow()}>
-            <ArrowClockwise20Regular />
+          <IconButton label={t('common.refresh')} aria-busy={refreshing || undefined} onClick={() => refreshNow()}>
+            {refreshing ? <Spinner /> : <ArrowClockwise20Regular />}
           </IconButton>
         )}
         <IconButton label={t('mini.close')} onClick={() => platform.setMini(false)}>

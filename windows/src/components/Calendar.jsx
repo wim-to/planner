@@ -1,5 +1,6 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
 // every other event with its linked tasks, loose planned tasks, the now line and the time lane.
+import { loadErrorShown } from "../lib/emptyStates.js";
 import { eventColor } from "../lib/eventStyle.js";
 import { dateTap } from "../lib/dateTap.js";
 import { placeName, statusKind } from "../lib/statusEvents.js";
@@ -51,7 +52,6 @@ import {
     snapTarget,
     taskMinutes,
     taskTimes,
-    showsFree,
     eventShown,
     slotOwnTime,
     inSlotWindow,
@@ -292,9 +292,11 @@ function LoadBanner() {
     const accountErrors = useStore((s) => s.calAccountErrors);
     const reauth = useStore((s) => s.calReauth);
     const eventErrors = useStore((s) => s.eventErrors);
+    const online = useStore((s) => s.online);
+    const empty = useStore((s) => !s.calendars.length);
     const [busy, setBusy] = useState(false);
     const error = calError || Object.values(accountErrors || {})[0] || Object.values(eventErrors || {})[0];
-    if (!error) return null;
+    if (!error || !loadErrorShown({ online, empty, reauth })) return null;
     const retry = async () => {
         setBusy(true);
         const s = useStore.getState();
@@ -965,7 +967,7 @@ function ItemChip({ block, drag, firstDay, span }) {
             type="button"
             onContextMenu={ctx.props.onContextMenu}
             onKeyDown={ctx.props.onKeyDown}
-            className={`chip-ev${block.type === "task" ? " planned" : ""}${firstDay && ev && !ev.allDay && showsFree(ev) ? " free" : ""}`}
+            className={`chip-ev${block.type === "task" ? " planned" : ""}`}
             style={{ "--c": colors.blockColor(block) }}
             onPointerDown={(e) => {
                 if (!movable) return;
@@ -1539,7 +1541,7 @@ function Block({ block, day, hourH, snap }) {
     return (
         <div
             ref={setRefs}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
+            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
             style={wraps ? { ...style, "--title-lines": titleLines(style.height) } : style}
             role="group"
             aria-label={title}

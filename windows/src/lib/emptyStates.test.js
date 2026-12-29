@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeLoadErrors, setupState, taskListState, timeBoardState, numbersUnknown, searchState } from './emptyStates.js';
+import { loadErrorShown, mergeLoadErrors, setupState, taskListState, timeBoardState, numbersUnknown, searchState } from './emptyStates.js';
 
 test('Taken: the setup hint only without sources, never while loading or filtered', () => {
   assert.equal(taskListState({ loading: true, hasSources: false, filtersOn: false }), 'setup');
@@ -22,6 +22,13 @@ test('Tijd: set up, loading, filtered, empty', () => {
 test('every source failed: one message', () => {
   const errors = [{ text: 'A kon niet geladen worden.' }, { text: 'B kon niet geladen worden.' }, { text: 'C kon niet geladen worden.' }];
   assert.deepEqual(mergeLoadErrors(errors, 3), { all: true, errors: [] });
+});
+
+test('offline is told once: no load error under it, except on an empty list or for an expired sign-in', () => {
+  assert.equal(loadErrorShown({ online: true }), true);
+  assert.equal(loadErrorShown({ online: false }), false);
+  assert.equal(loadErrorShown({ online: false, empty: true }), true);
+  assert.equal(loadErrorShown({ online: false, reauth: true }), true);
 });
 
 test('some sources failed: each error once', () => {
