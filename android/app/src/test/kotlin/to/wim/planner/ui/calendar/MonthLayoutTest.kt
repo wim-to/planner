@@ -146,7 +146,7 @@ class MonthLayoutTest {
     }
 
     /** All-day items start with "a". */
-    private fun folding(days: List<List<String>>, fit: Int) = MonthLayout.week(days, fit, { it }, natural, { it.startsWith("a") }) { it.startsWith("a") }
+    private fun folding(days: List<List<String>>, fit: Int) = MonthLayout.week(days, fit, { it }, natural, folds = { it.startsWith("a") }, whole = { it.startsWith("a") })
 
     @Test
     fun `all-day events make room first, one line at a time (Wim, 2026-12-29)`() {

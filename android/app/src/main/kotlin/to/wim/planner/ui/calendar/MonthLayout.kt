@@ -25,7 +25,7 @@ object MonthLayout {
      * events; Wim, 2026-12-29): one line less at a time, the last in the order first, until the rest fits or one is left. Only then
      * do the others fold.
      */
-    fun <T> week(days: List<List<T>>, fit: Int, key: (T) -> String, order: Comparator<T>, whole: (T) -> Boolean = { true }, folds: (T) -> Boolean = { false }): Week<T> {
+    fun <T> week(days: List<List<T>>, fit: Int, key: (T) -> String, order: Comparator<T>, folds: (T) -> Boolean = { false }, whole: (T) -> Boolean = { true }): Week<T> {
         val n = days.size
         data class Span(val item: T, val first: Int, val last: Int)
         val spans = LinkedHashMap<String, Span>()

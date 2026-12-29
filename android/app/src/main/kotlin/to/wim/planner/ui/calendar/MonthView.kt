@@ -230,7 +230,7 @@ private fun MonthWeek(
     // Planned routine moments come after a day's items (Windows: MonthCell).
     val layout = remember(agendas, model.routines, model.routineLogs, model.data.rangeFrom, model.data.rangeTo, fit) {
         val chips: List<List<Any>> = week.map { d -> Agenda.withoutLocation(agendas[d].orEmpty()) + (if (model.eventsLoaded(d)) model.routineMoments(d) else emptyList()) }
-        MonthLayout.week(chips, fit, { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id }, CHIP_ORDER, { (it as? AgendaItem)?.allDay == true }) { (it as? AgendaItem)?.allDayEvent == true }
+        MonthLayout.week(chips, fit, { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id }, CHIP_ORDER, folds = { (it as? AgendaItem)?.allDayEvent == true }, whole = { (it as? AgendaItem)?.allDay == true })
     }
     // A tap anywhere opens the day under it; holding a day starts a new item on it.
     Box(
