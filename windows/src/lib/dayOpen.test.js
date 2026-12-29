@@ -7,9 +7,13 @@ test('a clicked day always opens in Dag, also from Planning', () => {
 });
 
 test('Back returns to the view and day a clicked day came from', () => {
-  for (const from of ['week', '3day', 'month', 'schedule']) {
-    assert.deepEqual(dayBackTo(from, '2026-12-01', null), { view: from, anchor: '2026-12-01' });
+  for (const from of ['week', '3day', 'month']) {
+    assert.deepEqual(dayBackTo(from, '2026-12-01', null, '2026-12-20'), { view: from, anchor: '2026-12-01' });
   }
+});
+
+test('Back to Planning goes to the clicked day, however far its list was scrolled', () => {
+  assert.deepEqual(dayBackTo('schedule', '2026-12-01', null, '2027-02-20'), { view: 'schedule', anchor: '2027-02-20' });
 });
 
 test('a day clicked in Dag keeps the earlier way back', () => {

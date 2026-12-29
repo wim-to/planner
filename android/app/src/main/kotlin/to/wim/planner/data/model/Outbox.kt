@@ -107,7 +107,8 @@ data class OutboxOp(
 
 /**
  * The stored queue; [written] holds when this phone last wrote an item ("service:id" to ms, a Google event as "google:calendar|id"), [ids] the temporary ids and the
- * real ones they became, [elsewhere] when an item was last changed elsewhere and [known] the items made here.
+ * real ones they became, [elsewhere] when an item was last changed elsewhere, [known] the items made here
+ * and [untold] what [Outbox.keepUntold] keeps.
  */
 @Serializable
 data class OutboxState(
@@ -116,7 +117,12 @@ data class OutboxState(
     val ids: Map<String, String> = emptyMap(),
     val elsewhere: Map<String, Long> = emptyMap(),
     val known: List<String> = emptyList(),
+    val untold: List<OutboxUntold> = emptyList(),
 )
+
+/** A change that was not kept, while no screen was open to say so: [kind] is "conflict", "gone" or "failed". */
+@Serializable
+data class OutboxUntold(val kind: String, val service: String, val label: String, val error: String = "")
 
 /** A service's answer: [status] 0 = no answer. [queued] when the outbox made the answer up. */
 data class OutboxResponse(val status: Int, val data: JsonElement? = null, val text: String = "", val queued: Boolean = false)
@@ -213,7 +219,7 @@ class Outbox(
 
     private fun save() {
         if (state.ops.isEmpty()) state = state.copy(written = emptyMap(), elsewhere = emptyMap(), known = emptyList())
-        storage.save(if (state.ops.isEmpty() && state.ids.isEmpty()) null else PlannerJson.encodeToString(OutboxState.serializer(), state))
+        storage.save(if (state.ops.isEmpty() && state.ids.isEmpty() && state.untold.isEmpty()) null else PlannerJson.encodeToString(OutboxState.serializer(), state))
         _waiting.value = state.ops.size
         onChange(state.ops.size)
     }
@@ -384,6 +390,27 @@ class Outbox(
     }
 
     fun count(): Int = pending()
+
+    /** Keeps what [report] lost until a screen can tell it ([takeUntold]); the newest [UNTOLD_MAX]. */
+    fun keepUntold(report: OutboxReport) = synchronized(lock) {
+        val lost = report.conflicts.map { OutboxUntold("conflict", it.service, it.label) } +
+            report.gone.map { OutboxUntold("gone", it.service, it.label) } +
+            report.failed.map { OutboxUntold("failed", it.service, it.label, it.error) }
+        if (lost.isNotEmpty()) {
+            state = state.copy(untold = (state.untold + lost).takeLast(UNTOLD_MAX))
+            save()
+        }
+    }
+
+    /** What was kept, once. */
+    fun takeUntold(): List<OutboxUntold> = synchronized(lock) {
+        val kept = state.untold
+        if (kept.isNotEmpty()) {
+            state = state.copy(untold = emptyList())
+            save()
+        }
+        kept
+    }
 
     fun list(): List<OutboxOp> = synchronized(lock) { state.ops.toList() }
 
@@ -1175,6 +1202,9 @@ class Outbox(
             return stamp > since
         }
 
+        /** How many lost changes are kept to tell ([Outbox.keepUntold]). */
+        private const val UNTOLD_MAX = 20
+
         /** No answer, a refused sign-in, too many calls or a server error: try again later. */
         fun isTransient(status: Int): Boolean = status == 0 || status == 401 || status == 408 || status == 429 || status >= 500
 
@@ -1183,9 +1213,9 @@ class Outbox(
 
         private val GOOGLE_RATE_REASONS = setOf("rateLimitExceeded", "userRateLimitExceeded")
 
-        /** [isTransient], and Google's 403 for too many calls (reason rateLimitExceeded or userRateLimitExceeded). */
+        /** [isTransient], Notion busy with another change (409) and Google's 403 for too many calls (reason rateLimitExceeded or userRateLimitExceeded). */
         fun isTransient(service: String, res: OutboxResponse): Boolean {
-            if (isTransient(res.status)) return true
+            if (isTransient(res.status) || (service == "notion" && res.status == 409)) return true
             if (res.status != 403 || (service != "google" && service != "gtasks")) return false
             return (res.data as? JsonObject).o("error").a("errors").any { (it as? JsonObject).s("reason") in GOOGLE_RATE_REASONS }
         }

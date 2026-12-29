@@ -192,7 +192,7 @@ test('a run copies, never mails guests and is idempotent', async () => {
 test('a run that hits the budget stops early and the next one finishes the job', async () => {
   const work = Array.from({ length: 8 }, (_, i) => timed(`e${i}`, `2026-12-0${(i % 5) + 1}T09:0${i}:00Z`, `2026-12-0${(i % 5) + 1}T10:00:00Z`));
   const google = fakeGoogle({ dest: [], work });
-  const first = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW, budget: 5 });
+  const first = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW, budget: 6 });
   assert.equal(first.incomplete, true);
   assert.equal(first.created, 3);
   const second = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW, budget: 20 });
@@ -639,4 +639,27 @@ test('a calendar that takes no copies does not use up the calls of the next job 
   const shut = async (url, init) => (init?.method === 'POST' && String(url).includes('/shut/') ? Response.json({ error: { message: 'forbidden' } }, { status: 403 }) : google.fetchImpl(url, init));
   const run = await runAccount(two, 'good-1', shut, { now: NOW, budget: 30 });
   assert.deepEqual([run.created, run.failed, run.ok, run.incomplete], [20, 3, false, false]);
+});
+
+test('a copy that is over moves along when its event is made longer or moved to later', async () => {
+  const at = (h) => `2026-12-01T${h}:00:00.000Z`;
+  for (const [start, end] of [[at('06'), at('10')], ['2026-12-02T06:00:00.000Z', '2026-12-02T07:00:00.000Z']]) {
+    const meeting = timed('m', at('06'), at('07'));
+    const cals = { dest: [], work: [meeting] };
+    const google = fakeGoogle(cals);
+    await runAccount(settings, 'good-1', google.fetchImpl, { now: Date.parse(at('05')) });
+    const [copy] = cals.dest;
+    Object.assign(meeting, { start: { dateTime: start }, end: { dateTime: end } });
+    const run = await runAccount(settings, 'good-1', google.fetchImpl, { now: Date.parse(at('08')) });
+    assert.deepEqual([run.created, run.updated, run.deleted], [0, 1, 0]);
+    assert.deepEqual(cals.dest.map((e) => [e.id, Date.parse(e.start.dateTime), Date.parse(e.end.dateTime)]), [[copy.id, Date.parse(start), Date.parse(end)]]);
+  }
+});
+
+test('a copy that is over is left alone when nothing changed', async () => {
+  const cals = { dest: [], work: [timed('m', '2026-12-01T06:00:00Z', '2026-12-01T07:00:00Z')] };
+  const google = fakeGoogle(cals);
+  await runAccount(settings, 'good-1', google.fetchImpl, { now: Date.parse('2026-12-01T05:00:00Z') });
+  const run = await runAccount(settings, 'good-1', google.fetchImpl, { now: Date.parse('2026-12-01T08:00:00Z') });
+  assert.deepEqual([run.created, run.updated, run.deleted, cals.dest.length], [0, 0, 0, 1]);
 });

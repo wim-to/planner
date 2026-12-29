@@ -406,6 +406,33 @@ class OutboxTest {
     }
 
     @Test
+    fun `flush - Notion busy with another change (409) is tried again, not dropped`() = runBlocking {
+        var answer = offline
+        val f = FakeSend { _, _, _ -> answer }
+        val ob = Outbox(MemStorage(), f.send)
+        ob.request("notion", req("PATCH", "pages/p", """{"properties":{"Name":{"title":[]}}}"""))
+        answer = OutboxResponse(409, json("""{"code":"conflict_error"}"""))
+        val busy = ob.flush()
+        assertEquals(0, busy.failed.size)
+        assertEquals(1, busy.remaining)
+        answer = ok("""{"id":"p"}""")
+        assertEquals(0, ob.flush().remaining)
+    }
+
+    @Test
+    fun `what was lost without a screen open is kept until it is told, once`() {
+        val storage = MemStorage()
+        Outbox(storage, FakeSend { _, _, _ -> offline }.send).keepUntold(
+            OutboxReport(conflicts = listOf(OutboxItem("google", "Tandarts")), failed = listOf(OutboxFailure("notion", "Boodschappen", "bad"))),
+        )
+        // The app was stopped in between.
+        val later = Outbox(storage, FakeSend { _, _, _ -> offline }.send)
+        assertEquals(listOf("conflict" to "Tandarts", "failed" to "Boodschappen"), later.takeUntold().map { it.kind to it.label })
+        assertEquals(emptyList<OutboxUntold>(), later.takeUntold())
+        assertNull(storage.text)
+    }
+
+    @Test
     fun `flush - a Google insert already made (409) counts as done`() = runBlocking {
         var online = false
         val f = FakeSend { _, r, _ -> if (!online) offline else if (r.method == "POST") OutboxResponse(409, json("{}")) else ok("{}") }

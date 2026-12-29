@@ -156,7 +156,11 @@ object DayOpen {
     /**
      * Where Back goes after a day opened from [current] at [anchor] (Wim, 2026-12-17: back to the view
      * it came from, such as Maand). A day tapped while already in Dag keeps the earlier way back.
+     * Planning goes back to the [tapped] day itself: its list can be scrolled far from [anchor].
      */
-    fun backTo(current: CalView, anchor: LocalDate, earlier: Pair<CalView, LocalDate>?): Pair<CalView, LocalDate>? =
-        if (current != target(current)) current to anchor else earlier
+    fun backTo(current: CalView, anchor: LocalDate, earlier: Pair<CalView, LocalDate>?, tapped: LocalDate): Pair<CalView, LocalDate>? = when (current) {
+        target(current) -> earlier
+        CalView.SCHEDULE -> current to tapped
+        else -> current to anchor
+    }
 }

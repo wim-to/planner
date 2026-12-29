@@ -30,10 +30,11 @@ export function PlanChip({ task, now = new Date() }) {
     const t = useT();
     const locale = useLocale();
     if (!task || !task.ps) return null;
+    const label = plannedLabel(task, (d) => fmtDate(d, locale), fmtTime);
     return (
-        <span className={`chip-label plan${plannedPast(task, now) ? " overdue" : ""}`}>
+        <span className={`chip-label plan${plannedPast(task, now) ? " overdue" : ""}`} title={label}>
             <CalendarCheckmark16Regular aria-label={t("task.planned")} />
-            {plannedLabel(task, (d) => fmtDate(d, locale), fmtTime)}
+            {label}
         </span>
     );
 }

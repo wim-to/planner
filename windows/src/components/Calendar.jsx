@@ -122,7 +122,8 @@ import {
 } from "../lib/monthScroll.js";
 import { linesIn, rowLines, stackLines } from "../lib/headerLines.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
-import { anchorScroll, clampZoom, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
+import { scheduleFollow } from "../lib/scheduleFollow.js";
+import { anchorScroll, clampZoom, gridPlace, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
 import {
     bandPart,
     monthsThatFit,
@@ -622,16 +623,25 @@ function TimeGrid({ days }) {
     const lines = Math.max(rowLines(stacked), ...moreLine.map((l, col) => (allDayBars.hidden[col] ? l + 1 : 0)));
     const today = new Date(now);
 
-    // Opens at the start of the day range; a zoom keeps the time under the pointer instead.
+    // Opens at the start of the day range; a zoom keeps the time under the pointer. Hours that get another
+    // height by themselves (a line more above them, the window resized) keep the time on top.
+    const placed = useRef(null);
     useLayoutEffect(() => {
         const el = scroller.current;
         if (!el) return;
         const a = anchor.current;
         anchor.current = null;
-        el.scrollTop = a
-            ? anchorScroll(a.scroll, a.focus, a.hour, hourH)
-            : Math.max(0, hours.from * hourH - 10);
+        const at = a
+            ? { ...placed.current, top: anchorScroll(a.scroll, a.focus, a.hour, hourH) }
+            : gridPlace(placed.current, { from: hours.from, count: days.length, hourH });
+        el.scrollTop = at.top;
+        placed.current = { ...at, from: hours.from, count: days.length, hourH, top: el.scrollTop, untouched: !a && at.untouched };
     }, [hours.from, hourH, days.length, anchor]);
+    const onGridScroll = (e) => {
+        const p = placed.current;
+        const { scrollTop } = e.currentTarget;
+        if (p && Math.abs(scrollTop - p.top) > 1) placed.current = { ...p, top: scrollTop, untouched: false };
+    };
 
     return (
         <div
@@ -741,7 +751,7 @@ function TimeGrid({ days }) {
                 </div>
             </div>
             )}
-            <div className="scroller" ref={scroller}>
+            <div className="scroller" ref={scroller} onScroll={onGridScroll}>
                 <div
                     className="grid-body"
                     style={{ gridTemplateColumns: cols, height: 24 * hourH }}
@@ -1383,6 +1393,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
             className={`col ${today ? "today" : ""}`}
             ref={setRefs}
             onPointerDown={onPointerDown}
+            // The second click of a double click would take the focus from the form the first one opened.
+            onMouseDown={(e) => e.detail > 1 && e.target === e.currentTarget && e.preventDefault()}
             onClick={onClick}
             onContextMenu={onContextMenu}
             aria-label={day.toLocaleDateString(locale, {
@@ -2125,8 +2137,9 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
                             top: barTop(layout.moreLine[col], sizes),
                         }}
                         onClick={() => onOpenDay(week[col])}
+                        aria-label={t("cal.more", { n })}
                     >
-                        {t("cal.more", { n })}
+                        {sizes === MONTH_NARROW ? `+${n}` : t("cal.more", { n })}
                     </button>
                 ) : null,
             )}
@@ -2230,8 +2243,20 @@ function ScheduleList({ start }) {
     }, [todayRow, setScheduleToday]);
     // Earlier weeks are added above: the distance to the bottom is kept, so what was in view stays put.
     const keep = useRef(null);
+    // Vandaag, the arrows or a chosen date: the list starts at that day, on top. The scroll event this
+    // gives is not the owner's, so it asks for no earlier weeks.
+    const jump = useStore((s) => s.monthJump.n);
+    const jumped = useRef(jump);
+    const ownScroll = useRef(false);
     useLayoutEffect(() => {
         const el = scroller.current;
+        if (jumped.current !== jump) {
+            jumped.current = jump;
+            keep.current = null;
+            ownScroll.current = el.scrollTop > 0;
+            el.scrollTop = 0;
+            return;
+        }
         if (el && keep.current != null) {
             el.scrollTop = el.scrollHeight - keep.current;
             keep.current = null;
@@ -2242,6 +2267,19 @@ function ScheduleList({ start }) {
         const from = el.scrollHeight - el.scrollTop;
         if (earlierSchedule()) keep.current = from;
     };
+    // Another view opens on the day on top of the list: the list also begins weeks before what is on screen.
+    useEffect(() => {
+        const topDay = () => {
+            // Still at its start: the chosen day itself, also when nothing is on it.
+            if (scroller.current.scrollTop < 8) return null;
+            const { top } = scroller.current.getBoundingClientRect();
+            return [...scroller.current.children].find((x) => x.dataset.day && x.getBoundingClientRect().bottom > top + 1)?.dataset.day || null;
+        };
+        scheduleFollow.topDay = topDay;
+        return () => {
+            if (scheduleFollow.topDay === topDay) scheduleFollow.topDay = () => null;
+        };
+    }, []);
     // Past half a year one scroll towards the end adds one stretch: with nothing planned there, the end
     // stays in view and the list would go on by itself for years.
     const wants = useRef(false);
@@ -2253,6 +2291,10 @@ function ScheduleList({ start }) {
         const el = e.currentTarget;
         const down = el.scrollTop > lastTop.current;
         lastTop.current = el.scrollTop;
+        if (ownScroll.current) {
+            ownScroll.current = false;
+            return;
+        }
         if (down && el.scrollTop + el.clientHeight >= el.scrollHeight - 400) later();
         if (el.scrollTop < 200) earlier(el);
     };
@@ -2333,6 +2375,7 @@ function ScheduleList({ start }) {
             {list.map(({ day, items, labels }, i) => (
                 <div
                     key={ymd(day)}
+                    data-day={ymd(day)}
                     ref={ymd(day) === todayKey ? setTodayRow : undefined}
                 >
                     {(i === 0 ||

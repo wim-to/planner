@@ -2009,6 +2009,8 @@ body.dragging-task .block.takes-tasks.drop-target {
     background: var(--c);
 }
 .schedule {
+    /* Hidden labels inside are placed against the list, else they stretch the page. */
+    position: relative;
     flex: 1;
     overflow: auto;
     padding: 8px 16px 24px;
@@ -2243,7 +2245,7 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     max-width: max-content;
 }
 .card .body .meta > .chip-label.plan {
-    flex: 1 1 60px;
+    flex: 1 1 88px;
     max-width: max-content;
 }
 .card .body .meta > .chip-label.plan svg {

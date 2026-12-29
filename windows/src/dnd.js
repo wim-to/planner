@@ -133,8 +133,6 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
   const key = (ev) => {
     if (ev.key === 'Escape') {
       cancelled = true;
-      if (over) over.handlers.onLeave && over.handlers.onLeave();
-      over = null;
       cleanup();
     }
   };

@@ -208,7 +208,8 @@ export function notAttended(event, calendarId) {
  * [{config, events, ok, fits}] per source calendar (ok=false when it could not be read; fits(event)
  * says whether a copy that isn't there may be made, always when left out), `jobs` all of the
  * account's jobs, whose copies are recognised in the sources, and `ended` the destination's events
- * that are just over, whose longer copies elsewhere are still running.
+ * that are just over: their longer copies elsewhere can still be running, and a copy among them moves
+ * along when its event was made longer or moved to later. One that stays over is left alone.
  */
 export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
   const tag = job.SYNC_TAG;
@@ -222,6 +223,12 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
     const key = `${startMs(event)}-${match[1]}`;
     if (managed.has(key)) remove.push(event.id); // a second copy of the same source event
     else managed.set(key, event);
+  }
+  const listed = new Set(destEvents.map((event) => event.id));
+  const over = new Map();
+  for (const event of ended) {
+    const match = !listed.has(event.id) && (event.description || '').match(regex);
+    if (match) over.set(`${startMs(event)}-${match[1]}`, event);
   }
   let create = [];
   const patch = [];
@@ -246,9 +253,10 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
       const key = `${startMs(wanted)}-${source.iCalUID}`;
       if (handled.has(key)) continue;
       handled.add(key);
-      const existing = managed.get(key);
+      const existing = managed.get(key) || over.get(key);
       if (existing) {
         managed.delete(key);
+        over.delete(key);
         const changes = patchFor(existing, wanted);
         if (changes) patch.push({ id: existing.id, body: changes });
       } else if (fits(source)) {
@@ -273,9 +281,9 @@ export function planJob(job, destEvents, sources, jobs = [job], ended = []) {
     };
     const fresh = only(create, (body) => uids.get(body));
     const moved = new Set();
-    for (const [uid, event] of only([...managed.values()], uidOf)) {
+    for (const [uid, event] of [...only([...managed.values()], uidOf), ...only([...over.values()], uidOf)]) {
       const wanted = event && fresh.get(uid);
-      if (!wanted || (before.has(wanted) && before.get(wanted) !== startMs(event))) continue;
+      if (!wanted || moved.has(wanted) || (before.has(wanted) && before.get(wanted) !== startMs(event))) continue;
       moved.add(wanted);
       managed.delete(`${startMs(event)}-${uid}`);
       patch.push({ id: event.id, body: patchFor(event, wanted) });
@@ -388,8 +396,9 @@ export async function runAccount(calsync, accessToken, fetchImpl, { now = Date.n
       // With a buffer after it, a copy of an event here runs on in another calendar when the event is
       // over: without that event it would be taken for one from elsewhere and be copied back.
       const longest = (list) => Math.max(0, ...list.flatMap((one) => (Array.isArray(one.SOURCES) ? one.SOURCES : []).map((config) => (config ? bufferMs(config.bufferAfterH, config.bufferAfterM) : 0))));
-      const longer = longest(jobs) && longest(jobs) + longest(group);
-      const ended = longer ? await listEvents(call, dest, new Date(now - longer), min) : [];
+      // A copy that is over is needed too: its event can still be made longer, or moved to a later day.
+      const longer = Math.max(DAY_MS, longest(jobs) + longest(group));
+      const ended = await listEvents(call, dest, new Date(now - longer), min);
       if (!ended) {
         result.ok = false;
         continue;

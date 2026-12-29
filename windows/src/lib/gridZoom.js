@@ -39,3 +39,14 @@ export function anchorScroll(scroll, focus, oldHour, newHour) {
 export function zoomedHour(fit, zoom) {
   return Math.max(16, Math.round(fit * clampZoom(zoom)));
 }
+
+/**
+ * Where the hours are scrolled to after a change. `last`: what the previous call left
+ * ({ from, count, hourH, top, untouched }), null the first time. The start of the day range the first
+ * time, for another range or number of days, and while nothing was scrolled yet (the height is only
+ * known after the first measure); else the time on top stays there with the new hour height.
+ */
+export function gridPlace(last, { from, count, hourH }) {
+  if (!last || last.from !== from || last.count !== count || last.untouched) return { top: Math.max(0, from * hourH - 10), untouched: true };
+  return { top: anchorScroll(last.top, 0, last.hourH, hourH), untouched: false };
+}
