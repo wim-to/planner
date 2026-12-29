@@ -115,7 +115,7 @@ object WatchActions {
                 // As Gedaan / +1 on the Routines tab: the next moment of today, or one more.
                 val store = app.routines
                 if (!store.ready()) return answer(false, WatchResult.ON_PHONE)
-                if (!store.state.value.loaded || store.state.value.error != null) store.load()
+                if (!store.state.value.usable) store.load()
                 val r = store.state.value.list.firstOrNull { it.key == action.target } ?: return answer(false, WatchResult.GONE)
                 answer(runCatching { store.tick(r) != null }.getOrDefault(false), WatchResult.FAILED)
             }

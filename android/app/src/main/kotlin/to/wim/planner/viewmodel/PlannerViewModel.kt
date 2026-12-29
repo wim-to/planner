@@ -487,6 +487,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             launch {
                 container.refreshRequests.collect { toggl ->
                     if (_view.value.ready && accounts.isConnected(Service.GOOGLE)) reloadNow(manual = toggl, fresh = false)
+                    if (_view.value.ready && routineStore.ready()) loadRoutines()
                 }
             }
             while (isActive) {
@@ -497,6 +498,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                     repo.syncDocs()
                     reloadNow()
                 }
+                // The routines with it, so a tick-off on the PC or a new day shows without a pull.
+                if (_view.value.ready && routineStore.ready()) refreshRoutines()
                 delay(POLL_MS)
             }
         }

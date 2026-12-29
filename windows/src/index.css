@@ -1331,7 +1331,6 @@ select.input {
     bottom: 0;
     height: 6px;
     cursor: ns-resize;
-    touch-action: none;
 }
 .resize-edge::after {
     content: "";

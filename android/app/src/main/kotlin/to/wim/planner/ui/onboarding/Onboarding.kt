@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +56,7 @@ import to.wim.planner.data.model.FirstRun
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ErrorText
+import to.wim.planner.ui.components.Loading
 import to.wim.planner.ui.components.Place
 import to.wim.planner.ui.components.PlaceIcon
 import to.wim.planner.ui.components.SectionTitle
@@ -122,13 +122,13 @@ fun Onboarding(
                         TextButton(onClick = { onSignIn(Service.GOOGLE) }, enabled = !signIn.busy, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.onboarding_other_google))
                         }
-                        if (signIn.busy) CircularProgressIndicator(Modifier.size(24.dp))
+                        if (signIn.busy) Loading(Modifier.size(24.dp))
                         if (accounts[Service.GOOGLE]?.status == AccountStatus.EXPIRED) ErrorText(stringResource(R.string.account_expired))
                     }
                     1 -> {
                         Text(stringResource(R.string.onboarding_calendars), style = MaterialTheme.typography.headlineSmall)
                         Text(stringResource(R.string.onboarding_calendars_body))
-                        if (calendars.isEmpty() && loading) CircularProgressIndicator()
+                        if (calendars.isEmpty() && loading) Loading()
                         if (calendars.isEmpty() && !loading) Text(stringResource(R.string.calendars_none))
                         // One group of tiles per Google account, under the account's name, as in Settings.
                         val labels = lists[Service.GOOGLE].orEmpty().associate { it.acct to it.label }

@@ -243,6 +243,8 @@ const followsSlot = (task, known, cur) => [known, cur].some((ev) => inSlotWindow
 let gttIndex = null;
 /** The answer Google Tasks times gave last (its `tasks`), for the tasks only Google's sync service shows. */
 let gttTimes = null;
+/** How many times were written to Google: a read that began before one doesn't put the old time back. */
+let gttWrites = 0;
 
 /** A Google Tasks source's tasks that the Tasks API leaves out (repeating ones), as Planner tasks. */
 function googleOnlyOf(list, src, p, planning) {
@@ -4419,8 +4421,11 @@ export const useStore = create((set, get) => {
       if (!api || !get().accounts.google.connected) return null;
       if (!force && Date.now() - gttAt < GTT_EVERY_MS) return get().gtaskTimes;
       gttAt = Date.now();
+      const writes = gttWrites;
       try {
         const answer = await api.gtasktimes.tasks();
+        // A time was written while this was read: the answer may still have the old one, so ask again.
+        if (writes !== gttWrites) return get().loadGtaskTimes(true);
         gttIndex = answer.connected ? timesIndex(answer.tasks) : null;
         gttTimes = answer.connected ? answer.tasks || {} : null;
         set((s) => ({ gtaskTimes: nextTimesState(s.gtaskTimes, answer) }));
@@ -4459,6 +4464,7 @@ export const useStore = create((set, get) => {
           Object.assign(entry, { date: day, time, at: time ? Math.round(parseAny(ps).getTime() / 1000) : null });
           gttIndex = timesIndex(answer.tasks);
         }
+        gttWrites += 1;
         return true;
       } catch (e) {
         toast(t('gtt.writeFailed', { error: t(gttErrorKey(e)) }), 'error');

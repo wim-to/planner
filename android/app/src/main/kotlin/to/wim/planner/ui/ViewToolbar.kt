@@ -14,6 +14,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,12 +29,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import to.wim.planner.ui.components.IconTooltip
@@ -125,29 +130,30 @@ internal fun rememberTouchExploration(): Boolean {
 /** One choice of a [ViewToolbar]. */
 internal class ToolbarChoice(val label: String, val icon: ImageVector, val selected: Boolean, val onChoose: () -> Unit)
 
-/** The calendar's views as a Material 3 floating toolbar: icons only, the chosen one in a filled circle. */
+/** The calendar's views as a Material 3 floating toolbar: icons only, the chosen one filled. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ViewToolbar(choices: List<ToolbarChoice>, groupLabel: String, width: Float, modifier: Modifier = Modifier) {
     val (between, around) = ToolbarPlacement.spacing(width, choices.size)
+    val scheme = MaterialTheme.colorScheme
     HorizontalFloatingToolbar(
         expanded = true,
         modifier = modifier,
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        // In the dark the hours under it are nearly as light as the standard toolbar: one step lighter gives it an edge.
+        colors = if (scheme.surface.luminance() < 0.5f) FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = scheme.surfaceContainerHighest)
+        else FloatingToolbarDefaults.standardFloatingToolbarColors(),
         contentPadding = PaddingValues(horizontal = around.dp, vertical = 8.dp),
         expandedShadowElevation = 6.dp,
     ) {
         Row(Modifier.selectableGroup().semantics { contentDescription = groupLabel }, horizontalArrangement = Arrangement.spacedBy(between.dp), verticalAlignment = Alignment.CenterVertically) {
             choices.forEach { c ->
                 IconTooltip(c.label) {
-                    Box(
-                        Modifier.size(ToolbarPlacement.BUTTON.dp).clip(CircleShape)
-                            .background(if (c.selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                            .selectable(selected = c.selected, role = Role.RadioButton, onClick = c.onChoose),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(c.icon, c.label, tint = if (c.selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    // A toggle for its shape that changes with the choice; for a screen reader one of a group.
+                    IconToggleButton(
+                        checked = c.selected, onCheckedChange = { c.onChoose() }, shapes = IconButtonDefaults.toggleableShapes(),
+                        modifier = Modifier.size(ToolbarPlacement.BUTTON.dp).semantics { role = Role.RadioButton; selected = c.selected },
+                        colors = IconButtonDefaults.iconToggleButtonColors(contentColor = scheme.onSurfaceVariant, checkedContainerColor = scheme.primary, checkedContentColor = scheme.onPrimary),
+                    ) { Icon(c.icon, c.label) }
                 }
             }
         }

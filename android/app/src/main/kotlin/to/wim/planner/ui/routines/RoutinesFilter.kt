@@ -8,6 +8,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,7 +34,7 @@ fun RoutinesFilterButton(on: Boolean, onClick: () -> Unit) {
     // The dot: the list shows something else than its default (Wim, 2026-12-16).
     val label = stringResource(R.string.filter_routines)
     val activeLabel = stringResource(R.string.filter_active)
-    IconButton(onClick = onClick) {
+    IconButton(shapes = IconButtonDefaults.shapes(), onClick = onClick) {
         BadgedBox(badge = { if (on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
             Icon(Icons.Outlined.FilterList, if (on) "$label, $activeLabel" else label)
         }

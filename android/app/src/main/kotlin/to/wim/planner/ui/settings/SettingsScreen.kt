@@ -589,7 +589,7 @@ private fun ClaudePage() {
             singleLine = true,
             label = { Text(label) },
             trailingIcon = {
-                IconButton(onClick = {
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = {
                     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, ClaudeConnector.MCP_URL))
                 }) {
                     Icon(Icons.Outlined.ContentCopy, stringResource(R.string.claude_copy))

@@ -111,6 +111,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -1024,12 +1025,14 @@ fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss:
     val locale = remember(base, weekStart) {
         Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", FIRST_WEEKDAY[(weekStart - 1).coerceIn(0, 6)]).build()
     }
+    // The day tapped and the month shown stay when the phone is turned.
+    val opened = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    var picked by rememberSaveable { mutableStateOf<Long?>(opened) }
+    var month by rememberSaveable { mutableStateOf<Long?>(null) }
     val state = remember(locale) {
-        DatePickerState(
-            locale = locale,
-            initialSelectedDateMillis = (day ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        )
+        DatePickerState(locale = locale, initialSelectedDateMillis = picked, initialDisplayedMonthMillis = month ?: picked ?: opened)
     }
+    LaunchedEffect(state) { snapshotFlow { state.selectedDateMillis to state.displayedMonthMillis }.collect { (d, m) -> picked = d; month = m } }
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -1658,10 +1661,10 @@ fun IconTooltip(
 @Composable
 fun MoveArrows(up: (() -> Unit)?, down: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { up?.invoke() }, enabled = up != null, modifier = Modifier.size(40.dp)) {
+        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { up?.invoke() }, enabled = up != null) {
             Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.move_up))
         }
-        IconButton(onClick = { down?.invoke() }, enabled = down != null, modifier = Modifier.size(40.dp)) {
+        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { down?.invoke() }, enabled = down != null) {
             Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.move_down))
         }
     }

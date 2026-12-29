@@ -694,7 +694,7 @@ fun TimeGrid(
             val tapDate = { day: LocalDate -> if (dateTap == HeaderLines.DateTap.NEW_ALL_DAY) onCreateAllDay(day) else onOpenDay(day) }
             if (phone) AnimatedVisibility(
                 weekRowShown,
-                enter = expandVertically(Motion.enter()) + fadeIn(Motion.enter()), exit = shrinkVertically(Motion.exit()) + fadeOut(Motion.exit()),
+                enter = expandVertically(Motion.enter()) + fadeIn(Motion.fadeSpec()), exit = shrinkVertically(Motion.exit()) + fadeOut(Motion.fadeSpec()),
             ) {
                 WeekRow(
                     weekDays, viewed, today, hovered = hitAllDay,
@@ -1063,6 +1063,17 @@ fun TimeGrid(
             }
         }
     }
+    }
+}
+
+/** The time of a block that is being made or dropped, at its top; it may stick out under a short one. */
+@Composable
+private fun TimeTag(text: String, modifier: Modifier = Modifier) {
+    Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(4.dp), modifier = modifier) {
+        Text(
+            text, Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.inverseOnSurface,
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }
 
@@ -1491,24 +1502,17 @@ private fun DayColumn(
         },
     ) {
         val width = maxWidth - lane
-        // The marked stretch: a block in the primary colour with its times.
+        // The marked stretch: a block in the primary colour with its times, over the blocks that are there.
         marked?.let { r ->
             val top = r.first / 60f * hourPx
             val bottom = r.last / 60f * hourPx
             Box(
-                Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top)).padding(1.dp)
+                Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top)).zIndex(1f).padding(1.dp)
                     .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(BLOCK_RADIUS))
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(BLOCK_RADIUS)),
-            ) {
-                Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(4.dp), modifier = Modifier.padding(2.dp)) {
-                    Text(
-                        Format.minuteLabel(r.first) + "–" + Format.minuteLabel(r.last),
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-            }
+            )
+            // Beside the box, not in it: a quarter of an hour is lower than the label.
+            TimeTag(Format.minuteLabel(r.first) + "–" + Format.minuteLabel(r.last), Modifier.offset(y = dp(top)).zIndex(1f).padding(3.dp))
         }
         // Where a block is picked up, in minutes below its start (the box's 1 dp padding included).
         val padPx = with(density) { 1.dp.toPx() }
@@ -1665,22 +1669,14 @@ private fun DayColumn(
                 Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top).coerceAtLeast(MIN_BLOCK)).padding(1.dp)
                     .border(if (target != null) 3.dp else 2.dp, tint, RoundedCornerShape(6.dp))
                     .background(tint.copy(alpha = if (target != null) 0.2f else 0.12f), RoundedCornerShape(BLOCK_RADIUS)),
-            ) {
-                Column(Modifier.padding(2.dp)) {
-                    Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = RoundedCornerShape(4.dp)) {
-                        Text(
-                            if (target != null) stringResource(R.string.slot_merge_hint) + " · " + Format.time(pStart) else Format.time(hitHere.start),
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                    // What is being dropped, while no card with its name hangs over it.
-                    if (drag.previewAbove && target == null && dragged != null) Text(
-                        dragged.title, Modifier.padding(horizontal = 2.dp),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            )
+            Column(Modifier.offset(y = dp(top)).width(width).padding(3.dp)) {
+                TimeTag(if (target != null) stringResource(R.string.slot_merge_hint) + " · " + Format.time(pStart) else Format.time(hitHere.start))
+                // What is being dropped, while no card with its name hangs over it.
+                if (drag.previewAbove && target == null && dragged != null) Text(
+                    dragged.title, Modifier.padding(horizontal = 2.dp),
+                    style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         // Now line.

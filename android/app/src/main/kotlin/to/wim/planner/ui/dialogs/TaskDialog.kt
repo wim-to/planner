@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.Start
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -137,6 +136,7 @@ import to.wim.planner.ui.components.whenText
 import to.wim.planner.viewmodel.PlannerViewModel
 import java.time.LocalDate
 import java.time.ZoneId
+import to.wim.planner.ui.components.Loading
 
 /** What the task screen holds while it is open: the loaded choices and what was changed. Kept over a rotation. */
 private class TaskForm(private var task: Task, private val dueZone: ZoneId) {
@@ -564,7 +564,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
         }
         when {
-            !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            !loaded -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Loading() }
             failed -> LoadFailed(stringResource(R.string.task_load_failed), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             partial -> LoadFailed(stringResource(R.string.task_load_partial), onRetry = { attempt++ }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             task.kind == SourceKind.NOTION -> schema?.let { sc ->

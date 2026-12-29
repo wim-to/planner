@@ -506,8 +506,9 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
  */
 @Composable
 private fun DayLabelLine(shown: List<WatchItem>, more: Int) {
+    // Lightened on the black watch, as the phone's icons in the dark.
     val icon = @Composable { l: WatchItem ->
-        Icon(labelIcon(l), contentDescription = null, modifier = Modifier.size(14.dp), tint = colorOf(l.labelColor ?: l.color))
+        Icon(labelIcon(l), contentDescription = null, modifier = Modifier.size(14.dp), tint = lerp(colorOf(l.labelColor ?: l.color), Color.White, 0.4f))
     }
     val text = MaterialTheme.colorScheme.onSurfaceVariant
     Row(

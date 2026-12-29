@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,8 +87,8 @@ fun MiniMonth(
             }
             // The arrows sit on the title line of the last month, as on Windows and the website.
             Row(Modifier.align(Alignment.TopEnd)) {
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
-                IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) { Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.previous)) }
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.next)) }
             }
         }
     }

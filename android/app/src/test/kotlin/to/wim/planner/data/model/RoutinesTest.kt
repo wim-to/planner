@@ -983,6 +983,20 @@ class RoutinesTest {
         assertEquals(2, Routines.streak(weekly, listOf(done("r3", 15, count = 3), done("r3", 22, count = 3)), at(28, 10)))
     }
 
+    @Test fun `the day of a change - a pause that ends, a raised amount and an added day miss nothing`() {
+        val three = Routines.normalize(Routine(id = "r2", name = "Water", repeat = "count", count = 3, period = "day"))
+        val logs = listOf(10, 11, 12, 13).map { done("r2", it, count = 3) } + done("r2", 20, count = 2) + done("r2", 21, count = 3)
+        val on = changed(changed(three, day(14), logs) { it.copy(paused = true) }, day(20), logs) { it.copy(paused = false) }
+        assertEquals(5, Routines.streak(on, logs, at(21, 22)))
+        assertEquals(4 to 4, Routines.rate(on, logs, at(21, 22), 11))
+        val raised = changed(three.copy(count = 1), day(12)) { it.copy(count = 3) }
+        assertEquals(3, Routines.streak(raised, listOf(done("r2", 11), done("r2", 12), done("r2", 13, count = 3)), at(13, 22)))
+        // Monday and Wednesday, made daily on Tuesday evening.
+        val twice = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00"), repeat = "days", days = listOf(1, 3)))
+        val daily = changed(twice, day(15)) { it.copy(repeat = "daily") }
+        assertEquals(3, Routines.streak(daily, listOf(done("r1", 9, "08:00"), done("r1", 14, "08:00"), done("r1", 16, "08:00")), at(16, 10)))
+    }
+
     @Test fun `a form opened earlier never puts back older past schedules`() {
         val now = changed(pills, day(14)) { it.copy(times = listOf("09:00")) }
         assertEquals(now.history, Routines.merge(pills, pills.copy(name = "Pil"), now).history)

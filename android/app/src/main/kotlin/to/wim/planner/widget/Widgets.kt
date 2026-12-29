@@ -75,6 +75,7 @@ import android.content.res.Configuration
 import android.os.LocaleList
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.lerp
 import java.util.Locale
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.Dates
@@ -415,7 +416,7 @@ private fun LabelIcons(groups: List<DayLabels.Group<AgendaItem>>, modifier: Glan
                 labelImage(g, first, px),
                 g.items.joinToString(", ") { it.title },
                 GlanceModifier.size(16.dp),
-                colorFilter = ColorFilter.tint(tint(first.labelColor ?: first.color)),
+                colorFilter = ColorFilter.tint(iconTint(first.labelColor ?: first.color)),
             )
         }
         if (more > 0) {
@@ -461,6 +462,9 @@ private fun withRoutines(list: List<Pair<LocalDate, List<AgendaItem>>>, routines
 
 /** A widget colour from a service's hex colour, [alpha] for a tinted fill. */
 private fun tint(hex: String?, alpha: Float = 1f): ColorProvider = fixed(hexColor(hex).copy(alpha = alpha))
+
+/** The same colour for a small icon: lightened in the dark, as in the app ([to.wim.planner.ui.components.lightened]). */
+private fun iconTint(hex: String?): ColorProvider = hexColor(hex).let { c -> androidx.glance.color.ColorProvider(day = c, night = lerp(c, Color.White, to.wim.planner.ui.components.DARK_LIFT)) }
 
 /** Stops [run] through the timer's own receiver, as the notification does. */
 private fun stopAction(ctx: Context, run: TimeEntry) =
@@ -716,7 +720,7 @@ private fun KindMark(a: AgendaItem, size: androidx.compose.ui.unit.Dp = 13.dp) {
         ),
         null,
         GlanceModifier.size(size),
-        colorFilter = ColorFilter.tint(tint(a.color)),
+        colorFilter = ColorFilter.tint(iconTint(a.color)),
     )
     Spacer(GlanceModifier.width(4.dp))
 }
@@ -1765,7 +1769,7 @@ class TickRoutineAction : ActionCallback {
         val app = started(context)
         val store = app.routines
         if (!store.ready()) return
-        if (!store.state.value.loaded || store.state.value.error != null) store.load()
+        if (!store.state.value.usable) store.load()
         val r = store.state.value.list.firstOrNull { it.key == parameters[ROUTINE] } ?: return
         // A second tap before the widget was drawn again, or a moment ticked off elsewhere: not the next one of the day.
         val moment = parameters[MOMENT]

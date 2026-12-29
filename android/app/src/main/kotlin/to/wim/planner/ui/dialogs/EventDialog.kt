@@ -499,7 +499,7 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             }
             if (existing?.onDevice == true) {
                 // A phone calendar's event opens in the phone's calendar app (Planner only reads it).
-                IconButton(onClick = {
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = {
                     val id = existing.id.substringBefore('_').toLongOrNull() ?: return@IconButton
                     runCatching {
                         context.startActivity(
@@ -1200,7 +1200,7 @@ private fun TaskOrderRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, removeLabel) }
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = onRemove) { Icon(Icons.Rounded.Close, removeLabel) }
                 MoveArrows(index, count, onMove)
             }
         },
@@ -1383,7 +1383,7 @@ internal fun LocationField(value: String, onChange: (String) -> Unit, search: Pl
             enabled = enabled,
         )
         QuickActions.placeUrl(value)?.let { url ->
-            IconButton(onClick = { context.openWeb(url) }) {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { context.openWeb(url) }) {
                 Icon(Icons.Outlined.Map, stringResource(R.string.open_maps), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1540,7 +1540,7 @@ private fun MeetingNoteSection(e: CalEvent, vm: PlannerViewModel, onLink: () -> 
                 headlineContent = { Text(e.noteTitle?.ifEmpty { null } ?: untitled, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 leadingContent = { Icon(Icons.AutoMirrored.Outlined.Notes, null) },
                 trailingContent = {
-                    IconButton(enabled = !busy, onClick = { busy = true; vm.setMeetingNote(e, null) { busy = false } }) {
+                    IconButton(shapes = IconButtonDefaults.shapes(), enabled = !busy, onClick = { busy = true; vm.setMeetingNote(e, null) { busy = false } }) {
                         Icon(Icons.Rounded.Close, stringResource(R.string.note_unlink))
                     }
                 },

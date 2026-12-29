@@ -4,6 +4,7 @@
 // payload wins (a planned task's block lets a task through to the day under it).
 import { useEffect, useRef } from 'react';
 import { afterTouch, pressEnd } from './lib/dragHold.js';
+import { TOUCH_HOLD_MS } from './lib/pointerGesture.js';
 
 const targets = new Map();
 let nextId = 1;
@@ -168,7 +169,7 @@ export function startDrag(e, payload, { label, onClick, source } = {}) {
     cleanup();
   };
   if (touch) {
-    holdTimer = setTimeout(() => !cancelled && begin(), 350);
+    holdTimer = setTimeout(() => !cancelled && begin(), TOUCH_HOLD_MS);
     window.addEventListener('contextmenu', menu, true);
   }
   window.addEventListener('pointermove', move, { passive: false });

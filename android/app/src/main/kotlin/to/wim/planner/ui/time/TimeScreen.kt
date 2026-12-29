@@ -366,11 +366,11 @@ private fun EntryCard(e: TimeEntry, model: CalendarModel, vm: PlannerViewModel, 
         // Open and delete are always there (Wim, 2026-12-16); delete asks first.
         val url = if (e.readOnly) Toggl.TIMER_URL else e.url
         if (url != null) {
-            IconButton(onClick = { context.openWeb(url) }) {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { context.openWeb(url) }) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(if (e.readOnly) R.string.toggl_edit else R.string.open_in_notion))
             }
         }
-        IconButton(onClick = { onDelete(e) }) {
+        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { onDelete(e) }) {
             Icon(Icons.Outlined.Delete, stringResource(if (e.running && !e.readOnly) R.string.timer_discard else R.string.action_delete))
         }
         if (e.running) {

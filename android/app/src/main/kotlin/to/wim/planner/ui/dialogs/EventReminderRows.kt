@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +66,7 @@ internal fun ReminderRows(value: List<Int>?, defaults: List<Int>, allDay: Boolea
                 // The first row says where the list comes from while it follows the calendar.
                 if (i == 0 && value == null) Text(stringResource(R.string.reminder_default_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { onChange(shown - m) }) {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { onChange(shown - m) }) {
                 Icon(Icons.Rounded.Close, removeLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

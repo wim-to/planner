@@ -79,7 +79,7 @@ import {
 import { CompactIcon } from "./compactIcons.jsx";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
 import { afterTouch, swallowTouchEnd } from "../lib/dragHold.js";
-import { pointerGesture } from "../lib/pointerGesture.js";
+import { pointerGesture, pullEdge } from "../lib/pointerGesture.js";
 import { dwelt, edgeStep } from "../lib/edgeScroll.js";
 import {
     canDragEvent,
@@ -1656,7 +1656,10 @@ function Block({ block, day, hourH, now, snap }) {
     const onResizeDown = (e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
-        e.preventDefault();
+        if (e.pointerType !== "touch") e.preventDefault();
+        pullEdge(e, { pull: () => pull(e), tap: open });
+    };
+    const pull = (e) => {
         let to = block.end;
         setResizeTo(to);
         // Escape, or a cancelled pointer, changes nothing.

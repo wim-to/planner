@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import to.wim.planner.data.model.CalEvent
 import to.wim.planner.R
 import to.wim.planner.data.model.DayLabels
+import to.wim.planner.ui.components.lightened
 import to.wim.planner.watch.CompactIcons
 
 /**
@@ -87,7 +88,7 @@ fun DayLine(
         // Every icon in its calendar's colour; out of office and working location in the colour of
         // the calendar they belong to (Wim, 2026-12-10). A day that is over: the icons fade as past
         // events do (Wim, 2026-12-10). Windows: .day-line.past.
-        val tint = pastIcon(g.items[0].color, past)
+        val tint = pastIcon(lightened(g.items[0].color), past)
         // Every icon exactly the same size (Wim, 2026-12-09): never squeezed by a narrow column.
         val icon = @Composable { Icon(labelIcon(g.items[0]), null, Modifier.requiredSize(if (small) SMALL_ICON else ICON), tint = tint) }
         if (iconsOnly) {

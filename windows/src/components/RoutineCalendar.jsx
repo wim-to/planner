@@ -15,6 +15,7 @@ import {
 import { useStore } from '../store/useStore.js';
 import { startDrag, useDropTarget } from '../dnd.js';
 import { afterTouch } from '../lib/dragHold.js';
+import { pointerGesture, pullEdge } from '../lib/pointerGesture.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
 import { calendarPast, filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
@@ -116,31 +117,29 @@ export function RoutineBlock({ block, hourH, rowH }) {
   const onResizeDown = (e) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    e.preventDefault();
-    const top = ref.current.getBoundingClientRect().top;
+    if (e.pointerType !== 'touch') e.preventDefault();
+    pullEdge(e, { pull: () => pull(e), tap: () => openMoment(m) });
+  };
+  const pull = (e) => {
     let to = block.end;
-    const move = (p) => {
-      to = resizeEnd(block.start, block.start + ((p.clientY - top) / hourH) * 60);
-      setResizeTo(to);
-    };
-    const done = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', done);
-      setResizeTo(null);
-    };
-    const up = () => {
-      done();
-      if (to !== block.end) moveRoutineMoment(m, parseYMD(m.day), m.time, { minutes: to - block.start });
-      // A click on the edge is a click on the block.
-      else if (e.pointerType === 'touch') afterTouch(window, () => openMoment(m));
-      else openMoment(m);
-    };
     setResizeTo(to);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    // A cancelled pointer changes nothing.
-    window.addEventListener('pointercancel', done);
+    // Escape, or a cancelled pointer, changes nothing.
+    pointerGesture({
+      onMove: (p) => {
+        // Read at every move: the hours may have scrolled under the pointer.
+        if (!ref.current) return;
+        to = resizeEnd(block.start, block.start + ((p.clientY - ref.current.getBoundingClientRect().top) / hourH) * 60);
+        setResizeTo(to);
+      },
+      onDone: () => {
+        setResizeTo(null);
+        if (to !== block.end) moveRoutineMoment(m, parseYMD(m.day), m.time, { minutes: to - block.start });
+        // A click on the edge is a click on the block.
+        else if (e.pointerType === 'touch') afterTouch(window, () => openMoment(m));
+        else openMoment(m);
+      },
+      onCancel: () => setResizeTo(null),
+    });
   };
   const endText = long ? fmtTime(new Date(2000, 0, 1, 0, end)) : null;
   return (

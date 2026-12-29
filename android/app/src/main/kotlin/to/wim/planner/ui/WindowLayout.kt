@@ -8,6 +8,12 @@ object WindowLayout {
      */
     fun wide(width: Float, height: Float): Boolean = width >= TABLET || (height < SHORT && width >= SIDEWAYS)
 
+    /**
+     * The running timer as a bar under a wide screen's tabs. On a phone on its side it would take half of
+     * the hours: there it is in Tijd, with a dot on its place, as on a phone upright.
+     */
+    fun timerBar(width: Float, height: Float): Boolean = wide(width, height) && height >= SHORT
+
     /** The tasks beside the calendar: never more than half of the [room] the two share (beside the rail). */
     fun listWidth(room: Float): Float = minOf(LIST, room / 2)
 

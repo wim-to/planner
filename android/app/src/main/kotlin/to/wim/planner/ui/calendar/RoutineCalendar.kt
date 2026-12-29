@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -80,6 +79,7 @@ import to.wim.planner.ui.routines.stateName
 import to.wim.planner.ui.theme.EmptyState
 import to.wim.planner.ui.theme.tileShape
 import to.wim.planner.ui.Format
+import to.wim.planner.ui.components.Loading
 import to.wim.planner.ui.components.PlanChip
 import to.wim.planner.watch.RoutineIcons
 
@@ -311,7 +311,7 @@ fun RoutinePlanList(
                     Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_retry)) }
                 }
             }
-            !loaded -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            !loaded -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Loading() }
             routines.isNotEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 EmptyState(Icons.Outlined.PauseCircle, stringResource(R.string.routine_side_all_paused))
             }

@@ -808,6 +808,21 @@ test('count routines: a pause and another target leave the weeks before as they 
   assert.equal(streak(weekly, [done('r3', 15, null, 3), done('r3', 22, null, 3)], at('28T10:00')), 2);
 });
 
+test('the day of a change: a pause that ends, a raised amount and an added day miss nothing (audit 2026-12-29, round 4)', () => {
+  const three = normalizeRoutine({ id: 'r2', name: 'Water', repeat: 'count', count: 3, period: 'day' });
+  const logs = [...[10, 11, 12, 13].map((d) => done('r2', d, null, 3)), done('r2', 20, null, 2), done('r2', 21, null, 3)];
+  const on = changed(changed(three, { paused: true }, '14T10:00', logs), { paused: false }, '20T12:00', logs);
+  assert.equal(streak(on, logs, at('21T22:00')), 5);
+  assert.deepEqual(rate(on, logs, at('21T22:00'), 11), { done: 4, total: 4 });
+  const one = normalizeRoutine({ ...three, count: 1 });
+  const raised = changed(one, { count: 3 }, '12T21:00');
+  assert.equal(streak(raised, [done('r2', 11), done('r2', 12), done('r2', 13, null, 3)], at('13T22:00')), 3);
+  // Monday and Wednesday, made daily on Tuesday evening.
+  const twice = normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00'], repeat: 'days', days: [1, 3] });
+  const daily = changed(twice, { repeat: 'daily' }, '15T22:00');
+  assert.equal(streak(daily, [done('r1', 9, '08:00'), done('r1', 14, '08:00'), done('r1', 16, '08:00')], at('16T10:00')), 3);
+});
+
 test('a form opened earlier never puts back older past schedules', () => {
   const now = changed(pills, { times: ['09:00'] }, '14T10:00');
   const out = mergeRoutine(pills, { ...pills, name: 'Pil' }, now);
