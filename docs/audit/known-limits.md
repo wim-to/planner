@@ -284,4 +284,5 @@ Small:
 
 - Calendars or items with the same place in the order can stand differently on the phone and the PC when their names have accents or capitals.
 - Phone, offline: after a jump to months that were never loaded, their days look free, and past days of the weeks before stay empty until there is network.
+- Phone: Dag and Week opened late in the evening start at the end of the hours, so there is too little left to scroll to move the toolbar away; scrolling up and down again does.
 - Taken can show numbers that are too low for a moment while a second source still loads.

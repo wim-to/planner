@@ -574,7 +574,9 @@ adb shell input swipe 300 900 300 1700 300; sleep 1.5
 # When the hour grid is short (a day with an all-day row, as on a Sunday with a birthday), 9:00
 # lies below its start: scroll the hours up a little, inside the grid.
 dump
-$UI find "$OUT/ui.xml" Stand-up > /dev/null || { adb shell input swipe 300 1450 300 850 400; sleep 1.5; }
+# Low on the screen it lies behind the floating toolbar, which takes the tap.
+STANDUP=$($UI find "$OUT/ui.xml" Stand-up | awk '{ print $2 }')
+[ -n "$STANDUP" ] && [ "$STANDUP" -lt 1700 ] || { adb shell input swipe 300 1450 300 850 400; sleep 1.5; }
 check_tap open-event Stand-up
 check_text event-details Stand-up
 back
@@ -643,7 +645,7 @@ check_text settings-open Accounts
 # Settings open on an overview; every part has a page of its own, and back returns to the overview.
 # Google Tasks times sit under the Google accounts, as an advanced option.
 check_tap settings-accounts-page Accounts
-for i in 1 2; do
+for i in 1 2 3 4 5; do
   dump
   $UI find "$OUT/ui.xml" "Google Tasks (geavanceerd)" > /dev/null && break
   adb shell input swipe 540 1600 540 1000 400
@@ -931,7 +933,8 @@ adb shell "run-as $PKG sh -c 'printf \"view=day\ntheme=light\nlang=nl\n\" > file
 FLOW=widget
 demo_start "view=day\ntheme=light\nlang=nl\n"
 JOB=1347177042   # Alarms.REFRESH_JOB
-# widget_check STEP: the widget on the home screen shows today's all-day item within 30 s. The
+# widget_check STEP: the widget on the home screen shows today's all-day item within 30 s; in the
+# Christmas holidays that one stands first and the rest folds into a number. The
 # launcher may have put it on its second page (Home goes back to the first), so both are looked at.
 widget_check() {
   local start=$SECONDS page=0
@@ -939,9 +942,9 @@ widget_check() {
   sleep 1
   while :; do
     dump
-    if $UI find "$OUT/ui.xml" "Verjaardag Lies" --contains > /dev/null; then
+    if $UI find "$OUT/ui.xml" "Verjaardag Lies" --contains > /dev/null || $UI find "$OUT/ui.xml" "Kerstvakantie" --contains > /dev/null; then
       shot "$FLOW-$1"
-      result OK "$1" "the widget shows Verjaardag Lies after $((SECONDS - start)) s" "$FLOW-$1.png"
+      result OK "$1" "the widget shows today's all-day item after $((SECONDS - start)) s" "$FLOW-$1.png"
       return
     fi
     [ $((SECONDS - start)) -ge 30 ] && break
@@ -951,7 +954,7 @@ widget_check() {
     sleep 2
   done
   shot "$FLOW-$1"
-  result FAIL "$1" "the widget doesn't show Verjaardag Lies within 30 s" "$FLOW-$1.png"
+  result FAIL "$1" "the widget doesn't show today's all-day item within 30 s" "$FLOW-$1.png"
 }
 # set_network on|off: what the next start of the app (demo mode) gets.
 set_network() {
@@ -1088,12 +1091,12 @@ back
 check_text new-timer-when-closed Annuleren
 check_tap new-timer-cancel Annuleren
 
-# The list under the calendar (Wim, 2026-12-15): shut, half open ("+" stays, on the list's edge) and
-# Back folds it shut again.
+# The list under the calendar (Wim, 2026-12-15): shut, half open (the toolbar and "+" fade
+# together, docs/decisions.md) and Back folds it shut again.
 to_calendar calendar
 check_tap sheet-half Sleepgreep
 check_text sheet-half-open "Website herwerken"
-check_text sheet-half-plus Nieuw
+check_gone sheet-half-no-plus Nieuw 0 exact
 check_gone sheet-half-no-toolbar "3 dagen" 0
 back
 check_shut sheet-shut
