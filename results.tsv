@@ -1,0 +1,133 @@
+OK	start	opens	view = week	start-opens.png
+OK	start	date	anchor = 2026-12-14	start-date.png
+OK	start	tasks-sheet	shows Taken after 5 s	start-tasks-sheet.png
+OK	week-swipe	flick-to-2026-12-21	anchor = 2026-12-21	week-swipe-flick-to-2026-12-21.png
+OK	week-swipe	flick-to-2026-12-28	anchor = 2026-12-28	week-swipe-flick-to-2026-12-28.png
+OK	week-swipe	flick-to-2027-01-04	anchor = 2027-01-04	week-swipe-flick-to-2027-01-04.png
+OK	week-swipe	drag-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-drag-back-to-2026-12-28.png
+OK	week-swipe	drag-back-to-2026-12-21	anchor = 2026-12-21	week-swipe-drag-back-to-2026-12-21.png
+OK	week-swipe	drag-back-to-2026-12-14	anchor = 2026-12-14	week-swipe-drag-back-to-2026-12-14.png
+OK	week-swipe	fast-to-2026-12-21	anchor = 2026-12-21	week-swipe-fast-to-2026-12-21.png
+OK	week-swipe	fast-to-2026-12-28	anchor = 2026-12-28	week-swipe-fast-to-2026-12-28.png
+OK	week-swipe	thumb-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-to-2027-01-04.png
+OK	week-swipe	thumb-to-2027-01-11	anchor = 2027-01-11	week-swipe-thumb-to-2027-01-11.png
+OK	week-swipe	thumb-back-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-back-to-2027-01-04.png
+OK	week-swipe	thumb-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-thumb-back-to-2026-12-28.png
+OK	week-swipe	burst-forward	anchor = 2027-02-01	week-swipe-burst-forward.png
+OK	week-swipe	burst-back	anchor = 2026-12-28	week-swipe-burst-back.png
+OK	week-swipe	busy-week	shows Kerstvakantie after 5 s	week-swipe-busy-week.png
+OK	views	view	tapped Weergave	views-view.png
+OK	views	day	tapped Dag	views-day.png
+OK	views	day-view	view = day	views-day-view.png
+OK	views	day-next	anchor = 2026-12-29	views-day-next.png
+OK	views	view-2	tapped Weergave	views-view-2.png
+OK	views	three-days	tapped 3 dagen	views-three-days.png
+OK	views	three-days-view	view = 3day	views-three-days-view.png
+OK	views	view-3	tapped Weergave	views-view-3.png
+OK	views	month	tapped Maand	views-month.png
+OK	views	month-view	view = month	views-month-view.png
+OK	views	month-items	shows Tweede kerstdag after 5 s	views-month-items.png
+OK	views	month-meeting	shows Overleg 22/12 after 5 s	views-month-meeting.png
+OK	views	month-day	tapped 22 december	views-month-day.png
+OK	views	month-day-view	view = day	views-month-day-view.png
+OK	views	month-back	view = month	views-month-back.png
+OK	views	month-hold-day	shows Hele dag after 5 s	views-month-hold-day.png
+OK	views	month-hold-item	shows Hele dag after 5 s	views-month-hold-item.png
+OK	views	month-hold-stays	view = month	views-month-hold-stays.png
+OK	views	month-scroll	view = month	views-month-scroll.png
+OK	views	month-next-shows	shows 15 januari after 5 s	views-month-next-shows.png
+OK	views	month-next	anchor = 2027-01-01	views-month-next.png
+OK	views	month-timer	shows Loopt · after 5 s	views-month-timer.png
+OK	views	month-toolbar-away	doesn't show 3 dagen	views-month-toolbar-away.png
+OK	views	month-toolbar-back	shows 3 dagen after 5 s	views-month-toolbar-back.png
+OK	views	month-today	tapped Vandaag	views-month-today.png
+OK	views	month-today-shows	shows Tweede kerstdag after 5 s	views-month-today-shows.png
+OK	views	view-4	tapped Weergave	views-view-4.png
+OK	views	schedule	tapped Planning	views-schedule.png
+OK	views	schedule-view	view = schedule	views-schedule-view.png
+OK	views	schedule-scroll	scrolled down	views-schedule-scrolled.png
+FAIL	views	schedule-today	not on screen: Vandaag	views-schedule-today-missing.png
+OK	views	schedule-today-shows	shows Verjaardag Lies after 4 s	views-schedule-today-shows.png
+OK	views	schedule-away	today scrolled out of view	views-schedule-away.png
+OK	views	schedule-today-2	tapped Vandaag	views-schedule-today-2.png
+OK	views	schedule-today-back	shows Verjaardag Lies after 4 s	views-schedule-today-back.png
+OK	views	view-5	tapped Weergave	views-view-5.png
+OK	views	week	tapped Week	views-week.png
+OK	views	week-view	view = week	views-week-view.png
+OK	views	filter	tapped Agenda filteren	views-filter.png
+OK	views	filter-open	shows Feestdagen in België after 5 s	views-filter-open.png
+OK	views	today-hidden	doesn't show Vandaag	views-today-hidden.png
+OK	views	today	tapped Vandaag	views-today.png
+OK	views	today-date	anchor = 2026-12-29	views-today-date.png
+OK	end-week	toolbar	shows 3 dagen after 5 s	end-week-toolbar.png
+OK	end-week	last-hour	shows 23:00 after 5 s	end-week-last-hour.png
+OK	end-week	no-night	doesn't show 01:00	end-week-no-night.png
+OK	end-week	toolbar-away	doesn't show 3 dagen	end-week-toolbar-away.png
+OK	end-week	plus-away	doesn't show Nieuw	end-week-plus-away.png
+OK	end-week	toolbar-back	shows 3 dagen after 5 s	end-week-toolbar-back.png
+OK	end-week	plus-back	+ is back	end-week-toolbar-back.png
+OK	end-day	toolbar	shows 3 dagen after 5 s	end-day-toolbar.png
+OK	end-day	last-hour	shows 23:00 after 5 s	end-day-last-hour.png
+OK	end-day	no-night	doesn't show 01:00	end-day-no-night.png
+OK	end-day	toolbar-away	doesn't show 3 dagen	end-day-toolbar-away.png
+OK	end-day	plus-away	doesn't show Nieuw	end-day-plus-away.png
+OK	end-day	toolbar-back	shows 3 dagen after 4 s	end-day-toolbar-back.png
+OK	end-day	plus-back	+ is back	end-day-toolbar-back.png
+OK	chips	folded	doesn't show Website herwerken	chips-folded.png
+OK	chips	open	tapped Sleepgreep	chips-open.png
+OK	chips	all	shows Presentatie voorbereiden after 5 s	chips-all.png
+OK	chips	choose	tapped Website herwerken	chips-choose.png
+OK	chips	chosen	shows Homepage ontwerp after 5 s	chips-chosen.png
+OK	chips	others-hidden	doesn't show Presentatie voorbereiden	chips-others-hidden.png
+OK	chips	choose-again	tapped Website herwerken	chips-choose-again.png
+OK	chips	all-again	shows Presentatie voorbereiden after 5 s	chips-all-again.png
+OK	chips	held-at-start	the chips' row stays put (0.000 changed)	chips-held.png
+OK	chips	scrolled-to-end	shows Administratie after 5 s	chips-scrolled-to-end.png
+OK	items	open-event	tapped Stand-up	items-open-event.png
+OK	items	event-details	shows Stand-up after 4 s	items-event-details.png
+OK	items	tasks	Taken opened over the whole screen	items-tasks.png
+OK	items	tasks-list	shows Presentatie voorbereiden after 5 s	items-tasks-list.png
+OK	items	open-task	tapped Facturen nakijken	items-open-task.png
+OK	items	task-details	shows Status after 5 s	items-task-details.png
+OK	items	task-save	shows Opslaan after 4 s	items-task-save.png
+OK	items	task-delete	shows Verwijderen after 4 s	items-task-delete.png
+OK	items	unplan-open	tapped Backup controleren	items-unplan-open.png
+OK	items	unplan-planned	shows 15:00 after 5 s	items-unplan-planned.png
+OK	items	unplan-picker	tapped 15:00–16:00	items-unplan-picker.png
+OK	items	unplan-clear	tapped Verwijderen	items-unplan-clear.png
+OK	items	unplan-cleared	shows Dag: Niet ingepland after 5 s	items-unplan-cleared.png
+OK	items	unplan-save	tapped Opslaan	items-unplan-save.png
+OK	items	unplan-toast	shows staat terug in Taken after 4 s	items-unplan-toast.png
+OK	items	unplan-reopen	tapped Backup controleren	items-unplan-reopen.png
+OK	items	unplan-stays	shows Dag: Niet ingepland after 5 s	items-unplan-stays.png
+OK	items	time	Tijd opened over the whole screen	items-time.png
+OK	items	time-running	shows Offerte uitwerken after 5 s	items-time-running.png
+OK	items	timer-card	shows Stoppen after 4 s	items-timer-card.png
+OK	items	open-entry	tapped Offerte uitwerken	items-open-entry.png
+OK	items	entry-task	shows Taak after 5 s	items-entry-task.png
+OK	items	entry-open-task	tapped Taak	items-entry-open-task.png
+OK	items	entry-task-opened	shows Status after 4 s	items-entry-task-opened.png
+OK	more	calendar	the calendar, its list shut	more-calendar.png
+OK	more	new	tapped Nieuw	more-new.png
+OK	more	search	tapped Zoeken	more-search.png
+OK	more	search-result	shows Offerte uitwerken after 4 s	more-search-result.png
+OK	more	settings	tapped Instellingen	more-settings.png
+OK	more	settings-open	shows Accounts after 5 s	more-settings-open.png
+OK	more	settings-accounts-page	tapped Accounts	more-settings-accounts-page.png
+FAIL	more	settings-gtasktimes	doesn't show Google Tasks (geavanceerd) within 5 s	more-settings-gtasktimes.png
+OK	more	settings-projects-page	tapped Projecten	more-settings-projects-page.png
+OK	more	settings-projects	shows Klant Delta after 5 s	more-settings-projects.png
+OK	more	settings-overview	shows Meldingen after 4 s	more-settings-overview.png
+OK	settings-light	open	tapped Instellingen	settings-light-open.png
+OK	settings-light	Agenda’s	opened Agenda’s	settings-light-Agenda’s.png
+OK	settings-light	Projecten	opened Projecten	settings-light-Projecten.png
+OK	settings-light	Accounts	opened Accounts	settings-light-Accounts.png
+OK	settings-light	AI-assistenten	opened AI-assistenten	settings-light-AI-assistenten.png
+OK	settings-light	Meldingen	opened Meldingen	settings-light-Meldingen.png
+OK	settings-light	Weergave	opened Weergave	settings-light-Weergave.png
+OK	settings-light	project-Projecttijd	opened Projecttijd	settings-light-project-Projecttijd.png
+OK	settings-light	project-Takenbronnen	opened Takenbronnen	settings-light-project-Takenbronnen.png
+OK	settings-light	project-Routines	opened Routines	settings-light-project-Routines.png
+OK	settings-light	project-Tijdregistratie	opened Tijdregistratie	settings-light-project-Tijdregistratie.png
+OK	settings-light	project-Vergaderverslagen	opened Vergaderverslagen	settings-light-project-Vergaderverslagen.png
+OK	settings-dark	open	tapped Instellingen	settings-dark-open.png
