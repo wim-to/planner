@@ -138,9 +138,26 @@ class WidgetDataTest {
         assertEquals(listOf("a b+2 meeting", "e f call"), fold(65f))
         assertEquals(listOf("a+3 meeting", "e+1 call"), fold(45f))
         // Never less than one, and a day below what is in view keeps all its lines.
-        assertEquals(listOf("a+3 meeting", "e+1 call", "a b c d meeting"), fold(20f, listOf(today, next, today)))
+        assertEquals(listOf("a+3 meeting", "e f call", "a b c d meeting"), fold(20f, listOf(today, next, today)))
         // A day that comes into view after the first two folds on its own.
         assertEquals(listOf("e f call", "e f call", "a b+2 meeting"), fold(100f, listOf(next, next, today)))
+    }
+
+    @Test
+    fun `all-day events keep their lines where folding brings nothing else into view (Wim, 2026-12-29)`() {
+        fun whole(id: String) = item(id, "00:00", "23:59").copy(allDay = true, event = CalEvent("c", id, id, start = 0, end = 1, allDay = true))
+        // Today's appointments are over: only all-day events are left on the first days.
+        val today = listOf(whole("a"), whole("b"), whole("c"), whole("d"))
+        val next = listOf(whole("a"), whole("b"))
+        val later = next + item("call", "09:00", "10:00")
+        fun fold(room: Float, vararg days: List<AgendaItem>) =
+            WidgetData.foldToFit(days.toList(), room, { if (it == 0) 0f else 5f }) { _, _ -> 10f }.map { d -> d.joinToString(" ") { it.title + if (it.more > 0) "+${it.more}" else "" } }
+        assertEquals(listOf("a b c d", "a b", "a b"), fold(50f, today, next, next))
+        // The first appointment is too far down, also with every day folded.
+        assertEquals(listOf("a b c d", "a b", "a b call"), fold(49f, today, next, later))
+        // One line per day is enough to see it.
+        assertEquals(listOf("a+3", "a+1", "a+1 call"), fold(50f, today, next, later))
+        assertEquals(listOf("a b+2", "a b", "a b call"), fold(80f, today, next, later))
     }
 
     @Test

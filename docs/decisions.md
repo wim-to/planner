@@ -4632,6 +4632,8 @@ in `docs/planner-spec.md` ("All-day events", "Icons", "Week row", "A status per 
   or, with its own icon, a routine. Four looks from two signs, so the many appointments stay quiet.
 - **All-day events make room first**, a line at a time by the space there is, in Maand and the widgets: four of them pushed every appointment
   off a small widget. A fixed single line was built first and dropped: a tall widget has the room.
+  The list widgets fold only when that brings something else into view: the first version fitted whole days, and showed "+2" on an evening
+  without any appointment left.
 - **A routine has no status, each occurrence has.** The next one is on top with Gedaan and Overslaan, past ones have their status in the history, missed ones too. Missed is still not stored.
 - **Views run Maand, Week, 3 dagen, Dag, Planning** everywhere (2026-12-16 had Planning first). On the phone the week row is in Dag and
   Planning only, and is the fold-out month folded to one line.
