@@ -824,15 +824,6 @@
     <string name="claude_step2">Collez l’adresse et laissez les autres champs vides.</string>
     <string name="claude_step3">Choisissez Connecter et connectez-vous avec le compte Google que vous utilisez dans Planner.</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
-    <string name="settings_compact">Affichage compact</string>
-    <string name="compact_section">Compact</string>
-    <string name="compact_hint">Les événements d’une journée s’affichent en icône à la date</string>
-    <string name="compact_preview">Aperçu</string>
-    <string name="compact_sample_all_day">Journée d’équipe</string>
-    <string name="compact_sample_meeting">Réunion</string>
-    <string name="compact_sample_location">Domicile</string>
-    <string name="compact_icon">Icône</string>
-    <string name="compact_types">Afficher les types d’événement en compact</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Comptes rendus</string>
     <string name="notes_choose">Choisir une base pour les comptes rendus</string>
@@ -985,6 +976,8 @@
     <string name="routine_keep">Rappeler encore</string>
     <string name="routine_keep_hint">À nouveau toutes les 30 minutes, jusqu’à la fin de la journée.</string>
     <string name="routine_icon">Icône</string>
+    <string name="routine_next">Prochaine occurrence</string>
+    <string name="routine_this_one">Cette occurrence</string>
     <string name="routine_history">Historique</string>
     <string name="routine_streak_day">jours d’affilée</string>
     <string name="routine_streak_week">semaines d’affilée</string>
@@ -1212,6 +1205,7 @@
     <string name="routine_no_calendar">Cette catégorie n’a pas encore d’agenda. Choisissez-en un dans Paramètres › Routines.</string>
     <string name="routine_toast_open">%1$s à refaire</string>
     <string name="routine_entry_deleted">Entrée supprimée</string>
+    <string name="routine_entry_changed">Statut modifié</string>
     <string name="routine_default_duration">Durée par défaut (minutes)</string>
     <string name="routine_cat_color_project">Couleur du projet</string>
     <string name="routine_sources_none">Aucune base de routines pour l’instant.</string>

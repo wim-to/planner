@@ -559,48 +559,6 @@ export function pickOpdracht(options, remembered) {
   return null;
 }
 
-/**
- * Minutes logged per day key (YYYY-MM-DD) for the day totals; running entries count until now. An
- * entry that crosses midnight counts on each day for the part that falls on it.
- */
-export function totalsByDay(entries, now, dayKey) {
-  const ms = {};
-  for (const e of entries) {
-    if (!e.start) continue;
-    const end = e.end || (e.running ? now : null);
-    if (!end || end <= e.start) continue;
-    let from = e.start;
-    while (from < end) {
-      const midnight = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
-      const to = midnight < end ? midnight : end;
-      const k = dayKey(from);
-      ms[k] = (ms[k] || 0) + (to - from);
-      from = to;
-    }
-  }
-  return Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, Math.round(v / MIN)]));
-}
-
-/**
- * The bars of `day` in the calendar: each entry that touches it with its minutes on that day, so one
- * over midnight shows on both days (as totalsByDay counts it). A running one lasts until `now`.
- */
-export function barsOfDay(entries, day, now) {
-  const from = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
-  const minutes = (d) => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
-  const out = [];
-  for (const entry of entries) {
-    if (!entry.start) continue;
-    const end = new Date(Math.max(entry.end || (entry.running ? now : entry.start), entry.start));
-    if (entry.start >= next || (entry.start < from && end <= from)) continue;
-    const start = entry.start < from ? 0 : minutes(entry.start);
-    // The hour a clock change repeats: never a bar that ends before it starts.
-    out.push({ entry, from: start, to: Math.max(start, end >= next ? 1440 : minutes(end)) });
-  }
-  return out;
-}
-
 /** The confirmation for deleting an entry, as translation keys. Deleting a running timer cancels
  *  it, whatever its required fields say. */
 export function deleteConfirmKeys(entry) {

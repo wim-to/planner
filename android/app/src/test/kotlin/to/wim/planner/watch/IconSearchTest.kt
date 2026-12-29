@@ -50,7 +50,7 @@ class IconSearchTest {
     }
 
     @Test fun `icons - in use - once each, unknown keys left out`() {
-        assertEquals(listOf("pill", "dog", "cake"), IconSearch.used(listOf("pill", "nope", "dog"), listOf("pill", "cake", null)))
+        assertEquals(listOf("pill", "dog", "cake"), IconSearch.used(listOf("pill", "nope", "dog", "pill", "cake", null)))
     }
 
     @Test fun `icons - every key has a Material icon`() {

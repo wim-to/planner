@@ -421,7 +421,7 @@ test('Planning items grow with their length up to a cap; all-day items are mediu
   assert.equal(scheduleItemHeight(60), 61);
   assert.equal(scheduleItemHeight(120), 78);
   assert.equal(scheduleItemHeight(600), 112);
-  assert.equal(scheduleItemHeight(null), 64);
+  assert.equal(scheduleItemHeight(null), 36);
   assert.ok(scheduleItemHeight(30) < scheduleItemHeight(90));
 });
 
@@ -1070,4 +1070,11 @@ test("somebody's own numbered notes under a project time's tasks stay (audit 202
   // As Google can give it back: a paragraph per line, so a blank line between each.
   const html = list('a', 'b', 'c').split('\n').map((x) => `<p>${x}</p>`).join('');
   assert.equal(withSlotNotes(`${html}<p>Zelf</p>`, list('b')), `${list('b')}\n\nZelf`);
+});
+
+test('a task with only a start late in the evening is not on the next day too (audit 2026-12-23, round 3)', () => {
+  const task = (hm) => ({ key: `t${hm}`, src: 'notion', id: hm, title: hm, projectId: 'p', ps: new Date(`2026-12-23T${hm}:00`).toISOString(), pe: null });
+  const on = (day, hm) => dayBlocks({ day: new Date(2026, 11, day), tasks: [task(hm)], events: [], entries: [], settings: { projects: [{ id: 'p' }], cal: {} }, planning: { meetings: {} } }).timed.length;
+  assert.deepEqual([on(23, '23:15'), on(24, '23:15')], [1, 0]);
+  assert.deepEqual([on(23, '23:45'), on(24, '23:45')], [1, 1]);
 });

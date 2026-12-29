@@ -1,6 +1,6 @@
-// The icon picker of routines and compact calendars (Android: ui/common/IconPicker.kt): a search
+// The icon picker of routines (Android: ui/common/IconPicker.kt): a search
 // field, the groups (chips in a narrow panel, a list on the left from 480 px) and a grid of icons.
-// "In gebruik" (the icons routines and compact calendars already have) comes first.
+// "In gebruik" (the icons routines already have) comes first.
 import { useMemo, useState } from 'react';
 import { Search20Regular } from '@fluentui/react-icons';
 import { useStore } from '../store/useStore.js';
@@ -65,11 +65,10 @@ export function IconPicker({ value, onChange, used = [], label, color, clearable
   );
 }
 
-/** The icons routines and compact calendars already have, routines first. */
+/** The icons routines already have. */
 export function useUsedIcons() {
   const list = useStore((s) => s.routines?.list);
-  const cal = useStore((s) => s.settings.cal);
-  return useMemo(() => usedIcons((list || []).map((r) => r.icon), Object.values(cal || {}).map((c) => c?.icon)), [list, cal]);
+  return useMemo(() => usedIcons((list || []).map((r) => r.icon)), [list]);
 }
 
 const groupOf = (key) => ICON_GROUPS.find((g) => groupIcons(g).includes(key)) || ICON_GROUPS[0];

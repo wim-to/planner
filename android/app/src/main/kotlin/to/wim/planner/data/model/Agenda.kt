@@ -23,20 +23,19 @@ data class AgendaItem(
     val overdue: Boolean = false,
     /** A planned routine moment (docs/planner-spec.md, "Routines"): neutral, with the routine's icon. */
     val routine: CalMoment? = null,
-    /** On the day line instead of in the list ([DayLabels]): an all-day event of a compact calendar, a whole day away or a working location. */
-    val label: DayLabels.Kind? = null,
-    /**
-     * The day line icon's key and colour: a compact calendar's own icon ([DayLabels.calIcon]) in the
-     * item's colour, out of office and working location in their calendar's colour (Wim, 2026-12-10).
-     */
-    val labelIcon: String? = null,
-    val labelColor: String? = null,
+    /** An all-day item's place among the others of its day ([WholeDay.place]); null for one with a time. */
+    val place: WholeDay.Place? = null,
+    /** How many other all-day events of its day share this widget line ([Agenda.foldAllDay]). */
+    val more: Int = 0,
 ) {
     /**
      * What makes days share one bar ([to.wim.planner.ui.calendar.MonthLayout]): an [overdue] task on
      * today is a separate item from the one on its own day, never one bar (Wim, 2026-12-22).
      */
     val barKey: String get() = if (overdue) "$key@today" else key
+
+    /** A working location ([WholeDay.isLocation]). */
+    val location: Boolean get() = WholeDay.isLocation(event)
 }
 
 /** Day agendas for the widgets and the month view, and search. Plain, so it is unit tested. */
@@ -61,7 +60,8 @@ object Agenda {
             .sortedWith(compareBy({ Planning.planOf(it, zone)?.start ?: 0L }, { it.title.lowercase() }))
 
     /**
-     * Events and loose tasks on [day], all-day first, then by start. An open task stays on its own day,
+     * Events and loose tasks on [day], those for the whole day first ([WholeDay], in the order of the
+     * calendars), then by start. An open task stays on its own day,
      * in its time slot or meeting too (Wim, 2026-12-12). With [today], one without a deadline whose
      * planning ended before today ([Planning.carriesOver]) also shows on today first, loose, among
      * the all-day items, as an item with `overdue` (Wim, 2026-12-08).
@@ -76,29 +76,29 @@ object Agenda {
     ): List<AgendaItem> {
         val from = Dates.startOfDay(day, zone)
         val to = Dates.startOfDay(day.plusDays(1), zone)
+        val rank = WholeDay.rank(input.calendars, settings)
         val calColor = { e: CalEvent -> settings.cal[e.calendarId]?.color ?: input.calendars.firstOrNull { it.id == e.calendarId }?.color }
         val events = input.events.filter { visible(it, settings) && it.start < to && it.end > from }.map { e ->
             val slot = EventKinds.of(e, settings) == EventKinds.Kind.SLOT
             val project = if (slot) settings.project(EventKinds.projectId(e, settings)) else null
             val color = project?.color ?: EventStyle.color(e, settings.project(e.projectId)?.color, calColor(e))
+            val whole = if (slot) e.allDay else WholeDay.covers(e, from, to)
             AgendaItem(
-                e.key, e.title, e.start, e.end, e.allDay, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot,
-                label = if (slot) null else DayLabels.kind(e, from, to, settings),
-                labelIcon = DayLabels.calIcon(settings, e.calendarId),
-                labelColor = if (e.eventType == StatusEvents.AWAY || e.eventType == StatusEvents.WORK_LOCATION) calColor(e) ?: color else color,
+                e.key, e.title, e.start, e.end, whole, color, event = e, tasks = membership.members[e.key].orEmpty(), slot = slot,
+                place = if (whole) WholeDay.place(e, rank) else null,
             )
         }
         val tasks = input.tasks.filter { !it.done && membership.hostOf[it.id] == null }.mapNotNull { t ->
             val p = Planning.planOf(t, zone) ?: return@mapNotNull null
             val end = Planning.shownEnd(t, p)
             if (p.start >= to || end <= from) return@mapNotNull null
-            AgendaItem("task:${t.id}", t.title, p.start, end, p.allDay, settings.project(t.projectId)?.color, task = t)
+            AgendaItem("task:${t.id}", t.title, p.start, end, p.allDay, settings.project(t.projectId)?.color, task = t, place = if (p.allDay) WholeDay.place(t, p.start, overdue = false) else null)
         }
         val hereKeys = events.mapTo(HashSet()) { it.key }
         val overdue = if (today == null || day != today) emptyList() else overdue(today, input, zone)
             .filter { t -> membership.hostOf[t.id] !in hereKeys }
-            .map { t -> AgendaItem("task:${t.id}", t.title, from, to, true, settings.project(t.projectId)?.color, task = t, overdue = true) }
-        return overdue + (events + tasks).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
+            .mapIndexed { i, t -> AgendaItem("task:${t.id}", t.title, from, to, true, settings.project(t.projectId)?.color, task = t, overdue = true, place = WholeDay.place(t, i.toLong(), overdue = true)) }
+        return (events + tasks + overdue).sortedWith(ORDER)
     }
 
     /**
@@ -129,8 +129,7 @@ object Agenda {
 
     /**
      * The Planning view (as Google Calendar's schedule): [days] that have something on them, each
-     * with its agenda; [today] always shows, even when empty. Days whose events are not loaded yet
-     * ([loaded] false) are left out, so nothing flashes up in the wrong place.
+     * with its agenda; [today] always shows, even when empty.
      */
     fun schedule(
         days: List<LocalDate>,
@@ -139,23 +138,40 @@ object Agenda {
         membership: Membership,
         settings: PlannerSettings,
         zone: ZoneId,
-        loaded: (LocalDate) -> Boolean,
-    ): List<Pair<LocalDate, List<AgendaItem>>> = days.filter(loaded).mapNotNull { d ->
-        val items = day(d, input, membership, settings, zone, today)
-        if (items.isEmpty() && d != today) null else d to items
+    ): List<Pair<LocalDate, List<AgendaItem>>> {
+        val all = days(days, input, membership, settings, zone, today)
+        return days.mapNotNull { d -> all.getValue(d).let { if (it.isEmpty() && d != today) null else d to it } }
     }
 
-    /** The day line's groups of a day's items in the icon order ([DayLabels.groups]); the rest is [unlabelled]. */
-    fun labelGroups(items: List<AgendaItem>, settings: PlannerSettings): List<DayLabels.Group<AgendaItem>> =
-        DayLabels.groups(items.filter { it.label != null && it.event != null }, { it.label!! }, { it.event!!.calendarId }, DayLabels.rank(settings))
+    /** The order of a day's items: for the whole day first ([WholeDay.Place]; routine moments after them), then by start. */
+    val ORDER: Comparator<AgendaItem> =
+        compareBy<AgendaItem> { !it.allDay }
+            .thenBy(nullsLast(naturalOrder<WholeDay.Place>())) { it.place }
+            .thenBy { it.start }
+            .thenBy { it.title.lowercase() }
 
-    fun unlabelled(items: List<AgendaItem>): List<AgendaItem> = items.filter { it.label == null }
+    /** [items] without working locations, for Maand, the widgets and the watch ([WholeDay.isLocation]). */
+    fun withoutLocation(items: List<AgendaItem>): List<AgendaItem> = items.filter { !it.location }
+
+    /** An all-day event without tasks in it: what [foldAllDay] takes together. */
+    private fun note(a: AgendaItem) = a.allDay && a.event != null && !a.slot && a.tasks.isEmpty()
+
+    /**
+     * [items] of one day as the widgets list them: the all-day events take one line together, the first in
+     * calendar order with how many more there are ([AgendaItem.more]), so they leave room for what has a
+     * time (Wim, 2026-12-29). Tasks, routines and time slots keep their own line.
+     */
+    fun foldAllDay(items: List<AgendaItem>): List<AgendaItem> {
+        val notes = items.filter(::note)
+        if (notes.size < 2) return items
+        return items.mapNotNull { a -> if (!note(a)) a else if (a === notes.first()) a.copy(more = notes.size - 1) else null }
+    }
 
     /** The next thing that has not ended yet (timed items only), for the "Volgende" widget. */
     fun next(now: Long, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): AgendaItem? {
         val today = Dates.dayOf(now, zone)
         return (0L..1L).asSequence().flatMap { day(today.plusDays(it), input, membership, settings, zone, today) }
-            .filter { !it.allDay && it.label == null && it.end > now }.minByOrNull { it.start }
+            .filter { !it.allDay && it.end > now }.minByOrNull { it.start }
     }
 
     /**
@@ -184,7 +200,7 @@ object Agenda {
         return (0 until days).mapNotNull { i ->
             val d = today.plusDays(i.toLong())
             // A multi-day item shows once, on the first day it is still on.
-            val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay || it.label != null) }
+            val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay) }
             if (items.isEmpty()) null else d to items
         }
     }
@@ -212,8 +228,7 @@ object Agenda {
             // A planned routine's event shows as the routine.
             val items = byDay[d].orEmpty().filter { it.event?.routineId == null }
             if (moments.isEmpty()) return@mapNotNull if (items.isEmpty()) null else d to items
-            val overdue = items.filter { it.overdue }
-            d to overdue + (items - overdue.toSet() + moments).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
+            d to (items + moments).sortedWith(ORDER)
         }
     }
 
@@ -233,7 +248,7 @@ object Agenda {
         return byDay.mapValues { (d, list) ->
             val items = list.filter { it.event?.routineId == null }
             val moments = Routines.calendarMoments(routines, logs, d, now, series).map { routineItem(it, zone) }
-            if (moments.isEmpty()) items else (items + moments).sortedWith(compareBy({ !it.allDay }, { it.start }, { it.title.lowercase() }))
+            if (moments.isEmpty()) items else (items + moments).sortedWith(ORDER)
         }
     }
 
@@ -308,13 +323,13 @@ object Agenda {
  * The height of an item in the Planning list (Wim, 2026-12-03; the same as the PC's
  * `scheduleItemHeight`): it grows with the item's length, from 44 dp for a short one up to 112 dp
  * from four hours on, so a long event never takes the screen. An all-day item (`minutes` null) is
- * medium high: 64 dp.
+ * one slim line: 36 dp (Wim, 2026-12-29).
  */
 object ScheduleItemSize {
     const val MIN = 44
     const val MAX = 112
     const val PER_HOUR = 17
-    const val ALL_DAY = 64
+    const val ALL_DAY = 36
 
     fun height(minutes: Long?): Int {
         if (minutes == null) return ALL_DAY

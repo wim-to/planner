@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MONTH_NARROW, barTop, itemsShown, linesThatFit } from './monthCells.js';
+import { MONTH_NARROW, allDayMax, allDayRow, barTop, itemsShown, linesThatFit, weekLayout } from './monthCells.js';
 
 test('a month cell fits as many chip lines as its height allows', () => {
   // The smallest row (96 px): three lines, as before.
@@ -30,8 +30,7 @@ test('a full cell keeps its last line for +N more', () => {
   assert.equal(itemsShown(4, 0), 0);
 });
 
-test('an item on several days is one bar on the top line', async () => {
-  const { weekLayout } = await import('./monthCells.js');
+test('an item on several days is one bar on the top line', () => {
   const w = weekLayout([['a'], ['vak', 'b'], ['vak'], ['vak', 'c'], [], [], []], 4, (x) => x);
   const bar = w.bars.find((b) => b.item === 'vak');
   assert.deepEqual([bar.first, bar.last, bar.line], [1, 3, 0]);
@@ -40,35 +39,49 @@ test('an item on several days is one bar on the top line', async () => {
   assert.deepEqual(w.hidden, [0, 0, 0, 0, 0, 0, 0]);
 });
 
-test('a full day shows one line less and +N more after it', async () => {
-  const { weekLayout } = await import('./monthCells.js');
+test('a full day shows one line less and +N more after it', () => {
   const w = weekLayout([['1', '2', '3', '4', '5'], ['x'], [], [], [], [], []], 4, (x) => x);
   assert.deepEqual(w.bars.map((b) => b.item), ['1', '2', '3', 'x']);
   assert.equal(w.hidden[0], 2);
   assert.equal(w.moreLine[0], 3);
 });
 
-test('a bar left out on one of its days is left out on all of them', async () => {
-  const { weekLayout } = await import('./monthCells.js');
+test('a bar left out on one of its days is left out on all of them', () => {
   const w = weekLayout([['bar', '1', '2'], ['bar'], [], [], [], [], []], 1, (x) => x);
   assert.deepEqual(w.bars, []);
   assert.deepEqual([w.hidden[0], w.hidden[1], w.moreLine[1]], [3, 1, 0]);
 });
 
-test('a folded all-day row shows three lines and +N; open, every item', async () => {
-  const { allDayRow } = await import('./monthCells.js');
-  const days = [['1', '2', '3', '4', '5', '6'], ['x']];
-  const folded = allDayRow(days, true, (x) => x);
-  assert.deepEqual(folded.bars.map((b) => b.item), ['1', '2', '3', 'x']);
-  assert.deepEqual([folded.hidden[0], folded.moreLine[0], folded.lines, folded.foldable], [3, 3, 4, true]);
-  const open = allDayRow(days, false, (x) => x);
-  assert.equal(open.bars.length, 7);
-  assert.deepEqual([open.lines, open.foldable], [6, true]);
+test('each item goes under all that is on its days, in the given order', () => {
+  // 'b' comes first in the order; the bar 'v' goes under it on both days, also where the line above is free.
+  const rank = { b: 0, v: 1, a: 2 };
+  const w = weekLayout([['a', 'v'], ['v', 'b']], Infinity, (x) => x, { compare: (x, y) => rank[x] - rank[y] });
+  assert.deepEqual(w.bars.map((b) => [b.item, b.first, b.last, b.line]), [['b', 1, 1, 0], ['v', 0, 1, 1], ['a', 0, 0, 2]]);
 });
 
-test('an all-day row with four lines or fewer has nothing to fold', async () => {
-  const { allDayRow } = await import('./monthCells.js');
-  const row = allDayRow([['1', '2', '3', '4'], []], true, (x) => x);
-  assert.deepEqual([row.bars.length, row.lines, row.foldable, row.hidden[0]], [4, 4, false, 0]);
-  assert.equal(allDayRow([[], []], true, (x) => x).lines, 0);
+test('an item over midnight goes before the timed ones of one day, after the whole-day ones', () => {
+  const order = { compare: (x, y) => (x < y ? -1 : 1), whole: (x) => x.startsWith('w') };
+  const w = weekLayout([['1', '2night'], ['2night', 'w']], Infinity, (x) => x, order);
+  assert.deepEqual(w.bars.map((b) => [b.item, b.line]), [['w', 0], ['2night', 1], ['1', 2]]);
+});
+
+test('the all-day row shows six lines before it folds, fewer in a low window', () => {
+  assert.equal(allDayMax(900), 6);
+  assert.equal(allDayMax(260), 4);
+  assert.equal(allDayMax(100), 3);
+});
+
+test('a folded all-day row shows as many lines as asked and +N; open, every item', () => {
+  const days = [['1', '2', '3', '4', '5', '6'], ['x']];
+  const folded = allDayRow(days, 3, (x) => x);
+  assert.deepEqual(folded.bars.map((b) => b.item), ['1', '2', '3', 'x']);
+  assert.deepEqual([folded.hidden[0], folded.moreLine[0], folded.lines], [3, 3, 4]);
+  const open = allDayRow(days, Infinity, (x) => x);
+  assert.deepEqual([open.bars.length, open.lines], [7, 6]);
+});
+
+test('one line more than asked has nothing to fold', () => {
+  const row = allDayRow([['1', '2', '3', '4'], []], 3, (x) => x);
+  assert.deepEqual([row.bars.length, row.lines, row.hidden[0]], [4, 4, 0]);
+  assert.equal(allDayRow([[], []], 3, (x) => x).lines, 0);
 });

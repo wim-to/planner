@@ -25,12 +25,11 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,7 +92,6 @@ import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.requiredLabel
 import to.wim.planner.viewmodel.PlannerViewModel
 import to.wim.planner.watch.IconSearch
-import to.wim.planner.watch.RoutineIcons
 import java.time.LocalDate
 
 /** A new routine can be saved once it has a name, and "Bepaalde dagen" at least one day. */
@@ -176,7 +174,7 @@ fun RoutineDialog(
                     if (stored == null) SourceRow(vm, r) { r = it }
                     CategoryRow(vm, r.category) { r = r.copy(category = it) }
                 }
-                RoutineFields(r, usedIcons(vm, settings), vm.routinePlace(r.copy(minutes = null)).minutes) { r = it }
+                RoutineFields(r, usedIcons(vm), vm.routinePlace(r.copy(minutes = null)).minutes) { r = it }
             }
         }
     }
@@ -221,15 +219,12 @@ private fun whenOf(m: CalMoment?): PlanFields {
     return PlanFields(LocalDate.parse(m.day), start, start + min)
 }
 
-/** The status of the moment the screen is about: open, done or skipped. Windows: stateOf. */
-private fun stateOf(m: CalMoment?): String = m?.state?.takeIf { it == "done" || it == "skipped" } ?: "open"
-
 /**
- * A routine's own screen, in the order of a task's (Wim, 2026-12-14): its title, the status
- * (Gedaan / Overgeslagen, also when nothing is planned: then at the current time), the Planning
- * card exactly as a task's (clearing the day takes it out of the calendar; Tonen als as on a time
- * slot), its history and Voorraad. Everything is a draft until Opslaan. The pencil opens its
- * fields on a page of their own. Windows: Routines.jsx RoutinePanel.
+ * A routine's own screen (Wim, 2026-12-29: a recurring thing has no status of its own): its title and
+ * category, the next occurrence to tick off, or the one it was opened from ([OccurrenceCard]), the Planning
+ * card exactly as a task's (clearing the day takes it out of the calendar), its history with a status per
+ * occurrence, and Voorraad. A status is saved at once, with Ongedaan maken; the name and the planning are a
+ * draft until Opslaan. The pencil opens its fields on a page of their own. Windows: Routines.jsx RoutinePanel.
  */
 @Composable
 private fun RoutinePanel(
@@ -246,12 +241,9 @@ private fun RoutinePanel(
     val context = androidx.compose.ui.platform.LocalContext.current
     val state by vm.routines.collectAsState()
     val now = remember { vm.routineNow() }
-    // What the screen shows when opened; the draft starts from it and Opslaan writes the difference.
-    val startM = remember(stored.id, moment) { Routines.panelMoment(stored, moment, state.all, now) }
-    val startState = rememberKept(stored.id, moment?.id) { stateOf(startM) }
     val place = vm.routinePlace(stored)
     // The Planning card: the moment it was opened from and every one planned from today (Wim, 2026-12-14: several per routine).
-    val startRows = rememberKept(stored.id, moment?.id) { planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null) }
+    var startRows by rememberKept(stored.id, moment?.id) { mutableStateOf(planRows(stored, moment, state.all, now.toLocalDate(), place.free, planFirst && moment == null)) }
     var rows by rememberKept(stored.id, moment?.id) { mutableStateOf(startRows) }
     var title by rememberSaveable(stored.id) { mutableStateOf(stored.name) }
     // The name the field was filled with: a name not changed here follows one changed elsewhere, and is not saved.
@@ -261,18 +253,18 @@ private fun RoutinePanel(
         title0 = stored.name
     }
     val renamed = title.isNotBlank() && title.trim() != title0
-    var st by rememberKept(stored.id, moment?.id) { mutableStateOf(startState) }
     val changes = Routines.planChanges(startRows, rows)
     val planDirty = changes.isNotEmpty()
-    // Its entry deleted from the history below: the status is to do again, and back with Ongedaan maken.
-    val gone = Routines.entryGone(startM, startState, state.all)
-    val baseState = if (gone) "open" else startState
-    var wasGone by rememberSaveable(stored.id) { mutableStateOf(gone) }
-    LaunchedEffect(gone) {
-        if (gone != wasGone) st = baseState
-        wasGone = gone
+    // Ticking an occurrence off takes it out of what is planned: the card follows, unless it was changed here.
+    LaunchedEffect(state.all) {
+        if (planDirty) return@LaunchedEffect
+        val fresh = planRows(stored, moment, state.all, now.toLocalDate(), place.free, false)
+        if (fresh.mapNotNull { it.m?.id } != rows.mapNotNull { it.m?.id }) {
+            startRows = fresh
+            rows = fresh
+        }
     }
-    val dirty = planDirty || st != baseState || renamed
+    val dirty = planDirty || renamed
     // The pencil's page replaces this one, so changes that are not saved are asked about first.
     var askEdit by rememberSaveable { mutableStateOf(false) }
     if (askEdit) DiscardDialog(onDiscard = { askEdit = false; onEdit() }, onKeep = { askEdit = false })
@@ -287,7 +279,7 @@ private fun RoutinePanel(
         onDismiss = onDismiss,
         onConfirm = {
             // One after the other, stopping at the first that fails, as the PC (audit B4).
-            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, if (gone) startM?.copy(state = "open", log = null) else startM, baseState, st, changes))
+            vm.saveRoutineSteps(to.wim.planner.data.model.RoutineSave.steps(stored, if (renamed) title else stored.name, changes))
             onDismiss()
         },
         onDelete = onDelete,
@@ -311,28 +303,9 @@ private fun RoutinePanel(
                 Modifier.fillMaxWidth().padding(horizontal = 32.dp),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            // The status first, then the category, as a task's status before its project.
-            val status: @Composable () -> Unit = {
-                if (stored.isCount) {
-                    val p = remember(state.all, stored) { Routines.countProgress(stored, now.toLocalDate(), state.all, settings.weekStart) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.routine_progress, p.done, p.target), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val label = stringResource(R.string.routine_plus_one_label, stored.name)
-                        OutlinedButton(onClick = { vm.tickRoutine(stored, moment = moment) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.semantics { contentDescription = label }) {
-                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                            Text("1")
-                        }
-                    }
-                } else {
-                    val names = mapOf("open" to stringResource(R.string.routine_state_open), "done" to stringResource(R.string.routine_state_done), "skipped" to stringResource(R.string.routine_state_skipped))
-                    val options = listOf(to.wim.planner.ui.components.StatusChoice(names.getValue("open"), "default"), to.wim.planner.ui.components.StatusChoice(names.getValue("done"), "green")) +
-                        if (stored.isCount && stored.period == "day") emptyList() else listOf(to.wim.planner.ui.components.StatusChoice(names.getValue("skipped"), "gray"))
-                    to.wim.planner.ui.components.StatusButton(names[st], options) { chosen -> names.entries.firstOrNull { it.value == chosen }?.let { st = it.key } }
-                }
-            }
             val cat = vm.routinePlace(stored).color
-            if (stored.category.isNotEmpty()) to.wim.planner.ui.components.ProjectLine(to.wim.planner.ui.components.hexColor(cat), stored.category, null, leading = status)
-            else Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 8.dp)) { status() }
+            if (stored.category.isNotEmpty()) to.wim.planner.ui.components.ProjectLine(to.wim.planner.ui.components.hexColor(cat), stored.category, null)
+            OccurrenceCard(vm, settings, stored, moment, state.all, now)
             if (!stored.paused) {
                 SectionTitle(stringResource(R.string.task_planning))
                 val showWeather = Weather.categoryHas(settings, stored.category)
@@ -376,6 +349,89 @@ private fun RoutinePanel(
             }
             RoutineStats(vm, settings, stored)
             SupplyCard(vm, stored)
+        }
+    }
+}
+
+/** "Vandaag · 20:00", "Morgen · 08:00", "vr 1 jan · 08:00". */
+@Composable
+private fun occurrenceName(m: CalMoment, today: LocalDate): String {
+    val day = LocalDate.parse(m.day)
+    val name = when (day) {
+        today -> stringResource(R.string.routine_today)
+        today.plusDays(1) -> stringResource(R.string.group_tomorrow)
+        else -> Format.dayMedium(day)
+    }
+    return name + (m.time?.let { " · $it" } ?: "")
+}
+
+/** The status of one occurrence as a menu: Gedaan, Overgeslagen, or what it is without either ([other]: missed, or still to do). */
+@Composable
+private fun OccurrenceStatus(m: CalMoment, other: String, name: String, onChoose: (String) -> Unit) {
+    val names = listOf("done", "skipped", other).associateWith { stringResource(stateName(it)) }
+    val colors = mapOf("done" to "green", "skipped" to "gray", "missed" to "red", "open" to "default")
+    val at = m.log?.let { Routines.doneTime(it, java.time.ZoneId.systemDefault()) }?.takeIf { m.state == "done" }
+    val shown = names[m.state] ?: stringResource(stateName(m.state))
+    to.wim.planner.ui.components.StatusButton(
+        shown,
+        names.map { (k, n) -> to.wim.planner.ui.components.StatusChoice(n, colors[k]) },
+        label = stringResource(R.string.field_status) + ", " + name,
+        shown = if (at != null) stringResource(R.string.routine_state_at, shown, at) else shown,
+    ) { chosen -> names.entries.firstOrNull { it.value == chosen }?.key?.takeIf { it != m.state }?.let(onChoose) }
+}
+
+/**
+ * What there is to do now, on top of a routine's screen: its next occurrence, or the one it was opened from
+ * in the calendar, with Gedaan and Overslaan, or its status once it has one. A counted routine: how far
+ * its day, week or month is, with +1. Windows: OccurrenceCard in Routines.jsx.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OccurrenceCard(vm: PlannerViewModel, settings: PlannerSettings, r: Routine, moment: CalMoment?, logs: List<to.wim.planner.data.model.RoutineLog>, now: java.time.LocalDateTime) {
+    val today = now.toLocalDate()
+    if (r.isCount) {
+        val p = remember(logs, r) { Routines.countProgress(r, today, logs, settings.weekStart) }
+        SectionTitle(stringResource(when (r.period) { "week" -> R.string.routine_this_week; "month" -> R.string.routine_this_month; else -> R.string.routine_today }))
+        TileGroup {
+            Tile {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.routine_progress, p.done, p.target), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    val label = stringResource(R.string.routine_plus_one_label, r.name)
+                    OutlinedButton(onClick = { vm.tickRoutine(r, moment = moment) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.semantics { contentDescription = label }) {
+                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                        Text("1")
+                    }
+                }
+            }
+        }
+        return
+    }
+    val m = remember(logs, r, moment) { if (moment != null) Routines.momentNow(moment.copy(routine = r), logs, now) else Routines.nextOccurrence(r, logs, now) } ?: return
+    val ticked = m.state == "done" || m.state == "skipped"
+    val name = occurrenceName(m, today)
+    SectionTitle(stringResource(if (moment != null) R.string.routine_this_one else R.string.routine_next))
+    TileGroup {
+        Tile {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (m.state == "missed") Text(stringResource(R.string.routine_state_missed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                if (ticked) OccurrenceStatus(m, Routines.untickedState(m, logs, now), name) { vm.setRoutineState(r, m, if (it == "missed") "open" else it) }
+            }
+            if (!ticked) {
+                Spacer(Modifier.height(12.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { vm.setRoutineState(r, m, "done") }, shapes = ButtonDefaults.shapes()) {
+                        Icon(Icons.Rounded.Check, null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.routine_done))
+                    }
+                    OutlinedButton(onClick = { vm.setRoutineState(r, m, "skipped") }, shapes = ButtonDefaults.shapes()) {
+                        Icon(Icons.Outlined.SkipNext, null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.routine_skip))
+                    }
+                }
+            }
         }
     }
 }
@@ -651,7 +707,9 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
     val streak = Routines.streak(r, logs, now, settings.weekStart)
     val (done, total) = Routines.rate(r, logs, now, 30, settings.weekStart)
     val cells = Routines.grid(r, logs, now)
-    val history = Routines.history(r, logs)
+    val from = vm.routineHistoryFrom()
+    val history = if (r.isCount) Routines.history(r, logs) else emptyList()
+    val past = remember(logs, r, from) { if (r.isCount) emptyList() else Routines.pastOccurrences(r, logs, now, from) }
     val unit = if (r.isCount) r.period else "day"
     SectionTitle(stringResource(R.string.routine_history))
     TileGroup {
@@ -686,34 +744,44 @@ private fun RoutineStats(vm: PlannerViewModel, settings: PlannerSettings, r: Rou
                 }
             }
         }
-        if (history.isEmpty()) {
+        if (history.isEmpty() && past.isEmpty()) {
             Tile { Text(stringResource(R.string.routine_no_history), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        } else {
-            history.forEach { l ->
-                Tile {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyLarge)
-                            // Only a tick from Health Connect says where it came from (Wim, 2026-12-18: "Zelf" said nothing).
-                            if (l.state == "done" && l.hc.isNotEmpty()) LogSource(l)
-                        }
-                        Text(
-                            when {
-                                r.isCount -> stringResource(R.string.routine_times_done, l.count)
-                                else -> Routines.doneTime(l, java.time.ZoneId.systemDefault())?.let { stringResource(R.string.routine_state_at, stringResource(stateName(l.state)), it) } ?: stringResource(stateName(l.state))
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (Routines.canDelete(l)) {
-                            val label = stringResource(R.string.action_delete) + ": " + Format.date(LocalDate.parse(l.day)) + (l.time?.let { " · $it" } ?: "")
-                            IconTooltip(stringResource(R.string.action_delete)) {
-                                IconButton(onClick = { vm.deleteRoutineEntry(r, l) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = label) }
-                            }
-                        }
+        }
+        // A counted routine: how many times each day, with a bin; any other: each occurrence with its own status.
+        history.forEach { l ->
+            HistoryRow(l.day, l.time, l) {
+                Text(stringResource(R.string.routine_times_done, l.count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (Routines.canDelete(l)) {
+                    val label = stringResource(R.string.action_delete) + ": " + historyName(l.day, l.time)
+                    IconTooltip(stringResource(R.string.action_delete)) {
+                        IconButton(onClick = { vm.deleteRoutineEntry(r, l) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Outlined.Delete, contentDescription = label) }
                     }
                 }
             }
+        }
+        past.forEach { m ->
+            HistoryRow(m.day, m.time, m.log) {
+                // What Health Connect ticked off stays as it was counted.
+                if (m.log?.let(Routines::canDelete) == false) Text(stringResource(stateName(m.state)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else OccurrenceStatus(m, "missed", historyName(m.day, m.time)) { vm.changeRoutineEntry(m, it) }
+            }
+        }
+    }
+}
+
+private fun historyName(day: String, time: String?): String = Format.dayMedium(LocalDate.parse(day)) + (time?.let { " · $it" } ?: "")
+
+/** A line of a routine's history: the day and time, what Health Connect logged, and [end]. */
+@Composable
+private fun HistoryRow(day: String, time: String?, log: to.wim.planner.data.model.RoutineLog?, end: @Composable () -> Unit) {
+    Tile {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(historyName(day, time), style = MaterialTheme.typography.bodyLarge)
+                // Only a tick from Health Connect says where it came from (Wim, 2026-12-18: "Zelf" said nothing).
+                if (log != null && log.state == "done" && log.hc.isNotEmpty()) LogSource(log)
+            }
+            end()
         }
     }
 }
@@ -728,11 +796,11 @@ private fun dayStateName(s: String): Int = when (s) {
     else -> R.string.routine_day_state_open
 }
 
-/** The icons routines and compact calendars already have, routines first (the picker's "In gebruik"). */
+/** The icons the routines already have (the picker's "In gebruik"). */
 @Composable
-internal fun usedIcons(vm: PlannerViewModel, settings: PlannerSettings): List<String> {
+internal fun usedIcons(vm: PlannerViewModel): List<String> {
     val state by vm.routines.collectAsState()
-    return remember(state.list, settings.cal) { IconSearch.used(state.list.map { it.icon }, settings.cal.values.map { it.icon }) }
+    return remember(state.list) { IconSearch.used(state.list.map { it.icon }) }
 }
 
 /** Who ticked a log page off: Health Connect (with what it logged) or the person. */

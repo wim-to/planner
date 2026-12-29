@@ -51,20 +51,13 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   shortcuts show it in the workspace colour on white.
 - The launcher icon comes from `windows/scripts/generate-icons.cjs` (`npm run icons`), which
   also draws the Windows icons. Edit the artwork there, not the generated XML.
-- The day line (compact calendars, out of office, working location; Wim, 2026-12-09, redesigned
-  2026-12-10) is supporting text, never chips: an icon and a name in onSurfaceVariant, small
-  text. Every icon takes its calendar's colour; narrow places (week columns, the month, widgets,
-  the watch) show the icons alone, one per entry of the Compact list in its order, in a fixed
-  number of slots, followed by a 4dp dot in onSurfaceVariant when there are more (Wim, 2026-12-12,
-  instead of "+n"). The phone month draws its icons at 12dp, 2dp apart, as small as the date's
-  digits, so two icons and the dot fit. On a day before today the icons fade halfway to the
-  surface, as past events do. A calendar's page and a routine's form share one icon picker
-  (Wim, 2026-12-14): a search field (app language and English, synonyms, accents ignored), the
-  groups as filter chips ("In gebruik" first: the icons routines and compact calendars already
-  have; on the PC a list on the left from 480px) and a grid of 48dp radio targets (40px on the
-  PC), the chosen one tinted in the calendar's colour on a 16% wash of it. Above that, a
-  "Voorbeeld" card holds a small sample day in the calendar's colour (outlined, 12dp corners) that
-  shows what the switches do, instead of help text under them (Wim, 2026-12-12).
+- **All-day events** (Wim, 2026-12-29) look like a normal event, only slimmer: one line, the title, no icon, no
+  "Hele dag" (PC 20px bars, 36px in Planning). They replace the compact icons at the date.
+- **Icons on calendar items** (Wim, 2026-12-29): an appointment has none, a time slot always its list icon, a routine
+  always its own, a task its tick where there is room. The solid or dashed outline says the rest.
+- A routine's form has an icon picker (Wim, 2026-12-14): a search field (app language and English, synonyms, accents
+  ignored), the groups as filter chips ("In gebruik" first; on the PC a list on the left from 480px) and a grid of
+  48dp radio targets (40px on the PC), the chosen one tinted on a 16% wash of its colour.
 - No help text that says where something is stored or which services it never goes to ("Alleen in je eigen Notion, nooit in …"), on any platform (Wim, 2026-12-14, after asking more than once). That belongs in PRIVACY.md, not on a screen.
 - The Windows app is described in its own section below. Its timer follows the same order in Fluent
   terms (Subtitle workspace title as a drop-down button, the time in Title Large on a card with
@@ -113,10 +106,9 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   is the one view that shows every time. While events load, a small ring shows
   in the calendar toolbar, in a place that is always kept free so the toolbar does not jump.
 - A block narrower than 72dp/px (every day of Week on a phone, events side by side) gives its
-  title the room, in Maand's chip text (11sp medium, 14sp lines): an event drops its icon (as in
-  Maand), a time slot, task or routine keeps it inside the title's first line, the
+  title the room, in Maand's chip text (11sp medium, 14sp lines): a time slot, task or routine keeps its icon inside the title's first line, the
   title wraps over the block's height, hyphenated where the language allows. A one-line title is cut off rather than ended with "…",
-  as in Maand, so it shows as many letters. Week's logged-time lane is 5dp instead of 7dp
+  as in Maand, so it shows as many letters
   (`BlockText.kt`, `@container (max-width: 72px)` in `index.css`). Tasks in a narrow slot drop
   their task icon and handle.
 - A task card has a drag handle (`ReOrderDotsVertical16Regular`) after its colour bar, shown on
@@ -253,21 +245,21 @@ switch on Android 12+ (device-only, off by default).
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
   that opens a date picker, the filter, search, settings. A phone has no Vandaag button (Wim, 2026-12-29): the chosen view tapped again
   goes there. On wide windows it is an icon in the bar
-  beside the arrows, only while today is out of view. Every view menu on Android runs Planning, Maand,
-  Week, 3 dagen, Dag (Wim, 2026-12-16; `CalView.MENU`). On wide windows (840dp and up) the
+  beside the arrows, only while today is out of view. Every view menu runs Maand, Week, 3 dagen, Dag,
+  Planning (Wim, 2026-12-29; `CalView.MENU`). On wide windows (840dp and up) the
   view switch is a connected button group in the bar; on a phone it is the floating toolbar (below); in between it is
   a full-width connected button group under the bar, each button as wide as its label; when the
   labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
   the others show their icon. It slides away while the Taken sheet is pulled up.
 - **The calendar on a phone** (Wim, 2026-12-28, after four mockups):
-  - The views are a standard floating toolbar (64dp, icons with their name as label and tooltip, the chosen one filled in primary with Material's toggle shape) with
+  - The views are a standard floating toolbar (64dp, icons with their name as label and tooltip, the chosen one a round primary fill: Wim, 2026-12-29) with
     the FAB 8dp beside it, centered as one group (`ViewToolbar.kt`, `ToolbarPlacement`). They leave after 40dp of scrolling
     down and return after 24dp up, and ride on the edge of the Taken sheet while fading between 20% and 80% of its way up.
   - The top is tinted (surfaceContainer), with the hours, Planning or Maand on a surface panel with rounded top corners. Dark turns this
     around, as light has the brightest panel (`CalendarTones.kt`, Wim, 2026-12-29): backdrop surface, panel surfaceContainer, days one step lighter. The toolbar is surfaceContainerHighest there, so it has an edge over the hours.
-  - The month under the title folds out with the theme's motion and takes the week row's place.
+  - The week row (Dag and Planning) and the fold-out month are one design (`MonthStrip.kt`, Wim, 2026-12-29): the row is the month
+    folded to one line, 48dp cells, a letter and a number, the chosen day a primary circle, today a ring. No arrows: a swipe moves it.
   - A task dragged from a list hangs 16dp above the finger, so the finger never covers where it lands. An item moved within the calendar keeps its place under the finger.
-  - The week row is seven joined 48dp tiles: weekday and date, nothing else; today a primary circle.
   - No decorative shapes (scallops, flowers): it is a productivity app (Wim).
   - The folded Taken sheet is 24dp, only its handle.
 - **Vibrations** (Android, `ui/Haptics.kt`, Wim, 2026-12-28; the system's own effects, so the phone's setting for touch feedback
@@ -456,9 +448,9 @@ switch on Android 12+ (device-only, off by default).
 - **Motion and loading (Android)**: movement, size and opacity use the theme's `MotionScheme` springs (`Motion.kt`); only the page change is a
   fixed 300 ms. Ticking off springs the circle's fill open. Icon buttons change shape while pressed. A page or list that loads shows
   Material's loading shape (`Loading`); only a button and a row's own small state keep a ring.
-- **Thin marks in the dark**: a tick ring, a compact calendar's icon and a widget's or watch's event icon are the item's colour, 40% toward white
+- **Thin marks in the dark**: a tick ring and a widget's or watch's icon are the item's colour, 40% toward white
   (`lightened`), as on the PC.
-- **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
+- **All-day row** in Dag, 3 dagen and Week: 6 lines (fewer in a low window: at most two fifths of its height, never under 3), more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
 - **Sticky group headings** with a count (Tijd: total) on every grouped list.
 - **Bottom sheets:** fields scroll, the buttons stay visible underneath.
 - **PC under 600 px:** the rail of four places becomes a bar at the bottom (2026-12-16).

@@ -5,18 +5,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MonthLayoutTest {
-    private fun week(days: List<List<String>>, fit: Int) = MonthLayout.week(days, fit) { it }
+    /** By the order the items are listed in: "1" before "a", as the calendars' order would say. */
+    private val natural = naturalOrder<String>()
+
+    private fun week(days: List<List<String>>, fit: Int) = MonthLayout.week(days, fit, { it }, natural)
 
     @Test
-    fun anItemOnSeveralDaysIsOneBarOnTheTopLine() {
+    fun anItemOnSeveralDaysIsOneBarUnderWhatIsOnItsDays() {
         val w = week(listOf(listOf("a"), listOf("vakantie", "b"), listOf("vakantie"), listOf("vakantie", "c"), emptyList(), emptyList(), emptyList()), 4)
         val bar = w.bars.single { it.item == "vakantie" }
         assertEquals(1, bar.first)
         assertEquals(3, bar.last)
-        assertEquals(0, bar.line)
-        // The day's own items go below it; Monday's has the top line to itself.
-        assertEquals(1, w.bars.single { it.item == "b" }.line)
-        assertEquals(1, w.bars.single { it.item == "c" }.line)
+        // Its place is that of its calendar, not the top because it is long: b and c come first.
+        assertEquals(1, bar.line)
+        assertEquals(0, w.bars.single { it.item == "b" }.line)
+        assertEquals(0, w.bars.single { it.item == "c" }.line)
         assertEquals(0, w.bars.single { it.item == "a" }.line)
         assertArrayEquals(IntArray(7), w.hidden)
     }
@@ -60,14 +63,16 @@ class MonthLayoutTest {
     }
 
     @Test
-    fun aBarOverSeveralPagesIsCutAtEachPageEdge() {
-        // Day view: the day before, the day shown and the day after are pages of one day each.
-        val bars = listOf(MonthLayout.Bar("trip", 0, 2, 0), MonthLayout.Bar("x", 1, 1, 1))
-        val cut = MonthLayout.splitPages(bars, 1)
-        assertEquals(listOf(0 to 0, 1 to 1, 2 to 2, 1 to 1), cut.map { it.first to it.last })
-        // Week view, a bar from Saturday to the next Tuesday.
-        val week = MonthLayout.splitPages(listOf(MonthLayout.Bar("trip", 12, 15, 0)), 7)
-        assertEquals(listOf(12 to 13, 14 to 15), week.map { it.first to it.last })
+    fun aGapAboveIsNotFilledByALaterCalendar() {
+        // "z" of the last calendar on Tuesday stays under the bar, though the line above it is free on Wednesday.
+        val w = week(listOf(listOf("a"), listOf("a", "m"), listOf("m", "z")) + List(4) { emptyList() }, 9)
+        assertEquals(listOf("a" to 0, "m" to 1, "z" to 2), w.bars.map { it.item to it.line })
+    }
+
+    @Test
+    fun withATimeTheOnesOverMidnightGoFirst() {
+        val w = MonthLayout.week(listOf(listOf("day", "one"), listOf("late", "night"), listOf("night", "two")), 9, { it }, natural) { it == "day" }
+        assertEquals(mapOf("day" to 0, "one" to 1, "night" to 0, "late" to 1, "two" to 1), w.bars.associate { it.item to it.line })
     }
 
     @Test
@@ -80,9 +85,9 @@ class MonthLayoutTest {
                 if (d == 8) add("lunch")
             }
         }
-        val bars = MonthLayout.pages(days, 7) { it }
+        val bars = MonthLayout.pages(days, 7, { it }, natural)
         // The trip is cut at the page edge; on the shown page everything sits on the first line.
-        assertEquals(listOf(5 to 6, 7 to 7, 8 to 8), bars.map { it.first to it.last })
+        assertEquals(listOf(5 to 6, 7 to 7, 8 to 8), bars.map { it.first to it.last }.sortedBy { it.first })
         assertEquals(1, MonthLayout.linesOn(bars, 7, 1))
         assertEquals(0, MonthLayout.linesOn(bars, 7, 2))
     }
@@ -90,7 +95,7 @@ class MonthLayoutTest {
     @Test
     fun aBusyNeighbourPageDoesNotGrowTheShownPage() {
         val days = List(3) { d -> if (d == 0) listOf("a", "b", "c") else if (d == 1) listOf("x") else emptyList() }
-        val bars = MonthLayout.pages(days, 1) { it }
+        val bars = MonthLayout.pages(days, 1, { it }, natural)
         assertEquals(3, MonthLayout.linesOn(bars, 1, 0))
         assertEquals(1, MonthLayout.linesOn(bars, 1, 1))
         assertEquals(0, MonthLayout.linesOn(bars, 1, 2))

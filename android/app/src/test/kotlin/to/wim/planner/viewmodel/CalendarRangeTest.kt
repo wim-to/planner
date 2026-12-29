@@ -7,8 +7,8 @@ import java.time.LocalDate
 
 class CalendarRangeTest {
     @Test
-    fun `the view menus run from Planning to Dag, each view once`() {
-        assertEquals(listOf(CalView.SCHEDULE, CalView.MONTH, CalView.WEEK, CalView.THREE_DAYS, CalView.DAY), CalView.MENU)
+    fun `the view menus run from Maand to Dag with Planning last, each view once`() {
+        assertEquals(listOf(CalView.MONTH, CalView.WEEK, CalView.THREE_DAYS, CalView.DAY, CalView.SCHEDULE), CalView.MENU)
         assertEquals(CalView.entries.toSet(), CalView.MENU.toSet())
     }
 
@@ -112,22 +112,38 @@ class SwipeColumnsTest {
     }
 
     @Test
-    fun `the Planning list grows by four weeks`() {
-        val d = java.time.LocalDate.of(2026, 12, 2)
-        assertEquals(28, CalendarRange.days(CalView.SCHEDULE, d, 1).size)
-        assertEquals(56, CalendarRange.days(CalView.SCHEDULE, d, 1, 8).size)
-        assertEquals(7, CalendarRange.days(CalView.WEEK, d, 1, 8).size)
+    fun `the Planning list grows on either side without moving what it held`() {
+        val d = LocalDate.of(2026, 12, 3)
+        val start = CalendarRange.days(CalView.SCHEDULE, d, 1)
+        assertEquals(PlanWeeks.START * 7, start.size)
+        assertEquals(d, start.first())
+        val later = CalendarRange.days(CalView.SCHEDULE, d, 1, PlanWeeks().grown(true)!!)
+        assertEquals(start, later.take(start.size))
+        assertEquals(start.size + PlanWeeks.STEP * 7, later.size)
+        val earlier = CalendarRange.days(CalView.SCHEDULE, d, 1, PlanWeeks().grown(false)!!)
+        assertEquals(start, earlier.takeLast(start.size))
+        assertEquals(d.minusWeeks(PlanWeeks.STEP.toLong()), earlier.first())
+        // Only the list grows.
+        assertEquals(7, CalendarRange.days(CalView.WEEK, d, 1, PlanWeeks(8, 8)).size)
     }
 
     @Test
-    fun planningGrowsFourWeeksEarlierUpToItsMost() {
+    fun `Planning keeps the day it was asked for while it grows, and stops at its most`() {
         val day = LocalDate.of(2026, 12, 3)
-        assertEquals(LocalDate.of(2026, 11, 5) to 8, CalendarRange.earlierSchedule(day, 4))
-        assertEquals(null, CalendarRange.earlierSchedule(day, CalendarRange.SCHEDULE_MAX_WEEKS))
-        // The days shown before stay in the list: the earlier weeks come on top of them.
-        val (anchor, weeks) = CalendarRange.earlierSchedule(day, 4)!!
-        val days = CalendarRange.days(CalView.SCHEDULE, anchor, 1, weeks)
-        assertEquals(CalendarRange.days(CalView.SCHEDULE, day, 1, 4), days.takeLast(28))
+        assertEquals(day, PlanWeeks(day = day).grown(true)!!.grown(false)!!.day)
+        assertEquals(null, PlanWeeks(PlanWeeks.MAX, 0).grown(true))
+        assertEquals(null, PlanWeeks(0, PlanWeeks.MAX).grown(false))
+    }
+
+    @Test
+    fun `more weeks are fetched long before the end of the list`() {
+        assertTrue(PlanWeeks.wants(12, 40, scrolling = false))
+        // Enough rows ready, or half a year with little planned.
+        assertEquals(false, PlanWeeks.wants(PlanWeeks.ROWS_READY, 40, scrolling = true))
+        assertEquals(false, PlanWeeks.wants(12, PlanWeeks.DAYS_READY.toLong(), scrolling = false))
+        // At the very end a finger that goes on gets more.
+        assertTrue(PlanWeeks.wants(2, 400, scrolling = true))
+        assertEquals(false, PlanWeeks.wants(2, 400, scrolling = false))
     }
 
     @Test

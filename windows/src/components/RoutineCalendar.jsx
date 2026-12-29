@@ -208,9 +208,8 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
       {ctx.menu}
       <button
         type="button"
-        className={`${className} routine-chip${calendarPast(m.state) ? ' past' : ''}`}
-        // Dashed as a planned task's chip (Wim, 2026-12-14).
-        style={{ '--c': color, borderStyle: 'dashed' }}
+        className={`${className} planned routine-chip${calendarPast(m.state) ? ' past' : ''}`}
+        style={{ '--c': color }}
         aria-label={momentLabel(m, t)}
         onContextMenu={ctx.props.onContextMenu}
         onKeyDown={ctx.props.onKeyDown}

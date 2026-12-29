@@ -30,7 +30,7 @@ object Weather {
      * location, and not the phone's own calendars, whose events never leave the phone (PRIVACY.md). A
      * planned routine shows it on its own screen, as its category says.
      */
-    fun eventHas(ev: CalEvent): Boolean = !StatusEvents.isStatus(ev) && ev.eventType != "birthday" && !DayLabels.compactByDefault(ev.calendarId) && !DeviceCalendars.isDevice(ev.calendarId)
+    fun eventHas(ev: CalEvent): Boolean = !StatusEvents.isStatus(ev) && ev.eventType != "birthday" && !WholeDay.isNote(ev.calendarId) && !DeviceCalendars.isDevice(ev.calendarId)
 
     /** Whether routines of [category] show the weather (`routines.cats.<name>.weather`). */
     fun categoryHas(settings: PlannerSettings, category: String?): Boolean = RoutineEvents.cat(settings.routines?.cats.orEmpty(), category).weather

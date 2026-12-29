@@ -19,7 +19,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 - **Taken**, **Routines** and **Tijd** each fill the window with one list. On top: the grouping (Taken **Op datum** or **Op project**, Routines **Op moment** or **Op categorie**, Tijd **Per dag** or **Per project**), on Taken and Tijd grouped per project the list's period ("Alle ▾": Vandaag, Vorige week, Deze week, Volgende week, Vorige maand, Deze maand, Aangepast…; Taken also has Te laat and Zonder datum; also in the filter), and the filter button. The list's first row is a summary that scrolls away with the list; click its top to fold it. The summary has its own period: click "Deze week ▾" on it to count another period, without changing the list. Late tasks always show.
 - A list keeps what you choose on this device until you press **Wissen** in its filter. **Opslaan als standaard** in the filter makes your choice what every device opens with. A dot on the filter button means the list differs from its default.
 - Tasks and routines have a round tick circle in their colour. Click it to tick a task off (Planner asks first) or a routine's next moment (at once, with **Ongedaan maken**); a routine with several moments fills up per moment.
-- Open a routine to see its history. The bin next to an entry deletes it, with **Ongedaan maken**; entries from Health Connect stay. For a counted routine an entry is that day's whole count.
+- Open a routine to tick off its next occurrence (**Gedaan** or **Overslaan**) and to see its history. Each past occurrence has its own status: **Gedaan**, **Overgeslagen** or **Gemist**, to change with a click, with **Ongedaan maken**. What Health Connect ticked off stays. A counted routine lists each day's count, with a bin.
 - **+** at the bottom right of every place makes something new; the running timer sits next to it (on a phone it is on **Tijd**).
 - **Instellingen** open from your profile photo (or your first letter) at the end of the top bar.
 - The calendar's filter (above the calendar) shows or hides calendars. **Opslaan als standaard** there switches the calendars you hid off on every device.
@@ -75,7 +75,7 @@ Planner on Windows and at https://planner.wim.to. The screens are in Dutch by de
 Settings open from your profile photo. On top are your **Projecten** (the arrows set their order; **Project toevoegen** makes a new one and opens it), then **Agenda's**, **Accounts**, **AI-assistenten**, **Meldingen** and **Weergave**; each row shows what is set there now. Choose one to open it; the arrow at the top (or Esc on the PC, back on the phone) goes back.
 
 - **A project**: name and colour, then its parts, each a page of its own: **Projecttijd** (the Google calendar its project time is saved in, shared or not, and busy or free), **Takenbronnen**, **Routines** (the project's routine databases in Notion, as many as you like, each for some or all categories; **Databases in Notion maken** or **Bestaande database koppelen**; the order of categories and routines), **Tijdregistratie** (with the **Weekdoel**), **Vergaderverslagen**, and a **Meldingen** switch. **Project verwijderen** asks first. Wherever something has an order, the arrows on its row move it up or down.
-- **Agenda's**: every calendar of every account in one list, with the arrows for their order (used in lists, the filter and when you pick a calendar) and a **Compact** section with its own order (the icons in every view, widget and on the watch). Click a calendar for its own page: its colour (Google Calendar's colours, or any other), **Compact tonen** (its all-day items become an icon at the date instead of a row) with a choice of icon, notifications, and for your own calendar whether **Afwezig** and **Werklocatie** show that way too. Which calendars show is chosen in the calendar's filter.
+- **Agenda's**: every calendar of every account in one list, with the arrows for their order (used in lists, the filter, when you pick a calendar, and for the all-day events in the calendar). Click a calendar for its own page: its colour (Google Calendar's colours, or any other) and its notifications. Which calendars show is chosen in the calendar's filter.
 - **Accounts**: connect or disconnect (**Loskoppelen**) Google, Notion, ClickUp and Toggl. **Pagina's kiezen** (Notion) opens Notion's page picker again, to share more databases with Planner. At the end, on Windows, **Op dit toestel**: **Start bij aanmelden** (also in the tray menu) and **Mini-timer altijd bovenop** (this PC only), then **Back-up**: export or import your settings as a file. Closing the window keeps Planner in the tray next to the clock, with the timer. While a timer runs, the tray icon takes the project's colour.
 - **Weergave**: theme, language, first day of the week, default view, the hours a day shows, **Datumnotatie** (DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD) and **Tijdnotatie** (24 uur or 12 uur, for example 02:05 PM), the same choices as Time Tracker for Notion. Every date and time field follows them: type a date in that order (4/12 is enough for this year) or pick it with the calendar button, and type a time as 9, 930, 9:30 or 2 pm (the up and down arrows move it).
 - **Meldingen**: reminders for appointments (from Google Calendar), for planned tasks and deadlines (how long before, and at what time for whole-day items), and when a timer runs for many hours. On the website reminders only come while Planner is open in the browser.
@@ -99,9 +99,9 @@ The Android app works like the website and Windows, with these differences:
   hold a task, routine or appointment and drop it on another day (it keeps its time) or on a slot
   or meeting; near the top or bottom of the list it scrolls on.
 - **Another day or week:** swipe the calendar left or right (Maand and Planning scroll up and down instead), or tap the month at the top to fold
-  out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (the sheet folds down while it is open; not in the month view, which is the month already). The buttons in the bar at the bottom switch between Planning, Maand, Week, 3 dagen and
-  Dag; **Vandaag** appears above **+** while today is out of view. They leave while you scroll down and come back when you scroll up a little.
-  In Dag, 3 dagen and Week the days of the week are on top: tap one to go there.
+  out the months (one on a phone, more on a tablet or a phone turned sideways) and tap a day (the sheet folds down while it is open; not in the month view, which is the month already). The buttons in the bar at the bottom switch between Maand, Week, 3 dagen, Dag
+  and Planning; tap **Kalender** to go to today. They leave while you scroll down and come back when you scroll up a little.
+  In Dag and Planning the days of the week are on top: tap one to go there, swipe them to go a week further.
 - **Month view:** each day shows as many items as fit, then **+N meer**; tap a day to open it in
   Dag (also from Week, 3 dagen and Planning); the view buttons lead back. Hold a day (also on
   an item) to make something new for that whole day. Drag a task from Taken onto a day to plan it
@@ -109,7 +109,7 @@ The Android app works like the website and Windows, with these differences:
 - **Whole-day item:** hold a day in the row on top (on the PC or
   website also the + beside a date, or right-click it). A tap on a date there opens Dag.
 - **New:** the + button offers Afspraak, Projecttijd, Taak, Routine and Timer. Tapping an empty spot in the calendar
-  makes a new event there. Pull down to refresh.
+  makes a new event there. Pull down to refresh (in Maand and Planning: the refresh button at the top).
 - **Timer:** a new timer shows the current time as **Starttijd**; change it if you started earlier. The running time shows on **Tijd** in the bar at the bottom; tap the timer there to change the
   description, extra fields, date or **Start**, or to set **Einde** (empty: now) to stop it at that time;
   **Stoppen** saves and stops, **Timer weggooien** throws the timer away without recording it.
@@ -142,6 +142,6 @@ The Android app works like the website and Windows, with these differences:
   Agenda en taken (the coming days with the tasks due today; from four cells wide side by side, each column scrolling), Taken, Nu (the running timer, or
   start one), Dag (today as a timeline), Week, Tijd (time worked today and this week) and Maand.
   Tap a widget's title to open the app at the matching place (Kalender, Taken, Routines or Tijd);
-  the calendar widgets show the time you logged today beside the date. Tasks and routines show the
+  several all-day events of one day share a line there. Tasks and routines show the
   app's tick circle: a routine's moment ticks off on the widget at once, a task opens in the app to
   tick it off. The Taken widget shows the tasks that Taken shows with its filters.

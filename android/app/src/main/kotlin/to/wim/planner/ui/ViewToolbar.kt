@@ -1,13 +1,10 @@
 package to.wim.planner.ui
 
 import android.view.accessibility.AccessibilityManager
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -26,9 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -71,6 +66,21 @@ object ToolbarPlacement {
     fun edge(width: Float, count: Int): Float {
         val (between, around) = spacing(width, count)
         return ((width - group(count, between, around)) / 2).coerceAtLeast(0f)
+    }
+
+    /** Google's least space between two things to touch, and the smallest thing to aim at. */
+    private const val APART = 8
+    private const val TARGET = 48
+
+    /**
+     * Whether a finger at [x], [y] on a calendar [width] by [height] is meant for the toolbar or "+" and not
+     * for the hour behind them (Wim, 2026-12-29): the space between the two, [APART] around them and all
+     * below them down to the sheet. A strip beside them too narrow to aim at counts with them.
+     */
+    fun shields(x: Float, y: Float, width: Float, height: Float, count: Int): Boolean {
+        val side = edge(width, count)
+        val free = if (side - APART >= TARGET) side - APART else 0f
+        return y >= height - FabPlacement.MARGIN - HEIGHT - APART && x >= free && x <= width - free
     }
 
     /** How far the bottom of "+" stands above the toolbar's, so they share one middle line. */
@@ -148,9 +158,9 @@ internal fun ViewToolbar(choices: List<ToolbarChoice>, groupLabel: String, width
         Row(Modifier.selectableGroup().semantics { contentDescription = groupLabel }, horizontalArrangement = Arrangement.spacedBy(between.dp), verticalAlignment = Alignment.CenterVertically) {
             choices.forEach { c ->
                 IconTooltip(c.label) {
-                    // A toggle for its shape that changes with the choice; for a screen reader one of a group.
+                    // The chosen one round, not Material's rounded square (Wim, 2026-12-29); for a screen reader one of a group.
                     IconToggleButton(
-                        checked = c.selected, onCheckedChange = { c.onChoose() }, shapes = IconButtonDefaults.toggleableShapes(),
+                        checked = c.selected, onCheckedChange = { c.onChoose() }, shapes = IconButtonDefaults.toggleableShapes(checkedShape = CircleShape),
                         modifier = Modifier.size(ToolbarPlacement.BUTTON.dp).semantics { role = Role.RadioButton; selected = c.selected },
                         colors = IconButtonDefaults.iconToggleButtonColors(contentColor = scheme.onSurfaceVariant, checkedContainerColor = scheme.primary, checkedContentColor = scheme.onPrimary),
                     ) { Icon(c.icon, c.label) }

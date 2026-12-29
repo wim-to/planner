@@ -184,6 +184,7 @@ sealed interface Notice {
             is RoutineTicked -> undo
             is RoutineReopened -> undo
             is RoutineEntryDeleted -> undo
+            is RoutineEntryChanged -> undo
             is RoutinePlanned -> undo
             else -> null
         }
@@ -198,6 +199,9 @@ sealed interface Notice {
 
     /** One entry of a routine's history was deleted; [undo] brings it back. */
     data class RoutineEntryDeleted(val undo: (suspend () -> Unit)? = null) : Notice
+
+    /** A past occurrence of a routine got another status; [undo] puts the old one back. */
+    data class RoutineEntryChanged(val undo: (suspend () -> Unit)? = null) : Notice
 
     data class RoutineDeleted(val name: String) : Notice
 

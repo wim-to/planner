@@ -809,15 +809,6 @@
     <string name="claude_step2">Paste the address and leave the other fields empty.</string>
     <string name="claude_step3">Choose Connect and sign in with the Google account you use in Planner.</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
-    <string name="settings_compact">Show compactly</string>
-    <string name="compact_section">Compact</string>
-    <string name="compact_hint">All-day events show as an icon at the date</string>
-    <string name="compact_preview">Preview</string>
-    <string name="compact_sample_all_day">Team day</string>
-    <string name="compact_sample_meeting">Meeting</string>
-    <string name="compact_sample_location">Home</string>
-    <string name="compact_icon">Icon</string>
-    <string name="compact_types">Show event types compactly</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Meeting notes</string>
     <string name="notes_choose">Choose a database for meeting notes</string>
@@ -964,6 +955,8 @@
     <string name="routine_keep">Keep reminding</string>
     <string name="routine_keep_hint">Again every 30 minutes for the rest of the day.</string>
     <string name="routine_icon">Icon</string>
+    <string name="routine_next">Next occurrence</string>
+    <string name="routine_this_one">This occurrence</string>
     <string name="routine_history">History</string>
     <string name="routine_streak_day">days in a row</string>
     <string name="routine_streak_week">weeks in a row</string>
@@ -1191,6 +1184,7 @@
     <string name="routine_no_calendar">This category has no calendar yet. Choose one in Settings › Routines.</string>
     <string name="routine_toast_open">%1$s to do again</string>
     <string name="routine_entry_deleted">Entry deleted</string>
+    <string name="routine_entry_changed">Status changed</string>
     <string name="routine_default_duration">Default duration (minutes)</string>
     <string name="routine_cat_color_project">Project color</string>
     <string name="routine_sources_none">No routine databases yet.</string>

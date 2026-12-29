@@ -42,9 +42,6 @@ object WidgetData {
     /** A timed item on a day as minutes from that day's midnight, in a [lane] of [lanes] side by side. */
     data class Block(val item: AgendaItem, val from: Int, val to: Int, val lane: Int = 0, val lanes: Int = 1)
 
-    /** Logged time on a day, as minutes from midnight, for the strip beside the Dag timeline. */
-    data class Worked(val projectId: String, val from: Int, val to: Int, val running: Boolean)
-
     /**
      * From this width (dp) Agenda en taken puts the agenda and the due tasks side by side, each
      * column scrolling on its own (Wim, 2026-12-14); narrower, one list with the tasks under the days.
@@ -118,18 +115,6 @@ object WidgetData {
         }
         if (cluster.isNotEmpty()) flush()
         return result
-    }
-
-    /** The time logged on [day] (a running entry up to [now]), as minutes from midnight. */
-    fun worked(entries: List<TimeEntry>, day: LocalDate, now: Long, zone: ZoneId): List<Worked> {
-        val start = Dates.startOfDay(day, zone)
-        val end = Dates.startOfDay(day.plusDays(1), zone)
-        return entries.mapNotNull { e ->
-            val to = minOf(e.end ?: now, end)
-            if (e.start >= end || to <= start || to <= e.start) return@mapNotNull null
-            // Where the clock stands, also on the day it changes.
-            Worked(e.projectId, Dates.minuteOn(day, e.start, zone), Dates.minuteOn(day, to, zone), e.running)
-        }.sortedBy { it.from }
     }
 
     /** The time logged on [day] (a running entry up to [now]) in ms: rounded only once it is added up, and right on the day the clock changes. */
@@ -214,9 +199,9 @@ object WidgetData {
     /** True when [item] is going on at [now] (timed, started, not ended): drawn in its own tonal block. */
     fun ongoing(item: AgendaItem, now: Long): Boolean = !item.allDay && item.start <= now && item.end > now
 
-    /** The first titles of a day for a Week row, and how many more there are. */
+    /** The first titles of a day for a Week row, and how many more there are; all-day events come last (Wim, 2026-12-29). */
     fun firstTitles(items: List<AgendaItem>, max: Int = 2): Pair<List<String>, Int> {
-        val titles = items.map { it.title }.filter { it.isNotBlank() }
+        val titles = items.sortedBy { it.allDay && it.event != null }.map { it.title }.filter { it.isNotBlank() }
         return titles.take(max) to (titles.size - max).coerceAtLeast(0)
     }
 }

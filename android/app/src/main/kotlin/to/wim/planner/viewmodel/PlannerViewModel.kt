@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import to.wim.planner.health.HealthSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,8 +109,8 @@ data class ViewState(
     val todayRequest: Int = 0,
     /** Counts the days asked for (Vandaag, the arrows, the fold-out month), so Planning goes to that day, also when it already starts there. */
     val dayRequest: Int = 0,
-    /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
-    val scheduleWeeks: Int = CalendarRange.SCHEDULE_WEEKS,
+    /** What the Planning list holds; it grows as the list is scrolled ([PlanWeeks]). */
+    val plan: PlanWeeks = PlanWeeks(),
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
     val tasksHidden: Set<String> = emptySet(),
     val timeHidden: Set<String> = emptySet(),
@@ -505,9 +507,24 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The day on top of the Planning list; null before it is on screen. */
+    private val _planTop = MutableStateFlow<LocalDate?>(null)
+    val planTop: StateFlow<LocalDate?> = _planTop
+
+    fun planScrolled(day: LocalDate) {
+        _planTop.value = day
+    }
+
+    /** The day the calendar is on ([CalendarRange.shownDay]). */
+    fun shownDay(): LocalDate = _view.value.let { CalendarRange.shownDay(it.view, it.anchor, _planTop.value) }
+
+    /**
+     * The days on screen. Planning: the weeks around the day on top, not its whole list, which has its further
+     * weeks from [growPlan].
+     */
     fun visibleDays(): List<LocalDate> {
         val v = _view.value
-        return CalendarRange.days(v.view, v.anchor, settings.value.weekStart, v.scheduleWeeks)
+        return CalendarRange.days(v.view, if (v.view == CalView.SCHEDULE) v.plan.day ?: shownDay() else v.anchor, settings.value.weekStart)
     }
 
     /**
@@ -558,7 +575,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val (from, to) = window(ahead)
         loading = from to to
         try {
-            repo.refresh(from, to, manual, keepRest = !fresh)
+            repo.refresh(from, to, manual, keepRest = !fresh, keepAll = _view.value.view == CalView.SCHEDULE)
         } finally {
             if (loading == from to to) loading = null
         }
@@ -583,20 +600,21 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
 
     /** Another view, on [day] ([CalendarRange.shownDay]). */
-    fun setView(v: CalView, day: LocalDate = _view.value.anchor) {
+    fun setView(v: CalView, day: LocalDate = shownDay()) {
+        _planTop.value = null
         // A view chosen with its button: Back no longer returns.
         val now = _view.value.copy(anchor = day)
         if (day != _view.value.anchor) viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
         val toToday = CalendarRange.opensOnToday(now.view, v, now.anchor, LocalDate.now())
         _view.value = now.copy(
-            view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null,
+            view = v, plan = PlanWeeks(), backTo = null,
             todayRequest = if (toToday) now.todayRequest + 1 else now.todayRequest,
         )
         viewModelScope.launch { device.set(KEY_VIEW, v.id) }
         reloadIfNeeded()
     }
 
-    fun step(forward: Boolean, from: LocalDate = _view.value.anchor) = setAnchor(CalendarRange.step(_view.value.view, from, forward))
+    fun step(forward: Boolean, from: LocalDate = shownDay()) = setAnchor(CalendarRange.step(_view.value.view, from, forward))
 
     /** Moves the 3-day view [days] days back or forward (a swipe moves it day by day). */
     fun shiftDays(days: Int) = setAnchor(_view.value.anchor.plusDays(days.toLong()))
@@ -949,7 +967,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Opslaan on a routine's screen: the name, the state and each moment of the Planning card one
+     * Opslaan on a routine's screen: the name and each moment of the Planning card one
      * after the other, stopping at the first that fails, as the PC (audit B4).
      */
     fun saveRoutineSteps(steps: List<to.wim.planner.data.model.RoutineSave.Step>) {
@@ -957,7 +975,6 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
             undoTogether { tell -> to.wim.planner.data.model.RoutineSave.inOrder(steps) { step ->
                 when (step) {
                     is to.wim.planner.data.model.RoutineSave.Step.Rename -> saveRoutineNow(step.routine, step.base, tell) != null
-                    is to.wim.planner.data.model.RoutineSave.Step.State -> setRoutineStateNow(step.routine, step.moment, step.state, tell)
                     is to.wim.planner.data.model.RoutineSave.Step.Unplan -> unplanRoutineNow(step.moment, tell)
                     is to.wim.planner.data.model.RoutineSave.Step.Move -> dropRoutineNow(step.routine, step.moment, step.day, step.time, step.minutes, step.free, tell)
                     is to.wim.planner.data.model.RoutineSave.Step.Plan -> planRoutineNow(step.routine, step.day, step.time, step.minutes, step.free, tell)
@@ -1087,7 +1104,22 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         write { setRoutineStateNow(r, m, state) }
     }
 
-    /** Deletes one entry of [r]'s history, with Ongedaan maken. */
+    /**
+     * Another status for a past occurrence in the history: Gedaan, Overgeslagen, or Gemist, which is no entry
+     * at all. With Ongedaan maken.
+     */
+    fun changeRoutineEntry(m: CalMoment, state: String) {
+        write {
+            val r = m.routine
+            val undo = routineWrite { if (state == "missed") m.log?.let { routineStore.deleteEntry(r, it) } else routineStore.setState(r, m, state) } ?: return@write
+            _notices.emit(Notice.RoutineEntryChanged { routineWrite { undo() } })
+        }
+    }
+
+    /** The first day whose ticks are loaded, for a routine's history. */
+    fun routineHistoryFrom(): LocalDate = routineStore.now().toLocalDate().let { if (routineStore.historyLoaded()) it.minusDays(Routines.LOG_DAYS.toLong()) else Routines.recentFrom(it) }
+
+    /** Deletes one entry of counted routine [r]'s history, with Ongedaan maken. */
     fun deleteRoutineEntry(r: Routine, log: to.wim.planner.data.model.RoutineLog) {
         write {
             val undo = routineWrite { routineStore.deleteEntry(r, log) } ?: return@write
@@ -1281,30 +1313,46 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         _timeBoard.value = _timeBoard.value.let { b -> b.copy(entries = b.entries.filter { it.id != entry.id }) }
     }
 
-    /** Planning scrolled to its top: four weeks earlier above it; false when it can't (yet). */
-    fun earlierSchedule(): Boolean {
-        val v = _view.value
-        if (v.view != CalView.SCHEDULE || state.value.loading) return false
-        val (anchor, weeks) = CalendarRange.earlierSchedule(v.anchor, v.scheduleWeeks) ?: return false
-        _view.value = v.copy(anchor = anchor, scheduleWeeks = weeks)
-        viewModelScope.launch { device.set(KEY_ANCHOR, anchor.toString()) }
-        reloadIfNeeded()
-        return true
-    }
+    private var planJob: Deferred<Boolean>? = null
 
-    /** The Planning list reached its end: four more weeks, loaded as any other range. */
-    fun extendSchedule() {
+    /**
+     * More weeks for the Planning list, below ([later]) or above it: their events first, then the days, so
+     * the list never ends at days that still have to come. False when they couldn't be loaded now.
+     */
+    suspend fun growPlan(later: Boolean): Boolean {
+        planJob?.takeIf { it.isActive }?.let { return it.await() }
         val v = _view.value
-        if (v.view != CalView.SCHEDULE || v.scheduleWeeks >= CalendarRange.SCHEDULE_MAX_WEEKS) return
-        _view.value = v.copy(scheduleWeeks = v.scheduleWeeks + CalendarRange.SCHEDULE_WEEKS)
-        reloadIfNeeded()
+        if (v.view != CalView.SCHEDULE) return true
+        val data = state.value.data
+        val end = { days: List<LocalDate> -> Dates.startOfDay(days.last().plusDays(1), zone) }
+        val held = v.plan.days(v.anchor)
+        // After a fresh load the list can hold more days than are loaded: those first.
+        val gap = if (later) end(held) > data.rangeTo else Dates.startOfDay(held.first(), zone) < data.rangeFrom
+        val next = if (gap) v.plan else v.plan.grown(later) ?: return true
+        val days = next.days(v.anchor)
+        return viewModelScope.async {
+            val ok = if (later) repo.loadStretch(data.rangeFrom, end(days)) else repo.loadStretch(Dates.startOfDay(days.first(), zone), data.rangeTo)
+            if (ok) _view.update { now ->
+                if (now.view != CalView.SCHEDULE || now.anchor != v.anchor) now
+                else now.copy(plan = now.plan.copy(before = maxOf(now.plan.before, next.before), after = maxOf(now.plan.after, next.after)))
+            }
+            if (ok && routineStore.beforeLog(days.first())) needRoutineHistory()
+            ok
+        }.also { planJob = it }.await()
     }
 
     fun setAnchor(day: LocalDate) {
+        val v = _view.value
+        // A day the Planning list holds already: it only scrolls there.
+        if (v.view == CalView.SCHEDULE && day in v.plan.days(v.anchor)) {
+            _view.value = v.copy(plan = v.plan.copy(day = day), dayRequest = v.dayRequest + 1)
+            return
+        }
         _view.update { it.copy(dayRequest = it.dayRequest + 1) }
-        if (day == _view.value.anchor) return
+        if (day == v.anchor) return
         val before = visibleDays()
-        _view.value = _view.value.copy(anchor = day, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        _planTop.value = null
+        _view.value = _view.value.copy(anchor = day, plan = PlanWeeks())
         viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
         if (visibleDays() != before) reloadIfNeeded()
     }
@@ -1543,7 +1591,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         val v = _view.value
         val target = DayOpen.target(v.view)
         val back = DayOpen.backTo(v.view, v.anchor, v.backTo, day)
-        _view.value = v.copy(anchor = day, view = target, backTo = back, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        _planTop.value = null
+        _view.value = v.copy(anchor = day, view = target, backTo = back, plan = PlanWeeks())
         viewModelScope.launch {
             device.set(KEY_ANCHOR, day.toString())
             device.set(KEY_VIEW, target.id)
@@ -1557,7 +1606,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun back() {
         val v = _view.value
         val (view, anchor) = v.backTo ?: return
-        _view.value = v.copy(view = view, anchor = anchor, backTo = null, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
+        _planTop.value = null
+        _view.value = v.copy(view = view, anchor = anchor, backTo = null, plan = PlanWeeks())
         viewModelScope.launch {
             device.set(KEY_ANCHOR, anchor.toString())
             device.set(KEY_VIEW, view.id)

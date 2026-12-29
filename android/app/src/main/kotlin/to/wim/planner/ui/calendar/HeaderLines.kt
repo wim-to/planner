@@ -6,28 +6,11 @@ package to.wim.planner.ui.calendar
  */
 object HeaderLines {
     /**
-     * Everything under the dates stacked per day, each item on the first free line of its day(s), so
-     * there is no line per kind (Wim, 2026-12-16: "a fixed line per type leaves needless white space").
-     * [top]: per column the one-day items that go first (logged time, then the day line); [bars]: the
-     * all-day bars as [MonthLayout.pages] placed them, kept in that order; [after]: per column the
-     * one-day items that go last (routine moments). Columns come in pages of [page] days and nothing
-     * crosses a page, so a busier page beside the shown one never pushes its items down.
+     * The all-day row's lines before the rest folds into "+N" (audit S-4; three until Wim, 2026-12-29:
+     * "show more of them before it folds"): six [line]s, fewer on a [window] so low that they would take
+     * more than two fifths of it. Windows: ALL_DAY_MAX in Calendar.jsx.
      */
-    fun <T> stack(top: List<List<T>>, bars: List<MonthLayout.Bar<T>>, after: List<List<T>>, page: Int): List<MonthLayout.Bar<T>> {
-        val n = maxOf(top.size, after.size, (bars.maxOfOrNull { it.last } ?: -1) + 1)
-        val taken = Array(n) { HashSet<Int>() }
-        fun put(item: T, first: Int, last: Int): MonthLayout.Bar<T> {
-            var line = 0
-            while ((first..last).any { line in taken[it] }) line++
-            (first..last).forEach { taken[it] += line }
-            return MonthLayout.Bar(item, first, last, line)
-        }
-        val out = ArrayList<MonthLayout.Bar<T>>()
-        top.forEachIndexed { col, items -> items.forEach { out += put(it, col, col) } }
-        bars.sortedWith(compareBy({ it.first / page }, { it.line }, { it.first })).forEach { out += put(it.item, it.first, it.last) }
-        after.forEachIndexed { col, items -> items.forEach { out += put(it, col, col) } }
-        return out
-    }
+    fun maxLines(window: Float, line: Float): Int = (window * 0.4f / line).toInt().coerceIn(3, 6)
 
     /** The all-day row under the dates. */
     enum class AllDay {

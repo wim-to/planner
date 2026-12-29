@@ -51,7 +51,7 @@ import to.wim.planner.watch.IconSearch
 import to.wim.planner.watch.IconSet
 
 /**
- * The icon picker of routines and compact calendars (Windows: components/IconPicker.jsx): a search
+ * The icon picker of routines (Windows: components/IconPicker.jsx): a search
  * field, the groups as filter chips and a grid of icons. "In gebruik" ([used]) comes first. [color]
  * tints the chosen icon; with [clearable] a second tap on the chosen icon clears it ("").
  */

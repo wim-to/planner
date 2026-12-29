@@ -40,6 +40,7 @@ import {
     parseYMD,
     ymd,
 } from "../lib/dates.js";
+import { taskPlaceName } from "../lib/clickup.js";
 import {
     GOOGLE_EVENT_COLORS,
     blockMenu,
@@ -2032,7 +2033,7 @@ function TaskPanel({ taskKey, plan = false, onClose }) {
                             onChange={(v) => edit({ status: v })}
                         />
                     )}
-                    <ProjectLine project={project} place={task.src} />
+                    <ProjectLine project={project && { ...project, name: taskPlaceName(task, project) }} place={task.src} />
                     <PriorityChip value={task.src === "clickup" ? task.priority : null} />
                 </div>
                 {task.src === "clickup" && task.tags && task.tags.length > 0 && (

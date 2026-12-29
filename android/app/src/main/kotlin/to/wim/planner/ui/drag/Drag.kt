@@ -126,6 +126,9 @@ class DragController {
     /** The hours show the block about to land above the finger: the card at the finger would cover it. */
     val previewAbove: Boolean get() = !held && (hit as? DropHit.Time)?.let { it.hostKey == null } == true
 
+    /** The finger came down beside the calendar's toolbar ([to.wim.planner.ui.ToolbarPlacement.shields]): nothing is picked up or made there. */
+    var shielded = false
+
     /** Drop targets: each turns a window position into a hit, or null when it is not over it. */
     private val targets = LinkedHashMap<String, (Offset) -> DropHit?>()
     var onDrop: (DragItem, DropHit?) -> Unit = { _, _ -> }
@@ -265,7 +268,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                     val i = currentItem.value()
                     val at = c?.localToWindow(local) ?: local
                     travel.start(at.x, at.y)
-                    if (c != null && i != null && controller.start(i, at, token, currentGrab.value?.invoke(local))) {
+                    if (c != null && i != null && !controller.shielded && controller.start(i, at, token, currentGrab.value?.invoke(local))) {
                         if (pin[0] == null) pin[0] = pinnable?.pin()
                         buzz(Buzz.LIFT)
                     }

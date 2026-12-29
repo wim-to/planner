@@ -13,7 +13,7 @@ class RoutineSaveTest {
     private val day = LocalDate.of(2026, 12, 16)
 
     @Test
-    fun `the steps run as on the PC - name, state, then the moments`() {
+    fun `the steps run as on the PC - name, then the moments`() {
         val changes = listOf(
             RoutinePlanChange("move", m, PlanFields(day, 9 * 60, 9 * 60 + 30), free = true),
             RoutinePlanChange("plan", null, PlanFields(day, null, null)),
@@ -21,26 +21,23 @@ class RoutineSaveTest {
         )
         val named = r.copy(name = "Vitamine D")
         val moved = m.copy(routine = named)
-        val steps = RoutineSave.steps(r, " Vitamine D ", m, "open", "done", changes)
+        val steps = RoutineSave.steps(r, " Vitamine D ", changes)
         assertEquals(
             listOf(
                 RoutineSave.Step.Rename(r.copy(name = "Vitamine D"), r),
-                RoutineSave.Step.State(named, moved, "done"),
                 RoutineSave.Step.Move(named, moved, day, "09:00", 30, true),
                 RoutineSave.Step.Plan(named, day, null, null, false),
                 RoutineSave.Step.Unplan(m),
             ),
             steps,
         )
-        // A tick taken back keeps the name it had, for its undo.
-        assertEquals(RoutineSave.Step.State(r, m, "open"), RoutineSave.steps(r, "Vitamine D", m, "done", "open", emptyList()).last())
     }
 
     @Test
     fun `nothing changed, nothing to run`() {
-        assertEquals(emptyList<RoutineSave.Step>(), RoutineSave.steps(r, "Vitamines", null, "open", "open", emptyList()))
+        assertEquals(emptyList<RoutineSave.Step>(), RoutineSave.steps(r, "Vitamines", emptyList()))
         // An empty title keeps the name.
-        assertEquals(emptyList<RoutineSave.Step>(), RoutineSave.steps(r, "  ", null, "open", "open", emptyList()))
+        assertEquals(emptyList<RoutineSave.Step>(), RoutineSave.steps(r, "  ", emptyList()))
     }
 
     @Test

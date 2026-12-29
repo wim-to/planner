@@ -490,7 +490,7 @@ fun TaskDialog(task: Task, model: CalendarModel, vm: PlannerViewModel, onOpenEnt
             }
             else -> null
         }
-        ProjectLine(hexColor(project?.color), project?.name.orEmpty(), kept, leading = statusButton)
+        ProjectLine(hexColor(project?.color), task.placeName(project?.name), kept, leading = statusButton)
         if (task.kind == SourceKind.CLICKUP && task.tags.isNotEmpty()) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),

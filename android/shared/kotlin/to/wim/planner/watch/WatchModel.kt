@@ -204,19 +204,6 @@ data class WatchItem(
     /** The guests (name, else e-mail), at most [GUESTS_MAX]; [guestCount] is how many there are in all. */
     val guests: List<String> = emptyList(),
     val guestCount: Int = 0,
-    /**
-     * On the day line instead of in the list (Wim, 2026-12-09): [CALENDAR] (an all-day event of a
-     * compact calendar), [LOCATION] or [AWAY]; [HOLIDAY] and [BIRTHDAY] from phones of before
-     * 2026-12-10. Null for an ordinary item.
-     */
-    val label: String? = null,
-    /** A [CALENDAR] label's icon (CompactIcons' keys, the calendar's choice). */
-    val labelIcon: String? = null,
-    /** The day line entry the label belongs to (one icon per entry) and its place in the icon order (Wim, 2026-12-10). */
-    val labelKey: String? = null,
-    val labelRank: Int = 0,
-    /** The icon's colour: the item's, or for out of office and working location their calendar's. */
-    val labelColor: String? = null,
     /** Its project keeps time (EventTimer, Wim 2026-12-10): Starten starts a timer for it. */
     val canTime: Boolean = false,
     /**
@@ -229,11 +216,6 @@ data class WatchItem(
     val routineState: String? = null,
 ) {
     companion object {
-        const val CALENDAR = "calendar"
-        const val HOLIDAY = "holiday"
-        const val LOCATION = "location"
-        const val AWAY = "away"
-        const val BIRTHDAY = "birthday"
         const val ACCEPTED = "accepted"
         const val DECLINED = "declined"
         const val TENTATIVE = "tentative"

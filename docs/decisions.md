@@ -4619,3 +4619,20 @@ The account window of Google Play services lists only the accounts on the phone,
 not sign in on the welcome screen. It keeps the one-tap button and gets "Ander account gebruiken" under it, which
 opens the browser sign-in, where Google takes any account. Everywhere else (Settings, "Sign in again", the PC and
 the website) signing in already goes through the browser, with Google's account chooser.
+
+## 2026-12-29: All-day events as slim events, and the feedback on the new calendar
+
+Wim's round of feedback on the calendar of v3.29.0, in one change for the phone, the watch, the widgets, the PC and the website. The rules are
+in `docs/planner-spec.md` ("All-day events", "Icons", "Week row", "A status per occurrence").
+
+- **The Compact setting is gone** (2026-12-09). Its icons bothered him: an all-day event now looks like a normal one, only slimmer,
+  in the order of the calendars. The old keys stay in the synced settings, unread, so older versions keep working.
+- **Logged time left the calendar** (2026-12-03): it took too much room and Tijd shows it.
+- **An icon only where it tells things apart**: solid without an icon is an appointment, solid with the list icon a time slot, dashed a task
+  or, with its own icon, a routine. Four looks from two signs, so the many appointments stay quiet.
+- **In a widget the all-day events of a day share one line**: four of them pushed every appointment off a small widget.
+- **A routine has no status, each occurrence has.** The next one is on top with Gedaan and Overslaan, past ones have their status in the history, missed ones too. Missed is still not stored.
+- **Views run Maand, Week, 3 dagen, Dag, Planning** everywhere (2026-12-16 had Planning first). On the phone the week row is in Dag and
+  Planning only, and is the fold-out month folded to one line.
+- **Taps beside the phone's floating toolbar do nothing.** Material's guidelines have no rule for the space around a floating toolbar; Android's accessibility
+  advice is 48dp targets with 8dp between them, so that is what is kept free.

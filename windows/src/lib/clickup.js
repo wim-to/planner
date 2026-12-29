@@ -152,3 +152,6 @@ export function createClickUp(request) {
     create: (listId, body) => c({ method: 'POST', path: `list/${listId}/task`, body }),
   };
 }
+
+/** Where a task belongs, on its card and in its panel: its project's name, and for ClickUp its list (Wim, 2026-12-29), once when they are the same. Android: Task.placeName. */
+export const taskPlaceName = (task, project) => [...new Set([project && project.name, task.src === 'clickup' && task.listName].filter(Boolean))].join(' · ');

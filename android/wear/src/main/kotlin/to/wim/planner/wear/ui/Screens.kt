@@ -28,8 +28,6 @@ import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.FlightTakeoff
-import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -105,7 +103,6 @@ import to.wim.planner.watch.WatchTask
 import to.wim.planner.wear.MainActivity
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchView
-import to.wim.planner.watch.CompactIcons
 import to.wim.planner.watch.RoutineIcons
 
 /** Now, ticking every second while a screen shows it. */
@@ -344,14 +341,15 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, extra: St
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // A whole day needs no time: the name alone, one slim line (Wim, 2026-12-29).
+        if (!item.allDay) Row(verticalAlignment = Alignment.CenterVertically) {
             if (item.slot) {
                 Icon(Icons.AutoMirrored.Outlined.ListAlt, contentDescription = stringResource(R.string.kind_slot), modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
             }
             Text(span(item), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(item.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(item.title.ifBlank { stringResource(R.string.no_title) }, style = MaterialTheme.typography.titleSmall, maxLines = if (item.allDay) 1 else 2, overflow = TextOverflow.Ellipsis)
         extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
@@ -470,9 +468,7 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
         }
         snapshot?.days.orEmpty().filter { it.items.isNotEmpty() }.forEach { day ->
             header { dayHeader(day.date) }
-            // Holidays, birthdays, out of office and the working location: one short line, not cards.
-            WatchView.labelLine(day.items).let { (shown, more) -> if (shown.isNotEmpty()) item { DayLabelLine(shown, more) } }
-            WatchView.listed(day.items).forEach { item ->
+            day.items.forEach { item ->
                 val task = item.taskId?.let { tasks[it] }
                 item {
                     if (item.routine != null) {
@@ -499,47 +495,6 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
         }
         filterButton(snapshot, open)
     }
-}
-
-/**
- * The day line under a day's heading (Wim, 2026-12-09; 2026-12-10): one entry as its icon and name,
- * several as icons only ([WatchView.labelLine]: at most four, then a small dot for the rest), each in its
- * calendar's colour. Quiet supporting text, centred like the heading; nothing to tap (the phone has
- * the rest).
- */
-@Composable
-private fun DayLabelLine(shown: List<WatchItem>, more: Int) {
-    val icon = @Composable { l: WatchItem ->
-        Icon(labelIcon(l), contentDescription = null, modifier = Modifier.size(14.dp), tint = lightened(colorOf(l.labelColor ?: l.color)))
-    }
-    val text = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        textPadding().semantics(mergeDescendants = true) { contentDescription = shown.joinToString(", ") { it.title } },
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (shown.size == 1 && more == 0) {
-            val l = shown[0]
-            val name = l.title.ifBlank {
-                stringResource(if (l.label == WatchItem.AWAY) R.string.kind_away else if (l.label == WatchItem.LOCATION) R.string.kind_location else R.string.no_title)
-            }
-            icon(l)
-            Text(name, style = MaterialTheme.typography.labelSmall, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else {
-            shown.forEach { icon(it) }
-            // The dot: there are more than fit (Wim, 2026-12-12, instead of "+n").
-            if (more > 0) Box(Modifier.size(4.dp).background(text, CircleShape))
-        }
-    }
-}
-
-/** A label's icon: its calendar's own, a plane for out of office, a place for a working location. */
-private fun labelIcon(l: WatchItem): ImageVector = when (l.label) {
-    WatchItem.CALENDAR -> CompactIcons.of(l.labelIcon)
-    WatchItem.HOLIDAY -> Icons.Outlined.Flag
-    WatchItem.BIRTHDAY -> Icons.Outlined.Cake
-    WatchItem.AWAY -> Icons.Outlined.FlightTakeoff
-    else -> Icons.Outlined.Place
 }
 
 @Composable

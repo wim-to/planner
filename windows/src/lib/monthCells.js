@@ -39,33 +39,36 @@ export function itemsShown(count, fit) {
 /**
  * Where the items of a row of days go (the month's weeks, the all-day row), as Google Calendar and
  * the Android app's MonthLayout: an item on more than one of the days is one bar across them, the
- * rest a chip on their day; each takes the lowest free line. A day whose items need more lines
+ * rest a chip on their day. Each goes under all that is already on its days, so every day keeps the
+ * same order (the calendars'; Wim, 2026-12-29). A day whose items need more lines
  * than [fit] shows one line less and "+N more" on the line after its last shown item.
- * [days]: per day its items in their own order; the same item on several days has the same [key].
+ * [days]: per day its items; the same item on several days has the same [key]. [compare]: which goes
+ * first. [whole]: an item for the whole day; of the others the ones that run over midnight go before
+ * those of one day, or they would leave empty lines on their second day.
  * Returns { bars: [{ item, first, last, line }], hidden: [n per day], moreLine: [line per day] }.
  */
-export function weekLayout(days, fit, key) {
+export function weekLayout(days, fit, key, { compare = () => 0, whole = () => true } = {}) {
   const n = days.length;
   const spans = new Map();
   days.forEach((items, col) =>
-    items.forEach((item, order) => {
+    items.forEach((item) => {
       const k = key(item);
       const s = spans.get(k);
       if (s) s.last = col;
-      else spans.set(k, { item, first: col, last: col, order });
+      else spans.set(k, { item, first: col, last: col });
     }),
   );
-  const sorted = [...spans.values()].sort((a, b) => b.last - b.first - (a.last - a.first) || a.first - b.first || a.order - b.order);
-  const taken = Array.from({ length: n }, () => new Set());
+  const group = (s) => (whole(s.item) ? 0 : s.first < s.last ? 1 : 2);
+  const sorted = [...spans.values()].sort((a, b) => group(a) - group(b) || compare(a.item, b.item));
+  const used = Array(n).fill(0);
   const cols = (b) => Array.from({ length: b.last - b.first + 1 }, (_, i) => b.first + i);
   const placed = sorted.map((s) => {
-    let line = 0;
-    while (cols(s).some((c) => taken[c].has(line))) line++;
-    cols(s).forEach((c) => taken[c].add(line));
-    return { item: s.item, first: s.first, last: s.last, line };
+    const line = Math.max(...cols(s).map((c) => used[c]));
+    cols(s).forEach((c) => { used[c] = line + 1; });
+    return { ...s, line };
   });
   const short = Math.max(0, fit - 1);
-  const limit = taken.map((t) => (t.size === 0 || Math.max(...t) < fit ? fit : short));
+  const limit = used.map((lines) => (lines <= fit ? fit : short));
   let shown;
   for (;;) {
     shown = placed.filter((b) => cols(b).every((c) => b.line < limit[c]));
@@ -81,24 +84,27 @@ export function weekLayout(days, fit, key) {
   return { bars: shown, hidden, moreLine };
 }
 
-/** Item lines the all-day row of Dag, 3 dagen and Week shows on a narrow window before "+N" (PC-04). */
-export const ALLDAY_LINES = 3;
+/**
+ * The lines the all-day row of Dag, 3 dagen and Week shows on a narrow window before "+N" (PC-04; three
+ * until Wim, 2026-12-29: "show more of them before it folds"): six, fewer in a window so low that they
+ * would take more than two fifths of it. Android: HeaderLines.maxLines.
+ */
+export const allDayMax = (windowHeight, line = CHIP_LINE) => Math.min(6, Math.max(3, Math.floor((windowHeight * 0.4) / line)));
 
 /**
  * The all-day row of the day views: every item (an item on several days as one bar, weekLayout),
- * or, [folded], at most ALLDAY_LINES lines and "+N" on the line under them for a day with more.
- * Returns weekLayout's { bars, hidden, moreLine } and [lines]: the lines the row takes;
- * [foldable]: whether the items need more lines than a folded row has.
+ * or, folded to [max] lines, at most that many and "+N" on the line under them for a day with more
+ * ([max] Infinity: never folded). Returns weekLayout's { bars, hidden, moreLine } and [lines]: the
+ * lines the row takes.
  */
-export function allDayRow(days, folded, key) {
-  const all = weekLayout(days, Infinity, key);
+export function allDayRow(days, max, key, order) {
+  const all = weekLayout(days, Infinity, key, order);
   const need = all.bars.reduce((n, b) => Math.max(n, b.line + 1), 0);
-  const foldable = need > ALLDAY_LINES + 1;
-  const layout = folded && foldable ? weekLayout(days, ALLDAY_LINES + 1, key) : all;
+  const layout = need > max + 1 ? weekLayout(days, max + 1, key, order) : all;
   const lines = Math.max(
     0,
     ...layout.bars.map((b) => b.line + 1),
     ...layout.hidden.map((n, c) => (n ? layout.moreLine[c] + 1 : 0)),
   );
-  return { ...layout, lines, foldable };
+  return { ...layout, lines };
 }

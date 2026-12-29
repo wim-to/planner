@@ -89,7 +89,8 @@ planner/
 │       │   ├── routineSources.js     A project's routine databases (`projects[].routineSources`), or the shared pair
 │       │   ├── listReorder.js        Moving rows with the up and down arrows
 │       │   ├── taskTemplate.js       Planner's own Notion task database (New Notion database)
-│       │   ├── headerLines.js        The lines under the weekday and date, only as many as the days need
+│       │   ├── wholeDay.js           What takes a line above the hours and in which order
+│       │   ├── itemKind.js           Which calendar items show an icon
 │       │   ├── language.js           The language setting: System and the six languages, which one is used, the date locale
 │       │   ├── settings.js, syncDoc.js  The synced settings/planning documents, offline copy and merge
 │       │   ├── outbox.js             Offline writes: the queue at the request door, made-up answers, sending again, conflicts
@@ -130,7 +131,7 @@ planner/
     │   ├── emulator-flows.sh         Emulator tests: walks through the app in demo mode (testing.md)
     │   ├── emulator_ui.py            Reads the emulator's screen and the app's DataStore for those tests
     │   └── tests/                    unittest suites for the Python scripts
-    ├── shared/kotlin/…/watch/        WatchModel.kt: what phone and watch send each other; CompactIcons.kt: the compact calendars' icons (compiled into both apps)
+    ├── shared/kotlin/…/watch/        WatchModel.kt: what phone and watch send each other (compiled into both apps)
     ├── wear/                         The Wear OS watch app (same app ID and key as the phone app)
     │   ├── build.gradle.kts          Version from the root project, release signing, printApkBaseName (Planner-Watch-x.y.z)
     │   ├── src/main/kotlin/…/wear/   MainActivity, WatchStore (the copy of the phone's snapshot), PhoneListener (Data Layer),

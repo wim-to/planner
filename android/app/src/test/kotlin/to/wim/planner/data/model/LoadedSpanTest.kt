@@ -95,4 +95,10 @@ class LoadedSpanTest {
         assertEquals(emptyList<Item>(), load(emptyList(), 290 * d, 310 * d))
         assertEquals(listOf(false), load(listOf(timer.copy(running = false)), 0, 40 * d).map { it.running })
     }
+
+    @Test fun onlyTheDaysThatAreNotThereYetAreMissing() {
+        assertEquals(40 * d to 80 * d, LoadedSpan.missing(0, 40 * d, 10 * d, 80 * d))
+        assertEquals(-20 * d to 0L, LoadedSpan.missing(0, 40 * d, -20 * d, 30 * d))
+        assertEquals(null, LoadedSpan.missing(0, 40 * d, 0, 40 * d))
+    }
 }

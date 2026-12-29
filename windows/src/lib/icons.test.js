@@ -45,5 +45,5 @@ test('icons - an icon whose name starts with the query comes first', () => {
 });
 
 test('icons - in use: once each, unknown keys left out', () => {
-  assert.deepEqual(usedIcons(['pill', 'nope', 'dog'], ['pill', 'cake', undefined]), ['pill', 'dog', 'cake']);
+  assert.deepEqual(usedIcons(['pill', 'nope', 'dog', 'pill', 'cake', undefined]), ['pill', 'dog', 'cake']);
 });

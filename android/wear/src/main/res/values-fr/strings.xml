@@ -101,8 +101,6 @@
         <item quantity="other">%d tâches</item>
     </plurals>
     <!-- The day line's words for an out of office or working location without a title. -->
-    <string name="kind_away">Absent</string>
-    <string name="kind_location">Lieu de travail</string>
     <!-- An appointment's place, tapped on its screen. -->
     <string name="open_maps">Ouvrir dans Google Maps</string>
     <!-- The watch's own Filter: which calendars and projects it shows. -->

@@ -41,7 +41,7 @@ data class StatusChoice(val name: String, val color: String?)
  * clash with a deadline's colour. The same as the PC's StatusButton (components/FormParts.jsx).
  */
 @Composable
-fun StatusButton(value: String?, options: List<StatusChoice>, label: String = stringResource(R.string.field_status), onChoose: (String) -> Unit) {
+fun StatusButton(value: String?, options: List<StatusChoice>, label: String = stringResource(R.string.field_status), /** What it says instead of the status's name ("Gedaan om 07:59"). */ shown: String? = value, onChoose: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val none = stringResource(R.string.none)
     val scheme = MaterialTheme.colorScheme
@@ -53,7 +53,7 @@ fun StatusButton(value: String?, options: List<StatusChoice>, label: String = st
             shape = RoundedCornerShape(8.dp),
             color = scheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, scheme.outlineVariant),
-            modifier = Modifier.semantics { contentDescription = "$label: ${value ?: none}" },
+            modifier = Modifier.semantics { contentDescription = "$label: ${shown ?: none}" },
         ) {
             Row(
                 Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -61,12 +61,12 @@ fun StatusButton(value: String?, options: List<StatusChoice>, label: String = st
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Rounded.Circle, null, Modifier.size(10.dp), tint = dot(current?.color))
-                Text(value ?: none, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shown ?: none, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(20.dp), tint = scheme.onSurfaceVariant)
             }
         }
-        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = options.map { it.name }) { shown ->
-            shown.forEach { o ->
+        OptionsMenu(open, onDismissRequest = { open = false }, options = options, labels = options.map { it.name }) { found ->
+            found.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(o.name) },
                     leadingIcon = { Icon(Icons.Rounded.Circle, null, Modifier.size(10.dp), tint = dot(o.color)) },

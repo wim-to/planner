@@ -117,7 +117,6 @@ button:disabled,
 }
 /* Inside something that cuts off what sticks out: the ring is drawn on the inside. */
 .period-btn:focus-visible,
-.day-line button:focus-visible,
 .timer-chip button:focus-visible,
 .view-seg .seg button:focus-visible,
 .card button.body:focus-visible,
@@ -983,30 +982,7 @@ select.input {
 .grid-head .day-head.drop-target {
     background-color: color-mix(in srgb, var(--accent) 12%, transparent);
 }
-/* Too narrow for the day's tracked time next to the date (three days on a phone): leave it out rather
-   than cut it to "2 u…"; the bar beside the day still shows it. */
-@container (max-width: 124px) {
-    .day-head .total {
-        display: none;
-    }
-}
-.day-head .total {
-    margin-left: auto;
-    font-size: 11px;
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.day-head .total svg {
-    vertical-align: -2px;
-    margin-right: 2px;
-}
 @container (max-width: 72px) {
-    .day-head .total {
-        display: none;
-    }
     .day-head {
         padding-left: 2px;
         padding-right: 2px;
@@ -1030,7 +1006,7 @@ select.input {
     grid-row: 1;
     border-left: 1px solid var(--border);
     padding: 2px;
-    min-height: max(28px, calc(var(--lines, 0) * 22px + 2px));
+    min-height: calc(var(--lines, 0) * 22px + 2px);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1042,7 +1018,7 @@ select.input {
     padding-left: 2px;
     padding-right: 4px;
 }
-/* Under "Hele dag" while a narrow window shows every all-day line: folds the row back to three. */
+/* Under "Hele dag" while a narrow window shows every all-day line: folds the row again. */
 .allday .allday-fold {
     display: flex;
     margin: 4px 0 0 auto;
@@ -1085,119 +1061,10 @@ select.input {
     max-height: 40vh;
     overflow-y: auto;
 }
-/* The day line (Wim, 2026-12-09): holidays, birthdays, a whole day away and the working location as
-   an icon and a name in the secondary text colour, at the date instead of in the all-day row. */
 .day-head {
     flex-wrap: wrap;
-    /* Every column's date and line start at the top, also when a neighbour has more lines. */
+    /* Every column's date starts at the top. */
     align-content: flex-start;
-}
-.day-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 10px;
-    min-width: 0;
-    font-size: 12px;
-    color: var(--text-2);
-}
-.day-head .day-line {
-    flex-basis: 100%;
-    padding: 0 4px 2px;
-}
-.dl-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    min-width: 0;
-    max-width: 100%;
-}
-/* A name that doesn't fit shows as far as it can and ends in "…". A button is never a plain inline
-   box (the browser keeps it whole), so the ellipsis sits on each name itself, never on the line:
-   that showed a bare "…" as soon as a name was too long (Wim, 2026-12-10). The first name gives
-   way last. */
-.dl-names {
-    display: flex;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-}
-.dl-names > span {
-    display: flex;
-    min-width: 0;
-    overflow: hidden;
-    flex: 0 1000 auto;
-}
-.dl-names > span:first-child {
-    flex-shrink: 1;
-}
-.day-line button {
-    border: 0;
-    background: transparent;
-    padding: 0;
-    color: inherit;
-    font: inherit;
-    border-radius: var(--r-s);
-    position: relative;
-}
-.day-line .dl-icon {
-    display: inline-flex;
-    align-items: center;
-    gap: 1px;
-    flex: none;
-}
-/* Every icon on the line exactly the same size (as on Android: 14 dp), whatever size it was drawn at.
-   --dl-icon is also read by DayLine to count what fits. */
-.day-line {
-    --dl-icon: 14px;
-}
-.day-line .dl-icon svg {
-    width: var(--dl-icon);
-    height: var(--dl-icon);
-}
-.day-line .dl-name {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-/* A day that is over: its icons fade as past events do (Wim, 2026-12-10); Android: DayLine's past. */
-.day-line.past .dl-icon {
-    opacity: 0.5;
-}
-/* The dot after the icons: there are more than fit (Wim, 2026-12-12, instead of "+n"); it opens the
-   day. 4 px wide, as DayLine's DOT on Android and MORE_DOT in lib/dayLabels.js. */
-.day-line .dl-more {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    height: 14px;
-}
-.day-line .dl-dot {
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: currentColor;
-}
-.day-line.past .dl-more {
-    opacity: 0.5;
-}
-.day-line .dl-name:hover {
-    text-decoration: underline;
-}
-
-/* Too narrow for names (a week column on a phone, a narrow month cell): the icons only. */
-@container (max-width: 124px) {
-    .day-line .dl-names {
-        display: none;
-    }
-    .day-head .day-line {
-        justify-content: center;
-        flex-wrap: nowrap;
-        overflow: hidden;
-        gap: 2px 6px;
-    }
 }
 .mcell {
     container-type: inline-size;
@@ -1210,45 +1077,6 @@ select.input {
     flex: none;
     min-width: 0;
 }
-/* In a month cell the line runs on after the number on one line; the first name ends in … where it
-   doesn't fit, the icons after it keep their place. */
-.mhead .day-line {
-    flex: 1;
-    flex-wrap: nowrap;
-    overflow: hidden;
-    gap: 8px;
-    font-size: 11.5px;
-}
-.mhead .dl-group {
-    flex: none;
-}
-.mhead .dl-group:first-child {
-    flex: 0 1 auto;
-}
-/* Every kind keeps its icon: the first with its name, the others as icons. */
-.mhead .dl-group + .dl-group .dl-names {
-    display: none;
-}
-/* A narrow month cell (a phone): icons as small as the date's digits and closer together, so two
-   icons and the dot fit (Wim, 2026-12-12; Android: DayLine's SMALL_ICON and SMALL_GAP). */
-@container (max-width: 124px) {
-    .mhead .day-line {
-        gap: 2px;
-        --dl-icon: 12px;
-    }
-}
-.sched-items .day-line {
-    padding: 2px 0;
-}
-/* On a touch screen the small icons and names are easier to hit than they look. */
-@media (pointer: coarse) {
-    .day-line button::after {
-        content: "";
-        position: absolute;
-        inset: -8px -4px;
-    }
-}
-
 .grid-body {
     display: grid;
     position: relative;
@@ -1470,7 +1298,7 @@ select.input {
         vertical-align: -2px;
         margin-right: 2px;
     }
-    /* An event drops its kind icon, as in Maand; a time slot and a routine keep theirs. */
+    /* A task drops its tick (lib/itemKind.js); a time slot and a routine keep their icon. */
     .block .bt > .kind-icon:not(.keep) {
         display: none;
     }
@@ -1522,9 +1350,8 @@ select.input {
     border-style: dashed;
     border-left-style: solid;
 }
-/* Out of office: striped, as Google Calendar shows it (docs/design.md). */
-.block.away,
-.chip-ev.away {
+/* Out of office for some hours: striped, as Google Calendar shows it (docs/design.md). */
+.block.away {
     background: repeating-linear-gradient(
         -45deg,
         color-mix(in srgb, var(--c) 22%, var(--surface)) 0 6px,
@@ -1686,47 +1513,36 @@ select.input {
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
-    width: 100%;
-    color: var(--text);
-}
-/* A working location: an outlined label with its place's icon above the day. */
-.chip-ev.slot,
-.chip-ev.loc {
-    background: transparent;
     display: flex;
     align-items: center;
     gap: 4px;
+    width: 100%;
+    color: var(--text);
 }
-.time-lane {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: 6px;
-    z-index: 1;
+.chip-ev .kind-icon,
+.sched-item .kind-icon {
+    color: color-mix(in srgb, var(--c) 70%, var(--text));
 }
-/* Time entries are muted like past events; full colour on hover and while running. */
-.time-bar {
-    position: absolute;
-    left: 0;
-    right: 0;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--c, var(--text-2)) 40%, var(--surface));
-    border: 0;
-    padding: 0;
+/* A narrow chip (Maand and Week on a phone): the title needs the room, so a task drops its tick. */
+.mbar {
+    container-type: inline-size;
 }
-.time-bar:hover,
-.time-bar:focus-visible {
-    background: var(--c, var(--text-2));
+@container (max-width: 72px) {
+    .chip-ev .kind-icon:not(.keep) {
+        display: none;
+    }
 }
-.time-bar.running {
-    background: repeating-linear-gradient(
-        45deg,
-        var(--c, var(--text-2)) 0 3px,
-        transparent 3px 6px
-    );
-    opacity: 1;
+/* A planned task or routine: a dashed outline, as its block in the hours. */
+.chip-ev.planned,
+.sched-item.planned {
+    border-style: dashed;
+}
+/* Above the hours an item looks like a block in them, only one line high (Wim, 2026-12-29). */
+.allday .chip-ev {
+    border-left: 3px solid var(--c);
+    padding-left: 8px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--c) 20%, var(--surface));
 }
 .ghost-sel {
     position: absolute;
@@ -1810,6 +1626,11 @@ select.input {
     background: color-mix(in srgb, var(--c) 4%, var(--surface));
     border-color: color-mix(in srgb, var(--c) 12%, var(--surface));
     color: var(--text-2);
+}
+.allday .chip-ev.past {
+    border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface));
+    background: color-mix(in srgb, var(--c) 4%, var(--surface));
+    font-weight: 500;
 }
 .mbar .chip-ev {
     height: 20px;
@@ -2094,6 +1915,11 @@ body.dragging-task .block.takes-tasks.drop-target {
     border-left: 4px solid var(--c);
     color: var(--text);
 }
+/* For the whole day: one slim line (lib/planning.js scheduleItemHeight). */
+.sched-item.whole {
+    align-content: center;
+    padding: 6px 12px;
+}
 /* A past event in the Planning list fades like a past block (Android: ScheduleView's past). */
 .sched-item.past {
     background: color-mix(in srgb, var(--c) 4%, var(--surface));
@@ -2105,11 +1931,11 @@ body.dragging-task .block.takes-tasks.drop-target {
     color: var(--text-2);
 }
 .sched-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-weight: 600;
     font-size: 13px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     min-width: 0;
 }
 .sched-when {
@@ -2713,7 +2539,6 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     flex: none;
     margin: 0 2px;
 }
-/* A compact calendar's icon (Settings › Agenda's › a calendar). */
 .icon-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, 40px);
@@ -2831,12 +2656,6 @@ body.dragging-task .sched-item.takes-tasks.drop-target {
     padding: 10px 12px;
     background: var(--surface-2);
     border-radius: var(--r-m);
-}
-.cal-types {
-    display: inline-flex;
-    flex: none;
-    gap: 4px;
-    padding: 0 4px;
 }
 .cal-role {
     display: inline-flex;
@@ -4270,66 +4089,6 @@ fieldset > legend.section-title {
     white-space: nowrap;
 }
 
-/* A calendar's page: a sample day beside the switches, above them when narrow (Settings.jsx). */
-.cal-page {
-    container-type: inline-size;
-    display: grid;
-    gap: 16px;
-}
-@container (min-width: 520px) {
-    .cal-page {
-        grid-template-columns: 1fr 220px;
-        gap: 24px;
-        align-items: start;
-    }
-    .cal-page > .cal-preview {
-        order: 2;
-    }
-}
-.cal-preview-day {
-    border: 1px solid var(--border);
-    border-radius: var(--r-m);
-    overflow: hidden;
-    background: var(--surface);
-}
-.cal-preview-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--border);
-}
-.cal-preview-num {
-    font-size: 18px;
-    margin-right: 4px;
-}
-.cal-preview-allday {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 5px 8px;
-    border-bottom: 1px solid var(--border);
-}
-.cal-preview-grid {
-    position: relative;
-    height: 110px;
-    margin-left: 44px;
-    border-left: 1px solid var(--border);
-}
-.cal-preview-hour {
-    position: absolute;
-    left: -44px;
-    width: 38px;
-    text-align: right;
-    font-size: 11px;
-    color: var(--text-2);
-    transform: translateY(-1px);
-}
-.cal-preview-grid .block {
-    left: 4px;
-    right: 6px;
-}
-
 /* The deadline's label beside its date fields, on their baseline. */
 .chips.dl-beside {
     padding-bottom: 7px;
@@ -4544,6 +4303,23 @@ fieldset > legend.section-title {
     content: '✕';
     color: var(--text-2);
 }
+/* The occurrence to tick off, on top of a routine's panel: its day and time large, the buttons beside it or under it. */
+.occurrence {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+.occurrence > strong {
+    font-size: 16px;
+    flex: 1 0 auto;
+}
+.occurrence-missed {
+    color: var(--danger);
+    font-weight: 600;
+}
+.occurrence-actions {
+    gap: 8px;
+}
 .routine-history {
     list-style: none;
     margin: 0;
@@ -4559,6 +4335,7 @@ fieldset > legend.section-title {
     gap: 8px;
 }
 .routine-history .grow {
+    min-width: 0;
     display: flex;
     flex-direction: column;
 }
@@ -5399,50 +5176,6 @@ fieldset > legend.section-title {
     padding: 0;
     margin: 0;
     gap: 0;
-}
-
-/* The header under the dates: the logged time under the date, then the day lines and all-day bars
-   stacked per day (lib/headerLines.js), only as high as needed. */
-.day-head .total {
-    flex-basis: 100%;
-    margin-left: 0;
-    padding: 0 4px;
-}
-@container (max-width: 124px) {
-    .day-head .total {
-        display: block;
-    }
-}
-@container (max-width: 72px) {
-    .day-head .total {
-        display: block;
-        text-align: center;
-        padding: 0;
-    }
-    /* Seven days on a phone: only "…" was left of the time. Without the icon, and into the column's
-       own padding (a container query can't change the padding of the column itself), it fits. */
-    .day-head .total {
-        margin: 0 -7px;
-        flex-basis: calc(100% + 14px);
-    }
-    .day-head .total svg {
-        display: none;
-    }
-}
-.allday .cell {
-    min-height: calc(var(--lines, 0) * 22px + 2px);
-}
-.allday-bars .head-line {
-    display: flex;
-    align-items: center;
-    height: 20px;
-    overflow: hidden;
-}
-.day-line.one-line {
-    flex-wrap: nowrap;
-    width: 100%;
-    overflow: hidden;
-    padding: 0 2px;
 }
 
 /* The weekly goal in the form of a new project time: one bar of tracked, planned, this one and the

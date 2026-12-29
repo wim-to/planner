@@ -824,15 +824,6 @@
     <string name="claude_step2">Incolla l’indirizzo e lascia vuoti gli altri campi.</string>
     <string name="claude_step3">Scegli Connetti e accedi con l’account Google che usi in Planner.</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
-    <string name="settings_compact">Mostra compatto</string>
-    <string name="compact_section">Compatto</string>
-    <string name="compact_hint">Gli eventi di tutto il giorno compaiono come icona alla data</string>
-    <string name="compact_preview">Anteprima</string>
-    <string name="compact_sample_all_day">Giornata di team</string>
-    <string name="compact_sample_meeting">Riunione</string>
-    <string name="compact_sample_location">Casa</string>
-    <string name="compact_icon">Icona</string>
-    <string name="compact_types">Mostra i tipi di evento in modo compatto</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Verbali delle riunioni</string>
     <string name="notes_choose">Scegli database per i verbali</string>
@@ -985,6 +976,8 @@
     <string name="routine_keep">Continua a ricordare</string>
     <string name="routine_keep_hint">Di nuovo ogni 30 minuti, per il resto della giornata.</string>
     <string name="routine_icon">Icona</string>
+    <string name="routine_next">Prossima ricorrenza</string>
+    <string name="routine_this_one">Questa ricorrenza</string>
     <string name="routine_history">Cronologia</string>
     <string name="routine_streak_day">giorni di fila</string>
     <string name="routine_streak_week">settimane di fila</string>
@@ -1212,6 +1205,7 @@
     <string name="routine_no_calendar">Questa categoria non ha ancora un calendario. Scegline uno in Impostazioni › Routine.</string>
     <string name="routine_toast_open">%1$s di nuovo da fare</string>
     <string name="routine_entry_deleted">Voce eliminata</string>
+    <string name="routine_entry_changed">Stato modificato</string>
     <string name="routine_default_duration">Durata predefinita (minuti)</string>
     <string name="routine_cat_color_project">Colore del progetto</string>
     <string name="routine_sources_none">Ancora nessun database di routine.</string>

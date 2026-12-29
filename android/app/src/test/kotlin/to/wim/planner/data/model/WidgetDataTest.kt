@@ -62,9 +62,6 @@ class WidgetDataTest {
         val entries = listOf(entry("1", "goed", "08:05", "08:53"), entry("2", "delta", "08:53", "10:00"), entry("3", "delta", "10:00", null))
         val now = at("10:42")
         assertEquals(listOf("delta" to 109L, "goed" to 48L), WidgetData.perProject(entries, day, now, zone))
-        val worked = WidgetData.worked(entries, day, now, zone)
-        assertTrue(worked.last().running)
-        assertEquals(642, worked.last().to)
     }
 
     @Test
@@ -123,6 +120,9 @@ class WidgetDataTest {
         val (titles, more) = WidgetData.firstTitles(listOf(item("a", "09:00", "10:00"), item("b", "10:00", "11:00"), item("c", "11:00", "12:00")))
         assertEquals(listOf("a", "b"), titles)
         assertEquals(1, more)
+        // An all-day event comes after what has a time.
+        val holiday = item("holiday", "00:00", "23:59").copy(allDay = true, event = CalEvent("c", "h", "holiday", start = 0, end = 1, allDay = true))
+        assertEquals(listOf("a", "holiday") to 0, WidgetData.firstTitles(listOf(holiday, item("a", "09:00", "10:00"))))
     }
 
     @Test

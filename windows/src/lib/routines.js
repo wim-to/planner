@@ -1110,24 +1110,6 @@ export function plannedAhead(routine, logs, now = new Date(), max = 5) {
 }
 
 /**
- * The moment the status in a routine's panel is about: the one it was opened from ([moment]), else
- * today's: the one a tick is about (nextMoment), the last one when all are done, or one planned
- * today. Never one of a later day: "Gedaan" is about now. Null: nothing today (a tick is then logged
- * at the current time). Android: Routines.panelMoment.
- */
-export function panelMoment(routine, moment, logs, now = new Date()) {
-  if (moment) return moment;
-  const day = ymd(now);
-  if (routine.repeat !== 'count') {
-    const states = momentStates(routine, now, logs, now);
-    const m = nextMoment(states, now) || states[states.length - 1];
-    // A tick writes the moment planned at a time of its own on that time.
-    if (m) return { id: `rt:${m.log?.id || `${routine.id}|${day}|${m.time || ''}`}`, day, routine, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null };
-  }
-  return plannedAhead(routine, logs, now, 1).find((m) => m.day === day) || null;
-}
-
-/**
  * The planned moment +1 on a counted routine is about: the one its panel was opened from (`moment`,
  * not of a later day), else today's first; of a routine counted per day only one whose time has come,
  * as the others are still to do. Null: none, it is one more today. Android: Routines.countedMoment.
@@ -1338,7 +1320,7 @@ export function keepWaitingLogs(loaded, shown, waiting) {
   return [...shown.filter((l) => waiting(l.id) && !have.has(l.id)), ...loaded];
 }
 
-/** The last [max] entries of a routine's history, newest first (planned ones are not history yet). Android: Routines.history. */
+/** The last [max] entries of a counted routine's history, newest first (planned ones are not history yet); of any other pastOccurrences. Android: Routines.history. */
 export function routineHistory(routine, logs, max = 8) {
   const at = (l) => `${l.day} ${l.time || ''}`;
   return logs
@@ -1350,8 +1332,77 @@ export function routineHistory(routine, logs, max = 8) {
 /** Whether a history entry can be deleted: not one Health Connect counted (Wim, 2026-12-27). Android: Routines.canDelete. */
 export const canDeleteLog = (log) => !(log.hc && log.hc.length);
 
-/** Whether the entry that made moment [m] `state` (done or skipped) is gone, deleted from the history while its panel is open. Android: Routines.entryGone. */
-export function entryGone(m, state, logs) {
-  if (!m || (state !== 'done' && state !== 'skipped')) return false;
-  return !logs.some((l) => (m.log && l.id === m.log.id) || (sameId(l.routine, m.routine.id) && l.day === m.day && (l.time || null) === (m.time || null) && l.state === state));
+/** Whether `state` is one a person gave it: done or skipped. */
+const ticked = (state) => state === 'done' || state === 'skipped';
+
+/**
+ * Every moment of `r` with its state on `day` (a Date), as calendarMoments gives them, also one planned
+ * or ticked off outside its schedule. `states`: the schedule's own on that day.
+ */
+function momentsOf(r, day, states, logs, today) {
+  const key = ymd(day);
+  const used = new Set(states.map((s) => s.log?.id).filter(Boolean));
+  const own = states.map((s) => {
+    const time = (s.log && s.log.time) || s.time || null;
+    return { id: `rt:${s.log?.id || `${r.id}|${key}|${s.time || ''}`}`, day: key, routine: r, time, state: s.state, log: s.log || null };
+  });
+  const extra = logs
+    .filter((l) => l.day === key && !used.has(l.id))
+    .map((l) => ({ id: `rt:${l.id}`, day: key, routine: r, time: l.time || null, state: l.state === 'planned' && key < today ? 'missed' : l.state, log: l }));
+  return [...own, ...extra].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+}
+
+const logsOf = (r, logs) => logs.filter((l) => sameId(l.routine, r.id));
+
+/**
+ * The next occurrence of `r` (Wim, 2026-12-29: a routine has no status, each occurrence has): the first
+ * moment still to do, today or later, planned at its own time or not. One of today that is missed is in
+ * the history. Null for a counted or paused routine. Android: Routines.nextOccurrence.
+ */
+export function nextOccurrence(r, logs, now = new Date()) {
+  if (r.repeat === 'count' || r.paused) return null;
+  const mine = logsOf(r, logs);
+  const today = ymd(now);
+  for (let i = 0; i <= 400; i += 1) {
+    const day = addDays(dayStart(now), i);
+    const m = momentsOf(r, day, momentStates(r, day, mine, now), mine, today).find((x) => x.state === 'open' || x.state === 'planned');
+    if (m) return m;
+  }
+  return null;
+}
+
+/**
+ * The past occurrences of `r`, the last first, at most `max`: done, skipped and missed, each with its own
+ * status (pastStates: by the schedule of that day). Not further back than `from` (a Date), the first day
+ * whose log is loaded, or what isn't there yet would look missed. Android: Routines.pastOccurrences.
+ */
+export function pastOccurrences(r, logs, now = new Date(), from = addDays(dayStart(now), -LOG_DAYS), max = 8) {
+  const mine = logsOf(r, logs);
+  const today = ymd(now);
+  const states = pastStates(r, mine, now);
+  const out = [];
+  for (let day = dayStart(now); day >= from && out.length < max; day = addDays(day, -1))
+    out.push(...momentsOf(r, day, states(day), mine, today).filter((m) => ticked(m.state) || m.state === 'missed').reverse());
+  return out.slice(0, max);
+}
+
+/** Moment `m` as it stands in `logs` now: ticked off, taken back or moved since it was opened. Android: Routines.momentNow. */
+export function momentNow(m, logs, now = new Date()) {
+  const r = m.routine;
+  const mine = logsOf(r, logs);
+  const here = mine.filter((l) => l.day === m.day && (l.time || null) === (m.time || null));
+  const log = (m.log && mine.find((l) => l.id === m.log.id)) || here.find((l) => ticked(l.state)) || here[0] || null;
+  const day = log ? log.day : m.day;
+  const time = log ? log.time || null : m.time || null;
+  const on = parseYmd(day);
+  const today = ymd(now);
+  const found = momentsOf(r, on, momentStates(r, on, mine, now), mine, today).find((x) => (log ? x.log?.id === log.id : x.time === time));
+  const state = found ? found.state : log && ticked(log.state) ? log.state : day < today ? 'missed' : 'open';
+  return { ...m, day, time, state, log };
+}
+
+/** What `m` is without its done or skipped: missed once its time is over, else still to do ('open'). Android: Routines.untickedState. */
+export function untickedState(m, logs, now = new Date()) {
+  const left = logs.filter((l) => l.id !== m.log?.id);
+  return momentNow({ ...m, log: null }, left, now).state === 'missed' ? 'missed' : 'open';
 }

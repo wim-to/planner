@@ -215,7 +215,7 @@ drawer and its project chips, not the calendar grid. Period menus and filters of
 Taken, Routines and Tijd lists and scrolls away with it; routine categories with nothing done show at
 0. A project's task sources: one "Add" button beside the heading (menu: Notion database, new Notion
 database, ClickUp, Google Tasks). **One way to sort** (Wim, 2026-12-16): up/down arrows at the end of
-each row, right where the list is, no order page, no drag handle: calendars and the Compact list
+each row, right where the list is, no order page, no drag handle: calendars
 (Settings › Calendars), projects (the avatar's page), a project's task databases, routine databases,
 routine categories and routines (Project › Routines, under the databases; they keep their places
 among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, and the tasks of a
@@ -263,11 +263,11 @@ Deze maand, Volgende week (Taken starts with Te laat and adds Zonder datum after
 Aangepast and Alle; a filter's Groeperen uses the same words as
 the grouping chip. A project whose routine categories came from the shared routines databases, and
 that is also the first project, gets those databases once (all categories), not twice.
-Under the weekday and date of Dag, 3 dagen and Week the phone stacks everything per day, with no line
-per kind (Wim, 2026-12-16): the logged time, the day line with holidays and the like, all-day items and
-routine moments each take the first free line of their day (a bar over several days the first line free
-on all of them), so an event on one day sits level with a birthday icon on the next. The row is only as
-high as the busiest shown day needs (on the PC and the website at most two fifths of the window, then it scrolls by itself), and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
+Under the weekday and date of Dag, 3 dagen and Week the all-day items and routine moments without a time
+are stacked per day in the order of the calendars ("All-day events" below). The row is only as
+high as the busiest shown day needs, and absent when nothing is on it. The time you logged is not in the
+calendar (Wim, 2026-12-29: "neemt te veel plek in, je ziet dit bij Tijd"): no time lane, no total at the date, also
+not in the calendar widgets; Tijd and its widget keep it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
 all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17). On
 the PC and the website the views are buttons side by side too (Wim, 2026-12-17, instead of a
 dropdown). The views read Planning, Maand, Week, 3 dagen, Dag everywhere.
@@ -644,8 +644,7 @@ running entries as stopped (Toggl stops them itself).
   entries shown; 402/429 shows "Toggl: limiet van het aantal opvragingen bereikt, probeer het later
   opnieuw." in the time errors.
 - **Shown**: an entry is the project's when it is in the workspace and matches the scope; an entry
-  that matches several Planner projects shows once, for the first. Entries show in the day columns'
-  time lane (project colour muted like a past event, Wim 2026-12-03; full colour on hover, striped while running), in the day totals and the day's list in Tijd.
+  that matches several Planner projects shows once, for the first. Entries show in Tijd.
   Clicking one opens the time entry side panel (on Android full screen, as a Notion time entry):
   the title (the entry's description) as the heading, **Toggl-project** (the projects of that workspace, or none), date, start and end
   (end not shown while running) and the duration, with **Opslaan**, **Stoppen** while it runs and **Verwijderen** (yes/no
@@ -857,11 +856,10 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row that is the one place to drop a task for a whole
-  day (Wim, 2026-12-03); on the PC, the website and a tablet day headers with the weekday and date on one line and the logged time with a timer icon ("1 u 42") under it, past items
+  day (Wim, 2026-12-03); on the PC, the website and a tablet day headers with the weekday and date on one line, past items
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
-  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event
-  (afspraak / with guests / tijdslot), slot events in project colour with their task list. **Completed
+  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), slot events in project colour with their task list. **Completed
   tasks leave a time slot** (Wim, 2026-12-11, every view and platform, widgets and watch too): a slot
   draws only its open tasks. A ticked-off task (or one Planner no longer has among the open tasks,
   which is how a done task looks after a reload) stays in the slot's description, after the open
@@ -1103,22 +1101,24 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   dag the day gets one more and the planned moment goes (audit 2026-12-23, round 9). A log page's creation time (Notion's created_time) is when
   the moment was ticked off: a routine's history shows "Gedaan om 07:32" (Wim, 2026-12-18; only on
   the moment's own day, not for count routines or Health Connect ticks), and the MCP server's
-  routine_history gives it as `checked_off_at`. Each entry in the history has a delete button, at once with
-  Ongedaan maken, which brings the same Notion page back (Wim, 2026-12-27); an entry Health Connect made has
-  none. A supply gets today's dose back. Deleting a counted routine's entry clears that day's count, so
-  there is no −1 button. The Google event of a planned moment stays. Missed moments are never stored: a moment is missed on a
+  routine_history gives it as `checked_off_at`. **A status per occurrence** (Wim, 2026-12-29: a recurring
+  thing has no single status): the history lists the last 8 past occurrences, missed ones too, each with a
+  status menu (Gedaan, Overgeslagen, Gemist), saved at once with Ongedaan maken. Gemist means there is
+  no log page: choosing it deletes the page, undo brings the same one back. A counted routine's
+  history has a line per day with its count and a delete button instead, so there is no −1 button. What Health
+  Connect ticked off can't be changed. A supply gets today's dose back. The Google event of a planned moment stays. Missed moments are never stored: a moment is missed on a
   past day, or 60 minutes after its time, or once the next moment of the day has come.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
   small label with its state; **Gedaan** and **Overslaan** act on the moment whose time has come or
   comes within the hour, else on the last one missed (08:00 ticked at 09:10 is 08:00, not 20:00),
-  else on the next one, as does the status in a routine's panel; audit 2026-12-23, round 2), **Per
+  else on the next one; audit 2026-12-23, round 2), **Per
   dag**, **Deze week**, **Deze maand** (the counted routines with a bar and "1 van 3", and +1; the
   week starts on `weekStart`) and **Gepauzeerd** (Hervatten). Gedaan, +1 and Overslaan never ask:
   a toast with Ongedaan maken. A routine's panel shows the streak (due days, or periods, fully
   done in a row; today counts once done and never breaks it, also not with a moment that is late; skipped days
   neither break nor add, and a skipped moment leaves the day to its other moments),
   the share done in the last 30 days (today left out), a 4-week grid (an amount per day or a few of the
-  day's moments: half filled) and the last entries. All of them judge each day by the schedule the
+  day's moments: half filled) and the past occurrences. All of them judge each day by the schedule the
   routine had then (Wim, 2026-12-29): a pause neither breaks nor adds, and another time, day or
   amount only counts from the day it was changed. That day counts by the old schedule when that one was
   finished; on the day of a pause or its end nothing is missed; a week or month that is over counts with the lowest
@@ -1220,8 +1220,10 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   anywhere (calendar moment, side list, Routines tab, widget, watch), opens its details, never a
   menu or a planning sheet; on the PC and the website a right-click opens its menu ("Block menu"), as on a task. A routine's details start
   in the task panel's order (Wim, 2026-12-14: "experience should be exactly the same"): the
-  name, the status (**Gedaan** / **Overgeslagen**, also for a routine that is not planned, at the
-  current time; Overslaan not for a per-day count routine), the **Planning** card as a task's
+  name and category, the **next occurrence** (Volgende herhaling: "Vandaag · 20:00") with **Gedaan** and
+  **Overslaan**, or the one it was opened from in the calendar (Deze herhaling; once ticked its status as a
+  menu), a counted routine its day, week or month with "2 van 6" and +1, all saved at once with Ongedaan
+  maken (Wim, 2026-12-29; the next one is the first still to do, a missed one of today is in the history), the **Planning** card as a task's
   (day, time, duration, one block per planned moment, no Bezet/Vrij; opened from a calendar moment
   that moment comes first, clearing a day or removing a block takes it out of the calendar as for
   a task, so there is no Uit de kalender button),
@@ -1714,8 +1716,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   and **Projecten** as two big tiles side by side on top (2026-12-17), each with its state;
   **Projecten** opens the projects (each a row with up/down arrows, then New project / Project
   toevoegen, which makes one and opens its page with the name selected); **Agenda's** (every calendar of every
-  account on one page with arrows for the order, a **Compact** section with its own order; a
-  calendar opens its page: colour, compact, notifications), **Accounts** (Google, Notion, ClickUp,
+  account on one page with arrows for the order; a calendar opens its page: colour, notifications), **Accounts** (Google, Notion, ClickUp,
   Toggl: connect / disconnect / status; then "Op dit toestel": Health Connect and phone calendars
   on the phone),
   **AI-assistenten**, **Meldingen**, **Weergave**, then **Windows** (PC app only: start-up and
@@ -1751,59 +1752,31 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   calendar keeps "Op deze telefoon". Adding a shared calendar is done in Google Calendar (the
   "Gedeelde agenda toevoegen" field was removed, Wim, 2026-12-03). Logic:
   `windows/src/lib/calendars.js`, `android/.../data/model/SharedCalendars.kt`.
-- **Dagregel** (the day line; Wim, 2026-12-09, option A of the mockups; redesigned 2026-12-10;
-  Windows, web, Android, widgets and watch alike). All-day events of compact calendars, a whole day
-  out of office and the working location are not blocks: they show on one quiet line at the date,
-  an icon and a name in the secondary text colour (supporting text, not chips: chips are actions in
-  Material). **Compact calendars:** any calendar can be compact, from its own page in Settings ›
-  Agenda's (tap a calendar: its colour, "Compact tonen" and, when on, a choice from the icon set; by
-  default a cake for Verjaardagen, a flag for Google's holiday calendars, a calendar otherwise).
-  On by default for Google's holiday calendars (id ending `#holiday@group.v.calendar.google.com`)
-  and the Verjaardagen calendars. Only its all-day events go on the line; its timed events stay
-  blocks. **Event types:** only Google Workspace accounts have out of office and working location,
-  on their primary calendar, and the Calendar API has no flag for it (Wim, 2026-12-10). So the
-  account's own primary calendar whose address isn't a personal Gmail one (gmail.com,
-  googlemail.com), and any calendar with such an event among the loaded events (a colleague's), has
-  "Afspraaktypes compact tonen" on its page: Afwezig and Werklocatie, each a switch, on by default.
-  Off: out of office becomes a striped block, the working location an ordinary all-day item.
-  The page has no help text about this (Wim, 2026-12-12): its top shows a **Voorbeeld**, a sample
-  day of today that follows the switches at once (phone above the switches; PC and website beside
-  them when the panel is wide enough, else above): an all-day "Teamdag" goes from the all-day row to
-  the calendar's icon at the date, out of office from a striped block at 11:00 to a plane, the
-  working location "Thuis" from the all-day row to a house, and the meeting at 10:00 always stays
-  in the grid. Logic: `compactPreview` (lib/dayLabels.js) and `DayLabels.preview`.
-  Focus time (always timed) stays a block. **Settings › Agenda's** lists every calendar under its
-  own Google account (Wim, 2026-12-12), each row opening its page with its show switch after a
-  divider: first the ordinary calendars in the user's order, then the compact ones in the Compact
-  order, each with its icon instead of the colour dot and "Compact" under its name; a calendar whose
-  Afwezig or Werklocatie is compact shows their small icons before the switch. The phone's own
-  calendars follow under their own heading. The order (up/down arrows on the rows since 2026-12-16,
-  no Volgorde page) is one list over every account in two parts, each row naming its account
-  when there are several: **Agenda's**, the ordinary calendars, in the order lists, the calendar
-  filter and every calendar choice show them (`calOrder`; calendars not in it follow, your own
-  before the shared ones); and **Compact**, the compact calendars with the switched-on Afwezig and
-  Werklocatie of every shown calendar (subtitle: the calendar they belong to). The Compact order is
-  the order of the icons everywhere. Projecten and Routines are sorted the same way. **One icon per entry of that list and day**:
-  two birthdays of one calendar share its cake, out of office of two calendars are two planes
-  (Wim, 2026-12-10: nothing merges automatically). Every icon takes its calendar's colour (out of
-  office and working location that of the calendar they belong to); on a day before today the
-  icons fade halfway to the background, as past events do. Where names show (wide columns,
-  Planning), every item is its own name that opens its own event. A name that doesn't fit shows as much as fits and ends in "…", never a bare "…" (Wim, 2026-12-10). Where only icons show, each place
-  has a fixed number of slots: PC week 5, PC month 4, watch 4, phone week and widgets 3, phone month
-  2; with more entries a small dot follows the icons (Wim, 2026-12-12, instead of "+n", so hidden
-  icons are never invisible). A column too narrow for its slots shows what fits with the dot: the
-  last icon makes room for it. The phone month (and any narrow month cell on the website) draws its
-  icons as small as the date's digits (12 dp, 2 dp apart; Wim, 2026-12-12), so two icons and the
-  dot fit. An icon opens its
-  event, or the day when it stands for several; the dot opens the day and reads "+n more" to a
-  screen reader. The month leaves out the working
-  location (it is on almost every day). Widgets: icons only, on the title line before the "+", and
-  beside a day's heading in the lists, without the working location; the title is cut with "…"
-  before the icons are. Watch: under each day's heading in Kalender, one entry as its icon and name,
-  several as icons; the next-appointment complication and tile skip them. Stored in the synced
-  settings (section 3): `compact`, `icon`, `away: false`, `location: false` on `cal.<id>`, each
-  only where it differs from the default, and the top-level `compactOrder` once the user has
-  ordered the list. Logic: `windows/src/lib/dayLabels.js`, `android/.../data/model/DayLabels.kt`.
+- **All-day events** (Wim, 2026-12-29, "een all-day event moet meer op een gewoon event lijken, maar
+  compacter"; Windows, web, Android, widgets and watch alike). They look like any other event, only slimmer:
+  one line with the title, no icon, no "Hele dag". Holidays, birthdays, a whole day out of office and the working
+  location are drawn the same way. The Compact setting, its icons at the date and its own order are gone; the
+  keys `compact`, `icon`, `away`, `location` and `compactOrder` stay in the synced settings for older versions
+  and are no longer read. **Order**: events follow the order of the calendars (`calOrder`), within a calendar the
+  longest first, then the earliest; after them open tasks brought to today, tasks planned for the day, and routines. Each item
+  goes under everything already on its days, so a lower line is never filled with something that belongs
+  later. Maand, the month dots, the widgets and the watch leave the working location out (it is on almost every day).
+  Logic: `windows/src/lib/wholeDay.js`, `android/.../data/model/WholeDay.kt`.
+- **How many show**: the all-day row shows 6 lines, or fewer in a low window (at most two fifths of its height,
+  never under 3), before it folds into "+N" (Wim, 2026-12-29). Phone and the narrow website; a wide window shows
+  them all and scrolls the row past two fifths. In the **widgets** the all-day events of a day share one line: the
+  first, with how many more there are ("Kerstvakantie +3"); a tap opens that day. So they leave the room to what has
+  a time (Wim, 2026-12-29); tasks and routines keep their own line. The Week widget names them last.
+- **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the
+  watch, the PC and the website. The outline says most: solid is an appointment or a time slot, dashed (Android: an
+  outline without a fill) is a task or a routine. The icon tells the two of each pair apart: an appointment has none, a
+  time slot always its list icon; a routine always its own icon, a task its tick where there is room. A
+  meeting with guests, out of office, focus time and a working location are appointments: no icon.
+  Logic: `windows/src/lib/itemKind.js`, `android/.../data/model/ItemKind.kt`.
+- **Settings › Agenda's** lists every calendar under its own Google account (Wim, 2026-12-12), each row opening
+  its page (colour, notifications) with its show switch after a divider, in one order with up/down arrows
+  (`calOrder`; calendars not in it follow, your own before the shared ones). That order counts in lists, the filter, every
+  calendar choice and for the all-day events. The phone's own calendars follow under their own heading.
 - **Verjaardagen** (Google's birthdays; Wim, 2026-12-05; Windows, web and Android alike). Google
   keeps birthdays as events of type `birthday` in each account's primary calendar; they are not in
   the calendar list and the ordinary event loads leave them out. Planner adds, after every owned
@@ -1824,9 +1797,9 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   `windows/src/lib/birthdays.js`, `android/.../data/model/Birthdays.kt`.
 - **Afwezig, Focustijd, Werklocatie** (Google's status events, eventType `outOfOffice`, `focusTime`,
   `workingLocation`; Wim, 2026-12-07; Windows, web and Android alike). Read from every calendar.
-  Out of office for some hours is a striped block with a plane, focus time a block with
-  headphones (it takes linked tasks like any timed event); a whole day out of office and a working
-  location (also when it is for some hours) are on the day line (Dagregel, above) with the place
+  Out of office for some hours is a striped block, focus time an ordinary block
+  (it takes linked tasks like any timed event); a whole day out of office and a working
+  location (also when it is for some hours) are among the all-day events ("All-day events", above) with the place
   as the working location's name ("Thuis", "Kantoor" or its own label, else "Elders"). Out of office and a working
   location take no tasks, are never a time slot and have no block menu; a working location gives no
   reminder. Google allows them only on the primary calendar of a work or school account, so the
@@ -2024,16 +1997,23 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     above) and the device's own on/off for the whole app, which is the system setting.
 - **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
   Calendar"):
-  - **Week row** on a phone (Wim, 2026-12-28): Dag, 3 dagen and Week have the days of the week as joined tiles on top, weekday and date
-    only, today in a circle and the days on screen highlighted in Dag and 3 dagen. A tap opens that day (3 dagen: from that day), holding it
-    starts a whole-day item, and a task dropped on it is planned for that whole day. The row always starts on the first day of the week
-    from Settings; when 3 dagen runs into the next week it shows the week of its first day (Wim, 2026-12-29). It hides while the
-    month is folded out under the title. Under it every column has its own date as a title in Dag, 3 dagen and Week. Dag has its compact items
-    after the date and the logged time at the end of that line; Week stacks them under each date. Maand shows compact
-    items as icons at the bottom of a day only when the day has room left for them (Wim, 2026-12-29).
-  - Day header on a tablet: weekday and date on one line (today's date in a filled circle), logged time beside
-    it or, in a narrow column, small below it. The all-day row is always there, low when no shown
-    day has an all-day item, and outlined while a task is dragged; no label.
+  - **Week row** on a phone, in Dag and Planning (Wim, 2026-12-29; 3 dagen and Week name their days above the
+    columns already): the days of one week, a letter and a number each, the chosen day in a circle, today in a ring. It is the fold-out month
+    folded to one line: a tap on the month in the bar folds the rest out in the same letters, numbers and columns, and a
+    swipe moves a whole week (folded) or month (open); the title follows, no arrows. A tap opens that day, holding it
+    starts a whole-day item, and a task dropped on it is planned for that whole day. It always starts on the first
+    day of the week from Settings. In Planning it follows the list and a tap scrolls the list to that day.
+  - **Around the floating toolbar** (Wim, 2026-12-29: a tap there made an event under it): between the views and "+",
+    under them down to the Taken sheet, and 8dp around them, a tap or a hold does nothing; the strips beside them
+    count too when they are narrower than 48dp. Scrolling there works. Material has no rule for it; the 8dp and 48dp
+    are Android's for touch targets. Logic: `ToolbarPlacement.shields`.
+  - **Kalender tapped again** in the bar at the bottom folds the Taken sheet down and goes to today (Wim, 2026-12-29).
+  - **Pull to refresh** in Taken, Routines and Tijd, and at the top of Dag, 3 dagen and Week. Maand and Planning
+    scroll on without end, so they have the refresh button (Wim, 2026-12-29).
+  - **Planning loads ahead**: the days around what is on screen are read well before the list gets there, and only
+    those days, so scrolling never waits (Wim, 2026-12-29).
+  - Day header on a tablet: weekday and date on one line (today's date in a filled circle). The all-day row is
+    always there, low when no shown day has an all-day item, and outlined while a task is dragged; no label.
   - Swipe sideways on the day, 3-day and week grid as in Google Calendar (Wim, 2026-12-02): the
     days follow the finger with the neighbouring days already drawn beside them while the hour
     column stays put, and on release they settle with a spring. The 3-day view settles on the
@@ -2069,7 +2049,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     menu (Wim, 2026-12-03): the avatar at the end of the top bar
     opens Instellingen (since 2026-12-16). On a phone the views are in the
     floating toolbar (above). On the website under 600 px and a tablet too narrow for them in the bar they
-    (Planning, Maand, Week, 3 dagen, Dag, then Vandaag) are a row of connected buttons under the top bar, each as
+    (Maand, Week, 3 dagen, Dag, Planning: Wim, 2026-12-29; then Vandaag) are a row of connected buttons under the top bar, each as
     wide as its label; when the labels don't all fit, only the chosen view keeps its label and the
     others show their icon (Android `ConnectedFit.labelsFit`, Windows `lib/viewRow.js`). The row
     slides away while the Taken sheet (website: the dock) is open and comes back when it folds down
@@ -2163,7 +2143,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   project's routines too.
   1. **Planning** (Wim, 2026-11-28, like Google Agenda's Planning widget): everything in the next
      14 days, per day (only days with something on them); title the date (no week number since
-     2026-12-09) with the day line's icons, "+"
+     2026-12-09), "+"
      opens the app with the same choice as "+" there (Afspraak, Tijdslot, Taak, Timer) in a bottom
      sheet, then that form (Wim, 2026-12-05; on every widget with a "+"); tap a day heading to open
      that day. An event shows its time with its place or "Videogesprek", and the tasks in a slot or
@@ -2598,13 +2578,13 @@ productName "Planner" (Dev build "Planner Dev"), new NSIS guid. Icon: chosen
 
 ## Icon set
 
-Routines and compact calendars pick their icon from one set of about 280 icons in seven groups
+Routines pick their icon from one set of about 280 icons in seven groups
 (Gezondheid & sport, Huis & gezin, Eten & drinken, Natuur & dieren, Werk & geld, Vrije tijd &
 reizen, Symbolen), the same keys on every device: settings and Notion store the key. The picker
 has a search field that matches the start of any word of an icon's names in the app's language
 and in English (accents and case ignored; an icon whose name starts with the search comes first),
-the groups ("In gebruik" first, the icons routines and compact calendars already have) and the
+the groups ("In gebruik" first, the icons routines already have) and the
 grid. The list lives in `windows/scripts/icon-catalog.tsv` (key, group, Material and Fluent name,
 names per language); `npm run icons` writes the files both apps read from it. Widgets draw the
 icon as a bitmap, the watch as the phone does. A key that is no longer known shows the default
-(a calendar for a compact calendar, the repeat arrows for a routine).
+(the repeat arrows).
