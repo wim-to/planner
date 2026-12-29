@@ -1,0 +1,72 @@
+OK	start	opens	view = week	start-opens.png
+OK	start	date	anchor = 2026-12-14	start-date.png
+OK	start	tasks-sheet	shows Taken after 5 s	start-tasks-sheet.png
+OK	week-swipe	flick-to-2026-12-21	anchor = 2026-12-21	week-swipe-flick-to-2026-12-21.png
+OK	week-swipe	flick-to-2026-12-28	anchor = 2026-12-28	week-swipe-flick-to-2026-12-28.png
+OK	week-swipe	flick-to-2027-01-04	anchor = 2027-01-04	week-swipe-flick-to-2027-01-04.png
+OK	week-swipe	drag-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-drag-back-to-2026-12-28.png
+OK	week-swipe	drag-back-to-2026-12-21	anchor = 2026-12-21	week-swipe-drag-back-to-2026-12-21.png
+OK	week-swipe	drag-back-to-2026-12-14	anchor = 2026-12-14	week-swipe-drag-back-to-2026-12-14.png
+OK	week-swipe	fast-to-2026-12-21	anchor = 2026-12-21	week-swipe-fast-to-2026-12-21.png
+OK	week-swipe	fast-to-2026-12-28	anchor = 2026-12-28	week-swipe-fast-to-2026-12-28.png
+OK	week-swipe	thumb-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-to-2027-01-04.png
+OK	week-swipe	thumb-to-2027-01-11	anchor = 2027-01-11	week-swipe-thumb-to-2027-01-11.png
+OK	week-swipe	thumb-back-to-2027-01-04	anchor = 2027-01-04	week-swipe-thumb-back-to-2027-01-04.png
+OK	week-swipe	thumb-back-to-2026-12-28	anchor = 2026-12-28	week-swipe-thumb-back-to-2026-12-28.png
+OK	week-swipe	burst-forward	anchor = 2027-02-01	week-swipe-burst-forward.png
+OK	week-swipe	burst-back	anchor = 2026-12-28	week-swipe-burst-back.png
+OK	week-swipe	busy-week	shows Kerstvakantie after 5 s	week-swipe-busy-week.png
+OK	views	view	tapped Weergave	views-view.png
+OK	views	day	tapped Dag	views-day.png
+OK	views	day-view	view = day	views-day-view.png
+OK	views	day-next	anchor = 2026-12-29	views-day-next.png
+OK	views	view-2	tapped Weergave	views-view-2.png
+OK	views	three-days	tapped 3 dagen	views-three-days.png
+OK	views	three-days-view	view = 3day	views-three-days-view.png
+OK	views	view-3	tapped Weergave	views-view-3.png
+OK	views	month	tapped Maand	views-month.png
+OK	views	month-view	view = month	views-month-view.png
+OK	views	month-items	shows Tweede kerstdag after 5 s	views-month-items.png
+OK	views	month-meeting	shows Overleg 22/12 after 5 s	views-month-meeting.png
+OK	views	month-day	tapped 22 december	views-month-day.png
+OK	views	month-day-view	view = day	views-month-day-view.png
+OK	views	month-back	view = month	views-month-back.png
+OK	views	month-hold-day	shows Hele dag after 5 s	views-month-hold-day.png
+OK	views	month-hold-item	shows Hele dag after 5 s	views-month-hold-item.png
+OK	views	month-hold-stays	view = month	views-month-hold-stays.png
+OK	views	month-scroll	view = month	views-month-scroll.png
+OK	views	month-next-shows	shows 15 januari after 5 s	views-month-next-shows.png
+OK	views	month-next	anchor = 2027-01-01	views-month-next.png
+OK	views	month-timer	shows Loopt · after 5 s	views-month-timer.png
+OK	views	month-toolbar-away	doesn't show 3 dagen	views-month-toolbar-away.png
+OK	views	month-toolbar-back	shows 3 dagen after 5 s	views-month-toolbar-back.png
+OK	views	month-today	tapped Maand	views-month-today.png
+OK	views	month-today-shows	shows Tweede kerstdag after 5 s	views-month-today-shows.png
+OK	views	view-4	tapped Weergave	views-view-4.png
+OK	views	schedule	tapped Planning	views-schedule.png
+OK	views	schedule-view	view = schedule	views-schedule-view.png
+OK	views	schedule-scroll	scrolled down	views-schedule-scrolled.png
+OK	views	schedule-today	tapped Planning	views-schedule-today.png
+OK	views	schedule-today-shows	shows Verjaardag Lies after 4 s	views-schedule-today-shows.png
+OK	views	schedule-away	today scrolled out of view	views-schedule-away.png
+OK	views	schedule-today-2	tapped Planning	views-schedule-today-2.png
+OK	views	schedule-today-back	shows Verjaardag Lies after 5 s	views-schedule-today-back.png
+OK	views	view-5	tapped Weergave	views-view-5.png
+OK	views	week	tapped Week	views-week.png
+OK	views	week-view	view = week	views-week-view.png
+OK	views	filter	tapped Agenda filteren	views-filter.png
+OK	views	filter-open	shows Feestdagen in België after 4 s	views-filter-open.png
+OK	views	today	tapped Week	views-today.png
+OK	views	today-date	anchor = 2026-12-29	views-today-date.png
+OK	week-row	swiped	shows 5 januari after 4 s	week-row-swiped.png
+OK	week-row	day-tapped	tapped 4 januari	week-row-day-tapped.png
+OK	week-row	day-shown	anchor = 2027-01-04	week-row-day-shown.png
+OK	week-row	calendar-tab-today	anchor = 2026-12-29	week-row-calendar-tab-today.png
+OK	week-row	calendar-tab-shut	the calendar, its list shut	week-row-calendar-tab-shut.png
+OK	week-row	gap-makes-nothing	doesn't show Projecttijd	week-row-gap-makes-nothing.png
+OK	week-row	under-makes-nothing	doesn't show Projecttijd	week-row-under-makes-nothing.png
+OK	week-row	planning	tapped Planning	week-row-planning.png
+OK	week-row	planning-moves	the list keeps scrolling	week-row-planning-further.png
+FAIL	health	offline	the app says it is offline: demo mode tried the network	
+OK	health	crashes	no crash or freeze in logcat	
+OK	health	running	the app still runs	
