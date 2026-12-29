@@ -1319,7 +1319,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         val p = m.measure(c)
                         layout(p.width, p.height) {
                             val local = root[0]?.takeIf { it.isAttached }?.windowToLocal(drag.position) ?: drag.position
-                            if (!drag.previewAbove) p.placeWithLayer(local.x.toInt() - lift.x, (local.y.toInt() - lift.y - p.height).coerceAtLeast(0))
+                            if (!drag.previewAbove) p.placeWithLayer((local.x.toInt() - lift.x).coerceIn(0, (c.maxWidth - p.width).coerceAtLeast(0)), (local.y.toInt() - lift.y - p.height).coerceAtLeast(0))
                         }
                     }.widthIn(max = 220.dp),
                 ) {

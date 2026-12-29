@@ -2,6 +2,8 @@ package to.wim.planner.wear.tiles
 
 import android.content.ComponentName
 import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
@@ -22,6 +24,7 @@ import androidx.wear.protolayout.types.LayoutColor
 import to.wim.planner.wear.MainActivity
 import to.wim.planner.wear.R
 import to.wim.planner.wear.WatchView
+import to.wim.planner.wear.ui.lightened
 
 /** A tap that opens the watch app on [screen], doing [action] there first (MainActivity.EXTRA_*). */
 internal fun Context.open(id: String, screen: String, action: String? = null): Clickable {
@@ -41,7 +44,7 @@ internal fun single(layout: LayoutElement, refreshMinutes: Int = 15): Tile =
  * project's colour, as the phone's widgets mark them ([hex] null: the phone's fallback blue).
  */
 internal fun MaterialScope.mark(res: Int, hex: String?): LayoutElement =
-    icon(imageResource(androidImageResource(res)), tintColor = LayoutColor(WatchView.color(hex)))
+    icon(imageResource(androidImageResource(res)), tintColor = LayoutColor(lightened(Color(WatchView.color(hex))).toArgb()))
 
 /** A task's status circle (open, busy, done), the icon the phone's lists use for it. */
 internal fun markOf(statusGroup: String?): Int = when (WatchView.mark(statusGroup)) {

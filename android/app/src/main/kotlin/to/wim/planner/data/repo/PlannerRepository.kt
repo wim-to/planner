@@ -4340,6 +4340,8 @@ class PlannerRepository(
             // 410: Google accepts none of the sign-ins any more and the server forgot them.
             if (e.status == 410) GtaskTimes.allExpired(_gtaskTimes.value, e.expired) else (_gtaskTimes.value ?: GttState()).copy(error = e.kind, errorDetail = e.google)
         } catch (e: kotlinx.coroutines.CancellationException) {
+            // Stopped halfway (a quick step to another week): the next load asks again.
+            gttAt = 0
             throw e
         } catch (e: Exception) {
             (_gtaskTimes.value ?: GttState()).copy(error = GttError.OTHER, errorDetail = null)

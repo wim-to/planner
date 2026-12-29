@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -306,15 +307,18 @@ fun StatsParts(parts: List<StatsPart>, fmt: @Composable (StatsPart) -> String, n
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ColorDot(color(p.key), size = 10)
-                        Text(
-                            name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val title = @Composable { m: Modifier ->
+                            Text(name, m, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        val value = @Composable { Text(fmt(p), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        // In large text the value would leave the name no room: under it then.
+                        if (LocalDensity.current.fontScale >= 1.3f) Column(Modifier.weight(1f)) {
+                            title(Modifier)
+                            value()
+                        } else {
+                            title(Modifier.weight(1f))
+                            value()
+                        }
                     }
                     below(p)
                 }

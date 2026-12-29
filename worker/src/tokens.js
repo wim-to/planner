@@ -509,9 +509,10 @@ async function renew(env, sub, service, acct, entry, fetchImpl, now, wait) {
   return { error: result.body.error || 'service_error' };
 }
 
-/** Who an extra Google account is: {sub, email}, or null when it isn't a Planner token. */
+/** Who an extra Google account is: {sub, email}, null when it isn't a Planner token, or 'busy' when Google can't say now. */
 async function googleIdentity(token, env, fetchImpl) {
   const response = await fetchImpl(TOKENINFO + encodeURIComponent(token));
+  if (response.status === 429 || response.status >= 500) return 'busy';
   if (!response.ok) return null;
   const info = await response.json().catch(() => ({}));
   const clientId = env.GOOGLE_CLIENT_ID;
@@ -628,6 +629,7 @@ async function changeTokens(env, sub, { route, method, service, id, raw }, fetch
       // Only extra accounts are kept here, and only Planner's own Google sign-ins.
       if (!entry.refresh_token) return json(400, { error: 'invalid_request' });
       const who = await googleIdentity(entry.access_token, env, fetchImpl);
+      if (who === 'busy') return json(502, { error: 'service_error' });
       if (!who) return json(400, { error: 'invalid_request' });
       if (who.sub === sub) return json(409, { error: 'main_account' });
       entry = { ...entry, sub: who.sub, account_key: who.sub, workspace_name: who.email || entry.workspace_name };

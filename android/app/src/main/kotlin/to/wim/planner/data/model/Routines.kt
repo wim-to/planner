@@ -1113,7 +1113,8 @@ object Routines {
             val old = momentStates(before, day, logs, now)
             if (before.paused || old.isEmpty()) return states.filter { it.state != "missed" }
             if (old.all(::shut)) return old
-            return if (then.paused) old.filter(::shut) else states
+            // Nothing that day any more: what was ticked off before the change stays.
+            return if (then.paused || states.isEmpty()) old.filter(::shut) else states
         }
     }
 

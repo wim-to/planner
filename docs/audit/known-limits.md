@@ -258,3 +258,18 @@ Small:
 - Website: Escape while a form saves closes it; the period title is cut at 1024 and 1280 px; the summary on 390 px wraps in German.
 - Website: "20 u in te plannen" shows when the time could not be loaded.
 - Phone: Opslaan is active on an unchanged task or time entry; Tijd says "Laden…" where other lists show placeholders.
+
+## Found on 2026-12-29 (round 5)
+
+- PC: a Google task linked to a meeting is written again at every full refresh when Google Tasks (advanced) isn't connected.
+- PC: undoing an offline tick may keep showing the tick until the next load (suspected).
+- Phone: undoing a routine tick after midnight doesn't give the supply back; a routine whose deletion failed can show its old log.
+- Phone: "Klaar" on a routine's notification does nothing, without a message, when Notion isn't connected any more.
+- The comparison with the previous period can be an hour off around the clock change; calendar files with a zone named like "GMT+1" can show the wrong hour.
+- Server: two phones that sign up for notifications in the same second can lose one; only the last four accounts of one Notion workspace are told
+  about changes; a webhook's key never expires.
+- Website: Cloudflare Web Analytics may be blocked by the site's own security rules (suspected; the browser console on planner.wim.to tells).
+- PC: when Windows can't encrypt, sign-ins are kept unencrypted.
+- Website: titles in Planning are nearly gone between 600 and 1100 px in German; "0 min" and "0 van 5" show while loading; month columns shift at 768 px.
+- Phone: the time picker is tight on its side; German logged times run together; the sync number is cut at 200% text; filter buttons have no tooltip.
+- Phone: the Time widget at its lowest height leaves out the timer and Stop; Now at 110x40 is tight.

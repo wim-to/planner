@@ -150,10 +150,15 @@ let contactsLoad = null;
 const TG = (acct) => client('toggl', acct || '0');
 /** The signed-in person of a Notion account (for "assigned to me"), asked once per account and run. */
 const notionMeCache = new Map();
+/** Who that was the last time Notion said so (kept with the offline copy), for a start without a connection. */
+const notionMeKnown = new Map();
 const notionMe = (acct, name = '') => {
   // With the workspace's name: another workspace can get the same id.
   const key = `${acct || '0'}|${name}`;
-  if (!notionMeCache.has(key)) notionMeCache.set(key, N(acct).me().catch(() => (notionMeCache.delete(key), null)));
+  if (!notionMeCache.has(key)) notionMeCache.set(key, N(acct).me().then(
+    (me) => (me && notionMeKnown.set(key, me), me),
+    () => (notionMeCache.delete(key), notionMeKnown.get(key) || null),
+  ));
   return notionMeCache.get(key);
 };
 /** The ClickUp user and workspaces of an older cache (one account) as the per-account shape. */
@@ -362,6 +367,7 @@ export const useStore = create((set, get) => {
         calendars: s.calendars,
         tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { list: v.list }])),
         cu: s.cu,
+        notionMe: Object.fromEntries(notionMeKnown),
         events,
         loadedRange,
         entries: s.entries,
@@ -779,6 +785,8 @@ export const useStore = create((set, get) => {
       contactsLoad = null;
       const device = readDevice(platform.storage);
       const cache = unpackDates(platform.storage.get(CACHE_KEY) || {});
+      notionMeKnown.clear();
+      for (const [k, v] of Object.entries(cache.notionMe || {})) notionMeKnown.set(k, v);
       gttTimes = cache.gtaskTimes && cache.gtaskTimes.connected ? cache.gtaskTimes.tasks || {} : null;
       gttIndex = gttTimes ? timesIndex(gttTimes) : null;
       gttAt = 0;
@@ -1211,6 +1219,7 @@ export const useStore = create((set, get) => {
       for (const key of [CACHE_KEY, OPTIONS_KEY, ACTIVE_TIMER_KEY, FIRED_KEY, RUN_KEY]) platform.storage.set(key, null);
       clientCache.clear();
       notionMeCache.clear();
+      notionMeKnown.clear();
       optionCache.clear();
       togglProjectsCache.clear();
       togglBoardLast.clear();
@@ -2349,7 +2358,9 @@ export const useStore = create((set, get) => {
       const entry = gttIndex && gttIndex.byId.get(task.id);
       await api.gtasktimes.setDeadline(task.id, day, Intl.DateTimeFormat().resolvedOptions().timeZone, entry && entry.email);
       // What Google holds now, so the next match doesn't put the old deadline back.
-      if (entry) entry.deadline = day;
+      const now = gttIndex && gttIndex.byId.get(task.id);
+      if (now) now.deadline = day;
+      gttWrites += 1;
     },
     /** Writes a task's planning where it lives: Notion's planning property or Planner's plan. */
     async setPlanning(task, ps, pe) {

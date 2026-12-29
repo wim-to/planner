@@ -997,6 +997,13 @@ class RoutinesTest {
         assertEquals(3, Routines.streak(daily, listOf(done("r1", 9, "08:00"), done("r1", 14, "08:00"), done("r1", 16, "08:00")), at(16, 10)))
     }
 
+    @Test fun `a tick of a day that is no due day any more stays in that day`() {
+        val daily = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00", "20:00"), repeat = "daily"))
+        val logs = listOf(done("r1", 15, "08:00"))
+        val mondays = changed(daily, day(15), logs) { it.copy(repeat = "days", days = listOf(1)) }
+        assertEquals(listOf("08:00" to "done"), Routines.pastStates(mondays, logs, at(16, 10))(day(15)).map { it.time to it.state })
+    }
+
     @Test fun `a form opened earlier never puts back older past schedules`() {
         val now = changed(pills, day(14)) { it.copy(times = listOf("09:00")) }
         assertEquals(now.history, Routines.merge(pills, pills.copy(name = "Pil"), now).history)

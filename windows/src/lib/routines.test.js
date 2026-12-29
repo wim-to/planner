@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, entryGone, routineHistory, parseHistory, formatHistory, historyAfter, mergeRoutine } from './routines.js';
+import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, entryGone, routineHistory, parseHistory, formatHistory, historyAfter, mergeRoutine, pastStates } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -821,6 +821,13 @@ test('the day of a change: a pause that ends, a raised amount and an added day m
   const twice = normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00'], repeat: 'days', days: [1, 3] });
   const daily = changed(twice, { repeat: 'daily' }, '15T22:00');
   assert.equal(streak(daily, [done('r1', 9, '08:00'), done('r1', 14, '08:00'), done('r1', 16, '08:00')], at('16T10:00')), 3);
+});
+
+test('a tick of a day that is no due day any more stays in that day (audit 2026-12-29, round 5)', () => {
+  const daily = normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00', '20:00'], repeat: 'daily' });
+  const logs = [done('r1', 15, '08:00')];
+  const mondays = changed(daily, { repeat: 'days', days: [1] }, '15T12:00', logs);
+  assert.deepEqual(pastStates(mondays, logs, at('16T10:00'))(new Date(2026, 11, 15)).map((x) => [x.time, x.state]), [['08:00', 'done']]);
 });
 
 test('a form opened earlier never puts back older past schedules', () => {

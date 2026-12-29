@@ -35,8 +35,10 @@ class RoutineLogLoadTest {
         }
     }
 
+    private var settings = PlannerSettings()
+
     private fun store(backend: RoutineBackend): RoutineStore {
-        var settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = mapOf("" to RoutineCat(cal = "def@x", minutes = 20))))
+        settings = PlannerSettings(routines = RoutinesConf("0", "db", "log", cats = mapOf("" to RoutineCat(cal = "def@x", minutes = 20))))
         return RoutineStore(backend, { settings }, { f -> settings = f(settings) }, { true }, { zone }, { clock })
     }
 
@@ -93,6 +95,20 @@ class RoutineLogLoadTest {
         clock += LOG_FULL_MS
         s.load()
         assertEquals(listOf("all", "all", "all"), notion.logReads.map { it.substringBefore(' ') })
+    }
+
+    @Test fun `the same databases unlinked and linked again are read whole`() = runBlocking {
+        val notion = Recording()
+        val s = store(notion)
+        s.load()
+        val linked = settings
+        settings = PlannerSettings()
+        s.load()
+        assertEquals(emptyList<Routine>(), s.state.value.list)
+        settings = linked
+        clock += 60_000
+        s.load()
+        assertEquals(listOf("all", "all"), notion.logReads.map { it.substringBefore(' ') })
     }
 
     @Test fun `the stats load the whole 120 days once`() = runBlocking {
