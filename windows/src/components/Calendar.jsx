@@ -36,6 +36,7 @@ import {
     eventsLoadedOn,
     dropStart,
     dayPart,
+    isLong,
     overMidnight,
     chipLayout,
     titleLines,
@@ -52,8 +53,6 @@ import {
     taskTimes,
     showsFree,
     eventShown,
-    blockPast,
-    eventFadeAt,
     slotOwnTime,
     inSlotWindow,
 } from "../lib/planning.js";
@@ -156,8 +155,11 @@ const dayDrop = (day, planAt, keepTime = false) => ({
                 st.saveEvent(p.ev, to);
             return;
         }
+        // One with times of a day or longer stands on whole days already (dayBlocks `raise`) and keeps them.
+        const tt = taskTimes(p.task);
+        const long = !!tt && !tt.allDay && isLong(tt.start, tt.end);
         const timed =
-            keepTime && canTime(p.task)
+            (keepTime || long) && canTime(p.task)
                 ? keepTimeOnDay(p.task, day, st.ownMinutes(p.task))
                 : null;
         if (timed) planAt(p.task, timed.start, timed.minutes);
@@ -556,7 +558,7 @@ function TimeGrid({ days }) {
     useDragEdgeScroll(scroller, 6, 56);
     const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
     const blocks = useMemo(
-        () => days.map((d) => dayBlocks({ day: d, ...data })),
+        () => days.map((d) => dayBlocks({ day: d, ...data, raise: true })),
         [days, data],
     );
     // A narrow window shows six lines at most (allDayMax) and "+N" for a day with more; "+N" opens the whole row
@@ -664,10 +666,8 @@ function TimeGrid({ days }) {
                                 top: 2 + bar.line * 22,
                             }}
                         >
-                            {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
                             <BlockChip
                                 block={bar.item}
-                                past={blockPast(bar.item, now)}
                                 firstDay={days[bar.first]}
                                 span={bar.last - bar.first + 1}
                             />
@@ -758,6 +758,8 @@ function DayHead({ day, today, onOpen, count = 1 }) {
         <div
             ref={ref}
             className={`day-head ${today ? "today" : ""}`}
+            // The free room beside the date makes something for that whole day, as the all-day row under it (Wim, 2026-12-29).
+            onClick={(e) => e.target === e.currentTarget && openAllDay(openPanel, day)}
             onPointerDownCapture={(e) => {
                 touch.current = e.pointerType === "touch";
                 held.current = false;
@@ -871,14 +873,13 @@ function OverdueMark({ task, locale, time = false }) {
 /**
  * `drag`: a task chip can be dragged to plan it elsewhere; not in the month (Wim, 2026-12-11).
  * In the all-day row (`firstDay`: the day the bar starts on, `span`: its days shown) an all-day
- * event you may move drags to another day too (Wim, 2026-12-14).
+ * event you may move drags to another day too (Wim, 2026-12-14), and one of a day or longer with its times.
  */
-function BlockChip({ block, past = false, drag = true, firstDay, span = 1 }) {
+function BlockChip({ block, drag = true, firstDay, span = 1 }) {
     if (block.type === "routine") return <RoutineChip block={block} drag={drag} />;
     return (
         <ItemChip
             block={block}
-            past={past}
             drag={drag}
             firstDay={firstDay}
             span={span}
@@ -886,7 +887,7 @@ function BlockChip({ block, past = false, drag = true, firstDay, span = 1 }) {
     );
 }
 
-function ItemChip({ block, past, drag, firstDay, span }) {
+function ItemChip({ block, drag, firstDay, span }) {
     const colors = useColors();
     const openPanel = useStore((s) => s.openPanel);
     const calendars = useStore((s) => s.calendars);
@@ -911,7 +912,6 @@ function ItemChip({ block, past, drag, firstDay, span }) {
         drag &&
         (block.type === "task" ||
             (!!ev &&
-                ev.allDay &&
                 !!firstDay &&
                 canDragEvent(
                     ev,
@@ -958,7 +958,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
             type="button"
             onContextMenu={ctx.props.onContextMenu}
             onKeyDown={ctx.props.onKeyDown}
-            className={`chip-ev${past ? " past" : ""}${block.type === "task" ? " planned" : ""}`}
+            className={`chip-ev${block.type === "task" ? " planned" : ""}${firstDay && ev && !ev.allDay && showsFree(ev) ? " free" : ""}`}
             style={{ "--c": colors.blockColor(block) }}
             onPointerDown={(e) => {
                 if (!movable) return;
@@ -970,6 +970,7 @@ function ItemChip({ block, past, drag, firstDay, span }) {
                         : {
                               type: "event",
                               ev: block.event,
+                              wholeDays: true,
                               grabDay: grabDayInBar(
                                   firstDay,
                                   span,
@@ -1069,8 +1070,8 @@ function DayColumn({ day, blocks, hourH, today, now }) {
     const ref = useDropTarget({
         accepts: (p) =>
             (p.type === "task" && canTime(p.task)) ||
-            // An all-day event moves between days in the all-day row only.
-            (p.type === "event" && !p.ev.allDay) ||
+            // An event in the all-day row moves between days there only.
+            (p.type === "event" && !p.wholeDays && !p.ev.allDay) ||
             p.type === "project" ||
             p.type === "routine",
         onHover: (pt, p, el) => {
@@ -1229,7 +1230,6 @@ function DayColumn({ day, blocks, hourH, today, now }) {
                         block={b}
                         day={day}
                         hourH={hourH}
-                        now={now}
                         snap={hint && hint.snap === b.id}
                     />
                 ),
@@ -1273,7 +1273,7 @@ function DayColumn({ day, blocks, hourH, today, now }) {
     );
 }
 
-function Block({ block, day, hourH, now, snap }) {
+function Block({ block, day, hourH, snap }) {
     const t = useT();
     useLocale();
     const colors = useColors();
@@ -1472,14 +1472,6 @@ function Block({ block, day, hourH, now, snap }) {
             onCancel: () => setResizeTo(null),
         });
     };
-    // An open task, and a time slot or meeting holding open tasks, stay active until the end of
-    // their day and fade after it (Wim, 2026-12-12); a task brought to today doesn't fade.
-    const past =
-        !block.overdue &&
-        eventFadeAt(
-            { end },
-            block.type === "task" || (block.tasks || []).length > 0,
-        ) <= now;
     const tasks = block.tasks || [];
     // A slot keeps its length, so its tasks fit in it: side by side when lines run short (chipLayout).
     const lay = tasks.length ? chipLayout(style.height, tasks.length) : null;
@@ -1540,7 +1532,7 @@ function Block({ block, day, hourH, now, snap }) {
     return (
         <div
             ref={setRefs}
-            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${past ? "past" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
+            className={`block ${block.type === "task" ? "task" : ""} ${isEvent && block.kind !== "away" ? "takes-tasks" : ""} ${block.kind === "away" ? "away" : ""} ${isEvent && showsFree(ev) ? "free" : ""} ${oneLine ? "short" : ""} ${wraps ? "wraps" : ""} ${inline ? "inline-tasks" : ""} ${snap ? "snap-target" : ""}`}
             style={wraps ? { ...style, "--title-lines": titleLines(style.height) } : style}
             role="group"
             aria-label={title}
@@ -1907,10 +1899,8 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
                         top: barTop(bar.line, sizes),
                     }}
                 >
-                    {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
                     <BlockChip
                         block={bar.item}
-                        past={blockPast(bar.item, now)}
                         drag={false}
                     />
                 </div>
@@ -2250,9 +2240,6 @@ function ScheduleItem({ block, day, t }) {
  */
 function ScheduleEntry({ block, day, t }) {
     const colors = useColors();
-    const now = useStore((s) => s.now);
-    // A past event fades as in the other views and on Android's list; an open task after its day (2026-12-12).
-    const past = blockPast(block, now);
     const locale = useLocale();
     const openPanel = useStore((s) => s.openPanel);
     const calendars = useStore((s) => s.calendars);
@@ -2340,7 +2327,7 @@ function ScheduleEntry({ block, day, t }) {
         <button
             type="button"
             ref={ref}
-            className={`sched-item${slim ? " whole" : ""}${isTask ? " planned" : ""}${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
+            className={`sched-item${slim ? " whole" : ""}${isTask ? " planned" : ""}${listOk ? " takes-tasks" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
                 minHeight: scheduleItemHeight(

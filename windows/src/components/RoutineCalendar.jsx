@@ -17,7 +17,7 @@ import { startDrag, useDropTarget } from '../dnd.js';
 import { afterTouch } from '../lib/dragHold.js';
 import { pointerGesture, pullEdge } from '../lib/pointerGesture.js';
 import { isKeyboardClick } from '../lib/uiHelpers.js';
-import { calendarPast, filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
+import { calendarSettled, filterRoutines, normalizeRoutinesFilter, planSections, routinesFilterOn, unplannedOnly } from '../lib/routines.js';
 import { RoutineIcon, useRepeatText, useRoutineOrder } from './Routines.jsx';
 import { FoldHeading, IconButton, fmtTime, timeText, useBusy, useFolded, useT } from './ui.jsx';
 import { categoryFoldKey } from '../lib/fold.js';
@@ -34,8 +34,8 @@ export const ROUTINE_COLOR = 'var(--text-2)';
 export const routineColor = (r, conf, projects = null) => routinePlace(r, conf, projects).color || ROUTINE_COLOR;
 
 /**
- * Done and skipped as a small symbol. Missed has none and is no overdue item: it fades as a past one,
- * never in red (Wim, 2026-12-20); the screen reader still hears the state.
+ * Done and skipped as a small symbol. Missed has none and is no overdue item, so never
+ * in red (Wim, 2026-12-20); the screen reader still hears the state.
  */
 function StateMark({ state }) {
   const t = useT();
@@ -146,7 +146,7 @@ export function RoutineBlock({ block, hourH, rowH }) {
     <div
       ref={ref}
       // Drawn as a planned task (Wim, 2026-12-14): dashed.
-      className={`block task routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${calendarPast(m.state) ? 'past' : ''}`}
+      className={`block task routine-block ${short ? 'short' : ''} ${wraps ? 'wraps' : ''} ${calendarSettled(m.state) ? 'settled' : ''}`}
       style={{
         top: (block.start / 60) * hourH,
         height,
@@ -208,7 +208,7 @@ export function RoutineChip({ block, className = 'chip-ev', when = null, drag = 
       {ctx.menu}
       <button
         type="button"
-        className={`${className} planned routine-chip${calendarPast(m.state) ? ' past' : ''}`}
+        className={`${className} planned routine-chip${calendarSettled(m.state) ? ' settled' : ''}`}
         style={{ '--c': color }}
         aria-label={momentLabel(m, t)}
         onContextMenu={ctx.props.onContextMenu}

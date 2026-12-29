@@ -269,12 +269,6 @@ class AgendaTest {
         assertEquals(listOf("task:loose", "slots|s1"), old.map { it.key })
         assertEquals(listOf(inSlot), old[1].tasks.map { it.id })
         assertTrue(old.none { it.overdue })
-        // After their day they fade there; on today they don't.
-        val later = Dates.startOfDay(today, zone) + 9 * Dates.HOUR
-        assertTrue(Agenda.past(old[0], later, zone))
-        assertTrue(Agenda.past(old[1], later, zone))
-        assertFalse(Agenda.past(items[0], later, zone))
-        assertFalse(Agenda.past(old[0], Dates.startOfDay(today, zone) - 1, zone))
         // The month view and the widgets bring them along too.
         assertEquals(3, Agenda.days(listOf(today), i, m, settings, zone, today).getValue(today).count { it.overdue })
         assertEquals(3, Agenda.upcoming(Dates.startOfDay(today, zone) + 12 * Dates.HOUR, 1, i, m, settings, zone)[0].second.count { it.overdue })
@@ -283,21 +277,20 @@ class AgendaTest {
     @Test
     fun `an open task from an earlier day is a separate item on today, never one bar over the days (Wim, 2026-12-22)`() {
         val today = day.plusDays(2)
-        val now = Dates.startOfDay(today, zone) + 14 * Dates.HOUR
         val week = (-1L..3L).map { day.plusDays(it) }
         fun row(t: Task): List<List<Any>> {
             val i = input(emptyList(), listOf(t))
             val days = Agenda.days(week, i, membership(i), settings, zone, today)
             return to.wim.planner.ui.calendar.MonthLayout.week(week.map { days.getValue(it) }, 9, { it.barKey }, compareBy { it.place }).bars
-                .sortedBy { it.first }.map { listOf(it.first, it.last, it.item.overdue, Agenda.past(it.item, now, zone)) }
+                .sortedBy { it.first }.map { listOf(it.first, it.last, it.item.overdue) }
         }
-        // Faded on its own day, active on today, nothing on the days between.
-        val onToday = listOf(3, 3, true, false)
-        assertEquals(listOf(listOf(2, 2, false, true), onToday), row(task("yesterday", day.plusDays(1).toString())))
-        assertEquals(listOf(listOf(1, 1, false, true), onToday), row(task("before", day.toString())))
-        assertEquals(listOf(listOf(1, 1, false, true), onToday), row(task("ten", iso("10:00"), iso("11:00"))))
+        // On its own day and on today, nothing on the days between.
+        val onToday = listOf(3, 3, true)
+        assertEquals(listOf(listOf(2, 2, false), onToday), row(task("yesterday", day.plusDays(1).toString())))
+        assertEquals(listOf(listOf(1, 1, false), onToday), row(task("before", day.toString())))
+        assertEquals(listOf(listOf(1, 1, false), onToday), row(task("ten", iso("10:00"), iso("11:00"))))
         // Planned over two days: those stay one bar.
-        assertEquals(listOf(listOf(0, 1, false, true), onToday), row(task("two", day.minusDays(1).toString(), day.toString())))
+        assertEquals(listOf(listOf(0, 1, false), onToday), row(task("two", day.minusDays(1).toString(), day.toString())))
     }
 
     @Test
@@ -319,29 +312,6 @@ class AgendaTest {
         val old = Agenda.day(day, i, m, settings, zone, today)
         assertEquals(listOf("task:late", "task:due", "task:plan", "slots|s1"), old.map { it.key })
         assertEquals(listOf(inSlot), old[3].tasks.map { it.id })
-    }
-
-    @Test
-    fun `a time slot holding open tasks fades only after its day, an event at its end (Wim, 2026-12-12)`() {
-        val slotTask = "d".repeat(32)
-        val slot = CalEvent("slots", "s2", "Algemeen", start = at("08:00"), end = at("09:00"), description = Slots.format("Algemeen", listOf("Mail" to "https://www.notion.so/$slotTask")))
-        val i = input(listOf(event("gone", "08:00", "09:00"), slot), listOf(task(slotTask, iso("08:00"), iso("09:00"), title = "Mail")))
-        val m = membership(i)
-        val items = Agenda.day(day, i, m, settings, zone, day)
-        val ev = items.first { it.key == "slots|s2" }
-        val plain = items.first { it.event?.id == "gone" }
-        assertFalse(Agenda.past(ev, at("13:00"), zone))
-        assertFalse(Agenda.past(ev, Dates.startOfDay(day.plusDays(1), zone) - 1, zone))
-        assertTrue(Agenda.past(ev, Dates.startOfDay(day.plusDays(1), zone), zone))
-        assertTrue(Agenda.past(plain, at("13:00"), zone))
-        assertTrue("an empty slot fades at its end", Agenda.past(ev.copy(tasks = emptyList()), at("13:00"), zone))
-        // A slot ending at midnight belongs to the day before.
-        assertEquals(Dates.startOfDay(day.plusDays(1), zone), Planning.fadeAt(Dates.startOfDay(day.plusDays(1), zone), true, zone))
-        // A meeting holding open tasks too (Wim, 2026-12-12).
-        assertFalse(Agenda.past(plain.copy(tasks = i.tasks), at("13:00"), zone))
-        // A task fades only after its day.
-        assertFalse(Agenda.past(AgendaItem("task:x", "x", at("08:00"), at("09:00"), false, null, task = i.tasks[0]), at("13:00"), zone))
-        assertTrue(Agenda.past(AgendaItem("task:x", "x", at("08:00"), at("09:00"), false, null, task = i.tasks[0]), Dates.startOfDay(day.plusDays(1), zone), zone))
     }
 
     @Test

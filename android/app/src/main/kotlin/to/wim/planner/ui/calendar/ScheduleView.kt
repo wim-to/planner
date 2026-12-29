@@ -181,7 +181,7 @@ fun ScheduleView(
                 }
                 val day = dayRows.entries.firstOrNull { (_, rc) -> rc.isAttached && rc.boundsInWindow().contains(p) }?.key ?: return@register null
                 // An all-day event lands on the day it would start on, as far from the finger as where it was picked up.
-                DropHit.Day(if ((drag.item as? DragItem.EventItem)?.event?.allDay == true) EventMove.startDay(day, drag.grabMinutes) else day)
+                DropHit.Day(if ((drag.item as? DragItem.EventItem)?.event?.let(EventMove::byDays) == true) EventMove.startDay(day, drag.grabMinutes) else day)
             }
             onDispose { drag.unregister("schedule") }
         }
@@ -354,9 +354,7 @@ class Registry(
 /** One item as a card in its colour, like a block in the day view: title, time and the slot's or meeting's tasks. */
 @Composable
 private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, onOpenEvent: (CalEvent) -> Unit, onOpenTask: (Task) -> Unit, drag: DragController?, reg: Registry) {
-    // An open task keeps its colour after its time, until it is ticked off (Wim, 2026-12-08).
-    val past = Agenda.past(a, model.now, model.zone)
-    val color = pastColor(hexColor(a.color), past)
+    val color = hexColor(a.color)
     // Over several days: one slim line on each, with what that day tells of it (Wim, 2026-12-29).
     val part = a.part(day, model.zone)
     val res = LocalResources.current
@@ -390,7 +388,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
     Column(
         Modifier.fillMaxWidth().heightIn(min = (if (a.allDay || part != null) ScheduleItemSize.ALL_DAY else maxOf(48, ScheduleItemSize.height((a.end - a.start) / Dates.MINUTE))).dp)
             // A planned task is outlined, as in every other view (Wim, 2026-12-18); events and slots are filled.
-            .then(if (a.task != null) Modifier.plannedLook(color, calendarTones().panel, shape) else Modifier.clip(shape).background(blockFill(hexColor(a.color), if (past) PAST_FILL else 1f)))
+            .then(if (a.task != null) Modifier.plannedLook(color, calendarTones().panel, shape) else Modifier.clip(shape).background(blockFill(color)))
             .then(outline)
             .then(if (takes) Modifier.onGloballyPositioned {
                 hostSpot[0] = it
@@ -401,7 +399,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
                 if (!movable) Modifier
                 else if (a.task != null) Modifier.dragSource(drag!!) { DragItem.TaskItem(a.task, null) }
                 // An all-day event of several days keeps how far into it it was picked up (the day of this row).
-                else Modifier.dragSource(drag!!, { _ -> if (e!!.allDay) EventMove.grabMinutes(e, day, 0f, 1f, 1, model.zone) else 0.0 }) { DragItem.EventItem(e!!) },
+                else Modifier.dragSource(drag!!, { _ -> if (EventMove.byDays(e!!)) EventMove.grabMinutes(e, day, 0f, 1f, 1, model.zone) else 0.0 }) { DragItem.EventItem(e!!) },
             )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -415,7 +413,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
                 shownTitle(a.event, a.title),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = pastText(past),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -424,7 +422,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
                 Text(
                     Format.range(res, a, day),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -446,7 +444,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
             Text(
                 Format.range(a),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (past) pastText(true) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = inset),
             )
         }

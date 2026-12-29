@@ -135,9 +135,9 @@ fun RoutineChip(
     val open = LocalRoutineMoment.current
     val tall = height != null
     val shape = RoundedCornerShape(BLOCK_RADIUS)
-    // Done, skipped and missed fade as a past item; missed is no overdue item, never red (Wim, 2026-12-20).
-    val faded = Routines.calendarPast(m.state)
-    val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, faded)
+    // Done and skipped are lighter; missed is no overdue item, never red (Wim, 2026-12-20), and what is past doesn't fade (Wim, 2026-12-29).
+    val faded = Routines.calendarSettled(m.state)
+    val color = settledColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, faded)
     val text = if (faded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     val state = stringResource(stateName(m.state))
     Row(
@@ -162,7 +162,7 @@ fun RoutineChip(
     }
 }
 
-/** Done: a check; skipped: a cross; missed, planned and open: nothing (missed only fades, as a past item). */
+/** Done: a check; skipped: a cross; missed, planned and open: nothing. */
 @Composable
 private fun StateMark(state: String) {
     val (icon, tint) = when (state) {
@@ -181,7 +181,7 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     val shape = RoundedCornerShape(BLOCK_RADIUS)
     val state = stringResource(stateName(m.state))
     // As a planned task's item in the list (ScheduleItem): outlined in the category's colour.
-    val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, Routines.calendarPast(m.state))
+    val color = settledColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, Routines.calendarSettled(m.state))
     Row(
         Modifier.fillMaxWidth().heightIn(min = if (m.time == null) ScheduleItemSize.ALL_DAY.dp else 48.dp).plannedLook(color, calendarTones().panel, shape)
             .clickable(role = Role.Button) { open(m) }

@@ -192,17 +192,6 @@ object Agenda {
     fun stillShown(a: AgendaItem, now: Long): Boolean =
         a.allDay || a.end > now || a.task?.done == false || a.tasks.any { !it.done }
 
-    /**
-     * Whether [a] fades as over at [now]: an event once it has ended; an open task, and a time slot or
-     * meeting that holds open tasks, only after the day they end on (Wim, 2026-12-12). A task brought
-     * to today ([AgendaItem.overdue]) never fades. Windows: lib/planning.js blockPast.
-     */
-    fun past(a: AgendaItem, now: Long, zone: ZoneId): Boolean = when {
-        a.task != null -> !a.overdue && !a.task.done && Planning.fadeAt(a.end, true, zone) <= now
-        a.event != null -> Planning.fadeAt(a.event.end, a.tasks.any { !it.done }, zone) <= now
-        else -> false
-    }
-
     /** What is coming up, day by day, for the "Planning" widget: the next [days] days from [now],
      *  only days with something on them, and today without what has already ended. */
     fun upcoming(now: Long, days: Int, input: ScheduleInput, membership: Membership, settings: PlannerSettings, zone: ZoneId): List<Pair<LocalDate, List<AgendaItem>>> {

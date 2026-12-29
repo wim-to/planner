@@ -695,21 +695,20 @@ test('open tasks planned before today come to today, first in the all-day row (W
 
 test('an open task from an earlier day is a separate item on today, never one bar over the days (Wim, 2026-12-22)', async () => {
   const { weekLayout } = await import('./monthCells.js');
-  const { blockPast } = await import('./planning.js');
   const today = new Date(2026, 11, 10, 14, 5);
   const week = [7, 8, 9, 10, 11].map((d) => new Date(2026, 11, d));
   const row = (ps, pe = null) => {
     const tasks = [{ ...notionTask, key: 'notion:a', title: 'Maaltijdbox', ps, pe }];
     const days = week.map((day) => dayBlocks({ day, events: [], tasks, meetings: {}, today }));
     const { bars } = weekLayout(days.map((d) => [...d.allDay, ...d.timed]), Infinity, (b) => b.id);
-    return bars.map((b) => [b.first, b.last, !!b.item.overdue, blockPast(b.item, today)]).sort((a, b) => a[0] - b[0]);
+    return bars.map((b) => [b.first, b.last, !!b.item.overdue]).sort((a, b) => a[0] - b[0]);
   };
-  // Faded on its own day, active on today, nothing on the days between.
-  assert.deepEqual(row('2026-12-09'), [[2, 2, false, true], [3, 3, true, false]], 'yesterday');
-  assert.deepEqual(row('2026-12-07'), [[0, 0, false, true], [3, 3, true, false]], 'days ago');
-  assert.deepEqual(row('2026-12-07T10:00:00+01:00', '2026-12-07T11:00:00+01:00'), [[0, 0, false, true], [3, 3, true, false]], 'at a time');
+  // On its own day and on today, nothing on the days between.
+  assert.deepEqual(row('2026-12-09'), [[2, 2, false], [3, 3, true]], 'yesterday');
+  assert.deepEqual(row('2026-12-07'), [[0, 0, false], [3, 3, true]], 'days ago');
+  assert.deepEqual(row('2026-12-07T10:00:00+01:00', '2026-12-07T11:00:00+01:00'), [[0, 0, false], [3, 3, true]], 'at a time');
   // Planned over two days: those stay one bar.
-  assert.deepEqual(row('2026-12-08', '2026-12-09'), [[1, 2, false, true], [3, 3, true, false]], 'over two days');
+  assert.deepEqual(row('2026-12-08', '2026-12-09'), [[1, 2, false], [3, 3, true]], 'over two days');
 });
 
 test('a past planned task with a deadline stays on its own day and does not come to today (Wim, 2026-12-12)', async () => {
@@ -756,34 +755,28 @@ test('an event is declined when you or the calendar owner said no', () => {
   assert.equal(eventShown(fromGoogle(item([{ email: 'me@a.be', self: true, responseStatus: 'declined' }]), 'me@a.be')), false);
 });
 
-test('blockPast: a past event fades, an open task only after its day', async () => {
-  const { blockPast } = await import('./planning.js');
-  const now = new Date(2026, 11, 10, 12, 0);
-  const ev = (end) => ({ type: 'event', event: { end } });
-  assert.equal(blockPast(ev(new Date(2026, 11, 10, 11, 0)), now), true);
-  assert.equal(blockPast(ev(new Date(2026, 11, 10, 12, 0)), now), true);
-  assert.equal(blockPast(ev(new Date(2026, 11, 10, 13, 0)), now), false);
-  assert.equal(blockPast({ type: 'task', task: { key: 'n:1' } }, now), false);
-  assert.equal(blockPast({ type: 'task', event: { end: new Date(2026, 11, 1) } }, now), false);
-  // An open task stays active until the end of its day, then fades (Wim, 2026-12-12).
-  const task = (ps, pe) => ({ type: 'task', task: { key: 'n:2', ps, pe } });
-  assert.equal(blockPast(task('2026-12-10T09:00:00+01:00', '2026-12-10T10:00:00+01:00'), now), false);
-  assert.equal(blockPast(task('2026-12-09T09:00:00+01:00', '2026-12-09T10:00:00+01:00'), now), true);
-  assert.equal(blockPast(task('2026-12-09', null), now), true);
-  assert.equal(blockPast(task('2026-12-09', '2026-12-10'), now), false, 'a whole-day plan up to today');
-  // Brought to today: never faded.
-  assert.equal(blockPast({ ...task('2026-12-09T09:00:00+01:00', '2026-12-09T10:00:00+01:00'), overdue: true }, now), false);
-  // A time slot holding open tasks stays active until the end of its day (Wim, 2026-12-12).
-  const slot = (end, tasks) => ({ type: 'event', kind: 'slot', event: { end }, tasks });
-  assert.equal(blockPast(slot(new Date(2026, 11, 10, 11, 0), [{ key: 'n:1' }]), now), false);
-  assert.equal(blockPast(slot(new Date(2026, 11, 10, 11, 0), [{ key: 'n:1' }]), new Date(2026, 11, 10, 23, 59)), false);
-  assert.equal(blockPast(slot(new Date(2026, 11, 10, 11, 0), [{ key: 'n:1' }]), new Date(2026, 11, 11, 0, 0)), true);
-  assert.equal(blockPast(slot(new Date(2026, 11, 10, 11, 0), []), now), true, 'an empty slot fades at its end');
-  // A slot ending at midnight belongs to the day before.
-  assert.equal(blockPast(slot(new Date(2026, 11, 10, 0, 0), [{ key: 'n:1' }]), new Date(2026, 11, 10, 0, 1)), true);
-  // A meeting holding open tasks too.
-  assert.equal(blockPast({ type: 'event', kind: 'meeting', event: { end: new Date(2026, 11, 10, 11, 0) }, tasks: [{ key: 'n:1' }] }, now), false);
-  assert.equal(blockPast({ type: 'event', kind: 'meeting', event: { end: new Date(2026, 11, 10, 11, 0) }, tasks: [] }, now), true);
+test('with `raise` what takes a day or longer is one bar in the all-day row, its times unchanged (Wim, 2026-12-29)', async () => {
+  const { allDayRow } = await import('./monthCells.js');
+  const { compareBlocks } = await import('./wholeDay.js');
+  const at = (d, h, m = 0) => new Date(2026, 11, d, h, m);
+  const base = { calId: 'work', allDay: false, hasGuests: false, description: '' };
+  const trip = { ...base, id: 'trip', title: 'Reis', start: at(7, 19, 30), end: at(10, 19) };
+  const night = { ...base, id: 'night', title: 'Nacht', start: at(8, 22), end: at(9, 6) };
+  const birthday = { ...base, calId: 'birthdays', id: 'b', title: 'Lisa', start: at(8, 0), end: at(9, 0), allDay: true };
+  const slot = { ...base, calId: 'planner', id: 's', title: 'Werk', start: at(7, 9), end: at(9, 9), description: slotDescription('Werk', []) };
+  const linked = { ...notionTask, key: 'notion:in', title: 'Inpakken', ps: at(8, 10).toISOString(), pe: at(8, 11).toISOString() };
+  const long = { ...notionTask, key: 'notion:long', title: 'Schilderen', ps: at(8, 8).toISOString(), pe: at(10, 8).toISOString() };
+  const data = { events: [trip, night, birthday, slot], tasks: [linked, long], meetings: { 'work|trip': { tasks: ['notion:in'] } }, projects: SLOT_PROJECTS, calRank: { birthdays: 0, work: 1 } };
+  const names = (list) => list.map((b) => (b.event || b.task).title);
+  const days = [7, 8, 9, 10].map((d) => dayBlocks({ day: new Date(2026, 11, d), ...data, raise: true }));
+  assert.deepEqual(names(days[1].allDay), ['Lisa', 'Reis', 'Schilderen'], 'in the order of the calendars');
+  assert.deepEqual(names(days[1].timed).sort(), ['Inpakken', 'Nacht', 'Werk']);
+  const { bars } = allDayRow(days.map((d) => d.allDay), Infinity, (b) => b.id, { compare: compareBlocks });
+  const bar = bars.find((b) => b.item.event === trip);
+  assert.deepEqual([bar.first, bar.last], [0, 3]);
+  assert.equal(bar.item.event.allDay, false);
+  // Maand and Planning keep it among what has a time.
+  assert.ok(names(dayBlocks({ day: new Date(2026, 11, 8), ...data }).timed).includes('Reis'));
 });
 
 test('followBack: undoing a shorter slot gives every task its own time back (audit 2026-12-23, round 6)', () => {

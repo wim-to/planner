@@ -3,10 +3,13 @@ package to.wim.planner.ui.calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,17 +73,24 @@ internal fun Modifier.dayGestures(day: LocalDate, chosen: Boolean, onTap: () -> 
         }
 }
 
-/** The date over a column on a phone, "ma 28", the same in Dag, 3 dagen and Week (Wim, 2026-12-29). [narrow]: Week's columns, the date in the middle. */
+/**
+ * The date over a column on a phone, "ma 28", the same in Dag, 3 dagen and Week (Wim, 2026-12-29). [narrow]: Week's columns, the date in
+ * the middle. Today is in a filled circle (Wim, 2026-12-29).
+ * A tap on the free room beside the date makes something for that whole day, as in the all-day row under it (Wim, 2026-12-29).
+ */
 @Composable
-internal fun ColumnDate(day: LocalDate, isToday: Boolean, narrow: Boolean, onTap: () -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ColumnDate(day: LocalDate, isToday: Boolean, narrow: Boolean, onTap: () -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
     val color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    Row(modifier.height(textHeight(36.dp))) {
+    val new by rememberUpdatedState(onNew)
+    Row(modifier.height(textHeight(36.dp)).pointerInput(Unit) { detectTapGestures { new() } }) {
         Row(
-            (if (narrow) Modifier.weight(1f) else Modifier).height(textHeight(36.dp)).clip(RoundedCornerShape(10.dp)).dayGestures(day, false, onTap, onHold).padding(horizontal = if (narrow) 0.dp else 4.dp),
+            (if (narrow) Modifier.weight(1f) else Modifier).height(textHeight(36.dp)).clip(RoundedCornerShape(10.dp)).dayGestures(day, false, onTap, onNew).padding(horizontal = if (narrow) 0.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (narrow) Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(3.dp),
         ) {
             Text(Format.dayShort(day), style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = if (isToday) color else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-            Text(day.dayOfMonth.toString(), style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, color = color, maxLines = 1, softWrap = false)
+            val number = @Composable { c: Color -> Text(day.dayOfMonth.toString(), style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, color = c, maxLines = 1, softWrap = false) }
+            if (isToday) Box(Modifier.requiredSize(textHeight(if (narrow) 24.dp else 28.dp)).background(color, CircleShape), contentAlignment = Alignment.Center) { number(MaterialTheme.colorScheme.onPrimary) }
+            else number(color)
         }
     }
 }

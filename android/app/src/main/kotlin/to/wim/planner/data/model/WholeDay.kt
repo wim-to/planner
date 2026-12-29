@@ -1,5 +1,7 @@
 package to.wim.planner.data.model
 
+import to.wim.planner.watch.DayPart
+
 /**
  * What takes a line above the hours (Wim, 2026-12-29: all-day events look like normal events, only
  * slimmer, and the Compact setting with its icons is gone) and in which order. Windows: lib/wholeDay.js.
@@ -23,6 +25,14 @@ object WholeDay {
      */
     fun covers(e: CalEvent, from: Long, to: Long): Boolean =
         e.allDay || isLocation(e) || (e.eventType == StatusEvents.AWAY && e.start <= from && e.end >= to)
+
+    /**
+     * Whether something with times from [start] to [end] takes a day or longer: in Dag, 3 dagen and Week it is one bar
+     * above the hours, with its times unchanged (Wim, 2026-12-29). Windows: isLong.
+     */
+    fun long(start: Long, end: Long): Boolean = DayPart.long(start, end)
+
+    fun long(e: CalEvent): Boolean = !e.allDay && long(e.start, e.end)
 
     /**
      * Where an item for the whole day goes among the others: events in the order of the calendars

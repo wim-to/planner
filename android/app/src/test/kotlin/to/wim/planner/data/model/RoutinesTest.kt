@@ -891,14 +891,14 @@ class RoutinesTest {
         assertFalse(Routines.tickState(pills.copy(paused = true), emptyList(), noon).canTick)
     }
 
-    // Wim, 2026-12-20: a planned routine whose moment passed undone is no overdue item: no red, it fades.
+    // Wim, 2026-12-20: a planned routine whose moment passed undone is no overdue item: no red. Being past fades nothing (Wim, 2026-12-29).
     @Test
-    fun `a missed moment fades in the calendar as a past one`() {
-        assertTrue(Routines.calendarPast("missed"))
-        assertTrue(Routines.calendarPast("done"))
-        assertTrue(Routines.calendarPast("skipped"))
-        assertFalse(Routines.calendarPast("planned"))
-        assertFalse(Routines.calendarPast("open"))
+    fun `only a done or skipped moment is lighter in the calendar, not a missed one`() {
+        assertFalse(Routines.calendarSettled("missed"))
+        assertTrue(Routines.calendarSettled("done"))
+        assertTrue(Routines.calendarSettled("skipped"))
+        assertFalse(Routines.calendarSettled("planned"))
+        assertFalse(Routines.calendarSettled("open"))
     }
 
     @Test fun `a skipped moment leaves the rest of the day, and today never breaks the streak (audit 2026-12-23, round 8)`() {

@@ -166,7 +166,7 @@ private fun WeekPager(selected: LocalDate, today: LocalDate, weekStart: Int, dra
             val local = c.windowToLocal(p)
             if (local.y < 0f || local.y > c.size.height) return@register null
             val to = WeekDays.at(local.x, c.size.width.toFloat(), MonthGrid.week(pager.currentPage, weekStart)) ?: return@register null
-            DropHit.AllDay(if ((drag.item as? DragItem.EventItem)?.event?.allDay == true) EventMove.startDay(to, drag.grabMinutes) else to)
+            DropHit.AllDay(if ((drag.item as? DragItem.EventItem)?.event?.let(EventMove::byDays) == true) EventMove.startDay(to, drag.grabMinutes) else to)
         }
         onDispose { drag.unregister("weekrow") }
     }
@@ -223,8 +223,8 @@ internal fun MonthLines(
 }
 
 /**
- * One day of the week row and the fold-out month: its number, in a filled circle when it is the chosen day
- * and in a ring when it is today, so the two never look alike; the days the calendar shows on a band. Up to
+ * One day of the week row and the fold-out month: its number, today in a circle in the primary colour, the chosen
+ * day in a soft one (Wim, 2026-12-29: as Google Calendar); today chosen keeps its own; the days the calendar shows on a band. Up to
  * three dots under it show the colours of what is on it. Holding it starts something new for that whole day.
  */
 @Composable
@@ -251,16 +251,17 @@ private fun RowScope.DayCell(
     ) {
         Box(
             Modifier.padding(top = 2.dp).size(32.dp)
-                .background(if (chosen) scheme.primary else if (hovered) scheme.primaryContainer else Color.Transparent, CircleShape)
-                .then(if (isToday && !chosen) Modifier.border(1.5.dp, scheme.primary, CircleShape) else Modifier),
+                .background(if (isToday) scheme.primary else if (chosen || hovered) scheme.primaryContainer else Color.Transparent, CircleShape)
+                // A dragged item over it.
+                .then(if (hovered) Modifier.border(2.dp, if (isToday) scheme.onSurface else scheme.primary, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 d.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                 color = when {
-                    chosen -> scheme.onPrimary
-                    isToday -> scheme.primary
+                    isToday -> scheme.onPrimary
+                    chosen || hovered -> scheme.onPrimaryContainer
                     band != null -> scheme.onSecondaryContainer
                     inMonth -> scheme.onSurface
                     else -> scheme.onSurfaceVariant.copy(alpha = 0.6f)

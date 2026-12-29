@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerColors
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -253,6 +254,19 @@ fun WhenPickerDialog(
     }
 }
 
+/**
+ * A date picker's colours, as the calendar marks its days (Wim, 2026-12-29): the chosen day in a soft circle, today chosen in
+ * the primary one. Material's picker can't fill today while another day is chosen; it keeps its primary ring.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun dayMarkColors(state: DatePickerState): DatePickerColors {
+    val today = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val scheme = MaterialTheme.colorScheme
+    return if (state.selectedDateMillis == today) DatePickerDefaults.colors()
+    else DatePickerDefaults.colors(selectedDayContainerColor = scheme.primaryContainer, selectedDayContentColor = scheme.onPrimaryContainer)
+}
+
 /** Text scaled up more than this (Android's font size setting) counts as large. */
 private const val LARGE_TEXT = 1.3f
 
@@ -310,7 +324,7 @@ private fun WhenPickerContent(
         if (!valid) ErrorText(stringResource(R.string.error_end_before_start), Modifier.padding(top = 8.dp))
     }
     when (part) {
-        WhenPart.DAY -> DatePicker(dateState, title = null, headline = null, showModeToggle = false)
+        WhenPart.DAY -> DatePicker(dateState, title = null, headline = null, showModeToggle = false, colors = dayMarkColors(dateState))
         WhenPart.START -> key(WhenPart.START) {
             val m = f.start ?: (9 * 60)
             val ts = rememberTimePickerState(m / 60, m % 60, is24Hour = Format.timeFormat != "12h")

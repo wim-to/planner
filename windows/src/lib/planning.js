@@ -741,8 +741,11 @@ export function overdueTasks(tasks, today) {
  * `routineMoments(day)`: the routines planned on the day (lib/routines.js calendarMoments), each a
  * block {type: 'routine', id, moment}: with a time as long as its Google event, or one row high (as a
  * task without an end), without one in the all-day row. Their events are left out of the events.
+ * `raise` (Dag, 3 dagen and Week): what has times but takes a day or longer (isLong) goes in the all-day row
+ * too, as one bar with its times unchanged (Wim, 2026-12-29: it filled every column from top to bottom).
+ * The tasks linked to such an event show at their own time. A slot stays in the hours, where its tasks are drawn.
  */
-export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, calRank, routineMoments }) {
+export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, calRank, routineMoments, raise = false }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -774,10 +777,10 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
       block.projectId = project ? project.id : null;
       // Only the tasks the slot holds now (slotMembership): open, and planned inside its window.
       block.tasks = members.members[block.id] || [];
-    } else if (hostsTasks(ev, projects)) {
+    } else if (hostsTasks(ev, projects) && !(raise && isLong(ev.start, ev.end))) {
       block.tasks = meetingTasks(meetings, ev, byKey);
     }
-    if (block.kind === 'slot' ? ev.allDay : coversDay(ev, d0, d1)) allDay.push({ ...block, place: eventPlace(ev, calRank) });
+    if (block.kind === 'slot' ? ev.allDay : coversDay(ev, d0, d1) || (raise && isLong(ev.start, ev.end))) allDay.push({ ...block, place: eventPlace(ev, calRank) });
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
   }
   const loaded = eventsLoadedOn(day, loadedRange);
@@ -796,7 +799,7 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     if (!(tt.start < d1 && tt.end > d0)) continue;
     if (linked.has(task.key) && timed.some((b) => b.type === 'event' && b.kind !== 'slot' && b.tasks.includes(task))) continue;
     const block = { type: 'task', id: `task:${task.key}`, task };
-    if (tt.allDay) allDay.push({ ...block, place: taskPlace(task.title, tt.start) });
+    if (tt.allDay || (raise && isLong(tt.start, tt.end))) allDay.push({ ...block, place: taskPlace(task.title, tt.start) });
     else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, tt.end) });
     else timed.push({ ...block, ...clip(tt.start, tt.end) });
   }
@@ -841,6 +844,9 @@ export function dropStart(y, hourHeight, grab, duration, { step = 15, overMidnig
 /** Whether something from `start` to `end` (Date) runs over midnight (22:00 to 0:00 doesn't). */
 export const overMidnight = (start, end) => end > start && new Date(end.getTime() - 1).toDateString() !== start.toDateString();
 
+/** Whether something with times from `start` to `end` (Date) takes a day or longer. Android: DayPart.long. */
+export const isLong = (start, end) => end - start >= 86400000;
+
 /**
  * What one day of a list shows of something with times (`start`, `end`: Date) that runs over several
  * days (Wim, 2026-12-29): 'first' only its start (when it takes a day or longer; a shorter one, 22:00 to 2:00, keeps
@@ -849,7 +855,7 @@ export const overMidnight = (start, end) => end > start && new Date(end.getTime(
 export function dayPart(start, end, day) {
   if (!overMidnight(start, end)) return null;
   const from = dayStart(day);
-  if (start >= from) return end - start >= 86400000 ? 'first' : null;
+  if (start >= from) return isLong(start, end) ? 'first' : null;
   return end > addDays(from, 1) ? 'middle' : 'last';
 }
 
@@ -1079,30 +1085,4 @@ export function isLate(task, now = new Date()) {
   const d = parseAny(task.deadline);
   if (Number.isNaN(d.getTime())) return false;
   return isDateOnly(task.deadline) ? d < dayStart(now) : d < now;
-}
-
-/**
- * Whether a block of a day (dayBlocks) is over, so it fades: an event whose end has passed. An open
- * task, and a time slot or meeting that holds open tasks, stay active until the end of the day they
- * end on and fade after it (Wim, 2026-12-12). A task brought to today (`overdue`) doesn't fade. The
- * same in every view, the month too (issue #229). Android: Agenda.past.
- */
-export function blockPast(block, now) {
-  if (block.type === 'task') {
-    if (block.overdue || !block.task) return false;
-    const tt = taskTimes(block.task);
-    return !!tt && +eventFadeAt({ end: tt.end }, true) <= +now;
-  }
-  if (!block.event) return false;
-  return +eventFadeAt(block.event, (block.tasks || []).length > 0) <= +now;
-}
-
-/**
- * The moment an event fades: its end, or for an open task's planning or a time slot or meeting
- * holding open tasks (`holdsOpen`) the end of the day it ends on.
- */
-export function eventFadeAt(event, holdsOpen) {
-  const end = new Date(+event.end);
-  if (!holdsOpen) return end;
-  return addDays(dayStart(new Date(+end - 1)), 1);
 }

@@ -50,6 +50,20 @@ class WholeDayTest {
     }
 
     @Test
+    fun `an event with times of a day or longer is one bar above the hours, a shorter one stays in them (Wim, 2026-12-29)`() {
+        val trip = CalEvent("work", "a", "Reis", start = from + 19 * Dates.HOUR, end = from + 19 * Dates.HOUR + 3 * Dates.DAY)
+        assertTrue(WholeDay.long(trip))
+        assertTrue(WholeDay.long(trip.copy(end = trip.start + Dates.DAY)))
+        assertFalse(WholeDay.long(trip.copy(end = trip.start + Dates.DAY - Dates.MINUTE)))
+        // Past midnight, but short.
+        assertFalse(WholeDay.long(trip.copy(end = trip.start + 7 * Dates.HOUR)))
+        assertFalse(WholeDay.long(event("work", "Beurs", days = 5)))
+        // It takes its place in the order of the calendars.
+        val rank = mapOf("birthdays" to 0, "work" to 1)
+        assertEquals(listOf("Lisa", "Reis", "Beurs"), listOf(event("work", "Beurs"), trip, event("birthdays", "Lisa")).sortedBy { WholeDay.place(it, rank) }.map { it.title })
+    }
+
+    @Test
     fun `holidays and birthdays are no appointments`() {
         assertTrue(WholeDay.isNote("nl.be#holiday@group.v.calendar.google.com"))
         assertTrue(WholeDay.isNote("me@example.com#birthdays"))
