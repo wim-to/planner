@@ -37,6 +37,13 @@ export function timeBoardState({ tracking, loading, filtersOn, settingsPending =
 }
 
 /**
+ * Whether a load error gets its own line. Offline the Offline button on top says it once (Wim,
+ * 2026-12-29), so only a list with nothing to show still explains why, and a sign-in that expired
+ * keeps its button.
+ */
+export const loadErrorShown = ({ online, empty = false, reauth = false }) => !!(online || empty || reauth);
+
+/**
  * The load errors to show. When every one of several sources failed (offline, the service is down)
  * that is one message: {all: true}. Otherwise each error once: {all: false, errors}.
  */

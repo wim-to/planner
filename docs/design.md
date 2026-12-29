@@ -275,8 +275,7 @@ switch on Android 12+ (device-only, off by default).
 - Calendar blocks are tonal: the calendar or project colour mixed into the surface (Android 26% light, 42% dark, without a
   border, so an outline means planned; PC 20% and 38% with a thin border) and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on
-  month chips; Wim, 2026-12-09); an event or time slot shown as free (Beschikbaar) has a dashed
-  border, a busy one a solid border (Wim, 2026-12-09);
+  month chips; Wim, 2026-12-09); one shown as free (Beschikbaar) looks the same (Wim, 2026-12-29);
   planned tasks and routine moments are a plain surface with a 1.5dp border in their colour in
   every view: Dag, 3 dagen, Week, Maand and Planning (`plannedLook`, Wim, 2026-12-18). Today is a filled
   primary circle with onPrimary text and the chosen day a primaryContainer one, wherever a date is marked (Wim, 2026-12-29, as Google

@@ -709,6 +709,8 @@ export const useStore = create((set, get) => {
     online: true,
     lastOnline: null,
     pending: 0,
+    // Refreshing on the button's ask: it shows a spinner until all is loaded.
+    refreshing: false,
     toast,
     ...routinesSlice(set, get, { N, toast, t, errText, justSent, google: () => api.google, pullSettings: () => docs.settings.pull(), waits: (id) => isTempId(id) && !!outbox && outbox.targets('notion').has(id), unsent: (id) => isTempId(id) || (!!outbox && outbox.targets('notion').has(id)), queued: () => (outbox ? outbox.targets('notion') : new Map()) }),
 
@@ -1035,12 +1037,17 @@ export const useStore = create((set, get) => {
     },
     /** The refresh button: the sign-ins from the server again, then calendars, events, tasks, time entries and Recent. */
     async refreshNow() {
-      if (!get().accounts.google.connected) return;
-      get().loadMe();
-      await get().syncAccounts();
-      await get().loadCalendars();
-      await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines(), get().reloadDoneTasks()]);
-      await get().renewTimeBoard();
+      if (!get().accounts.google.connected || get().refreshing) return;
+      set({ refreshing: true });
+      try {
+        get().loadMe();
+        await get().syncAccounts();
+        await get().loadCalendars();
+        await Promise.all([get().poll({ fresh: true }), get().loadTasks({ fresh: true }), get().loadToggl({ force: true }), get().loadRoutines(), get().reloadDoneTasks()]);
+        await get().renewTimeBoard();
+      } finally {
+        set({ refreshing: false });
+      }
     },
     /** The Tijd tab's period again, when it was opened: an entry changed elsewhere can be older than Recent goes. */
     renewTimeBoard: async () => {

@@ -18,6 +18,8 @@ const key = (k, extra = {}) => ({ key: k, target: { tagName: 'DIV' }, ...extra }
 test('shortcuts like Google Calendar, never while typing', () => {
   assert.equal(shortcutFor(key('w')), 'view:week');
   assert.equal(shortcutFor(key('X')), 'view:3day');
+  assert.equal(shortcutFor(key('p')), 'view:schedule');
+  assert.equal(shortcutFor(key('p', { ctrlKey: true })), null);
   assert.equal(shortcutFor(key('ArrowLeft')), 'prev');
   assert.equal(shortcutFor(key('?')), 'help');
   assert.equal(shortcutFor(key('k', { ctrlKey: true })), 'search');

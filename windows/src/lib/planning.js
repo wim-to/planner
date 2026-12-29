@@ -201,9 +201,6 @@ export const slotCalendars = (projects) => new Set((projects || []).map((p) => p
 export const plannerCalendars = (settings) => new Set([...slotCalendars(settings && settings.projects), ...routineCalendars(settings && settings.routines, settings && settings.projects)]);
 
 /** Google's busy/free for a new time slot of `project`: busy unless the project says free. */
-/** An event or time slot shown as free (Beschikbaar) gets a dashed border in the calendar (Wim, 2026-12-09). */
-export const showsFree = (ev) => !!ev && ev.transparency === 'transparent';
-
 export const slotTransparency = (project) => (project && project.slotFree ? 'transparent' : 'opaque');
 
 /** The time slot calendar of a project (by id), or null when it has none. */

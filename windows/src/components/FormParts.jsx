@@ -45,7 +45,7 @@ export function StatusButton({ value, options, onChange }) {
                 <Circle12Filled />
             </span>
             <Select
-                className="status-sel"
+                className="input status-sel"
                 label={t("task.status")}
                 value={value}
                 placeholder={t("common.none")}
@@ -74,7 +74,7 @@ export function StateButton({ value, options, label, disabled = false, onChange 
                 <Circle12Filled />
             </span>
             <Select
-                className="status-sel"
+                className="input status-sel"
                 label={label}
                 value={value || ""}
                 placeholder={t("common.none")}

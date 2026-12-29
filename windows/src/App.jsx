@@ -673,7 +673,8 @@ function CalendarHead() {
         const ids = s.calendars.map((c) => c.id);
         return calendarChanged(s.settings, ids, filterHidden(s.device.calFilter, s.settings, ids));
     });
-    const loading = useStore((s) => s.loadingEvents);
+    // One sign of loading at a time: the refresh button shows its own.
+    const loading = useStore((s) => s.loadingEvents && !s.refreshing);
     const label = t("filter.title");
     return (
         <div className="cal-head">
@@ -704,18 +705,9 @@ function CalendarHead() {
 
 function TopBar() {
     const t = useT();
-    const { openPanel, refreshNow, platform } = useStore.getState();
+    const { openPanel, platform } = useStore.getState();
     const google = useStore((s) => s.accounts.google.connected);
     const phone = useMedia("(max-width: 599px)");
-    const [refreshing, setRefreshing] = useState(false);
-    const refresh = async () => {
-        setRefreshing(true);
-        try {
-            await refreshNow();
-        } finally {
-            setRefreshing(false);
-        }
-    };
     // Narrow window: it scrolls away with the list and comes back on the first scroll up (useScrollAway).
     const away = useStore((s) => s.scrolledAway) && phone;
     // Fluent's top bar as up to 1.53.3 (Wim, 2026-12-16: no FAB on the desktop): the name, the places
@@ -752,7 +744,7 @@ function TopBar() {
                 </IconButton>
             )}
             {google && (
-                <RefreshButton refresh={refresh} refreshing={refreshing} />
+                <RefreshButton />
             )}
             {platform && platform.kind === "windows" && (
                 <IconButton
@@ -799,8 +791,10 @@ function AccountAvatar() {
  * Refresh; offline, or while changes wait to be sent, the same button shows that (cloud icon, the
  * number of waiting changes) and tries again. One button for one action.
  */
-function RefreshButton({ refresh, refreshing }) {
+function RefreshButton() {
     const t = useT();
+    const refresh = useStore.getState().refreshNow;
+    const refreshing = useStore((s) => s.refreshing);
     const online = useStore((s) => s.online);
     const pending = useStore((s) => s.pending);
     const lastOnline = useStore((s) => s.lastOnline);
@@ -813,9 +807,9 @@ function RefreshButton({ refresh, refreshing }) {
             <IconButton
                 label={t("common.refresh")}
                 onClick={refresh}
-                disabled={refreshing}
+                aria-busy={refreshing || undefined}
             >
-                <ArrowClockwise20Regular />
+                {refreshing ? <Spinner /> : <ArrowClockwise20Regular />}
             </IconButton>
         );
     }
@@ -851,11 +845,11 @@ function RefreshButton({ refresh, refreshing }) {
             type="button"
             className={`btn net-chip${online ? "" : " off"}`}
             onClick={refresh}
-            disabled={refreshing}
+            aria-busy={refreshing || undefined}
             aria-label={label}
             title={label}
         >
-            {online ? <CloudArrowUp20Regular /> : <CloudOff20Regular />}
+            {refreshing ? <Spinner /> : online ? <CloudArrowUp20Regular /> : <CloudOff20Regular />}
             {!online && (
                 <span className="hide-phone">{t("offline.label")}</span>
             )}
