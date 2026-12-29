@@ -1702,6 +1702,9 @@ private fun routineSectionLabel(kind: String): Int = when (kind) {
 
 private val ROUTINE = ActionParameters.Key<String>("routine")
 
+/** The time of the moment a tick circle was drawn for; "" for one without a time. */
+private val MOMENT = ActionParameters.Key<String>("moment")
+
 /**
  * A routine row: the app's tick circle at its start (ring in the routine's colour, its icon inside,
  * filled per moment or per +1, a check when today is done), which ticks at once as on the phone;
@@ -1717,7 +1720,8 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
         val label = if (tick.count) ctx.getString(R.string.routine_plus_one_label, r.name) else ctx.getString(R.string.routine_done_for, r.name)
         val image = ImageProvider(TickBitmaps.of(if (color != null) hexColor(color) else NEUTRAL, tick, px, RoutineIcons.of(r.icon)))
         val target = GlanceModifier.size(MIN_TAP)
-        Box(if (tick.canTick) target.clickable(actionRunCallback<TickRoutineAction>(actionParametersOf(ROUTINE to r.key))) else target, contentAlignment = Alignment.Center) {
+        val next = Routines.nextMoment(row.states, java.time.LocalDateTime.now())?.time.orEmpty()
+        Box(if (tick.canTick) target.clickable(actionRunCallback<TickRoutineAction>(actionParametersOf(ROUTINE to r.key, MOMENT to next))) else target, contentAlignment = Alignment.Center) {
             Image(image, if (tick.canTick) label else ctx.getString(R.string.routine_all_done), GlanceModifier.size(ROUTINE_TICK))
         }
         Spacer(GlanceModifier.width(4.dp))
@@ -1740,6 +1744,9 @@ class TickRoutineAction : ActionCallback {
         if (!store.ready()) return
         if (!store.state.value.loaded || store.state.value.error != null) store.load()
         val r = store.state.value.list.firstOrNull { it.key == parameters[ROUTINE] } ?: return
+        // A second tap before the widget was drawn again, or a moment ticked off elsewhere: not the next one of the day.
+        val moment = parameters[MOMENT]
+        if (!r.isCount && moment != null && Routines.closed(Routines.momentStates(r, store.now().toLocalDate(), store.state.value.all, store.now()), moment.ifEmpty { null })) return
         if (runCatching { store.tick(r) }.isFailure) tell(app, R.string.notify_action_failed)
     }
 }

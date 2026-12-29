@@ -1497,6 +1497,9 @@ object Routines {
         return states.lastOrNull { it.state == "missed" } ?: first
     }
 
+    /** Whether the moment at [time] among [states] is done or skipped already. */
+    fun closed(states: List<MomentState>, time: String?): Boolean = states.any { it.time == time && (it.state == "done" || it.state == "skipped") }
+
     /**
      * How a reminder's moment ([time] on [day]) of [r] stands now, by the time it reminds at: a moment
      * planned at another time or day reminds at that one. Null: no such moment (any more).

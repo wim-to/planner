@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterTouch, pressEnd } from './dragHold.js';
+import { afterTouch, pressEnd, swallowTouchEnd } from './dragHold.js';
 
 test('a touch hold decides at release: moved drops, still opens the menu the browser asked for', () => {
   assert.equal(pressEnd({ touch: false, dragging: false }), 'click');
@@ -32,4 +32,13 @@ test('a tap whose item left the page still opens', async () => {
   afterTouch(new EventTarget(), () => { opened += 1; }, 5);
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(opened, 1);
+});
+
+test('letting go after a hold that opened something is no tap on it; the tap after that is', () => {
+  const win = new EventTarget();
+  swallowTouchEnd(win);
+  const [end, next] = [touchEvent('touchend'), touchEvent('touchend')];
+  win.dispatchEvent(end);
+  win.dispatchEvent(next);
+  assert.deepEqual([end.defaultPrevented, next.defaultPrevented], [true, false]);
 });

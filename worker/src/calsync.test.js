@@ -680,3 +680,30 @@ test('a lock Workers KV refuses to remove (one write a second for a key) does no
     assert.equal(kept(e, '1').result.ok, true);
   }
 });
+
+test('copies of events whose id holds a space or "<" are recognised, also the ones made before (audit 2026-12-29, round 3)', async () => {
+  const ids = ['<abc.123@mail.example.com>', 'meeting 42 @host', 'x<y@z'];
+  const work = ids.map((uid, i) => ({ ...timed(`x${i}`, '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z'), iCalUID: uid }));
+  // A copy of the version before: the id as it is. It is known as the label's copy, so it is cleaned up.
+  const old = { id: 'old', ...copyOf(work[0], full, TAG), description: `${TAG} ${ids[0]}` };
+  const cals = { dest: [old], work };
+  const google = fakeGoogle(cals);
+  await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW });
+  assert.equal(cals.dest.length, ids.length);
+  const second = await runAccount(settings, 'good-1', google.fetchImpl, { now: NOW });
+  assert.deepEqual([second.created, second.updated, second.deleted], [0, 0, 0]);
+});
+
+test('a daily run that Google held up for a moment is tried again soon; one it refused waits its day (audit 2026-12-29, round 3)', async () => {
+  const run = async (status, body) => {
+    const google = fakeGoogle({ dest: [], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z')] });
+    const result = await runAccount(settings, 'good-1', async (input, init) => (/calendars\/work\/events/.test(String(input)) ? Response.json(body, { status }) : google.fetchImpl(input, init)), { now: NOW });
+    assert.equal(result.ok, false, String(status));
+    return isDue({ frequency: 1440 }, { rt: 'x', lastRun: NOW, result }, NOW + 31 * 60000);
+  };
+  assert.equal(await run(503, {}), true);
+  assert.equal(await run(429, {}), true);
+  assert.equal(await run(403, { error: { errors: [{ reason: 'userRateLimitExceeded' }] } }), true);
+  assert.equal(await run(403, { error: { errors: [{ reason: 'forbidden' }] } }), false);
+  assert.equal(await run(404, {}), false);
+});

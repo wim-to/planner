@@ -227,7 +227,10 @@ fun TasksPanel(
             header()
             when {
                 model.state.initial && model.state.loading -> LoadingRows()
-                whenGroups.isEmpty() -> Column { top?.invoke(); EmptyTasks(model, onSetup, onRetry, filter, onClearFilter, drawerHidden.isNotEmpty() || onlyProject != null) }
+                whenGroups.isEmpty() -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
+                    if (top != null) item(key = "top") { top() }
+                    item(key = "empty") { EmptyTasks(model, onSetup, onRetry, filter, onClearFilter, drawerHidden.isNotEmpty() || onlyProject != null) }
+                }
                 byProject != null -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottomSpace)) {
                     if (top != null) item(key = "top") { top() }
                     byProject.forEach { g ->

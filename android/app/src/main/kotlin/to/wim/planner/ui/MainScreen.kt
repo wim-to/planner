@@ -948,9 +948,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 model.data.tasks.filter(model::taskDrawn).mapNotNull { t -> Planning.planOf(t, zone)?.let { p -> Triple(p.start, p.end, model.taskColor(t)) } }
                         }
                         MiniMonth(
-                            view.anchor, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false },
+                            shownDay, today, settings.weekStart, onPick = { vm.setAnchor(it); monthOpen = false },
                             modifier = Modifier.heightIn(max = monthMax).verticalScroll(rememberScrollState()),
-                            range = remember(view.view, view.anchor, settings.weekStart) { MiniMonthLayout.shownRange(view.view, view.anchor, settings.weekStart) },
+                            range = remember(view.view, shownDay, settings.weekStart) { MiniMonthLayout.shownRange(view.view, shownDay, settings.weekStart) },
                             dots = { d -> DayDots.colors(Dates.startOfDay(d, zone), Dates.startOfDay(d.plusDays(1), zone), dotItems, { it.first }, { it.second }, { it.third }) },
                         )
                     }

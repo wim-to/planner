@@ -459,7 +459,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _now.value = System.currentTimeMillis()
                 _minute.value = minuteOf(_now.value)
-                delay(if (repo.runningEntry() != null) 1000 else 30_000)
+                // Every second while a timer runs, in Notion or Toggl; one that starts wakes the clock at once.
+                if (repo.timerRuns()) delay(1000) else withTimeoutOrNull(30_000) { repo.state.first { repo.timerRuns() } }
             }
         }
     }

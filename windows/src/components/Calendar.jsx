@@ -78,7 +78,7 @@ import {
 } from "../lib/dayLabels.js";
 import { CompactIcon } from "./compactIcons.jsx";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
-import { afterTouch } from "../lib/dragHold.js";
+import { afterTouch, swallowTouchEnd } from "../lib/dragHold.js";
 import { pointerGesture } from "../lib/pointerGesture.js";
 import { dwelt, edgeStep } from "../lib/edgeScroll.js";
 import {
@@ -804,7 +804,14 @@ function DayHead({ day, today, total, onOpen, count = 1 }) {
     // Holding the date makes a whole-day item too, as in the month and on the phone (Wim, 2026-12-18).
     const held = useRef(false);
     const touch = useRef(false);
-    const press = useMemo(() => createLongPress(() => openAllDay(openPanel, day)), [openPanel, day]);
+    const press = useMemo(
+        () =>
+            createLongPress(() => {
+                if (touch.current) swallowTouchEnd(window);
+                openAllDay(openPanel, day);
+            }),
+        [openPanel, day],
+    );
     useEffect(() => () => press.cancel(), [press]);
     return (
         <div
@@ -2045,7 +2052,9 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
         () =>
             createLongPress(({ x }) => {
                 const r = row.current?.getBoundingClientRect();
-                if (r) openAllDay(openPanel, week[weekColumn(x, r.left, r.width)]);
+                if (!r) return;
+                if (pointer.current === "touch") swallowTouchEnd(window);
+                openAllDay(openPanel, week[weekColumn(x, r.left, r.width)]);
             }),
         [openPanel, week],
     );
@@ -2246,36 +2255,46 @@ function ScheduleList({ start }) {
     const jump = useStore((s) => s.monthJump.n);
     const jumped = useRef(jump);
     const ownScroll = useRef(false);
+    // The list still begins at the day that was asked for (no earlier weeks added since).
+    const atStart = useRef(true);
     useLayoutEffect(() => {
         const el = scroller.current;
         if (jumped.current !== jump) {
             jumped.current = jump;
             keep.current = null;
             ownScroll.current = el.scrollTop > 0;
+            atStart.current = true;
             el.scrollTop = 0;
+            scheduleFollow.moved();
             return;
         }
         if (el && keep.current != null) {
             el.scrollTop = el.scrollHeight - keep.current;
             keep.current = null;
+            scheduleFollow.moved();
         }
     });
     const earlier = (el) => {
         if (keep.current != null || !list.length) return;
         const from = el.scrollHeight - el.scrollTop;
-        if (earlierSchedule()) keep.current = from;
+        if (!earlierSchedule()) return;
+        keep.current = from;
+        atStart.current = false;
     };
     // Another view opens on the day on top of the list: the list also begins weeks before what is on screen.
     useEffect(() => {
         const topDay = () => {
             // Still at its start: the chosen day itself, also when nothing is on it.
-            if (scroller.current.scrollTop < 8) return null;
+            if (atStart.current && scroller.current.scrollTop < 8) return null;
             const { top } = scroller.current.getBoundingClientRect();
             return [...scroller.current.children].find((x) => x.dataset.day && x.getBoundingClientRect().bottom > top + 1)?.dataset.day || null;
         };
         scheduleFollow.topDay = topDay;
+        scheduleFollow.moved();
         return () => {
-            if (scheduleFollow.topDay === topDay) scheduleFollow.topDay = () => null;
+            if (scheduleFollow.topDay !== topDay) return;
+            scheduleFollow.topDay = () => null;
+            scheduleFollow.moved();
         };
     }, []);
     // Past half a year one scroll towards the end adds one stretch: with nothing planned there, the end
@@ -2289,6 +2308,7 @@ function ScheduleList({ start }) {
         const el = e.currentTarget;
         const down = el.scrollTop > lastTop.current;
         lastTop.current = el.scrollTop;
+        scheduleFollow.moved();
         if (ownScroll.current) {
             ownScroll.current = false;
             return;
@@ -2577,6 +2597,8 @@ function ScheduleEntry({ block, day, t }) {
                             key={task.key}
                             className={!task.missing && listOk ? "movable" : undefined}
                             onPointerDown={(e) => taskDown(e, task)}
+                            // The task opened already: the click would open its event over it.
+                            onClick={(e) => !task.missing && listOk && e.stopPropagation()}
                         >
                             {ins === i && <div className="ins" />}
                             {task.missing ? (

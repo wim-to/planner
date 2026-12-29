@@ -4,7 +4,7 @@
 // (pc-shell, 2026-12-16, as the phone). Panels, keyboard shortcuts, settings and the first-run
 // setup. Forms open in the side panel (Panels.jsx).
 import { initialOf, sizedPhoto } from "./lib/profile.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
     Add20Regular,
     ArrowClockwise20Regular,
@@ -37,6 +37,7 @@ import {
 import { SCROLL_START, scrollStep } from "./lib/scrollAway.js";
 import { sourceId, useStore } from "./store/useStore.js";
 import { RoutinesBoard } from "./components/Routines.jsx";
+import { scheduleFollow } from "./lib/scheduleFollow.js";
 import { parseYMD, periodTitle, shiftAnchor, todayInView, viewRange } from "./lib/dates.js";
 import { SHORTCUTS, shortcutFor } from "./lib/commands.js";
 import { ONBOARDING_KEY, currentStep } from "./lib/onboarding.js";
@@ -354,7 +355,7 @@ function useShortcuts({ blocked, openHelp }) {
                 s.setAnchor(
                     shiftAnchor(
                         view,
-                        parseYMD(s.device.anchor),
+                        parseYMD((view === "schedule" && scheduleFollow.topDay()) || s.device.anchor),
                         action === "next" ? 1 : -1,
                     ),
                 );
@@ -411,7 +412,9 @@ function CalendarNav() {
     const anchor = useStore((s) => s.device.anchor);
     const weekStart = useStore((s) => s.settings.weekStart);
     const { setAnchor } = useStore.getState();
-    const a = parseYMD(anchor);
+    // Planning: the day on top of the list, as its title on the phone; its arrows go on from there.
+    const top = useSyncExternalStore(scheduleFollow.subscribe, scheduleFollow.shown);
+    const a = parseYMD((view === "schedule" && top) || anchor);
     const short = useMedia("(max-width: 1299px)");
     const title = periodTitle(
         view,

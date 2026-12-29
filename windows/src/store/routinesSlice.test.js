@@ -642,3 +642,27 @@ test('the message of a tick names the moment when a routine has several a day (W
   await s.get().tickRoutine({ ...r, times: ['08:00', '20:00'] }, { time: '20:00' });
   assert.equal(said.at(-1), `routines.toastDone: ${r.name} 20:00`);
 });
+
+test('a tick stays while Notion\'s list does not have its page yet, and comes once (audit 2026-12-29, round 3)', async () => {
+  const LOG = VOCABS.nl.log;
+  let listed = [];
+  const made = [];
+  const n = {
+    columns: async (db) => Object.values(db === 'db' ? P : LOG),
+    queryAll: async (db) => (db === 'db' ? [page] : listed),
+    create: async (_, properties) => {
+      made.push({ id: `new-${made.length + 1}`, created_time: new Date().toISOString(), properties });
+      return made.at(-1);
+    },
+  };
+  const s = store(n);
+  s.get().pushUndo = () => {};
+  await s.get().loadRoutines();
+  await s.get().tickRoutine(s.get().routines.list[0], { time: '08:00' });
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1']);
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1'], 'the list lags');
+  listed = made;
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1'], 'once');
+});

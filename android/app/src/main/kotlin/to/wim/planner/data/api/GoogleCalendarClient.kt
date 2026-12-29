@@ -243,10 +243,18 @@ class GoogleCalendarClient(
         return items.mapNotNull { it as? JsonObject }.filter { it.s("status") == "cancelled" && it.o("originalStartTime") != null }.mapNotNull { originalStart(it, zone) }
     }
 
-    /** Answers an invitation: only your own responseStatus changes; Google tells the organizer (sendUpdates=all). */
-    suspend fun respond(calendarId: String, eventId: String, response: String, zone: ZoneId): CalEvent? {
-        val ev = raw(calendarId, eventId)
-        val body = JsonObject(mapOf("attendees" to withResponse(ev.a("attendees"), response)))
+    /**
+     * Answers an invitation: only your own responseStatus changes; Google tells the organizer (sendUpdates=all).
+     * Offline, or while a change of the event waits ([waits]), it starts from the guests [shown] and waits in the queue.
+     */
+    suspend fun respond(calendarId: String, eventId: String, response: String, zone: ZoneId, shown: List<JsonElement>, waits: Boolean): CalEvent? {
+        val attendees = if (waits) shown else try {
+            raw(calendarId, eventId).a("attendees")
+        } catch (e: ApiException) {
+            if (!e.offline) throw e
+            shown
+        }
+        val body = JsonObject(mapOf("attendees" to withResponse(attendees, response)))
         return patch(calendarId, eventId, body, zone, "all")
     }
 
