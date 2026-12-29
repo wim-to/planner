@@ -1355,7 +1355,10 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     /** An .ics file opened with or shared to Planner: one event opens the new-event form, several the list to add. */
     private suspend fun importIcs(text: String?) {
         // A file of a whole calendar takes a while to read: never on the main thread.
-        val events = withContext(Dispatchers.Default) { runCatching { CalendarImport.parseIcs(text, zone) }.getOrDefault(emptyList()) }
+        // One more than the list holds tells that the file has more.
+        val found = withContext(Dispatchers.Default) { runCatching { CalendarImport.parseIcs(text, zone, CalendarImport.MAX_EVENTS + 1) }.getOrDefault(emptyList()) }
+        val events = found.take(CalendarImport.MAX_EVENTS)
+        if (found.size > events.size) _notices.tryEmit(Notice.ImportMore(events.size))
         if (events.isEmpty()) {
             _notices.tryEmit(Notice.ImportNone)
             return

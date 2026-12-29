@@ -218,6 +218,7 @@ export default {
   'import.title': 'Termine hinzufügen',
   'import.add': '{n} hinzufügen',
   'import.none': 'Keine Termine gefunden',
+  'import.more': 'Nur die ersten {n} Termine werden angezeigt',
   'import.notFound': 'Termin nicht gefunden',
   'import.added': 'Termine hinzugefügt: {n}',
   'event.openGoogle': 'In Google Kalender öffnen',

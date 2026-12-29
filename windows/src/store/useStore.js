@@ -61,7 +61,7 @@ import { createTimerPush } from '../lib/timerPush.js';
 import { launchPanel, waitsForData } from '../lib/launchAction.js';
 import { createToggl, createTogglEdits, entryFromToggl, isMadeFrom, isTogglLimit, mapTogglEntries, replaceTogglEntry, shouldLoad, startBillable, startProjectId, togglChanges, togglEntryBody, togglStartBody, TOGGL_PROJECTS_MS } from '../lib/toggl.js';
 import { intlLocale, resolveLang, translate } from '../i18n.js';
-import { parseIcs, parseLink } from '../lib/calendarImport.js';
+import { MAX_EVENTS, parseIcs, parseLink } from '../lib/calendarImport.js';
 import { newStyleFields, onlyStyle, styleFields } from '../lib/eventStyle.js';
 import { followingRepeat, instanceId, occurrenceAt, renamedInstance, withRepeat, withoutCreated } from '../lib/eventRepeat.js';
 import { noteBody, noteFields, noteGuests, noteProperties, notesOfProject, notesQuery, peopleForGuests, rankNotes } from '../lib/meetingNotes.js';
@@ -1574,7 +1574,10 @@ export const useStore = create((set, get) => {
         return true;
       }
       if (link && link.kind === 'existing') return get().openEventById(link.eventId, link.calendarId);
-      const events = link ? link.events : parseIcs(item.text);
+      // One more than the list holds tells that the file has more.
+      const found = link ? link.events : parseIcs(item.text, MAX_EVENTS + 1);
+      const events = found.slice(0, MAX_EVENTS);
+      if (found.length > MAX_EVENTS) toast(t('import.more', { n: MAX_EVENTS }));
       if (!events.length) {
         toast(t('import.none'), 'error');
         return false;

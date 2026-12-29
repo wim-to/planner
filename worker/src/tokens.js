@@ -36,6 +36,7 @@
 import { exchangeToken } from './oauth.js';
 import { NOTION_VERSION } from './proxy.js';
 import { googleUser } from './sync.js';
+import { forgetGtaskAccount } from './gtasktimes.js';
 import { askWriter } from './writerclient.js';
 
 export const TOKEN_SERVICES = ['google', 'notion', 'clickup', 'toggl'];
@@ -606,6 +607,9 @@ async function placeFor(env, sub, service, entry, wanted, fetchImpl, now) {
 
 async function changeTokens(env, sub, { route, method, service, id, raw }, fetchImpl, now, wait) {
   if (route === 'one' && method === 'DELETE') {
+    // Disconnected by the person: its Google Tasks times sign-in goes too, before this one (a try that fails is asked again).
+    const google = service === 'google' ? await load(env, sub, service, id) : null;
+    if (google && google.workspace_name) await forgetGtaskAccount(env, sub, google.workspace_name);
     await remove(env, sub, service, id);
     return json(200, { ok: true });
   }

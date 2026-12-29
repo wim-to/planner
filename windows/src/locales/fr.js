@@ -218,6 +218,7 @@ export default {
   'import.title': 'Ajouter des événements',
   'import.add': 'Ajouter {n}',
   'import.none': 'Aucun événement trouvé',
+  'import.more': 'Seuls les {n} premiers événements sont affichés',
   'import.notFound': 'Événement introuvable',
   'import.added': 'Événements ajoutés : {n}',
   'event.openGoogle': 'Ouvrir dans Google Agenda',
