@@ -12,7 +12,7 @@ import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, routi
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { canDeleteLog, hasSeriesColumns, LOG_DAYS, LOG_PAGES, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, countedMoment, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { canDeleteLog, formatHistory, hasSeriesColumns, historyAfter, LOG_DAYS, LOG_PAGES, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, countedMoment, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { formatTime } from '../lib/format.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
@@ -66,11 +66,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   /** One change of a routine's stock at a time: each reads what the one before it wrote. */
   const stockTurns = new Map();
   // Per pair of databases ("<db>|<log>"): the names they use (lib/routineNames.js), read from their
-  // columns once, and which optional columns they have (Health Connect, Categorie, Voorraad, Duur).
+  // columns once, and which optional columns they have (Health Connect, Categorie, Voorraad, Duur, Eerdere schema's).
   const meta = new Map();
   const metaOf = (c) => {
     const key = `${c.db}|${c.log}`;
-    if (!meta.has(key)) meta.set(key, { vocab: null, hc: { db: false, log: false }, category: false, supply: false, minutes: false });
+    if (!meta.has(key)) meta.set(key, { vocab: null, hc: { db: false, log: false }, category: false, supply: false, minutes: false, history: false });
     return meta.get(key);
   };
   const appVocab = () => vocabFor(resolveLang(get().settings.lang));
@@ -83,6 +83,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       m.category = db.includes(dbV.props.category);
       m.supply = SUPPLY_KEYS.every((k) => db.includes(dbV.props[k]));
       m.minutes = db.includes(dbV.props.minutes);
+      m.history = db.includes(dbV.props.history);
     }
     return m.vocab;
   };
@@ -93,12 +94,13 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   const recheckColumns = async (n, c) => {
     const { db: v } = await names(n, c);
     const m = metaOf(c);
-    if (m.category && m.supply && m.minutes && m.hc.db) return;
+    if (m.category && m.supply && m.minutes && m.history && m.hc.db) return;
     const cols = await soon(() => n.columns(c.db));
     if (!cols) return;
     m.category = m.category || cols.includes(v.props.category);
     m.supply = m.supply || SUPPLY_KEYS.every((k) => cols.includes(v.props[k]));
     m.minutes = m.minutes || cols.includes(v.props.minutes);
+    m.history = m.history || cols.includes(v.props.history);
     if (cols.includes(v.props.hc)) m.hc = { ...m.hc, db: true };
   };
   // Adds an optional column to the routines database the first time it is needed.
@@ -114,9 +116,10 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
   const ensureCatColumn = (n, c) => ensureColumn(n, c, 'category', (v) => ({ [v.props.category]: { select: {} } }));
   const ensureSupplyColumns = (n, c) => ensureColumn(n, c, 'supply', (v) => supplyDbProps(v));
   const ensureMinutesColumn = (n, c) => ensureColumn(n, c, 'minutes', (v) => ({ [v.props.minutes]: { number: {} } }));
+  const ensureHistoryColumn = (n, c) => ensureColumn(n, c, 'history', (v) => ({ [v.props.history]: { rich_text: {} } }));
   const columnsOf = (c) => {
     const m = metaOf(c);
-    return { hc: m.hc.db, category: m.category, supply: m.supply, minutes: m.minutes };
+    return { hc: m.hc.db, category: m.category, supply: m.supply, minutes: m.minutes, history: m.history };
   };
   /** What [read] gives within 4 s, else null: a check that doesn't hold up the write for long. */
   const soon = (read) => Promise.race([read().catch(() => null), new Promise((done) => { setTimeout(done, 4000, null); })]);
@@ -525,10 +528,10 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       if (!c) return;
       const known = c.columns.pairs && typeof c.columns.pairs === 'object' ? c.columns.pairs : {};
       for (const [k, m] of Object.entries(known)) {
-        if (m && m.vocab && m.vocab.db && m.vocab.log) meta.set(k, { vocab: m.vocab, hc: { db: !!(m.hc && m.hc.db), log: !!(m.hc && m.hc.log) }, category: !!m.category, supply: !!m.supply, minutes: !!m.minutes });
+        if (m && m.vocab && m.vocab.db && m.vocab.log) meta.set(k, { vocab: m.vocab, hc: { db: !!(m.hc && m.hc.db), log: !!(m.hc && m.hc.log) }, category: !!m.category, supply: !!m.supply, minutes: !!m.minutes, history: !!m.history });
       }
       // An offline copy of one pair from before several pairs could be chosen.
-      if (c.vocab && !key.includes(',')) meta.set(key, { vocab: c.vocab, hc: { db: !!c.columns.hc, log: !!c.columns.hcLog }, category: !!c.columns.category, supply: !!c.columns.supply, minutes: !!c.columns.minutes });
+      if (c.vocab && !key.includes(',')) meta.set(key, { vocab: c.vocab, hc: { db: !!c.columns.hc, log: !!c.columns.hcLog }, category: !!c.columns.category, supply: !!c.columns.supply, minutes: !!c.columns.minutes, history: !!c.columns.history });
       shownKey = key;
       fresh = false;
       set({ routines: { list: c.list, logs: c.logs, loading: false, error: null, loaded: true } });
@@ -649,6 +652,15 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
             // A tick-off may have changed the stock shown while this one waited for its turn.
             const cur = get().routines.list.find((x) => x.id === r.id);
             const next = known ? { ...mergeRoutine(known, r, now || cur || known), source: r.source, projectId: r.projectId } : r;
+            // Another schedule, paused or resumed: the one before is kept, so the past days stay as they were.
+            // Its column not made (no right to, no answer): the change itself still goes through.
+            if (from) {
+              const history = historyAfter(from, next, allLogs(), new Date());
+              if (formatHistory(history) !== formatHistory(from.history)) {
+                await ensureHistoryColumn(n, c).catch(() => {});
+                if (columnsOf(c).history) next.history = history;
+              }
+            }
             const was = from ? routineProps(from, columnsOf(c), v) : {};
             const props = Object.fromEntries(Object.entries(routineProps(next, columnsOf(c), v)).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k])));
             show(() => next);

@@ -189,6 +189,16 @@ class StatsTest {
     }
 
     @Test
+    fun aPauseAndAnAddedTimeInThePeriodMissNothing() {
+        val pills = Routines.normalize(Routine(id = "r1", name = "Pillen", times = listOf("08:00", "20:00"), history = Routines.parseHistory("< 2026-12-15: daily 08:00\n< 2026-12-16: daily 08:00 paused")))
+        val s = Stats.routines(listOf(pills), listOf(RoutineLog("x", "r1", "2026-12-14", "08:00", "done")), week, now, 1)
+        assertEquals(listOf(1, 1, 0), listOf(s.done, s.total, s.missed))
+        val sport = Routines.normalize(Routine(id = "s1", name = "Sport", repeat = "count", count = 2, period = "week", history = Routines.parseHistory("< 2026-12-09: count 2 week paused")))
+        val last = Stats.routines(listOf(sport), listOf(RoutineLog("y", "s1", "2026-12-10", null, "done")), Stats.window(TimePeriod(TimePeriod.Kind.LAST_WEEK), now, 1), now, 1)
+        assertEquals(listOf(1, 1, 0), listOf(last.done, last.total, last.missed))
+    }
+
+    @Test
     fun moreThanFiveCategoriesFoldIntoOther() {
         fun r(id: String, cat: String) = Routines.normalize(Routine(id = id, name = id, times = listOf("08:00"), category = cat))
         val routines = listOf(r("a", "A"), r("a2", "A"), r("b", "B"), r("c", "C"), r("d", "D"), r("e", "E"), r("f", "F"))

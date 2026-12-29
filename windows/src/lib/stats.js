@@ -5,7 +5,7 @@
 import { addDays, dayStart, parseAny, parseYMD, ymd } from './dates.js';
 import { normalizeListPeriod, normalizePeriod, periodRange } from './timePeriod.js';
 import { entryMinutes } from './timeGroups.js';
-import { beforeCreated, momentStates, countProgress, isDue, unplannedOnly } from './routines.js';
+import { beforeCreated, pastPeriod, pastStates, unplannedOnly } from './routines.js';
 import { RANGE_OF_KIND, datesOn, kindOfRange, normalizeDates, passesDates, passesScope, rangeDays, stillToPlan } from './taskRange.js';
 import { withoutInvoiced } from './timeTracking.js';
 
@@ -236,24 +236,30 @@ function routineShare(r, logs, fromDay, toDay, now, weekStart) {
   const last = new Date(Math.min(toDay.getTime(), addDays(dayStart(now), 1).getTime()));
   if (r.repeat === 'count') {
     const seen = new Set();
+    const period = pastPeriod(r, logs, now, weekStart);
     for (let d = new Date(fromDay); d < last; d = addDays(d, 1)) {
       // Counted in times, as the list shows it ("1 of 2"), the period still running too (as the
       // phone, Wim 2026-12-16: Sport read "0 of 0" while its routines said "0 of 2").
-      const p = countProgress(r, d, logs, weekStart);
+      const p = period(d);
       if (seen.has(p.from)) continue;
       seen.add(p.from);
       const over = p.to <= ymd(now);
       if (over && beforeCreated(r, p)) continue;
       const did = Math.min(p.done, p.target);
-      total += p.target;
       done += did;
+      // Paused in it: what was done counts, the rest wasn't missed.
+      if (over && p.state === 'none') {
+        total += did;
+        continue;
+      }
+      total += p.target;
       if (over) missed += p.target - did;
     }
     return { done, total, missed };
   }
+  const states = pastStates(r, logs, now);
   for (let d = new Date(fromDay); d < last; d = addDays(d, 1)) {
-    if (!isDue(r, d)) continue;
-    for (const s of momentStates(r, d, logs, now)) {
+    for (const s of states(d)) {
       // Skipped moments and the ones still ahead today don't count.
       if (s.state === 'skipped' || s.state === 'open' || s.state === 'planned') continue;
       total += 1;

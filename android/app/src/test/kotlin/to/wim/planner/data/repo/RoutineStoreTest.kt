@@ -1012,4 +1012,30 @@ class RoutineStoreTest {
         undo()
         assertEquals(listOf("08:30" to "planned"), s.state.value.all.map { it.time to it.state })
     }
+
+    @Test fun `pausing keeps the schedule before it - without the right to add its column it still pauses`() = runBlocking {
+        val names = RoutineNames.NL.props
+        val pills = Routine(name = "Pillen", times = listOf("08:00"))
+        suspend fun pauseIn(notion: MemoryRoutines, backend: RoutineBackend = notion): Routine {
+            notion.add("db", to.wim.planner.data.model.Routines.props(pills), created = "2026-12-01T10:00:00.000Z")
+            val s = store(backend)
+            s.load()
+            val r = s.state.value.list.single()
+            return s.save(r.copy(paused = true), r)
+        }
+        val notion = MemoryRoutines()
+        assertEquals(listOf("2026-12-14"), pauseIn(notion).history.map { it.until })
+        assertTrue(notion.pages.values.single().second.o("properties").o(names.history).toString().contains("< 2026-12-14: daily 08:00"))
+
+        val bare = MemoryRoutines()
+        val saved = pauseIn(
+            bare,
+            object : RoutineBackend by bare {
+                override suspend fun props(acct: String, db: String) = bare.props(acct, db).filter { it.first != names.history }
+                override suspend fun addProps(acct: String, db: String, props: JsonObject) = throw IllegalStateException("no")
+            },
+        )
+        assertTrue(saved.paused)
+        assertTrue(saved.history.isEmpty())
+    }
 }

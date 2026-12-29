@@ -14,7 +14,7 @@ const NL = VOCABS.nl;
 export const PROPS = NL.props;
 export const LOG_PROPS = NL.log;
 /** The columns a database may lack: added when first needed, never asked for when picking one. */
-const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays', 'minutes'];
+const OPTIONAL = ['hc', 'category', 'stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays', 'minutes', 'history'];
 
 /** The supply columns (Voorraad), added together the first time a routine gets a supply. */
 export const SUPPLY_KEYS = ['stock', 'unit', 'per', 'pack', 'warnLeft', 'warnDays'];
@@ -92,6 +92,8 @@ export function normalizeRoutine(r = {}) {
     ...(r.edited ? { edited: r.edited } : {}),
     // The day its page was made: nothing was missed before it.
     ...(/^\d{4}-\d{2}-\d{2}$/.test(r.created || '') ? { created: r.created } : {}),
+    // The schedules it had before (historyAfter): what its past days are judged by.
+    ...(Array.isArray(r.history) && r.history.length ? { history: r.history } : {}),
   };
 }
 
@@ -105,7 +107,77 @@ export function mergeRoutine(base, input, now) {
   const out = Object.fromEntries(Object.keys({ ...n, ...i }).map((k) => [k, same(i[k], b[k]) ? n[k] : i[k]]));
   // The supply is several columns: each on its own.
   if (b.supply && i.supply && n.supply) out.supply = Object.fromEntries(Object.keys(i.supply).map((k) => [k, same(i.supply[k], b.supply[k]) ? n.supply[k] : i.supply[k]]));
+  // The past is as Notion has it: a form opened earlier knows less of it.
+  if (n.history) out.history = n.history;
+  else delete out.history;
   return out;
+}
+
+/** What of a schedule decides which moments are due, as text: "daily 08:00 20:00", "days 1,3 08:00", "every 3 2026-12-01", "count 3 week", with " paused" behind it. */
+function scheduleText(r) {
+  const how =
+    r.repeat === 'count' ? `count ${r.count} ${r.period}` : r.repeat === 'days' ? `days ${r.days.join(',')}` : r.repeat === 'every' ? `every ${r.every} ${r.from}` : 'daily';
+  return [how, ...(r.repeat === 'count' ? [] : r.times), ...(r.paused ? ['paused'] : [])].join(' ');
+}
+
+const HISTORY_LINE = /^< (\d{4}-\d{2}-\d{2}): (?:daily|days ([1-7](?:,[1-7])*)|every (\d+) (\d{4}-\d{2}-\d{2})|count (\d+) (day|week|month))((?: \d{2}:\d{2})*)( paused)?$/;
+/** Older schedules than this many days are forgotten: no figure looks back further (Alle: a year). */
+const HISTORY_DAYS = 400;
+/** The most one Notion text holds. */
+const HISTORY_CHARS = 2000;
+
+/** The column Eerdere schema's ([text], one line per schedule) as [{until, ...schedule}], oldest first; a line that isn't one is left out. Android: Routines.parseHistory. */
+export function parseHistory(text) {
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    const m = HISTORY_LINE.exec(line.trim());
+    if (!m) continue;
+    const paused = !!m[8];
+    if (m[5]) out.push({ until: m[1], repeat: 'count', count: clampInt(m[5], 1, 99, 1), period: m[6], paused });
+    else {
+      const times = parseTimes(m[7]);
+      if (m[2]) out.push({ until: m[1], repeat: 'days', days: m[2].split(',').map(Number), times, paused });
+      else if (m[3]) out.push({ until: m[1], repeat: 'every', every: clampInt(m[3], 2, 365, 2), from: m[4], times, paused });
+      else out.push({ until: m[1], repeat: 'daily', times, paused });
+    }
+  }
+  return out.sort((a, b) => (a.until < b.until ? -1 : a.until > b.until ? 1 : 0));
+}
+
+/** [history] as the text of its column: "< 2026-12-29: daily 08:00" is the schedule of every day before that one (back to the line above). */
+export const formatHistory = (history) => (history || []).map((h) => `< ${h.until}: ${scheduleText(h)}`).join('\n');
+
+/**
+ * The past schedules of [after], a routine that was [before]: when its schedule changed or it was
+ * paused or resumed on [now]'s day, the one from before is kept for the days up to today (the first
+ * one of a day counts: what it was for an hour doesn't matter). [logs] tell until when it ran when it
+ * was paused by an app that didn't keep this yet. Android: Routines.historyAfter.
+ */
+export function historyAfter(before, after, logs = [], now = new Date()) {
+  const [was, is] = [normalizeRoutine(before), normalizeRoutine(after)];
+  const today = ymd(now);
+  let out = [...(was.history || [])];
+  if (scheduleText(was) === scheduleText(is) || was.created === today) return out;
+  const since = out.length ? out[out.length - 1].until : '';
+  if (since < today) {
+    const last = was.paused ? lastLogged(was, logs, now) : '';
+    if (last && last > since && last < today) out.push({ until: ymd(addDays(parseYmd(last), 1)), ...scheduleOf({ ...was, paused: false }) });
+    if (!out.length || out[out.length - 1].until < today) out.push({ until: today, ...scheduleOf(was) });
+  }
+  // Paused and resumed on one day: nothing changed.
+  const end = out[out.length - 1];
+  if (end.until === today && scheduleText(end) === scheduleText(is)) out.pop();
+  const oldest = ymd(addDays(now, -HISTORY_DAYS));
+  out = out.filter((h) => h.until > oldest);
+  while (formatHistory(out).length > HISTORY_CHARS) out.shift();
+  return out;
+}
+
+/** The schedule of [r] as [parseHistory] gives it. */
+function scheduleOf(r) {
+  const { repeat, times, days, every, from, count, period, paused } = r;
+  if (repeat === 'count') return { repeat, count, period, paused };
+  return { repeat, ...(repeat === 'days' ? { days } : repeat === 'every' ? { every, from } : {}), times, paused };
 }
 
 const num = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x) * 100) / 100);
@@ -217,6 +289,7 @@ export function routineFromPage(page, v = vocabOfPage('routines', page), dayOf =
     hc: parseLink(text(P.hc)),
     category: p[P.category]?.select?.name || '',
     minutes: p[P.minutes]?.number ?? null,
+    history: parseHistory(text(P.history)),
     supply: P.stock in p
       ? { stock: p[P.stock]?.number, unit: text(P.unit), per: p[P.per]?.number, pack: p[P.pack]?.number, warnLeft: p[P.warnLeft]?.number, warnDays: p[P.warnDays]?.number }
       : null,
@@ -241,6 +314,9 @@ export const hasSupplyColumns = (page, v = NL) => !!page?.properties && SUPPLY_K
 /** Whether a routine page's database has the column Duur. */
 export const hasMinutesColumn = (page, v = NL) => !!page?.properties && v.props.minutes in page.properties;
 
+/** Whether a routine page's database has the column Eerdere schema's. */
+export const hasHistoryColumn = (page, v = NL) => !!page?.properties && v.props.history in page.properties;
+
 /** Whether a routine page's database has the column Categorie. */
 export const hasCategoryColumn = (page, v = NL) => !!page?.properties && v.props.category in page.properties;
 
@@ -260,6 +336,7 @@ export function routineProps(routine, columns = false, v = NL) {
     ...(has.category ? { [P.category]: { select: r.category ? { name: r.category } : null } } : {}),
     ...(has.supply ? supplyProps(r.supply, v) : {}),
     ...(has.minutes ? { [P.minutes]: { number: r.minutes } } : {}),
+    ...(has.history ? { [P.history]: rt(formatHistory(r.history)) } : {}),
     [P.name]: { title: [{ type: 'text', text: { content: r.name } }] },
     [P.icon]: rt(r.icon),
     [P.times]: rt(r.repeat === 'count' ? r.times.slice(0, 1).join('') : r.times.join(', ')),
@@ -318,6 +395,7 @@ export function routinesDbProps(v = NL) {
     [P.hc]: { rich_text: {} },
     [P.category]: { select: { options: [] } },
     [P.minutes]: { number: {} },
+    [P.history]: { rich_text: {} },
     ...supplyDbProps(v),
   };
 }
@@ -566,10 +644,15 @@ export function countDueNow(routine, logs, now = new Date(), weekStart = 1) {
 export const dayEntry = (routine, day, logs) =>
   logs.find((l) => sameId(l.routine, routine.id) && l.day === ymd(day) && l.state === 'done' && (routine.period === 'day' || !l.time)) || null;
 
+const closed = (s) => s.state === 'done' || s.state === 'skipped';
+
 /** How a day went for a fixed-moment routine: none (not due), future, done, partial, skipped or missed. */
 export function dayState(routine, day, logs, now = new Date()) {
   if (ymd(day) > ymd(now)) return 'future';
-  const states = momentStates(routine, day, logs, now);
+  return dayStateOf(momentStates(routine, day, logs, now));
+}
+
+function dayStateOf(states) {
   if (!states.length) return 'none';
   // What was skipped doesn't count: the rest of the day tells how it went.
   const counted = states.filter((s) => s.state !== 'skipped');
@@ -581,45 +664,94 @@ export function dayState(routine, day, logs, now = new Date()) {
 }
 
 /** The last day ("YYYY-MM-DD") something was logged for [routine], up to [now]; '' without one. */
-const lastLogged = (routine, logs, now) => logs.reduce((last, l) => (l.state !== 'planned' && l.day > last && l.day <= ymd(now) && sameId(l.routine, routine.id) ? l.day : last), '');
+function lastLogged(routine, logs, now) {
+  return logs.reduce((last, l) => (l.state !== 'planned' && l.day > last && l.day <= ymd(now) && sameId(l.routine, routine.id) ? l.day : last), '');
+}
+
+/** What a routine is counted in: moments of a day, or times per day, week or month. */
+const kindOf = (r) => (r.repeat === 'count' ? r.period : 'moments');
 
 /**
- * [routine] as its history counts it on a day: a paused one up to its last logged day as if it ran
- * (when it was paused isn't kept), else pausing would wipe what was done. Android: Routines.asItRan.
+ * [routine] as it was on a day ("YYYY-MM-DD"), by its past schedules (`history`). One that was counted
+ * another way then (moments, now times per week) is judged by today's schedule, else the streak would
+ * mix days and weeks. Paused by an app that didn't keep when: up to its last logged day as if it ran,
+ * else pausing would wipe what was done. Android: Routines.asItWas.
  */
-function asItRan(routine, logs, now) {
-  if (!routine.paused) return () => routine;
-  const last = lastLogged(routine, logs, now);
+export function asItWas(routine, logs, now) {
+  const kind = kindOf(routine);
+  const past = (routine.history || []).map((h) => ({ until: h.until, r: kindOf(h) === kind ? { ...routine, ...h } : { ...routine, paused: h.paused } }));
+  const since = past.length ? past[past.length - 1].until : '';
+  const last = routine.paused ? lastLogged(routine, logs, now) : '';
   const ran = { ...routine, paused: false };
-  return (day) => (ymd(day) <= last ? ran : routine);
+  return (day) => past.find((h) => day < h.until)?.r || (day <= last && day > since ? ran : routine);
 }
 
 /**
- * The streak: due days (count routines: periods) in a row that were fully done, back from today.
- * Today (this period) counts once done and never breaks the streak, also not with a moment that is late. A
- * skipped day neither breaks nor adds. Looks back LOG_DAYS days at most (what is loaded).
+ * The moments of a fixed-moment routine on a day (a Date) with their states, by the schedule of that
+ * day. On a day it changed, the day counts by the old schedule when that was finished (a moment added
+ * in the evening isn't missed); on the day it was paused or resumed nothing counts as missed.
+ * Android: Routines.pastStates.
+ */
+export function pastStates(routine, logs, now = new Date()) {
+  const on = asItWas(routine, logs, now);
+  const changes = new Set((routine.history || []).map((h) => h.until));
+  return (day) => {
+    const key = ymd(day);
+    const r = on(key);
+    if (!changes.has(key)) return isDue(r, day) ? momentStates(r, day, logs, now) : [];
+    const states = momentStates(r, day, logs, now);
+    const before = on(ymd(addDays(day, -1)));
+    if (before.paused) return states.filter((s) => s.state !== 'missed');
+    const old = momentStates(before, day, logs, now);
+    if (old.length && old.every(closed)) return old;
+    return r.paused ? old.filter(closed) : states;
+  };
+}
+
+/**
+ * How the period of a count routine that holds a day (a Date) went, by its schedules then:
+ * countProgress with the lowest target it had in a period that is over, and `state`: done, missed, or
+ * none when it was paused in it (nothing was missed). Android: Routines.pastPeriod.
+ */
+export function pastPeriod(routine, logs, now = new Date(), weekStart = 1) {
+  const on = asItWas(routine, logs, now);
+  const today = ymd(now);
+  return (day) => {
+    const p = countProgress(routine, day, logs, weekStart);
+    let paused = false;
+    let target = null;
+    for (let d = parseYmd(p.from); ymd(d) < p.to && ymd(d) <= today; d = addDays(d, 1)) {
+      const r = on(ymd(d));
+      if (r.paused) paused = true;
+      else if (target == null || r.count < target) target = r.count;
+    }
+    if (p.to <= today && target != null) p.target = target;
+    return { ...p, state: p.done >= p.target ? 'done' : paused ? 'none' : 'missed' };
+  };
+}
+
+/**
+ * The streak: due days (count routines: periods) in a row that were fully done, back from today, each
+ * by the schedule it had then. Today (this period) counts once done and never breaks the streak, also
+ * not with a moment that is late. A skipped or paused day neither breaks nor adds. Looks back LOG_DAYS
+ * days at most (what is loaded).
  */
 export function streak(routine, logs, now = new Date(), weekStart = 1) {
+  let n = 0;
   if (routine.repeat === 'count') {
-    let n = 0;
-    const last = routine.paused ? lastLogged(routine, logs, now) : '';
-    let day = last ? parseYmd(last) : dayStart(now);
-    const first = countProgress(routine, day, logs, weekStart);
-    if (first.done >= first.target) n += 1;
-    for (let i = 0; i < 200; i++) {
-      day = addDays(parseYmd(periodRange(routine.period, day, weekStart)[0]), -1);
-      if (ymd(day) < ymd(addDays(now, -LOG_DAYS))) break;
-      const p = countProgress(routine, day, logs, weekStart);
-      if (p.done < p.target) break;
-      n += 1;
+    const period = pastPeriod(routine, logs, now, weekStart);
+    const stop = ymd(addDays(now, -LOG_DAYS));
+    for (let day = dayStart(now), first = true; first || ymd(day) >= stop; first = false) {
+      const p = period(day);
+      if (p.state === 'done') n += 1;
+      else if (p.state === 'missed' && !first) break;
+      day = addDays(parseYmd(p.from), -1);
     }
     return n;
   }
-  let n = 0;
-  const on = asItRan(routine, logs, now);
+  const states = pastStates(routine, logs, now);
   for (let i = 0; i <= LOG_DAYS; i++) {
-    const day = addDays(now, -i);
-    const s = dayState(on(day), day, logs, now);
+    const s = dayStateOf(states(addDays(now, -i)));
     if (s === 'done') n += 1;
     else if (s === 'none' || s === 'skipped' || i === 0) continue;
     else break;
@@ -632,32 +764,24 @@ export function streak(routine, logs, now = new Date(), weekStart = 1) {
  * that ended in that time): {done, total}. Today is left out because it is not over yet.
  */
 export function rate(routine, logs, now = new Date(), days = 30, weekStart = 1) {
+  let done = 0;
+  let total = 0;
   if (routine.repeat === 'count') {
-    let done = 0;
-    let total = 0;
+    const period = pastPeriod(routine, logs, now, weekStart);
     let day = addDays(parseYmd(periodRange(routine.period, now, weekStart)[0]), -1);
     const stop = ymd(addDays(now, -days));
-    const last = routine.paused ? lastLogged(routine, logs, now) : null;
-    while (ymd(day) >= stop && total < 400) {
-      const p = countProgress(routine, day, logs, weekStart);
+    while (ymd(day) >= stop) {
+      const p = period(day);
       if (p.from < stop || beforeCreated(routine, p)) break;
-      // Paused since: nothing was missed after the last time.
-      if (last !== null && p.from > last) {
-        day = addDays(parseYmd(p.from), -1);
-        continue;
-      }
-      total += 1;
-      if (p.done >= p.target) done += 1;
+      if (p.state !== 'none') total += 1;
+      if (p.state === 'done') done += 1;
       day = addDays(parseYmd(p.from), -1);
     }
     return { done, total };
   }
-  let done = 0;
-  let total = 0;
-  const on = asItRan(routine, logs, now);
+  const states = pastStates(routine, logs, now);
   for (let i = 1; i <= days; i++) {
-    const day = addDays(now, -i);
-    for (const s of momentStates(on(day), day, logs, now)) {
+    for (const s of states(addDays(now, -i))) {
       if (s.state === 'skipped') continue;
       total += 1;
       if (s.state === 'done') done += 1;
@@ -669,13 +793,14 @@ export function rate(routine, logs, now = new Date(), days = 30, weekStart = 1) 
 /** The last 28 days ending today, oldest first: [{day, state}] for the 4-week grid. */
 export function grid(routine, logs, now = new Date()) {
   const out = [];
-  const on = asItRan(routine, logs, now);
+  const on = asItWas(routine, logs, now);
+  const states = pastStates(routine, logs, now);
   for (let i = 27; i >= 0; i--) {
     const day = addDays(now, -i);
     if (routine.repeat === 'count') {
       const n = logs.filter((l) => sameId(l.routine, routine.id) && l.state === 'done' && l.day === ymd(day)).reduce((a, l) => a + l.count, 0);
-      out.push({ day: ymd(day), state: n <= 0 ? 'none' : routine.period === 'day' && n < routine.count ? 'partial' : 'done' });
-    } else out.push({ day: ymd(day), state: dayState(on(day), day, logs, now) });
+      out.push({ day: ymd(day), state: n <= 0 ? 'none' : routine.period === 'day' && n < on(ymd(day)).count ? 'partial' : 'done' });
+    } else out.push({ day: ymd(day), state: dayStateOf(states(day)) });
   }
   return out;
 }

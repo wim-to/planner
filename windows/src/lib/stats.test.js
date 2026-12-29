@@ -264,6 +264,16 @@ test('Routines: a count routine counts in times, the week still running too; a c
   assert.equal(one.total, 2);
 });
 
+test('Routines: a pause and an added time in the period miss nothing (Wim, 2026-12-29)', () => {
+  const week = statsWindow({ kind: 'week' }, NOW, 1);
+  const pills = { ...normalizeRoutine({ id: 'r1', name: 'Pillen', times: ['08:00', '20:00'] }), history: [{ until: '2026-12-15', repeat: 'daily', times: ['08:00'], paused: false }, { until: '2026-12-16', repeat: 'daily', times: ['08:00'], paused: true }] };
+  const s = routineStats([pills], [{ routine: 'r1', day: '2026-12-14', time: '08:00', state: 'done', count: 1 }], week, NOW, 1);
+  assert.deepEqual([s.done, s.total, s.missed], [1, 1, 0]);
+  const sport = { ...normalizeRoutine({ id: 's1', name: 'Sport', repeat: 'count', count: 2, period: 'week' }), history: [{ until: '2026-12-09', repeat: 'count', count: 2, period: 'week', paused: true }] };
+  const last = routineStats([sport], [{ routine: 's1', day: '2026-12-10', time: null, state: 'done', count: 1 }], { from: addDays(NOW, -7), to: addDays(NOW, -6), prevFrom: addDays(NOW, -8), prevTo: addDays(NOW, -7) }, NOW, 1);
+  assert.deepEqual([last.done, last.total, last.missed], [1, 1, 0]);
+});
+
 test('Taken: a completed task counts on the day it was done, a Notion one on its date, else its last edit (audit 2026-12-23, round 9)', () => {
   const done = [
     { key: 'cu', src: 'clickup', done: true, doneAt: String(Date.parse('2026-12-16T08:00:00+01:00')) }, // no dates at all

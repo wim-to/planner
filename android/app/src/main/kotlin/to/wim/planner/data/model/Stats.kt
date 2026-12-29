@@ -206,27 +206,32 @@ object Stats {
             // Counted in times, as the list shows it ("1 of 2"), the period still running too
             // (Wim, 2026-12-16: Sport read "0 of 0" while its routines said "0 of 2").
             val seen = HashSet<String>()
+            val period = Routines.pastPeriod(r, logs, now, weekStart)
             while (d.isBefore(last)) {
-                val p = Routines.countProgress(r, d, logs, weekStart)
+                val (p, state) = period(d)
                 d = d.plusDays(1)
                 if (!seen.add(p.from)) continue
                 val over = p.to <= today.toString()
                 if (over && Routines.beforeCreated(r, p)) continue
                 val did = minOf(p.done, p.target)
-                total += p.target
                 done += did
+                // Paused in it: what was done counts, the rest wasn't missed.
+                if (over && state == "none") {
+                    total += did
+                    continue
+                }
+                total += p.target
                 if (over) missed += p.target - did
             }
             return Share(done, total, missed)
         }
+        val states = Routines.pastStates(r, logs, now)
         while (d.isBefore(last)) {
-            if (Routines.isDue(r, d)) {
-                for (s in Routines.momentStates(r, d, logs, now)) {
-                    // Skipped moments and the ones still ahead today don't count.
-                    if (s.state == "skipped" || s.state == "open" || s.state == "planned") continue
-                    total++
-                    if (s.state == "done") done++
-                }
+            for (s in states(d)) {
+                // Skipped moments and the ones still ahead today don't count.
+                if (s.state == "skipped" || s.state == "open" || s.state == "planned") continue
+                total++
+                if (s.state == "done") done++
             }
             d = d.plusDays(1)
         }

@@ -51,12 +51,35 @@ data class Routine(
     val edited: String = "",
     /** The day its page was made ("YYYY-MM-DD"): nothing was missed before it; null when that isn't known. */
     val created: String? = null,
+    /** The schedules it had before ([Routines.historyAfter]), oldest first: what its past days are judged by. */
+    val history: List<PastSchedule> = emptyList(),
 ) {
     val isCount: Boolean get() = repeat == "count"
 
     /** The id the log's relation uses (without dashes). */
     val key: String get() = id.orEmpty().replace("-", "")
 }
+
+/**
+ * A schedule a routine had on every day before [until] ("YYYY-MM-DD", back to the one before it): what
+ * decides which moments were due, and whether it was paused. Kept as a line of text in the column
+ * Eerdere schema's ([Routines.formatHistory]). Windows: lib/routines.js parseHistory.
+ */
+@Serializable
+data class PastSchedule(
+    val until: String,
+    val repeat: String = "daily",
+    val times: List<String> = emptyList(),
+    val days: List<Int> = emptyList(),
+    val every: Int = 2,
+    val from: String? = null,
+    val count: Int = 1,
+    val period: String = "day",
+    val paused: Boolean = false,
+)
+
+/** How a count routine's period went ([Routines.pastPeriod]): [state] done, missed, or none when it was paused in it. */
+data class PastPeriod(val progress: CountProgress, val state: String)
 
 /**
  * A routine's supply (Voorraad): how much is left ([stock], may go below 0), its [unit]
@@ -112,6 +135,7 @@ data class RoutinesCache(
     val category: Boolean = false,
     val supply: Boolean = false,
     val minutes: Boolean = false,
+    val history: Boolean = false,
     /** Per pair of databases ("<db>|<log>", several since 2026-12-16) the same as the fields above. */
     val dbs: Map<String, RoutinesCacheDb> = emptyMap(),
     /** When the log in this copy was last read whole and last brought up to date (ms): the next load reads only what changed since. */
@@ -131,6 +155,7 @@ data class RoutinesCacheDb(
     val category: Boolean = false,
     val supply: Boolean = false,
     val minutes: Boolean = false,
+    val history: Boolean = false,
 )
 
 /** A moment of a day with its state: done, skipped, planned, missed or open. */
@@ -472,6 +497,7 @@ object Routines {
                     null
                 },
                 minutes = p.o(c.minutes).d("number")?.let { Math.round(it).toInt() },
+                history = parseHistory(text(c.history)),
             ),
         )
     }
@@ -555,16 +581,92 @@ object Routines {
         )
     }
 
+    /** What of a schedule decides which moments are due, as text: "daily 08:00 20:00", "days 1,3 08:00", "every 3 2026-12-01", "count 3 week", with " paused" behind it. */
+    private fun scheduleText(x: PastSchedule): String = buildList {
+        add(
+            when (x.repeat) {
+                "count" -> "count ${x.count} ${x.period}"
+                "days" -> "days ${x.days.joinToString(",")}"
+                "every" -> "every ${x.every} ${x.from}"
+                else -> "daily"
+            },
+        )
+        if (x.repeat != "count") addAll(x.times)
+        if (x.paused) add("paused")
+    }.joinToString(" ")
+
+    /** The schedule of [r] until [until], only with the fields its kind uses. */
+    private fun scheduleOf(r: Routine, until: String): PastSchedule = when (r.repeat) {
+        "count" -> PastSchedule(until, "count", count = r.count, period = r.period, paused = r.paused)
+        "days" -> PastSchedule(until, "days", r.times, days = r.days, paused = r.paused)
+        "every" -> PastSchedule(until, "every", r.times, every = r.every, from = r.from, paused = r.paused)
+        else -> PastSchedule(until, "daily", r.times, paused = r.paused)
+    }
+
+    private val HISTORY_LINE = Regex("^< (\\d{4}-\\d{2}-\\d{2}): (?:daily|days ([1-7](?:,[1-7])*)|every (\\d+) (\\d{4}-\\d{2}-\\d{2})|count (\\d+) (day|week|month))((?: \\d{2}:\\d{2})*)( paused)?$")
+
+    /** Older schedules than this many days are forgotten: no figure looks back further (Alle: a year). */
+    private const val HISTORY_DAYS = 400L
+
+    /** The most one Notion text holds. */
+    private const val HISTORY_CHARS = 2000
+
+    /** The column Eerdere schema's ([text], one line per schedule), oldest first; a line that isn't one is left out. Windows: parseHistory. */
+    fun parseHistory(text: String?): List<PastSchedule> = text.orEmpty().split('\n').mapNotNull { line ->
+        val m = HISTORY_LINE.find(line.trim())?.groupValues ?: return@mapNotNull null
+        val paused = m[8].isNotEmpty()
+        val times = parseTimes(m[7])
+        val date = { x: String -> runCatching { LocalDate.parse(x) }.getOrNull()?.toString() }
+        val until = date(m[1]) ?: return@mapNotNull null
+        when {
+            m[5].isNotEmpty() -> PastSchedule(until, "count", count = (m[5].toIntOrNull() ?: 1).coerceIn(1, 99), period = m[6], paused = paused)
+            m[2].isNotEmpty() -> PastSchedule(until, "days", times, days = m[2].split(',').map { it.toInt() }, paused = paused)
+            m[3].isNotEmpty() -> PastSchedule(until, "every", times, every = (m[3].toIntOrNull() ?: 2).coerceIn(2, 365), from = date(m[4]) ?: return@mapNotNull null, paused = paused)
+            else -> PastSchedule(until, "daily", times, paused = paused)
+        }
+    }.sortedBy { it.until }
+
+    /** [history] as the text of its column: "< 2026-12-29: daily 08:00" is the schedule of every day before that one (back to the line above). */
+    fun formatHistory(history: List<PastSchedule>): String = history.joinToString("\n") { "< ${it.until}: ${scheduleText(it)}" }
+
+    /**
+     * The past schedules of [after], a routine that was [before]: when its schedule changed or it was
+     * paused or resumed on [today], the one from before is kept for the days up to today (the first one
+     * of a day counts: what it was for an hour doesn't matter). [logs] tell until when it ran when it was
+     * paused by an app that didn't keep this yet. Windows: historyAfter.
+     */
+    fun historyAfter(before: Routine, after: Routine, logs: List<RoutineLog>, today: LocalDate): List<PastSchedule> {
+        val was = normalize(before)
+        val now = today.toString()
+        val old = scheduleOf(was, now)
+        val new = scheduleText(scheduleOf(normalize(after), now))
+        if (scheduleText(old) == new || was.created == now) return was.history
+        val out = was.history.toMutableList()
+        val since = out.lastOrNull()?.until.orEmpty()
+        if (since < now) {
+            val last = if (was.paused) lastLogged(was, logs, today)?.toString() else null
+            if (last != null && last > since && last < now) out += scheduleOf(was.copy(paused = false), LocalDate.parse(last).plusDays(1).toString())
+            if (out.isEmpty() || out.last().until < now) out += old
+        }
+        // Paused and resumed on one day: nothing changed.
+        if (out.last().until == now && scheduleText(out.last()) == new) out.removeAt(out.lastIndex)
+        val oldest = today.minusDays(HISTORY_DAYS).toString()
+        out.removeAll { it.until <= oldest }
+        while (formatHistory(out).length > HISTORY_CHARS) out.removeAt(0)
+        return out
+    }
+
     /**
      * A routine's Notion properties (for a new page or an update). [hcColumn]: the database has the
      * column "Health Connect" (without it the link is left out, so a database without one still works).
      */
-    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false, supplyColumns: Boolean = false, minutesColumn: Boolean = false): JsonObject {
+    fun props(routine: Routine, hcColumn: Boolean = false, v: RoutineVocab = NL, catColumn: Boolean = false, supplyColumns: Boolean = false, minutesColumn: Boolean = false, historyColumn: Boolean = false): JsonObject {
         val r = normalize(routine)
         val c = v.props
         return JsonObject(
             (if (supplyColumns) supplyProps(r.supply, v) else emptyMap()) +
                 (if (minutesColumn) mapOf(c.minutes to jsonOf("number" to r.minutes)) else emptyMap()) +
+                (if (historyColumn) mapOf(c.history to rt(formatHistory(r.history))) else emptyMap()) +
                 (if (hcColumn) mapOf(c.hc to rt(HealthLinks.format(r.hc))) else emptyMap()) +
                 (if (catColumn) mapOf(c.category to select(r.category.ifEmpty { null })) else emptyMap()) + mapOf(
                 c.name to title(r.name),
@@ -607,6 +709,7 @@ object Routines {
                 c.hc to jsonOf("rich_text" to emptyMap<String, Any>()),
                 c.category to jsonOf("select" to options(emptyList())),
                 c.minutes to jsonOf("number" to emptyMap<String, Any>()),
+                c.history to jsonOf("rich_text" to emptyMap<String, Any>()),
             ) + supplyDbProps(v),
         )
     }
@@ -633,7 +736,7 @@ object Routines {
     fun missingProps(log: Boolean, props: List<Pair<String, String>>, fallback: RoutineVocab = NL): List<String> {
         val v = RoutineNames.detect(log, props.map { it.first }, fallback)
         val want = if (log) logDbProps("x", v) else routinesDbProps(v)
-        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category, v.props.minutes) + v.props.supply
+        val optional = if (log) setOf(v.log.hc) else setOf(v.props.hc, v.props.category, v.props.minutes, v.props.history) + v.props.supply
         val have = props.toMap()
         return want.entries.filter { it.key !in optional }.filter { (name, conf) ->
             val type = (conf as JsonObject).keys.first()
@@ -945,7 +1048,10 @@ object Routines {
     /** How a day went for a fixed-moment routine: none (not due), future, done, partial, skipped, missed or open. */
     fun dayState(r: Routine, day: LocalDate, logs: List<RoutineLog>, now: LocalDateTime): String {
         if (day > now.toLocalDate()) return "future"
-        val states = momentStates(r, day, logs, now)
+        return dayStateOf(momentStates(r, day, logs, now))
+    }
+
+    private fun dayStateOf(states: List<MomentState>): String {
         // What was skipped doesn't count: the rest of the day tells how it went.
         val counted = states.filter { it.state != "skipped" }
         return when {
@@ -962,42 +1068,95 @@ object Routines {
     private fun lastLogged(r: Routine, logs: List<RoutineLog>, today: LocalDate): LocalDate? =
         logsOf(r, logs).filter { it.state != "planned" && it.day <= today.toString() }.maxOfOrNull { it.day }?.let(LocalDate::parse)
 
+    /** What a routine is counted in: moments of a day, or times per day, week or month. */
+    private fun kindOf(repeat: String, period: String) = if (repeat == "count") period else "moments"
+
     /**
-     * [r] as its history counts it on a day: a paused one up to its last logged day as if it ran (when
-     * it was paused isn't kept), else pausing would wipe what was done. Windows: lib/routines.js asItRan.
+     * [r] as it was on a day, by its past schedules ([Routine.history]). One that was counted another way
+     * then (moments, now times per week) is judged by today's schedule, else the streak would mix days
+     * and weeks. Paused by an app that didn't keep when: up to its last logged day as if it ran, else
+     * pausing would wipe what was done. Windows: lib/routines.js asItWas.
      */
-    private fun asItRan(r: Routine, logs: List<RoutineLog>, today: LocalDate): (LocalDate) -> Routine {
-        val last = (if (r.paused) lastLogged(r, logs, today) else null) ?: return { r }
+    private fun asItWas(r: Routine, logs: List<RoutineLog>, today: LocalDate): (LocalDate) -> Routine {
+        val kind = kindOf(r.repeat, r.period)
+        val past = r.history.map { h ->
+            h.until to if (kindOf(h.repeat, h.period) == kind) {
+                r.copy(repeat = h.repeat, times = h.times, days = h.days, every = h.every, from = h.from, count = h.count, period = h.period, paused = h.paused)
+            } else {
+                r.copy(paused = h.paused)
+            }
+        }
+        val since = past.lastOrNull()?.first.orEmpty()
+        val last = (if (r.paused) lastLogged(r, logs, today) else null)?.toString().orEmpty()
         val ran = r.copy(paused = false)
-        return { day -> if (day <= last) ran else r }
+        return { d ->
+            val day = d.toString()
+            past.firstOrNull { day < it.first }?.second ?: if (day <= last && day > since) ran else r
+        }
     }
 
     /**
-     * Due days (count routines: periods) in a row that were fully done, back from today. Today counts
-     * once done and never breaks it, also not with a moment that is late; a skipped day neither breaks nor adds.
+     * The moments of a fixed-moment routine on a day with their states, by the schedule of that day. On a
+     * day it changed, the day counts by the old schedule when that was finished (a moment added in the
+     * evening isn't missed); on the day it was paused or resumed nothing counts as missed. Windows: pastStates.
+     */
+    fun pastStates(r: Routine, logs: List<RoutineLog>, now: LocalDateTime): (LocalDate) -> List<MomentState> {
+        val on = asItWas(r, logs, now.toLocalDate())
+        val changes = r.history.mapTo(HashSet()) { it.until }
+        fun shut(s: MomentState) = s.state == "done" || s.state == "skipped"
+        return fun(day: LocalDate): List<MomentState> {
+            val then = on(day)
+            if (day.toString() !in changes) return if (isDue(then, day)) momentStates(then, day, logs, now) else emptyList()
+            val states = momentStates(then, day, logs, now)
+            val before = on(day.minusDays(1))
+            if (before.paused) return states.filter { it.state != "missed" }
+            val old = momentStates(before, day, logs, now)
+            if (old.isNotEmpty() && old.all(::shut)) return old
+            return if (then.paused) old.filter(::shut) else states
+        }
+    }
+
+    /**
+     * How the period of a count routine that holds a day went, by its schedules then: [countProgress] with
+     * the lowest target it had in a period that is over; none when it was paused in it (nothing was
+     * missed). Windows: pastPeriod.
+     */
+    fun pastPeriod(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): (LocalDate) -> PastPeriod {
+        val today = now.toLocalDate()
+        val on = asItWas(r, logs, today)
+        return { day ->
+            val p = countProgress(r, day, logs, weekStart)
+            val end = minOf(LocalDate.parse(p.to), today.plusDays(1))
+            val then = generateSequence(LocalDate.parse(p.from)) { it.plusDays(1) }.takeWhile { it < end }.map(on).toList()
+            val target = then.filter { !it.paused }.minOfOrNull { it.count }.takeIf { p.to <= today.toString() } ?: p.target
+            PastPeriod(p.copy(target = target), if (p.done >= target) "done" else if (then.any { it.paused }) "none" else "missed")
+        }
+    }
+
+    /**
+     * Due days (count routines: periods) in a row that were fully done, back from today, each by the
+     * schedule it had then. Today counts once done and never breaks it, also not with a moment that is
+     * late; a skipped or paused day neither breaks nor adds.
      */
     fun streak(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, weekStart: Int = 1): Int {
         val today = now.toLocalDate()
+        var n = 0
         if (r.isCount) {
-            var n = 0
-            var day = (if (r.paused) lastLogged(r, logs, today) else null) ?: today
-            val first = countProgress(r, day, logs, weekStart)
-            if (first.done >= first.target) n += 1
+            val period = pastPeriod(r, logs, now, weekStart)
             val stop = today.minusDays(LOG_DAYS)
-            repeat(200) {
-                day = LocalDate.parse(periodRange(r.period, day, weekStart).first).minusDays(1)
-                if (day < stop) return n
-                val p = countProgress(r, day, logs, weekStart)
-                if (p.done < p.target) return n
-                n += 1
+            var day = today
+            var first = true
+            while (first || day >= stop) {
+                val p = period(day)
+                if (p.state == "done") n += 1 else if (p.state == "missed" && !first) return n
+                first = false
+                day = LocalDate.parse(p.progress.from).minusDays(1)
             }
             return n
         }
-        var n = 0
-        val on = asItRan(r, logs, today)
+        val states = pastStates(r, logs, now)
         for (i in 0..LOG_DAYS) {
-            val day = today.minusDays(i)
-            when (dayState(on(day), day, logs, now)) {
+            when (dayStateOf(states(today.minusDays(i)))) {
                 "done" -> n += 1
                 "none", "skipped" -> Unit
                 else -> if (i != 0L) return n
@@ -1012,27 +1171,21 @@ object Routines {
         var done = 0
         var total = 0
         if (r.isCount) {
+            val period = pastPeriod(r, logs, now, weekStart)
             var day = LocalDate.parse(periodRange(r.period, today, weekStart).first).minusDays(1)
             val stop = today.minusDays(days.toLong()).toString()
-            val last = if (r.paused) lastLogged(r, logs, today)?.toString().orEmpty() else null
-            while (day.toString() >= stop && total < 400) {
-                val p = countProgress(r, day, logs, weekStart)
-                if (p.from < stop || beforeCreated(r, p)) break
-                // Paused since: nothing was missed after the last time.
-                if (last != null && p.from > last) {
-                    day = LocalDate.parse(p.from).minusDays(1)
-                    continue
-                }
-                total += 1
-                if (p.done >= p.target) done += 1
-                day = LocalDate.parse(p.from).minusDays(1)
+            while (day.toString() >= stop) {
+                val p = period(day)
+                if (p.progress.from < stop || beforeCreated(r, p.progress)) break
+                if (p.state != "none") total += 1
+                if (p.state == "done") done += 1
+                day = LocalDate.parse(p.progress.from).minusDays(1)
             }
             return done to total
         }
-        val on = asItRan(r, logs, today)
+        val states = pastStates(r, logs, now)
         for (i in 1..days) {
-            val day = today.minusDays(i.toLong())
-            for (s in momentStates(on(day), day, logs, now)) {
+            for (s in states(today.minusDays(i.toLong()))) {
                 if (s.state == "skipped") continue
                 total += 1
                 if (s.state == "done") done += 1
@@ -1044,14 +1197,15 @@ object Routines {
     /** The last 28 days ending today, oldest first, for the 4-week grid. */
     fun grid(r: Routine, logs: List<RoutineLog>, now: LocalDateTime): List<GridDay> {
         val today = now.toLocalDate()
-        val on = asItRan(r, logs, today)
+        val on = asItWas(r, logs, today)
+        val states = pastStates(r, logs, now)
         return (27 downTo 0).map { i ->
             val day = today.minusDays(i.toLong())
             if (r.isCount) {
                 val n = logsOf(r, logs).filter { it.state == "done" && it.day == day.toString() }.sumOf { it.count }
-                GridDay(day.toString(), if (n <= 0) "none" else if (r.period == "day" && n < r.count) "partial" else "done")
+                GridDay(day.toString(), if (n <= 0) "none" else if (r.period == "day" && n < on(day).count) "partial" else "done")
             } else {
-                GridDay(day.toString(), dayState(on(day), day, logs, now))
+                GridDay(day.toString(), dayStateOf(states(day)))
             }
         }
     }

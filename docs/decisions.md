@@ -1,5 +1,15 @@
 # Technical decisions
 
+## 2026-12-29: A routine's streak follows the schedule it had then
+
+A streak and percentage judged the past by today's schedule: a pause that ended, or a time that was added, made earlier days read as
+missed. Wim said yes to storing what is needed for it. The earlier schedules are kept in the person's own Notion, in a text column of the
+routines database (Eerdere schema's), made at the first change, as Duur and the supply columns were. Not in the synced settings: the
+routines live in Notion, and there every device and the MCP server read them with the routine itself. One line per schedule, readable in Notion.
+The first change of a day counts, so trying out times leaves nothing behind. When the column can't be made, the change itself still
+goes through. An older version of the app leaves the column alone. What was paused or changed before this version isn't known: a routine that is paused
+now is taken to have run up to its last entry.
+
 ## 2026-12-29: A widget keeps its picture whatever the connection does
 
 Wim saw a widget disappear on a bad connection (issue 519). Reading the code found four ways: the Routines widget waited for Notion before it
@@ -38,8 +48,8 @@ Wim used v3.29 and asked for these changes (issues 506 to 518). They change part
   doesn't fit in the browser's storage (about 5 million characters). Until then nothing was kept. The phone keeps a file and isn't limited.
 - **Place suggestions** are limited to 2000 a day per account, beside 100 a minute, counted in memory. The quota in Google Cloud stays
   the only limit over all accounts together (`docs/sign-in-setup.md`).
-- **Not done, it changes stored data:** a routine's streak and percentage judge the past by today's schedule. After a pause ends, or a time is
-  added, the days before count as missed. Keeping it right needs the pauses and schedule changes to be stored.
+- **Left for Wim, it changes stored data:** a routine's streak and percentage judge the past by today's schedule. Done later that day, see
+  "A routine's streak follows the schedule it had then".
 
 ## 2026-12-28: The phone's views in a floating toolbar, a week row on top, the timer on Tijd
 

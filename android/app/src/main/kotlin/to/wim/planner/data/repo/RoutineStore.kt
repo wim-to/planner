@@ -285,7 +285,7 @@ class RoutineStore(
     /**
      * What one pair of databases uses (Wim, 2026-12-16: a project can have several): the names of its
      * columns ([RoutineNames]) and which optional columns it has (Health Connect, Categorie, Duur,
-     * the supply columns), read once per pair.
+     * Eerdere schema's, the supply columns), read once per pair.
      */
     private class Db(
         val conf: RoutinesConf,
@@ -296,6 +296,7 @@ class RoutineStore(
         var category: Boolean = false,
         var supply: Boolean = false,
         var minutes: Boolean = false,
+        var history: Boolean = false,
     )
 
     private val dbs = HashMap<String, Db>()
@@ -308,7 +309,7 @@ class RoutineStore(
         val cols = backend.props(c.acct, c.db!!).map { it.first }
         val db = RoutineNames.detect(false, cols, appVocab())
         val log = RoutineNames.detect(true, backend.props(c.acct, c.log!!).map { it.first }, db)
-        return Db(c, db, log, category = db.props.category in cols, supply = db.props.supply.all { it in cols }, minutes = db.props.minutes in cols).also { dbs[key] = it }
+        return Db(c, db, log, category = db.props.category in cols, supply = db.props.supply.all { it in cols }, minutes = db.props.minutes in cols, history = db.props.history in cols).also { dbs[key] = it }
     }
 
     /**
@@ -316,11 +317,12 @@ class RoutineStore(
      * "no" from its first read may be long ago (audit 2026-12-22, round 14). No answer: as known.
      */
     private suspend fun recheckColumns(d: Db) {
-        if (d.category && d.supply && d.minutes && d.hc) return
+        if (d.category && d.supply && d.minutes && d.history && d.hc) return
         val cols = soon { backend.props(d.conf.acct, d.conf.db!!).map { it.first } } ?: return
         d.category = d.category || d.db.props.category in cols
         d.supply = d.supply || d.db.props.supply.all { it in cols }
         d.minutes = d.minutes || d.db.props.minutes in cols
+        d.history = d.history || d.db.props.history in cols
         d.hc = d.hc || d.db.props.hc in cols
     }
 
@@ -338,6 +340,12 @@ class RoutineStore(
         if (d.minutes) return
         backend.addProps(d.conf.acct, d.conf.db!!, JsonObject(mapOf(d.db.props.minutes to jsonOf("number" to emptyMap<String, Any>()))))
         d.minutes = true
+    }
+
+    private suspend fun ensureHistoryColumn(d: Db) {
+        if (d.history) return
+        backend.addProps(d.conf.acct, d.conf.db!!, JsonObject(mapOf(d.db.props.history to jsonOf("rich_text" to emptyMap<String, Any>()))))
+        d.history = true
     }
 
     private suspend fun ensureSupplyColumns(d: Db) {
@@ -492,7 +500,7 @@ class RoutineStore(
             key = key,
             list = s.list.filter { real(it.id) },
             logs = s.logs.filter { real(it.id) },
-            dbs = pairs().mapNotNull { c -> dbs["${c.db}|${c.log}"]?.let { d -> "${c.db}|${c.log}" to to.wim.planner.data.model.RoutinesCacheDb(lang(d.db), lang(d.log), d.hc, d.hcLog, d.category, d.supply, d.minutes) } }.toMap(),
+            dbs = pairs().mapNotNull { c -> dbs["${c.db}|${c.log}"]?.let { d -> "${c.db}|${c.log}" to to.wim.planner.data.model.RoutinesCacheDb(lang(d.db), lang(d.log), d.hc, d.hcLog, d.category, d.supply, d.minutes, d.history) } }.toMap(),
             // A pair that couldn't be read has older routines in the copy: the next start reads everything.
             logFullAt = if (unread.isEmpty()) logFullAt else 0,
             logReadAt = if (unread.isEmpty()) logReadAt else 0,
@@ -510,14 +518,14 @@ class RoutineStore(
         shownKey = key
         // The column names came with the copy: a tick-off needs no read of Notion first. A copy from
         // before several pairs (one pair, its fields on the copy itself) counts for that pair.
-        val one = to.wim.planner.data.model.RoutinesCacheDb(c.dbLang, c.logLang, c.hc, c.hcLog, c.category, c.supply, c.minutes)
+        val one = to.wim.planner.data.model.RoutinesCacheDb(c.dbLang, c.logLang, c.hc, c.hcLog, c.category, c.supply, c.minutes, c.history)
         val saved = c.dbs.ifEmpty { if (c.dbLang != null && !key.contains(',')) mapOf(key to one) else emptyMap() }
         for (conf in pairs()) {
             val k = "${conf.db}|${conf.log}"
             val d = saved[k] ?: continue
             val db = RoutineNames.VOCABS[d.dbLang] ?: continue
             val log = RoutineNames.VOCABS[d.logLang] ?: continue
-            dbs[k] = Db(conf, db, log, d.hc, d.hcLog, d.category, d.supply, d.minutes)
+            dbs[k] = Db(conf, db, log, d.hc, d.hcLog, d.category, d.supply, d.minutes, d.history)
         }
         _state.update { it.copy(list = c.list, logs = c.logs, loading = false, error = null, loaded = true, cats = cats(), projects = settings().projects, cached = true) }
         // The copy was up to date then: the first load reads only what changed since.
@@ -776,9 +784,21 @@ class RoutineStore(
                         val on = if (now === known) _state.value.list.firstOrNull { it.id == id } ?: known else now
                         before = now
                         saved = Routines.merge(known, r, on).copy(source = r.source, projectId = r.projectId)
+                        // Another schedule, paused or resumed: the one before is kept, so the past days stay as they were.
+                        // Its column not made (no right to, no answer): the change itself still goes through.
+                        val history = Routines.historyAfter(now, saved, _state.value.all, now().toLocalDate())
+                        if (history != saved.history) {
+                            if (!d.history) try {
+                                ensureHistoryColumn(d)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                            if (d.history) saved = saved.copy(history = history)
+                        }
                         show(saved)
                     }
-                    fun props(x: Routine) = Routines.props(x, d.hc, d.db, d.category, d.supply, d.minutes)
+                    fun props(x: Routine) = Routines.props(x, d.hc, d.db, d.category, d.supply, d.minutes, d.history)
                     val was = before?.let(::props)
                     val changed = JsonObject(props(saved).filter { (k, v) -> was?.get(k) != v })
                     if (changed.isNotEmpty()) backend.update(c.acct, id, changed)
@@ -794,7 +814,7 @@ class RoutineStore(
             return saved
         }
         val page = try {
-            backend.create(c.acct, c.db!!, Routines.props(r, d.hc, d.db, d.category, d.supply, d.minutes))
+            backend.create(c.acct, c.db!!, Routines.props(r, d.hc, d.db, d.category, d.supply, d.minutes, d.history))
         } catch (e: Exception) {
             throw RoutineWriteException(e)
         }
