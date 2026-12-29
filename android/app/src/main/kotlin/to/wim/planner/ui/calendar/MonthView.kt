@@ -86,11 +86,11 @@ private val MONTH_CHIP_GAP = 1.dp
 /** The day number's line. */
 private val MONTH_NUMBER = 20.dp
 
-/** The top of a day tile: 2 dp, the day number and 2 dp under it. */
-private val MONTH_HEAD = MONTH_NUMBER + 4.dp
+/** The top of a day tile: 2 dp, the day number and 1 dp under it. */
+private val MONTH_HEAD = MONTH_NUMBER + 3.dp
 
 /** Space around each day tile. */
-private val MONTH_GAP = 1.dp
+private val MONTH_GAP = 1.5.dp
 
 /**
  * Month, as Google Calendar's (Wim, 2026-12-05): a rounded tile per day, five weeks filling the area
@@ -247,7 +247,7 @@ private fun MonthWeek(
         Row(Modifier.fillMaxSize()) {
             week.forEachIndexed { col, d ->
                 MonthDay(
-                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, hovered = d == hovered, shape = monthTileShape(MonthGrid.corners(d, col), d == today), centred = narrow,
+                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, hovered = d == hovered, shape = monthTileShape(MonthGrid.corners(d, col)), centred = narrow,
                     dragging = drag.dragging, primary = primary, onOpen = { onOpen(d) }, onCreate = { onCreate(d) },
                     modifier = Modifier.weight(1f).fillMaxSize(),
                 )
@@ -286,13 +286,13 @@ private val CHIP_ORDER = Comparator<Any> { a, b ->
     }
 }
 
-/** The corners of a month tile: a month's own outer corners are round, today's all of them, the others nearly square. */
-private fun monthTileShape(round: MonthGrid.Corners, today: Boolean): Shape {
-    fun at(on: Boolean) = if (today || on) 16.dp else 4.dp
+/** The corners of a month tile: a month's own outer corners are round, the others as soft as the hour blocks. */
+private fun monthTileShape(round: MonthGrid.Corners): Shape {
+    fun at(on: Boolean) = if (on) 16.dp else 7.dp
     return RoundedCornerShape(topStart = at(round.topStart), topEnd = at(round.topEnd), bottomEnd = at(round.bottomEnd), bottomStart = at(round.bottomStart))
 }
 
-/** A day of the month: a tile joined to the days beside it with its number, today's in a filled circle. */
+/** A day of the month: a tile with its number, today's in a filled circle. */
 @Composable
 private fun MonthDay(
     d: LocalDate,
@@ -314,7 +314,6 @@ private fun MonthDay(
     val tones = calendarTones()
     val fill = when {
         hovered -> scheme.primary.copy(alpha = 0.16f)
-        isToday -> scheme.secondaryContainer
         !inMonth -> tones.outside
         else -> tones.day
     }
@@ -411,7 +410,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, narrow: Boolean, modi
 object MonthGrid {
     /**
      * How many item lines fit in a day tile when the weeks get [height] together: the tile less its
-     * margin (1 dp around) and its top (the day number with 2 dp above and below); each line is a
+     * margin (1.5 dp around) and its top (the day number with 2 dp above and 1 below); each line is a
      * [chip] high chip and a gap, and the last line needs no gap.
      */
     fun linesThatFit(height: Dp, weeks: Int, chip: Dp): Int {

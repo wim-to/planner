@@ -578,6 +578,16 @@ function TimeGrid({ days }) {
     const allDayBars = allDayOpen ? whole : row;
     const { lines } = allDayBars;
     const today = new Date(now);
+    const dateBeside = days.length === 1;
+    const head = (d) => (
+        <DayHead
+            key={ymd(d)}
+            day={d}
+            today={sameDay(d, today)}
+            onOpen={() => openDay(d)}
+            count={days.length}
+        />
+    );
 
     // Opens at the start of the day range; a zoom keeps the time under the pointer. Hours that get another
     // height by themselves (a line more above them, the window resized) keep the time on top.
@@ -610,26 +620,22 @@ function TimeGrid({ days }) {
                 "--hour": `${hourH}px`,
             }}
         >
+            {/* Dag has its date in the hour column, beside the all-day row: no row of its own (Wim, 2026-12-29). */}
+            {!dateBeside && (
             <div
                 className="grid-head gutter"
                 style={{ gridTemplateColumns: cols }}
             >
                 <div />
-                {days.map((d) => (
-                    <DayHead
-                        key={ymd(d)}
-                        day={d}
-                        today={sameDay(d, today)}
-                        onOpen={() => openDay(d)}
-                        count={days.length}
-                    />
-                ))}
+                {days.map(head)}
             </div>
+            )}
             {/* Only as high as the days on screen need and gone when nothing is there (as the phone): the
-                dates then take a whole-day drop. An item on several days is one bar (weekLayout). */}
-            {lines > 0 && (
+                dates then take a whole-day drop. In Dag it is always there, as high as the date. An item on several
+                days is one bar (weekLayout). */}
+            {(dateBeside || lines > 0) && (
             <div
-                className="allday"
+                className={`allday${dateBeside ? " beside" : ""}`}
                 style={{
                     gridTemplateColumns: cols,
                     "--lines": lines,
@@ -637,8 +643,9 @@ function TimeGrid({ days }) {
             >
                 <div
                     className="gutter-label"
-                    onClick={() => openAllDay(openPanel, days[0])}
+                    onClick={dateBeside ? undefined : () => openAllDay(openPanel, days[0])}
                 >
+                    {dateBeside && head(days[0])}
                     {allDayOpen && foldable && (
                         <IconButton
                             className="icon-btn allday-fold"
@@ -731,7 +738,7 @@ function TimeGrid({ days }) {
 }
 
 /**
- * A day's date above the grid; it opens that
+ * A day's date: above its column in 3 dagen and Week, in the hour column in Dag. It opens that
  * day. A whole-day drop on it plans for the whole day (when the all-day row is not there, it is the
  * only place for one); a right-click makes something for the whole day.
  */
@@ -1202,7 +1209,7 @@ function DayColumn({ day, blocks, hourH, today, now }) {
 
     return (
         <div
-            className={`col ${today ? "today" : ""}`}
+            className="col"
             ref={setRefs}
             onPointerDown={onPointerDown}
             // The second click of a double click would take the focus from the form the first one opened.

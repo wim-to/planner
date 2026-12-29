@@ -1,5 +1,19 @@
 # Technical decisions
 
+## 2026-12-29: The hours without lines, the date beside the all-day items
+
+Wim finds Google Calendar's day view cleaner than ours and asked for the same idea in Dag, 3 dagen, Week and Maand; the mockup was agreed
+the same evening, with "Keep desktop Fluent".
+
+- **Android** draws each hour of a day as a soft block on the tinted background, in place of a panel with lines. Dates and all-day items lie
+  straight on that background. Maand's tiles get the same gaps and corners; today's tile is no longer tinted, as its circle says it.
+- **PC and website stay Fluent 2**, so no blocks: one surface with softer lines between hours and days, and a single line above the hours.
+  Today's column lost its tint for the same reason.
+- **Dag has its date in the hour column** on a phone, the PC and the website, beside the all-day items, so its own header row is gone. That row
+  is there without all-day items too: its free room makes a whole-day item and takes a dropped task.
+- The week row stays in Dag (Wim), so the date is on screen twice there. How all-day items fold is unchanged (Wim).
+- A tablet has the hour blocks but keeps its dates on one line above the columns, in Dag too.
+
 ## 2026-12-29: A calmer calendar: today, the past, long events and weekends
 
 Wim's asks of one evening, on every platform.

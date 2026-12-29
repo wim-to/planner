@@ -169,6 +169,16 @@ test("a block in the hour grid shows its time only while its end is dragged (Wim
     }
 });
 
+test("Dag has its date beside the all-day row, which is always there (Wim, 2026-12-29)", () => {
+    const grid = fnSource(read("Calendar.jsx"), "TimeGrid");
+    assert.match(grid, /const dateBeside = days\.length === 1;/);
+    assert.match(grid, /\{!dateBeside && \(\s*<div\s+className="grid-head gutter"/);
+    assert.match(grid, /\{\(dateBeside \|\| lines > 0\) && \(/);
+    assert.match(grid, /\{dateBeside && head\(days\[0\]\)\}/);
+    // The date has its own click there: the column under it would make a second new item.
+    assert.match(grid, /onClick=\{dateBeside \? undefined : /);
+});
+
 test("a routine is its own card, like a task and a time entry (Wim, 2026-12-16)", () => {
     const css = read("../index.css");
     const row = css.match(/\n\.routine-row \{[^}]*\}/);

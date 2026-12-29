@@ -56,7 +56,6 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -280,6 +279,12 @@ internal val BLOCK_RADIUS = 8.dp
 
 private val HOUR = 52.dp
 private val GUTTER = 44.dp
+
+/** Half the gap between the hour blocks, which the events on them keep too. */
+private val CELL_GAP = 1.5.dp
+
+/** Room right of the last column on a phone, so its blocks don't touch the edge of the screen. */
+private val EDGE_ROOM = 4.dp
 
 /** The largest text scale the hour labels follow, so they keep fitting [GUTTER]. */
 private const val HOUR_MAX_SCALE = 1.3f
@@ -536,7 +541,9 @@ fun TimeGrid(
         }
     }
 
-    BoxWithConstraints(modifier) {
+    // The hours, dates and all-day items lie straight on the tinted background (Wim, 2026-12-29).
+    val tones = calendarTones()
+    BoxWithConstraints(modifier.background(tones.backdrop).padding(end = if (phone) EDGE_ROOM else 0.dp)) {
         val colPx = with(density) { ((maxWidth - GUTTER) / n).toPx() }
         val colW = (maxWidth - GUTTER) / n
         val reduced = rememberReducedMotion()
@@ -597,8 +604,10 @@ fun TimeGrid(
             val headerPx = remember { mutableIntStateOf(0) }
             // A date opens Dag; the one day of Dag, and any date held, makes a whole-day item.
             val tapDate = { day: LocalDate -> if (dateTap == HeaderLines.DateTap.NEW_ALL_DAY) onCreateAllDay(day) else onOpenDay(day) }
-            Column(if (phone) Modifier.weight(1f).calendarPanel() else Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth().onSizeChanged { headerPx.intValue = it.height }.padding(top = if (phone) 2.dp else 0.dp)) {
+            // Dag on a phone has its date in the hour column, beside the all-day items: no row of its own (Wim, 2026-12-29).
+            val dateBeside = phone && n == 1
+            Column(Modifier.weight(1f)) {
+            if (!dateBeside) Row(Modifier.fillMaxWidth().onSizeChanged { headerPx.intValue = it.height }) {
                 Spacer(Modifier.width(GUTTER))
                 SlidingDays(shift, colW * shown.size) {
                     shown.forEach { day ->
@@ -641,7 +650,7 @@ fun TimeGrid(
             val foldState = stringResource(if (folded) R.string.state_collapsed else R.string.state_expanded)
             // A tap on a free part of a day there makes something for that whole day; beside it, in
             // the hour column, for the first day shown (Wim, 2026-12-09).
-            if (allDayMode == HeaderLines.AllDay.DROP) {
+            if (!dateBeside && allDayMode == HeaderLines.AllDay.DROP) {
                 // Behind the dates (drawn first) and taking no room: the hours stay where they are.
                 val headerH = with(density) { headerPx.intValue.toDp() }
                 Row(
@@ -664,10 +673,13 @@ fun TimeGrid(
                     }
                 }
             }
-            // Dag on a phone has room for the all-day items as chips.
-            if (phone && n == 1) {
-                if (lines > 0) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).onGloballyPositioned { allDayRow[0] = it }) {
-                    Spacer(Modifier.width(GUTTER))
+            // Dag on a phone has room for the all-day items as chips. The row is there without them too, as high as the
+            // date: the free room makes something for the whole day and takes a dropped task.
+            if (dateBeside) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).onGloballyPositioned { allDayRow[0] = it }) {
+                    Box(Modifier.width(GUTTER), contentAlignment = Alignment.TopCenter) {
+                        DateStack(swipe.base, swipe.base == today, onTap = { tapDate(swipe.base) }, onHold = { onCreateAllDay(swipe.base) }, most = GUTTER)
+                    }
                     DayPages(shift, colW) {
                         shown.forEachIndexed { i, day ->
                             key(day) {
@@ -707,7 +719,7 @@ fun TimeGrid(
                             }
                         }
                         drawn.forEach { bar ->
-                            val at = Modifier.offset(x = colW * bar.first + 1.dp, y = line * bar.line).width(colW * (bar.last - bar.first + 1) - 2.dp).height(line - 2.dp)
+                            val at = Modifier.offset(x = colW * bar.first + CELL_GAP, y = line * bar.line).width(colW * (bar.last - bar.first + 1) - CELL_GAP * 2).height(line - 2.dp)
                             AllDayChip(bar.item, shown[bar.last], model, drag, onOpenEvent, onOpenTask, shown[bar.first], bar.last - bar.first + 1, colW, n >= WeekDays.COUNT, at)
                         }
                         // "+N" on the last line of a folded day: a tap shows the whole row.
@@ -735,7 +747,6 @@ fun TimeGrid(
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val scroll = rememberScrollState()
             // Once: a rotation keeps the hour the grid was scrolled to.
             var placed by rememberSaveable { mutableStateOf(false) }
@@ -781,7 +792,6 @@ fun TimeGrid(
                     if (by != 0f && EdgeScroll.dwelt(since, now)) moved = scroll.scrollBy(by) != 0f
                 }
             }
-            val outline = MaterialTheme.colorScheme.outlineVariant
             val saveZoom by rememberUpdatedState(onZoom)
             val savedZoom by rememberUpdatedState(zoom)
             // While pinching the grid is stretched on the GPU (pinchTarget / laidZoom) around the fingers and only
@@ -848,13 +858,7 @@ fun TimeGrid(
                         .onGloballyPositioned { grid[0] = it },
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().height(hour * (to - from))
-                            .drawBehind {
-                                for (h in 0..(to - from)) {
-                                    val y = h * hourPx
-                                    drawLine(outline, Offset(gutterPx, y), Offset(size.width, y), 1f)
-                                }
-                            },
+                        Modifier.fillMaxWidth().height(hour * (to - from)),
                     ) {
                         // The hours stay put while the days slide.
                         // The hours grow with the text size only so far: past that "08:00" no longer fits the column and broke in two.
@@ -891,7 +895,7 @@ fun TimeGrid(
                                     onSelect = { selectedKey = it },
                                     onResizeEvent = onResizeEvent,
                                     onResizeMoment = onResizeMoment,
-                                    modifier = Modifier.width(colW).fillMaxHeight().drawBehind { drawLine(outline, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) },
+                                    modifier = Modifier.width(colW).fillMaxHeight().hourBlocks(tones.panel, hourPx, to - from, if (n >= WeekDays.COUNT) 5.dp else 7.dp),
                                 )
                                 }
                             }
@@ -905,6 +909,13 @@ fun TimeGrid(
         }
     }
     }
+}
+
+/** Each hour of a day as a soft block, with the background between them in place of lines (Wim, 2026-12-29, as Google Calendar). */
+private fun Modifier.hourBlocks(color: Color, hourPx: Float, hours: Int, radius: Dp): Modifier = drawBehind {
+    val gap = CELL_GAP.toPx()
+    val block = Size(size.width - gap * 2, hourPx - gap * 2)
+    for (h in 0 until hours) drawRoundRect(color, Offset(gap, h * hourPx + gap), block, CornerRadius(radius.toPx()))
 }
 
 /** The time of a block that is being made or dropped, at its top; it may stick out under a short one. */
@@ -1146,7 +1157,8 @@ private fun DayItems(
         Modifier.width(colW).pointerInput(Unit) { detectTapGestures { create() } }
             .then(if (outlined) Modifier.dashedBorder(MaterialTheme.colorScheme.outline, 6.dp) else Modifier)
             .background(if (hovered) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(6.dp))
-            .padding(start = 2.dp, end = 12.dp).heightIn(max = most).verticalScroll(rememberScrollState()),
+            .padding(top = 3.dp)
+            .padding(start = CELL_GAP, end = 8.dp).heightIn(min = textHeight(DATE_STACK) - 4.dp, max = most).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         items.chunked(2).forEach { row ->
@@ -1336,15 +1348,15 @@ private fun DayColumn(
             val top = r.first / 60f * hourPx
             val bottom = r.last / 60f * hourPx
             Box(
-                Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top)).zIndex(1f).padding(1.dp)
+                Modifier.offset(y = dp(top)).width(width).height(dp(bottom - top)).zIndex(1f).padding(CELL_GAP)
                     .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(BLOCK_RADIUS))
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(BLOCK_RADIUS)),
             )
             // Beside the box, not in it: a quarter of an hour is lower than the label.
             TimeTag(Format.minuteLabel(r.first) + "–" + Format.minuteLabel(r.last), Modifier.offset(y = dp(top)).zIndex(1f).padding(3.dp))
         }
-        // Where a block is picked up, in minutes below its start (the box's 1 dp padding included).
-        val padPx = with(density) { 1.dp.toPx() }
+        // Where a block is picked up, in minutes below its start (the box's padding included).
+        val padPx = with(density) { CELL_GAP.toPx() }
         blocks.forEach { b ->
             val p = placement[b.key]
             val cols = p?.columns ?: 1
@@ -1364,7 +1376,7 @@ private fun DayColumn(
             val snapTint = (drag.item as? DragItem.TaskItem)?.takeIf { hitHere?.snapKey == b.key }?.let { model.taskColor(it.task) }
             // A narrow block (every day in Week on a phone) wraps its title over its height (BlockText).
             val narrow = BlockText.narrow((width / cols).value)
-            val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(1.dp)
+            val box = Modifier.offset(x = x, y = dp(top)).width(width / cols).height(h).padding(CELL_GAP)
                 .then(if (snapTint != null) Modifier.border(3.dp, snapTint, RoundedCornerShape(BLOCK_RADIUS)) else Modifier)
             // Keyed: a block keeps its own gesture and state when the blocks around it change.
             key(b.key) {

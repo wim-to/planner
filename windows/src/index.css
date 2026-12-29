@@ -894,6 +894,10 @@ select.input {
 }
 
 /* ---- calendar grid ---- */
+:root {
+    /* The lines between hours and days: softer than a border, so the items stand out (Wim, 2026-12-29). */
+    --grid-line: color-mix(in srgb, var(--border) 60%, var(--surface));
+}
 .cal-banner {
     display: flex;
     align-items: center;
@@ -925,7 +929,6 @@ select.input {
 }
 .day-head {
     padding: 6px 8px;
-    border-left: 1px solid var(--border);
     min-width: 0;
     container-type: inline-size;
     display: flex;
@@ -1002,17 +1005,19 @@ select.input {
 }
 .allday {
     display: grid;
-    border-bottom: 1px solid var(--border);
     background: var(--surface);
 }
-.allday.is-empty .cell {
-    min-height: 20px;
+/* Dates, all-day items and hours are one surface, with a single line above the hours (Wim, 2026-12-29). */
+.cal-grid .grid-head {
+    border-bottom: 0;
+}
+.cal-grid .scroller {
+    border-top: 1px solid var(--border);
 }
 /* A whole-day drop: only the date or all-day cell under the pointer lights up (.drop-target);
    no dashed frames on every day while something is dragged (Wim, 2026-12-17). */
 .allday .cell {
     grid-row: 1;
-    border-left: 1px solid var(--border);
     padding: 2px;
     min-height: calc(var(--lines, 0) * 22px + 2px);
     display: flex;
@@ -1030,6 +1035,32 @@ select.input {
 .allday .allday-fold {
     display: flex;
     margin: 4px 0 0 auto;
+}
+/* Dag: the date in the hour column, the day over the number, and the row at least as high (Wim, 2026-12-29). */
+.allday.beside {
+    padding-top: 4px;
+}
+.allday.beside .gutter-label {
+    padding: 0;
+}
+.allday.beside .cell {
+    min-height: max(calc(var(--lines, 0) * 22px + 2px), 54px);
+}
+.allday.beside .day-head {
+    padding: 0;
+    justify-content: center;
+}
+.allday.beside .day-head button {
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 40px;
+    color: var(--text);
+}
+.allday.beside .day-head .dnum {
+    height: 28px;
+    margin: 0;
+    line-height: 28px;
 }
 /* Over the day cells: the all-day items, an item on several days as one bar. */
 .allday-bars {
@@ -1102,13 +1133,10 @@ select.input {
 }
 .col {
     position: relative;
-    border-left: 1px solid var(--border);
-    background-image: linear-gradient(var(--border) 1px, transparent 1px);
+    border-left: 1px solid var(--grid-line);
+    background-image: linear-gradient(var(--grid-line) 1px, transparent 1px);
     background-size: 100% var(--hour);
     touch-action: pan-y;
-}
-.col.today {
-    background-color: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 .now-line {
     position: absolute;
@@ -1642,8 +1670,8 @@ select.input {
     line-height: 16px;
 }
 .mcell {
-    border-left: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
+    border-left: 1px solid var(--grid-line);
+    border-bottom: 1px solid var(--grid-line);
     padding: 4px;
     cursor: pointer;
     display: flex;

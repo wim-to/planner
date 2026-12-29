@@ -12,9 +12,9 @@ import androidx.compose.ui.graphics.luminance
  * darker than everything around it).
  */
 internal data class CalendarTones(
-    /** Around everything on a phone, with the top bar. */
+    /** Behind the hours, dates and all-day items, and around everything on a phone, with the top bar. */
     val backdrop: Color,
-    /** Under the hours and Planning. */
+    /** An hour block, and under Planning. */
     val panel: Color,
     /** Maand: a day of the chosen month, and one of another month. Weekend days look like the others (Wim, 2026-12-29). */
     val day: Color,
