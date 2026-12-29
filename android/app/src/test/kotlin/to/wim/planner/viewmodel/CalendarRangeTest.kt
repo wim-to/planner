@@ -129,4 +129,13 @@ class SwipeColumnsTest {
         val days = CalendarRange.days(CalView.SCHEDULE, anchor, 1, weeks)
         assertEquals(CalendarRange.days(CalView.SCHEDULE, day, 1, 4), days.takeLast(28))
     }
+
+    @Test
+    fun `Planning is on the day on top of its list, not where the list begins`() {
+        val anchor = java.time.LocalDate.of(2026, 11, 30)
+        val top = java.time.LocalDate.of(2026, 12, 28)
+        assertEquals(top, CalendarRange.shownDay(CalView.SCHEDULE, anchor, top))
+        assertEquals(anchor, CalendarRange.shownDay(CalView.SCHEDULE, anchor, null))
+        assertEquals(anchor, CalendarRange.shownDay(CalView.WEEK, anchor, top))
+    }
 }

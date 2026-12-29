@@ -819,6 +819,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.
+- **The day Planning is on** (Android, 2026-12-29): the day on top of the list, not where the loaded list begins. The title names its
+  month and another view opens on it.
 
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's

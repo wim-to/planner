@@ -111,6 +111,8 @@ fun ScheduleView(
     planAccess: (Task) -> GtaskTimes.Access = { GtaskTimes.Access.ALL },
     /** Whether today's row is on screen, so Vandaag shows only while it is not. */
     onTodayShown: (Boolean) -> Unit = {},
+    /** The day on top of the screen. */
+    onTopDay: (LocalDate) -> Unit = {},
     /** Room under the last row, for what floats over the list's bottom. */
     bottomRoom: Dp = 88.dp,
 ) {
@@ -153,6 +155,10 @@ fun ScheduleView(
     val todayShown by remember(todayRow) { derivedStateOf { todayRow >= 0 && listState.layoutInfo.visibleItemsInfo.any { it.index == todayRow } } }
     val reportToday by rememberUpdatedState(onTodayShown)
     LaunchedEffect(todayShown) { reportToday(todayShown) }
+    val rows by rememberUpdatedState(list)
+    val topDay by remember { derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex)?.first } }
+    val reportTop by rememberUpdatedState(onTopDay)
+    LaunchedEffect(topDay) { topDay?.let { reportTop(it) } }
     // Earlier weeks come in above; every row is keyed by its day, so the day at the top stays in
     // place. Asked at most once a second (a pull reports many scroll steps).
     var askedAt by remember { mutableLongStateOf(0L) }

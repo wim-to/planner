@@ -3,7 +3,6 @@ package to.wim.planner.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import to.wim.planner.ui.calendar.calendarPanel
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -342,10 +341,11 @@ private val NAV_PLACES = listOf(
 private const val NAV_MAX_SCALE = 1.3f
 
 @Composable
-private fun NavLabel(label: Int) {
+private fun NavLabel(label: Int, spoken: String? = null) {
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(NAV_MAX_SCALE))) {
-        Text(stringResource(label), maxLines = 1, softWrap = false)
+        val text = stringResource(label)
+        Text(text, maxLines = 1, softWrap = false, modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = "$text, $spoken" })
     }
 }
 
@@ -355,27 +355,33 @@ private fun PlannerNavBar(main: MainTab, vm: PlannerViewModel, run: TimeEntry?, 
     NavigationBar {
         NAV_PLACES.forEach { p ->
             val on = p.tab == main
+            val runs = if (p.tab == MainTab.TIME && run != null) timerBadge(vm, run) else null
             NavigationBarItem(
                 selected = on,
                 onClick = { onChoose(p.tab) },
                 icon = {
                     val icon = @Composable { Icon(if (on) p.selectedIcon else p.icon, null) }
-                    if (p.tab == MainTab.TIME && run != null) BadgedBox(badge = { TimerBadge(vm, run) }) { icon() } else icon()
+                    if (runs != null) BadgedBox(badge = { TimerBadge(runs) }) { icon() } else icon()
                 },
-                label = { NavLabel(p.label) },
+                // The bar leaves its icons out for a screen reader, so the label says that the timer runs.
+                label = { NavLabel(p.label, runs?.let { stringResource(R.string.timer_runs, it) }) },
             )
         }
     }
 }
 
-/** How long the timer runs ("0:50") on Tijd in the bottom navigation, in view on every tab (Wim, 2026-12-28). */
+/** How long [run] runs ("0:50"), read again once a minute, not every second. */
 @Composable
-private fun TimerBadge(vm: PlannerViewModel, run: TimeEntry) {
+private fun timerBadge(vm: PlannerViewModel, run: TimeEntry): String {
     val tick = vm.now.collectAsState()
-    // Drawn again once a minute, not every second.
     val text by remember(run.start, tick) { derivedStateOf { TimeTracking.badge(tick.value - run.start) } }
-    val spoken = stringResource(R.string.timer_runs, text)
-    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.clearAndSetSemantics { contentDescription = spoken }) {
+    return text
+}
+
+/** The running time on Tijd in the bottom navigation, in view on every tab (Wim, 2026-12-28). */
+@Composable
+private fun TimerBadge(text: String) {
+    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
         Text(text, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
     }
 }
@@ -439,6 +445,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val today = Dates.dayOf(now, zone)
     // Vandaag shows only while today is out of view (Wim, 2026-12-15); Planning and Maand scroll, so they tell whether today's row is on screen.
     var listToday by remember { mutableStateOf(true) }
+    // The day on top of the Planning list, which the title names and another view opens on.
+    var listTop by remember(view.view) { mutableStateOf<LocalDate?>(null) }
+    val shownDay = CalendarRange.shownDay(view.view, view.anchor, listTop)
     // Where Maand is scrolled to: kept here, so Back from a tapped day finds the same weeks.
     val monthScroll = rememberMonthScroll(view.todayRequest)
     val todayShown = if (view.view == CalView.SCHEDULE || view.view == CalView.MONTH) listToday else CalendarRange.todayInView(view.view, view.anchor, days, today)
@@ -851,7 +860,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // The month is cut short when the buttons beside it leave no room for it in full
             // (a phone shows four, five with the offline sign; a wide window has its own layout).
             val barIcons = if (offline || waiting > 0) 5 else 4
-            val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(view.anchor, today), maxWidth.value, barIcons))
+            val shortTitle = narrow || (!wide && Format.titleNeedsShort(Format.monthTitle(shownDay, today), maxWidth.value, barIcons))
             // Reset zoom shows only while Dag, 3 dagen or Week is pinched away from the normal height.
             val calendarBar: @Composable () -> Unit = {
                 TopAppBar(
@@ -860,7 +869,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     title = {
                         // The month view already is a month: its title is only the month's name (Wim, 2026-12-05).
                         if (view.view == CalView.MONTH) {
-                            Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(Format.monthTitle(shownDay, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         } else {
                             // The period is the title; tapping it folds a month out below, as in Google Calendar.
                             val choose = stringResource(R.string.choose_date)
@@ -869,7 +878,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = choose) { monthOpen = !monthOpen }.padding(end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(Format.monthTitle(view.anchor, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Text(Format.monthTitle(shownDay, today, short = shortTitle), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = turn })
                             }
                         }
@@ -910,7 +919,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 selected = VIEWS.firstOrNull { it.view == view.view } ?: VIEWS.first { it.view == CalView.WEEK },
                                 optionLabel = { stringResource(it.label) },
                                 optionIcon = { o, on -> if (on) o.selectedIcon else o.icon },
-                                onChoose = { vm.setView(it.view) },
+                                onChoose = { vm.setView(it.view, shownDay) },
                                 groupLabel = stringResource(R.string.view_label),
                                 modifier = Modifier.weight(1f),
                             )
@@ -961,6 +970,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
                                 onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxSize().calendarPanel(), drag = drag,
                                 bottomRoom = if (wide) FAB_SPACE else ToolbarPlacement.ROOM.dp,
+                                onTopDay = { listTop = it },
                                 planAccess = { t -> vm.repo.planAccess(t) },
                                 onTodayShown = { listToday = it },
                             )
@@ -1269,7 +1279,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     .padding(start = ToolbarPlacement.edge(screenWidth, VIEWS.size).dp, bottom = fabBase + FabPlacement.MARGIN.dp),
             ) {
                 ViewToolbar(
-                    VIEWS.map { o -> ToolbarChoice(stringResource(o.label), if (o.view == view.view) o.selectedIcon else o.icon, o.view == view.view) { vm.setView(o.view) } },
+                    VIEWS.map { o -> ToolbarChoice(stringResource(o.label), if (o.view == view.view) o.selectedIcon else o.icon, o.view == view.view) { vm.setView(o.view, shownDay) } },
                     groupLabel = stringResource(R.string.view_label), width = screenWidth,
                 )
             }

@@ -52,6 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -174,6 +175,14 @@ fun TasksPanel(
     val res = LocalResources.current
     val zone = model.zone
     val today = Dates.dayOf(model.now, zone)
+    // Another project chosen, or none: from the top, where the late tasks are.
+    var listedProject by remember { mutableStateOf(onlyProject) }
+    LaunchedEffect(onlyProject) {
+        if (onlyProject != listedProject) {
+            listedProject = onlyProject
+            listState.scrollToItem(0)
+        }
+    }
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val tasks = if (!showTasks) emptyList() else model.data.tasks.filter { TaskGrouping.inPanel(it, filter, today, model.settings.weekStart, zone) && PanelFilter.itemShown(drawerHidden, it.projectId, it.sourceKey) && PanelFilter.projectChosen(onlyProject, it.projectId) }
     val groups = TaskGrouping.group(tasks, today, model.settings.weekStart, model.settings.projects.map { it.id }) { false }
