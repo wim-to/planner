@@ -361,6 +361,9 @@ check_tap schedule Planning
 check_pref schedule-view view schedule
 adb shell input swipe 540 1700 540 700 400
 sleep 2
+# Far enough that the pull that brings the toolbar back leaves today out of view.
+adb shell input swipe 540 1450 540 450 300
+sleep 1.5
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 # Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
