@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.util.Log
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
@@ -132,6 +133,8 @@ object Widgets {
     suspend fun drawLists(ctx: Context) {
         draw(ctx, PlanningWidget(), PlanningWidgetReceiver::class.java)
         draw(ctx, OverviewWidget(), OverviewWidgetReceiver::class.java)
+        draw(ctx, TasksWidget(), TasksWidgetReceiver::class.java)
+        draw(ctx, RoutinesWidget(), RoutinesWidgetReceiver::class.java)
     }
 
     private fun all(): List<Pair<GlanceAppWidget, Class<*>>> = listOf(
@@ -362,6 +365,16 @@ private fun InAppLanguage(lang: String, content: @Composable () -> Unit) {
 /** Makes [locale] the default one (for Format's dates), when it isn't yet. */
 private fun useDefaultLocale(locale: Locale) {
     if (Locale.getDefault() != locale) Locale.setDefault(locale)
+}
+
+/**
+ * Every Planner widget: when drawing fails, the launcher keeps what the widget showed. Glance would put its
+ * error layout there, and the widget's content was gone until the next refresh (Wim, 2026-12-29).
+ */
+abstract class PlannerWidget : GlanceAppWidget() {
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        Log.w("Planner", "Widget $appWidgetId could not be drawn", throwable)
+    }
 }
 
 /** A widget's title: today's day and date, short ("Do 3 dec"), not a name that says nothing (Wim, 2026-12-03 and 12-05). */
@@ -787,7 +800,7 @@ private fun DueHeading(top: Boolean, count: Int) {
  * The coming two weeks day by day (Wim, 2026-12-06: takes over Vandaag and Planning in twee
  * kolommen), one list that scrolls at every width (Wim, 2026-12-14: no two columns).
  */
-class PlanningWidget : GlanceAppWidget() {
+class PlanningWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -831,7 +844,7 @@ internal fun PlanningContent(st: PlannerState, settings: PlannerSettings, now: L
  * taken). Narrow, one list with the tasks under the days; wide, agenda left and tasks right, each
  * column scrolling on its own (Wim, 2026-12-14).
  */
-class OverviewWidget : GlanceAppWidget() {
+class OverviewWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -901,7 +914,7 @@ internal fun OverviewContent(st: PlannerState, settings: PlannerSettings, now: L
 
 // ------------------------------------------------------------------ 3. Taken
 
-class TasksWidget : GlanceAppWidget() {
+class TasksWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -996,7 +1009,7 @@ class RestartTimerAction : ActionCallback {
  * timed to start again; wide, also what comes next (Wim, 2026-12-06: takes over Volgende and
  * Timer).
  */
-class NowWidget : GlanceAppWidget() {
+class NowWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -1126,7 +1139,7 @@ private fun NextBlock(next: AgendaItem?, today: LocalDate, width: Dp, lines: Int
  * Today as a timeline, with the time worked beside it when wide (Wim, 2026-12-06: takes over
  * Vandaag). Blocks sit at their hour; overlapping ones share the width.
  */
-class DayWidget : GlanceAppWidget() {
+class DayWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -1259,7 +1272,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
  * This week (from the week start). Tall, a row a day with how full it is, its first titles and
  * the deadlines; otherwise seven small timelines side by side.
  */
-class WeekWidget : GlanceAppWidget() {
+class WeekWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -1415,7 +1428,7 @@ private const val LOGGED_LINE = 13f
  * Time worked today per project, with the running timer; wide, also a bar per day of this week
  * (Wim, 2026-12-06: takes over Timer).
  */
-class TimeWidget : GlanceAppWidget() {
+class TimeWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -1536,7 +1549,7 @@ private fun WeekBars(st: PlannerState, entries: List<TimeEntry>, today: LocalDat
  * This month as a grid: today in a filled circle, a ring on days with a deadline, a dot per
  * thing on the day; large enough, the first titles instead of dots.
  */
-class MonthWidget : GlanceAppWidget() {
+class MonthWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -1636,13 +1649,15 @@ private fun MonthDay(d: LocalDate, today: LocalDate, deadline: Boolean, inMonth:
  * (docs/planner-spec.md, "Routines"). The ones with something left first; a tap on a row or the
  * title opens the Routines tab.
  */
-class RoutinesWidget : GlanceAppWidget() {
+class RoutinesWidget : PlannerWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = started(context)
         val store = app.routines
-        if (store.ready() && !store.state.value.loaded) runCatching { store.load() }
+        // Not awaited: on a bad connection that took longer than the drawing may, and nothing showed (Wim, 2026-12-29).
+        // The widget is drawn again when the routines are in.
+        if (store.ready() && !store.state.value.loaded && !store.state.value.loading) app.appScope.launch { runCatching { store.load() } }
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val start = deviceNow(app)
         provideContent {
@@ -1676,7 +1691,7 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
             Spacer(GlanceModifier.height(4.dp))
             when {
                 !ready -> Box(GlanceModifier.fillMaxWidth().clickable(open)) { Muted(ctx.getString(R.string.routine_no_notion)) }
-                rows.isEmpty() -> Muted(ctx.getString(if (st.list.isEmpty()) R.string.routine_empty_title else R.string.routine_none_today))
+                rows.isEmpty() -> routinesNote(st)?.let { Muted(ctx.getString(it)) }
                 else -> {
                     val ids = WidgetData.ListIds()
                     LazyColumn {
@@ -1690,6 +1705,14 @@ internal fun RoutinesContent(st: RoutinesState, ready: Boolean, now: java.time.L
             }
         }
     }
+}
+
+/** What the widget says without a row: never that there are no routines while they couldn't be read. Null: nothing yet. */
+internal fun routinesNote(st: RoutinesState): Int? = when {
+    st.list.isNotEmpty() -> R.string.routine_none_today
+    st.error != null -> if (st.error.offline) R.string.sync_offline_title else R.string.sync_failed_title
+    !st.loaded || st.loading -> null
+    else -> R.string.routine_empty_title
 }
 
 /** A section of the Routines tab ([Routines.widgetSections]) as its heading. */

@@ -273,6 +273,8 @@ export function taskTools(h) {
       pe = null;
       const user = (await ctx.call('clickup', `${CLICKUP_API}user`, { token: t.token })).user || {};
       await ctx.call('clickup', `${CLICKUP_API}task/${enc(t.id)}`, { method: 'PUT', token: t.token, body: dateToClickUp(field, ps, user.timezone || tz, zonedEpoch) });
+    } else if (field === 'deadline') {
+      throw new ToolError(`The planning of "${t.title}" is Google's own deadline, which Google only lets people change in Google Tasks or, with Google Tasks (advanced), in Planner.`);
     } else {
       // Google's API keeps only the day of a task's date.
       if (ps && !isDay(ps)) note.push('Google Tasks keeps only the day, so the task is planned for that day without a time.');

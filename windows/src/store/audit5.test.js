@@ -146,6 +146,17 @@ test('a new Google task gets its deadline and time through Google Tasks times, a
   assert.match(JSON.stringify(s().toasts), /deadline/i);
 });
 
+test("Google's own deadline as the planning is written through Google Tasks times, also for a new task", async () => {
+  await s().loadGtaskTimes(true);
+  useStore.setState((st) => ({ tasks: {}, toasts: [], settings: { ...st.settings, projects: [{ id: 'P', name: 'P', sources: [{ type: 'gtasks', id: 'L', title: 'Lijst', planFrom: 'deadline', dueFrom: 'date' }] }] } }));
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  google.length = 0;
+  await s().createTask({ projectId: 'P', sourceIndex: 0, title: 'Winkel', ps: '2026-12-24', deadline: '2026-12-30' });
+  assert.deepEqual(google.slice(1), [['gtasktimes', { id: 'new1', date: '2026-12-24', tz, email: 'a@x.com' }]]);
+  const made = s().findTask('gtasks:new1');
+  assert.deepEqual([made.ps, made.deadline], ['2026-12-24', '2026-12-30']);
+});
+
 test('a stop of a timer whose start was changed elsewhere stays stopped while Notion lags', async () => {
   const from = (minutes) => new Date(Math.floor(Date.now() / 60000) * 60000 - minutes * 60000).toISOString();
   const pageAt = (start) => ({ id: 'e2', url: 'u', last_edited_time: from(1), properties: { Name: { type: 'title', title: [text('werk')] }, Datum: { type: 'date', date: { start, end: null } }, Status: { type: 'status', status: { name: 'Loopt' } } } });

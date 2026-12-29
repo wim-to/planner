@@ -33,7 +33,7 @@ data class DateModel(val planWhere: String, val planField: String?, val dueWhere
  * the planning (it shows in the calendar) and which one the deadline (it shows in Taken), with no
  * guessing. Each of the two is:
  * - a date field of the service: a Notion date property, ClickUp's start or due date, Google
- *   Tasks' date or (deadline only) its deadline;
+ *   Tasks' date or its deadline;
  * - Planner itself: kept in the synced `planning` document (`plans`, `deadlines`);
  * - nothing: the source's tasks never show there.
  */
@@ -60,6 +60,7 @@ object TaskDates {
     fun choiceField(choice: String): String? = if (choice.startsWith(FIELD)) choice.removePrefix(FIELD) else null
 
     private val CLICKUP_FIELDS = listOf(START_DATE, DUE_DATE)
+    private val GOOGLE_FIELDS = listOf(DATE, DEADLINE_FIELD)
 
     /**
      * The pair made possible: one field is not both, and the tasks always show somewhere. Without a
@@ -91,8 +92,8 @@ object TaskDates {
             fields.deadline?.let(::fieldChoice) ?: if (source.dueFrom == PLANNER) PLANNER else NONE,
         )
         is GoogleTasksSource -> possible(
-            stored(source.planFrom, listOf(DATE)) ?: fieldChoice(DATE),
-            stored(source.dueFrom, listOf(DATE, DEADLINE_FIELD)) ?: fieldChoice(DEADLINE_FIELD),
+            stored(source.planFrom, GOOGLE_FIELDS) ?: fieldChoice(DATE),
+            stored(source.dueFrom, GOOGLE_FIELDS) ?: fieldChoice(DEADLINE_FIELD),
         )
         is ClickUpSource -> {
             val planning = stored(source.planFrom, CLICKUP_FIELDS)
@@ -107,7 +108,19 @@ object TaskDates {
         }
     }
 
+    /**
+     * The choices after [value] was picked as the planning or the deadline. A field the other one uses
+     * swaps the two (Wim, 2026-12-29: Google's deadline could not be picked as the planning). Windows: pickDate.
+     */
+    fun pickPlanning(choices: DateChoices, value: String): DateChoices =
+        DateChoices(value, if (choiceField(value) != null && choices.deadline == value) choices.planning else choices.deadline)
+
+    fun pickDeadline(choices: DateChoices, value: String): DateChoices =
+        DateChoices(if (choiceField(value) != null && choices.planning == value) choices.deadline else choices.planning, value)
+
     /** [source] with these choices: also in the keys older versions of the app read. Windows: datesPatch. */
+    fun withChoices(source: TaskSource, choices: DateChoices): TaskSource = withChoices(source, choices.planning, choices.deadline)
+
     fun withChoices(source: TaskSource, planning: String, deadline: String): TaskSource {
         val pair = possible(planning, deadline)
         val plan = choiceField(pair.planning)
@@ -120,25 +133,24 @@ object TaskDates {
     }
 
     /**
-     * The options of the two drop-downs. What would leave the tasks nowhere, or use a field twice,
-     * can't be picked. [dateProps]: the date properties of a Notion source; a chosen one its
+     * The options of the two drop-downs. What would leave the tasks nowhere can't be picked. [dateProps]: the date properties of a Notion source; a chosen one its
      * database lost stays in the list. Windows: dateOptions.
      */
     fun options(source: TaskSource, choices: DateChoices, dateProps: List<String> = emptyList()): DateOptions {
         val (planFields, dueFields) = when (source) {
             is NotionSource -> dateProps to dateProps
             is ClickUpSource -> CLICKUP_FIELDS to CLICKUP_FIELDS
-            is GoogleTasksSource -> listOf(DATE) to listOf(DATE, DEADLINE_FIELD)
+            is GoogleTasksSource -> GOOGLE_FIELDS to GOOGLE_FIELDS
         }
-        fun list(own: String, other: String, fields: List<String>, noneBlocked: Boolean, plannerBlocked: Boolean): List<DateOption> {
+        fun list(own: String, fields: List<String>, noneBlocked: Boolean, plannerBlocked: Boolean): List<DateOption> {
             val mine = choiceField(own)
             val all = if (mine != null && mine !in fields) listOf(mine) + fields else fields
-            return listOf(DateOption(NONE, null, !noneBlocked), DateOption(PLANNER, null, !plannerBlocked)) + all.map { DateOption(fieldChoice(it), it, fieldChoice(it) != other) }
+            return listOf(DateOption(NONE, null, !noneBlocked), DateOption(PLANNER, null, !plannerBlocked)) + all.map { DateOption(fieldChoice(it), it, true) }
         }
         val noDeadline = choices.deadline == NONE
         return DateOptions(
-            planning = list(choices.planning, choices.deadline, planFields, noneBlocked = noDeadline, plannerBlocked = noDeadline),
-            deadline = list(choices.deadline, choices.planning, dueFields, noneBlocked = choiceField(choices.planning) == null, plannerBlocked = false),
+            planning = list(choices.planning, planFields, noneBlocked = noDeadline, plannerBlocked = noDeadline),
+            deadline = list(choices.deadline, dueFields, noneBlocked = choiceField(choices.planning) == null, plannerBlocked = false),
         )
     }
 

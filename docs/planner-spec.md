@@ -323,13 +323,14 @@ the old guess from names (plan|gepland|inplan|schedul|werkdatum|do date; deadlin
 einddatum|uiterlijk), and the apps write it back with `manual: true` the next time Settings shows
 it. **Every source has the same two drop-downs, Planning and Deadline** (Wim, 2026-12-28; Windows/web
 `lib/taskDates.js`, Android `TaskDates`), each with Geen, Enkel in Planner and the service's date
-fields: Notion its date properties; ClickUp Startdatum and Vervaldatum; Google Tasks Datum, and for the
-deadline also Deadline. The line under each says where the date shows: "Deze datum verschijnt in de
+fields: Notion its date properties; ClickUp Startdatum and Vervaldatum; Google Tasks Datum
+and Deadline (Deadline as the planning too since 2026-12-29, Wim). The line under each says where the date shows: "Deze datum verschijnt in de
 kalender" / "Deze datum verschijnt in Taken", with Geen "Deze taken verschijnen niet in de kalender" /
 "Deze taken verschijnen niet in Taken".
 - Geen is strict: with Planning Geen the source's tasks never show in the calendar and can't be planned,
   with Deadline Geen they never show in Taken, also not those without a date.
-- A field one drop-down uses is greyed in the other. A task must always show somewhere, so Deadline
+- Picking a field the other drop-down uses swaps the two (2026-12-29; before, it was greyed, so Google's deadline could not
+  become the planning). A task must always show somewhere, so Deadline
   Geen needs a planning in a field of the service: both Geen is impossible, and so is Planning Enkel in
   Planner with Deadline Geen (a task starts without a planning, so it would show nowhere). The
   choices that would lead there are greyed.
@@ -343,7 +344,7 @@ By default Google's date (and time) is the planning, and Google's own deadline f
 (its `due` "doesn't represent the deadline", reference of 2026-12-01), but returns an undocumented
 `deadline` (`{date: {year, month, day}}`) on a read and ignores it on a write. So every Google task
 shows its deadline; Planner writes it (a day, not on a repeating task) only through Google Tasks
-times, and without them it is read-only. Its
+times, and without them it is read-only. As the planning it follows the same rule: a day, read-only without Google Tasks times. Its
 tasks sort into the Taken buckets by that deadline. What follows from the choice, the same for
 every source:
 - both dates: as before, planning and deadline in the service;
@@ -2214,7 +2215,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   their data, an offline refresh in the background cleared them). Widgets refresh with the background
   refresh and right after changes in the app, drawn straight away by the app itself, never left
   waiting for a background job Android may postpone for hours (Wim, 2026-12-03: the widget still
-  lost its data); the running
+  lost its data). A widget never goes empty because of the connection (Wim, 2026-12-29): drawing waits for no network, nor for the
+  watch, a drawing that fails leaves the last picture, and Routines says it is offline instead of that there are no routines; the running
   timer ticks via Chronometer-style text, not by refreshing every second.
 - **Wear OS watch app** (Wim, 2026-12-06: mockups approved, "Ziet er goed uit"): Kalender, Taken,
   Routines and Tijd as four swiped pages, in the phone's tab order (Routines added 2026-12-14: today's routines and the
