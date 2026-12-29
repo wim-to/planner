@@ -52,7 +52,8 @@ object WeekDays {
 
 /** A date's tap and hold, lit while pressed so a hold shows which date it is for, and its name for screen readers. */
 @Composable
-internal fun Modifier.dayGestures(day: LocalDate, chosen: Boolean, onTap: () -> Unit, onHold: () -> Unit, extra: String = ""): Modifier {
+internal fun Modifier.dayGestures(day: LocalDate, chosen: Boolean, onTap: () -> Unit, onHold: () -> Unit, isToday: Boolean = false): Modifier {
+    val spoken = spokenDay(day, isToday)
     val buzz = rememberBuzz()
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
@@ -67,13 +68,20 @@ internal fun Modifier.dayGestures(day: LocalDate, chosen: Boolean, onTap: () -> 
             )
         }
         .semantics(mergeDescendants = true) {
-            contentDescription = Format.dayLong(day) + extra
+            contentDescription = spoken
             role = Role.Button
             selected = chosen
             onClick { tap(); true }
             onLongClick(newLabel) { hold(); true }
         }
 }
+
+/** How much of its colour the number of a day outside the month keeps: calmer, but still readable. */
+internal const val OUTSIDE_ALPHA = 0.8f
+
+/** A date as a screen reader says it, today named as such. */
+@Composable
+internal fun spokenDay(day: LocalDate, isToday: Boolean): String = Format.dayLong(day) + if (isToday) ", " + stringResource(R.string.today) else ""
 
 /** How high a [DateStack] is, before the text size. */
 internal val DATE_STACK = 52.dp
@@ -91,7 +99,7 @@ internal fun DateStack(day: LocalDate, isToday: Boolean, onTap: () -> Unit, onHo
     val number = MaterialTheme.typography.titleMedium.let { it.copy(fontSize = it.fontSize * fit) }
     val name = MaterialTheme.typography.labelMedium.let { it.copy(fontSize = it.fontSize * fit) }
     Column(
-        modifier.widthIn(min = minOf(most, 48.dp)).height(textHeight(DATE_STACK)).clip(RoundedCornerShape(12.dp)).dayGestures(day, false, onTap, onHold),
+        modifier.widthIn(min = minOf(most, 48.dp)).height(textHeight(DATE_STACK)).clip(RoundedCornerShape(12.dp)).dayGestures(day, false, onTap, onHold, isToday),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Text(Format.dayShort(day), style = name, color = if (isToday) scheme.primary else scheme.onSurfaceVariant, maxLines = 1, softWrap = false)

@@ -454,6 +454,7 @@ fun TimeGrid(
             // An all-day event moves between days in the all-day row only (as on Windows and the website).
             // One of a day or longer stands there too: its times stay as they are.
             if ((drag.item as? DragItem.EventItem)?.event?.let { it.allDay || model.raised(it) } == true) return@register null
+            if ((drag.item as? DragItem.TaskItem)?.task?.let { Planning.isLong(it, zone) } == true) return@register null
             val c = grid[0]?.takeIf { it.isAttached } ?: return@register null
             // Only the part of the hours that is on screen: scrolled down, the hidden early hours
             // lie under the dates and the all-day row, which take the drop there.
@@ -523,7 +524,7 @@ fun TimeGrid(
             }
             DropHit.Time(start, host?.key, index, snapKey)
         }
-        // The all-day row: a task dropped there is planned for that whole day. An all-day event
+        // The all-day row: a task dropped there is planned for that whole day. An item for whole days
         // lands on the day it would start on, as far from the finger as where it was picked up.
         drag.register("allday") { p ->
             val c = allDayRow[0]?.takeIf { it.isAttached } ?: return@register null
@@ -532,8 +533,7 @@ fun TimeGrid(
             val reach = if (allDayOnDates[0] || phone) 0f else reachPx
             if (local.x < gutterPx || local.x > c.size.width || local.y < -reach || local.y > c.size.height) return@register null
             val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
-            val allDayEvent = (drag.item as? DragItem.EventItem)?.event?.let(EventMove::byDays) == true
-            DropHit.AllDay(if (allDayEvent) EventMove.startDay(days[col], drag.grabMinutes) else days[col])
+            DropHit.AllDay(drag.startDay(days[col]))
         }
         onDispose {
             drag.unregister("grid")
@@ -1013,6 +1013,7 @@ private fun DayHeader(
     val primary = MaterialTheme.colorScheme.primary
     val newLabel = stringResource(R.string.action_new)
     val buzz = rememberBuzz()
+    val spoken = spokenDay(day, isToday)
     val tap by rememberUpdatedState(onClick)
     val hold by rememberUpdatedState(onNew)
     // Lit while pressed, as a clickable's ripple, so a hold shows which date it is for.
@@ -1033,7 +1034,7 @@ private fun DayHeader(
                 )
             }
             .semantics(mergeDescendants = true) {
-                contentDescription = Format.dayLong(day)
+                contentDescription = spoken
                 role = Role.Button
                 onClick { tap(); true }
                 onLongClick(newLabel) { hold(); true }
@@ -1100,7 +1101,7 @@ private fun AllDayChip(
             .clickable { if (e != null) onOpenEvent(e) else t?.let(onOpenTask) }
             .then(
                 when {
-                    t != null -> Modifier.dragSource(drag) { DragItem.TaskItem(t, null) }
+                    t != null -> Modifier.dragSource(drag, grabDay = { o -> EventMove.grabDays(t, Dates.dayOf(model.now, zone), barFirst, o.x, dayPx, span, zone) }) { DragItem.TaskItem(t, null) }
                     e != null && movable -> Modifier.dragSource(drag, { o -> EventMove.grabMinutes(e, barFirst, o.x, dayPx, span, zone) }) { DragItem.EventItem(e) }
                     else -> Modifier
                 },
@@ -1488,7 +1489,8 @@ private fun DayColumn(
             val y = yOf(model.now, day, from, to, zone, hourPx)
             val red = MaterialTheme.colorScheme.error
             Box(Modifier.offset(y = dp(y) - 1.dp).fillMaxWidth().height(2.dp).background(red))
-            Box(Modifier.offset(x = (-4).dp, y = dp(y) - 5.dp).size(10.dp).background(red, CircleShape))
+            // Against the edge of the hours half of it was cut off: the first column has no room beside it.
+            Box(Modifier.offset(x = 0.dp, y = dp(y) - 5.dp).size(10.dp).background(red, CircleShape))
         }
     }
 }

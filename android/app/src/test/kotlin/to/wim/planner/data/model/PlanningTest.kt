@@ -353,4 +353,30 @@ class PlanningTest {
         assertNull(Planning.keepTimeOnDay(task(ps = "2026-12-14"), LocalDate.of(2026, 12, 15), zone))
         assertNull(Planning.keepTimeOnDay(task(), LocalDate.of(2026, 12, 15), zone))
     }
+
+    @Test
+    fun `a task of a day or longer moves with both its times, also when the clock changes in between`() {
+        val long = task(ps = "2026-03-27T19:30:00+01:00", pe = "2026-03-28T19:30:00+01:00")
+        assertTrue(Planning.isLong(long, zone))
+        val moved = Planning.moveLong(long, LocalDate.of(2026, 3, 28), zone)!!
+        assertEquals(at("2026-03-28", "19:30"), moved.start)
+        assertEquals(at("2026-03-29", "19:30"), moved.end)
+        val short = task(ps = "2026-12-14T09:30:00+01:00", pe = "2026-12-14T11:00:00+01:00")
+        assertFalse(Planning.isLong(short, zone))
+        assertNull(Planning.moveLong(short, LocalDate.of(2026, 12, 20), zone))
+        assertNull(Planning.moveLong(task(ps = "2026-12-14"), LocalDate.of(2026, 12, 20), zone))
+    }
+
+    @Test
+    fun `putting a task back on the day it starts on changes nothing`() {
+        val whole = task(ps = "2026-12-14")
+        val timed = task(ps = "2026-12-14T09:30:00+01:00", pe = "2026-12-14T11:00:00+01:00")
+        val monday = LocalDate.of(2026, 12, 14)
+        assertTrue(Planning.startsOn(whole, monday, zone, keepsTime = false))
+        assertFalse(Planning.startsOn(whole, monday.plusDays(1), zone, keepsTime = false))
+        // In the all-day row one with hours becomes one for the whole day; in Planning it keeps its hours.
+        assertFalse(Planning.startsOn(timed, monday, zone, keepsTime = false))
+        assertTrue(Planning.startsOn(timed, monday, zone, keepsTime = true))
+        assertFalse(Planning.startsOn(task(), monday, zone, keepsTime = true))
+    }
 }

@@ -168,6 +168,9 @@ data class PlannerData(
     val events: List<CalEvent> = emptyList(),
     val rangeFrom: Long = 0,
     val rangeTo: Long = 0,
+    /** The stretch [entries] and [togglRaw] are loaded for: Planning's further weeks bring events only, so [rangeFrom] to [rangeTo] can be longer. */
+    val entriesFrom: Long = rangeFrom,
+    val entriesTo: Long = rangeTo,
     val tasks: List<Task> = emptyList(),
     val entries: List<TimeEntry> = emptyList(),
     val schemas: Map<String, NotionSchema> = emptyMap(),
@@ -802,7 +805,8 @@ class PlannerRepository(
             // What was loaded before stays next to the new stretch (LoadedSpan), up to a few months.
             val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to, most) else from to to
             val allEvents = LoadedSpan.merge(old.events, events, from, to, span, { it.start }, { it.end }, { it.key })
-            val allEntries = LoadedSpan.merge(old.entries, entries, from, to, span, { it.start }, { it.start }, { it.id }, keep = { !it.running })
+            val timeSpan = if (keepRest) LoadedSpan.span(old.entriesFrom, old.entriesTo, from, to, most) else from to to
+            val allEntries = LoadedSpan.merge(old.entries, entries, from, to, timeSpan, { it.start }, { it.start }, { it.id }, keep = { !it.running })
             val (_, timeSchemas) = timeJob.await()
             // A load that covers the coming days also renews them for the widgets.
             val (aFrom, aTo) = aheadWindow()
@@ -810,7 +814,7 @@ class PlannerRepository(
             val (recent, recentFailed) = recentJob.await()
             val togglLoad = togglJob.await()
             val togglRaw = LoadedSpan.merge(
-                old.togglRaw, togglLoad.raw, from - Dates.DAY, to + Dates.DAY, span, { it.start }, { it.start }, { "${it.acct}:${it.id}" },
+                old.togglRaw, togglLoad.raw, from - Dates.DAY, to + Dates.DAY, timeSpan, { it.start }, { it.start }, { "${it.acct}:${it.id}" },
                 keep = { !it.running && it.acct in togglLoad.stamps },
                 // Toggl runs one timer at a time: another one running means the one shown was stopped.
                 always = { e -> e.running && e.acct in togglLoad.stamps && togglLoad.raw.none { it.running && it.acct == e.acct } },
@@ -820,6 +824,8 @@ class PlannerRepository(
                 events = allEvents,
                 rangeFrom = span.first,
                 rangeTo = span.second,
+                entriesFrom = timeSpan.first,
+                entriesTo = timeSpan.second,
                 tasks = tasks,
                 entries = allEntries,
                 schemas = schemas + timeSchemas,
@@ -881,6 +887,8 @@ class PlannerRepository(
             val found = loadEvents(old.calendars, phone, _settings.value, start, end, old, errors)
             // Without network nothing came: the list ends here for now instead of showing empty weeks.
             if (errors.isNotEmpty() && errors.size >= old.calendars.count { !DeviceCalendars.isDevice(it.id) }) return@withLock false
+            // One calendar that failed is told, as after a refresh: its weeks here are not simply empty.
+            if (errors.isNotEmpty() && session == sessions) _state.update { it.copy(errors = it.errors + errors) }
             found
         }
         if (session != sessions || writes > 0) return@withLock false
@@ -907,19 +915,23 @@ class PlannerRepository(
             _state.update { it.copy(errors = mapOf("cal:demo" to LoadError(Service.GOOGLE, "Google Agenda", true, "demo: no network")), loading = false) }
             return
         }
+        outbox?.answered(true)
         val old = _state.value.data
         val src = server.data
         val loaded = server.load(from, to)
         val (events, tasks, entries) = keepQueued(loaded.first, loaded.second, loaded.third)
         val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to, most) else from to to
+        val timeSpan = if (keepRest) LoadedSpan.span(old.entriesFrom, old.entriesTo, from, to, most) else from to to
         val (aFrom, aTo) = aheadWindow()
         val data = old.copy(
             calendars = src.calendars,
             events = LoadedSpan.merge(old.events, events, from, to, span, { it.start }, { it.end }, { it.key }),
             rangeFrom = span.first,
             rangeTo = span.second,
+            entriesFrom = timeSpan.first,
+            entriesTo = timeSpan.second,
             tasks = tasks,
-            entries = LoadedSpan.merge(old.entries, entries, from, to, span, { it.start }, { it.start }, { it.id }, keep = { !it.running }),
+            entries = LoadedSpan.merge(old.entries, entries, from, to, timeSpan, { it.start }, { it.start }, { it.id }, keep = { !it.running }),
             schemas = src.schemas,
             email = src.email,
             clickupUsers = src.clickupUsers,

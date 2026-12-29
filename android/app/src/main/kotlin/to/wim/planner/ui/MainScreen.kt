@@ -715,9 +715,16 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 is DropHit.AllDay, is DropHit.Day -> {
                     val day = if (hit is DropHit.AllDay) hit.day else (hit as DropHit.Day).day
                     // On a whole day it gets that day, but one with times of a day or longer stands there already and keeps them.
-                    val keeps = hit is DropHit.Day || Planning.planOf(item.task, zone)?.let { !it.allDay && WholeDay.long(it.start, it.end) } == true
-                    val at = if (keeps && vm.repo.planAccess(item.task) == to.wim.planner.data.model.GtaskTimes.Access.ALL) Planning.keepTimeOnDay(item.task, day, zone) else null
-                    if (at != null) vm.dropTask(item.task, at, null, null) else vm.planAllDay(item.task, day)
+                    val timed = vm.repo.planAccess(item.task) == to.wim.planner.data.model.GtaskTimes.Access.ALL
+                    val long = if (timed) Planning.moveLong(item.task, day, zone) else null
+                    val at = if (timed && hit is DropHit.Day) Planning.keepTimeOnDay(item.task, day, zone) else null
+                    when {
+                        // Put back where it was; out of a time slot it is a change, on the same day too.
+                        item.fromHost == null && Planning.startsOn(item.task, day, zone, keepsTime = hit is DropHit.Day) -> {}
+                        long != null -> vm.planTask(item.task, long)
+                        at != null -> vm.dropTask(item.task, at, null, null)
+                        else -> vm.planAllDay(item.task, day)
+                    }
                 }
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
                 DropHit.Routines, DropHit.Cancel, null -> {}

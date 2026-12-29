@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { dayPart, withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, eventShown } from './planning.js';
+import { dayPart, isLongTask, selection, withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -1074,4 +1074,20 @@ test('dayPart: an event over several days tells on each day only what counts the
   assert.equal(dayPart(at(9, 22), at(10, 0), at(9, 0)), null);
   assert.equal(dayPart(at(9, 19, 30), at(12, 0), at(11, 0)), 'last');
   assert.equal(dayPart(at(9, 10), at(9, 11), at(9, 0)), null);
+});
+
+test('a task of a day or longer keeps its times when it moves over the clock change (audit 2026-12-29, round 6)', () => {
+  const task = { ps: offsetISO(new Date(2026, 2, 26, 10, 0)), pe: offsetISO(new Date(2026, 2, 28, 10, 0)) };
+  const r = keepTimeOnDay(task, new Date(2026, 2, 28), 30);
+  assert.deepEqual([r.start, new Date(r.start.getTime() + r.minutes * 60000)], [new Date(2026, 2, 28, 10, 0), new Date(2026, 2, 30, 10, 0)]);
+  assert.equal(isLongTask(task), true);
+  assert.equal(isLongTask({ ps: '2026-03-26', pe: '2026-03-28' }), false);
+  assert.equal(isLongTask({ ps: offsetISO(new Date(2026, 2, 26, 10, 0)), pe: null }), false);
+});
+
+test('a selection on empty hours goes up as well as down', () => {
+  // 48 px an hour, from 16:00.
+  assert.deepEqual(selection(960, 14 * 48, 48), [840, 960]);
+  assert.deepEqual(selection(960, 17 * 48, 48), [960, 1020]);
+  assert.deepEqual(selection(960, 16 * 48, 48), [960, 975]);
 });

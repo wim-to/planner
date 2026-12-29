@@ -1,6 +1,6 @@
 // The calendar: Day / 3 days / Week (time grid) and Month. Events, slots with their tasks,
-// every other event with its linked tasks, loose planned tasks, the now line and the time lane.
-import { loadErrorShown } from "../lib/emptyStates.js";
+// every other event with its linked tasks, loose planned tasks and the now line.
+import { calendarEmpty, loadErrorShown } from "../lib/emptyStates.js";
 import { eventColor } from "../lib/eventStyle.js";
 import { dateTap } from "../lib/dateTap.js";
 import { placeName, statusKind } from "../lib/statusEvents.js";
@@ -32,12 +32,12 @@ import {
     blockMenu,
     atMinutes,
     resizeEnd,
-    selectionEnd,
+    selection,
     dayBlocks,
     eventsLoadedOn,
     dropStart,
     dayPart,
-    isLong,
+    isLongTask,
     overMidnight,
     chipLayout,
     titleLines,
@@ -67,6 +67,7 @@ import {
     canDragEvent,
     dropAllDay,
     dropOnDay,
+    firstDayAt,
     grabDayInBar,
 } from "../lib/eventMove.js";
 import {
@@ -87,7 +88,7 @@ import { filterHidden } from "../lib/drawerFilter.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
-import { MONTH_NARROW, MONTH_WIDE, allDayMax, allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { MONTH_NARROW, MONTH_WIDE, allDayMax, allDayRoom, allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import {
     COUNT,
     OVERSCAN,
@@ -157,14 +158,17 @@ const dayDrop = (day, planAt, keepTime = false) => ({
         }
         // One with times of a day or longer stands on whole days already (dayBlocks `raise`) and keeps them.
         const tt = taskTimes(p.task);
-        const long = !!tt && !tt.allDay && isLong(tt.start, tt.end);
+        const long = isLongTask(p.task);
+        // Held at a later day of it, it moves as many days as the pointer did, as an event does.
+        const first = tt ? firstDayAt(tt.start, p.grabDay, day) : day;
+        if (p.grabDay && sameDay(first, tt.start) && (tt.allDay || long || keepTime)) return;
         const timed =
             (keepTime || long) && canTime(p.task)
-                ? keepTimeOnDay(p.task, day, st.ownMinutes(p.task))
+                ? keepTimeOnDay(p.task, first, st.ownMinutes(p.task))
                 : null;
         if (timed) planAt(p.task, timed.start, timed.minutes);
         // Whole days keep how many they are, as an all-day event does.
-        else planAt(p.task, day, 0, true, planDays(p.task));
+        else planAt(p.task, first, 0, true, planDays(p.task));
     },
 });
 
@@ -293,7 +297,14 @@ function LoadBanner() {
     const reauth = useStore((s) => s.calReauth);
     const eventErrors = useStore((s) => s.eventErrors);
     const online = useStore((s) => s.online);
-    const empty = useStore((s) => !s.calendars.length);
+    const empty = useStore((s) =>
+        calendarEmpty({
+            calendars: s.calendars,
+            eventErrors: s.eventErrors,
+            events: s.events,
+            range: viewRange(s.device.view || defaultView(s.settings.view, window.innerWidth), parseYMD(s.device.anchor), s.settings.weekStart),
+        }),
+    );
     const [busy, setBusy] = useState(false);
     const error = calError || Object.values(accountErrors || {})[0] || Object.values(eventErrors || {})[0];
     if (!error || !loadErrorShown({ online, empty, reauth })) return null;
@@ -406,14 +417,18 @@ function useDragEdgeScroll(scroller, max, gutter = 0) {
     }, [scroller, max, gutter]);
 }
 
-/** The height of the window, kept up to date. */
-function useWindowHeight() {
+/** The height of [ref]'s element, kept up to date; the window's until it is measured. */
+function useHeightOf(ref) {
     const [height, setHeight] = useState(() => window.innerHeight);
-    useEffect(() => {
-        const on = () => setHeight(window.innerHeight);
-        window.addEventListener("resize", on);
-        return () => window.removeEventListener("resize", on);
-    }, []);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const measure = () => setHeight(el.clientHeight);
+        measure();
+        const seen = new ResizeObserver(measure);
+        seen.observe(el);
+        return () => seen.disconnect();
+    }, [ref]);
     return height;
 }
 
@@ -567,7 +582,10 @@ function TimeGrid({ days }) {
     // and the arrow under "Hele dag" folds it again (PC-04).
     const narrow = useMedia("(max-width: 599px)");
     const [allDayOpen, setAllDayOpen] = useState(false);
-    const maxLines = allDayMax(useWindowHeight());
+    const grid = useRef(null);
+    // The calendar's own height: on a phone-wide window the docked list takes half of the window.
+    const gridHeight = useHeightOf(grid);
+    const maxLines = allDayMax(gridHeight);
     const row = useMemo(
         () => allDayRow(blocks.map((b) => b.allDay), narrow ? maxLines : Infinity, (b) => b.id, ORDER),
         [blocks, narrow, maxLines],
@@ -614,6 +632,7 @@ function TimeGrid({ days }) {
     return (
         <div
             className="cal-grid"
+            ref={grid}
             style={{
                 display: "flex",
                 flexDirection: "column",
@@ -640,6 +659,7 @@ function TimeGrid({ days }) {
                 className={`allday${dateBeside ? " beside" : ""}`}
                 style={{
                     gridTemplateColumns: cols,
+                    maxHeight: allDayRoom(gridHeight),
                     "--lines": lines,
                 }}
             >
@@ -960,6 +980,8 @@ function ItemChip({ block, drag, firstDay, span }) {
         open,
     );
     const ctx = ev ? eventCtx : taskCtx;
+    const grabDay = (e, rect) =>
+        firstDay ? grabDayInBar(firstDay, span, e.clientX, rect.left, rect.width) : null;
     return (
         <>
         {ctx.menu}
@@ -975,19 +997,9 @@ function ItemChip({ block, drag, firstDay, span }) {
                 startDrag(
                     e,
                     block.type === "task"
-                        ? { type: "task", task: block.task }
-                        : {
-                              type: "event",
-                              ev: block.event,
-                              wholeDays: true,
-                              grabDay: grabDayInBar(
-                                  firstDay,
-                                  span,
-                                  e.clientX,
-                                  rect.left,
-                                  rect.width,
-                              ),
-                          },
+                        ? // An overdue task shows on today, not on its own days: it goes to the day it is dropped on.
+                          { type: "task", task: block.task, grabDay: block.overdue ? null : grabDay(e, rect) }
+                        : { type: "event", ev: block.event, wholeDays: true, grabDay: grabDay(e, rect) },
                     {
                         label: title,
                         onClick: open,
@@ -1078,7 +1090,8 @@ function DayColumn({ day, blocks, hourH, today, now }) {
     };
     const ref = useDropTarget({
         accepts: (p) =>
-            (p.type === "task" && canTime(p.task)) ||
+            // One of a day or longer has no place in the hours, as such an event.
+            (p.type === "task" && canTime(p.task) && !isLongTask(p.task)) ||
             // An event in the all-day row moves between days there only.
             (p.type === "event" && !p.wholeDays && !p.ev.allDay) ||
             p.type === "project" ||
@@ -1183,6 +1196,7 @@ function DayColumn({ day, blocks, hourH, today, now }) {
             hourH,
             0,
         );
+        let from = startMin;
         let endMin = startMin + 30;
         // A click (no drag) picks a moment: a task made from it has only a start (Wim, 2026-12-04).
         let dragged = false;
@@ -1193,14 +1207,15 @@ function DayColumn({ day, blocks, hourH, today, now }) {
                 const y = ev.clientY - el.getBoundingClientRect().top;
                 // The day's last quarter has no later one to reach: there the distance tells.
                 if (minutesAt(y, hourH, 0) !== startMin || Math.abs(ev.clientY - e.clientY) >= hourH / 4) dragged = true;
-                endMin = selectionEnd(startMin, y, hourH);
-                setSel({ start: startMin, end: endMin });
+                // Up as well as down, as on the phone.
+                [from, endMin] = selection(startMin, y, hourH);
+                setSel({ start: from, end: endMin });
             },
             onDone: () => {
                 setSel(null);
                 openPanel({
                     type: "new",
-                    start: atMinutes(day, startMin).getTime(),
+                    start: atMinutes(day, from).getTime(),
                     end: atMinutes(day, endMin).getTime(),
                     moment: !dragged,
                 });
@@ -1328,7 +1343,7 @@ function Block({ block, day, hourH, snap }) {
                   (((resizeTo ?? block.end) - block.start) / 60) * hourH - 2,
               ),
         left: `calc(${block.col * width}% + 2px)`,
-        width: `calc(${width}% - 10px)`,
+        width: `calc(${width}% - ${block.col === block.cols - 1 ? 10 : 3}px)`,
         "--c": colors.blockColor(block),
     };
     // Every timed event takes tasks: a slot in its description, any other event (with or without
@@ -1545,6 +1560,7 @@ function Block({ block, day, hourH, snap }) {
             style={wraps ? { ...style, "--title-lines": titleLines(style.height) } : style}
             role="group"
             aria-label={title}
+            title={title}
             onPointerDown={onPointerDown}
             onClick={(e) => !dragOk && !isKeyboardClick(e) && open()}
             onContextMenu={ctx.props.onContextMenu}
@@ -2348,7 +2364,7 @@ function ScheduleEntry({ block, day, t }) {
                     ? startDrag(
                           e,
                           isTask
-                              ? { type: "task", task: block.task }
+                              ? { type: "task", task: block.task, grabDay: block.overdue ? null : day }
                               : { type: "event", ev, grabDay: day },
                           {
                               label: title,
@@ -2406,7 +2422,7 @@ function ScheduleEntry({ block, day, t }) {
  * width allows, from one on a narrow window up to six (Wim, 2026-12-06), the first one the month
  * of the chosen day. A click on a day goes there and folds it back; the arrows, the mouse wheel
  * over the months (or a sideways trackpad swipe) and PageUp / PageDown move one month. Six weeks
- * each, so it keeps its height. Today has a ring, the chosen day is filled and the days the
+ * each, so it keeps its height. Today is a filled circle, the chosen day a softer one, and the days the
  * calendar shows (the week, the three days) lie on a band. Under each day up to three dots in the
  * colours of that day's events and planned tasks.
  */

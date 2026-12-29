@@ -906,7 +906,10 @@ function OccurrenceCard({ routine: r, moment }) {
       <div className="row occurrence">
         <strong>{name}</strong>
         {m.state === 'missed' && <span className="occurrence-missed">{t('routines.state.missed')}</span>}
-        {ticked ? (
+        {ticked && !canDeleteLog(m.log) ? (
+          // Ticked off by Health Connect: it can't be changed here (as in the history).
+          <span className="muted small">{t(`routines.state.${m.state}`)}</span>
+        ) : ticked ? (
           <OccurrenceStatus moment={m} other={untickedState(m, logs, now)} name={name} disabled={busy} onChange={set} />
         ) : (
           <span className="row occurrence-actions">

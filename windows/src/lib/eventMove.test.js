@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canDragEvent, daysBetween, dropAllDay, dropOnDay, grabDayInBar } from './eventMove.js';
+import { canDragEvent, daysBetween, dropAllDay, dropOnDay, firstDayAt, grabDayInBar } from './eventMove.js';
 
 // Times in the computer's zone, so midnight is midnight wherever the test runs.
 const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
@@ -61,4 +61,13 @@ test('a timed event over midnight moves by the day it was picked up on', () => {
   // Picked up on its first day, or without a known day: it starts on the day it is dropped on.
   assert.deepEqual(dropOnDay(ev, tue, at(2026, 12, 14)), { start: at(2026, 12, 15, 22), end: at(2026, 12, 16, 2) });
   assert.deepEqual(dropOnDay(ev, tue), { start: at(2026, 12, 15, 22), end: at(2026, 12, 16, 2) });
+});
+
+test('a task held at a later day moves as many days as the pointer did (audit 2026-12-29, round 6)', () => {
+  // Monday 10:00 onwards, held on Tuesday.
+  const start = at(2026, 12, 14, 10);
+  assert.deepEqual(firstDayAt(start, at(2026, 12, 15), at(2026, 12, 15)), at(2026, 12, 14));
+  assert.deepEqual(firstDayAt(start, at(2026, 12, 15), at(2026, 12, 17)), at(2026, 12, 16));
+  // Not held at a day of its own (a card in Taken, an overdue task on today): the day it is dropped on.
+  assert.deepEqual(firstDayAt(start, null, at(2026, 12, 17)), at(2026, 12, 17));
 });

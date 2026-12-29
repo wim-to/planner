@@ -31,9 +31,23 @@ object EventMove {
      * minutes (the drag keeps its grab in minutes).
      */
     fun grabMinutes(e: CalEvent, barFirst: LocalDate, x: Float, dayPx: Float, span: Int, zone: ZoneId): Double {
+        return grabDays(e.start, barFirst, x, dayPx, span, zone) * DAY_MINUTES
+    }
+
+    /** The same in days, for anything that starts at [start]. */
+    fun grabDays(start: Long, barFirst: LocalDate, x: Float, dayPx: Float, span: Int, zone: ZoneId): Long {
         val col = if (dayPx > 0) floor(x / dayPx).toInt().coerceIn(0, maxOf(0, span - 1)) else 0
-        val before = ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), barFirst).coerceAtLeast(0)
-        return (before + col) * DAY_MINUTES
+        return ChronoUnit.DAYS.between(Dates.dayOf(start, zone), barFirst).coerceAtLeast(0) + col
+    }
+
+    /**
+     * Which of its days [t] is picked up on ([grabDays]). 0 for one with hours, and for one whose planning is over: that one
+     * shows on today, not on its own days, and goes to the day it is dropped on.
+     */
+    fun grabDays(t: Task, today: LocalDate, barFirst: LocalDate, x: Float, dayPx: Float, span: Int, zone: ZoneId): Long {
+        val plan = Planning.planOf(t, zone) ?: return 0
+        if (Planning.plannedPast(t, today, zone) || !(plan.allDay || WholeDay.long(plan.start, plan.end))) return 0
+        return grabDays(plan.start, barFirst, x, dayPx, span, zone)
     }
 
     /** The day an all-day event starts on when the finger, [grabMinutes] into it, is over [day]. */

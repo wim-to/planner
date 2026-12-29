@@ -11,7 +11,8 @@ import { normalizeWeekGoal } from './weekGoal.js';
 import { normalizeRoutineCats } from './routineEvents.js';
 import { normalizeRoutineSources } from './routineSources.js';
 
-export const VIEWS = ['day', '3day', 'week', 'month', 'schedule'];
+/** The calendar's views, in the order every list of them has. */
+export const VIEWS = ['month', 'week', '3day', 'day', 'schedule'];
 export const ROUNDING = [0, 5, 10, 15, 30];
 /** Google Calendar's event colours, in Google's order, so the Planner looks like the calendar it writes to. */
 export const GOOGLE_COLORS = [

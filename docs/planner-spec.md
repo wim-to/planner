@@ -104,7 +104,7 @@ height, panel widths, the Google sign-in) is NOT in the synced document. Setting
   theme: "system"|"light"|"dark", lang: "system"|"nl"|"en"|"fr"|"de"|"es"|"it", weekStart: 0..6, hours: {from: 7, to: 20},
   dateFormat: "DD/MM/YYYY"|"MM/DD/YYYY"|"YYYY-MM-DD", timeFormat: "24h"|"12h",
   showNotionLink: true, showArchiveAction: true, showStats: true,
-  view: "day"|"3day"|"week"|"month", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false, private?: bool} },   // private: written 2026-12-15 only, no longer used
+  view: "day"|"3day"|"week"|"month"|"schedule", cal: { <calendarId>: {on: bool, color: "#hex"|null, notify?: false, compact?: bool, icon?: "cake"|"flag"|…, away?: false, location?: false, private?: bool} },   // private: written 2026-12-15 only, no longer used
   compactOrder?: ["<calendarId>", "<calendarId>::away", "<calendarId>::location", …],
   calOrder?: ["<calendarId>", …],      // the user's order of the ordinary calendars (2026-12-12)
   routineOrder?: ["<routineId>", …],   // the user's order of the routines: Notion page ids without dashes (2026-12-14)
@@ -649,7 +649,7 @@ running entries as stopped (Toggl stops them itself).
   the title (the entry's description) as the heading, **Toggl-project** (the projects of that workspace, or none), date, start and end
   (end not shown while running) and the duration, with **Opslaan**, **Stoppen** while it runs and **Verwijderen** (yes/no
   confirmation) and **Openen in Toggl** (`https://track.toggl.com/timer`; Toggl has no link to a
-  single entry; on Android the open icon in the top bar, as an event's "Openen in Google"). Dragging a Toggl entry in the calendar is not offered.
+  single entry; on Android the open icon in the top bar, as an event's "Openen in Google").
 
 ## 4. Planning document, time slots and recognising events
 
@@ -759,15 +759,16 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   before, up to ten years either way, keeping the place on screen; there is no sideways swipe here,
   and previous/next or a new date starts again from that day, with that day on top. Another view opens on the day on top of the list. A timed item is as high as its length
   asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item 36 px, one line. A tap on a date opens that day; a task
-  dropped on a day is planned on it for the whole day.
+  dropped on a day is planned on it: one with a time keeps that time, any other gets the whole day. An item for several days moves as many days
+  as the finger or pointer did, and putting it back where it was, or letting go of a long press without moving, changes nothing.
   The list fills the screen by itself for at most half a year; past that it grows only by scrolling, so an empty stretch never
   loads years. On the PC and the website the list is one stop for the Tab key; the up and down arrows go through it.
 - **Left open past midnight** on today, the calendar goes along to the new day, once no form is open (every platform).
 - **Fold-out month** (Wim, 2026-11-29, every platform): a tap on the period title folds a month out
   under the top bar, as in Google Calendar (the arrow turns). Its arrows, a sideways swipe (Android),
   the mouse wheel or PageUp/PageDown (Windows/web) show another month; a tap on a day goes there in
-  the current view and folds it back. The chosen day is a filled circle; today is a bold number in
-  the accent colour with a ring (filled when it is also the chosen day). Under each day up to three
+  the current view and folds it back. Today is a filled circle in
+  the accent colour, the chosen day one in its soft container colour (Wim, 2026-12-29); today chosen stays as it is. Under each day up to three
   small dots in the colours of that day's visible events and planned tasks (Wim, 2026-12-02). It replaces the date picker. Where
   Taken and Tijd sit below the calendar (the website on a phone or narrow window, the Android
   phone), the whole month always shows above them: opening it folds Taken down to its tab row (the

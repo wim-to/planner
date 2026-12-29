@@ -262,7 +262,7 @@ switch on Android 12+ (device-only, off by default).
     Only Planning lies on a panel with rounded top corners. Dark turns the colours
     around, as light has the brightest panel (`CalendarTones.kt`, Wim, 2026-12-29): backdrop surface, panel surfaceContainer, days one step lighter. The toolbar is surfaceContainerHighest there, so it has an edge over the hours.
   - The week row (Dag and Planning) and the fold-out month are one design (`MonthStrip.kt`, Wim, 2026-12-29): the row is the month
-    folded to one line, 48dp cells, a letter and a number. No arrows: a swipe moves it.
+    folded to one line, 44dp cells, a letter and a number. No arrows: a swipe moves it.
   - A task dragged from a list hangs 16dp above the finger, so the finger never covers where it lands. An item moved within the calendar keeps its place under the finger.
   - No decorative shapes (scallops, flowers): it is a productivity app (Wim).
   - The folded Taken sheet is 24dp, only its handle.
@@ -285,8 +285,7 @@ switch on Android 12+ (device-only, off by default).
   primary circle with onPrimary text and the chosen day a primaryContainer one, wherever a date is marked (Wim, 2026-12-29, as Google
   Calendar); today chosen stays primary. Material's date picker can't fill today while another day is chosen, so it has a
   primary ring there. Weekend days have no colour of their own. The current time is an error-coloured line with a dot.
-- Month (Android): every day is a tile, and each month's own corners are rounded (16dp); today's tile has no tint, only the circle; on the PC weeks are separated by a hairline; the chosen day is a
-  secondaryContainer tile with 8dp corners. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
+- Month (Android): every day is a tile, and each month's own corners are rounded (16dp); today's tile has no tint, only the circle; on the PC weeks are separated by a hairline. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
   between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items
   with five weeks on screen (Wim, 2026-12-24). On Android the weeks scroll on up and down, so the last week can be moved clear of
   the toolbar and "+", which lie over it. The PC keeps its 20 px chips.

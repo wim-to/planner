@@ -273,3 +273,9 @@ Small:
 - Website: titles in Planning are nearly gone between 600 and 1100 px in German; "0 min" and "0 van 5" show while loading; month columns shift at 768 px.
 - Phone: the time picker is tight on its side; German logged times run together; the sync number is cut at 200% text; filter buttons have no tooltip.
 - Phone: the Time widget at its lowest height leaves out the timer and Stop; Now at 110x40 is tight.
+
+## Found on 2026-12-29 (round 6)
+
+- Server: a request's body is read before its size is checked; the website sends no HSTS header (suspected).
+- PC, website: the outline of a planned item is faint in light colors, and very light calendar colors look pale in the dark theme.
+- Phone: 33 texts in the language files are no longer used; a very fast swipe in Planning can hitch while weeks are added (suspected).

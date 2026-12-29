@@ -71,6 +71,7 @@ import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.components.hexColor
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.floor
 
@@ -227,10 +228,10 @@ private fun MonthWeek(
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
         Agenda.days(week, input, model.state.membership, model.viewSettings, model.zone, today)
     }
-    // Planned routine moments come after a day's items (Windows: MonthCell).
+    // Planned routine moments stand among a day's items by their time (Windows: dayBlocks).
     val layout = remember(agendas, model.routines, model.routineLogs, model.data.rangeFrom, model.data.rangeTo, fit) {
         val chips: List<List<Any>> = week.map { d -> Agenda.withoutLocation(agendas[d].orEmpty()) + (if (model.eventsLoaded(d)) model.routineMoments(d) else emptyList()) }
-        MonthLayout.week(chips, fit, { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id }, CHIP_ORDER, folds = { (it as? AgendaItem)?.allDayEvent == true }, whole = { (it as? AgendaItem)?.allDay == true })
+        MonthLayout.week(chips, fit, { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id }, chipOrder(model.zone), folds = { (it as? AgendaItem)?.allDayEvent == true }, whole = { (it as? AgendaItem)?.allDay == true })
     }
     // A tap anywhere opens the day under it; holding a day starts a new item on it.
     Box(
@@ -277,13 +278,10 @@ private fun MonthWeek(
     }
 }
 
-/** A day's items in their own order ([Agenda.ORDER]), its routine moments after them by time. */
-private val CHIP_ORDER = Comparator<Any> { a, b ->
-    when {
-        a is AgendaItem && b is AgendaItem -> Agenda.ORDER.compare(a, b)
-        a is CalMoment && b is CalMoment -> compareValues(a.time.orEmpty(), b.time.orEmpty())
-        else -> if (a is AgendaItem) -1 else 1
-    }
+/** A day's items and its routine moments in one order ([Agenda.ORDER]): a moment stands at its time, one for the whole day after the other whole days. */
+internal fun chipOrder(zone: ZoneId): Comparator<Any> {
+    fun item(a: Any): AgendaItem = a as? AgendaItem ?: Agenda.routineItem(a as CalMoment, zone)
+    return Comparator { a, b -> Agenda.ORDER.compare(item(a), item(b)) }
 }
 
 /** The corners of a month tile: a month's own outer corners are round, the others as soft as the hour blocks. */
@@ -309,7 +307,7 @@ private fun MonthDay(
     modifier: Modifier,
 ) {
     val newLabel = stringResource(R.string.action_new)
-    val label = Format.dayLong(d)
+    val label = spokenDay(d, isToday)
     val scheme = MaterialTheme.colorScheme
     val tones = calendarTones()
     val fill = when {
@@ -355,7 +353,7 @@ private fun MonthDay(
                     isToday -> MaterialTheme.colorScheme.onPrimary
                     first -> primary
                     inMonth -> MaterialTheme.colorScheme.onSurface
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = OUTSIDE_ALPHA)
                 },
             )
         }

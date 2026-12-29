@@ -1449,7 +1449,9 @@ object Routines {
                 momentStates(r, day, dayLogs, now).forEachIndexed { i, m ->
                     m.log?.let { used += it.id }
                     if (!(always || m.log?.state == "planned" || m.log?.event != null)) return@forEachIndexed
-                    out += CalMoment(if (m.log?.event != null) "rt:${m.log.id}" else "rt:${r.key}:$key:$i", key, r, m.log?.time ?: m.time, m.state, m.log)
+                    // Planned for the whole day: it stands there, not at the routine's own time.
+                    val planned = m.log?.state == "planned" || m.log?.event != null
+                    out += CalMoment(if (m.log?.event != null) "rt:${m.log.id}" else "rt:${r.key}:$key:$i", key, r, if (planned) m.log?.time else m.log?.time ?: m.time, m.state, m.log)
                 }
             }
             // Planned on a day the routine is not due, or a counted routine planned at a time.

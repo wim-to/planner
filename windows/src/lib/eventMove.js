@@ -24,6 +24,12 @@ export const dropAllDay = (ev, grabDay, dropDay) => shiftDays(ev, daysBetween(gr
 export const dropOnDay = (ev, day, grabDay = null) => shiftDays(ev, daysBetween(grabDay || ev.start, day));
 
 /**
+ * The first day of something of several days that starts on `start`, held at `grabDay` and dropped on `day`: it moves
+ * as many days as the pointer did. Without `grabDay` it starts on `day`.
+ */
+export const firstDayAt = (start, grabDay, day) => (grabDay ? addDays(dayStart(start), daysBetween(grabDay, day)) : dayStart(day));
+
+/**
  * The day under the pointer in a bar that starts on `firstDay` and covers `span` days, with the
  * pointer at `x` in a bar from `left` that is `width` wide.
  */

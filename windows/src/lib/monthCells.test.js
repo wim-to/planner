@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MONTH_NARROW, allDayMax, allDayRow, barTop, itemsShown, linesThatFit, weekLayout } from './monthCells.js';
+import { MONTH_NARROW, allDayMax, allDayRoom, allDayRow, barTop, itemsShown, linesThatFit, weekLayout } from './monthCells.js';
 
 test('a month cell fits as many chip lines as its height allows', () => {
   // The smallest row (96 px): three lines, as before.
@@ -69,6 +69,9 @@ test('the all-day row shows six lines before it folds, fewer in a low window', (
   assert.equal(allDayMax(900), 6);
   assert.equal(allDayMax(260), 4);
   assert.equal(allDayMax(100), 3);
+  // The folded lines and "+N" always fit without scrolling.
+  assert.equal(allDayRoom(189), 92);
+  assert.equal(allDayRoom(900), 360);
 });
 
 test('a folded all-day row shows as many lines as asked and +N; open, every item', () => {
@@ -103,4 +106,12 @@ test('all-day events make room first, one line at a time (Wim, 2026-12-29)', () 
   assert.deepEqual(w.bars.map((b) => b.item), ['a1', 'm1']);
   assert.deepEqual(w.hidden, [2, 1]);
   assert.deepEqual(w.moreLine, [2, 0]);
+});
+
+test('items with times go by their real start, not by the clock (audit 2026-12-29, round 6)', () => {
+  // Night: Monday 22:00 to Tuesday 02:00. Trip: Tuesday 10:00 to Wednesday 11:00.
+  const night = { id: 'night', start: 1320 };
+  const trip = { id: 'trip', start: 600 };
+  const { bars } = weekLayout([[night], [trip, { ...night, start: 0 }], [{ ...trip, start: 0 }]], 5, (x) => x.id, { compare: (a, b) => a.start - b.start, whole: () => false });
+  assert.deepEqual(bars.map((b) => [b.item.id, b.line]), [['night', 0], ['trip', 1]]);
 });

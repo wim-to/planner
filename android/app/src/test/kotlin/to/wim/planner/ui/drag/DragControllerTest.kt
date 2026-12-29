@@ -115,4 +115,19 @@ class DragControllerTest {
         drag.end(src)
         assertEquals(listOf<DropHit?>(DropHit.AllDay(LocalDate.of(2026, 12, 4))), drops)
     }
+
+    @Test
+    fun `an item for several days starts as far from the finger as it was picked up`() {
+        val drag = DragController()
+        val friday = LocalDate.of(2026, 12, 18)
+        drag.start(DragItem.EventItem(event), Offset.Zero, days = 2)
+        assertEquals(LocalDate.of(2026, 12, 16), drag.startDay(friday))
+        drag.cancel()
+        // Held in minutes, as an event's bar; a block in the hours is never held a whole day in.
+        drag.start(DragItem.EventItem(event), Offset.Zero, grab = 1440.0)
+        assertEquals(LocalDate.of(2026, 12, 17), drag.startDay(friday))
+        drag.cancel()
+        drag.start(DragItem.EventItem(event), Offset.Zero, grab = 90.0)
+        assertEquals(friday, drag.startDay(friday))
+    }
 }

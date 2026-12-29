@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -343,7 +344,8 @@ private fun TransformingLazyColumnItemScope.EventCard(item: WatchItem, day: Loca
     val surface = MaterialTheme.colorScheme.surfaceContainer
     Card(
         onClick = onClick,
-        modifier = fit(),
+        // Under a card's own least height, or a whole day would not be slimmer than an appointment.
+        modifier = if (item.allDay) fit().heightIn(min = 48.dp) else fit(),
         transformation = morph(),
         border = BorderStroke(1.dp, accent),
         colors = CardDefaults.cardColors(

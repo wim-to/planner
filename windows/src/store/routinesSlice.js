@@ -829,8 +829,11 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
      * as long as it was): its event moves; a moment without one (an old page Ingepland, or "Altijd
      * inplannen" without a calendar) gets an event and its page goes.
      */
-    async moveRoutineMoment(m, day, time, { minutes, free, tell = get().pushUndo } = {}) {
-      const r = m.routine;
+    async moveRoutineMoment(opened, day, time, { minutes, free, tell = get().pushUndo } = {}) {
+      const r = opened.routine;
+      // Ticked off since the panel opened: its page moves along with the event.
+      const page0 = tickedNow(opened, r);
+      const m = page0 && isEventLog(opened.log) ? { ...opened, log: { ...page0, event: opened.log.event } } : opened;
       const ev = evOf(m);
       const dayKey = ymd(day);
       if (ev) {
@@ -945,7 +948,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         if (!log) return false;
         const id = await writeLog(routine, log, null);
         if (!id) return false;
-        tell(t('routines.toastOpen', { name: momentName(routine, m.time) }), () => writeLog(routine, null, log));
+        tell(t('routines.toastOpen', { name: momentName(routine, m.time) }), () => writeLog(routine, null, { ...log, id }, { back: true }));
         return true;
       }
       if (m) return get().tickMoment({ ...m, routine }, state, tell);

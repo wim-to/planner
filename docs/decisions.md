@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-29: Items for several days move by the day they are held at
+
+Found in the audit after long events became bars above the hours. An all-day event already kept the day it was picked up on; a task did not.
+
+- **Tasks do the same now**, on every platform: held at their second day, they start one day before the day they are dropped on. An overdue
+  task shows on today and not on its own days, so it goes to the day it is dropped on.
+- **A task of a day or longer can't be dropped on the hours**, as such an event can't.
+- **A long press let go without moving changes nothing** on the phone, also for items without a menu.
+- **The stretch the time entries are loaded for is kept apart** (`entriesFrom`, `entriesTo`): Planning's further weeks bring events only,
+  and a week's total must never be too low.
+
 ## 2026-12-29: The hours without lines, the date beside the all-day items
 
 Wim finds Google Calendar's day view cleaner than ours and asked for the same idea in Dag, 3 dagen, Week and Maand; the mockup was agreed

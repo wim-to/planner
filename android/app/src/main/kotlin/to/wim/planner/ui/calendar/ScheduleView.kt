@@ -180,8 +180,8 @@ fun ScheduleView(
                     }
                 }
                 val day = dayRows.entries.firstOrNull { (_, rc) -> rc.isAttached && rc.boundsInWindow().contains(p) }?.key ?: return@register null
-                // An all-day event lands on the day it would start on, as far from the finger as where it was picked up.
-                DropHit.Day(if ((drag.item as? DragItem.EventItem)?.event?.let(EventMove::byDays) == true) EventMove.startDay(day, drag.grabMinutes) else day)
+                // One for whole days lands on the day it would start on, as far from the finger as where it was picked up.
+                DropHit.Day(drag.startDay(day))
             }
             onDispose { drag.unregister("schedule") }
         }
@@ -300,9 +300,10 @@ private fun ScheduleDay(
         verticalAlignment = Alignment.Top,
     ) {
         // The date: weekday over the day number, today in a filled circle.
+        val spoken = spokenDay(day, isToday)
         Column(
             Modifier.width(56.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenDay(day) }
-                .semantics { contentDescription = Format.dayLong(day) }.padding(vertical = 2.dp),
+                .semantics { contentDescription = spoken }.padding(vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val accent = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -397,7 +398,7 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
             .clickable { a.event?.let(onOpenEvent) ?: a.task?.let(onOpenTask) }
             .then(
                 if (!movable) Modifier
-                else if (a.task != null) Modifier.dragSource(drag!!) { DragItem.TaskItem(a.task, null) }
+                else if (a.task != null) Modifier.dragSource(drag!!, grabDay = { _ -> EventMove.grabDays(a.task, Dates.dayOf(model.now, model.zone), day, 0f, 1f, 1, model.zone) }) { DragItem.TaskItem(a.task, null) }
                 // An all-day event of several days keeps how far into it it was picked up (the day of this row).
                 else Modifier.dragSource(drag!!, { _ -> if (EventMove.byDays(e!!)) EventMove.grabMinutes(e, day, 0f, 1f, 1, model.zone) else 0.0 }) { DragItem.EventItem(e!!) },
             )

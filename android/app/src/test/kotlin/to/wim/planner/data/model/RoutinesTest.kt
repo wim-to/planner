@@ -1036,4 +1036,10 @@ class RoutinesTest {
         assertEquals(now.history, Routines.merge(pills, pills.copy(name = "Pil"), now).history)
         assertEquals(emptyList<PastSchedule>(), Routines.merge(now, now.copy(name = "Pil"), pills).history)
     }
+
+    @Test fun `calendar - a moment planned for the whole day stands there, not at the routine's own time`() {
+        val whole = RoutineLog("p1", "r1", "2026-12-15", null, "planned", 1)
+        val m = Routines.calendarMoments(listOf(pills), listOf(whole), day(15), at(14, 10)).single()
+        assertNull(m.time)
+    }
 }

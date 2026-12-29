@@ -84,4 +84,16 @@ class EventMoveTest {
         assertTrue(EventMove.canDrag(e, writable = true))
         assertTrue(EventMove.canDrag(e.copy(organizerSelf = false, attendees = emptyList()), writable = true))
     }
+
+    @Test
+    fun `a task for several days is held on one of them, an overdue or timed one is not`() {
+        fun task(ps: String, pe: String?) = Task(id = "t", kind = SourceKind.NOTION, url = "u", projectId = "p", sourceKey = "s", title = "t", statusGroup = "to_do", ps = ps, pe = pe)
+        val monday = day(2026, 12, 14)
+        fun grab(t: Task, today: LocalDate) = EventMove.grabDays(t, today, monday, x = 150f, dayPx = 100f, span = 3, zone = zone)
+        val days = task("2026-12-14", "2026-12-16")
+        assertEquals(1L, grab(days, monday))
+        assertEquals(1L, grab(task("2026-12-14T19:30:00+01:00", "2026-12-17T19:00:00+01:00"), monday))
+        assertEquals(0L, grab(days, day(2026, 12, 20)))
+        assertEquals(0L, grab(task("2026-12-14T09:00:00+01:00", "2026-12-14T10:00:00+01:00"), monday))
+    }
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadErrorShown, mergeLoadErrors, setupState, taskListState, timeBoardState, numbersUnknown, searchState } from './emptyStates.js';
+import { calendarEmpty, loadErrorShown, mergeLoadErrors, setupState, taskListState, timeBoardState, numbersUnknown, searchState } from './emptyStates.js';
 
 test('Taken: the setup hint only without sources, never while loading or filtered', () => {
   assert.equal(taskListState({ loading: true, hasSources: false, filtersOn: false }), 'setup');
@@ -65,4 +65,16 @@ test('the first pull of the settings on a new device: loading, not "nothing is s
   assert.equal(setupState(false), 'setup');
   // With sources it changes nothing.
   assert.equal(taskListState({ loading: false, hasSources: true, filtersOn: false, settingsPending: true }), 'empty');
+});
+
+test('the calendar has nothing to show when every calendar failed for the days on screen (audit 2026-12-29, round 6)', () => {
+  const range = { start: new Date(2027, 5, 1), end: new Date(2027, 6, 1) };
+  const calendars = [{ id: 'a' }, { id: 'b' }];
+  const june = { start: new Date(2027, 5, 3, 9), end: new Date(2027, 5, 3, 10) };
+  const now = { start: new Date(2026, 11, 3, 9), end: new Date(2026, 11, 3, 10) };
+  const is = (eventErrors, events, cals = calendars) => calendarEmpty({ calendars: cals, eventErrors, events, range });
+  assert.equal(is({ a: 'x', b: 'x' }, [now]), true);
+  assert.equal(is({ a: 'x', b: 'x' }, [now, june]), false);
+  assert.equal(is({ a: 'x' }, []), false);
+  assert.equal(is({}, [], []), true);
 });

@@ -1070,6 +1070,8 @@ export function calendarMoments(routines, logs, day, now = new Date(), series = 
   const key = ymd(day);
   const out = [];
   const today = ymd(now);
+  // What is planned stands where it was planned: without a time that is the whole day, not the routine's own time.
+  const planned = (l) => !!l && (l.state === 'planned' || !!l.event);
   for (const r of routines) {
     if (r.paused) continue;
     const id = String(r.id).replace(/-/g, '');
@@ -1080,7 +1082,7 @@ export function calendarMoments(routines, logs, day, now = new Date(), series = 
       momentStates(r, day, logs, now).forEach((m, i) => {
         if (m.log) used.add(m.log.id);
         if (!(always || (m.log && (m.log.state === 'planned' || m.log.event)))) return;
-        out.push({ id: m.log && m.log.event ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
+        out.push({ id: m.log && m.log.event ? `rt:${m.log.id}` : `rt:${id}:${key}:${i}`, day: key, routine: r, time: planned(m.log) ? m.log.time || null : (m.log && m.log.time) || m.time, state: m.state, log: m.log || null });
       });
     }
     // Planned on a day the routine is not due, or a counted routine planned at a time.

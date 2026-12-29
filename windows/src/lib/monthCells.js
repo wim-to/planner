@@ -61,7 +61,9 @@ export function weekLayout(days, fit, key, { compare = () => 0, whole = () => tr
     }),
   );
   const group = (s) => (whole(s.item) ? 0 : s.first < s.last ? 1 : 2);
-  const sorted = [...spans.values()].sort((a, b) => group(a) - group(b) || compare(a.item, b.item));
+  // With times: by their first day, then as [compare] says (it only knows the clock's time).
+  const day = (s) => (whole(s.item) ? 0 : s.first);
+  const sorted = [...spans.values()].sort((a, b) => group(a) - group(b) || day(a) - day(b) || compare(a.item, b.item));
   const cols = (b) => Array.from({ length: b.last - b.first + 1 }, (_, i) => b.first + i);
   const on = (list, c) => list.filter((b) => c >= b.first && c <= b.last);
   const folded = Array(n).fill(0);
@@ -101,10 +103,13 @@ export function weekLayout(days, fit, key, { compare = () => 0, whole = () => tr
 
 /**
  * The lines the all-day row of Dag, 3 dagen and Week shows on a narrow window before "+N" (PC-04; three
- * until Wim, 2026-12-29: "show more of them before it folds"): six, fewer in a window so low that they
- * would take more than two fifths of it. Android: HeaderLines.maxLines.
+ * until Wim, 2026-12-29: "show more of them before it folds"): six, fewer in a calendar so low ([height]) that
+ * they would take more than two fifths of it. Android: HeaderLines.maxLines.
  */
-export const allDayMax = (windowHeight, line = CHIP_LINE) => Math.min(6, Math.max(3, Math.floor((windowHeight * 0.4) / line)));
+export const allDayMax = (height, line = CHIP_LINE) => Math.min(6, Math.max(3, Math.floor((height * 0.4) / line)));
+
+/** The most room the all-day row takes, in px, before it scrolls by itself: the folded lines with "+N", or two fifths of the calendar. */
+export const allDayRoom = (height, line = CHIP_LINE) => Math.max((allDayMax(height, line) + 1) * line + 4, Math.floor(height * 0.4));
 
 /**
  * The all-day row of the day views: every item (an item on several days as one bar, weekLayout),

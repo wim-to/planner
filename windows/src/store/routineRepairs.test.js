@@ -227,3 +227,29 @@ test('+1 on a counted routine is for its planned moment of today, with one undo 
   assert.deepEqual(day.logs(), []);
   assert.equal(day.s().events.length, 1);
 });
+
+test('a panel that was open while its moment was ticked moves the page along with the event (audit 2026-12-29, round 6)', async () => {
+  const w = await world({ props: { [P.always]: { checkbox: false } } });
+  const today = new Date();
+  const at = (h) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h);
+  w.set({ events: [{ id: 'e1', calId: 'cal@x', title: 'Pil', start: at(8), end: at(9), allDay: false, transparency: 'opaque', routineId: 'aaaabbbb', routineAt: null, recurringEventId: null }] });
+  const [opened] = calendarMoments(w.s().routines.list, w.s().routineLogs(), today, today);
+  assert.equal(await w.s().tickMoment(opened, 'done'), true);
+  // The panel still has the moment it was opened with.
+  assert.equal(await w.s().moveRoutineMoment(opened, today, '10:00'), true);
+  assert.deepEqual(w.s().routines.logs.map((l) => [l.day, l.time, l.state]), [[ymd(today), '10:00', 'done']]);
+  const moments = calendarMoments(w.s().routines.list, w.s().routineLogs(), today, at(12));
+  assert.deepEqual(moments.map((m) => [m.time, m.state]), [['10:00', 'done']]);
+});
+
+test('a fixed moment planned for a whole day has no time in the calendar (audit 2026-12-29, round 6)', async () => {
+  const w = await world({ props: { [P.always]: { checkbox: false } } });
+  const today = new Date();
+  const day = (n) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
+  w.set({ events: [{ id: 'e1', calId: 'cal@x', title: 'Pil', start: day(0), end: day(1), allDay: true, transparency: 'opaque', routineId: 'aaaabbbb', routineAt: null, recurringEventId: null }] });
+  const moments = () => calendarMoments(w.s().routines.list, w.s().routineLogs(), today, day(0)).map((m) => [m.time, m.state]);
+  assert.deepEqual(moments(), [[null, 'planned']]);
+  const [m] = calendarMoments(w.s().routines.list, w.s().routineLogs(), today, day(0));
+  await w.s().tickMoment(m, 'done');
+  assert.deepEqual(moments(), [[null, 'done']]);
+});

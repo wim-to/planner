@@ -131,7 +131,7 @@ object WatchData {
 
         val all = (d.entries + shownState.toggl).distinctBy { it.id }
         val worked = WidgetData.logged(all.filter { !it.running }, today, now, zone) / Dates.MINUTE
-        val week = weekMinutes(all, st.data.rangeFrom, st.data.rangeTo, today, settings.weekStart, now, zone)
+        val week = weekMinutes(all, st.data.entriesFrom, st.data.entriesTo, today, settings.weekStart, now, zone)
         val dayStart = Dates.startOfDay(today, zone)
         val entries = all.filter { !it.running && it.end != null && it.end > dayStart }.sortedByDescending { it.start }.take(10).map { e ->
             val p = settings.project(e.projectId)
