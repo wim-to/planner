@@ -2018,6 +2018,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - **Kalender tapped again** in the bar at the bottom folds the Taken sheet down and goes to today (Wim, 2026-12-29).
   - **Pull to refresh** in Taken, Routines and Tijd, and at the top of Dag, 3 dagen and Week. Maand and Planning
     scroll on without end, so they have the refresh button (Wim, 2026-12-29).
+    Only one of the two moves (Wim, 2026-12-29): after a pull the list's own indicator, for a tap on the button and the load when the
+    app opens the button in the bar. Logic: `OneRefresh`.
   - **Planning loads ahead**: the days around what is on screen are read well before the list gets there, and only
     those days, so scrolling never waits (Wim, 2026-12-29).
   - Day header on a tablet: weekday and date on one line (today's date in a filled circle). The all-day row is
@@ -2547,8 +2549,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   - **Showing it:** offline, or while changes wait, the refresh button becomes a cloud icon
     (Windows/web: "Offline" and the number of waiting changes; Android: the icon with a badge);
     its label says when the data was last updated and how many changes wait, and pressing it tries
-    again. On Android the refresh button stands in the top bar of every tab and replaces pulling the screen down
-    (Wim, 2026-12-29): it shows a moving shape while refreshing, and a cloud while offline, while changes wait or when something couldn't be
+    again. On Android the refresh button stands in the top bar of every tab (Wim, 2026-12-29): it shows a moving shape while refreshing
+    (not after a pull, which has its own), and a cloud while offline, while changes wait or when something couldn't be
     updated (red then). A tap on the cloud opens a dialog with what is wrong and Retry; the red banner is gone. After sending: "Offline wijziging opgeslagen" / "N offline wijzigingen opgeslagen".
 
 - **Weather** (Wim, 2026-12-26, every platform but the watch and widgets): an **opened** event, project time or planned

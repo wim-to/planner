@@ -4640,3 +4640,5 @@ in `docs/planner-spec.md` ("All-day events", "Icons", "Week row", "A status per 
 - **An event with times over several days is a slim line per day**: Planning drew it at full height on each of its days with
   "19:30–19:00", which was true for none of them. Item heights in Planning stay stepped (44 at least, 17 per hour, 112 at most), not in
   proportion: an hour in true proportion to a workday would be unreadable or fill the screen.
+- **One refresh animation at a time** (phone): both the button in the bar and the list's pull indicator moved on every refresh, also on a
+  background load of the routines. Now the list only shows a pull, the button the rest.
