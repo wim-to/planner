@@ -216,6 +216,11 @@ function useScrollAway() {
                 state = { ...state, last: el.scrollTop, acc: 0 };
                 return;
             }
+            step(el);
+        };
+        let late = 0;
+        const step = (el) => {
+            clearTimeout(late);
             const spare = [...document.querySelectorAll("[data-scroll-away]")].reduce((sum, x) => sum + x.offsetHeight, 0);
             state = scrollStep(state, {
                 top: el.scrollTop,
@@ -224,10 +229,15 @@ function useScrollAway() {
                 now: performance.now(),
             });
             setScrolledAway(state.hidden);
+            // What came in while the bars settle was ignored: look once more after it, or a quick swipe
+            // back to the top left them hidden with nothing more to scroll.
+            const wait = state.lock - performance.now();
+            if (wait > 0) late = setTimeout(() => el.isConnected && step(el), wait + 20);
         };
         document.addEventListener("scroll", onScroll, { capture: true, passive: true });
         return () => {
             document.removeEventListener("scroll", onScroll, { capture: true });
+            clearTimeout(late);
             setScrolledAway(false);
         };
     }, [narrow, main, view]);

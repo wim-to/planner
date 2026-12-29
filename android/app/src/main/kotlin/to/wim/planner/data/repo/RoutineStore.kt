@@ -578,7 +578,10 @@ class RoutineStore(
     suspend fun load(full: Boolean = false) {
         val pairs = pairs()
         if (pairs.isEmpty()) {
-            _state.value = RoutinesState(loaded = true)
+            // The same databases linked again later: read whole, nothing of them is here any more.
+            shownKey = ""
+            logFrom = null
+            _state.update { RoutinesState(loaded = true, events = it.events) }
             return
         }
         val key = dbKey()
@@ -638,7 +641,10 @@ class RoutineStore(
                     failed[pair] = e
                 }
             }
-            if (dbKey() != key) return
+            if (dbKey() != key) {
+                _state.update { it.copy(loading = false) }
+                return
+            }
             if (failed.size == pairs.size) throw failed.values.first()
             val reread = if (partial) missed - failed.keys else emptySet()
             // The whole log came in meanwhile: this shorter one doesn't replace it.

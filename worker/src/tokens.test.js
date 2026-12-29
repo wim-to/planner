@@ -717,3 +717,12 @@ test('a sign-in from before the check that Notion places elsewhere is filed wher
   assert.deepEqual(await notionAccounts(e, WS_A), ['b2']);
   assert.deepEqual(await notionAccounts(e, WS_B), ['a1']);
 });
+
+test('an extra Google account while Google is down is a server error, not a refused sign-in', async () => {
+  const e = env();
+  const s = services();
+  const fetchImpl = (url, init) =>
+    String(url).endsWith('access_token=good-extra') ? Promise.resolve(new Response('', { status: 503 })) : s.fetchImpl(url, init);
+  const answer = await call(e, { ...s, fetchImpl }, '/tokens/google', { method: 'PUT', body: { access_token: 'good-extra', refresh_token: 'r', expires_in: 3600 } });
+  assert.equal(answer.status, 502);
+});

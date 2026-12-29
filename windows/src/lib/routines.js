@@ -705,7 +705,8 @@ export function pastStates(routine, logs, now = new Date()) {
     const old = momentStates(before, day, logs, now);
     if (before.paused || !old.length) return states.filter((s) => s.state !== 'missed');
     if (old.every(closed)) return old;
-    return r.paused ? old.filter(closed) : states;
+    // Nothing that day any more: what was ticked off before the change stays.
+    return r.paused || !states.length ? old.filter(closed) : states;
   };
 }
 

@@ -464,7 +464,9 @@ private fun withRoutines(list: List<Pair<LocalDate, List<AgendaItem>>>, routines
 private fun tint(hex: String?, alpha: Float = 1f): ColorProvider = fixed(hexColor(hex).copy(alpha = alpha))
 
 /** The same colour for a small icon: lightened in the dark, as in the app ([to.wim.planner.ui.components.lightened]). */
-private fun iconTint(hex: String?): ColorProvider = hexColor(hex).let { c -> androidx.glance.color.ColorProvider(day = c, night = lerp(c, Color.White, to.wim.planner.ui.components.DARK_LIFT)) }
+private fun iconTint(hex: String?): ColorProvider = iconTint(hexColor(hex))
+
+private fun iconTint(color: Color): ColorProvider = color.let { c -> androidx.glance.color.ColorProvider(day = c, night = lerp(c, Color.White, to.wim.planner.ui.components.DARK_LIFT)) }
 
 /** Stops [run] through the timer's own receiver, as the notification does. */
 private fun stopAction(ctx: Context, run: TimeEntry) =
@@ -543,9 +545,15 @@ private fun TaskMark(t: Task, settings: PlannerSettings, fallback: String? = nul
 private fun TickMark(color: Color, tick: to.wim.planner.data.model.TickState, inner: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     val px = (TASK_MARK.value * LocalContext.current.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     Box(GlanceModifier.width(TASK_MARK_SLOT).height(24.dp), contentAlignment = Alignment.CenterStart) {
-        Image(ImageProvider(TickBitmaps.of(color, tick, px, inner)), null, GlanceModifier.size(TASK_MARK))
+        Image(ImageProvider(TickBitmaps.of(tickInk(color, tick), tick, px, inner)), null, GlanceModifier.size(TASK_MARK), colorFilter = tickTint(color, tick))
     }
 }
+
+/** What a tick circle is drawn in: done in its own colours; open is one colour, given by [tickTint]. */
+private fun tickInk(color: Color, tick: to.wim.planner.data.model.TickState): Color = if (tick.done) color else Color.Black
+
+/** The colour laid over an open tick circle: lighter in the dark. */
+private fun tickTint(color: Color, tick: to.wim.planner.data.model.TickState): ColorFilter? = if (tick.done) null else ColorFilter.tint(iconTint(color))
 
 /** The tick circle of [TaskMark] and the room it takes before the text, the same on every task row. */
 private val TASK_MARK = 18.dp
@@ -1313,8 +1321,10 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long,
         Column(GlanceModifier.fillMaxSize()) {
             Header(title, Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = Format.monthTitle(today, today, short = true), titleAction = Widgets.open(ctx, PlaceTargets.CALENDAR))
             Spacer(GlanceModifier.height(4.dp))
-            if (size.height >= 250.dp) {
-                WeekRows(days, agenda, due, logged, today, settings, size.width.value - 24f)
+            // A row a day where seven fit, with the day and its date under each other where there is room.
+            val row = (size.height.value - 68f) / 7f / ctx.resources.configuration.fontScale
+            if (row >= 25f) {
+                WeekRows(days, agenda, due, logged, today, settings, size.width.value - 24f, stacked = row >= 35f)
             } else {
                 WeekColumns(days, agenda, due, logged, today, settings, size.width.value - 24f, size.height.value - 24f - 44f)
             }
@@ -1340,21 +1350,26 @@ private fun loggedPerDay(st: PlannerState, days: List<LocalDate>, today: LocalDa
 
 /** A row a day: day and date, a bar for how full the day is, its first titles, the time logged and the deadlines. */
 @Composable
-private fun WeekRows(days: List<LocalDate>, agenda: Map<LocalDate, List<AgendaItem>>, due: Map<LocalDate, Int>, logged: Map<LocalDate, Long>, today: LocalDate, settings: PlannerSettings, width: Float) {
+private fun WeekRows(days: List<LocalDate>, agenda: Map<LocalDate, List<AgendaItem>>, due: Map<LocalDate, Int>, logged: Map<LocalDate, Long>, today: LocalDate, settings: PlannerSettings, width: Float, stacked: Boolean) {
     val ctx = LocalContext.current
+    val head = if (stacked) 36f else 52f
     val workday = ((settings.hoursTo - settings.hoursFrom) * 60).coerceAtLeast(60)
     Column(GlanceModifier.fillMaxSize()) {
         days.forEach { d ->
             val items = agenda[d].orEmpty()
             val past = d < today
             Row(GlanceModifier.fillMaxWidth().defaultWeight().clickable(Widgets.open(ctx, "day:$d")), verticalAlignment = Alignment.CenterVertically) {
-                Column(GlanceModifier.width(36.dp)) {
-                    Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = dateText(11f), fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1)
-                    Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = dateText(15f), fontWeight = FontWeight.Bold), maxLines = 1)
+                val name = @Composable { Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = dateText(11f), fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1) }
+                val date = @Composable { Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = dateText(15f), fontWeight = FontWeight.Bold), maxLines = 1) }
+                if (stacked) Column(GlanceModifier.width(head.dp)) { name(); date() }
+                else Row(GlanceModifier.width(head.dp), verticalAlignment = Alignment.CenterVertically) {
+                    name()
+                    Spacer(GlanceModifier.width(4.dp))
+                    date()
                 }
                 Column(GlanceModifier.defaultWeight()) {
                     val load = items.filter { !it.allDay }.sumOf { ((it.end - it.start) / Dates.MINUTE).coerceAtLeast(0) }
-                    val bar = (width - 36f - 32f).coerceAtLeast(20f)
+                    val bar = (width - head - 32f).coerceAtLeast(20f)
                     Box(GlanceModifier.width(bar.dp).height(6.dp).cornerRadius(3.dp).background(GlanceTheme.colors.surfaceVariant)) {
                         Box(GlanceModifier.width((bar * (load.toFloat() / workday).coerceIn(0f, 1f)).coerceAtLeast(if (load > 0) 6f else 0f).dp).height(6.dp).cornerRadius(3.dp).background(if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.secondary)) {}
                     }
@@ -1745,11 +1760,12 @@ private fun RoutineWidgetRow(row: WidgetRoutine, open: androidx.glance.action.Ac
     Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
         val px = (ROUTINE_TICK.value * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val label = if (tick.count) ctx.getString(R.string.routine_plus_one_label, r.name) else ctx.getString(R.string.routine_done_for, r.name)
-        val image = ImageProvider(TickBitmaps.of(if (color != null) hexColor(color) else NEUTRAL, tick, px, RoutineIcons.of(r.icon)))
+        val ink = if (color != null) hexColor(color) else NEUTRAL
+        val image = ImageProvider(TickBitmaps.of(tickInk(ink, tick), tick, px, RoutineIcons.of(r.icon)))
         val target = GlanceModifier.size(MIN_TAP)
         val next = Routines.nextMoment(row.states, java.time.LocalDateTime.now())?.time.orEmpty()
         Box(if (tick.canTick) target.clickable(actionRunCallback<TickRoutineAction>(actionParametersOf(ROUTINE to r.key, MOMENT to next))) else target, contentAlignment = Alignment.Center) {
-            Image(image, if (tick.canTick) label else ctx.getString(R.string.routine_all_done), GlanceModifier.size(ROUTINE_TICK))
+            Image(image, if (tick.canTick) label else ctx.getString(R.string.routine_all_done), GlanceModifier.size(ROUTINE_TICK), colorFilter = tickTint(ink, tick))
         }
         Spacer(GlanceModifier.width(4.dp))
         Column(GlanceModifier.defaultWeight()) {

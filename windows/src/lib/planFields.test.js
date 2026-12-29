@@ -270,6 +270,8 @@ test("a planning that ends on a later day keeps its length", () => {
     assert.deepEqual(withStart(night, "20:00"), { day, start: "20:00", end: "22:00", night: true });
     assert.deepEqual(withStart(night, "22:00"), { day, start: "22:00", end: "00:00", night: true });
     assert.deepEqual(withStart(night, "23:30"), { day, start: "23:30", end: "01:30", days: 1, night: true });
+    // More than a day that ends at midnight is no night: another end keeps its days (audit 2026-12-29, round 5).
+    assert.equal(fieldsOf({ start: new Date(2026, 11, 28, 21, 30), end: new Date(2026, 11, 30), allDay: false }).night, undefined);
     assert.deepEqual(withEnd(night, "23:30"), { day, start: "23:00", end: "23:30", night: true });
     assert.deepEqual(withEnd(night, "02:00"), { day, start: "23:00", end: "02:00", days: 1, night: true });
     // Step by step (arrow keys, the time dial) past midnight and back, or typed again: nothing is lost.

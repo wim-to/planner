@@ -674,7 +674,7 @@ fun NewTimerSheet(model: CalendarModel, vm: PlannerViewModel, onDismiss: () -> U
             }
         }
         // The project's fields while they load, as on the new-task form.
-        if (!toggl && project != null && info == null) SheetRow(null) { Loading(Modifier.size(24.dp)) }
+        if (!toggl && project != null && info == null) SheetRow(null) { Loading() }
         info?.takeIf { !toggl }?.let { i ->
             // One row per field with its type's icon, as on the new-task form.
             i.defs.forEach { d ->
@@ -926,7 +926,7 @@ fun TaskSheet(start: QuickAdd, model: CalendarModel, vm: PlannerViewModel, onDis
         }
         val defs = fields
         if (defs == null) {
-            SheetRow(null) { Loading(Modifier.size(24.dp)) }
+            SheetRow(null) { Loading() }
         } else {
             defs.forEach { d ->
                 SheetRow(fieldIcon(d.type)) {

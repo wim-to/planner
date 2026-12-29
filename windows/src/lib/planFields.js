@@ -43,7 +43,7 @@ export function fieldsOf(tt, noEnd = false) {
     const end = noEnd ? "" : hm(tt.end);
     const later = noEnd ? 0 : days - (end === "00:00" ? 1 : 0);
     const f = withDays({ day: ymd(tt.start), start: hm(tt.start), end }, later);
-    return later === 1 && minutesIn(end) <= minutesIn(f.start) ? { ...f, night: true } : f;
+    return later === 1 && endMinutes(end) <= minutesIn(f.start) ? { ...f, night: true } : f;
 }
 
 /**

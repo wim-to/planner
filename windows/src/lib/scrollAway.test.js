@@ -33,6 +33,14 @@ test('at the top the bars always show', () => {
   assert.equal(s.hidden, false);
 });
 
+test('back at the top within the settle time: the look after it brings the bars back (audit 2026-12-29, round 5)', () => {
+  let s = scrollStep({ ...SCROLL_START, last: 30 }, { top: 60, room: 2000, spare: 200, now: 1000 });
+  s = scrollStep(s, { top: 0, room: 2000, spare: 200, now: 1100 });
+  assert.equal(s.hidden, true);
+  s = scrollStep(s, { top: 0, room: 2000, spare: 200, now: 1000 + SETTLE_MS + 20 });
+  assert.equal(s.hidden, false);
+});
+
 test('a list that would no longer scroll keeps its bars', () => {
   // Hiding frees 300 px, but the list can only scroll 250: it could never be scrolled back.
   assert.deepEqual(run([20, 40, 60, 80], { room: 250, spare: 300 }), [false, false, false, false]);

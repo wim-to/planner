@@ -449,7 +449,8 @@ switch on Android 12+ (device-only, off by default).
 ## Audit of 2026-12-15 (phone, PC, website)
 
 - **Tops of Taken, Routines and Tijd** (2026-12-16, phone, PC and web): one row with the grouping chip, the list's period chip (only grouped per project) and the filter, then the list with the summary (its own period menu) as its first row. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
-- **FAB**: the same plain icon-only "+" on every tab (Wim, 2026-12-16); on Kalender it opens the menu of what to make.
+- **FAB**: the same plain icon-only button on every tab (Wim, 2026-12-16), with the tab's own icon: + on Kalender (opens the menu of what to
+  make), a new task on Taken, a new routine on Routines, ▶ on Tijd.
 - **Phone on its side**: the rail with the tasks beside the calendar, as a tablet, but without the timer bar (`WindowLayout.timerBar`): it
   would take half of the hours. The running timer is a dot on Tijd and a card there, as upright.
 - **Motion and loading (Android)**: movement, size and opacity use the theme's `MotionScheme` springs (`Motion.kt`); only the page change is a

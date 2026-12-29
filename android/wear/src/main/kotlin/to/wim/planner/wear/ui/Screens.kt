@@ -173,6 +173,9 @@ private fun groupLabel(group: String): String = stringResource(
 
 private fun colorOf(hex: String?) = Color(WatchView.color(hex))
 
+/** [color] for a thin mark (a ring, an icon) on the black watch: lightened, as the phone does in the dark. */
+internal fun lightened(color: Color) = lerp(color, Color.White, 0.4f)
+
 /** A project's or calendar's colour as a dot, as the phone's ColorDot. */
 @Composable
 internal fun Dot(hex: String?, size: Int = 10) {
@@ -208,13 +211,13 @@ private fun TickMark(color: Color, tick: WatchView.Tick, modifier: Modifier = Mo
                 // The phone's 2dp ring on a 26dp circle.
                 val stroke = size.minDimension * 2f / 26f
                 if (tick.progress > 0f) drawArc(color.copy(alpha = 0.35f), -90f, 360f * tick.progress, useCenter = true, topLeft = Offset.Zero, size = Size(size.width, size.height))
-                drawCircle(color, r - stroke / 2f, style = Stroke(stroke))
+                drawCircle(lightened(color), r - stroke / 2f, style = Stroke(stroke))
             }
         }
         if (tick.done) {
             Icon(if (tick.skipped) Icons.Rounded.Close else Icons.Rounded.Check, contentDescription = null, tint = if ((color.luminance() + 0.05f).let { it * it } > 0.0525f) Color.Black else Color.White, modifier = Modifier.size(ButtonDefaults.IconSize * 18f / 26f))
         } else if (inner != null) {
-            Icon(inner, contentDescription = null, tint = color, modifier = Modifier.size(ButtonDefaults.IconSize * 14f / 26f))
+            Icon(inner, contentDescription = null, tint = lightened(color), modifier = Modifier.size(ButtonDefaults.IconSize * 14f / 26f))
         }
     }
 }
@@ -506,9 +509,8 @@ private fun CalendarPage(snapshot: WatchSnapshot?, notifications: NotificationsP
  */
 @Composable
 private fun DayLabelLine(shown: List<WatchItem>, more: Int) {
-    // Lightened on the black watch, as the phone's icons in the dark.
     val icon = @Composable { l: WatchItem ->
-        Icon(labelIcon(l), contentDescription = null, modifier = Modifier.size(14.dp), tint = lerp(colorOf(l.labelColor ?: l.color), Color.White, 0.4f))
+        Icon(labelIcon(l), contentDescription = null, modifier = Modifier.size(14.dp), tint = lightened(colorOf(l.labelColor ?: l.color)))
     }
     val text = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -817,7 +819,7 @@ fun TaskScreen(snapshot: WatchSnapshot?, id: String, phone: Phone) {
             )
         }
         task.status?.let { status ->
-            detail(statusIcon(WatchView.mark(task.statusGroup)), { stringResource(R.string.field_status) }, { status }, iconTint = { colorOf(task.color) })
+            detail(statusIcon(WatchView.mark(task.statusGroup)), { stringResource(R.string.field_status) }, { status }, iconTint = { lightened(colorOf(task.color)) })
         }
         if (task.people.isNotEmpty()) {
             detail(Icons.Outlined.Person, { stringResource(R.string.field_people) }, { task.people.joinToString(", ") })
