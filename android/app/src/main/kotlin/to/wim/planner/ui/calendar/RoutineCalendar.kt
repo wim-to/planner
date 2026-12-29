@@ -141,7 +141,7 @@ fun RoutineChip(
     val text = if (faded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     val state = stringResource(stateName(m.state))
     Row(
-        modifier.plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
+        modifier.plannedLook(color, calendarTones().panel, shape)
             .clickable(role = Role.Button) { open(m) }
             .dragSource(drag, grab, onHold = onHold) { DragItem.RoutineItem(m.routine, m) }
             .semantics { contentDescription = listOfNotNull(m.routine.name, m.time, state).joinToString(", ") }
@@ -183,7 +183,7 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     // As a planned task's item in the list (ScheduleItem): outlined in the category's colour.
     val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, Routines.calendarPast(m.state))
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).plannedLook(color, MaterialTheme.colorScheme.surfaceContainerLowest, shape)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).plannedLook(color, calendarTones().panel, shape)
             .clickable(role = Role.Button) { open(m) }
             .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),

@@ -287,8 +287,11 @@
     <string name="notice_offline_gone">« %1$s » n’existe plus. Votre modification hors ligne n’a pas été enregistrée.</string>
     <string name="notice_offline_refused">Votre modification hors ligne de « %1$s » a été refusée : %2$s</string>
     <string name="account_gone">Le compte de cette source n’est plus connecté.</string>
-    <string name="offline_status">Hors ligne. Dernière mise à jour à %1$s.</string>
-    <string name="offline_status_never">Hors ligne.</string>
+    <string name="action_refresh">Actualiser</string>
+    <string name="sync_failed_title">Tout n’a pas pu être mis à jour</string>
+    <string name="sync_offline_title">Hors ligne</string>
+    <string name="sync_waiting_title">Modifications encore à envoyer</string>
+    <string name="offline_status">Dernière mise à jour à %1$s.</string>
     <plurals name="notice_offline_sent">
         <item quantity="one">%1$d modification hors ligne enregistrée</item>
         <item quantity="many">%1$d modifications hors ligne enregistrées</item>
@@ -573,11 +576,6 @@
         <item quantity="one">+%1$d de plus</item>
         <item quantity="many">+%1$d de plus</item>
         <item quantity="other">+%1$d de plus</item>
-    </plurals>
-    <plurals name="errors_more">
-        <item quantity="one">et %1$d de plus</item>
-        <item quantity="many">et %1$d de plus</item>
-        <item quantity="other">et %1$d de plus</item>
     </plurals>
     <plurals name="after_hours">
         <item quantity="one">%1$d heure</item>

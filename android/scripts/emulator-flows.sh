@@ -176,7 +176,7 @@ swipe_y() {
   $UI free-y "$OUT/ui.xml" 300 900 1000 1700 || echo 1350
 }
 
-# show_toolbar: the toolbar with the views, "+" and Vandaag leave on scrolling down the calendar; a
+# show_toolbar: the toolbar with the views and "+" leave on scrolling down the calendar; a
 # slow pull down of a little brings them back (Wim, 2026-12-28).
 show_toolbar() { adb shell input swipe 540 1000 540 1200 700; sleep 1.5; }
 
@@ -351,10 +351,10 @@ check_text month-timer "Loopt ·"
 check_gone month-toolbar-away "3 dagen" 0
 adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
-# Vandaag goes back to today's weeks.
+# Maand tapped again goes back to today's weeks (Wim, 2026-12-29: no Vandaag button on the phone).
 show_toolbar
 check_text month-toolbar-back "3 dagen"
-check_tap month-today Vandaag
+check_tap month-today Maand
 check_text month-today-shows "Tweede kerstdag"
 check_tap view-4 Weergave --contains
 check_tap schedule Planning
@@ -366,11 +366,11 @@ adb shell input swipe 540 1450 540 450 300
 sleep 1.5
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
-# Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
+# Planning tapped again: the list goes to today. Today has "Verjaardag Lies".
 show_toolbar
-check_tap schedule-today Vandaag
+check_tap schedule-today Planning
 check_text schedule-today-shows "Verjaardag Lies"
-# Scrolled away from today, Vandaag (the list already starts there) scrolls back to it. The swipes
+# Scrolled away from today, the same tap (the list already starts there) scrolls back to it. The swipes
 # stay on the list, above the toolbar and the Taken sheet.
 adb shell input swipe 540 1450 540 450 300
 sleep 1
@@ -387,7 +387,7 @@ else
   result OK schedule-away "today scrolled out of view" "$FLOW-schedule-away.png"
 fi
 show_toolbar
-check_tap schedule-today-2 Vandaag
+check_tap schedule-today-2 Planning
 check_text schedule-today-back "Verjaardag Lies"
 check_tap view-5 Weergave --contains
 check_tap week Week
@@ -396,12 +396,11 @@ check_pref week-view view week
 check_tap filter "Agenda filteren" --contains
 check_text filter-open "Feestdagen in België"
 back
-# Vandaag only shows while today is out of view: two weeks on it does.
-check_gone today-hidden Vandaag 1
+# Two weeks on, Week tapped again goes back to this week.
 Y=$(swipe_y)
 hswipe 700 400 100
 hswipe 700 400 100
-check_tap today Vandaag
+check_tap today Week
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
 
@@ -665,7 +664,7 @@ back
 # flows would catch a block that no longer opens or drags).
 FLOW=block-menu
 demo_start "anchor=$ANCHOR\nview=day\ntheme=light\nlang=nl\n"
-check_tap today Vandaag
+check_tap today Dag
 # The block menu is a popup that doesn't take focus (so the end handle under it can still be
 # dragged), and a plain `uiautomator dump` reads only the window with focus. check_menu reads every
 # window (`--windows`, Android 13 and later) and looks for TEXT there.

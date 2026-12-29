@@ -13,7 +13,7 @@ val PLANNED_BORDER = 1.5.dp
 
 /**
  * How a planned task or routine moment looks in every calendar view (Wim, 2026-12-18: the month
- * filled them while Dag and Week drew them outlined): a plain [surface] (surfaceContainerLowest)
+ * filled them while Dag and Week drew them outlined): a plain [surface] (that of the panel, [CalendarTones])
  * with a border in its [color], so it never looks like an event, which is filled with its colour.
  * Dag, 3 dagen, Week, Maand and Planning all use it. Windows draws tasks and routines the same in
  * every view as well (a light fill with a dashed border).

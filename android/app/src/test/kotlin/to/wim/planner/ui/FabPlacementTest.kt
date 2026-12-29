@@ -51,9 +51,14 @@ class FabPlacementTest {
     }
 
     @Test
-    fun `plus and the timer bar step aside before the drawer pushes them into the status bar`() {
-        assertEquals(true, FabPlacement.fitsAboveSheet(sheetTop = 1000f, need = 200, topLimit = 300))
-        assertEquals(true, FabPlacement.fitsAboveSheet(sheetTop = 500f, need = 200, topLimit = 300))
-        assertEquals(false, FabPlacement.fitsAboveSheet(sheetTop = 499f, need = 200, topLimit = 300))
+    fun `the toolbar and plus fade while the drawer is pulled up and are gone before it is open`() {
+        assertEquals(1f, FabPlacement.overSheetAlpha(rise = 0, travel = 1000), 0.001f)
+        assertEquals(1f, FabPlacement.overSheetAlpha(rise = -200, travel = 1000), 0.001f)
+        assertEquals(0.5f, FabPlacement.overSheetAlpha(rise = -500, travel = 1000), 0.001f)
+        assertEquals(0f, FabPlacement.overSheetAlpha(rise = -800, travel = 1000), 0.001f)
+        assertEquals(0f, FabPlacement.overSheetAlpha(rise = -1000, travel = 1000), 0.001f)
+        // Not measured yet: on the shut drawer they show, on an open one they don't.
+        assertEquals(1f, FabPlacement.overSheetAlpha(rise = 0, travel = 0), 0.001f)
+        assertEquals(0f, FabPlacement.overSheetAlpha(rise = -10, travel = 0), 0.001f)
     }
 }

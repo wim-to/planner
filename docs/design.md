@@ -37,7 +37,7 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   ways, with a 40dp touch area (`ChipRow`), so wrapped rows don't drift apart.
 - A phone on its side has the tablet's layout: the rail, and the tasks beside the calendar on at most half the
   width (`WindowLayout`). With the bars above and below each other the calendar had no height left.
-- A running timer (Toggl too) shows on a phone only on Tijd: a card under the summary, and a primary badge with the running time on Tijd in the bottom bar. On a tablet
+- A running timer (Toggl too) shows on a phone only on Tijd: a card under the summary, and a primary dot on Tijd in the bottom bar. On a tablet
   the timer bar stays, with "+" on its line at the right end; on Kalender it stays under the calendar and "+" above it.
 - Every notification shows its own icon (calendar, check, timer), also on Android 17 and later, which otherwise shows the app icon; titles carry no emoji.
 - Notifications show the tab's icon in the status bar, as a full-size 24dp one-colour icon:
@@ -251,8 +251,8 @@ switch on Android 12+ (device-only, off by default).
   Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
   and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
-  that opens a date picker, the filter, search, settings. On a phone Vandaag is a round button above "+",
-  only while today is out of view (Wim, 2026-12-28). On wide windows it is an icon in the bar
+  that opens a date picker, the filter, search, settings. A phone has no Vandaag button (Wim, 2026-12-29): the chosen view tapped again
+  goes there. On wide windows it is an icon in the bar
   beside the arrows, only while today is out of view. Every view menu on Android runs Planning, Maand,
   Week, 3 dagen, Dag (Wim, 2026-12-16; `CalView.MENU`). On wide windows (840dp and up) the
   view switch is a connected button group in the bar; on a phone it is the floating toolbar (below); in between it is
@@ -262,8 +262,11 @@ switch on Android 12+ (device-only, off by default).
 - **The calendar on a phone** (Wim, 2026-12-28, after four mockups):
   - The views are a standard floating toolbar (64dp, icons with their name as label and tooltip, the chosen one in a primary circle) with
     the FAB 8dp beside it, centered as one group (`ViewToolbar.kt`, `ToolbarPlacement`). They leave after 40dp of scrolling
-    down and return after 24dp up.
-  - The top is tinted (surfaceContainer), with the hours, Planning or Maand on a surface panel with rounded top corners.
+    down and return after 24dp up, and ride on the edge of the Taken sheet while fading between 20% and 80% of its way up.
+  - The top is tinted (surfaceContainer), with the hours, Planning or Maand on a surface panel with rounded top corners. Dark turns this
+    around, as light has the brightest panel (`CalendarTones.kt`, Wim, 2026-12-29): backdrop surface, panel surfaceContainer, days one step lighter.
+  - The month under the title folds out with the theme's motion and takes the week row's place.
+  - A task dragged from a list hangs 16dp above the finger, so the finger never covers where it lands. An item moved within the calendar keeps its place under the finger.
   - The week row is seven joined 48dp tiles: weekday and date, nothing else; today a primary circle.
   - No decorative shapes (scallops, flowers): it is a productivity app (Wim).
   - The folded Taken sheet is 24dp, only its handle.

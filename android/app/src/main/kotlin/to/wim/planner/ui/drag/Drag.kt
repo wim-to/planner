@@ -91,6 +91,15 @@ sealed interface DropHit {
     data object Cancel : DropHit
 }
 
+/**
+ * How far above the finger the block of an item from a list hangs (Wim, 2026-12-29: under the finger it was
+ * hidden), in pixels: all of a short block and the first hour of a long one, with a small [gap]. Plain, so it is unit tested.
+ */
+object DropLift {
+    /** [y]: the finger in a day [day] high. At the day's end the gap closes, so its last quarter can be reached too. */
+    fun of(y: Float, day: Float, block: Float, most: Float, gap: Float): Float = minOf(block, most) + minOf(gap, (day - y).coerceAtLeast(0f))
+}
+
 /** Long-press drag across the Taken sheet and the calendar. Positions are window coordinates. */
 @Stable
 class DragController {
@@ -109,6 +118,13 @@ class DragController {
     /** How far below the item's own start it was picked up, in minutes (0: not from the grid). */
     var grabMinutes = 0.0
         private set
+
+    /** Whether the finger holds the item at a spot of its own block (moved in the grid); else the block hangs above the finger ([DropLift]). */
+    var held by mutableStateOf(false)
+        private set
+
+    /** The hours show the block about to land above the finger: the card at the finger would cover it. */
+    val previewAbove: Boolean get() = !held && (hit as? DropHit.Time)?.let { it.hostKey == null } == true
 
     /** Drop targets: each turns a window position into a hit, or null when it is not over it. */
     private val targets = LinkedHashMap<String, (Offset) -> DropHit?>()
@@ -141,10 +157,11 @@ class DragController {
     private var owner: Any? = null
 
     /** Lifts [i] for [source]; false when another drag already runs. */
-    fun start(i: DragItem, at: Offset, source: Any = Unit, grab: Double = 0.0): Boolean {
+    fun start(i: DragItem, at: Offset, source: Any = Unit, grab: Double? = null): Boolean {
         if (item != null) return false
         owner = source
-        grabMinutes = grab
+        grabMinutes = grab ?: 0.0
+        held = grab != null
         item = i
         position = at
         hit = resolve(at)
@@ -200,6 +217,7 @@ class DragController {
         hit = null
         owner = null
         grabMinutes = 0.0
+        held = false
     }
 
     // The cancel zone wins, then Taken: on a phone it lies over the calendar.
@@ -247,7 +265,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                     val i = currentItem.value()
                     val at = c?.localToWindow(local) ?: local
                     travel.start(at.x, at.y)
-                    if (c != null && i != null && controller.start(i, at, token, currentGrab.value?.invoke(local) ?: 0.0)) {
+                    if (c != null && i != null && controller.start(i, at, token, currentGrab.value?.invoke(local))) {
                         if (pin[0] == null) pin[0] = pinnable?.pin()
                         buzz(Buzz.LIFT)
                     }
