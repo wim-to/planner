@@ -50,6 +50,8 @@
     <string name="view_schedule">Planning</string>
     <string name="schedule_nothing">Niets gepland</string>
     <string name="all_day">Hele dag</string>
+    <string name="time_from">vanaf %1$s</string>
+    <string name="time_until">tot %1$s</string>
     <string name="add_time">Tijd toevoegen</string>
     <string name="no_end">Geen einde</string>
     <string name="no_time">Geen uur</string>

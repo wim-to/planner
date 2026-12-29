@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
+import to.wim.planner.watch.DayPart
 import to.wim.planner.watch.WatchDay
 import to.wim.planner.watch.WatchGroup
 import to.wim.planner.watch.WatchItem
@@ -250,6 +251,19 @@ class WatchViewTest {
         // An event holding tasks shows it too (Wim, 2026-12-20); a whole-day one never does.
         assertEquals("15:00–16:00", WatchView.slotOwnTime(slot.copy(slot = false), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
         assertNull(WatchView.slotOwnTime(slot.copy(slot = false, allDay = true), WatchTask("t", "T", planStart = at("15:00"), planEnd = at("16:00")), zone, null))
+    }
+
+    @Test
+    fun `an appointment of a day or longer is next only until it starts, and has a part per day`() {
+        val trip = WatchItem("trip", "Reis", at("08:00"), at("19:00", day.plusDays(2)))
+        val meeting = item("meeting", "10:00", "11:00")
+        val snap = WatchSnapshot(days = listOf(WatchDay(day.toString(), listOf(trip, meeting))))
+        assertEquals("trip", WatchView.next(snap, at("07:00"))?.key)
+        assertEquals("meeting", WatchView.next(snap, at("09:00"))?.key)
+        assertEquals(DayPart.FIRST, WatchView.part(trip, day, zone))
+        assertEquals(DayPart.MIDDLE, WatchView.part(trip, day.plusDays(1), zone))
+        assertEquals(DayPart.LAST, WatchView.part(trip, day.plusDays(2), zone))
+        assertNull(WatchView.part(meeting, day, zone))
     }
 
     @Test

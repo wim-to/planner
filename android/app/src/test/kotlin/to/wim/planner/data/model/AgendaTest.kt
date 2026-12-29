@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import to.wim.planner.watch.DayPart
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -44,6 +45,32 @@ class AgendaTest {
         assertEquals("#00897B", items[1].color)
         assertEquals("#3949AB", items[2].color)
         assertEquals("#039BE5", items[3].color)
+    }
+
+    @Test
+    fun `an event over several days tells on each day only what counts there (Wim, 2026-12-29)`() {
+        val last = day.plusDays(3)
+        val trip = CalEvent("work", "trip", "Reis", start = at("19:30"), end = at("19:00", last))
+        val i = input(listOf(trip, CalEvent("work", "meet", "Overleg", start = at("10:00", day.plusDays(1)), end = at("11:00", day.plusDays(1)))), emptyList())
+        fun line(d: LocalDate) = Agenda.day(d, i, membership(i), settings, zone).first { it.key == "work|trip" }
+        assertEquals(DayPart.FIRST, line(day).part(day, zone))
+        assertEquals(DayPart.MIDDLE, line(day.plusDays(1)).part(day.plusDays(1), zone))
+        assertEquals(DayPart.LAST, line(last).part(last, zone))
+        assertEquals(WidgetLine.Kind.ALL_DAY, WidgetLine.of(line(day), day, zone))
+        assertEquals(last, DayPart.lastDay(trip.start, trip.end, zone))
+        // It is next until it starts; then what comes during it is.
+        assertEquals("work|trip", Agenda.next(at("12:00"), i, membership(i), settings, zone)?.key)
+        assertEquals("work|meet", Agenda.next(at("20:00"), i, membership(i), settings, zone)?.key)
+    }
+
+    @Test
+    fun `a night shows both times on its first day and its end on the next`() {
+        val next = day.plusDays(1)
+        assertNull(DayPart.of(at("22:00"), at("02:00", next), day, zone))
+        assertEquals(DayPart.LAST, DayPart.of(at("22:00"), at("02:00", next), next, zone))
+        // An end at midnight belongs to the day before.
+        assertNull(DayPart.of(at("22:00"), at("00:00", next), day, zone))
+        assertEquals(DayPart.LAST, DayPart.of(at("19:30"), at("00:00", day.plusDays(3)), day.plusDays(2), zone))
     }
 
     @Test
@@ -198,7 +225,7 @@ class AgendaTest {
             listOf(event("e", "09:00", "10:00"), CalEvent("work", "a", "Feestdag", start = at("00:00"), end = at("00:00", day.plusDays(1)), allDay = true)),
             listOf(task("t", iso("11:30")), task("d", "2026-11-28")),
         )
-        val kinds = Agenda.day(day, i, membership(i), settings, zone).associate { it.key to WidgetLine.of(it) }
+        val kinds = Agenda.day(day, i, membership(i), settings, zone).associate { it.key to WidgetLine.of(it, day, zone) }
         assertEquals(WidgetLine.Kind.EVENT, kinds["work|e"])
         assertEquals(WidgetLine.Kind.ALL_DAY, kinds["work|a"])
         assertEquals(WidgetLine.Kind.TASK, kinds["task:t"])

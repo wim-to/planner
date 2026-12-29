@@ -1,6 +1,7 @@
 package to.wim.planner.data.model
 
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * The Planning widget when it is wide (Wim, 2026-12-05, kept in 2026-12-06's widget set): one
@@ -34,7 +35,7 @@ object PlanningColumns {
             is Line.Heading -> (if (top) 2f else 12f) + 16f * scale
             is Line.Item -> {
                 val tasks = line.item.tasks.size * TASK_LINE * scale
-                when (WidgetLine.of(line.item)) {
+                when (WidgetLine.of(line.item, line.day, ZoneId.systemDefault())) {
                     WidgetLine.Kind.TASK -> 4f + 18f * scale
                     WidgetLine.Kind.ALL_DAY -> 6f + 20f * scale + tasks
                     WidgetLine.Kind.EVENT -> 6f + 36f * scale + tasks + (if (WidgetData.ongoing(line.item, now)) ONGOING_PADDING else 0f)

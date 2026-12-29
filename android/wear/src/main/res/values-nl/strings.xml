@@ -27,6 +27,8 @@
     <string name="today">Vandaag</string>
     <string name="tomorrow">Morgen</string>
     <string name="all_day">Hele dag</string>
+    <string name="time_from">vanaf %1$s</string>
+    <string name="time_until">tot %1$s</string>
     <string name="worked_today">Vandaag %1$s</string>
     <string name="worked_week">Deze week %1$s</string>
     <string name="more">Meer</string>

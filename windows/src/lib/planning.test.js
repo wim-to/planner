@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { dayPart, withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -1077,4 +1077,15 @@ test('a task with only a start late in the evening is not on the next day too (a
   const on = (day, hm) => dayBlocks({ day: new Date(2026, 11, day), tasks: [task(hm)], events: [], entries: [], settings: { projects: [{ id: 'p' }], cal: {} }, planning: { meetings: {} } }).timed.length;
   assert.deepEqual([on(23, '23:15'), on(24, '23:15')], [1, 0]);
   assert.deepEqual([on(23, '23:45'), on(24, '23:45')], [1, 1]);
+});
+
+test('dayPart: an event over several days tells on each day only what counts there', () => {
+  const at = (d, h, m = 0) => new Date(2027, 0, d, h, m);
+  const trip = [at(9, 19, 30), at(12, 19)];
+  assert.deepEqual([9, 10, 11, 12].map((d) => dayPart(...trip, at(d, 0))), ['first', 'middle', 'middle', 'last']);
+  // A night keeps both times on its first day; an end at midnight belongs to the day before.
+  assert.deepEqual([9, 10].map((d) => dayPart(at(9, 22), at(10, 2), at(d, 0))), [null, 'last']);
+  assert.equal(dayPart(at(9, 22), at(10, 0), at(9, 0)), null);
+  assert.equal(dayPart(at(9, 19, 30), at(12, 0), at(11, 0)), 'last');
+  assert.equal(dayPart(at(9, 10), at(9, 11), at(9, 0)), null);
 });

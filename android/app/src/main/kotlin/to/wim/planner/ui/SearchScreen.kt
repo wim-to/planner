@@ -148,7 +148,7 @@ fun SearchScreen(model: CalendarModel, onOpenTask: (Task) -> Unit, onOpenEvent: 
                     itemsIndexed(events, key = { _, e -> "e" + e.key }) { i, e ->
                         ListItem(
                             headlineContent = { Text(e.title.ifBlank { stringResource(R.string.no_title) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(Format.dayMedium(Dates.dayOf(e.start, model.zone)) + if (e.allDay) "" else ", " + Format.range(e.start, e.end)) },
+                            supportingContent = { Text(Format.daysAndTimes(e)) },
                             leadingContent = { ResultTile(Icons.Outlined.Event, model.eventColor(e)) },
                             colors = tileColors,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(tileShape(i, events.size)).heightIn(min = 56.dp).clickable { onOpenEvent(e) },

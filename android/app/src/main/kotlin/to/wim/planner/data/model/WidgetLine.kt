@@ -1,5 +1,8 @@
 package to.wim.planner.data.model
 
+import java.time.LocalDate
+import java.time.ZoneId
+
 /**
  * How an agenda item is drawn in the widgets' lists (Vandaag, Planning, Agenda en taken; Wim,
  * 2026-12-04): a task is one small line (its start time, then its title), an all-day event its
@@ -8,9 +11,10 @@ package to.wim.planner.data.model
 object WidgetLine {
     enum class Kind { TASK, ALL_DAY, EVENT }
 
-    fun of(a: AgendaItem): Kind = when {
+    /** [day]: the day it is listed under; an event over several days is one line there too ([AgendaItem.part]). */
+    fun of(a: AgendaItem, day: LocalDate, zone: ZoneId): Kind = when {
         a.task != null || a.routine != null -> Kind.TASK
-        a.allDay -> Kind.ALL_DAY
+        a.allDay || a.part(day, zone) != null -> Kind.ALL_DAY
         else -> Kind.EVENT
     }
 
