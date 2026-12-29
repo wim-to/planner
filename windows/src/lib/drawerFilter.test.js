@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calendarChanged, clearFilter, drawerChanged, drawerTests, filterDefault, filterHidden, itemShown,
+  calendarChanged, clearFilter, drawerChanged, drawerTests, onlyProject, filterDefault, filterHidden, itemShown,
   routineCategoryKey, routineShown, saveCalendarDefault, saveDrawerDefault, taskSourceKey, toggle, calendarShown,
 } from './drawerFilter.js';
 
@@ -73,4 +73,15 @@ test('what the side panel and the calendar show', () => {
   assert.equal(tests.routine({ category: 'Sport' }), false);
   assert.equal(tests.routine({ category: 'Werk', projectId: 'x' }), false);
   assert.equal(tests.routine({ category: 'Werk', projectId: 'y' }), true);
+});
+
+test('a project card narrows the list to that project, on top of the filter', () => {
+  const tests = { task: (t) => t.key !== 'hidden', routine: () => true };
+  assert.equal(onlyProject(tests, null), tests);
+  const one = onlyProject(tests, 'a', (r) => r.projectId);
+  assert.equal(one.task({ key: '1', projectId: 'a' }), true);
+  assert.equal(one.task({ key: '2', projectId: 'b' }), false);
+  assert.equal(one.task({ key: 'hidden', projectId: 'a' }), false);
+  assert.equal(one.routine({ projectId: 'a' }), true);
+  assert.equal(one.routine({ projectId: null }), false);
 });

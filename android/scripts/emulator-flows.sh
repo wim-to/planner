@@ -70,40 +70,18 @@ check_tap() {
   fi
 }
 
-# open_time STEP: Tijd, a page of its own, opened with its icon in the calendar's top bar.
-open_time() {
-  local step=$1 ok=1
-  dump
-  # From Tijd itself, a list over the whole screen or a sheet: back to the calendar first.
-  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null && tap "Terug naar kalender" && dump
-  $UI find "$OUT/ui.xml" "Terug" > /dev/null && ! $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null && back && dump
-  tap Tijd || ok=0
-  dump
-  $UI find "$OUT/ui.xml" Terug > /dev/null || ok=0
-  shot "$FLOW-$step"
-  if [ $ok = 1 ]; then result OK "$step" "Tijd opened as its own page" "$FLOW-$step.png"
-  else result FAIL "$step" "Tijd did not open as its own page" "$FLOW-$step.png"; fi
-}
+# sheet_shut: the handle of the list under the calendar lies at the bottom of the screen (folded shut).
+sheet_shut() { $UI find "$OUT/ui.xml" Sleepgreep --between 1700 2400 > /dev/null; }
 
-# open_list STEP NAME: the list NAME (Taken, Routines) opened over the whole screen, from the
-# calendar (its list shut or half open) or from another opened list. Tijd: open_time.
+# open_list STEP NAME: the place NAME (Taken, Routines, Tijd) opened with its button in the bottom bar.
 open_list() {
   local step=$1 name=$2 ok=1
-  if [ "$name" = Tijd ]; then open_time "$step"; return; fi
+  tap "$name" --last || ok=0
+  sleep 1
   dump
-  if $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null; then
-    tap "$name" || ok=0
-  else
-    # The list's own row is under the calendar: the last NAME on screen.
-    tap "$name" --last || ok=0
-    dump
-    if ! $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null; then
-      $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null && tap "Lijst openen"
-      tap "Volledige lijst tonen" || ok=0
-    fi
-  fi
-  dump
-  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null || ok=0
+  # The calendar's list, with its handle, is gone there; the list's own filter button is on top.
+  $UI find "$OUT/ui.xml" Sleepgreep > /dev/null && ok=0
+  $UI find "$OUT/ui.xml" "$name filteren" --contains > /dev/null || ok=0
   shot "$FLOW-$step"
   if [ $ok = 1 ]; then result OK "$step" "$name opened over the whole screen" "$FLOW-$step.png"
   else result FAIL "$step" "$name did not open over the whole screen" "$FLOW-$step.png"; fi
@@ -111,14 +89,18 @@ open_list() {
 
 # to_calendar STEP: the calendar with the list under it folded shut, from wherever the app is.
 to_calendar() {
+  tap Kalender --last
   dump
-  $UI find "$OUT/ui.xml" "Terug naar kalender" > /dev/null && tap "Terug naar kalender"
-  dump
-  # Lowered from an opened list, the list is half open: Back folds it shut.
-  $UI find "$OUT/ui.xml" "Volledige lijst tonen" > /dev/null && back
+  # Back folds an open list shut.
+  sheet_shut || { back; dump; }
+  check_shut "$1"
+}
+
+# check_shut STEP: the calendar with the list under it folded shut.
+check_shut() {
   dump
   shot "$FLOW-$1"
-  if $UI find "$OUT/ui.xml" "Lijst openen" > /dev/null; then result OK "$1" "the calendar, its list shut" "$FLOW-$1.png"
+  if sheet_shut; then result OK "$1" "the calendar, its list shut" "$FLOW-$1.png"
   else result FAIL "$1" "not on the calendar with its list shut" "$FLOW-$1.png"; fi
 }
 
@@ -161,12 +143,15 @@ check_text() {
   result FAIL "$1" "doesn't show $2 within $limit s" "$FLOW-$1.png"
 }
 
-# check_gone STEP TEXT [SECONDS]: TEXT is not on the screen, also after waiting (default 6 s).
+# check_gone STEP TEXT [SECONDS] [exact]: TEXT is not on the screen, also after waiting (default 6 s);
+# with exact, a longer text that contains it may show.
 check_gone() {
+  local how=--contains
+  [ "${4:-}" = exact ] && how=
   sleep "${3:-6}"
   dump
   shot "$FLOW-$1"
-  if $UI find "$OUT/ui.xml" "$2" --contains > /dev/null; then
+  if $UI find "$OUT/ui.xml" "$2" $how > /dev/null; then
     result FAIL "$1" "still shows $2" "$FLOW-$1.png"
   else
     result OK "$1" "doesn't show $2" "$FLOW-$1.png"
@@ -190,6 +175,10 @@ swipe_y() {
   dump
   $UI free-y "$OUT/ui.xml" 300 900 1000 1700 || echo 1350
 }
+
+# show_toolbar: the toolbar with the views, "+" and Vandaag leave on scrolling down the calendar; a
+# slow pull down of a little brings them back (Wim, 2026-12-28).
+show_toolbar() { adb shell input swipe 540 1000 540 1200 700; sleep 1.5; }
 
 # hswipe X1 X2 MS [DY]: a sideways swipe at $Y, ending DY px lower (a thumb drifts; default 0). On a busy emulator `input swipe` can send the press and
 # the release with no movement between them, which the app rightly reads as a tap on the empty
@@ -319,11 +308,11 @@ check_tap view-3 Weergave --contains
 check_tap month Maand
 check_pref month-view view month
 # Each day shows as many items as fit, not only "+N meer" (2026-12-05): an all-day event on the 26th
-# and the first meeting of an ordinary working day.
+# and the first meeting of an ordinary working day (last week is the first row).
 check_text month-items "Tweede kerstdag"
-check_text month-meeting "Overleg 15/12"
+check_text month-meeting "Overleg 22/12"
 # A tapped day opens in Dag; Back returns to the month (Wim, 2026-12-17, as Google Calendar).
-check_tap month-day "15 december" --contains
+check_tap month-day "22 december" --contains
 check_pref month-day-view view day
 back
 check_pref month-back view month
@@ -336,32 +325,35 @@ month_hold() {
   adb shell input swipe $at $at 1000
   sleep 1.5
 }
-if month_hold "15 december" --contains; then
+if month_hold "22 december" --contains; then
   check_text month-hold-day "Hele dag"
   back
 else
   shot "$FLOW-month-hold-day-missing"
-  result FAIL month-hold-day "not on screen: 15 december" "$FLOW-month-hold-day-missing.png"
+  result FAIL month-hold-day "not on screen: 22 december" "$FLOW-month-hold-day-missing.png"
 fi
-if month_hold "Overleg 15/12" --contains; then
+if month_hold "Overleg 22/12" --contains; then
   check_text month-hold-item "Hele dag"
   back
 else
   shot "$FLOW-month-hold-item-missing"
-  result FAIL month-hold-item "not on screen: Overleg 15/12" "$FLOW-month-hold-item-missing.png"
+  result FAIL month-hold-item "not on screen: Overleg 22/12" "$FLOW-month-hold-item-missing.png"
 fi
 check_pref month-hold-stays view month
 # The weeks scroll on up and down (Wim, 2026-12-24): slowly, so the list stops where the finger does. The
-# title follows to the next month, whose days show, and the timer bar keeps its stop button.
+# title follows to the next month, whose days show, and Tijd in the bottom bar keeps the running time.
 adb shell input swipe 540 1400 540 700 1500
 sleep 1.5
 check_pref month-scroll view month
-adb shell input swipe 540 1400 540 700 1500
-sleep 1.5
 check_text month-next-shows "15 januari" 8
 check_pref month-next anchor 2027-01-01
-check_text month-timer "Stoppen"
+check_text month-timer "Loopt ·"
+check_gone month-toolbar-away "3 dagen" 0
+adb shell input swipe 540 1400 540 700 1500
+sleep 1.5
 # Vandaag goes back to today's weeks.
+show_toolbar
+check_text month-toolbar-back "3 dagen"
 check_tap month-today Vandaag
 check_text month-today-shows "Tweede kerstdag"
 check_tap view-4 Weergave --contains
@@ -369,13 +361,19 @@ check_tap schedule Planning
 check_pref schedule-view view schedule
 adb shell input swipe 540 1700 540 700 400
 sleep 2
+# Far enough that the pull that brings the toolbar back leaves today out of view.
+adb shell input swipe 540 1450 540 450 300
+sleep 1.5
 shot views-schedule-scrolled
 result OK schedule-scroll "scrolled down" views-schedule-scrolled.png
 # Vandaag in Planning: the list goes to today (2026-12-05: it did nothing). Today has "Verjaardag Lies".
+show_toolbar
 check_tap schedule-today Vandaag
 check_text schedule-today-shows "Verjaardag Lies"
 # Scrolled away from today, Vandaag (the list already starts there) scrolls back to it. The swipes
-# stay on the list, above the timer bar and the Taken sheet.
+# stay on the list, above the toolbar and the Taken sheet.
+adb shell input swipe 540 1450 540 450 300
+sleep 1
 adb shell input swipe 540 1450 540 450 300
 sleep 1
 adb shell input swipe 540 1450 540 450 300
@@ -388,55 +386,86 @@ else
   shot "$FLOW-schedule-away"
   result OK schedule-away "today scrolled out of view" "$FLOW-schedule-away.png"
 fi
+show_toolbar
 check_tap schedule-today-2 Vandaag
 check_text schedule-today-back "Verjaardag Lies"
 check_tap view-5 Weergave --contains
 check_tap week Week
 check_pref week-view view week
 # The filter has its own icon in the top bar, next to the view button (Wim, 2026-12-03).
-check_tap filter Agenda
-check_text filter-open "Agenda’s"
+check_tap filter "Agenda filteren" --contains
+check_text filter-open "Feestdagen in België"
 back
+# Vandaag only shows while today is out of view: two weeks on it does.
+check_gone today-hidden Vandaag 1
+Y=$(swipe_y)
+hswipe 700 400 100
+hswipe 700 400 100
 check_tap today Vandaag
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
 
-# ------------------------------------------------------------------ the night under the hours
-# Scrolled to the end, Dag and Week show the next day's first hours, down to the folded sheet
-# (Wim, 2026-12-27: no empty strip). A tap there makes something at that hour.
+# ------------------------------------------------------------------ the end of the hours
+# Scrolled to the end, Dag and Week stop at midnight; the toolbar and "+" are out of the way there and
+# come back on scrolling up a little (Wim, 2026-12-28).
 for v in week day; do
-  FLOW=night-$v
+  FLOW=end-$v
   demo_start "view=$v\ntheme=light\nlang=nl\n"
+  check_text toolbar "3 dagen"
   # The grid opens near the current hour, so it can take the whole day to get to its end.
-  for try in 1 2 3 4 5 6 7 8 9 10; do
-    adb shell input swipe 300 1500 300 800 300; sleep 1
-    dump
-    ! $UI find "$OUT/ui.xml" "01:00" > /dev/null || ! $UI find "$OUT/ui.xml" "23:00" > /dev/null || break
-  done
-  # Once more, to the very end, so the midnight line lies clear of the timer bar.
-  adb shell input swipe 300 1500 300 800 300; sleep 1
-  dump
-  shot "$FLOW"
-  at=$($UI find "$OUT/ui.xml" "00:00") || at=
-  if [ -n "$at" ] && $UI find "$OUT/ui.xml" "23:00" > /dev/null && $UI find "$OUT/ui.xml" "01:00" > /dev/null; then
-    result OK shown "23:00, 00:00 and 01:00 on screen" "$FLOW.png"
-  else
-    result FAIL shown "the hours after midnight are not on screen (00:00 ${at:-no})" "$FLOW.png"
-  fi
+  for try in 1 2 3 4 5 6; do adb shell input swipe 300 1500 300 700 300; sleep 1; done
+  check_text last-hour "23:00"
+  check_gone no-night "01:00" 0
+  check_gone toolbar-away "3 dagen" 0
+  check_gone plus-away Nieuw 0 exact
+  show_toolbar
+  check_text toolbar-back "3 dagen"
+  $UI find "$OUT/ui.xml" Nieuw > /dev/null && result OK plus-back "+ is back" "$FLOW-toolbar-back.png" || result FAIL plus-back "+ stays away" "$FLOW-toolbar-back.png"
 done
-if [ -n "$at" ]; then
-  # Just under the midnight line: the running timer's bar lies over the hours below it.
-  adb shell input tap 400 $((${at#* } + 22)); sleep 2
-  dump
-  shot "$FLOW-tap"
-  if $UI find "$OUT/ui.xml" "00:" --contains > /dev/null && $UI find "$OUT/ui.xml" Afspraak > /dev/null; then
-    result OK tap "a tap after midnight asks what to make there" "$FLOW-tap.png"
-  else
-    result FAIL tap "a tap after midnight didn't open the choice" "$FLOW-tap.png"
-  fi
-  back
-fi
 # The flows after this one start in the week.
+demo_start "view=week\ntheme=light\nlang=nl\n"
+
+# ------------------------------------------------------------------ project chips
+# The project chips on top of the list scroll plainly and stop at the ends, without Android's
+# stretch (Wim, 2026-12-18). A finger keeps pulling the first chips to the right, past the start:
+# while it holds, the chips' row must look as it did at rest.
+FLOW=chips
+# Its own fresh start, so it doesn't depend on where the flows above left the app.
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
+# The chips show on top of the list under the calendar, once it is pulled up.
+check_gone folded "Website herwerken" 1
+check_tap open Sleepgreep
+# A tap on a chip shows only that project's tasks, a second tap all of them (Wim, 2026-12-28).
+check_text all "Presentatie voorbereiden"
+check_tap choose "Website herwerken" --contains
+check_text chosen "Homepage ontwerp"
+check_gone others-hidden "Presentatie voorbereiden" 1
+check_tap choose-again "Website herwerken" --contains
+check_text all-again "Presentatie voorbereiden"
+dump
+if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
+  cx=${at% *} cy=${at#* }
+  shot "$FLOW-rest"
+  # The touch starts on the first chip, away from the screen's edge (a swipe from there is the
+  # system's Back), and moves right at once, before a hold could start dragging the chip.
+  adb shell "input motionevent DOWN $cx $cy; input motionevent MOVE $((cx + 150)) $cy; input motionevent MOVE $((cx + 300)) $cy; input motionevent MOVE $((cx + 450)) $cy; sleep 0.5; screencap -p /sdcard/chips-held.png; input motionevent UP $((cx + 450)) $cy"
+  adb pull /sdcard/chips-held.png "$OUT/shots/$FLOW-held.png" > /dev/null 2>&1
+  share=$($UI band-diff "$OUT/shots/$FLOW-rest.png" "$OUT/shots/$FLOW-held.png" $((cy - 60)) $((cy + 60)))
+  if awk "BEGIN { exit !($share < 0.02) }"; then
+    result OK held-at-start "the chips' row stays put ($share changed)" "$FLOW-held.png"
+  else
+    result FAIL held-at-start "the chips' row moved or stretched ($share changed)" "$FLOW-held.png"
+  fi
+  # Scrolling itself still works: to the end, where the long project name shows.
+  adb shell input swipe "$((cx + 500))" "$cy" "$cx" "$cy" 300
+  sleep 1
+  check_text scrolled-to-end "Administratie"
+else
+  shot "$FLOW-missing"
+  result FAIL chips "no chip of Klant Delta in the list" "$FLOW-missing.png"
+fi
+
+# The flows after this one start in the week of today.
 demo_start "view=week\ntheme=light\nlang=nl\n"
 
 # ------------------------------------------------------------------ today: events and tasks
@@ -454,7 +483,7 @@ check_text event-details Stand-up
 back
 # Taken opened over the whole screen (no tabs since 2026-12-15: the list under the calendar opens).
 open_list tasks Taken
-check_text tasks-list "Offerte uitwerken"
+check_text tasks-list "Presentatie voorbereiden"
 check_tap open-task "Facturen nakijken"
 check_text task-details Status
 # Opslaan sits at the bottom with Verwijderen next to it (Wim, 2026-12-05).
@@ -476,19 +505,21 @@ check_tap unplan-open "Backup controleren"
 check_text unplan-planned "15:00"
 check_tap unplan-picker "15:00–16:00" --contains
 check_tap unplan-clear Verwijderen
-check_text unplan-cleared "Planning: Niet ingepland"
+check_text unplan-cleared "Dag: Niet ingepland"
 check_tap unplan-save Opslaan
 check_text unplan-toast "staat terug in Taken"
 sleep 3
 adb shell input swipe 540 1700 540 700 400; sleep 1.5
 check_tap unplan-reopen "Backup controleren"
 # The row itself: Taken's own "Niet ingepland" filter is on screen too.
-check_text unplan-stays "Planning: Niet ingepland"
+check_text unplan-stays "Dag: Niet ingepland"
 back
 open_list time Tijd
 check_text time-running "Offerte uitwerken"
 # A time entry shows the task it is linked to (Wim, 2026-12-05), and a tap opens that task.
-check_tap open-entry "Offerte uitwerken"
+# The first one is the running timer's card on top.
+check_text timer-card Stoppen
+check_tap open-entry "Offerte uitwerken" --last
 check_text entry-task Taak
 check_tap entry-open-task Taak
 check_text entry-task-opened Status
@@ -734,10 +765,8 @@ adb shell input swipe 300 900 300 1700 300; sleep 1.5
 dump
 lies=$($UI find "$OUT/ui.xml" "Verjaardag Lies" --contains) || lies=
 ly=${lies#* }
-# The running timer's bar names the same task: only look above it.
-stop=$($UI find "$OUT/ui.xml" Stoppen) || stop=
-low=2000
-[ -n "$stop" ] && low=$(( ${stop#* } - 110 ))
+# Clear of the toolbar over the bottom of the hours.
+low=1700
 at=
 if [ -n "$lies" ]; then
   # Scroll the hours slowly (no fling) until the task's slot sits just below the all-day row.
@@ -965,23 +994,17 @@ check_tap new-timer-cancel Annuleren
 # The list under the calendar (Wim, 2026-12-15): shut, half open ("+" stays, on the list's edge) and
 # Back folds it shut again.
 to_calendar calendar
-check_tap sheet-half "Lijst openen"
-check_text sheet-half-open "Volledige lijst tonen"
+check_tap sheet-half Sleepgreep
+check_text sheet-half-open "Website herwerken"
 check_text sheet-half-plus Nieuw
+check_gone sheet-half-no-toolbar "3 dagen" 0
 back
-check_text sheet-shut "Lijst openen"
-# Routines in the shut list opens it half on Routines; the same button again opens Routines over the whole screen.
-check_tap sheet-routines Routines --last
-check_text sheet-routines-half "Volledige lijst tonen"
-# The list's quick switch: Taken by deadline or per project, Routines by period or by category (Wim, 2026-12-15).
-check_text sheet-routines-switch Categorie
-check_tap sheet-routines-full Routines --last
-check_text sheet-routines-opened "Terug naar kalender"
+check_shut sheet-shut
+open_list sheet-routines Routines
 # A routine's page: its history says when a moment was ticked off ("Gedaan om 07:52", the log
 # page's creation time), and the Voorraad card has its two buttons in a row under the stock
 # (Wim, 2026-12-18: "Ander aantal" sat oddly next to Aangevuld; no "Zelf" under own ticks).
-# From the Routines tab (bottom bar): the row's own title, not the summary's "Medicatie · bijna op".
-check_tap routine-tab Routines --last
+# The row's own title, not the summary's "Medicatie · bijna op".
 check_tap routine-page Medicatie
 check_text routine-done-time "Gedaan om"
 check_gone routine-no-self Zelf 0
@@ -994,42 +1017,9 @@ done
 check_text routine-supply "Ander aantal"
 back
 check_text routine-back Vandaag
-# Back from there: the calendar again with the list half open under it, then shut.
+# Back from there: the calendar again.
 back
-check_text sheet-back-half "Volledige lijst tonen"
-back
-check_text sheet-back-shut "Lijst openen"
-
-# ------------------------------------------------------------------ project chips
-# The project chips on top of the list scroll plainly and stop at the ends, without Android's
-# stretch (Wim, 2026-12-18). A finger keeps pulling the first chips to the right, past the start:
-# while it holds, the chips' row must look as it did at rest.
-FLOW=chips
-# Its own fresh start, so it doesn't depend on where the flows above left the app.
-demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\n"
-# The chips show on top of the list under the calendar, also while it is shut.
-dump
-if at=$($UI find "$OUT/ui.xml" "Klant Delta" --contains); then
-  cx=${at% *} cy=${at#* }
-  shot "$FLOW-rest"
-  # The touch starts on the first chip, away from the screen's edge (a swipe from there is the
-  # system's Back), and moves right at once, before a hold could start dragging the chip.
-  adb shell "input motionevent DOWN $cx $cy; input motionevent MOVE $((cx + 150)) $cy; input motionevent MOVE $((cx + 300)) $cy; input motionevent MOVE $((cx + 450)) $cy; sleep 0.5; screencap -p /sdcard/chips-held.png; input motionevent UP $((cx + 450)) $cy"
-  adb pull /sdcard/chips-held.png "$OUT/shots/$FLOW-held.png" > /dev/null 2>&1
-  share=$($UI band-diff "$OUT/shots/$FLOW-rest.png" "$OUT/shots/$FLOW-held.png" $((cy - 60)) $((cy + 60)))
-  if awk "BEGIN { exit !($share < 0.02) }"; then
-    result OK held-at-start "the chips' row stays put ($share changed)" "$FLOW-held.png"
-  else
-    result FAIL held-at-start "the chips' row moved or stretched ($share changed)" "$FLOW-held.png"
-  fi
-  # Scrolling itself still works: to the end, where the long project name shows.
-  adb shell input swipe "$((cx + 500))" "$cy" "$cx" "$cy" 300
-  sleep 1
-  check_text scrolled-to-end "Administratie"
-else
-  shot "$FLOW-missing"
-  result FAIL chips "no chip of Klant Delta in the list" "$FLOW-missing.png"
-fi
+check_shut sheet-back-shut
 
 # ------------------------------------------------------------------ day and time picker
 # "Hele dag" under the time dial was cut off and pressed against Annuleren/OK (Wim, 2026-12-05):
@@ -1096,7 +1086,7 @@ set_zone Europe/Brussels
 FLOW=dark
 demo_start "anchor=2026-12-28\nview=week\ntheme=dark\nlang=nl\n"
 check_pref week-of-28-december anchor 2026-12-28
-check_text all-day Oudejaarsavond
+check_text all-day Kerstvakantie
 
 FLOW=empty
 demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\ndata=empty\n"
@@ -1107,9 +1097,9 @@ check_pref opens view week
 # purpose), then once the permissions screen when something is missing, then the calendar.
 FLOW=onboarding-back
 adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
-demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=9000\n"
+demo_start "anchor=$ANCHOR\nview=week\ntheme=light\nlang=nl\nonboarding=back\nload_ms=20000\n"
 check_text welcome-back "Welkom terug" 10
-check_text permissions "Toestaan" 20
+check_text permissions "Toestaan" 30
 check_tap skip-permissions "Overslaan"
 # A new account: the steps after Google (calendars per account, tasks and time, first project).
 FLOW=onboarding-new
@@ -1191,7 +1181,7 @@ for try in 1 2 3 4 5 6; do
   dump
   at=$($UI find "$OUT/ui.xml" Stand-up) || at=
 done
-# Clear of the timer bar and "+" that float over the bottom of the hours.
+# Clear of the toolbar and "+" that float over the bottom of the hours.
 if [ -n "$at" ] && [ "${at#* }" -gt 1200 ]; then
   adb shell input swipe 300 1200 300 800 1500; sleep 1.5
   dump
@@ -1204,17 +1194,17 @@ if [ -n "$at" ] && ! $UI find "$OUT/ui.xml" "23:00" > /dev/null; then
   sleep 1
   adb shell input motionevent MOVE $x $((y + 20))
   sleep 1
-  # Just above the shut list under the calendar (its project chips) lies the bottom edge of the hours.
-  chip=$($UI find "$OUT/ui.xml" "Website herwerken" --contains) || chip=
-  ty=1750
-  [ -n "$chip" ] && ty=$(( ${chip#* } - 190 ))
+  # Just above the shut list under the calendar (its handle) lies the bottom edge of the hours.
+  handle=$($UI find "$OUT/ui.xml" Sleepgreep) || handle=
+  ty=1950
+  [ -n "$handle" ] && ty=$(( ${handle#* } - 95 ))
   for i in 1 2 3 4 5 6 7 8 9 10; do
     adb shell input motionevent MOVE $x $((y + 20 + (ty - y - 20) * i / 10))
   done
   # Held still near the edge: the hours scroll on to their end.
   sleep 8
   adb exec-out screencap -p > "$OUT/shots/$FLOW-held.png"
-  # Then up to the evening, clear of the timer bar that floats over the last hour, and let go there.
+  # Then up to the evening, clear of the edge, and let go there.
   dy=$((ty - 450))
   for i in 1 2 3 4 5; do adb shell input motionevent MOVE $x $((ty + (dy - ty) * i / 5)); done
   sleep 1

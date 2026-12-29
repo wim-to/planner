@@ -37,7 +37,8 @@ every screen alike (fields, titles, choices, buttons, words) are in `docs/ui-rul
   ways, with a 40dp touch area (`ChipRow`), so wrapped rows don't drift apart.
 - A phone on its side has the tablet's layout: the rail, and the tasks beside the calendar on at most half the
   width (`WindowLayout`). With the bars above and below each other the calendar had no height left.
-- While the timer bar shows (a running Toggl timer included), "+" sits on its line at the right end and the bar leaves room for it; on Kalender on a tablet the bar stays under the calendar and "+" above it.
+- A running timer (Toggl too) shows on a phone only on Tijd: a card under the summary, and a primary badge with the running time on Tijd in the bottom bar. On a tablet
+  the timer bar stays, with "+" on its line at the right end; on Kalender it stays under the calendar and "+" above it.
 - Every notification shows its own icon (calendar, check, timer), also on Android 17 and later, which otherwise shows the app icon; titles carry no emoji.
 - Notifications show the tab's icon in the status bar, as a full-size 24dp one-colour icon:
   the calendar for events, the check for tasks (planning and deadline), the stopwatch for timers.
@@ -250,15 +251,22 @@ switch on Android 12+ (device-only, off by default).
   Wim, 2026-12-04: as Assistant's widget, not the near-white app surface), with 28dp corners
   and a bold 16sp title, like the app's heavier titles.
 - Top app bar: menu, the month as the title (the year only when it isn't this year) as a button
-  that opens a date picker, the filter, search, settings. On a phone Vandaag is an icon button at the
-  end of the views' row under the bar (Wim, 2026-12-16, instead of a small FAB beside "+"); it keeps
-  its place and is disabled (dimmed) while today is in view. On wide windows it is an icon in the bar
+  that opens a date picker, the filter, search, settings. On a phone Vandaag is a round button above "+",
+  only while today is out of view (Wim, 2026-12-28). On wide windows it is an icon in the bar
   beside the arrows, only while today is out of view. Every view menu on Android runs Planning, Maand,
   Week, 3 dagen, Dag (Wim, 2026-12-16; `CalView.MENU`). On wide windows (840dp and up) the
-  view switch is a connected button group in the bar; on a phone it is
+  view switch is a connected button group in the bar; on a phone it is the floating toolbar (below); in between it is
   a full-width connected button group under the bar, each button as wide as its label; when the
   labels don't all fit (German, Italian on a narrow phone) only the chosen view keeps its label and
   the others show their icon. It slides away while the Taken sheet is pulled up.
+- **The calendar on a phone** (Wim, 2026-12-28, after four mockups):
+  - The views are a standard floating toolbar (64dp, icons with their name as label and tooltip, the chosen one in a primary circle) with
+    the FAB 8dp beside it, centered as one group (`ViewToolbar.kt`, `ToolbarPlacement`). They leave after 40dp of scrolling
+    down and return after 24dp up.
+  - The top is tinted (surfaceContainer), with the hours, Planning or Maand on a surface panel with rounded top corners.
+  - The week row is seven joined 48dp tiles: weekday and date, nothing else; today a primary circle.
+  - No decorative shapes (scallops, flowers): it is a productivity app (Wim).
+  - The folded Taken sheet is 24dp, only its handle.
 - **Vibrations** (Android, `ui/Haptics.kt`, Wim, 2026-12-28; the system's own effects, so the phone's setting for touch feedback
   counts and no permission is needed):
 
@@ -269,19 +277,19 @@ switch on Android 12+ (device-only, off by default).
   | Dropping, ticking off | CONFIRM |
   | Unticking | TOGGLE_OFF |
   | Starting and stopping a timer | TOGGLE_ON, TOGGLE_OFF |
-- Calendar blocks are tonal: the calendar or project colour mixed into the surface (20% light,
-  38% dark) with a thin border in the colour and onSurface text, so text reads on any colour.
+- Calendar blocks are tonal: the calendar or project colour mixed into the surface (Android 26% light, 42% dark, without a
+  border, so an outline means planned; PC 20% and 38% with a thin border) and onSurface text, so text reads on any colour.
   Time slots have the same colour as events, with the slot icon in front of the title (also on
   month chips; Wim, 2026-12-09); an event or time slot shown as free (Beschikbaar) has a dashed
   border, a busy one a solid border (Wim, 2026-12-09);
   planned tasks and routine moments are a plain surface with a 1.5dp border in their colour in
   every view: Dag, 3 dagen, Week, Maand and Planning (`plannedLook`, Wim, 2026-12-18). Today is a primary
   circle; the current time is an error-coloured line with a dot.
-- Month: weeks are separated by a hairline, not a box per day; the chosen day is a
+- Month (Android): every day is a tile, joined with its neighbours, and each month's own corners are rounded; on the PC weeks are separated by a hairline; the chosen day is a
   secondaryContainer tile with 8dp corners. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
   between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items
   with five weeks on screen (Wim, 2026-12-24). On Android the weeks scroll on up and down, so the last week can be moved clear of
-  "+" and the timer bar, which lie over it. The PC keeps its 20 px chips.
+  the toolbar and "+", which lie over it. The PC keeps its 20 px chips.
 - Tasks: rows show the tick circle (open, busy, done) in the project colour, the title, then the
   project's dot and name, the deadline (error colour when late) and the planning. Group headings
   are Title Small with the number of open tasks. Loading shows still placeholder rows; no
@@ -294,7 +302,7 @@ switch on Android 12+ (device-only, off by default).
   every size, also when the list is full.
 - Navigation (Wim, 2026-12-16): a bottom bar with Kalender, Taken, Routines and Tijd (a rail on
   the left on a tablet). The calendar's bottom sheet is the drawer: project chips on top, then
-  tasks and routines in one list; it never slides under the system's gesture area. Taken, Routines
+  tasks and routines in one list (each chip and card with a grip: drag for project time, tap to see only that project); it never slides under the system's gesture area. Taken, Routines
   and Tijd share one row on top (period chip, grouping chip, filter). The avatar at the end of the
   top bar opens Instellingen.
 - One icon per concept on every screen (Wim, 2026-12-05): a project is a folder (Projecten in
@@ -438,7 +446,7 @@ switch on Android 12+ (device-only, off by default).
 ## Audit of 2026-12-15 (phone, PC, website)
 
 - **Tops of Taken, Routines and Tijd** (2026-12-16, phone, PC and web): one row with the grouping chip, the list's period chip (only grouped per project) and the filter, then the list with the summary (its own period menu) as its first row. On the phone the tab row (period and grouping chips, filter) stays put and the summary is the list's first row, scrolling away with it (2026-12-16); on a website under 600 px the top bar and the tab's bar do the same (`lib/scrollAway.js`), the summary scrolls with the list. Reduced motion is respected.
-- **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to the timer bar or its pill. Kalender keeps its menu FAB.
+- **Extended FAB** on Taken, Routines and Tijd (phone): an icon with a short label that shrinks to the icon while the list is scrolled, icon-only next to a tablet's timer bar. Kalender keeps its menu FAB.
 - **All-day row** in Dag, 3 dagen and Week: at most 3 lines, more fold into "+N"; "+N" opens all, a chevron in the hour column folds them again (phone and narrow website).
 - **Sticky group headings** with a count (Tijd: total) on every grouped list.
 - **Bottom sheets:** fields scroll, the buttons stay visible underneath.

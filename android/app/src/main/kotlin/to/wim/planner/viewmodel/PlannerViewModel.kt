@@ -576,9 +576,11 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    fun setView(v: CalView) {
-        // A view chosen with the buttons on top: Back no longer returns.
-        val now = _view.value
+    /** Another view, on [day] ([CalendarRange.shownDay]). */
+    fun setView(v: CalView, day: LocalDate = _view.value.anchor) {
+        // A view chosen with its button: Back no longer returns.
+        val now = _view.value.copy(anchor = day)
+        if (day != _view.value.anchor) viewModelScope.launch { device.set(KEY_ANCHOR, day.toString()) }
         val toToday = CalendarRange.opensOnToday(now.view, v, now.anchor, LocalDate.now())
         _view.value = now.copy(
             view = v, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS, backTo = null,

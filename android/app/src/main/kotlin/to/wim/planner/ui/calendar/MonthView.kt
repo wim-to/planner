@@ -2,6 +2,8 @@ package to.wim.planner.ui.calendar
 
 import to.wim.planner.data.model.CalMoment
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -72,7 +74,6 @@ import to.wim.planner.ui.Format
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DropHit
 import to.wim.planner.ui.components.hexColor
-import to.wim.planner.ui.components.readableOn
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -106,8 +107,8 @@ private val MONTH_GAP = 1.dp
  * view; holding a day (on an item too) starts a new item for that whole day, as a tap on the all-day
  * row of the time grid (Wim, 2026-12-11). Items don't move in the month: holding one no longer lifts
  * it (Wim, 2026-12-11).
- * The day line ([DayLine], Wim 2026-12-09) shows as icons beside the number, without the working
- * location (it is on almost every day); no names, so they take no line (Wim, 2026-12-09).
+ * On a wide screen the day line ([dayLine], [DayLine]) shows as icons beside the number, without the
+ * working location (it is on almost every day). A phone leaves it out (Wim, 2026-12-28).
  */
 @Composable
 fun MonthView(
@@ -123,6 +124,7 @@ fun MonthView(
     /** Whether today's week is on screen, so Vandaag shows only while it is not. */
     onTodayShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    dayLine: Boolean = true,
 ) {
     DenseText(true) {
     val today = java.time.Instant.ofEpochMilli(model.now).atZone(model.zone).toLocalDate()
@@ -192,7 +194,7 @@ fun MonthView(
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 items(MonthGrid.COUNT) { i ->
                     MonthWeek(
-                        remember(i, weekStart) { MonthGrid.week(i, weekStart) }, month, today, model, drag, hovered, fit, chipH, colW,
+                        remember(i, weekStart) { MonthGrid.week(i, weekStart) }, month, today, model, drag, hovered, fit, chipH, colW, dayLine,
                         onOpen = { open(it) }, onCreate = { create(it) }, modifier = Modifier.fillMaxWidth().height(weekH),
                     )
                 }
@@ -214,6 +216,7 @@ private fun MonthWeek(
     fit: Int,
     chipH: Dp,
     colW: Dp,
+    dayLine: Boolean,
     onOpen: (LocalDate) -> Unit,
     onCreate: (LocalDate) -> Unit,
     modifier: Modifier,
@@ -247,11 +250,11 @@ private fun MonthWeek(
         },
     ) {
         Row(Modifier.fillMaxSize()) {
-            week.forEach { d ->
-                val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
+            week.forEachIndexed { col, d ->
+                val labels = if (!dayLine) emptyList() else agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
                     .map { model.lineLabel(it.event!!, it.label!!) }
-                DayTile(
-                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, past = d < today, hovered = d == hovered, labels = labels, rank = model.labelRank,
+                MonthDay(
+                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, past = d < today, hovered = d == hovered, shape = monthTileShape(MonthGrid.corners(d, col), d == today), centred = !dayLine, labels = labels, rank = model.labelRank,
                     onOpenEvent = { onOpen(d) },
                     dragging = drag.dragging, primary = primary, onOpen = { onOpen(d) }, onCreate = { onCreate(d) },
                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -282,14 +285,23 @@ private fun MonthWeek(
     }
 }
 
-/** A day of the month: a rounded tile with its number, today's in a filled circle. */
+/** The corners of a month tile: a month's own outer corners are round, today's all of them, the others nearly square. */
+private fun monthTileShape(round: MonthGrid.Corners, today: Boolean): Shape {
+    fun at(on: Boolean) = if (today || on) 16.dp else 4.dp
+    return RoundedCornerShape(topStart = at(round.topStart), topEnd = at(round.topEnd), bottomEnd = at(round.bottomEnd), bottomStart = at(round.bottomStart))
+}
+
+/** A day of the month: a tile joined to the days beside it with its number, today's in a filled circle. */
 @Composable
-private fun DayTile(
+private fun MonthDay(
     d: LocalDate,
     inMonth: Boolean,
     isToday: Boolean,
     past: Boolean,
     hovered: Boolean,
+    shape: Shape,
+    /** The number in the middle of the tile: nothing stands beside it. */
+    centred: Boolean,
     labels: List<LineLabel>,
     rank: (String) -> Int,
     onOpenEvent: (to.wim.planner.data.model.CalEvent) -> Unit,
@@ -300,12 +312,20 @@ private fun DayTile(
     modifier: Modifier,
 ) {
     val newLabel = stringResource(R.string.action_new)
-    val shape = RoundedCornerShape(8.dp)
     val label = Format.dayLong(d)
+    val scheme = MaterialTheme.colorScheme
+    val fill = when {
+        hovered -> scheme.primary.copy(alpha = 0.16f)
+        isToday -> scheme.secondaryContainer
+        !inMonth -> scheme.surfaceContainerLow
+        // The weekend a shade darker, so the weeks can be told apart.
+        d.dayOfWeek.value >= 6 -> scheme.surface
+        else -> scheme.surfaceContainerLowest
+    }
     Column(
         modifier.padding(MONTH_GAP)
             .clip(shape)
-            .background(if (hovered) primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(fill)
             .then(
                 when {
                     hovered -> Modifier.border(2.dp, primary, shape)
@@ -321,25 +341,31 @@ private fun DayTile(
             }
             .padding(top = 2.dp),
     ) {
-        // The number at the start, the day line's icons beside it.
+        // The number at the start with the day line's icons beside it, or in the middle on its own.
         // One fixed-height line: the number stays at the top left in every cell (Wim, 2026-12-09).
-        Row(Modifier.padding(horizontal = 2.dp).height(MONTH_NUMBER), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 2.dp).fillMaxWidth().height(MONTH_NUMBER), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start) {
+        // The first of a month names it: "1 jan".
+        val first = d.dayOfMonth == 1 && centred
         Box(
-            Modifier.size(MONTH_NUMBER).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+            Modifier.height(MONTH_NUMBER).widthIn(min = MONTH_NUMBER).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                d.dayOfMonth.toString(),
+                if (first) Format.dayMonth(d) else d.dayOfMonth.toString(),
+                modifier = Modifier.padding(horizontal = if (first && isToday) 5.dp else 0.dp),
                 style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
                 color = when {
                     isToday -> MaterialTheme.colorScheme.onPrimary
+                    first -> primary
                     inMonth -> MaterialTheme.colorScheme.onSurface
                     else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 },
             )
         }
         // Two places with icons as small as the digits, and the dot when there are more (Wim, 2026-12-12).
-        DayLine(labels, iconsOnly = true, rank = rank, max = 2, small = true, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
+        if (!centred) DayLine(labels, iconsOnly = true, rank = rank, max = 2, small = true, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
         }
     }
 }
@@ -349,8 +375,7 @@ private fun DayTile(
 internal fun monthText(): TextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp)
 
 /**
- * One item in the month: an event or time slot on a chip filled with its colour (as Google
- * Calendar), a time slot with the slot icon in front (Wim, 2026-12-09). A planned task is outlined
+ * One item in the month: an event or time slot on a chip filled with a tint of its colour, a time slot with the slot icon in front (Wim, 2026-12-09). A planned task is outlined
  * with a check icon, as in Dag and Week ([plannedLook], Wim, 2026-12-18).
  */
 @Composable
@@ -358,13 +383,13 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
     val color = hexColor(a.color)
     // A past event fades as in the other views (issue #229; Wim, 2026-12-09); an open task never does.
     val past = Agenda.past(a, model.now, model.zone)
-    val fill = pastColor(color, past)
     val task = a.task != null
+    // Its colour mixed into the surface, as in the other views (Wim, 2026-12-28).
+    val fill = if (task) pastColor(color, past) else blockFill(color, if (past) PAST_FILL else 1f)
     val shape = RoundedCornerShape(4.dp)
     val text = when {
         past -> pastText(true)
-        task -> MaterialTheme.colorScheme.onSurface
-        else -> readableOn(fill)
+        else -> MaterialTheme.colorScheme.onSurface
     }
     val look = if (task) Modifier.plannedLook(fill, MaterialTheme.colorScheme.surfaceContainerLowest, shape) else Modifier.clip(shape).background(fill)
     Row(
@@ -412,6 +437,18 @@ object MonthGrid {
     /** A week's height when the weeks share [height]: at least enough for the day number and two lines. */
     fun weekHeight(height: Dp, weeks: Int, chip: Dp): Dp =
         maxOf(height / weeks.coerceAtLeast(1), MONTH_GAP * 2 + MONTH_HEAD + (chip + MONTH_CHIP_GAP) * 2)
+
+    /** Which corners of a day's tile are corners of its month. */
+    data class Corners(val topStart: Boolean, val topEnd: Boolean, val bottomEnd: Boolean, val bottomStart: Boolean)
+
+    /** A corner of [day], in column [col] of the week, is its month's when no day of that month lies beside it on either side of the corner. */
+    fun corners(day: LocalDate, col: Int): Corners {
+        val month = YearMonth.from(day)
+        fun other(days: Long) = YearMonth.from(day.plusDays(days)) != month
+        val start = col == 0 || other(-1)
+        val end = col == 6 || other(1)
+        return Corners(start && other(-7), end && other(-7), end && other(7), start && other(7))
+    }
 
     /** How many weeks fill the screen: most months have five. */
     const val WEEKS = 5

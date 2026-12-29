@@ -119,3 +119,12 @@ export function drawerTests(hidden, projects, tasksMap, sourceIdOf, routineProje
     routine: (r) => routineShown(hidden, r.category) && itemShown(hidden, routineProject(r)),
   };
 }
+
+/** The side panel's tests narrowed to the project `only`, chosen with its card; none chosen: unchanged. */
+export function onlyProject(tests, only, routineProject = () => null) {
+  if (!only) return tests;
+  return {
+    task: (t) => t.projectId === only && tests.task(t),
+    routine: (r) => routineProject(r) === only && tests.routine(r),
+  };
+}

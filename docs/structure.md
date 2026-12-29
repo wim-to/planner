@@ -161,7 +161,7 @@ planner/
             │   ├── widget/           Widgets.kt: the eight Glance widgets and their receivers
             │   ├── watch/            WatchSync (snapshot to the watch), WatchListener and WatchActions (the watch's taps)
             │   ├── ui/
-            │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, DayDots, TimeMark
+            │   │   ├── calendar/     TimeGrid (day, 3 days, week; sideways swipe, marking a range), MonthView, MiniMonth, ScheduleView, WeekRow (the phone's days on top), DayDots, TimeMark
             │   │   ├── tasks/        TasksPanel (the Tasks sheet or pane), PanelFilterSheet (Taken's and Tijd's own filter)
             │   │   ├── dialogs/      EventDialog, EventExtraRows (its time zone, visibility, Google Meet, guest permissions and attachments), TaskDialog (with its Wanneer card), TimeDialogs (time entry; the new timer, timer-for-a-time, stop and new task sheets), AsSlotSheet (an event into a time slot, from the block menu), ImportSheet (several events of a calendar file)
             │   │   ├── settings/     SettingsScreen (the list of pages and the pages), SettingsOverview, ThemePreview, ProjectEditor, ColorPicker
@@ -170,7 +170,7 @@ planner/
             │   │   ├── drag/         Drag and drop between Tasks and the calendar
             │   │   ├── components/   Shared rows, pickers, InputSheet (bottom-sheet forms), confirmation dialogs, StatusButton, DateChips (deadline and planning labels), place hints, Kept (form state that survives a rotation; messages above an open form)
             │   │   ├── theme/        Material 3 theme
-            │   │   └── MainScreen.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
+            │   │   └── MainScreen.kt, ViewToolbar.kt (the phone's floating toolbar), TimerCard.kt, PlannerRoot.kt, SearchScreen.kt, Format.kt
             │   └── viewmodel/        PlannerViewModel, CalendarRange, PanelFilter, FormStore (what open forms hold over a rotation)
             └── res/
                 ├── drawable/, mipmap-anydpi-v26/   Launcher icon layers, place and widget icons

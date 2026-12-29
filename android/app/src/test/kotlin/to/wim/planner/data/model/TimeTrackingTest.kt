@@ -690,4 +690,11 @@ class TimeTrackingTest {
         assertEquals(elsewhere, TimeTracking.overOld(elsewhere, stopped, resumed))
         assertEquals("a", TimeTracking.overOld(elsewhere, stopped, resumed.copy(description = "a")).description)
     }
+
+    @Test
+    fun `the badge shows hours and minutes`() {
+        assertEquals("0:00", TimeTracking.badge(-5))
+        assertEquals("0:50", TimeTracking.badge(50 * 60_000L + 59_000))
+        assertEquals("12:05", TimeTracking.badge((12 * 60 + 5) * 60_000L))
+    }
 }

@@ -120,6 +120,12 @@ object CalendarRange {
     }
 
     /**
+     * The day the calendar is on: in Planning the day on top of the list ([top]), as the list also begins weeks
+     * before what is on screen; elsewhere the [anchor]. The title names it and another view opens on it.
+     */
+    fun shownDay(view: CalView, anchor: LocalDate, top: LocalDate?): LocalDate = if (view == CalView.SCHEDULE && top != null) top else anchor
+
+    /**
      * Whether choosing [to] in the row of views goes to today's week: Maand chosen from another view while
      * [anchor] is in today's month (Wim, 2026-12-27). Another month opens as that month.
      */

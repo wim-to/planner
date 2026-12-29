@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.ui.drag.DragController
@@ -110,6 +111,10 @@ fun ScheduleView(
     planAccess: (Task) -> GtaskTimes.Access = { GtaskTimes.Access.ALL },
     /** Whether today's row is on screen, so Vandaag shows only while it is not. */
     onTodayShown: (Boolean) -> Unit = {},
+    /** The day on top of the screen. */
+    onTopDay: (LocalDate) -> Unit = {},
+    /** Room under the last row, for what floats over the list's bottom. */
+    bottomRoom: Dp = 88.dp,
 ) {
     val access by rememberUpdatedState(planAccess)
     val listState = rememberLazyListState()
@@ -150,6 +155,10 @@ fun ScheduleView(
     val todayShown by remember(todayRow) { derivedStateOf { todayRow >= 0 && listState.layoutInfo.visibleItemsInfo.any { it.index == todayRow } } }
     val reportToday by rememberUpdatedState(onTodayShown)
     LaunchedEffect(todayShown) { reportToday(todayShown) }
+    val rows by rememberUpdatedState(list)
+    val topDay by remember { derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex)?.first } }
+    val reportTop by rememberUpdatedState(onTopDay)
+    LaunchedEffect(topDay) { topDay?.let { reportTop(it) } }
     // Earlier weeks come in above; every row is keyed by its day, so the day at the top stays in
     // place. Asked at most once a second (a pull reports many scroll steps).
     var askedAt by remember { mutableLongStateOf(0L) }
@@ -244,7 +253,7 @@ fun ScheduleView(
     val hitDay = (drag?.hit as? DropHit.Day)?.day
     val hitHost = (drag?.hit as? DropHit.Time)?.hostKey
     val reg = Registry(dayRows, hosts, hostRows, hitDay, hitHost, access)
-    LazyColumn(modifier.nestedScroll(pull).onGloballyPositioned { area[0] = it }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)) {
+    LazyColumn(modifier.nestedScroll(pull).onGloballyPositioned { area[0] = it }, state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = bottomRoom)) {
         list.forEachIndexed { i, (d, items) ->
             // A month heading starts each new month, inside the day's row so every row keeps its day as key.
             val month = i == 0 || d.month != list[i - 1].first.month

@@ -221,15 +221,16 @@ routine categories and routines (Project › Routines, under the databases; they
 among other projects' in `routineCatOrder`/`routineOrder`), extra time fields, and the tasks of a
 time slot or meeting (dragging a task onto the calendar still reorders there). Tasks themselves
 follow their deadline and planning. PC and web have no Volgorde pages either. Accounts shows "On this
-device" (Health Connect, phone calendars; on Windows the start-up and mini-timer switches) and, since the next round, the Backup (export, import). The timer bar floats above the
-drawer next to the + button. **Phone polish round** (Wim, 2026-12-16, after looking at it on his phone):
-the timer bar is as high as + (56dp) with the same bottom, so their edges line up on every tab; with
-the drawer pulled up so far that they would reach the top bar, + and the timer bar fade away until it
-comes down again. The timer bar casts the same shadow as + beside it.
+device" (Health Connect, phone calendars; on Windows the start-up and mini-timer switches) and, since the next round, the Backup (export, import). On a phone the running timer shows
+only on **Tijd** (Wim, 2026-12-28): a card under the summary with its stop button, and the running time ("0:50") as a
+badge on Tijd in the bottom bar, in view on every tab. A tablet keeps the timer bar above the drawer, next to +, as high as + (56dp).
+With the drawer pulled up so far that it would reach the top bar, + fades away until it comes down again.
 The drawer's project chips fade
 out at an edge where more chips are hidden (toward the filter, and at the start once scrolled). A tap on
 the drawer's handle opens it half or folds it shut, with a pill-shaped highlight around the line only;
-shut, the drawer shows its handle and the chips' row (72dp; 96dp until 2026-12-27, only empty room went). A week column's event title wraps only between words; a word that doesn't fit gives
+shut, the drawer shows only its handle (24dp; Wim, 2026-12-28). A project chip (PC and website: card) has a grip: dragging it onto
+the calendar makes project time, a tap shows only that project's tasks and routines in the list under it and a second tap
+all of them (Wim, 2026-12-28, every platform). One project at a time, never stored, and gone once the drawer shuts. A week column's event title wraps only between words; a word that doesn't fit gives
 one clipped line instead of letters broken over lines. Tijd lists only projects (or days) with time
 in the period; with none, one line says so. A count routine counts in times in the Routines summary,
 its running period too ("1 of 2", as its own row). The phone keeps the calendar and the last list tab
@@ -253,11 +254,8 @@ phone-width window (under 600 px) folds the summary and the groups; wider, they 
 weekly goal shows the goal as a bar in its form: tracked (solid), planned in other slots (striped),
 this slot (outlined) and still to go, with "5 u 31 gepresteerd · 2 u gepland · +1 u nu · 5 u 29 nog"
 under it (what goes past the goal as "… extra").
-On the phone and tablet the hours of Dag, 3 dagen and Week run on after midnight (Wim, 2026-12-27): under a
-stronger line the first hours of the next day show, slightly tinted, so the last hours scroll clear of + and
-the timer without an empty strip. They fill at least 88dp, and the rest of the screen when the hours are
-zoomed out. An item that runs past midnight goes on there without a seam. A tap or a drop there counts on
-the next day. The PC and the website have no + over the hours and end at 24:00. In a narrow week column the logged
+The hours of Dag, 3 dagen and Week end at midnight on every platform (Wim, 2026-12-28; before, the phone showed the next
+day's first hours). On a phone the toolbar and + are out of the way there, as scrolling down hides them. In a narrow week column the logged
 time is closed up ("4u11") but keeps its timer icon, also on PC, the website and the widgets (Wim,
 2026-12-16; only a column under 40 dp drops the icon), and a routine moment shows only its icon and name. Every period list
 runs from long ago to far ahead (Wim, 2026-12-17): Vorige maand, Vorige week, Vandaag, Deze week,
@@ -272,8 +270,11 @@ on all of them), so an event on one day sits level with a birthday icon on the n
 high as the busiest shown day needs (on the PC and the website at most two fifths of the window, then it scrolls by itself), and absent when nothing is on it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
 all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17). On
 the PC and the website the views are buttons side by side too (Wim, 2026-12-17, instead of a
-dropdown). The view row reads Planning, Maand, Week, 3 dagen, Dag, then a Vandaag
-icon at its end (dimmed while today is in view); the floating Vandaag button beside + is gone. The
+dropdown). The views read Planning, Maand, Week, 3 dagen, Dag everywhere.
+**On a phone (Android) they are icons in a Material 3 floating toolbar at the bottom, with + beside it** (Wim, 2026-12-28), together in the
+middle of the screen. Vandaag is a round button above +, only while today is out of view. All three leave while the calendar
+scrolls down and come back on scrolling up a little (never with a screen reader on). With the drawer pulled up the toolbar
+and Vandaag are gone and + rides on the drawer's edge. The
 default view in settings lists the views in the same order.
 The avatar's page is called Settings (Instellingen; Wim, 2026-12-16): Calendars and Projects as two
 big tiles side by side on top (2026-12-17; each with its state, "3 of 5 shown", "4 projects";
@@ -783,7 +784,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   check icon, a routine with its icon; Wim, 2026-12-18), and has no list of the chosen day under the month
   any more.
 - **Maand scrolls up and down** (Wim, Android 2026-12-24, the PC and the website 2026-12-28): five weeks fill the screen and the weeks go
-  on without end both ways, so a week under the phone's "+" and timer bar can always be moved clear of them.
+  on without end both ways, so a week under the phone's toolbar and "+" can always be moved clear of them.
   The title is the month in the middle of the screen, the days of other months are dimmed. Maand opens with
   the current week on the second row (Wim, 2026-12-27), also when it is chosen from another view, and Vandaag goes
   back there. Another month opens on the week with its 1st. When fewer than three weeks fit (a phone on
@@ -818,6 +819,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.
+- **The day Planning is on** (Android, 2026-12-29): the day on top of the list, not where the loaded list begins. The title names its
+  month and another view opens on it.
 
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
@@ -852,7 +855,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row that is the one place to drop a task for a whole
-  day (Wim, 2026-12-03); day headers with the weekday and date on one line and the logged time with a timer icon ("1 u 42") under it, past items
+  day (Wim, 2026-12-03); on the PC, the website and a tablet day headers with the weekday and date on one line and the logged time with a timer icon ("1 u 42") under it, past items
   with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
   muted text colour that still keeps 4.5:1 contrast; an open task never
   fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), kind icon per event
@@ -1022,8 +1025,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Deze maand. `countDue` in `lib/routines.js`, Android `Routines.countDue`.
   The drawer has its own filter button (see "Filters and defaults"). On the PC and website it folds
   to a narrow strip; on the phone it is a sheet with a peek.
-  Date navigation (the arrows, the period title), the view row (Planning, Maand, Week, 3 dagen,
-  Dag, then Vandaag) and the calendar's filter belong to the calendar's own toolbar; search stays in
+  Date navigation (the arrows, the period title), the views (Planning, Maand, Week, 3 dagen,
+  Dag; on a phone the floating toolbar) and the calendar's filter belong to the calendar's own toolbar; search stays in
   the top bar.
   **Taken, Routines and Tijd** each fill the window with one list. **No quick filters** (Wim,
   2026-12-17): the list's filter button sits in the top bar on the phone and at the end of the
@@ -2009,7 +2012,13 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     above) and the device's own on/off for the whole app, which is the system setting.
 - **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
   Calendar"):
-  - Day header: weekday and date on one line (today's date in a filled circle), logged time beside
+  - **Week row** on a phone (Wim, 2026-12-28): Dag, 3 dagen and Week have the days of the week as joined tiles on top, weekday and date
+    only, today in a circle and the days on screen highlighted in Dag and 3 dagen. A tap opens that day (3 dagen: from that day), holding it
+    starts a whole-day item, and a task dropped on it is planned for that whole day. When 3 dagen runs into the next week the row
+    moves along. Under it, Dag has its compact items and logged time on one line and all-day items as chips side by side; 3 dagen has its
+    own dates above the columns with the compact items beside them; Week stacks them under each tile. Maand leaves compact
+    items out on a phone; the PC, the website and a tablet keep them.
+  - Day header on a tablet: weekday and date on one line (today's date in a filled circle), logged time beside
     it or, in a narrow column, small below it. The all-day row is always there, low when no shown
     day has an all-day item, and outlined while a task is dragged; no label.
   - Swipe sideways on the day, 3-day and week grid as in Google Calendar (Wim, 2026-12-02): the
@@ -2045,7 +2054,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     layout; Maand, Planning and the widgets don't zoom. Planned tasks of a day show once that day's events
     are loaded, so a task inside a slot or meeting never flashes up as a loose block first. There is no side
     menu (Wim, 2026-12-03): the avatar at the end of the top bar
-    opens Instellingen (since 2026-12-16). On a phone (and the website under 600 px) the views
+    opens Instellingen (since 2026-12-16). On a phone the views are in the
+    floating toolbar (above). On the website under 600 px and a tablet too narrow for them in the bar they
     (Planning, Maand, Week, 3 dagen, Dag, then Vandaag) are a row of connected buttons under the top bar, each as
     wide as its label; when the labels don't all fit, only the chosen view keeps its label and the
     others show their icon (Android `ConnectedFit.labelsFit`, Windows `lib/viewRow.js`). The row

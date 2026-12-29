@@ -110,6 +110,12 @@ object TimeTracking {
         return "%d:%02d:%02d".format(total / 3600, total / 60 % 60, total % 60)
     }
 
+    /** The same without the seconds, "0:50": the badge on Tijd in the bottom navigation. */
+    fun badge(ms: Long): String {
+        val minutes = maxOf(0L, ms / Dates.MINUTE)
+        return "%d:%02d".format(minutes / 60, minutes % 60)
+    }
+
     /** Duration in minutes for day totals and the task's Tijd section. */
     fun minutes(entries: List<TimeEntry>, now: Long): Long = entries.sumOf { ((it.end ?: now) - it.start).coerceAtLeast(0) } / Dates.MINUTE
 
