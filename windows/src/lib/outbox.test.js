@@ -362,7 +362,9 @@ test('Google rate limits (403 with that reason) wait for the next try; another 4
   assert.equal(isTransient(403, 'google', limit('userRateLimitExceeded')), true);
   assert.equal(isTransient(403, 'google', limit('insufficientPermissions')), false);
   for (const status of [0, 401, 408, 429, 500, 503]) assert.equal(isTransient(status, 'notion', null), true);
-  for (const status of [400, 403, 404, 409]) assert.equal(isTransient(status, 'notion', null), false);
+  for (const status of [400, 403, 404]) assert.equal(isTransient(status, 'notion', null), false);
+  // Notion's 409 is two changes at once ("try again"); Google's is an id that is already in use.
+  assert.deepEqual([isTransient(409, 'notion', null), isTransient(409, 'google', null)], [true, false]);
 
   let answer = offline();
   const f = fakeSend((s, req) => (req.method ? answer : answer.status === 0 ? answer : { status: 200, data: { updated: new Date(0).toISOString() } }));
@@ -437,6 +439,20 @@ test('flush: a refused write is dropped and reported, with the writes for an uns
   online = true;
   const r = await ob.flush();
   assert.equal(r.failed[0].error, 'bad');
+  assert.equal(r.remaining, 0);
+});
+
+test('flush: Notion busy with another change (409) is tried again, not dropped', async () => {
+  let answer = () => offline();
+  const f = fakeSend(() => answer());
+  const ob = createOutbox({ storage: memStorage(), send: f.send });
+  await ob.request('notion', { method: 'PATCH', path: 'pages/p', body: { properties: { Name: { title: [] } } } });
+  answer = () => ({ status: 409, data: { code: 'conflict_error' } });
+  let r = await ob.flush();
+  assert.equal(r.failed.length, 0);
+  assert.equal(r.remaining, 1);
+  answer = () => ({ status: 200, data: { id: 'p' } });
+  r = await ob.flush();
   assert.equal(r.remaining, 0);
 });
 

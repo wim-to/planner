@@ -195,8 +195,8 @@ export function isGoogleRateLimit(service, status, data) {
   return errors.some((e) => e && RATE_REASONS.includes(e.reason));
 }
 
-/** No answer, a refused sign-in, too many calls or a server error: try again later. */
-export const isTransient = (status, service, data) => status === 0 || status === 401 || status === 408 || status === 429 || status >= 500 || isGoogleRateLimit(service, status, data);
+/** No answer, a refused sign-in, too many calls, Notion busy with another change (409) or a server error: try again later. */
+export const isTransient = (status, service, data) => status === 0 || (service === 'notion' && status === 409) || status === 401 || status === 408 || status === 429 || status >= 500 || isGoogleRateLimit(service, status, data);
 
 /** The account a request is made with: the main Google account, or account "0", when none is named. */
 export const accountOf = (service, req) => {

@@ -755,7 +755,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   heading starts each new month. The list scrolls on without end both ways (Wim, 2026-12-02 and
   2026-12-03): near its end the next four weeks load and join it, and at its top the four weeks
   before, up to ten years either way, keeping the place on screen; there is no sideways swipe here,
-  and previous/next or a new date starts again from that day. A timed item is as high as its length
+  and previous/next or a new date starts again from that day, with that day on top. Another view opens on the day on top of the list. A timed item is as high as its length
   asks (44 px at least, about 17 px more per hour, 112 px at most), an all-day item 64 px. A tap on a date opens that day; a task
   dropped on a day is planned on it for the whole day.
   The list fills the screen by itself for at most half a year; past that it grows only by scrolling, so an empty stretch never
@@ -813,7 +813,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   item: Windows/web too since 2026-12-10, Wim) or a date in Planning always opens in Dag (Wim,
   2026-12-17; before, Dag or Planning, whichever was chosen last). Back (Android) or the mouse's back button or Alt+Left (Windows/web)
   returns to the view and day it came from, such as Maand (Wim, 2026-12-17; 2026-12-16 to 12-17 it
-  didn't); choosing a view with the buttons on top ends that.
+  didn't); Planning opens on the tapped day again; choosing a view with the buttons on top ends that.
 - **Vandaag only when today is out of view** (Wim, 2026-12-15, phone, PC and website): Dag on another
   day, 3 dagen and Week without today, Maand with today's week scrolled off screen, Planning with today's row scrolled off
   screen. Only the day counts: Week scrolled to the evening of this week keeps it hidden.

@@ -103,7 +103,8 @@ fun ScheduleView(
     onOpenTask: (Task) -> Unit,
     onEndReached: () -> Unit,
     onStartReached: () -> Boolean,
-    toToday: Int = 0,
+    /** Goes up when a day is asked for (Vandaag, the arrows, the fold-out month): the list then goes to the first of [days]. */
+    toDay: Int = 0,
     modifier: Modifier = Modifier,
     /** Lets tasks, routines and events be held and dragged (null: nothing drags, nothing drops). */
     drag: DragController? = null,
@@ -140,14 +141,17 @@ fun ScheduleView(
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
         Agenda.schedule(days, today, input, model.state.membership, model.viewSettings, model.zone) { model.eventsLoaded(it) }
     }
-    // Vandaag tapped: back to today's row once it is in the list (its days may still be loading).
-    // A tap seen before the list was shown is not repeated, so turning the phone keeps its place.
-    var todayDone by rememberSaveable { mutableIntStateOf(toToday) }
-    val todayAt = ScheduleJump.index(list.map { it.first }, today)
-    LaunchedEffect(toToday, todayAt) {
-        if (toToday != todayDone && todayAt >= 0) {
-            listState.scrollToItem(todayAt)
-            todayDone = toToday
+    // Another day asked for: its row on top, and once more when its weeks are in (rows that come in
+    // above the first one would stay out of sight). A request seen before the list was shown is not
+    // repeated, so turning the phone keeps its place.
+    var dayDone by rememberSaveable { mutableIntStateOf(toDay) }
+    val from = days.first()
+    val fromAt = ScheduleJump.index(list.map { it.first }, from)
+    val fromLoaded = model.eventsLoaded(from)
+    LaunchedEffect(toDay, fromAt, fromLoaded) {
+        if (toDay != dayDone) {
+            if (fromAt >= 0) listState.scrollToItem(fromAt)
+            if (fromLoaded) dayDone = toDay
         }
     }
     // Today's row on screen or not (a list without today counts as not).
@@ -166,7 +170,8 @@ fun ScheduleView(
         val now = System.currentTimeMillis()
         if (list.isNotEmpty() && now - askedAt > 1000) {
             askedAt = now
-            onStartReached()
+            // The list starts earlier from here on: a day still asked for isn't its first one any more.
+            if (onStartReached()) dayDone = toDay
         }
     }
     val askEarlier by rememberUpdatedState(earlier)
@@ -462,6 +467,6 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
 
 /** Where Vandaag scrolls the Planning list to (plain, so it is unit tested). */
 object ScheduleJump {
-    /** The row of [today] in the list's [days], or of the first day after it; -1 when the list has neither. */
-    fun index(days: List<LocalDate>, today: LocalDate): Int = days.indexOfFirst { !it.isBefore(today) }
+    /** The row of [day] in the list's [days], or of the first day after it; -1 when the list has neither. */
+    fun index(days: List<LocalDate>, day: LocalDate): Int = days.indexOfFirst { !it.isBefore(day) }
 }

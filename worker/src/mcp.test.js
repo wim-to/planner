@@ -1206,3 +1206,8 @@ test('access taken away at Google ends for Claude too, also while the sealed tok
   assert.equal(await ask('g-down', () => new Response('', { status: 503 })), 502);
   assert.equal(await ask('g-fine', () => new Response(JSON.stringify({ azp: 'gid', sub: '1234' }))), 200);
 });
+
+test('update_event: another day with a new end time keeps the old start time', async () => {
+  const { sent } = await updateWith(TIMED, { start: '2026-07-03', end: '2026-07-03T12:00' });
+  assert.deepEqual([Date.parse(sent.start.dateTime), Date.parse(sent.end.dateTime)], [Date.parse('2026-07-03T10:00:00+02:00'), Date.parse('2026-07-03T12:00:00+02:00')]);
+});

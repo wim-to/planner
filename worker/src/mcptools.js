@@ -614,7 +614,7 @@ async function updateEvent(args, ctx) {
     }
     if (!start) start = wasDay ? current.start.date : current.start.dateTime;
     // Only another day for a timed event: it keeps its time ("move it to Friday"), unless it has to become all-day.
-    else if (!wasDay && allDay !== true && !end && isDay(start)) start = `${start}T${offsetIso(Date.parse(current.start.dateTime), tz).slice(11, 16)}`;
+    else if (!wasDay && allDay !== true && isDay(start)) start = `${start}T${offsetIso(Date.parse(current.start.dateTime), tz).slice(11, 16)}`;
     if (!end && args.start && allDay !== true && !isDay(start) && !wasDay) {
       // A moved event keeps its length.
       const length = Date.parse(current.end.dateTime) - Date.parse(current.start.dateTime);

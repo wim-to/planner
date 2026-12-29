@@ -9,10 +9,12 @@ export function dayOpenTarget() {
 /**
  * Where Back (the mouse's back button or Alt+Left) goes after a day opened from [from] at [anchor]:
  * that view and day (Wim, 2026-12-17, as on the phone). A day clicked while already in Dag keeps the
- * [earlier] way back. Android: `DayOpen.backTo`.
+ * [earlier] way back. Planning goes back to the [clicked] day itself: its list can be scrolled far
+ * from [anchor]. Android: `DayOpen.backTo`.
  */
-export function dayBackTo(from, anchor, earlier) {
-  return from !== dayOpenTarget(from) ? { view: from, anchor } : earlier || null;
+export function dayBackTo(from, anchor, earlier, clicked) {
+  if (from === dayOpenTarget(from)) return earlier || null;
+  return { view: from, anchor: from === 'schedule' ? clicked : anchor };
 }
 
 /**

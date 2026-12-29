@@ -29,6 +29,8 @@ let timerState = { running: false };
 let mini = store.get('mini') === true;
 // Started by Windows at sign-in ("Starten bij aanmelden"): stay in the tray until opened.
 const startHidden = process.argv.includes('--hidden');
+// The window was last maximized and hasn't been shown yet (createWindow).
+let maximizeLater = false;
 // Started from the jump list (--open=…): the window takes it once it is ready ('tray:launchAction').
 let launchAction = openAction(process.argv);
 
@@ -100,8 +102,8 @@ function saveBounds() {
     store.set('miniPosition', { x, y });
     return;
   }
-  const maximized = mainWindow.isMaximized();
-  const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+  const maximized = maximizeLater || mainWindow.isMaximized();
+  const bounds = mainWindow.isMaximized() ? mainWindow.getNormalBounds() : mainWindow.getBounds();
   store.set('window', { ...bounds, maximized });
 }
 
@@ -126,7 +128,14 @@ function createWindow() {
     },
   });
   if (mini) layoutMini();
-  else if (bounds.maximized) mainWindow.maximize();
+  // Maximizing also shows the window, so one started in the tray waits for the first time it is shown.
+  else if (bounds.maximized) {
+    maximizeLater = true;
+    mainWindow.once(startHidden ? 'show' : 'ready-to-show', () => {
+      maximizeLater = false;
+      if (!mini) mainWindow.maximize();
+    });
+  }
   mainWindow.once('ready-to-show', () => {
     if (!startHidden) mainWindow.show();
   });

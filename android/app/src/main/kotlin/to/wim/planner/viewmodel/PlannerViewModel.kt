@@ -103,8 +103,10 @@ data class ViewState(
     val dynamicColor: Boolean = false,
     /** The view and day a tapped day was opened from, for Back; null when Back has nothing to return to. */
     val backTo: Pair<CalView, LocalDate>? = null,
-    /** Counts the taps on Vandaag, so Planning and Maand scroll back to today even when they are already on its day or month. */
+    /** Counts the taps on Vandaag, so Maand scrolls back to today even when it is already on its month. */
     val todayRequest: Int = 0,
+    /** Counts the days asked for (Vandaag, the arrows, the fold-out month), so Planning goes to that day, also when it already starts there. */
+    val dayRequest: Int = 0,
     /** Weeks the Planning list holds; it grows as the list is scrolled down (endless, as Google Calendar). */
     val scheduleWeeks: Int = CalendarRange.SCHEDULE_WEEKS,
     /** Projects left out of Taken and of Tijd by their own filters (this device only; the menu filters the calendar). */
@@ -590,14 +592,14 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         reloadIfNeeded()
     }
 
-    fun step(forward: Boolean) = setAnchor(CalendarRange.step(_view.value.view, _view.value.anchor, forward))
+    fun step(forward: Boolean, from: LocalDate = _view.value.anchor) = setAnchor(CalendarRange.step(_view.value.view, from, forward))
 
     /** Moves the 3-day view [days] days back or forward (a swipe moves it day by day). */
     fun shiftDays(days: Int) = setAnchor(_view.value.anchor.plusDays(days.toLong()))
 
     /**
-     * Vandaag: today in every view. The Planning list is scrolled, not stepped, so a list that
-     * already starts at today would not move: [ViewState.todayRequest] tells it to scroll back.
+     * Vandaag: today in every view. Maand is scrolled, not stepped, so one that already is on today's
+     * month would not move: [ViewState.todayRequest] tells it to scroll back.
      */
     fun today() {
         setAnchor(LocalDate.now())
@@ -1295,6 +1297,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setAnchor(day: LocalDate) {
+        _view.update { it.copy(dayRequest = it.dayRequest + 1) }
         if (day == _view.value.anchor) return
         val before = visibleDays()
         _view.value = _view.value.copy(anchor = day, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
@@ -1532,7 +1535,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     fun openDay(day: LocalDate) {
         val v = _view.value
         val target = DayOpen.target(v.view)
-        val back = DayOpen.backTo(v.view, v.anchor, v.backTo)
+        val back = DayOpen.backTo(v.view, v.anchor, v.backTo, day)
         _view.value = v.copy(anchor = day, view = target, backTo = back, scheduleWeeks = CalendarRange.SCHEDULE_WEEKS)
         viewModelScope.launch {
             device.set(KEY_ANCHOR, day.toString())

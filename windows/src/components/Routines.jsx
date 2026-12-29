@@ -1067,6 +1067,10 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       if (!saved) return;
       // Ongedaan maken writes the fields back as they were (spec 4.4; Android: saveRoutine).
       useStore.getState().pushUndo(t('routines.saved'), () => useStore.getState().saveRoutine(opened, { ...r, name }));
+      // The panel's own title follows, unless it was changed there too.
+      const title = name.trim();
+      setDraft((d) => (d.title === start.title ? { ...d, title } : d));
+      setStart((s) => ({ ...s, title }));
       setEditing(false);
     });
   };

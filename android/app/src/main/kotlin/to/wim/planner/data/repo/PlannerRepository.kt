@@ -498,6 +498,8 @@ class PlannerRepository(
         } catch (e: Exception) {
             return
         }
+        // Sent in the background without a screen: what was lost is told the next time the app opens ([untold]).
+        if (_notices.subscriptionCount.value == 0) ob.keepUntold(r)
         if (r.sent > 0) _notices.emit(Notice.OfflineSent(r.sent))
         r.conflicts.forEach { _notices.emit(Notice.OfflineConflict(it.label)) }
         r.gone.forEach { _notices.emit(Notice.OfflineGone(it.label)) }
@@ -506,6 +508,15 @@ class PlannerRepository(
             // A task made here that no service took: the loads don't add it any more.
             val queued = listOf("notion", "clickup", "gtasks").flatMap { ob.targets(it).keys }
             taskEdits.forgetIf { id -> Outbox.TEMP in id && queued.none { it in id } }
+        }
+    }
+
+    /** The offline changes that were lost while no screen was open, once. */
+    fun untold(): List<Notice> = outbox?.takeUntold().orEmpty().map {
+        when (it.kind) {
+            "conflict" -> Notice.OfflineConflict(it.label)
+            "gone" -> Notice.OfflineGone(it.label)
+            else -> Notice.OfflineRefused(it.label, it.error)
         }
     }
 

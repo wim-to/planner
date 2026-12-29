@@ -196,6 +196,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import to.wim.planner.R
@@ -648,7 +649,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                 if (r == SnackbarResult.ActionPerformed) vm.retry { n.retry() }
             }
         }
-        vm.notices.collect { n ->
+        // What came of changes sent while no screen was open is told now.
+        vm.notices.onSubscription { vm.repo.untold().forEach { emit(it) } }.collect { n ->
             if (n is Notice.PageGone) {
                 pageGone = true
                 return@collect
@@ -888,7 +890,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         // Reset zoom only while Dag, 3 dagen or Week is pinched away from the normal height,
                         // beside the views (as on the PC).
                         if (viewsInBar) {
-                            ViewSwitch(view.view, vm::setView, Modifier.padding(end = 8.dp))
+                            ViewSwitch(view.view, { vm.setView(it, shownDay) }, Modifier.padding(end = 8.dp))
                         }
                         CalendarFilterButton(calIds, settings, calHidden) { panelFilter = 2 }
                         if (offline || waiting > 0) OfflineIndicator(offline, waiting, state.data.onlineAt ?: state.data.updatedAt, vm::pullToRefresh)
@@ -896,8 +898,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                         if (viewsInBar && !todayShown) IconTooltip(stringResource(R.string.today)) { IconButton(onClick = vm::today, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Today, contentDescription = stringResource(R.string.today)) } }
                         // On a phone a sideways swipe on the calendar goes to the previous or next period.
                         if (wide) {
-                            IconTooltip(stringResource(R.string.previous)) { IconButton(onClick = { vm.step(false) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.previous)) } }
-                            IconTooltip(stringResource(R.string.next)) { IconButton(onClick = { vm.step(true) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.next)) } }
+                            IconTooltip(stringResource(R.string.previous)) { IconButton(onClick = { vm.step(false, shownDay) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.previous)) } }
+                            IconTooltip(stringResource(R.string.next)) { IconButton(onClick = { vm.step(true, shownDay) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.next)) } }
                         }
                         IconTooltip(stringResource(R.string.search)) { IconButton(onClick = { search = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search)) } }
                         SettingsButton(vm) { showSettings = true }
@@ -968,7 +970,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                             // Planning scrolls on and on downwards, as Google Calendar's schedule: no sideways steps.
                             CalView.SCHEDULE -> ScheduleView(
                                 days, model, onOpenDay = vm::openDay, onOpenEvent = openEvent, onOpenTask = openTask,
-                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toToday = view.todayRequest, modifier = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxSize().calendarPanel(), drag = drag,
+                                onEndReached = vm::extendSchedule, onStartReached = vm::earlierSchedule, toDay = view.dayRequest, modifier = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxSize().calendarPanel(), drag = drag,
                                 bottomRoom = if (wide) FAB_SPACE else ToolbarPlacement.ROOM.dp,
                                 onTopDay = { listTop = it },
                                 planAccess = { t -> vm.repo.planAccess(t) },

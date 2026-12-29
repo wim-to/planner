@@ -35,6 +35,7 @@ import { monthSpan } from '../lib/monthScroll.js';
 import { AHEAD_WEEKS, createLoadGuard, loadedSpan, mergeLoaded, nearEdge, withSoon } from '../lib/loadedSpan.js';
 import { createTaskEdits, timesWithDone } from '../lib/taskEdits.js';
 import { createJustSent } from '../lib/justSent.js';
+import { scheduleFollow } from '../lib/scheduleFollow.js';
 import { checkMeetingLink, isSlot, openFirst, slotTaskOpen, slotTransparency, dropIntoList, linkToMeeting, meetingLinkStep, moveMeetingLinks, orderMeeting, slotSequence, parseSlot, placeInMeeting, planRange, rebaseSlotItems, withSlotNotes, nearestEventColor, taskKey, pruneDeadlines, prunePlans, restoreLinks, slotAfterLeave, slotDescription, slotProject, inSlotWindow, slotOwnTime, followBack, slotProjectProp, taskMinutes, taskTimes, unlinkFromMeeting } from '../lib/planning.js';
 import { changedValues, createEntryEdits, writtenMeanwhile, currentRunning, deleteConfirmKeys, dropStale, editProperties, stoppedMeanwhile, entryAtStop, entryFromPage, isPageGone, mergeRecent, onePerPage, ownTimer, newEntryTitle, pickOpdracht, recentQuery, reconcileEntries, resumeProperties, restartDetails, roundEntry, panelAfterStart, startProperties, stopBlocker, handoverEnd, sameTimer, shownRunning, stopProperties, stoppedStatus, taskMissing, RECENT_MS } from '../lib/timeTracking.js';
 import { formatTime, plannedWhen } from '../lib/format.js';
@@ -82,6 +83,8 @@ let away = false;
 let lastFullLoadAt = null;
 /** How long a Notion database's columns count as known: a rename there shows after this at the latest. */
 const SCHEMA_MS = 10 * 60 * 1000;
+/** Per ClickUp account: when its user and workspaces were last read. */
+const clickUpRead = new Map();
 /** When a load of the tasks and of the events last ended, also one without an answer. */
 const triedAt = { tasks: 0, events: 0 };
 /** When each database's columns were read since the start, and the reads that are under way. */
@@ -1290,7 +1293,8 @@ export const useStore = create((set, get) => {
       }
       // A view chosen by hand: Back no longer returns, and Maand opens on its own place again.
       const from = get().device.view || defaultView(get().settings.view, window.innerWidth);
-      set((s) => ({ device: { ...s.device, view }, scheduleLen: SCHEDULE_DAYS, backTo: null, ...(view !== from ? { monthJump: { n: s.monthJump.n + 1, show: false } } : {}) }));
+      const day = (from === 'schedule' && view !== from && scheduleFollow.topDay()) || get().device.anchor;
+      set((s) => ({ device: { ...s.device, view, anchor: day }, scheduleLen: SCHEDULE_DAYS, backTo: null, ...(view !== from ? { monthJump: { n: s.monthJump.n + 1, show: false } } : {}) }));
       saveDevice();
       loadShown();
     },
@@ -1299,14 +1303,14 @@ export const useStore = create((set, get) => {
       const s = get();
       // Beside a board the folded calendar stays Planning: the day only becomes the first one shown.
       if (s.viewBefore) {
-        set((st) => ({ device: { ...st.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS }));
+        set((st) => ({ device: { ...st.device, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS, monthJump: { n: st.monthJump.n + 1, show: false } }));
         saveDevice();
         loadShown();
         return;
       }
       const from = s.device.view || defaultView(s.settings.view, window.innerWidth);
       const view = dayOpenTarget(from);
-      const backTo = dayBackTo(from, s.device.anchor, s.backTo);
+      const backTo = dayBackTo(from, s.device.anchor, s.backTo, ymd(date));
       set((st) => ({ device: { ...st.device, view, anchor: ymd(date) }, scheduleLen: SCHEDULE_DAYS, backTo }));
       saveDevice();
       loadShown();
@@ -2082,8 +2086,18 @@ export const useStore = create((set, get) => {
       const cu = get().cu[acct];
       // Another ClickUp account can have got the same id: `user` must be the one that is connected now.
       const name = accountName(get().accounts, 'clickup', acct);
-      if (cu && cu.user && cu.teams.length && (!name || [cu.user.email, cu.user.name].includes(name))) return cu;
-      const [user, teams] = await Promise.all([CU(acct).user(), CU(acct).teams()]);
+      const known = cu && cu.user && cu.teams.length && (!name || [cu.user.email, cu.user.name].includes(name));
+      // Read again now and then: a workspace joined later, or another time zone.
+      if (known && Date.now() - (clickUpRead.get(acct) || 0) < SCHEMA_MS) return cu;
+      let answer;
+      try {
+        answer = await Promise.all([CU(acct).user(), CU(acct).teams()]);
+      } catch (e) {
+        if (known) return cu;
+        throw e;
+      }
+      const [user, teams] = answer;
+      clickUpRead.set(acct, Date.now());
       set((s) => ({ cu: { ...s.cu, [acct]: { user, teams } } }));
       return { user, teams };
     },
@@ -3315,6 +3329,8 @@ export const useStore = create((set, get) => {
         if (step.action === 'skip') continue;
         let ev = step.event;
         if (step.action === 'fetch') {
+          // Nothing can follow the meeting (done, or gone): not asked, else every old link is, each time.
+          if (!task) continue;
           try {
             ev = await api.google.event(link.cal, link.ev);
           } catch {

@@ -7,6 +7,7 @@ import { Dialog, Field, IconButton, useLocale, useT } from './ui.jsx';
 import { Select } from './Select.jsx';
 import { FormCard } from './FormParts.jsx';
 import { Switch } from './Routines.jsx';
+import { keepEnter } from '../lib/uiHelpers.js';
 import { EXERCISE_GROUPS, EXERCISE_MINUTES, EXERCISE_TYPES, HC_KINDS, MINDFUL_MINUTES, SLEEP_MINUTES, STEP_GOALS, WATER_ML, defaultLink, normalizeLink } from '../lib/health.js';
 
 function useNames() {
@@ -121,7 +122,7 @@ function TypePicker({ chosen, onClose, onDone }) {
       <h2>{t('routines.hc.types')}</h2>
       <label className="hc-search">
         <Search16Regular aria-hidden="true" />
-        <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('routines.hc.search')} aria-label={t('routines.hc.search')} />
+        <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => keepEnter(e)} placeholder={t('routines.hc.search')} aria-label={t('routines.hc.search')} />
       </label>
       <div className="hc-type-list">
         {!groups.length && <p className="muted small">{t('routines.hc.noMatch')}</p>}
