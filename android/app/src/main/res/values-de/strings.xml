@@ -806,15 +806,6 @@
     <string name="claude_step2">Füge die Adresse ein und lass die anderen Felder leer.</string>
     <string name="claude_step3">Wähle Verbinden und melde dich mit dem Google-Konto an, das du in Planner verwendest.</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
-    <string name="settings_compact">Kompakt anzeigen</string>
-    <string name="compact_section">Kompakt</string>
-    <string name="compact_hint">Ganztägige Termine stehen als Symbol beim Datum</string>
-    <string name="compact_preview">Vorschau</string>
-    <string name="compact_sample_all_day">Teamtag</string>
-    <string name="compact_sample_meeting">Besprechung</string>
-    <string name="compact_sample_location">Zuhause</string>
-    <string name="compact_icon">Symbol</string>
-    <string name="compact_types">Terminarten kompakt anzeigen</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Besprechungsnotizen</string>
     <string name="notes_choose">Datenbank für Notizen auswählen</string>
@@ -960,6 +951,8 @@
     <string name="routine_keep">Weiter erinnern</string>
     <string name="routine_keep_hint">Alle 30 Minuten erneut, für den Rest des Tages.</string>
     <string name="routine_icon">Symbol</string>
+    <string name="routine_next">Nächste Wiederholung</string>
+    <string name="routine_this_one">Diese Wiederholung</string>
     <string name="routine_history">Verlauf</string>
     <string name="routine_streak_day">Tage in Folge</string>
     <string name="routine_streak_week">Wochen in Folge</string>
@@ -1187,6 +1180,7 @@
     <string name="routine_no_calendar">Diese Kategorie hat noch keinen Kalender. Wähle einen unter Einstellungen › Routinen.</string>
     <string name="routine_toast_open">%1$s wieder offen</string>
     <string name="routine_entry_deleted">Eintrag gelöscht</string>
+    <string name="routine_entry_changed">Status geändert</string>
     <string name="routine_default_duration">Standarddauer (Minuten)</string>
     <string name="routine_cat_color_project">Farbe des Projekts</string>
     <string name="routine_sources_none">Noch keine Routinen-Datenbanken.</string>

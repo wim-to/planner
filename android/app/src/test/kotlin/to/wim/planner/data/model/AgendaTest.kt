@@ -133,13 +133,13 @@ class AgendaTest {
     }
 
     @Test
-    fun `the planning view lists days with something on them, today always, loaded days only`() {
+    fun `the planning view lists days with something on them, today always`() {
         val days = (0L until 5L).map { day.plusDays(it) }
         val later = CalEvent("work", "later", "Later", start = at("10:00", day.plusDays(2)), end = at("11:00", day.plusDays(2)))
         val far = CalEvent("work", "far", "Ver", start = at("10:00", day.plusDays(4)), end = at("11:00", day.plusDays(4)))
         val i = input(listOf(later, far), emptyList())
         val today = day.plusDays(1)
-        val list = Agenda.schedule(days, today, i, membership(i), settings, zone) { it < day.plusDays(4) }
+        val list = Agenda.schedule(days.dropLast(1), today, i, membership(i), settings, zone)
         assertEquals(listOf(today, day.plusDays(2)), list.map { it.first })
         assertTrue(list[0].second.isEmpty())
         assertEquals(listOf("work|later"), list[1].second.map { it.key })
@@ -167,12 +167,12 @@ class AgendaTest {
     }
 
     @Test
-    fun planningItemsGrowWithTheirLengthUpToACapAndAllDayItemsAreMediumHigh() {
+    fun planningItemsGrowWithTheirLengthUpToACapAndAllDayItemsAreOneSlimLine() {
         assertEquals(44, ScheduleItemSize.height(0))
         assertEquals(61, ScheduleItemSize.height(60))
         assertEquals(78, ScheduleItemSize.height(120))
         assertEquals(112, ScheduleItemSize.height(600))
-        assertEquals(64, ScheduleItemSize.height(null))
+        assertEquals(36, ScheduleItemSize.height(null))
         assertTrue(ScheduleItemSize.height(30) < ScheduleItemSize.height(90))
     }
 
@@ -206,18 +206,10 @@ class AgendaTest {
     }
 
     @Test
-    fun `widget marks - a slot, a meeting and an appointment each have their own icon`() {
+    fun `a slot is as light as an appointment in the widgets`() {
         val plain = AgendaItem("e", "Afspraak", at("09:00"), at("10:00"), false, "#336699", event = event("e", "09:00", "10:00"))
-        val meeting = plain.copy(event = event("m", "09:00", "10:00").copy(attendees = listOf(Attendee("a@example.com"))))
-        val slot = plain.copy(slot = true)
-        val task = plain.copy(event = null, task = task("t", iso("11:30")))
-        assertEquals(WidgetLine.Mark.EVENT, WidgetLine.mark(plain))
-        assertEquals(WidgetLine.Mark.MEETING, WidgetLine.mark(meeting))
-        assertEquals(WidgetLine.Mark.SLOT, WidgetLine.mark(slot))
-        assertEquals(null, WidgetLine.mark(task))
-        // A slot is lighter than an appointment.
         assertEquals(0.3f, WidgetLine.alpha(plain, 0.3f), 0.001f)
-        assertEquals(0.3f, WidgetLine.alpha(slot, 0.3f), 0.001f)
+        assertEquals(0.3f, WidgetLine.alpha(plain.copy(slot = true), 0.3f), 0.001f)
     }
 
     @Test
@@ -269,7 +261,7 @@ class AgendaTest {
         fun row(t: Task): List<List<Any>> {
             val i = input(emptyList(), listOf(t))
             val days = Agenda.days(week, i, membership(i), settings, zone, today)
-            return to.wim.planner.ui.calendar.MonthLayout.week(week.map { days.getValue(it) }, 9) { it.barKey }.bars
+            return to.wim.planner.ui.calendar.MonthLayout.week(week.map { days.getValue(it) }, 9, { it.barKey }, compareBy { it.place }).bars
                 .sortedBy { it.first }.map { listOf(it.first, it.last, it.item.overdue, Agenda.past(it.item, now, zone)) }
         }
         // Faded on its own day, active on today, nothing on the days between.
@@ -352,5 +344,21 @@ class AgendaTest {
             emptyList(),
         )
         assertEquals(listOf("work|keep", "work@b.be|other"), Agenda.day(day, i, membership(i), settings, zone).map { it.key })
+    }
+
+    @Test
+    fun `the all-day events of a day share one line in the widgets, the first with how many more (Wim, 2026-12-29)`() {
+        fun whole(id: String) = CalEvent("work", id, id, start = at("00:00"), end = at("00:00") + 24 * Dates.HOUR, allDay = true)
+        val i = input(listOf(whole("a"), whole("b"), whole("c"), event("meeting", "09:00", "10:00")), listOf(task("t", "2026-12-04")))
+        val items = Agenda.day(day, i, membership(i), settings, zone)
+        val folded = Agenda.foldAllDay(items)
+        assertEquals(1, folded.count { it.event?.allDay == true })
+        assertEquals("a" to 2, folded.first { it.event?.allDay == true }.let { it.title to it.more })
+        // What has a time and what is still to do keep their own line, and one all-day event stays as it is.
+        assertEquals(items.filter { it.event?.allDay != true }, folded.filter { it.event?.allDay != true })
+        assertEquals(listOf("a" to 0, "b" to 1), Agenda.foldAllDay(items, 2).filter { it.allDayEvent }.map { it.title to it.more })
+        assertEquals(items, Agenda.foldAllDay(items, 3))
+        val one = items.filter { it.title != "b" && it.title != "c" }
+        assertEquals(one, Agenda.foldAllDay(one))
     }
 }

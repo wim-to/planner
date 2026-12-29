@@ -1,6 +1,5 @@
 package to.wim.planner.data.model
 
-import to.wim.planner.watch.IconSearch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -33,11 +32,6 @@ data class PlannerSettings(
     val showArchiveAction: Boolean = true,
     /** The summary on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, [Stats]). */
     val showStats: Boolean = true,
-    /**
-     * The order of the Compact list in Settings › Agenda's (top-level `compactOrder`, spec section 3):
-     * entry keys ([DayLabels.entryKey]), the order of the day line's icons everywhere.
-     */
-    val compactOrder: List<String> = emptyList(),
     /** The user's order of the calendars (top-level `calOrder`, spec section 3, [CalendarOrder]): calendar ids. */
     val calOrder: List<String> = emptyList(),
     /** The user's order of the routines (top-level `routineOrder`, [RoutineOrder]): routine ids without dashes. */
@@ -128,19 +122,14 @@ data class NotifySettings(
     }
 }
 
-/** [notify]: notifications for this calendar's events and birthdays (spec section 3, `notify`). */
+/**
+ * [notify]: notifications for this calendar's events and birthdays (spec section 3, `notify`). The keys of
+ * the Compact setting of before 2026-12-29 stay in [raw], unread.
+ */
 data class CalendarPref(
     val on: Boolean = true,
     val color: String? = null,
     val notify: Boolean = true,
-    /** "Compact tonen" (spec section 3, `compact`): null follows [DayLabels.compactByDefault]. */
-    val compact: Boolean? = null,
-    /** The icon of a compact calendar (spec section 3, `icon`, a key of [IconSearch]); null: [DayLabels.defaultIcon]. */
-    val icon: String? = null,
-    /** Out of office of this calendar on the day line (`away`); stored only when off. */
-    val away: Boolean = true,
-    /** Working location of this calendar on the day line (`location`); stored only when off. */
-    val location: Boolean = true,
     val raw: JsonObject = JsonObject(emptyMap()),
 )
 
@@ -328,7 +317,7 @@ object SettingsCodec {
         val hours = d.o("hours")
         val cal = d.o("cal")?.mapNotNull { (id, v) ->
             val o = v as? JsonObject ?: return@mapNotNull null
-            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, compact = o.b("compact"), icon = o.s("icon")?.takeIf(IconSearch::isIcon), away = o.b("away") ?: true, location = o.b("location") ?: true, raw = o)
+            id to CalendarPref(on = o.b("on") ?: true, color = o.s("color")?.takeIf(::isHex), notify = o.b("notify") ?: true, raw = o)
         }?.toMap().orEmpty()
         val from = (hours.i("from") ?: 7).coerceIn(0, 23)
         val to = (hours.i("to") ?: 20).coerceIn(from + 1, 24)
@@ -348,7 +337,6 @@ object SettingsCodec {
             showNotionLink = d.b("showNotionLink") ?: true,
             showArchiveAction = d.b("showArchiveAction") ?: true,
             showStats = d.b("showStats") ?: true,
-            compactOrder = d.a("compactOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             calOrder = d.a("calOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             routineOrder = d.a("routineOrder").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             listDefaults = (d["listDefaults"] as? JsonObject).orEmpty().mapNotNull { (tab, o) ->
@@ -531,7 +519,7 @@ object SettingsCodec {
             "weekStart" to JsonPrimitive(if (s.weekStart == 7) 0 else s.weekStart),
             "hours" to overlay(s.raw.o("hours") ?: JsonObject(emptyMap()), mapOf("from" to JsonPrimitive(s.hoursFrom), "to" to JsonPrimitive(s.hoursTo))),
             "view" to JsonPrimitive(s.view),
-            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify), "compact" to c.compact?.let(::JsonPrimitive), "icon" to c.icon?.let(::JsonPrimitive), "away" to notifyKey(c.away), "location" to notifyKey(c.location))) }),
+            "cal" to JsonObject(s.cal.mapValues { (_, c) -> overlay(c.raw, mapOf("on" to JsonPrimitive(c.on), "color" to (c.color?.let(::JsonPrimitive) ?: JsonNull), "notify" to notifyKey(c.notify))) }),
             // The one time slot calendar of before 2026-12-08 is folded into the projects when read (decodeProject) and no longer written.
             "slotCal" to null,
             "projects" to JsonArray(s.projects.map(::encodeProject)),
@@ -543,7 +531,6 @@ object SettingsCodec {
             "showArchiveAction" to JsonPrimitive(s.showArchiveAction),
             "showStats" to JsonPrimitive(s.showStats),
             // Only written once the user has ordered the list, so older documents stay as they are.
-            "compactOrder" to if (s.compactOrder.isEmpty() && "compactOrder" !in s.raw) null else JsonArray(s.compactOrder.map(::JsonPrimitive)),
             "calOrder" to if (s.calOrder.isEmpty() && "calOrder" !in s.raw) null else JsonArray(s.calOrder.map(::JsonPrimitive)),
             "routineOrder" to if (s.routineOrder.isEmpty() && "routineOrder" !in s.raw) null else JsonArray(s.routineOrder.map(::JsonPrimitive)),
             "routineCatOrder" to if (s.routineCatOrder.isEmpty() && "routineCatOrder" !in s.raw) null else JsonArray(s.routineCatOrder.map(::JsonPrimitive)),

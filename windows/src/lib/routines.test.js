@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, entryGone, routineHistory, parseHistory, formatHistory, historyAfter, mergeRoutine, pastStates } from './routines.js';
+import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, nextOccurrence, pastOccurrences, momentNow, untickedState, routineHistory, parseHistory, formatHistory, historyAfter, mergeRoutine, pastStates } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -199,20 +199,57 @@ test('a moment planned at another time is the nearest one, not the first (audit 
   assert.deepEqual(states([plan(null)]), ['08:00 planned -', '20:00 open -']);
 });
 
-test("the panel's status is about today, never about a moment planned later (audit 2026-12-23, round 2)", () => {
+test('the next occurrence is the first moment still to do (Wim, 2026-12-29)', () => {
   const plan = (d, time) => ({ id: `ev:c|${d}${time}`, routine: 'r1', day: `2026-12-${d}`, time, state: 'planned', count: 1 });
-  const m = (logs, now, r = pills) => {
-    const x = panelMoment(r, null, logs, at(now));
+  const skip = (d, time) => ({ ...done('r1', d, time), state: 'skipped' });
+  const next = (now, logs = [], r = pills) => {
+    const x = nextOccurrence(r, logs, at(now));
     return x && `${x.day.slice(8)} ${x.time} ${x.state}`;
   };
-  assert.equal(m([plan(15, '08:00')], '14T08:10'), '14 08:00 open');
-  assert.equal(m([done('r1', 14, '08:00'), done('r1', 14, '20:00'), plan(15, '08:00')], '14T21:00'), '14 20:00 done');
-  assert.equal(m([plan(14, '21:00')], '14T21:05'), '14 21:00 planned');
+  assert.equal(next('14T08:10', [plan(15, '08:00')]), '14 08:00 open');
+  assert.equal(next('14T08:10', [done('r1', 14, '08:00')]), '14 20:00 open');
+  // 08:00 is missed by now: it is in the history, not the next one.
+  assert.equal(next('14T12:00'), '14 20:00 open');
+  assert.equal(next('14T21:00', [done('r1', 14, '08:00'), done('r1', 14, '20:00')]), '15 08:00 open');
+  assert.equal(next('14T21:00', [done('r1', 14, '20:00'), skip(15, '08:00')]), '15 20:00 open');
+  assert.equal(next('14T21:05', [plan(14, '21:00')]), '14 21:00 planned');
   const mondays = normalizeRoutine({ id: 'r1', name: 'Pillen', repeat: 'days', days: [1], times: ['08:00'] });
-  assert.equal(m([plan(17, '08:00')], '16T08:00', mondays), null);
-  assert.equal(m([plan(16, '09:00')], '16T08:00', mondays), '16 09:00 planned');
-  const opened = { id: 'x' };
-  assert.equal(panelMoment(pills, opened, [], at('14T08:00')), opened);
+  assert.equal(next('16T08:00', [plan(16, '09:00')], mondays), '16 09:00 planned');
+  assert.equal(next('16T08:00', [], mondays), '21 08:00 open');
+  assert.equal(next('16T08:00', [], { ...mondays, paused: true }), null);
+  assert.equal(next('16T08:00', [], normalizeRoutine({ id: 'r1', name: 'Water', repeat: 'count', count: 6 })), null);
+});
+
+test('the history lists every past occurrence with its own status, a missed one too', () => {
+  const skip = (d, time) => ({ ...done('r1', d, time), state: 'skipped' });
+  const past = (now, logs, { r = pills, from = 1, max = 8 } = {}) => pastOccurrences(r, logs, at(now), new Date(2026, 11, from), max).map((m) => `${m.day.slice(8)} ${m.time} ${m.state}`);
+  const logs = [done('r1', 14, '08:00'), skip(13, '20:00'), done('r1', 12, '08:00'), done('r1', 12, '20:00')];
+  assert.deepEqual(past('14T12:00', logs, { max: 4 }), ['14 08:00 done', '13 20:00 skipped', '13 08:00 missed', '12 20:00 done']);
+  // Days whose log isn't loaded are left out, nothing before the routine was made is missed.
+  assert.deepEqual(past('14T12:00', logs, { from: 13 }), ['14 08:00 done', '13 20:00 skipped', '13 08:00 missed']);
+  assert.deepEqual(past('14T12:00', [], { r: { ...pills, created: '2026-12-13' } }), ['14 08:00 missed', '13 20:00 missed', '13 08:00 missed']);
+  // Ticked off or planned outside the schedule counts as well.
+  const mondays = normalizeRoutine({ id: 'r1', name: 'Pillen', repeat: 'days', days: [1], times: ['08:00'] });
+  const extra = [done('r1', 15, '10:00'), { id: 'p', routine: 'r1', day: '2026-12-16', time: '09:00', state: 'planned', count: 1 }];
+  assert.deepEqual(past('17T12:00', extra, { r: mondays, from: 14 }), ['16 09:00 missed', '15 10:00 done', '14 08:00 missed']);
+});
+
+test('an occurrence opened from the calendar follows its status', () => {
+  const m = { id: 'rt:x', day: '2026-12-13', routine: pills, time: '20:00', state: 'missed', log: null };
+  const log = done('r1', 13, '20:00');
+  assert.equal(momentNow(m, [], at('14T07:00')).state, 'missed');
+  const now = momentNow(m, [log], at('14T07:00'));
+  assert.deepEqual([now.state, now.log], ['done', log]);
+  assert.equal(untickedState(now, [log], at('14T07:00')), 'missed');
+  // Of today and not late yet: without its tick it is still to do.
+  const today = done('r1', 14, '20:00');
+  const t = momentNow({ ...m, day: '2026-12-14', state: 'open' }, [today], at('14T19:00'));
+  assert.equal(t.state, 'done');
+  assert.equal(untickedState(t, [today], at('14T19:00')), 'open');
+  // Moved in the calendar meanwhile.
+  const plan = { id: 'ev:1', routine: 'r1', day: '2026-12-14', time: '20:00', state: 'planned', count: 1 };
+  const moved = momentNow({ ...m, day: '2026-12-14', state: 'planned', log: plan }, [{ ...plan, day: '2026-12-15', time: '21:00' }], at('14T19:00'));
+  assert.equal(`${moved.day} ${moved.time} ${moved.state}`, '2026-12-15 21:00 planned');
 });
 
 test('nothing was missed before a routine was made (audit 2026-12-23, round 2)', () => {
@@ -718,18 +755,6 @@ test('a routine history is newest first, without planned moments, and Health Con
   assert.deepEqual(routineHistory(r, logs).map((l) => l.id), ['d', 'c', 'a']);
   assert.deepEqual(routineHistory(r, logs, 1).map((l) => l.id), ['d']);
   assert.deepEqual(routineHistory(r, logs).map(canDeleteLog), [true, false, true]);
-});
-
-test('a status whose entry was deleted from the history is to do again (Wim, 2026-12-27)', () => {
-  const routine = normalizeRoutine({ id: 'r1', name: 'Pil', times: ['08:00'] });
-  const log = { id: 'tmp-1', routine: 'r1', day: '2026-12-27', time: '08:00', state: 'done', count: 1 };
-  const m = { routine, day: '2026-12-27', time: '08:00', state: 'done', log };
-  assert.equal(entryGone(m, 'done', [log]), false);
-  // Its page got its real id meanwhile: still there.
-  assert.equal(entryGone(m, 'done', [{ ...log, id: 'page' }]), false);
-  assert.equal(entryGone(m, 'done', []), true);
-  assert.equal(entryGone({ ...m, log: null }, 'open', []), false);
-  assert.equal(entryGone(null, 'open', []), false);
 });
 
 // The figures of a routine's past, by the schedules it had then (Wim, 2026-12-29).

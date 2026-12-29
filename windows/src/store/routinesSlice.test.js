@@ -630,6 +630,35 @@ test('an entry of the history is deleted and Undo brings the same page back, nev
   assert.equal(shared.logs.length, 1);
 });
 
+test('a past occurrence gets another status, missed is no entry at all, each with undo (Wim, 2026-12-29)', async () => {
+  const shared = sharedNotion();
+  const trash = new Map();
+  shared.notion.archive = async (id) => {
+    trash.set(id, shared.logs.find((l) => l.id === id));
+    shared.logs = shared.logs.filter((l) => l.id !== id);
+  };
+  shared.notion.restore = async (id) => shared.logs.push(trash.get(id));
+  const s = store(shared.notion);
+  const said = [];
+  s.get().pushUndo = (label, fn) => said.push([label, fn]);
+  await s.get().loadRoutines();
+  const [r] = s.get().routines.list;
+  const day = ymd(new Date(Date.now() - 2 * 86400000));
+  const states = () => s.get().routines.logs.map((l) => `${l.day} ${l.state}`);
+  assert.equal(await s.get().changeRoutineEntry({ routine: r, day, time: '08:00', state: 'missed', log: null }, 'done'), true);
+  assert.deepEqual([states(), said.at(-1)[0]], [[`${day} done`], 'undo.status']);
+  const [log] = s.get().routines.logs;
+  const m = { routine: r, day, time: '08:00', state: 'done', log };
+  assert.equal(await s.get().changeRoutineEntry(m, 'missed'), true);
+  assert.deepEqual(states(), []);
+  await said.at(-1)[1]();
+  assert.deepEqual(states(), [`${day} done`]);
+  assert.equal(await s.get().changeRoutineEntry(m, 'skipped'), true);
+  assert.deepEqual(states(), [`${day} skipped`]);
+  // What Health Connect ticked off stays.
+  assert.equal(await s.get().changeRoutineEntry({ ...m, log: { ...log, hc: ['x'] } }, 'missed'), false);
+});
+
 test('the message of a tick names the moment when a routine has several a day (Wim, 2026-12-27)', async () => {
   const shared = sharedNotion();
   const s = store(shared.notion, { t: (k, v) => (v?.name ? `${k}: ${v.name}` : k) });

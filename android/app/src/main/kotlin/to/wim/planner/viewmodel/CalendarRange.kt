@@ -19,10 +19,54 @@ enum class CalView(val id: String, val days: Int) {
         fun of(id: String?): CalView = entries.firstOrNull { it.id == id } ?: WEEK
 
         /**
-         * The order of every view menu (Wim, 2026-12-16): Planning, Maand, Week, 3 dagen, Dag, from the
-         * longest stretch to the shortest; on a phone Vandaag follows at the end of the row.
+         * The order of every view menu: Maand, Week, 3 dagen, Dag, from the longest stretch to the shortest,
+         * then Planning beside Dag (Wim, 2026-12-29; before, Planning came first).
          */
-        val MENU: List<CalView> = listOf(SCHEDULE, MONTH, WEEK, THREE_DAYS, DAY)
+        val MENU: List<CalView> = listOf(MONTH, WEEK, THREE_DAYS, DAY, SCHEDULE)
+    }
+}
+
+/**
+ * The stretch the Planning list holds around the day it was opened on, and how it grows (endless, as Google
+ * Calendar). Plain, so it is unit tested. The day it was opened on stays the same while it grows, so weeks
+ * added above never move what is on screen (Wim, 2026-12-29: scrolling stopped for a moment).
+ */
+data class PlanWeeks(
+    val before: Int = 0,
+    val after: Int = START,
+    /** The day last asked for inside the list (the week row, Vandaag); null: the day it was opened on. */
+    val day: LocalDate? = null,
+) {
+    fun days(anchor: LocalDate): List<LocalDate> {
+        val first = anchor.minusWeeks(before.toLong())
+        return (0 until (before + after) * 7).map { first.plusDays(it.toLong()) }
+    }
+
+    /** [STEP] weeks more at its end ([later]) or its start; null when it holds the most already. */
+    fun grown(later: Boolean): PlanWeeks? = when {
+        before + after >= MAX -> null
+        later -> copy(after = after + STEP)
+        else -> copy(before = before + STEP)
+    }
+
+    companion object {
+        const val START = 4
+        const val STEP = 8
+
+        /** Ten years, as the PC: endless in practice, but one stuck scroll can't load without end. */
+        const val MAX = 520
+
+        /** The rows and days kept ready beyond the screen. */
+        const val ROWS_READY = 30
+        const val DAYS_READY = 182
+
+        /**
+         * Whether more weeks are fetched on one side, with [rows] rows and [days] days left beyond the
+         * screen there: long before a finger gets to the end, so it never waits for the network. With
+         * little planned half a year is enough, until the end is near under a finger that keeps [scrolling].
+         */
+        fun wants(rows: Int, days: Long, scrolling: Boolean): Boolean =
+            rows < ROWS_READY && days < DAYS_READY || scrolling && rows < 4
     }
 }
 
@@ -35,29 +79,10 @@ object CalendarRange {
         CalView.MONTH -> Dates.weekStartOf(anchor.withDayOfMonth(1), weekStart)
     }
 
-    /** Weeks the Planning list starts with, and adds each time it is scrolled to its end. */
-    const val SCHEDULE_WEEKS = 4
-
-    /**
-     * The most the Planning list grows to, either way together (ten years, as the PC): endless in
-     * practice, but one stuck scroll can't load without end.
-     */
-    const val SCHEDULE_MAX_WEEKS = 520
-
-    /** With few items the list grows by itself to fill the screen, up to this many days. */
-    const val SCHEDULE_FILL = 182
-
-    /**
-     * Planning scrolled to its top: the first day and the weeks of the list with
-     * [SCHEDULE_WEEKS] earlier weeks added above, or null when it holds the most already.
-     */
-    fun earlierSchedule(anchor: LocalDate, weeks: Int): Pair<LocalDate, Int>? =
-        if (weeks >= SCHEDULE_MAX_WEEKS) null else anchor.minusWeeks(SCHEDULE_WEEKS.toLong()) to weeks + SCHEDULE_WEEKS
-
-    fun days(view: CalView, anchor: LocalDate, weekStart: Int, scheduleWeeks: Int = SCHEDULE_WEEKS): List<LocalDate> {
+    fun days(view: CalView, anchor: LocalDate, weekStart: Int, plan: PlanWeeks = PlanWeeks()): List<LocalDate> {
         val first = firstDay(view, anchor, weekStart)
-        val n = if (view == CalView.SCHEDULE) scheduleWeeks * 7 else view.days
-        return (0 until n).map { first.plusDays(it.toLong()) }
+        if (view == CalView.SCHEDULE) return plan.days(anchor)
+        return (0 until view.days).map { first.plusDays(it.toLong()) }
     }
 
     /**

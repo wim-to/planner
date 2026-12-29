@@ -901,7 +901,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
       await moveSeries((r) => routineProject(r, before.projects)?.id === projectId, before);
     },
 
-    /** Deletes one entry of a routine's history (Wim, 2026-12-27), never one Health Connect made. Undo brings the same page back. */
+    /** Deletes one entry of a counted routine's history (Wim, 2026-12-27), never one Health Connect made. Undo brings the same page back. */
     async deleteRoutineEntry(routine, log) {
       if (!canDeleteLog(log)) return false;
       const id = await writeLog(routine, log, null);
@@ -911,7 +911,23 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     },
 
     /**
-     * The status in a routine's panel, as a task's (Wim, 2026-12-14): [state] done, skipped or open for
+     * Another status for a past occurrence [m] in the history (Wim, 2026-12-29): done, skipped, or missed,
+     * which is no entry at all. With Ongedaan maken. Android: changeRoutineEntry.
+     */
+    async changeRoutineEntry(m, state) {
+      const r = m.routine;
+      const tell = (_label, undo) => get().pushUndo(t('undo.status'), undo);
+      if (state !== 'missed') return get().tickMoment(m, state, tell);
+      const log = m.log;
+      if (!log || isEventLog(log) || log.state === 'planned' || !canDeleteLog(log)) return false;
+      const id = await writeLog(r, log, null);
+      if (!id) return false;
+      tell('', () => writeLog(r, null, { ...log, id }, { back: true }));
+      return true;
+    },
+
+    /**
+     * The status of an occurrence in a routine's panel: [state] done, skipped or open for
      * [moment] (from calendarMoments or momentStates), else for today's next moment, else for a moment
      * now (a routine with nothing due or planned is logged at the current time). Open takes a tick back.
      */

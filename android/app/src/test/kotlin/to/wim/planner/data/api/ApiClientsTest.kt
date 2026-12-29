@@ -305,13 +305,19 @@ class ApiClientsTest {
         assertEquals("include_closed=false&subtasks=true&list_ids%5B%5D=901&assignees%5B%5D=42", ClickUpClient.query(src, "42"))
         val ny = ZoneId.of("America/New_York")
         val due = LocalDate.parse("2026-11-30").atTime(4, 0).atZone(ny).toInstant().toEpochMilli()
-        val o = json("""{"id":"86x","name":"Kostenraming","url":"https://app.clickup.com/t/86x","status":{"status":"in review","type":"custom"},"due_date":"$due","list":{"id":"901"}}""")
+        val o = json("""{"id":"86x","name":"Kostenraming","url":"https://app.clickup.com/t/86x","status":{"status":"in review","type":"custom"},"due_date":"$due","list":{"id":"901","name":"Sprint"}}""")
         val t = ClickUpClient.parseTask(o, src, "p1", PlanValues("2026-11-28", null), ny)!!
         assertEquals("cu:86x", t.id)
         assertEquals(SourceKind.CLICKUP, t.kind)
         assertEquals("2026-11-30", t.deadline)
         assertEquals("2026-11-28", t.ps)
         assertEquals("clickup:86x", t.meetingKey)
+        // Its list stands beside the project's name, once when they are the same.
+        assertEquals("Sprint", t.listName)
+        assertEquals("Website · Sprint", t.placeName("Website"))
+        assertEquals("Sprint", t.placeName("Sprint"))
+        assertEquals("Sprint", t.placeName(null))
+        assertEquals("Website", t.copy(kind = SourceKind.NOTION).placeName("Website"))
         assertNull(ClickUpClient.parseTask(json("""{"id":"1","status":{"type":"closed"}}"""), src, "p1", null, ny))
         // "Alleen onvoltooide taken" off: closed tasks load too, and read as done.
         val all = src.copy(openOnly = false)

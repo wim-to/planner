@@ -867,17 +867,84 @@ object Routines {
     fun logsOf(r: Routine, logs: List<RoutineLog>): List<RoutineLog> =
         (logs as? RoutineLogList)?.of(r.id) ?: logs.filter { sameId(it.routine, r.id) }
 
-    /** The last [max] entries of a routine's history, newest first (planned ones are not history yet). Windows: routineHistory. */
+    /** The last [max] entries of a counted routine's history, newest first (planned ones are not history yet); of any other [pastOccurrences]. Windows: routineHistory. */
     fun history(r: Routine, logs: List<RoutineLog>, max: Int = 8): List<RoutineLog> =
         logsOf(r, logs).filter { it.state != "planned" }.sortedByDescending { "${it.day} ${it.time.orEmpty()}" }.take(max)
 
     /** Whether a history entry can be deleted: not one Health Connect counted (Wim, 2026-12-27). Windows: canDeleteLog. */
     fun canDelete(log: RoutineLog): Boolean = log.hc.isEmpty()
 
-    /** Whether the entry that made moment [m] [state] (done or skipped) is gone, deleted from the history while its screen is open. Windows: entryGone. */
-    fun entryGone(m: CalMoment?, state: String, logs: List<RoutineLog>): Boolean {
-        if (m == null || (state != "done" && state != "skipped")) return false
-        return logs.none { l -> (m.log != null && l.id == m.log.id) || (sameId(l.routine, m.routine.id) && l.day == m.day && l.time == m.time && l.state == state) }
+    /** Whether [state] is one a person gave it: done or skipped. */
+    private fun ticked(state: String) = state == "done" || state == "skipped"
+
+    /** The moment of [s] on [day] as the calendar has it. */
+    private fun calMoment(r: Routine, day: LocalDate, s: MomentState): CalMoment =
+        CalMoment("rt:" + (s.log?.id ?: "${r.key}|$day|${s.time.orEmpty()}"), day.toString(), r, s.log?.time ?: s.time, s.state, s.log)
+
+    /**
+     * Every moment of [r] with its state on [day], also one planned or ticked off outside its schedule.
+     * [states]: the schedule's own on that day.
+     */
+    private fun momentsOf(r: Routine, day: LocalDate, states: List<MomentState>, logs: List<RoutineLog>, today: LocalDate): List<CalMoment> {
+        val used = states.mapNotNullTo(HashSet()) { it.log?.id }
+        val extra = logsOf(r, logs).filter { it.day == day.toString() && it.id !in used }
+            .map { l -> CalMoment("rt:${l.id}", l.day, r, l.time, if (l.state == "planned" && day < today) "missed" else l.state, l) }
+        return (states.map { calMoment(r, day, it) } + extra).sortedBy { it.time.orEmpty() }
+    }
+
+    /**
+     * The next occurrence of [r] (Wim, 2026-12-29: a routine has no status, each occurrence has): the first
+     * moment still to do, today or later, planned at its own time or not. One of today that is missed is in
+     * the history. Null for a counted or paused routine. Windows: nextOccurrence.
+     */
+    fun nextOccurrence(r: Routine, logs: List<RoutineLog>, now: LocalDateTime): CalMoment? {
+        if (r.isCount || r.paused) return null
+        val today = now.toLocalDate()
+        for (i in 0L..MAX_AHEAD) {
+            val day = today.plusDays(i)
+            momentsOf(r, day, momentStates(r, day, logs, now), logs, today).firstOrNull { it.state == "open" || it.state == "planned" }?.let { return it }
+        }
+        return null
+    }
+
+    private const val MAX_AHEAD = 400L
+
+    /**
+     * The past occurrences of [r], the last first, at most [max]: done, skipped and missed, each with its own
+     * status ([pastStates]: by the schedule of that day). Not further back than [from], the first day whose log
+     * is loaded, or what isn't there yet would look missed. Windows: pastOccurrences.
+     */
+    fun pastOccurrences(r: Routine, logs: List<RoutineLog>, now: LocalDateTime, from: LocalDate, max: Int = 8): List<CalMoment> {
+        val today = now.toLocalDate()
+        val states = pastStates(r, logs, now)
+        val out = mutableListOf<CalMoment>()
+        var day = today
+        while (day >= from && out.size < max) {
+            out += momentsOf(r, day, states(day), logs, today).filter { ticked(it.state) || it.state == "missed" }.reversed()
+            day = day.minusDays(1)
+        }
+        return out.take(max)
+    }
+
+    /** Moment [m] as it stands in [logs] now: ticked off, taken back or moved since it was opened. Windows: momentNow. */
+    fun momentNow(m: CalMoment, logs: List<RoutineLog>, now: LocalDateTime): CalMoment {
+        val r = m.routine
+        val mine = logsOf(r, logs)
+        val log = mine.firstOrNull { it.id == m.log?.id }
+            ?: mine.filter { it.day == m.day && it.time == m.time }.let { l -> l.firstOrNull { ticked(it.state) } ?: l.firstOrNull() }
+        val day = log?.day ?: m.day
+        val time = if (log != null) log.time else m.time
+        val on = LocalDate.parse(day)
+        val today = now.toLocalDate()
+        val here = momentsOf(r, on, momentStates(r, on, logs, now), logs, today).firstOrNull { if (log != null) it.log?.id == log.id else it.time == time }
+        val state = here?.state ?: log?.state?.takeIf(::ticked) ?: if (on < today) "missed" else "open"
+        return m.copy(day = day, time = time, state = state, log = log)
+    }
+
+    /** What [m] is without its done or skipped: missed once its time is over, else still to do ("open"). Windows: untickedState. */
+    fun untickedState(m: CalMoment, logs: List<RoutineLog>, now: LocalDateTime): String {
+        val left = logsOf(m.routine, logs).filter { it.id != m.log?.id }
+        return if (momentNow(m.copy(log = null), left, now).state == "missed") "missed" else "open"
     }
 
     /** [r]'s name in a message, with the moment's [time] when it has several a day: which one was ticked. Windows: momentName. */
@@ -1439,24 +1506,6 @@ object Routines {
             .sortedWith(compareBy<RoutineLog> { it.day }.thenBy { it.time.orEmpty() })
             .take(max)
             .map { CalMoment("rt:${it.id}", it.day, r, it.time, "planned", it) }
-    }
-
-    /**
-     * The moment the status on [r]'s screen is about: the one it was opened from ([moment]), else
-     * today's: the one a tick is about ([nextMoment]), the last one when all are done, or one planned
-     * today. Never one of a later day: "Gedaan" is about now. Null: nothing today (a tick is then
-     * logged at the current time). Windows: panelMoment.
-     */
-    fun panelMoment(r: Routine, moment: CalMoment?, logs: List<RoutineLog>, now: LocalDateTime): CalMoment? {
-        if (moment != null) return moment
-        val day = now.toLocalDate()
-        if (!r.isCount) {
-            val states = momentStates(r, day, logs, now)
-            val m = nextMoment(states, now) ?: states.lastOrNull()
-            // A tick writes the moment planned at a time of its own on that time.
-            if (m != null) return CalMoment("rt:" + (m.log?.id ?: "${r.id}|$day|${m.time.orEmpty()}"), day.toString(), r, m.log?.time ?: m.time, m.state, m.log)
-        }
-        return plannedAhead(r, logs, day, 1).firstOrNull { it.day == day.toString() }
     }
 
     /**

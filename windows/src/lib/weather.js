@@ -4,7 +4,7 @@
 // here only which items ask, and when. Android: data/model/Weather.kt.
 
 import { addDays, dayStart, ymd } from './dates.js';
-import { compactByDefault } from './dayLabels.js';
+import { isNote } from './wholeDay.js';
 import { isStatus } from './statusEvents.js';
 
 /** Weather shows for today and this many days after it. */
@@ -16,7 +16,7 @@ export const KEEP_MS = 30 * 60 * 1000;
  * Whether an event has weather: not birthdays, holidays, out of office, focus time or a working
  * location. A planned routine shows it on its own panel, as its category says.
  */
-export const eventHasWeather = (ev) => !!ev && !isStatus(ev) && ev.eventType !== 'birthday' && !compactByDefault(ev.calId) && !ev.routineId;
+export const eventHasWeather = (ev) => !!ev && !isStatus(ev) && ev.eventType !== 'birthday' && !isNote(ev.calId) && !ev.routineId;
 
 /** Whether routines of `category` show the weather (Settings, `routines.cats.<name>.weather`). */
 export const categoryHasWeather = (settings, category) => settings?.routines?.cats?.[category || '']?.weather === true;

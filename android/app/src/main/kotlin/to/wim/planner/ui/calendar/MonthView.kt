@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.LaunchedEffect
@@ -51,12 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +63,7 @@ import to.wim.planner.R
 import to.wim.planner.data.model.Agenda
 import to.wim.planner.data.model.AgendaItem
 import to.wim.planner.data.model.Dates
-import to.wim.planner.data.model.DayLabels
+import to.wim.planner.data.model.ItemKind
 import to.wim.planner.data.model.ScheduleInput
 import to.wim.planner.ui.Format
 import to.wim.planner.ui.drag.DragController
@@ -107,9 +102,7 @@ private val MONTH_GAP = 1.dp
  * view; holding a day (on an item too) starts a new item for that whole day, as a tap on the all-day
  * row of the time grid (Wim, 2026-12-11). Items don't move in the month: holding one no longer lifts
  * it (Wim, 2026-12-11).
- * The day line ([DayLine]) shows as icons, without the working location (it is on almost every day): on a
- * wide screen beside the number ([iconsBeside]), on a phone at the bottom of the day, only while the day's
- * own items leave that room ([MonthGrid.iconRoom]; Wim, 2026-12-29).
+ * A working location is left out: it is on almost every day ([Agenda.withoutLocation]).
  */
 @Composable
 fun MonthView(
@@ -125,7 +118,8 @@ fun MonthView(
     /** Whether today's week is on screen, so Vandaag shows only while it is not. */
     onTodayShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    iconsBeside: Boolean = true,
+    /** A phone: the numbers in the middle of their tiles, and the titles get the room of a task's icon ([ItemMark]). */
+    narrow: Boolean = false,
 ) {
     DenseText(true) {
     val today = java.time.Instant.ofEpochMilli(model.now).atZone(model.zone).toLocalDate()
@@ -195,7 +189,7 @@ fun MonthView(
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 items(MonthGrid.COUNT) { i ->
                     MonthWeek(
-                        remember(i, weekStart) { MonthGrid.week(i, weekStart) }, month, today, model, drag, hovered, fit, chipH, colW, weekH, iconsBeside,
+                        remember(i, weekStart) { MonthGrid.week(i, weekStart) }, month, today, model, drag, hovered, fit, chipH, colW, weekH, narrow,
                         onOpen = { open(it) }, onCreate = { create(it) }, modifier = Modifier.fillMaxWidth().height(weekH),
                     )
                 }
@@ -218,7 +212,7 @@ private fun MonthWeek(
     chipH: Dp,
     colW: Dp,
     weekH: Dp,
-    iconsBeside: Boolean,
+    narrow: Boolean,
     onOpen: (LocalDate) -> Unit,
     onCreate: (LocalDate) -> Unit,
     modifier: Modifier,
@@ -233,11 +227,10 @@ private fun MonthWeek(
         val input = ScheduleInput(model.data.calendars, model.data.events, model.data.tasks, model.data.entries)
         Agenda.days(week, input, model.state.membership, model.viewSettings, model.zone, today)
     }
-    // What the chips show: everything not on the day line (its items are icons beside the number).
     // Planned routine moments come after a day's items (Windows: MonthCell).
     val layout = remember(agendas, model.routines, model.routineLogs, model.data.rangeFrom, model.data.rangeTo, fit) {
-        val chips: List<List<Any>> = week.map { d -> Agenda.unlabelled(agendas[d].orEmpty()) + (if (model.eventsLoaded(d)) model.routineMoments(d) else emptyList()) }
-        MonthLayout.week(chips, fit) { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id }
+        val chips: List<List<Any>> = week.map { d -> Agenda.withoutLocation(agendas[d].orEmpty()) + (if (model.eventsLoaded(d)) model.routineMoments(d) else emptyList()) }
+        MonthLayout.week(chips, fit, { (it as? AgendaItem)?.barKey ?: (it as CalMoment).id }, CHIP_ORDER, folds = { (it as? AgendaItem)?.allDayEvent == true }, whole = { (it as? AgendaItem)?.allDay == true })
     }
     // A tap anywhere opens the day under it; holding a day starts a new item on it.
     Box(
@@ -253,12 +246,8 @@ private fun MonthWeek(
     ) {
         Row(Modifier.fillMaxSize()) {
             week.forEachIndexed { col, d ->
-                val labels = agendas[d].orEmpty().filter { it.label != null && it.label != DayLabels.Kind.LOCATION && it.event != null }
-                    .map { model.lineLabel(it.event!!, it.label!!) }
                 MonthDay(
-                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, past = d < today, hovered = d == hovered, shape = monthTileShape(MonthGrid.corners(d, col), d == today), centred = !iconsBeside, labels = labels, rank = model.labelRank,
-                    iconsUnder = MonthGrid.iconRoom(weekH, layout.linesUsed(col), chipH),
-                    onOpenEvent = { onOpen(d) },
+                    d, inMonth = YearMonth.from(d) == month, isToday = d == today, hovered = d == hovered, shape = monthTileShape(MonthGrid.corners(d, col), d == today), centred = narrow,
                     dragging = drag.dragging, primary = primary, onOpen = { onOpen(d) }, onCreate = { onCreate(d) },
                     modifier = Modifier.weight(1f).fillMaxSize(),
                 )
@@ -268,7 +257,7 @@ private fun MonthWeek(
             val place = Modifier.offset(x = colW * bar.first + MONTH_GAP + 1.dp, y = MONTH_GAP + MONTH_HEAD + lineH * bar.line)
                 .width(colW * (bar.last - bar.first + 1) - MONTH_GAP * 2 - 2.dp)
             when (val item = bar.item) {
-                is AgendaItem -> MonthChip(item, model, place.height(chipH))
+                is AgendaItem -> MonthChip(item, model, narrow, place.height(chipH))
                 is CalMoment -> RoutineChip(item, drag, place.height(chipH), month = true)
             }
         }
@@ -288,6 +277,15 @@ private fun MonthWeek(
     }
 }
 
+/** A day's items in their own order ([Agenda.ORDER]), its routine moments after them by time. */
+private val CHIP_ORDER = Comparator<Any> { a, b ->
+    when {
+        a is AgendaItem && b is AgendaItem -> Agenda.ORDER.compare(a, b)
+        a is CalMoment && b is CalMoment -> compareValues(a.time.orEmpty(), b.time.orEmpty())
+        else -> if (a is AgendaItem) -1 else 1
+    }
+}
+
 /** The corners of a month tile: a month's own outer corners are round, today's all of them, the others nearly square. */
 private fun monthTileShape(round: MonthGrid.Corners, today: Boolean): Shape {
     fun at(on: Boolean) = if (today || on) 16.dp else 4.dp
@@ -300,16 +298,10 @@ private fun MonthDay(
     d: LocalDate,
     inMonth: Boolean,
     isToday: Boolean,
-    past: Boolean,
     hovered: Boolean,
     shape: Shape,
-    /** The number in the middle of the tile: nothing stands beside it. */
+    /** The number in the middle of the tile. */
     centred: Boolean,
-    labels: List<LineLabel>,
-    /** With a [centred] number: whether the bottom of the tile has room for the [labels]' icons. */
-    iconsUnder: Boolean,
-    rank: (String) -> Int,
-    onOpenEvent: (to.wim.planner.data.model.CalEvent) -> Unit,
     dragging: Boolean,
     primary: Color,
     onOpen: () -> Unit,
@@ -347,7 +339,7 @@ private fun MonthDay(
             }
             .padding(top = 2.dp),
     ) {
-        // The number at the start with the day line's icons beside it, or in the middle on its own.
+        // The number at the start, or in the middle on a phone.
         // One fixed-height line: the number stays at the top left in every cell (Wim, 2026-12-09).
         Row(Modifier.padding(horizontal = 2.dp).fillMaxWidth().height(MONTH_NUMBER), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start) {
         // The first of a month names it: "1 jan".
@@ -370,12 +362,6 @@ private fun MonthDay(
                 },
             )
         }
-        // Two places with icons as small as the digits, and the dot when there are more (Wim, 2026-12-12).
-        if (!centred) DayLine(labels, iconsOnly = true, rank = rank, max = 2, small = true, center = false, past = past, onOpenEvent = onOpenEvent, onOpenDay = onOpen, modifier = Modifier.weight(1f).clipToBounds())
-        }
-        if (centred && iconsUnder && labels.isNotEmpty()) {
-            Spacer(Modifier.weight(1f))
-            DayLine(labels, iconsOnly = true, rank = rank, max = 3, small = true, past = past, onOpenEvent = onOpenEvent, onOpenDay = null, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp))
         }
     }
 }
@@ -385,11 +371,11 @@ private fun MonthDay(
 internal fun monthText(): TextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp)
 
 /**
- * One item in the month: an event or time slot on a chip filled with a tint of its colour, a time slot with the slot icon in front (Wim, 2026-12-09). A planned task is outlined
- * with a check icon, as in Dag and Week ([plannedLook], Wim, 2026-12-18).
+ * One item in the month: an event or time slot on a chip filled with a tint of its colour, a planned task outlined, as in Dag and Week ([plannedLook], Wim, 2026-12-18).
+ * The icon before the title: [ItemKind].
  */
 @Composable
-private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
+private fun MonthChip(a: AgendaItem, model: CalendarModel, narrow: Boolean, modifier: Modifier) {
     val color = hexColor(a.color)
     // A past event fades as in the other views (issue #229; Wim, 2026-12-09); an open task never does.
     val past = Agenda.past(a, model.now, model.zone)
@@ -412,11 +398,8 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, modifier: Modifier) {
             // where the check icon is (the chip is too small for the old date).
             Box(Modifier.size(9.dp).border(1.dp, text, CircleShape).padding(1.dp).background(MaterialTheme.colorScheme.error, CircleShape))
             Spacer(Modifier.width(3.dp))
-        } else if (task) {
-            Icon(Icons.Outlined.CheckCircleOutline, null, tint = if (past) text else blockAccent(fill), modifier = Modifier.size(11.dp))
-            Spacer(Modifier.width(2.dp))
-        } else if (a.slot) {
-            Icon(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.kind_slot), tint = text, modifier = Modifier.size(11.dp))
+        } else ItemMark.icon(ItemKind.of(a), narrow)?.let {
+            Icon(it, if (a.slot) stringResource(R.string.kind_slot) else null, tint = if (past || !task) text else blockAccent(fill), modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         }
         Text(
@@ -443,13 +426,6 @@ object MonthGrid {
         val content = height / weeks - MONTH_GAP * 2 - MONTH_HEAD
         return ((content + MONTH_CHIP_GAP) / (chip + MONTH_CHIP_GAP)).toInt().coerceAtLeast(0)
     }
-
-    /**
-     * Whether a day tile in a week [height] high has room at its bottom for a line of icons, under the
-     * [used] lines of its own items: an icon never takes the room of an item.
-     */
-    fun iconRoom(height: Dp, used: Int, chip: Dp): Boolean =
-        height - MONTH_GAP * 2 - MONTH_HEAD - (chip + MONTH_CHIP_GAP) * used >= DAY_LINE
 
     /** A week's height when the weeks share [height]: at least enough for the day number and two lines. */
     fun weekHeight(height: Dp, weeks: Int, chip: Dp): Dp =

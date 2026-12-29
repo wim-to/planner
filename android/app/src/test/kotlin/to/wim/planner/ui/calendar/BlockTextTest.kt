@@ -30,21 +30,6 @@ class BlockTextTest {
     }
 
     @Test
-    fun weekHasAThinnerTimeLane() {
-        assertEquals(5f, BlockText.lane(7))
-        assertEquals(7f, BlockText.lane(3))
-        assertEquals(7f, BlockText.lane(1))
-    }
-
-    @Test
-    fun theIconsAlternateTextIsNeverEmpty() {
-        // An empty one made Compose throw and the app crash on start (1.58.0).
-        assertEquals(" ", BlockText.iconAlt(""))
-        assertEquals(" ", BlockText.iconAlt("  "))
-        assertEquals("Afgewezen: ", BlockText.iconAlt("Afgewezen"))
-    }
-
-    @Test
     fun `a title cut inside a word is noticed, a break between words is not`() {
         assertEquals(true, BlockText.cutsWord("Run", listOf(2, 3)))
         assertEquals(true, BlockText.cutsWord("Google meet", listOf(2, 11)))

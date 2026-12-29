@@ -4,7 +4,9 @@
 # way a person does, checking what changes and keeping a screenshot of every step and a video of
 # the swipes. Run from the repository root with one emulator attached:
 #
-#   bash android/scripts/emulator-flows.sh [path/to/app-debug.apk] [out-dir]
+#   bash android/scripts/emulator-flows.sh [path/to/app-debug.apk] [out-dir] [calendar]
+#
+# With "calendar" it stops after the calendar's own flows (about 10 minutes instead of an hour).
 #
 # Results land in out-dir (default emulator-out): results.tsv, README.md, shots/*.png and
 # *.xml (the screen as uiautomator sees it), video/*.mp4 and logcat.txt. Exits 1 when a check
@@ -13,6 +15,7 @@
 set -u
 APK=${1:-$(ls android/app/build/outputs/apk/debug/*.apk | head -1)}
 OUT=${2:-emulator-out}
+PART=${3:-all}
 PKG=to.wim.planner.debug
 ACT=$PKG/to.wim.planner.MainActivity
 UI="python3 android/scripts/emulator_ui.py"
@@ -233,6 +236,39 @@ demo_start() {
   sleep 8
 }
 
+# finish: looks for crashes, writes the report and ends the run (1 when a check failed).
+finish() {
+  FLOW=health
+  dump
+  if $UI find "$OUT/ui.xml" "Offline" --contains > /dev/null; then
+    result FAIL offline "the app says it is offline: demo mode tried the network"
+  else
+    result OK offline "no offline notice"
+  fi
+  adb logcat -d > "$OUT/logcat.txt"
+  # With the lines after each match, so crashes.txt (and the run's log) holds the stack trace.
+  if cat "$OUT/logcat-before-reboot.txt" "$OUT/logcat.txt" 2> /dev/null | grep -E -A 30 "FATAL EXCEPTION|ANR in $PKG" > "$OUT/crashes.txt"; then
+    result FAIL crashes "the app crashed or froze: see crashes.txt"
+    head -n 80 "$OUT/crashes.txt"
+  else
+    result OK crashes "no crash or freeze in logcat"
+  fi
+  if adb shell pidof $PKG > /dev/null; then
+    result OK running "the app still runs"
+  else
+    result FAIL running "the app is gone"
+  fi
+
+  $UI report "$OUT/results.tsv" > "$OUT/README.md"
+  rm -f "$OUT/ui.xml" "$OUT/prefs.pb"
+  if grep -q "^FAIL" "$OUT/results.tsv"; then
+    log "Some checks failed"
+    exit 1
+  fi
+  log "All checks passed"
+  exit 0
+}
+
 log "Installing $APK"
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put global anr_show_background 0
@@ -403,6 +439,68 @@ hswipe 700 400 100
 check_tap today Week
 check_pref today-date anchor "$(adb shell date +%Y-%m-%d | tr -d '\r')"
 rec_stop views
+
+# ------------------------------------------------------------------ the week row and the toolbar's edges
+# Dag's week row moves a whole week; a tap between the toolbar and "+" or under them makes nothing; the
+# Kalender tab folds the sheet down and goes to today (Wim, 2026-12-29).
+FLOW=week-row
+MONTHS=(januari februari maart april mei juni juli augustus september oktober november december)
+demo_start "view=day\ntheme=light\nlang=nl\n"
+now=$(adb shell date +%Y-%m-%d | tr -d '\r')
+# days_on N: today plus N days, YYYY-MM-DD.
+days_on() { python3 -I -c 'import datetime,sys; print(datetime.date.fromisoformat(sys.argv[1]) + datetime.timedelta(int(sys.argv[2])))' "$now" "$1"; }
+# label DAY: "29 december", as the row's days are named.
+label() { echo "$((10#${1:8:2})) ${MONTHS[$((10#${1:5:2} - 1))]}"; }
+dump
+row=$($UI find "$OUT/ui.xml" "$(label "$now")" --contains) || row=
+if [ -n "$row" ]; then
+  Y=${row#* }
+  hswipe 850 250 200
+  check_text swiped "$(label "$(days_on 7)")"
+  # Another day than the one shown, whose name stands above the hours too: a tap there makes something new.
+  other=$(days_on 6); [ "$(date -d "$now" +%u)" = 1 ] && other=$(days_on 8)
+  check_tap day-tapped "$(label "$other")" --contains
+  check_pref day-shown anchor "$other"
+else
+  shot "$FLOW-missing"
+  result FAIL row "no week row in Dag" "$FLOW-missing.png"
+fi
+adb shell input swipe 540 1900 540 700 400
+sleep 1.5
+tap Kalender --last
+sleep 2
+check_pref calendar-tab-today anchor "$now"
+check_shut calendar-tab-shut
+dump
+plus=$($UI find "$OUT/ui.xml" Nieuw) || plus=
+if [ -n "$plus" ]; then
+  # 84 px (32dp) beside the middle of "+" is the gap to the views, 94 px under it the strip above the sheet.
+  adb shell input tap $((${plus% *} - 84)) "${plus#* }"
+  check_gone gap-makes-nothing Projecttijd 2
+  adb shell input tap "${plus% *}" $((${plus#* } + 94))
+  check_gone under-makes-nothing Projecttijd 2
+else
+  shot "$FLOW-no-plus"
+  result FAIL plus "no + on the calendar" "$FLOW-no-plus.png"
+fi
+# Planning: long flings in a row keep moving the list, a row on screen every time.
+check_tap planning Planning
+rec_start planning
+for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 1500 540 500 120; sleep 0.4; done
+sleep 1
+before=$(pref anchor)
+shot "$FLOW-planning-scrolled"
+for i in 1 2 3 4 5 6; do adb shell input swipe 540 1500 540 500 120; sleep 0.4; done
+sleep 1
+rec_stop planning
+shot "$FLOW-planning-further"
+if [ "$(python3 -I android/scripts/emulator_ui.py band-diff "$OUT/shots/$FLOW-planning-scrolled.png" "$OUT/shots/$FLOW-planning-further.png" 500 1600)" != "0.000" ]; then
+  result OK planning-moves "the list keeps scrolling" "$FLOW-planning-further.png"
+else
+  result FAIL planning-moves "the list stands still after $before" "$FLOW-planning-further.png"
+fi
+
+[ "$PART" = calendar ] && finish
 
 # ------------------------------------------------------------------ the end of the hours
 # Scrolled to the end, Dag and Week stop at midnight; the toolbar and "+" are out of the way there and
@@ -1226,32 +1324,4 @@ else
   result FAIL setup "not on screen: Stand-up (${at:-no}) or the evening already shown" "$FLOW-missing.png"
 fi
 
-# ------------------------------------------------------------------ crashes
-FLOW=health
-dump
-if $UI find "$OUT/ui.xml" "Offline" --contains > /dev/null; then
-  result FAIL offline "the app says it is offline: demo mode tried the network"
-else
-  result OK offline "no offline notice"
-fi
-adb logcat -d > "$OUT/logcat.txt"
-# With the lines after each match, so crashes.txt (and the run's log) holds the stack trace.
-if cat "$OUT/logcat-before-reboot.txt" "$OUT/logcat.txt" 2> /dev/null | grep -E -A 30 "FATAL EXCEPTION|ANR in $PKG" > "$OUT/crashes.txt"; then
-  result FAIL crashes "the app crashed or froze: see crashes.txt"
-  head -n 80 "$OUT/crashes.txt"
-else
-  result OK crashes "no crash or freeze in logcat"
-fi
-if adb shell pidof $PKG > /dev/null; then
-  result OK running "the app still runs"
-else
-  result FAIL running "the app is gone"
-fi
-
-$UI report "$OUT/results.tsv" > "$OUT/README.md"
-rm -f "$OUT/ui.xml" "$OUT/prefs.pb"
-if grep -q "^FAIL" "$OUT/results.tsv"; then
-  log "Some checks failed"
-  exit 1
-fi
-log "All checks passed"
+finish

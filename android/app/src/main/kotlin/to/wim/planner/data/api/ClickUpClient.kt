@@ -279,6 +279,7 @@ class ClickUpClient(private val caller: ServiceCaller, private val base: String 
                     Person(x.s("id") ?: x.l("id")?.toString() ?: return@mapNotNull null, x.s("username") ?: x.s("email").orEmpty(), x.s("email"))
                 },
                 listId = o.o("list").s("id"),
+                listName = o.o("list").s("name")?.takeIf { it.isNotBlank() },
                 priority = o.o("priority").s("priority"),
                 tags = o.a("tags").mapNotNull { (it as? JsonObject).s("name")?.takeIf { n -> n.isNotEmpty() } },
                 doneAt = o.l("date_done") ?: o.l("date_closed"),

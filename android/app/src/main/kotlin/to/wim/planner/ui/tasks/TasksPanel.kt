@@ -351,7 +351,7 @@ internal fun LoadingRows() {
 /** The status icon by status group: open, busy or done. */
 
 /**
- * One task: status icon in the project colour, title, then project, deadline (error colour when
+ * One task: status icon in the project colour, title, then project (with ClickUp's list), deadline (error colour when
  * late) and planning; play starts a timer for the task.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -412,7 +412,7 @@ fun TaskRow(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ColorDot(color, size = 8)
                             Spacer(Modifier.width(6.dp))
-                            Text(project.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.placeName(project.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     DeadlineChip(t.deadlineFull ?: t.deadline, model.now, model.zone, done = t.done)

@@ -160,6 +160,8 @@ data class Task(
     val people: List<Person> = emptyList(),
     /** ClickUp list id (statuses and members are per list). */
     val listId: String? = null,
+    /** ClickUp: the list's name, shown beside the project ([placeName]). */
+    val listName: String? = null,
     /** Google Tasks: the task's notes. */
     val notes: String? = null,
     /**
@@ -206,6 +208,10 @@ data class Task(
     /** The fields Planner writes, as the service said them, for a change that has to wait ([OutboxFields.seenBase]). */
     val seen: JsonObject? = null,
 ) {
+    /** Where it belongs, on its row and its screen: its [project]'s name, and for ClickUp its list (Wim, 2026-12-29), once when they are the same. Windows: taskPlaceName. */
+    fun placeName(project: String?): String =
+        listOfNotNull(project, listName.takeIf { kind == SourceKind.CLICKUP }).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+
     /** [planWhere], or what it was before the model for a task from an older cache. */
     val planIn: String get() = planWhere ?: if (kind == SourceKind.NOTION) TaskDates.NOTION else TaskDates.PLANNER
 

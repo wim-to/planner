@@ -36,7 +36,7 @@ import { PlanInputs } from './Tasks.jsx';
 import { planOf, withDay } from '../lib/planFields.js';
 import { HealthFields, LogSource } from './HealthFields.jsx';
 import { IconPicker, SetIcon, useUsedIcons } from './IconPicker.jsx';
-import { categorySections, canDeleteLog, doneTime, entryGone, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, FIRST_TIME, formatStock, grid, normalizeRoutine, normalizeRoutinesFilter, overview, panelMoment, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, routineHistory, streak, supplyLow, withRepeat } from '../lib/routines.js';
+import { categorySections, canDeleteLog, doneTime, COUNT_REMIND_AT, DAY_NAMES, daysLeft, filterRoutines, FIRST_TIME, formatStock, grid, normalizeRoutine, normalizeRoutinesFilter, overview, momentNow, nextOccurrence, pastOccurrences, PERIODS, planChanges, plannedAhead, clearPlanRow, rate, REPEATS, restocked, routineCategories, routineHistory, streak, supplyLow, untickedState, withRepeat } from '../lib/routines.js';
 import { routineScopeSplit } from '../lib/stats.js';
 import { momentsTick, routineTick } from '../lib/tickState.js';
 import { TickCircle } from './TickCircle.jsx';
@@ -44,8 +44,8 @@ import { startDrag } from '../dnd.js';
 import { useContextMenu } from './BlockMenu.jsx';
 import { routineMenu } from '../lib/contextMenus.js';
 import { isKeyboardClick, keepEnter } from '../lib/uiHelpers.js';
-import { parseYMD, ymd } from '../lib/dates.js';
-import { catSettings, isEventLog, routinePlace } from '../lib/routineEvents.js';
+import { addDays, parseYMD, ymd } from '../lib/dates.js';
+import { catSettings, routinePlace } from '../lib/routineEvents.js';
 
 /** The user's order of the routines and their categories (synced settings, Settings › Routines › Volgorde), for routineRank and categoryRank. */
 export function useRoutineOrder() {
@@ -206,22 +206,6 @@ function LowSupply({ routine: r }) {
     <span className="routine-low">
       <ErrorCircle16Regular aria-hidden="true" />
       <span>{t('routines.supplyLow', { n: `${formatStock(r.supply.stock, locale)} ${r.supply.unit}`.trim() })}</span>
-    </span>
-  );
-}
-
-/** Under a count routine's title, in place of the status: its progress ("1 van 3") and +1, for `moment` when the panel was opened from one. */
-function CountStatus({ routine: r, moment }) {
-  const t = useT();
-  const [busy, run] = useBusy();
-  useStore((s) => s.routineLogs());
-  const p = useStore.getState().routineProgress(r);
-  return (
-    <span className="row" style={{ gap: 8 }}>
-      <span className="muted small">{t('routines.progress', { done: p.done, target: p.target })}</span>
-      <button type="button" className="btn small" disabled={busy} aria-busy={busy || undefined} aria-label={t('routines.plusOneLabel', { name: r.name })} onClick={() => run(() => useStore.getState().tickRoutine(r, { moment }))}>
-        <Add16Regular />1
-      </button>
     </span>
   );
 }
@@ -860,7 +844,86 @@ export function NewRoutineForm({ title, onTitle, onDone, dirtyRef, start = null,
   );
 }
 
-/** What happened lately: a 4-week grid, the streak, the share done in 30 days and the last entries. */
+/** Moment `m` by its day: "Vandaag · 20:00", "Morgen · 08:00", "vr 1 jan · 08:00". Android: occurrenceName. */
+function useOccurrenceName() {
+  const t = useT();
+  const locale = useLocale();
+  const now = new Date(useStore((s) => s.now));
+  return (m) => {
+    const days = { [ymd(now)]: t('routines.today'), [ymd(addDays(now, 1))]: t('bucket.tomorrow') };
+    return `${days[m.day] || fmtDate(parseYMD(m.day), locale)}${m.time ? ` · ${timeText(m.time)}` : ''}`;
+  };
+}
+
+/** The status of one occurrence as a menu: Gedaan, Overgeslagen, or what it is without either (`other`: missed, or still to do). */
+function OccurrenceStatus({ moment: m, other, name, disabled, onChange }) {
+  const t = useT();
+  const label = (state) => {
+    const at = state === m.state && m.log ? doneTime(m.log) : null;
+    return at ? t('routines.stateAt', { state: t(`routines.state.${state}`), time: at }) : t(`routines.state.${state}`);
+  };
+  const options = [
+    ['done', label('done'), 'green'],
+    ['skipped', label('skipped'), 'gray'],
+    [other, label(other), other === 'missed' ? 'red' : 'default'],
+  ];
+  return <StateButton label={`${t('task.status')}, ${name}`} value={m.state} options={options} disabled={disabled} onChange={(v) => v !== m.state && onChange(v)} />;
+}
+
+/**
+ * What there is to do now, on top of a routine's panel: its next occurrence, or the one it was opened
+ * from in the calendar, with Gedaan and Overslaan, or its status once it has one (Wim, 2026-12-29: a
+ * recurring thing has no status of its own). A counted routine: how far its day, week or month is,
+ * with +1. Saved at once, with Ongedaan maken. Android: OccurrenceCard.
+ */
+function OccurrenceCard({ routine: r, moment }) {
+  const t = useT();
+  const nameOf = useOccurrenceName();
+  const logs = useStore((s) => s.routineLogs());
+  const now = new Date(useStore((s) => s.now));
+  const [busy, run] = useBusy();
+  if (r.repeat === 'count') {
+    const p = useStore.getState().routineProgress(r);
+    return (
+      <FormCard title={t(r.period === 'week' ? 'routines.thisWeek' : r.period === 'month' ? 'routines.thisMonth' : 'routines.today')}>
+        <div className="row occurrence">
+          <strong>{t('routines.progress', { done: p.done, target: p.target })}</strong>
+          <button type="button" className="btn" disabled={busy} aria-busy={busy || undefined} aria-label={t('routines.plusOneLabel', { name: r.name })} onClick={() => run(() => useStore.getState().tickRoutine(r, { moment }))}>
+            <Add16Regular />1
+          </button>
+        </div>
+      </FormCard>
+    );
+  }
+  const m = moment ? momentNow({ ...moment, routine: r }, logs, now) : nextOccurrence(r, logs, now);
+  if (!m) return null;
+  const name = nameOf(m);
+  const set = (state) => run(() => useStore.getState().setRoutineState(r, m, state === 'missed' ? 'open' : state));
+  const ticked = m.state === 'done' || m.state === 'skipped';
+  return (
+    <FormCard title={t(moment ? 'routines.thisOne' : 'routines.next')}>
+      <div className="row occurrence">
+        <strong>{name}</strong>
+        {m.state === 'missed' && <span className="occurrence-missed">{t('routines.state.missed')}</span>}
+        {ticked ? (
+          <OccurrenceStatus moment={m} other={untickedState(m, logs, now)} name={name} disabled={busy} onChange={set} />
+        ) : (
+          <span className="row occurrence-actions">
+            <button type="button" className="btn primary" disabled={busy} onClick={() => set('done')}>
+              <Checkmark16Regular />
+              {t('routines.done')}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => set('skipped')}>
+              {t('routines.skip')}
+            </button>
+          </span>
+        )}
+      </div>
+    </FormCard>
+  );
+}
+
+/** What happened lately: a 4-week grid, the streak, the share done in 30 days, and the past occurrences with a status each (a counted routine: its entries, with a bin). */
 function RoutineStats({ routine: r }) {
   const t = useT();
   const locale = useLocale();
@@ -870,7 +933,10 @@ function RoutineStats({ routine: r }) {
   const s = streak(r, logs, now, weekStart);
   const rt = rate(r, logs, now, 30, weekStart);
   const cells = grid(r, logs, now);
-  const history = routineHistory(r, logs);
+  const count = r.repeat === 'count';
+  const history = count ? routineHistory(r, logs) : [];
+  const past = count ? [] : pastOccurrences(r, logs, now);
+  const nameOf = (x) => `${fmtDate(parseYMD(x.day), locale)}${x.time ? ` · ${timeText(x.time)}` : ''}`;
   const [busy, run] = useBusy();
   const unit = r.repeat === 'count' ? r.period : 'day';
   return (
@@ -888,30 +954,27 @@ function RoutineStats({ routine: r }) {
           <span key={c.day} className={`cell is-${c.state}`} title={`${fmtDate(parseYMD(c.day), locale)}: ${t(`routines.dayState.${c.state}`)}`} />
         ))}
       </div>
-      {history.length ? (
+      {history.length || past.length ? (
         <ul className="routine-history">
           {history.map((l) => (
-            <li key={l.id}>
-              <span className="grow">
-                <span>
-                  {fmtDate(parseYMD(l.day), locale)}
-                  {l.time ? ` · ${timeText(l.time)}` : ''}
-                </span>
-                {l.state === 'done' && <LogSource log={l} />}
-              </span>
-              <span className="muted small">
-                {r.repeat === 'count'
-                  ? t('routines.timesDone', { n: l.count })
-                  : doneTime(l)
-                    ? t('routines.stateAt', { state: t(`routines.state.${l.state}`), time: doneTime(l) })
-                    : t(`routines.state.${l.state}`)}
-              </span>
+            <HistoryRow key={l.id} name={nameOf(l)} log={l}>
+              <span className="muted small">{t('routines.timesDone', { n: l.count })}</span>
               {canDeleteLog(l) && (
-                <IconButton label={`${t('common.delete')}: ${fmtDate(parseYMD(l.day), locale)}${l.time ? ` · ${timeText(l.time)}` : ''}`} className="icon-btn danger" disabled={busy} onClick={() => run(() => useStore.getState().deleteRoutineEntry(r, l))}>
+                <IconButton label={`${t('common.delete')}: ${nameOf(l)}`} className="icon-btn danger" disabled={busy} onClick={() => run(() => useStore.getState().deleteRoutineEntry(r, l))}>
                   <Delete16Regular />
                 </IconButton>
               )}
-            </li>
+            </HistoryRow>
+          ))}
+          {past.map((m) => (
+            <HistoryRow key={`${m.day} ${m.time || ''} ${m.id}`} name={nameOf(m)} log={m.log}>
+              {/* What Health Connect ticked off stays as it was counted. */}
+              {m.log && !canDeleteLog(m.log) ? (
+                <span className="muted small">{t(`routines.state.${m.state}`)}</span>
+              ) : (
+                <OccurrenceStatus moment={m} other="missed" name={nameOf(m)} disabled={busy} onChange={(v) => run(() => useStore.getState().changeRoutineEntry(m, v))} />
+              )}
+            </HistoryRow>
           ))}
         </ul>
       ) : (
@@ -923,9 +986,18 @@ function RoutineStats({ routine: r }) {
   );
 }
 
-
-/** The page a moment was ticked off on, or null. */
-const tickedLog = (m, logs) => logs.find((l) => !isEventLog(l) && l.state !== 'planned' && l.routine === m.routine.id.replace(/-/g, '') && l.day === m.day && (l.time || null) === (m.time || null));
+/** A line of a routine's history: the day and time, what Health Connect logged, and its status or count. */
+function HistoryRow({ name, log, children }) {
+  return (
+    <li>
+      <span className="grow">
+        <span>{name}</span>
+        {log && log.state === 'done' && <LogSource log={log} />}
+      </span>
+      {children}
+    </li>
+  );
+}
 
 /** The Planning fields of a moment ({day, start, end} as a task's, lib/planFields.js). */
 function whenOf(m) {
@@ -937,9 +1009,6 @@ function whenOf(m) {
   const end = h * 60 + mm + min;
   return { day: m.day, start: m.time, end: end >= 1440 ? '00:00' : `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` };
 }
-
-/** The status of the moment the panel is about: open, done or skipped. */
-const stateOf = (m) => (m && (m.state === 'done' || m.state === 'skipped') ? m.state : 'open');
 
 let rowSeq = 0;
 /** A new, empty row of the Planning card (Moment toevoegen), busy or free as the category says. */
@@ -961,10 +1030,10 @@ function planRows(routine, moment, logs, now, place, another = false) {
 }
 
 /**
- * A routine's own panel, in the order of a task's (Wim, 2026-12-14): its title, the status (Gedaan /
- * Overgeslagen, also when nothing is planned: then at the current time), the Planning card exactly as
- * a task's (clearing the day takes it out of the calendar; Tonen als as on a time slot), what happened
- * lately and Voorraad. Everything is a draft until Opslaan. Bewerken opens its fields on a page of
+ * A routine's own panel, in the order of a task's (Wim, 2026-12-14): its title and
+ * category, the occurrence to tick off (OccurrenceCard), the Planning card exactly as a task's (clearing
+ * the day takes it out of the calendar), its history with a status per occurrence, and Voorraad. A status
+ * is saved at once; the name and the planning are a draft until Opslaan. Bewerken opens its fields on a page of
  * their own. `moment`: opened from that moment in the calendar; `plan`: opened with the calendar
  * button, the Planning card in view.
  */
@@ -985,26 +1054,27 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   // What the panel shows when opened; the draft starts from it and Opslaan writes the difference.
   const place = routine ? useStore.getState().routinePlace(routine) : null;
   const [start, setStart] = useState(() => {
-    const now = new Date(nowMs);
-    const m = routine ? panelMoment(routine, moment, logs, now) : null;
-    return { m, title: routine ? routine.name : '', state: routine ? stateOf(m) : 'open', rows: routine ? planRows(routine, moment, logs, now, place, focusPlan && !moment) : [] };
+    return { title: routine ? routine.name : '', rows: routine ? planRows(routine, moment, logs, new Date(nowMs), place, focusPlan && !moment) : [] };
   });
   const [draft, setDraft] = useState(start);
   const edit = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const editRow = (i, patch) => setDraft((d) => ({ ...d, rows: d.rows.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
-  // Its entry deleted from the history below: the status is to do again, and back with Ongedaan maken.
-  const gone = entryGone(start.m, start.state, logs);
-  const [wasGone, setWasGone] = useState(gone);
-  const startState = gone ? 'open' : start.state;
-  if (gone !== wasGone) {
-    setWasGone(gone);
-    setDraft((d) => ({ ...d, state: startState }));
-  }
   const changes = planChanges(start.rows, draft.rows);
   const planInvalid = draft.rows.some((x) => planOf(x.when).kind === 'invalid');
   const planDirty = changes.length > 0;
+  // Ticking an occurrence off takes it out of what is planned: the card follows, unless it was changed here.
+  const [seenLogs, setSeenLogs] = useState(logs);
+  if (logs !== seenLogs) {
+    setSeenLogs(logs);
+    const fresh = routine && !planDirty && !busy ? planRows(routine, moment, logs, new Date(nowMs), place) : draft.rows;
+    const ids = (rows) => rows.map((x) => x.m && x.m.id).filter(Boolean).join('|');
+    if (ids(fresh) !== ids(draft.rows)) {
+      setStart((s) => ({ ...s, rows: fresh }));
+      setDraft((d) => ({ ...d, rows: fresh }));
+    }
+  }
   const fieldsDirty = editing && !!routine && (name !== opened.name || JSON.stringify(normalizeRoutine({ ...r, name })) !== JSON.stringify(normalizeRoutine(opened)));
-  const draftDirty = planDirty || draft.state !== startState || !!(draft.title.trim() && draft.title !== start.title);
+  const draftDirty = planDirty || !!(draft.title.trim() && draft.title !== start.title);
   const dirty = !editing && draftDirty;
   // Also what was changed on the page before Bewerken was opened.
   useLeaveGuard(() => fieldsDirty || draftDirty);
@@ -1025,7 +1095,7 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
   const save = (e) => {
     e.preventDefault();
     if (!dirty || planInvalid) return;
-    // Name, state and planning are written apart; one Ongedaan maken puts all of them back.
+    // Name and planning are written apart; one Ongedaan maken puts all of them back.
     run(() => useStore.getState().undoTogether(async (tell) => {
       const st = useStore.getState();
       const renamed = draft.title.trim() && draft.title !== start.title;
@@ -1037,11 +1107,6 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       if (renamed) setStart((s) => ({ ...s, title: draft.title }));
       // Each step that was saved is no change any more: when a later one is refused, Opslaan again
       // doesn't do it twice (audit 2026-12-22, round 13).
-      if (draft.state !== startState) {
-        // What an undo puts back keeps the name it had: a tick taken back, a moment out of the calendar.
-        if (!(await st.setRoutineState(draft.state === 'open' ? routine : cur, gone ? { ...start.m, state: 'open', log: null } : start.m, draft.state, tell))) return;
-        setStart((s) => ({ ...s, state: draft.state, m: s.m && { ...s.m, log: draft.state === 'open' ? null : tickedLog(s.m, useStore.getState().routineLogs()) || s.m.log } }));
-      }
       for (const c of changes) {
         if (c.op === 'unplan') {
           if (!(await st.unplanRoutine({ ...c.m, routine }, tell))) return;
@@ -1102,12 +1167,6 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       </SidePanel>
     );
   }
-  const count = routine.repeat === 'count';
-  const stateOptions = [
-    ['open', t('routines.state.open'), 'default'],
-    ['done', t('routines.state.done'), 'green'],
-    ...(count && routine.period === 'day' ? [] : [['skipped', t('routines.state.skipped'), 'gray']]),
-  ];
   return (
     <SidePanel title={t('kind.routine')} onClose={onClose}>
       {/* The actions on top, as on a task (Wim, 2026-12-14). */}
@@ -1133,11 +1192,9 @@ export function RoutinePanel({ id, moment = null, plan: focusPlan = false, onClo
       </PanelActions>
       <PanelForm id="routine-form" onSubmit={save}>
         <TitleInput label={t('routines.name')} value={draft.title} onChange={(title) => edit({ title })} />
-        <div className="row title-meta">
-          {count ? <CountStatus routine={routine} moment={moment} /> : <StateButton label={t('task.status')} value={draft.state} options={stateOptions} onChange={(v) => edit({ state: v })} />}
-          {/* The category as a task's project: its colour and name (ProjectLine), as on the phone. */}
-          {routine.category && <ProjectLine project={{ name: routine.category, color: place.color || undefined }} />}
-        </div>
+        {/* The category as a task's project: its colour and name (ProjectLine), as on the phone. */}
+        {routine.category && <ProjectLine project={{ name: routine.category, color: place.color || undefined }} />}
+        <OccurrenceCard routine={routine} moment={moment} />
         {!routine.paused && (
           <div ref={planRef}>
             <FormCard title={t('task.planning')}>

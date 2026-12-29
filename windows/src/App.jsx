@@ -525,13 +525,13 @@ function TodayButton() {
     );
 }
 
-/** The views in the phone's order (Wim, 2026-12-16): Planning, Maand, Week, 3 dagen, Dag. */
+/** The views in the phone's order (Wim, 2026-12-29): Maand, Week, 3 dagen, Dag, and Planning on the far right. */
 const VIEWS = [
-    ["schedule", "view.schedule"],
     ["month", "view.month"],
     ["week", "view.week"],
     ["3day", "view.3day"],
     ["day", "view.day"],
+    ["schedule", "view.schedule"],
 ];
 
 const VIEW_ICONS = {

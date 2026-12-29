@@ -41,6 +41,7 @@ import { extraProperties, initialExtraValues } from "../lib/extraFields.js";
 import { acctOf, googleAcctOf, sourceAccount, sourceFields } from "../lib/settings.js";
 import { dateProps } from "../lib/notion.js";
 import { parseAny, ymd } from "../lib/dates.js";
+import { taskPlaceName } from "../lib/clickup.js";
 import { startDrag, useDropTarget } from "../dnd.js";
 import {
     calendarChanged,
@@ -306,7 +307,7 @@ export function TaskCard({ task, plan = false }) {
                 <div className="ttl">{task.title || t("task.untitled")}</div>
                 {/* One meta line, as a routine's card: the project, then the deadline and planning labels. */}
                 <div className="meta">
-                    {project && <span>{project.name}</span>}
+                    {project && <span>{taskPlaceName(task, project)}</span>}
                     <DeadlineChip value={task.deadline} done={task.done} />
                     <PlanChip task={task} />
                 </div>

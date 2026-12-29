@@ -55,7 +55,7 @@ class WatchDemoActivity : Activity() {
         )
         val days = listOf(
             WatchDay(today.toString(), listOf(
-                WatchItem("ev:lies", "Verjaardag Lies", at(today, 0), at(tomorrow, 0), allDay = true, color = "#C2185B", label = WatchItem.CALENDAR, labelIcon = "cake", labelKey = "birthdays", labelColor = "#C2185B"),
+                WatchItem("ev:lies", "Verjaardag Lies", at(today, 0), at(tomorrow, 0), allDay = true, color = "#C2185B"),
                 WatchItem("ev:standup", "Stand-up", at(today, 9), at(today, 9, 15), color = "#00796B", call = true, calendar = "Team", calendarColor = "#00796B", guests = listOf("An Peeters", "Bert"), guestCount = 4, response = WatchItem.ACCEPTED),
                 WatchItem("ev:slot", "Klant Delta", at(today, 10), at(today, 12), color = blue, slot = true, taskIds = listOf("t4", "t5"), canTime = true),
                 WatchItem("ev:lunch", "Lunch met Sarah en de rest van het team", at(today, 12, 30), at(today, 13, 30), color = blue, place = "Brasserie De Markt, Gent", calendar = "Wim", calendarColor = blue, notes = "Tafel gereserveerd op naam van Wim."),

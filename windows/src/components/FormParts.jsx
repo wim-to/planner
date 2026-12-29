@@ -60,7 +60,7 @@ export function StatusButton({ value, options, onChange }) {
  * The state of an event under its title (your answer to an invitation), in the look of the status
  * button. `options`: `[value, label, colour]`.
  */
-export function StateButton({ value, options, label, onChange }) {
+export function StateButton({ value, options, label, disabled = false, onChange }) {
     const t = useT();
     const current = options.find((o) => o[0] === value);
     const color = statusColor(current && current[2]);
@@ -78,6 +78,7 @@ export function StateButton({ value, options, label, onChange }) {
                 label={label}
                 value={value || ""}
                 placeholder={t("common.none")}
+                disabled={disabled}
                 onChange={onChange}
                 options={options.map((o) => [o[0], o[1]])}
             />

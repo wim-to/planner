@@ -22,6 +22,25 @@ class ToolbarPlacementTest {
     }
 
     @Test
+    fun `beside and under the toolbar nothing is made, an hour further away is`() {
+        // 411 by 600: the group is 336 wide from 37.5, its top 600 - 16 - 64 = 520.
+        fun shields(x: Float, y: Float, w: Float = 411f) = ToolbarPlacement.shields(x, y, w, 600f, 5)
+        // The space between the toolbar and "+" (309.5 to 317.5), and under both down to the sheet.
+        assertTrue(shields(313f, 550f))
+        assertTrue(shields(200f, 595f))
+        // Google's 8 between two things to touch, above them too.
+        assertTrue(shields(200f, 513f))
+        assertFalse(shields(200f, 511f))
+        // What is left beside them on a phone is too narrow to aim at.
+        assertTrue(shields(5f, 550f))
+        assertTrue(shields(405f, 550f))
+        // On a wide screen the hours beside them stay.
+        assertFalse(shields(100f, 550f, w = 900f))
+        assertTrue(shields(276f, 550f, w = 900f))
+        assertFalse(shields(800f, 550f, w = 900f))
+    }
+
+    @Test
     fun `it leaves on scrolling down and returns on scrolling up a little`() {
         val s = ScrollAway(hideAfter = 40f, showAfter = 24f)
         s.scrolled(-30f)

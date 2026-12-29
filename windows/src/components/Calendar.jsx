@@ -6,21 +6,13 @@ import { placeName, statusKind } from "../lib/statusEvents.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
     Add16Regular,
-    Airplane16Regular,
-    Building16Regular,
-    CalendarLtr16Regular,
     CheckmarkCircle16Regular,
-    Headphones16Regular,
-    Home16Regular,
-    Location16Regular,
     ChevronLeft20Regular,
     ChevronRight20Regular,
     ChevronUp16Regular,
     ErrorCircle16Regular,
-    People16Regular,
     ReOrderDotsVertical16Regular,
     TaskListLtr20Regular,
-    Timer12Regular,
 } from "@fluentui/react-icons";
 import { useStore } from "../store/useStore.js";
 import { slotCalOf } from "../lib/slotCal.js";
@@ -64,19 +56,9 @@ import {
     slotOwnTime,
     inSlotWindow,
 } from "../lib/planning.js";
-import { barsOfDay, totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
-import {
-    calIcon,
-    compactOn,
-    entryRank,
-    iconsShown,
-    iconSlots,
-    labelGroups,
-    pastDay,
-    typeOn,
-} from "../lib/dayLabels.js";
-import { CompactIcon } from "./compactIcons.jsx";
+import { isAllDayEvent, itemKind, markOf } from "../lib/itemKind.js";
+import { calendarRank, compareBlocks, isLocation, isWhole } from "../lib/wholeDay.js";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
 import { afterTouch, swallowTouchEnd } from "../lib/dragHold.js";
 import { pointerGesture, pullEdge } from "../lib/pointerGesture.js";
@@ -91,7 +73,6 @@ import {
     IconButton,
     fmtDate,
     fmtTime,
-    useDuration,
     useLocale,
     useMedia,
     useT,
@@ -106,7 +87,7 @@ import { filterHidden } from "../lib/drawerFilter.js";
 import { hourLabel } from "../lib/format.js";
 import { defaultView } from "../lib/settings.js";
 import { taskColorOf, taskSourceColors } from "../lib/sourceColor.js";
-import { MONTH_NARROW, MONTH_WIDE, allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
+import { MONTH_NARROW, MONTH_WIDE, allDayMax, allDayRow, barTop, linesThatFit, weekLayout } from "../lib/monthCells.js";
 import {
     COUNT,
     OVERSCAN,
@@ -120,7 +101,6 @@ import {
     weekIndex,
     weekInSight,
 } from "../lib/monthScroll.js";
-import { linesIn, rowLines, stackLines } from "../lib/headerLines.js";
 import { createLongPress, weekColumn } from "../lib/longPress.js";
 import { scheduleFollow } from "../lib/scheduleFollow.js";
 import { anchorScroll, clampZoom, gridPlace, wheelFactor, zoomedHour } from "../lib/gridZoom.js";
@@ -133,6 +113,8 @@ import {
 
 /** Pixels: the height of a task with no end, and the least height of any block (one line of text). */
 const NO_END_ROW = 20;
+/** How the items of a row of days are laid out (lib/monthCells.js weekLayout). */
+const ORDER = { compare: compareBlocks, whole: isWhole };
 // What a drop may change of a task (Wim, 2026-12-04: what the service can't hold is read-only):
 // a day needs a writable planning, a time (the grid, a slot or meeting) a writable time too.
 const canDay = (task) => useStore.getState().planAccess(task) !== "none";
@@ -219,10 +201,8 @@ export function useVisibleData() {
             meetings: planning.meetings,
             loadedRange,
             projects: settings.projects,
-            // All-day events of compact calendars, and out of office and working location where
-            // their calendar has them compact, go on the day line (lib/dayLabels.js).
-            compact: (id, type) =>
-                type ? typeOn(settings, id, type) : compactOn(settings, id),
+            // All-day items go in the order of the calendars (lib/wholeDay.js).
+            calRank: calendarRank(calendars, settings),
             // Open tasks planned before today show on today (lib/planning.js dayBlocks).
             today: parseYMD(todayKey),
             // Only planned routines (and "Altijd inplannen" ones) are in the calendar (lib/routines.js).
@@ -364,35 +344,16 @@ export function eventTitle(ev, t) {
     return ev.title || (kind ? t(`kind.${kind}`) : t("event.untitled"));
 }
 
-/** The icon of a working location's place. */
-function placeIcon(ev) {
-    const style = { fontSize: 14, flex: "none" };
-    if (ev.place === "office")
-        return <Building16Regular style={style} aria-hidden="true" />;
-    if (ev.place === "custom")
-        return <Location16Regular style={style} aria-hidden="true" />;
-    return <Home16Regular style={style} aria-hidden="true" />;
-}
-
 /** Every kind icon 14 px: Fluent draws an icon at its own size (16 or 20) whatever its font size. */
 const KIND_ICON = { fontSize: 14, width: 14, height: 14, flex: "none" };
 
-function kindIcon(kind) {
-    // A narrow block keeps a time slot's icon inside its title and drops an event's (index.css).
-    const cls = kind === "slot" ? "kind-icon keep" : "kind-icon";
-    if (kind === "slot")
-        return (
-            <TaskListLtr20Regular className={cls} style={KIND_ICON} aria-hidden="true" />
-        );
-    if (kind === "meeting")
-        return <People16Regular className={cls} style={KIND_ICON} aria-hidden="true" />;
-    if (kind === "away")
-        return <Airplane16Regular className={cls} style={KIND_ICON} aria-hidden="true" />;
-    if (kind === "focus")
-        return (
-            <Headphones16Regular className={cls} style={KIND_ICON} aria-hidden="true" />
-        );
-    return <CalendarLtr16Regular className={cls} style={KIND_ICON} aria-hidden="true" />;
+/** The icon before an item's title, one rule in every view (lib/itemKind.js): a narrow place drops a task's tick (index.css). */
+function markIcon(block) {
+    const kind = itemKind(block);
+    const mark = markOf(kind);
+    if (!mark || kind === "routine") return null;
+    const Icon = kind === "slot" ? TaskListLtr20Regular : CheckmarkCircle16Regular;
+    return <Icon className={mark === "always" ? "kind-icon keep" : "kind-icon"} style={KIND_ICON} aria-hidden="true" />;
 }
 
 /**
@@ -438,6 +399,17 @@ function useDragEdgeScroll(scroller, max, gutter = 0) {
             if (frame) cancelAnimationFrame(frame);
         };
     }, [scroller, max, gutter]);
+}
+
+/** The height of the window, kept up to date. */
+function useWindowHeight() {
+    const [height, setHeight] = useState(() => window.innerHeight);
+    useEffect(() => {
+        const on = () => setHeight(window.innerHeight);
+        window.addEventListener("resize", on);
+        return () => window.removeEventListener("resize", on);
+    }, []);
+    return height;
 }
 
 function useHourHeight(scroller, hours) {
@@ -553,16 +525,6 @@ function TimeGrid({ days }) {
     const t = useT();
     const hours = useStore((s) => s.settings.hours);
     const timeFormat = useStore((s) => s.settings.timeFormat);
-    const notionEntries = useStore((s) => s.entries);
-    const togglEntries = useStore((s) => s.togglEntries);
-    // Toggl Track's entries (read only) share the lane and the day totals.
-    const entries = useMemo(
-        () =>
-            togglEntries.length
-                ? [...notionEntries, ...togglEntries]
-                : notionEntries,
-        [notionEntries, togglEntries],
-    );
     const now = useStore((s) => s.now);
     const openDay = useStore((s) => s.openDay);
     const openPanel = useStore((s) => s.openPanel);
@@ -592,35 +554,26 @@ function TimeGrid({ days }) {
     // screen can be reached. Not over the hour labels (56 px), as on the phone.
     useDragEdgeScroll(scroller, 6, 56);
     const cols = `56px repeat(${days.length}, minmax(0, 1fr))`;
-    const totals = useMemo(
-        () => totalsByDay(entries, new Date(now), ymd),
-        [entries, now],
-    );
     const blocks = useMemo(
         () => days.map((d) => dayBlocks({ day: d, ...data })),
         [days, data],
     );
-    // A narrow window shows three lines and "+N" for a day with more; "+N" opens the whole row
+    // A narrow window shows six lines at most (allDayMax) and "+N" for a day with more; "+N" opens the whole row
     // and the arrow under "Hele dag" folds it again (PC-04).
     const narrow = useMedia("(max-width: 599px)");
     const [allDayOpen, setAllDayOpen] = useState(false);
-    const allDayBars = useMemo(
-        () => allDayRow(blocks.map((b) => b.allDay), narrow && !allDayOpen, (b) => b.id),
-        [blocks, narrow, allDayOpen],
+    const maxLines = allDayMax(useWindowHeight());
+    const row = useMemo(
+        () => allDayRow(blocks.map((b) => b.allDay), narrow ? maxLines : Infinity, (b) => b.id, ORDER),
+        [blocks, narrow, maxLines],
     );
-    // Everything under the dates stacks per day (lib/headerLines.js, as the phone): the day line
-    // first, then the all-day bars, each on the first free line of its day(s), so a day without a
-    // day line lets its bars start at the top and the row is only as high as the busiest day needs.
-    const stacked = useMemo(
-        () =>
-            stackLines(
-                blocks.map((b, i) => (b.labels && b.labels.length ? [{ dayLine: true, id: `dl:${i}`, labels: b.labels }] : [])),
-                allDayBars.bars,
-            ),
-        [blocks, allDayBars],
+    const whole = useMemo(
+        () => allDayRow(blocks.map((b) => b.allDay), Infinity, (b) => b.id, ORDER),
+        [blocks],
     );
-    const moreLine = allDayBars.hidden.map((n, col) => (n ? linesIn(stacked, col) : 0));
-    const lines = Math.max(rowLines(stacked), ...moreLine.map((l, col) => (allDayBars.hidden[col] ? l + 1 : 0)));
+    const foldable = row.hidden.some((n) => n > 0);
+    const allDayBars = allDayOpen ? whole : row;
+    const { lines } = allDayBars;
     const today = new Date(now);
 
     // Opens at the start of the day range; a zoom keeps the time under the pointer. Hours that get another
@@ -664,7 +617,6 @@ function TimeGrid({ days }) {
                         key={ymd(d)}
                         day={d}
                         today={sameDay(d, today)}
-                        total={totals[ymd(d)]}
                         onOpen={() => openDay(d)}
                         count={days.length}
                     />
@@ -684,7 +636,7 @@ function TimeGrid({ days }) {
                     className="gutter-label"
                     onClick={() => openAllDay(openPanel, days[0])}
                 >
-                    {narrow && allDayOpen && allDayBars.foldable && (
+                    {allDayOpen && foldable && (
                         <IconButton
                             className="icon-btn allday-fold"
                             label={t("common.collapse")}
@@ -701,33 +653,23 @@ function TimeGrid({ days }) {
                     <AllDayCell key={ymd(d)} day={d} column={i + 2} />
                 ))}
                 <div className="allday-bars">
-                    {stacked.map((bar) => (
+                    {allDayBars.bars.map((bar) => (
                         <div
                             key={bar.item.id}
-                            className={bar.item.dayLine ? "mbar head-line" : "mbar"}
+                            className="mbar"
                             style={{
                                 left: `calc(${(bar.first / days.length) * 100}% + 2px)`,
                                 width: `calc(${((bar.last - bar.first + 1) / days.length) * 100}% - 4px)`,
                                 top: 2 + bar.line * 22,
                             }}
                         >
-                            {bar.item.dayLine ? (
-                                <DayLine
-                                    labels={bar.item.labels}
-                                    past={pastDay(days[bar.first], today)}
-                                    max={5}
-                                    onOpenDay={() => openDay(days[bar.first])}
-                                    className="one-line"
-                                />
-                            ) : (
-                                /* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */
-                                <BlockChip
-                                    block={bar.item}
-                                    past={blockPast(bar.item, now)}
-                                    firstDay={days[bar.first]}
-                                    span={bar.last - bar.first + 1}
-                                />
-                            )}
+                            {/* A past event fades as in the other views (issue #229); an open task after its day (2026-12-12). */}
+                            <BlockChip
+                                block={bar.item}
+                                past={blockPast(bar.item, now)}
+                                firstDay={days[bar.first]}
+                                span={bar.last - bar.first + 1}
+                            />
                         </div>
                     ))}
                     {allDayBars.hidden.map((n, col) =>
@@ -740,7 +682,7 @@ function TimeGrid({ days }) {
                                 style={{
                                     left: `calc(${(col / days.length) * 100}% + 2px)`,
                                     width: `calc(${100 / days.length}% - 4px)`,
-                                    top: 2 + moreLine[col] * 22,
+                                    top: 2 + allDayBars.moreLine[col] * 22,
                                 }}
                                 onClick={() => setAllDayOpen(true)}
                             >
@@ -779,7 +721,6 @@ function TimeGrid({ days }) {
                             hourH={hourH}
                             today={sameDay(d, today)}
                             now={today}
-                            entries={entries}
                         />
                     ))}
                 </div>
@@ -789,14 +730,13 @@ function TimeGrid({ days }) {
 }
 
 /**
- * A day's date above the grid, with the time logged that day under it (as the phone); it opens that
+ * A day's date above the grid; it opens that
  * day. A whole-day drop on it plans for the whole day (when the all-day row is not there, it is the
  * only place for one); a right-click makes something for the whole day.
  */
-function DayHead({ day, today, total, onOpen, count = 1 }) {
+function DayHead({ day, today, onOpen, count = 1 }) {
     const t = useT();
     const locale = useLocale();
-    const dur = useDuration();
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
     const ref = useDropTarget(dayDrop(day, planAt));
@@ -873,129 +813,6 @@ function DayHead({ day, today, total, onOpen, count = 1 }) {
                 >
                     <Add16Regular />
                 </IconButton>
-            )}
-            {total ? (
-                <span className="total" title={t("time.loggedToday")}>
-                    {/* A timer icon in front, as on the phone, so the length doesn't read as a clock time. */}
-                    <Timer12Regular aria-hidden="true" />
-                    {dur(total)}
-                </span>
-            ) : null}
-        </div>
-    );
-}
-
-/**
- * The icon of a group on the day line, in its calendar's colour: the compact calendar's own icon,
- * a plane for out of office, the place of a working location (Wim, 2026-12-10).
- */
-function labelIcon(group, calColor, settings) {
-    const ev = group.items[0].event;
-    const color = calColor(ev.calId);
-    if (group.kind === "location")
-        return <span style={{ color, display: "inline-flex" }}>{placeIcon(ev)}</span>;
-    if (group.kind === "away")
-        return <Airplane16Regular style={{ fontSize: 14, flex: "none", color }} aria-hidden="true" />;
-    return <CompactIcon name={calIcon(settings, ev.calId)} color={color} />;
-}
-
-/**
- * The day line (Wim, 2026-12-09, redesigned 2026-12-10): the all-day events of compact calendars,
- * a whole day away and the working location as an icon and a name on one quiet line at the date,
- * instead of rows in the all-day row. One group per entry of Settings' Compact list, in its order
- * (lib/dayLabels.js). A name opens its event. Where the place is too narrow for names (a narrow
- * week column or month cell) only the icons show; the icon then opens the day, or the event when
- * it is the only one. With `max`, at most that many icons; when some don't fit, a small dot after
- * them says so and opens the day (Wim, 2026-12-12, instead of "+n").
- */
-export function DayLine({ labels, onOpenDay, past = false, max = Infinity, className = "" }) {
-    const t = useT();
-    const openPanel = useStore((s) => s.openPanel);
-    const calColor = useStore((s) => s.calColor);
-    const settings = useStore((s) => s.settings);
-    // Where only icons show, the line never wraps (as on Android): as many as fit its width, then
-    // the dot. Its width and gap come from the page, so every place (week head, month cell) is covered.
-    const lineRef = useRef(null);
-    const [room, setRoom] = useState(null);
-    const count = labels ? labels.length : 0;
-    useLayoutEffect(() => {
-        const el = lineRef.current;
-        if (!el) return undefined;
-        const measure = () => {
-            const names = el.querySelector(".dl-names");
-            const iconsOnly = !!names && getComputedStyle(names).display === "none";
-            const style = getComputedStyle(el);
-            const gap = parseFloat(style.columnGap) || 0;
-            const icon = parseFloat(style.getPropertyValue("--dl-icon")) || 14;
-            const next = iconsOnly ? { width: el.clientWidth, gap, icon } : null;
-            setRoom((r) =>
-                (r && next && r.width === next.width && r.gap === next.gap && r.icon === next.icon) ||
-                (!r && !next)
-                    ? r
-                    : next,
-            );
-        };
-        measure();
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => ro.disconnect();
-    }, [count]);
-    if (!labels || !labels.length) return null;
-    const open = (ev) =>
-        openPanel({ type: "event", calId: ev.calId, id: ev.id });
-    const groups = labelGroups(labels, entryRank(settings));
-    const { shown, rest } = room
-        ? iconSlots(room.width, groups.length, max, { icon: room.icon, gap: room.gap })
-        : iconsShown(groups.length, max);
-    return (
-        <div ref={lineRef} className={`day-line ${past ? "past" : ""} ${className}`}>
-            {groups.slice(0, shown).map((g) => {
-                const names = g.items.map((l) => eventTitle(l.event, t));
-                return (
-                    <span key={g.key} className={`dl-group ${g.kind}`}>
-                        <button
-                            type="button"
-                            className="dl-icon"
-                            aria-label={names.join(", ")}
-                            title={names.join(", ")}
-                            onClick={() =>
-                                g.items.length === 1
-                                    ? open(g.items[0].event)
-                                    : onOpenDay && onOpenDay()
-                            }
-                        >
-                            {labelIcon(g, calColor, settings)}
-                        </button>
-                        <span className="dl-names">
-                            {g.items.map((l, i) => (
-                                <span key={l.id}>
-                                    {i ? ",\u00a0" : ""}
-                                    <button
-                                        type="button"
-                                        className="dl-name"
-                                        onClick={() => open(l.event)}
-                                    >
-                                        {names[i]}
-                                    </button>
-                                </span>
-                            ))}
-                        </span>
-                    </span>
-                );
-            })}
-            {rest > 0 && (
-                <button
-                    type="button"
-                    className="dl-more"
-                    aria-label={t("cal.more", { n: rest })}
-                    title={groups
-                        .slice(shown)
-                        .flatMap((g) => g.items.map((l) => eventTitle(l.event, t)))
-                        .join(", ")}
-                    onClick={() => onOpenDay && onOpenDay()}
-                >
-                    <span className="dl-dot" aria-hidden="true" />
-                </button>
             )}
         </div>
     );
@@ -1078,7 +895,6 @@ function ItemChip({ block, past, drag, firstDay, span }) {
         block.type === "task"
             ? block.task.title
             : eventTitle(block.event, t);
-    const location = block.type === "event" && block.kind === "location";
     const open = () =>
         openPanel(
             block.type === "task"
@@ -1141,11 +957,8 @@ function ItemChip({ block, past, drag, firstDay, span }) {
             type="button"
             onContextMenu={ctx.props.onContextMenu}
             onKeyDown={ctx.props.onKeyDown}
-            className={`chip-ev${past ? " past" : ""}${location ? " loc" : ""}${block.kind === "slot" ? " slot" : ""}${block.kind === "away" ? " away" : ""}`}
-            style={{
-                "--c": colors.blockColor(block),
-                borderStyle: block.type === "task" ? "dashed" : "solid",
-            }}
+            className={`chip-ev${past ? " past" : ""}${block.type === "task" ? " planned" : ""}`}
+            style={{ "--c": colors.blockColor(block) }}
             onPointerDown={(e) => {
                 if (!movable) return;
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -1174,24 +987,17 @@ function ItemChip({ block, past, drag, firstDay, span }) {
             // A dragged chip opens on pointer release (the drag code); the keyboard and assistive technology click.
             onClick={(e) => (!movable || isKeyboardClick(e)) && open()}
         >
-            {location && placeIcon(block.event)}
+            {markIcon(block)}
             {block.overdue && (
                 <OverdueMark task={block.task} locale={locale} />
             )}
-            {block.kind === "slot" ? (
-                <>
-                    {kindIcon("slot")}
-                    <span className="ellipsis">{title}</span>
-                </>
-            ) : (
-                title
-            )}
+            <span className="ellipsis">{title}</span>
         </button>
         </>
     );
 }
 
-function DayColumn({ day, blocks, hourH, today, now, entries }) {
+function DayColumn({ day, blocks, hourH, today, now }) {
     const t = useT();
     const dropRoutine = useStore((s) => s.dropRoutine);
     const locale = useLocale();
@@ -1392,8 +1198,6 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
         });
     };
 
-    // An entry over midnight shows its own part on each day, as the totals count it.
-    const dayEntries = barsOfDay(entries, day, now);
     return (
         <div
             className={`col ${today ? "today" : ""}`}
@@ -1429,29 +1233,6 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                     />
                 ),
             )}
-            <div className="time-lane" aria-label={t("time.lane")}>
-                {dayEntries.map(({ entry: en, from, to }) => {
-                    const top = (from / 60) * hourH;
-                    const h = Math.max(4, ((to - from) / 60) * hourH);
-                    return (
-                        <button
-                            key={en.id}
-                            type="button"
-                            className={`time-bar ${en.running ? "running" : ""}`}
-                            style={{
-                                top,
-                                height: h,
-                                "--c": (project(en.projectId) || {}).color,
-                            }}
-                            title={`${en.description || t("event.untitled")} ${fmtTime(en.start)}`}
-                            aria-label={`${t("time.entry")}: ${en.description || t("event.untitled")}`}
-                            onClick={() =>
-                                openPanel({ type: "time", id: en.id })
-                            }
-                        />
-                    );
-                })}
-            </div>
             {today && (
                 <div
                     className="now-line"
@@ -1778,7 +1559,7 @@ function Block({ block, day, hourH, now, snap }) {
                 aria-keyshortcuts="Shift+F10"
             >
                 <span className="bt">
-                    {isEvent && kindIcon(block.kind)}
+                    {markIcon(block)}
                     <span className="ellipsis">{title}</span>
                 </span>
                 {sizing && (
@@ -2068,14 +1849,14 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
     );
     const items = useMemo(
         () =>
-            days.map(({ allDay, timed }) => [
-                ...allDay,
-                ...timed.sort((a, b) => a.start - b.start),
-            ]),
+            // No working location in the month: it is there nearly every day (as on Android).
+            days.map(({ allDay, timed }) =>
+                [...allDay, ...timed].filter((b) => !isLocation(b.event)),
+            ),
         [days],
     );
     const layout = useMemo(
-        () => weekLayout(items, fit, (b) => b.id),
+        () => weekLayout(items, fit, (b) => b.id, { ...ORDER, folds: isAllDayEvent }),
         [items, fit],
     );
     return (
@@ -2105,14 +1886,12 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
             }}
             onContextMenu={(e) => pointer.current === "touch" && e.preventDefault()}
         >
-            {week.map((d, i) => (
+            {week.map((d) => (
                 <MonthCell
                     key={ymd(d)}
                     day={d}
-                    labels={days[i].labels}
                     other={ymd(d).slice(0, 7) !== month}
                     today={sameDay(d, new Date(now))}
-                    past={pastDay(d, now)}
                     onOpenDay={() => onOpenDay(d)}
                     locale={locale}
                 />
@@ -2157,7 +1936,7 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
     );
 });
 
-function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
+function MonthCell({ day, other, today, onOpenDay, locale }) {
     const planAt = useStore((s) => s.planAt);
     const openPanel = useStore((s) => s.openPanel);
     const ref = useDropTarget(dayDrop(dayStart(day), planAt));
@@ -2175,7 +1954,6 @@ function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
                 openPanel({ type: "new", day: ymd(day) });
             }}
         >
-            {/* The day line sits beside the number, so the chips below keep their place (barTop). */}
             <div className="mhead">
                 <button
                     type="button"
@@ -2189,13 +1967,6 @@ function MonthCell({ day, labels, other, today, past, onOpenDay, locale }) {
                 >
                     {day.getDate()}
                 </button>
-                {/* No working location in the month: it is there nearly every day (as on Android). */}
-                <DayLine
-                    labels={(labels || []).filter((l) => l.kind !== "location")}
-                    past={past}
-                    max={4}
-                    onOpenDay={onOpenDay}
-                />
             </div>
         </div>
     );
@@ -2393,7 +2164,7 @@ function ScheduleList({ start }) {
             onFocus={onFocus}
             onBlur={onBlur}
         >
-            {list.map(({ day, items, labels }, i) => (
+            {list.map(({ day, items }, i) => (
                 <div
                     key={ymd(day)}
                     data-day={ymd(day)}
@@ -2411,10 +2182,8 @@ function ScheduleList({ start }) {
                     <ScheduleDay
                         day={day}
                         items={items}
-                        labels={labels}
                         loaded={eventsLoadedOn(day, data.loadedRange)}
                         today={ymd(day) === todayKey}
-                        past={ymd(day) < todayKey}
                         onOpenDay={() => openDay(day)}
                         t={t}
                         locale={locale}
@@ -2426,7 +2195,7 @@ function ScheduleList({ start }) {
     );
 }
 
-function ScheduleDay({ day, items, labels, loaded, today, past, onOpenDay, t, locale }) {
+function ScheduleDay({ day, items, loaded, today, onOpenDay, t, locale }) {
     const planAt = useStore((s) => s.planAt);
     const ref = useDropTarget(dayDrop(dayStart(day), planAt, true));
     return (
@@ -2447,12 +2216,11 @@ function ScheduleDay({ day, items, labels, loaded, today, past, onOpenDay, t, lo
                 <span className="mnum">{day.getDate()}</span>
             </button>
             <div className="sched-items">
-                <DayLine labels={labels} past={past} onOpenDay={onOpenDay} />
                 {items.length ? (
                     items.map((b) => (
                         <ScheduleItem key={b.id} block={b} day={day} t={t} />
                     ))
-                ) : labels && labels.length ? null : (
+                ) : (
                     // A day whose events aren't in yet isn't an empty one.
                     <div className="sched-none">{loaded ? t("cal.nothingPlanned") : "…"}</div>
                 )}
@@ -2467,7 +2235,7 @@ function ScheduleItem({ block, day, t }) {
             <RoutineChip
                 block={block}
                 className="sched-item"
-                when={block.moment.time ? fmtTime(atMinutes(day, block.start)) : t("cal.allDay")}
+                when={block.moment.time ? fmtTime(atMinutes(day, block.start)) : null}
             />
         );
     return <ScheduleEntry block={block} day={day} t={t} />;
@@ -2547,7 +2315,7 @@ function ScheduleEntry({ block, day, t }) {
     // Timed blocks carry their minutes of the day; all-day ones don't.
     const allDay = block.start === undefined;
     const when = allDay
-        ? t("cal.allDay")
+        ? null
         : isTask && block.noEnd
           ? fmtTime(atMinutes(day, block.start))
           : block.event
@@ -2559,10 +2327,9 @@ function ScheduleEntry({ block, day, t }) {
         <button
             type="button"
             ref={ref}
-            className={`sched-item${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
+            className={`sched-item${allDay ? " whole" : ""}${isTask ? " planned" : ""}${past ? " past" : ""}${listOk ? " takes-tasks" : ""}`}
             style={{
                 "--c": colors.blockColor(block),
-                borderStyle: isTask ? "dashed" : "solid",
                 minHeight: scheduleItemHeight(
                     allDay ? null : block.end - block.start,
                 ),
@@ -2585,13 +2352,16 @@ function ScheduleEntry({ block, day, t }) {
             // A dragged item opens on pointer release (the drag code); the keyboard and assistive technology click.
             onClick={(e) => (!movable || isKeyboardClick(e)) && open()}
         >
-            <span className="sched-title">{title}</span>
+            <span className="sched-title">
+                {markIcon(block)}
+                <span className="ellipsis">{title}</span>
+            </span>
             {block.overdue ? (
                 <span className="sched-when">
                     <OverdueMark task={block.task} locale={locale} time />
                 </span>
             ) : (
-                <span className="sched-when">{when}</span>
+                when && <span className="sched-when">{when}</span>
             )}
             {(tasks.length > 0 || (ins !== null && block.kind === "slot")) && (
                 <ul className="sched-tasks" ref={listRef}>

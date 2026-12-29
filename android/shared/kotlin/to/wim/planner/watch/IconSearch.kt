@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * The icon set of routines and compact calendars: names, groups and search (Windows: lib/icons.js).
+ * The icon set of routines: names, groups and search (Windows: lib/icons.js).
  * The icons themselves: [IconSet]; the keys, groups and terms: [IconCatalog] (both generated).
  */
 object IconSearch {
@@ -63,8 +63,8 @@ object IconSearch {
         }.sortedBy { it.second }.map { it.first }
     }
 
-    /** The icons already in use (routines and compact calendars), once each, unknown keys left out. */
-    fun used(vararg lists: List<String?>): List<String> = lists.flatMap { it }.filterNotNull().filter(::isIcon).distinct()
+    /** The icons already in use, once each, unknown keys left out. */
+    fun used(icons: List<String?>): List<String> = icons.filterNotNull().filter(::isIcon).distinct()
 
     private val MARKS = Regex("\\p{Mn}+")
     private val SPACE = Regex("\\s+")

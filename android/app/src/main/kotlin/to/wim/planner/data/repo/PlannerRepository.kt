@@ -748,16 +748,18 @@ class PlannerRepository(
 
     // ---------------------------------------------------------------- loading
 
-    /**
-     * Loads calendars, events of [from, to), tasks and time entries; each source fails on its own.
-     * [manual] (pull to refresh) loads Toggl at once instead of waiting for its 5 minutes.
-     * [keepRest]: what was loaded before next to [from, to) stays (see [LoadedSpan]); false keeps only the new load.
-     */
     /** The stretch the last [refresh] asked for (the rest of what is loaded was kept from before). */
     @Volatile private var lastWindow: Pair<Long, Long>? = null
 
-    suspend fun refresh(from: Long, to: Long, manual: Boolean = false, keepRest: Boolean = true) = loadMutex.withLock {
-        if (demo != null) return@withLock demoRefresh(demo, from, to, keepRest)
+    /**
+     * Loads calendars, events of [from, to), tasks and time entries; each source fails on its own.
+     * [manual] (pull to refresh) loads Toggl at once instead of waiting for its 5 minutes.
+     * [keepRest]: what was loaded before next to [from, to) stays (see [LoadedSpan]), all of it with [keepAll]
+     * (Planning's long list); false keeps only the new load.
+     */
+    suspend fun refresh(from: Long, to: Long, manual: Boolean = false, keepRest: Boolean = true, keepAll: Boolean = false) = loadMutex.withLock {
+        val most = if (keepAll) Long.MAX_VALUE else LoadedSpan.MAX_DAYS * Dates.DAY
+        if (demo != null) return@withLock demoRefresh(demo, from, to, keepRest, most)
         if (!accounts.isConnected(Service.GOOGLE)) return@withLock
         // A sign-out while this load runs: what it read belongs to the account that left.
         val session = sessions
@@ -798,7 +800,7 @@ class PlannerRepository(
             val (events, tasks, entries) = keepQueued(evJob.await(), taskJob.await().tasks, timeJob.await().first)
             val (_, schemas, cuUsers) = taskJob.await()
             // What was loaded before stays next to the new stretch (LoadedSpan), up to a few months.
-            val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to) else from to to
+            val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to, most) else from to to
             val allEvents = LoadedSpan.merge(old.events, events, from, to, span, { it.start }, { it.end }, { it.key })
             val allEntries = LoadedSpan.merge(old.entries, entries, from, to, span, { it.start }, { it.start }, { it.id }, keep = { !it.running })
             val (_, timeSchemas) = timeJob.await()
@@ -856,8 +858,44 @@ class PlannerRepository(
         followMovedHosts(from, to)
     }
 
+    /**
+     * Only the events of what is missing of [from, to) beside the loaded stretch, for the Planning list that
+     * scrolls on: no tasks, time or calendars again, and no loading sign. False when it can't now.
+     */
+    suspend fun loadStretch(from: Long, to: Long): Boolean = loadMutex.withLock {
+        val z = zone()
+        val old = placedIn(_state.value.data, z)
+        if (old.rangeTo <= old.rangeFrom) return@withLock false
+        val (start, end) = LoadedSpan.missing(old.rangeFrom, old.rangeTo, from, to) ?: return@withLock true
+        val session = sessions
+        val editSeq = eventEdits.seq
+        val startedAt = clock()
+        val events = if (demo != null) {
+            delay(demo.loadMs)
+            if (demo.offline) return@withLock false
+            demo.load(start, end).first
+        } else {
+            if (!accounts.isConnected(Service.GOOGLE)) return@withLock false
+            val phone = device?.let { d -> runCatching { d.calendars() }.getOrNull() }.orEmpty()
+            val errors = java.util.concurrent.ConcurrentHashMap<String, LoadError>()
+            val found = loadEvents(old.calendars, phone, _settings.value, start, end, old, errors)
+            // Without network nothing came: the list ends here for now instead of showing empty weeks.
+            if (errors.isNotEmpty() && errors.size >= old.calendars.count { !DeviceCalendars.isDevice(it.id) }) return@withLock false
+            found
+        }
+        if (session != sessions || writes > 0) return@withLock false
+        val grown = {
+            val now = _state.value.data
+            val span = minOf(now.rangeFrom, start) to maxOf(now.rangeTo, end)
+            val kept = keepQueued(events, now.tasks, now.entries).first
+            withEdits(now.copy(events = LoadedSpan.merge(now.events, kept, start, end, span, { it.start }, { it.end }, { it.key }), rangeFrom = span.first, rangeTo = span.second), editSeq, startedAt)
+        }
+        setLoaded(grown(), grown)
+        true
+    }
+
     /** [refresh] in demo mode: the same keeping of what was loaded and of queued writes, from [DemoServer]. */
-    private suspend fun demoRefresh(server: DemoServer, from: Long, to: Long, keepRest: Boolean) {
+    private suspend fun demoRefresh(server: DemoServer, from: Long, to: Long, keepRest: Boolean, most: Long) {
         lastWindow = from to to
         val editSeq = eventEdits.seq
         val startedAt = clock()
@@ -873,7 +911,7 @@ class PlannerRepository(
         val src = server.data
         val loaded = server.load(from, to)
         val (events, tasks, entries) = keepQueued(loaded.first, loaded.second, loaded.third)
-        val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to) else from to to
+        val span = if (keepRest) LoadedSpan.span(old.rangeFrom, old.rangeTo, from, to, most) else from to to
         val (aFrom, aTo) = aheadWindow()
         val data = old.copy(
             calendars = src.calendars,

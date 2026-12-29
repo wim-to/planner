@@ -5,7 +5,7 @@
 
 import { isStatus, statusKind } from './statusEvents.js';
 import { routineCalendars } from './routineEvents.js';
-import { labelKind } from './dayLabels.js';
+import { compareBlocks, coversDay, eventPlace, momentPlace, taskPlace } from './wholeDay.js';
 import { byDeadline } from './taskOrder.js';
 import { addDays, addMinutes, dayStart, offsetISO, parseAny, isDateOnly, ymd, minutesOfDay, sameDay } from './dates.js';
 
@@ -733,16 +733,16 @@ export function overdueTasks(tasks, today) {
  * eventsLoadedOn). With `projects` (the settings' projects) a slot block gets its `projectId`, by
  * the project name in its description. A status event's kind is 'away', 'focus' or 'location'. Returns {allDay: [...], timed: [...with col/cols]} in minutes of the day.
  * An open task stays on its own day, in its time slot or meeting too (Wim, 2026-12-12). With `today`,
- * one without a deadline whose planning ended before today (`carriesOver`) also shows on today first
+ * one without a deadline whose planning ended before today (`carriesOver`) also shows on today
  * in the all-day row, loose, as a block with `overdue: true` (Wim, 2026-12-08). That block has its own
  * id, so weekLayout never joins it with the one on its own day into one bar (Wim, 2026-12-22).
- * `labels`: what goes on the day line instead (a working location, a whole day away, an all-day
- * event of a compact calendar; `compact(calId, type)` from lib/dayLabels.js), each {type: 'label', id, kind, event}.
+ * The all-day row goes in the order of lib/wholeDay.js: the calendars' (`calRank`), tasks and routines last;
+ * out of office for the whole day and a working location stand there too. Each of its blocks has a `place`.
  * `routineMoments(day)`: the routines planned on the day (lib/routines.js calendarMoments), each a
  * block {type: 'routine', id, moment}: with a time as long as its Google event, or one row high (as a
  * task without an end), without one in the all-day row. Their events are left out of the events.
  */
-export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, compact, routineMoments }) {
+export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects, today, calRank, routineMoments }) {
   const d0 = dayStart(day);
   const d1 = addDays(d0, 1);
   const byKey = Object.fromEntries(tasks.map((t) => [t.key, t]));
@@ -750,8 +750,6 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
   const linked = new Set(Object.keys(meetings || {}));
   const allDay = [];
   const timed = [];
-  // Holidays, birthdays, a whole day away and the working location: the day line (lib/dayLabels.js).
-  const labels = [];
   // At least 15 minutes high, counted from where the block starts on this day; `shownEnd` is the
   // real end, for a text that names the time (the Agenda list: "15:00 – 15:10", not 15:15).
   const clip = (start, end) => {
@@ -767,11 +765,6 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     if (!(ev.start < d1 && ev.end > d0)) continue;
     // A planned routine is drawn as the routine (routineMoments), not as an event.
     if (ev.routineId && routineMoments) continue;
-    const label = labelKind(ev, d0, d1, compact);
-    if (label) {
-      labels.push({ type: 'label', id: `ev:${ev.calId}:${ev.id}`, kind: label, event: ev });
-      continue;
-    }
     const kind = eventKind(ev, projects);
     // A routine's event without routineMoments is drawn as an ordinary event.
     const block = { type: 'event', id: `ev:${ev.calId}:${ev.id}`, event: ev, kind: kind === 'routine' ? 'event' : kind, tasks: [] };
@@ -784,18 +777,16 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     } else if (hostsTasks(ev, projects)) {
       block.tasks = meetingTasks(meetings, ev, byKey);
     }
-    if (ev.allDay) allDay.push(block);
+    if (block.kind === 'slot' ? ev.allDay : coversDay(ev, d0, d1)) allDay.push({ ...block, place: eventPlace(ev, calRank) });
     else timed.push({ ...block, ...clip(ev.start, ev.end) });
   }
   const loaded = eventsLoadedOn(day, loadedRange);
-  const overdue = [];
   if (today && loaded && sameDay(d0, today)) {
     for (const task of overdueTasks(tasks, today)) {
       if (inSlot.has(task.key) || timed.some((b) => b.tasks.includes(task))) continue;
-      overdue.push({ type: 'task', id: `task:${task.key}@today`, task, overdue: true });
+      allDay.push({ type: 'task', id: `task:${task.key}@today`, task, overdue: true, place: taskPlace(task.title, taskTimes(task).start, true) });
     }
   }
-  allDay.unshift(...overdue);
   for (const task of loaded ? tasks : []) {
     if (task.done || inSlot.has(task.key)) continue;
     const tt = taskTimes(task);
@@ -805,14 +796,14 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     if (!(tt.start < d1 && tt.end > d0)) continue;
     if (linked.has(task.key) && timed.some((b) => b.type === 'event' && b.kind !== 'slot' && b.tasks.includes(task))) continue;
     const block = { type: 'task', id: `task:${task.key}`, task };
-    if (tt.allDay) allDay.push(block);
+    if (tt.allDay) allDay.push({ ...block, place: taskPlace(task.title, tt.start) });
     else if (noEnd(task)) timed.push({ ...block, noEnd: true, ...clip(tt.start, tt.end) });
     else timed.push({ ...block, ...clip(tt.start, tt.end) });
   }
-  for (const m of routineMoments ? routineMoments(d0) : []) {
+  for (const [i, m] of (routineMoments ? routineMoments(d0) : []).entries()) {
     const block = { type: 'routine', id: m.id, moment: m };
     if (!m.time) {
-      allDay.push(block);
+      allDay.push({ ...block, place: momentPlace(i) });
       continue;
     }
     const [h, min] = m.time.split(':').map(Number);
@@ -823,7 +814,7 @@ export function dayBlocks({ day, events, tasks, meetings, loadedRange, projects,
     if (ev && ev.minutes) timed.push({ ...block, ...clip(start, addMinutes(start, ev.minutes)) });
     else timed.push({ ...block, noEnd: true, ...clip(start, addMinutes(start, NO_END_MINUTES)) });
   }
-  return { allDay, timed: layoutColumns(timed), labels };
+  return { allDay: allDay.sort(compareBlocks), timed: layoutColumns(timed) };
 }
 
 // Dragging.
@@ -936,9 +927,9 @@ export const CHIP_LINE = 18;
 /**
  * The height of an item in the Planning list: it grows with the item's length,
  * from 44 px for a short one up to 112 px from four hours on, so a long event never takes the
- * screen. An all-day item (`minutes` null) is medium high: 64 px.
+ * screen. An all-day item (`minutes` null) is one slim line: 36 px (Wim, 2026-12-29).
  */
-export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17, allDay: 64 };
+export const SCHEDULE_ITEM = { min: 44, max: 112, perHour: 17, allDay: 36 };
 export function scheduleItemHeight(minutes) {
   if (minutes == null) return SCHEDULE_ITEM.allDay;
   const h = SCHEDULE_ITEM.min + (Math.max(0, minutes) / 60) * SCHEDULE_ITEM.perHour;
@@ -948,16 +939,15 @@ export function scheduleItemHeight(minutes) {
 /**
  * The "Planning" list (as Google Calendar's schedule): for each of `days`, its items in order
  * (all-day first, then by start). A day without items is left out, except today; a day whose
- * events are not loaded yet is left out too. Returns [{day, items, labels}]; a day with only labels
- * (a holiday, a day away) shows too, as its line.
+ * events are not loaded yet is left out too. Returns [{day, items}].
  */
 export function scheduleDays({ days, today, ...data }) {
   const out = [];
   for (const day of days) {
     if (!eventsLoadedOn(day, data.loadedRange)) continue;
-    const { allDay, timed, labels } = dayBlocks({ day, today, ...data });
+    const { allDay, timed } = dayBlocks({ day, today, ...data });
     const items = [...allDay, ...timed.sort((a, b) => a.start - b.start)];
-    if (items.length || labels.length || sameDay(day, today)) out.push({ day, items, labels });
+    if (items.length || sameDay(day, today)) out.push({ day, items });
   }
   return out;
 }

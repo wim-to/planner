@@ -67,6 +67,13 @@ object LoadedSpan {
         }
     }
 
+    /** The part of [from, to) that is still missing next to what is loaded, on one side at a time; null when all of it is there. */
+    fun missing(loadedFrom: Long, loadedTo: Long, from: Long, to: Long): Pair<Long, Long>? = when {
+        from < loadedFrom -> from to loadedFrom
+        to > loadedTo -> loadedTo to to
+        else -> null
+    }
+
     /** True when the days [dayFrom, dayTo) are loaded but come within [marginMs] of an edge of what is loaded. */
     fun nearEdge(dayFrom: Long, dayTo: Long, spanFrom: Long, spanTo: Long, marginMs: Long = PREFETCH_DAYS * Dates.DAY): Boolean =
         spanTo > spanFrom && dayFrom >= spanFrom && dayTo <= spanTo && (dayFrom - spanFrom < marginMs || spanTo - dayTo < marginMs)

@@ -806,15 +806,6 @@
     <string name="claude_step2">Plak het adres en laat de andere velden leeg.</string>
     <string name="claude_step3">Kies Verbinden en meld je aan met het Google-account dat je in Planner gebruikt.</string>
     <!-- The day line: "Compact tonen" in Settings › Calendars (Wim, 2026-12-09). -->
-    <string name="settings_compact">Compact tonen</string>
-    <string name="compact_section">Compact</string>
-    <string name="compact_hint">Hele-dag-items staan als icoontje bij de datum</string>
-    <string name="compact_preview">Voorbeeld</string>
-    <string name="compact_sample_all_day">Teamdag</string>
-    <string name="compact_sample_meeting">Overleg</string>
-    <string name="compact_sample_location">Thuis</string>
-    <string name="compact_icon">Icoon</string>
-    <string name="compact_types">Afspraaktypes compact tonen</string>
     <!-- Meeting notes (2026-12-10). -->
     <string name="notes_title">Vergaderverslagen</string>
     <string name="notes_choose">Database voor verslagen kiezen</string>
@@ -960,6 +951,8 @@
     <string name="routine_keep">Blijven herinneren</string>
     <string name="routine_keep_hint">Elke 30 minuten opnieuw, de rest van de dag.</string>
     <string name="routine_icon">Icoon</string>
+    <string name="routine_next">Volgende herhaling</string>
+    <string name="routine_this_one">Deze herhaling</string>
     <string name="routine_history">Geschiedenis</string>
     <string name="routine_streak_day">dagen op rij</string>
     <string name="routine_streak_week">weken op rij</string>
@@ -1187,6 +1180,7 @@
     <string name="routine_no_calendar">Deze categorie heeft nog geen agenda. Kies er een in Instellingen › Routines.</string>
     <string name="routine_toast_open">%1$s weer te doen</string>
     <string name="routine_entry_deleted">Registratie verwijderd</string>
+    <string name="routine_entry_changed">Status aangepast</string>
     <string name="routine_default_duration">Standaardduur (minuten)</string>
     <string name="routine_cat_color_project">Kleur van het project</string>
     <string name="routine_sources_none">Nog geen routinedatabases.</string>

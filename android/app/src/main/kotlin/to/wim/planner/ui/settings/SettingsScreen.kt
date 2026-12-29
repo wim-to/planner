@@ -11,19 +11,14 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -35,11 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
@@ -55,14 +46,9 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.FlightTakeoff
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
@@ -70,15 +56,12 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.WbTwilight
-import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -94,34 +77,23 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -129,11 +101,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -141,7 +110,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
@@ -154,7 +122,6 @@ import to.wim.planner.data.auth.AccountState
 import to.wim.planner.data.auth.AccountStatus
 import to.wim.planner.data.auth.Accounts
 import to.wim.planner.data.auth.Service
-import to.wim.planner.data.model.AccountGroups
 import to.wim.planner.data.model.AppLanguage
 import to.wim.planner.data.model.BirthdayAlert
 import to.wim.planner.data.model.CalendarInfo
@@ -163,10 +130,8 @@ import to.wim.planner.data.model.CalendarPref
 import to.wim.planner.data.model.DeviceNotify
 import to.wim.planner.data.model.SourceColors
 import to.wim.planner.data.model.ClaudeConnector
-import to.wim.planner.data.model.DayLabels
 import to.wim.planner.data.model.DeviceCalendars
 import to.wim.planner.data.model.DisplayFormat
-import to.wim.planner.data.model.GoogleTasksSource
 import to.wim.planner.data.model.GtaskTimes
 import to.wim.planner.data.model.GttError
 import to.wim.planner.data.model.ListReorder
@@ -174,22 +139,17 @@ import to.wim.planner.data.model.NotifySettings
 import to.wim.planner.data.model.PlannerSettings
 import to.wim.planner.data.model.Project
 import to.wim.planner.data.model.SettingsCodec
-import to.wim.planner.data.model.SharedCalendars
 import to.wim.planner.data.repo.Notice
 import to.wim.planner.data.repo.TogglConnect
 import to.wim.planner.ui.Format
-import to.wim.planner.ui.components.CheckSwitch
 import to.wim.planner.ui.components.MoveArrows
 import to.wim.planner.ui.components.ChoiceRow
-import to.wim.planner.ui.components.CheckRow
 import to.wim.planner.ui.components.ColorDot
 import to.wim.planner.ui.components.ConfirmDialog
 import to.wim.planner.ui.components.ConnectedChoice
 import to.wim.planner.ui.components.FullScreenDialog
-import to.wim.planner.ui.components.IconPicker
 import to.wim.planner.ui.components.IconTooltip
 import to.wim.planner.ui.components.InputSheet
-import to.wim.planner.ui.components.LocalPageScrollArea
 import to.wim.planner.ui.components.LocalTileColor
 import to.wim.planner.ui.components.MainSwitchRow
 import to.wim.planner.ui.components.OptionsMenu
@@ -207,14 +167,11 @@ import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.components.openWeb
 import to.wim.planner.ui.components.rememberKept
 import to.wim.planner.ui.components.tile
-import to.wim.planner.ui.routines.usedIcons
 import to.wim.planner.ui.theme.AppShapes
 import to.wim.planner.ui.theme.Motion
 import to.wim.planner.ui.theme.rememberReducedMotion
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.PlannerViewModel
-import to.wim.planner.watch.CompactIcons
-import java.time.LocalDate
 import java.util.UUID
 
 /** Instellingen: accounts, calendars, projects, notifications, display, export and import. */
@@ -226,8 +183,6 @@ fun SettingsScreen(
     accounts: Map<Service, AccountState>,
     onSignIn: (Service) -> Unit,
     onDismiss: () -> Unit,
-    /** The calendars with an out of office or working location among the loaded events ([DayLabels.typeCalendars]). */
-    statusCals: Set<String> = emptySet(),
     /** The page to open on (the Routines tab's setup opens Routines). */
     start: SettingsPage? = null,
     /** With a project's part as [start] (the first-run setup): that project's page; Back closes Settings there. */
@@ -362,7 +317,7 @@ fun SettingsScreen(
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 val sub = SettingsOverview.sub(shown, acct)
                 if (acct != null && sub == SettingsOverview.Sub.CALENDAR) {
-                    CalendarPage(vm, settings, calendars, acct, acct in statusCals, onColor = { colorFor = it })
+                    CalendarPage(settings, calendars, acct, onColor = { colorFor = it })
                     return@Column
                 }
                 if (acct != null && sub == SettingsOverview.Sub.GOOGLE_ACCOUNT) {
@@ -388,7 +343,7 @@ fun SettingsScreen(
                     )
                     SettingsPage.CALENDARS -> {
                         if (calendars.isEmpty()) Text(stringResource(R.string.calendars_none), Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), statusCals, onOpen = { calPage = it; calFrom = null; page = SettingsPage.CALENDAR })
+                        OrderPage(vm, settings, calendars, accountLists[Service.GOOGLE].orEmpty(), onOpen = { calPage = it; calFrom = null; page = SettingsPage.CALENDAR })
                     }
                     SettingsPage.CALENDAR_VIEW -> CalendarViewPage(vm, settings)
                     SettingsPage.SLOTS -> ProjectList(settings, SettingsPage.PROJECT_SLOTS, calendars) { openPart(it, SettingsPage.PROJECT_SLOTS, SettingsPage.SLOTS) }
@@ -756,14 +711,12 @@ internal fun ProjectPage(vm: PlannerViewModel, p: Project, calendars: List<Calen
 private class OrderItem(val key: String, val title: String, val subtitle: String?, val onClick: (() -> Unit)? = null, val leading: @Composable () -> Unit)
 
 /**
- * Volgorde (Wim, 2026-12-12): one list over every account in two parts. Agenda's: the ordinary
- * calendars, in the order lists, the filter and calendar choices show them (`calOrder`). Compact:
- * the compact calendars and each calendar's compact out of office and working location, the order
- * of the day line's icons everywhere (`compactOrder`). Rows move by their handle or TalkBack's
- * up and down; Klaar in the top bar goes back. Windows: OrderEditor in Settings.jsx.
+ * Volgorde (Wim, 2026-12-12): one list over every account, in the order lists, the filter, calendar
+ * choices and the whole-day items of a day show them (`calOrder`). Rows move by their handle or
+ * TalkBack's up and down; Klaar in the top bar goes back. Windows: OrderEditor in Settings.jsx.
  */
 @Composable
-private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, googleAccounts: List<AccountInfo>, statusCals: Set<String>, onOpen: (String) -> Unit) {
+private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, googleAccounts: List<AccountInfo>, onOpen: (String) -> Unit) {
     val colorOf = { c: CalendarInfo -> hexColor(settings.cal[c.id]?.color ?: c.color) }
     val several = googleAccounts.size > 1
     val phoneLabel = stringResource(R.string.device_calendar_label)
@@ -774,30 +727,12 @@ private fun OrderPage(vm: PlannerViewModel, settings: PlannerSettings, calendars
             else -> null
         }
     }
-    val plain = CalendarOrder.sort(calendars, settings).filter { !DayLabels.compactOn(settings, it.id) }
-    val entries = DayLabels.entries(settings, calendars, { true }, statusCals)
-    val away = stringResource(R.string.kind_away)
-    val location = stringResource(R.string.kind_location)
+    val plain = CalendarOrder.sort(calendars, settings)
     if (plain.isNotEmpty()) {
         // No "Calendars" heading under the page's own title "Calendars" (Wim, 2026-12-16: spacing).
         OrderList(
             plain.map { c -> OrderItem(c.id, c.name, accountOf(c), onClick = { onOpen(c.id) }) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(colorOf(c), size = 20) } } },
         ) { from, to -> vm.updateSettings { s -> s.copy(calOrder = ListReorder.move(plain.map { it.id }, from, to)) } }
-    }
-    if (entries.isNotEmpty()) {
-        SectionTitle(stringResource(R.string.compact_section))
-        OrderList(
-            entries.map { e ->
-                val name = when (e.kind) {
-                    DayLabels.Kind.CALENDAR -> e.cal.name
-                    DayLabels.Kind.AWAY -> away
-                    DayLabels.Kind.LOCATION -> location
-                }
-                // A type's row names its calendar; with several accounts every row names its account.
-                val sub = listOfNotNull(e.cal.name.takeIf { e.kind != DayLabels.Kind.CALENDAR }, accountOf(e.cal)).joinToString(" · ").ifEmpty { null }
-                OrderItem(e.key, name, sub, onClick = { onOpen(e.cal.id) }) { Icon(entryIcon(settings, e), null, Modifier.size(24.dp), tint = colorOf(e.cal)) }
-            },
-        ) { from, to -> vm.updateSettings { s -> s.copy(compactOrder = ListReorder.move(entries.map { it.key }, from, to)) } }
     }
 }
 
@@ -857,164 +792,19 @@ private fun OrderList(items: List<OrderItem>, onMove: (Int, Int) -> Unit) {
 /** The least height of a row of [OrderList]. */
 private val OrderRowHeight = 56.dp
 
-/** The icon of an entry of the Compact list: its calendar's own, a plane, or a house for the working location. */
-private fun entryIcon(settings: PlannerSettings, e: DayLabels.Entry): ImageVector = when (e.kind) {
-    DayLabels.Kind.CALENDAR -> CompactIcons.of(DayLabels.calIcon(settings, e.calId))
-    DayLabels.Kind.AWAY -> Icons.Outlined.FlightTakeoff
-    DayLabels.Kind.LOCATION -> Icons.Outlined.Home
-}
-
-/**
- * A calendar's own page (Wim, 2026-12-10): its colour, "Compact tonen" and, when on, its icon; for
- * a person's calendar also whether out of office and working location show compactly. Windows:
- * CalendarPage in Settings.jsx.
- */
+/** A calendar's own page (Wim, 2026-12-10): its colour. Windows: CalendarPage in Settings.jsx. */
 @Composable
-private fun CalendarPage(vm: PlannerViewModel, settings: PlannerSettings, calendars: List<CalendarInfo>, calId: String, seen: Boolean, onColor: (String) -> Unit) {
+private fun CalendarPage(settings: PlannerSettings, calendars: List<CalendarInfo>, calId: String, onColor: (String) -> Unit) {
     val cal = calendars.firstOrNull { it.id == calId } ?: return
-    val pref = settings.cal[calId] ?: CalendarPref()
-    val color = hexColor(pref.color ?: cal.color)
-    val update = { f: (CalendarPref) -> CalendarPref -> vm.updateSettings { s -> s.copy(cal = s.cal + (calId to f(s.cal[calId] ?: CalendarPref()))) } }
-    val compact = DayLabels.compactOn(settings, calId)
-    val types = DayLabels.hasTypes(cal, seen)
-    CompactPreview(
-        DayLabels.preview(compact, if (types) pref.away else null, if (types) pref.location else null),
-        DayLabels.calIcon(settings, calId),
-        color,
-    )
-    // The standard gap between two groups (Wim, 2026-12-16: the preview and Kleur stuck together).
-    Spacer(Modifier.size(16.dp))
+    val color = hexColor(settings.cal[calId]?.color ?: cal.color)
     TileGroup {
         SettingRow(
             title = stringResource(R.string.color),
             onClick = { onColor(calId) },
             leading = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(color, size = 20) } },
         )
-        SwitchRow(
-            title = stringResource(R.string.settings_compact),
-            subtitle = stringResource(R.string.compact_hint),
-            checked = compact,
-            onChange = { on -> update { DayLabels.withCompact(it, calId, on) } },
-        )
-    }
-    if (compact) {
-        val chosen = DayLabels.calIcon(settings, calId)
-        SectionTitle(stringResource(R.string.compact_icon))
-        TileGroup {
-            Tile {
-                IconPicker(chosen, { key -> update { DayLabels.withIcon(it, calId, key) } }, usedIcons(vm, settings), stringResource(R.string.compact_icon), color)
-            }
-        }
-    }
-    if (types) {
-        SectionTitle(stringResource(R.string.compact_types))
-        TileGroup {
-            SwitchRow(
-                title = stringResource(R.string.kind_away),
-                checked = pref.away,
-                onChange = { on -> update { DayLabels.withType(it, DayLabels.Kind.AWAY, on) } },
-                leading = { Icon(Icons.Outlined.FlightTakeoff, null, tint = color) },
-            )
-            SwitchRow(
-                title = stringResource(R.string.kind_location),
-                checked = pref.location,
-                onChange = { on -> update { DayLabels.withType(it, DayLabels.Kind.LOCATION, on) } },
-                leading = { Icon(Icons.Outlined.Home, null, tint = color) },
-            )
-        }
     }
     Spacer(Modifier.size(16.dp))
-}
-
-/**
- * A sample day at the top of a calendar's page that follows its switches (Wim, 2026-12-12, instead
- * of help text): what goes to an icon at the date, what stays in the all-day row and that events
- * with a time stay in the grid. Windows: CompactPreview in Settings.jsx.
- */
-@Composable
-private fun CompactPreview(preview: DayLabels.Preview, iconKey: String, color: Color) {
-    val today = LocalDate.now()
-    val names = mapOf(
-        "calendar" to stringResource(R.string.compact_sample_all_day),
-        "location" to stringResource(R.string.compact_sample_location),
-        "away" to stringResource(R.string.kind_away),
-        "meeting" to stringResource(R.string.compact_sample_meeting),
-    )
-    val title = stringResource(R.string.compact_preview)
-    val line = MaterialTheme.colorScheme.outlineVariant
-    val hours = listOf(9, 10, 11, 12)
-    val hourHeight = 32.dp
-    // The page's first heading, at its top as Thema on Weergave.
-    SectionTitle(title, padding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 8.dp))
-    TileGroup {
-        Tile(padding = PaddingValues(12.dp)) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp))
-                    .clearAndSetSemantics { contentDescription = title },
-            ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(Format.dayShort(today), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(today.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 4.dp))
-                    preview.icons.forEach { k ->
-                        val icon = when (k) {
-                            "away" -> Icons.Outlined.FlightTakeoff
-                            "location" -> Icons.Outlined.Home
-                            else -> CompactIcons.of(iconKey)
-                        }
-                        Icon(icon, null, Modifier.size(16.dp), tint = color)
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(line))
-                if (preview.allDay.isNotEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        preview.allDay.forEach { k ->
-                            Text(
-                                names.getValue(k),
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(line))
-                }
-                Box(Modifier.fillMaxWidth().height(hourHeight * (hours.size - 1) + 14.dp).padding(top = 6.dp)) {
-                    hours.forEachIndexed { i, h ->
-                        Text(
-                            Format.hourLabel(h),
-                            Modifier.width(44.dp).offset(y = hourHeight * i - 6.dp).padding(end = 6.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                        )
-                    }
-                    Box(Modifier.offset(x = 44.dp).width(1.dp).height(hourHeight * (hours.size - 1)).background(line))
-                    preview.timed.forEach { b ->
-                        val away = b.kind == "away"
-                        Text(
-                            names.getValue(b.kind) + " · " + Format.minuteLabel(b.hour * 60),
-                            Modifier.padding(start = 50.dp, end = 6.dp).offset(y = hourHeight * (b.hour - hours[0]) + 2.dp)
-                                .fillMaxWidth().height(hourHeight - 4.dp).clip(RoundedCornerShape(6.dp))
-                                .background(color.copy(alpha = if (away) 0.10f else 0.22f))
-                                .then(if (away) Modifier.drawBehind {
-                                    val gap = 8.dp.toPx()
-                                    var x = -size.height
-                                    while (x < size.width) {
-                                        drawLine(color.copy(alpha = 0.18f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 3.dp.toPx())
-                                        x += gap
-                                    }
-                                } else Modifier)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 /**

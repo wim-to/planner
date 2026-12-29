@@ -235,7 +235,7 @@ export function normalizeSettings(input) {
   out.showArchiveAction = true;
   // The summary strip on top of Routines, Taken and Tijd (Weergave › Overzicht bovenaan, lib/stats.js).
   out.showStats = x.showStats !== false;
-  // The order of the Compact list (the day line's icons, lib/dayLabels.js): entry keys.
+  // Written by versions before 2026-12-29, for their Compact list; kept for those, no longer used.
   if ('compactOrder' in x) out.compactOrder = Array.isArray(x.compactOrder) ? x.compactOrder.filter((k) => typeof k === 'string') : [];
   // The user's order of the calendars (Settings › Agenda's › Volgorde, lib/calendars.js): ids.
   if ('calOrder' in x) out.calOrder = Array.isArray(x.calOrder) ? x.calOrder.filter((k) => typeof k === 'string') : [];

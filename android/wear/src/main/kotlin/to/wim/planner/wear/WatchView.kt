@@ -189,33 +189,8 @@ object WatchView {
     fun next(s: WatchSnapshot, now: Long): WatchItem? =
         s.days.asSequence()
             .flatMap { it.items.asSequence() }
-            .filter { !it.allDay && !it.slot && it.taskId == null && it.routine == null && it.label == null && it.end > now }
+            .filter { !it.allDay && !it.slot && it.taskId == null && it.routine == null && it.end > now }
             .minByOrNull { it.start }
-
-    /** The order of labels from phones of before 2026-12-10, which send no [WatchItem.labelRank]. */
-    private val LEGACY_ORDER = listOf(WatchItem.BIRTHDAY, WatchItem.HOLIDAY, WatchItem.AWAY, WatchItem.LOCATION)
-
-    /** The most icons the day line shows on the watch; with more, a small dot follows them (Wim, 2026-12-12). */
-    const val LABEL_SLOTS = 4
-
-    /**
-     * The day line on the watch (Wim, 2026-12-09; 2026-12-10): one icon per entry of the phone's
-     * Compact list ([WatchItem.labelKey]: two birthdays share a cake, out of office of two calendars
-     * are two planes), in its order ([WatchItem.labelRank]). The first [LABEL_SLOTS] when they fit,
-     * else those and the number of the rest, which shows as a dot. Empty when the day has none.
-     */
-    fun labelLine(items: List<WatchItem>): Pair<List<WatchItem>, Int> {
-        val labels = items.filter { it.label != null }
-            .withIndex()
-            .sortedWith(compareBy({ it.value.labelRank }, { LEGACY_ORDER.indexOf(it.value.label) }, { it.index }))
-            .map { it.value }
-            .distinctBy { it.labelKey ?: "${it.label}:${it.key}" }
-        if (labels.size <= LABEL_SLOTS) return labels to 0
-        return labels.take(LABEL_SLOTS) to labels.size - LABEL_SLOTS
-    }
-
-    /** A day's items without the day line's. */
-    fun listed(items: List<WatchItem>): List<WatchItem> = items.filter { it.label == null }
 
     /**
      * A planned task the phone moved to the top of today because its planned day has passed and it

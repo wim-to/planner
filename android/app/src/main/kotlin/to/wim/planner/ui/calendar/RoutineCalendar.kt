@@ -65,10 +65,10 @@ import to.wim.planner.data.model.Routine
 import to.wim.planner.data.model.RoutineCat
 import to.wim.planner.data.model.RoutineEvents
 import to.wim.planner.data.model.Routines
+import to.wim.planner.data.model.ScheduleItemSize
 import to.wim.planner.ui.components.GroupCount
 import to.wim.planner.ui.components.GroupHeading
 import to.wim.planner.ui.components.IconTooltip
-import to.wim.planner.ui.components.SectionTitle
 import to.wim.planner.ui.components.hexColor
 import to.wim.planner.ui.drag.DragController
 import to.wim.planner.ui.drag.DragItem
@@ -174,7 +174,7 @@ private fun StateMark(state: String) {
     Icon(icon, null, tint = tint, modifier = Modifier.size(12.dp))
 }
 
-/** A moment as a row of the Planning list: icon, name, time (or Hele dag) and state, 48 dp high. */
+/** A moment as a row of the Planning list: icon, name, time and state; one slim line for the whole day. */
 @Composable
 fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     val open = LocalRoutineMoment.current
@@ -183,7 +183,7 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
     // As a planned task's item in the list (ScheduleItem): outlined in the category's colour.
     val color = pastColor(routineCatColor(m.routine) ?: MaterialTheme.colorScheme.outline, Routines.calendarPast(m.state))
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).plannedLook(color, calendarTones().panel, shape)
+        Modifier.fillMaxWidth().heightIn(min = if (m.time == null) ScheduleItemSize.ALL_DAY.dp else 48.dp).plannedLook(color, calendarTones().panel, shape)
             .clickable(role = Role.Button) { open(m) }
             .then(if (drag != null) Modifier.dragSource(drag) { DragItem.RoutineItem(m.routine, m) } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -193,8 +193,9 @@ fun RoutineScheduleRow(m: CalMoment, drag: DragController?) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(m.routine.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                (m.time ?: stringResource(R.string.all_day)) + " · " + state,
+            // For the whole day: one slim line, as an all-day event; its state is the mark at the end.
+            if (m.time != null) Text(
+                m.time + " · " + state,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

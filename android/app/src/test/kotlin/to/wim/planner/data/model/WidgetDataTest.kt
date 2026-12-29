@@ -62,9 +62,6 @@ class WidgetDataTest {
         val entries = listOf(entry("1", "goed", "08:05", "08:53"), entry("2", "delta", "08:53", "10:00"), entry("3", "delta", "10:00", null))
         val now = at("10:42")
         assertEquals(listOf("delta" to 109L, "goed" to 48L), WidgetData.perProject(entries, day, now, zone))
-        val worked = WidgetData.worked(entries, day, now, zone)
-        assertTrue(worked.last().running)
-        assertEquals(642, worked.last().to)
     }
 
     @Test
@@ -123,6 +120,27 @@ class WidgetDataTest {
         val (titles, more) = WidgetData.firstTitles(listOf(item("a", "09:00", "10:00"), item("b", "10:00", "11:00"), item("c", "11:00", "12:00")))
         assertEquals(listOf("a", "b"), titles)
         assertEquals(1, more)
+        // An all-day event comes after what has a time.
+        val holiday = item("holiday", "00:00", "23:59").copy(allDay = true, event = CalEvent("c", "h", "holiday", start = 0, end = 1, allDay = true))
+        assertEquals(listOf("a", "holiday") to 0, WidgetData.firstTitles(listOf(holiday, item("a", "09:00", "10:00"))))
+    }
+
+    @Test
+    fun `all-day events fold one line at a time until what has a time is in view (Wim, 2026-12-29)`() {
+        fun whole(id: String) = item(id, "00:00", "23:59").copy(allDay = true, event = CalEvent("c", id, id, start = 0, end = 1, allDay = true))
+        val today = listOf(whole("a"), whole("b"), whole("c"), whole("d"), item("meeting", "09:00", "10:00"))
+        val next = listOf(whole("e"), whole("f"), item("call", "09:00", "10:00"))
+        // Every line 10 high, a heading 5 above every day but today.
+        fun fold(room: Float, days: List<List<AgendaItem>> = listOf(today, next)) =
+            WidgetData.foldToFit(days, room, { if (it == 0) 0f else 5f }) { 10f }.map { d -> d.joinToString(" ") { it.title + if (it.more > 0) "+${it.more}" else "" } }
+        assertEquals(listOf("a b c d meeting", "e f call"), fold(85f))
+        assertEquals(listOf("a b c+1 meeting", "e f call"), fold(84f))
+        assertEquals(listOf("a b+2 meeting", "e f call"), fold(65f))
+        assertEquals(listOf("a+3 meeting", "e+1 call"), fold(45f))
+        // Never less than one, and a day below what is in view keeps all its lines.
+        assertEquals(listOf("a+3 meeting", "e+1 call", "a b c d meeting"), fold(20f, listOf(today, next, today)))
+        // A day that comes into view after the first two folds on its own.
+        assertEquals(listOf("e f call", "e f call", "a b+2 meeting"), fold(100f, listOf(next, next, today)))
     }
 
     @Test

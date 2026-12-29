@@ -1,4 +1,4 @@
-// The icon set of routines and compact calendars: names, groups and search (Android: IconSearch.kt).
+// The icon set of routines: names, groups and search (Android: IconSearch.kt).
 // The icons themselves come from lib/iconCatalog.js (generated, see scripts/gen-icons.mjs).
 import { ICON_GROUPS, ICON_LANGS, ICON_ROWS } from './iconCatalog.js';
 
@@ -54,7 +54,7 @@ export function searchIcons(query, lang) {
   return hits.sort((a, b) => a.rank - b.rank).map((h) => h.key);
 }
 
-/** The icons already in use (routines and compact calendars), once each, unknown keys left out. */
-export function usedIcons(...lists) {
-  return [...new Set(lists.flat().filter(isIcon))];
+/** The icons already in use (by routines), once each, unknown keys left out. */
+export function usedIcons(icons) {
+  return [...new Set(icons.filter(isIcon))];
 }

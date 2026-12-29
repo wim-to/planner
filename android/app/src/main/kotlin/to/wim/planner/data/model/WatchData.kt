@@ -153,11 +153,10 @@ object WatchData {
                     }
             ).distinctBy { it.title.trim().lowercase() to it.project }.take(MAX_STARTS)
 
-        val rank = DayLabels.rank(settings)
         return WatchSnapshot(
             at = now,
             days = days.map { (day, items) ->
-                WatchDay(day.toString(), items.map { a ->
+                WatchDay(day.toString(), Agenda.withoutLocation(items).map { a ->
                     val e = a.event
                     val cal = e?.let { ev -> d.calendars.firstOrNull { it.id == ev.calendarId } }
                     val project = e?.takeIf { !a.slot }?.projectId?.let(settings::project)
@@ -165,8 +164,7 @@ object WatchData {
                     val guests = e?.guests.orEmpty()
                     WatchItem(
                         key = a.key,
-                        // A working location's own label when it has one (the watch has words for the rest).
-                        title = a.event?.takeIf { a.label == DayLabels.Kind.LOCATION && it.place != StatusEvents.HOME }?.placeLabel?.ifEmpty { null } ?: a.title,
+                        title = a.title,
                         start = a.start,
                         end = a.end,
                         allDay = a.allDay,
@@ -186,16 +184,6 @@ object WatchData {
                         response = me?.let { it.response ?: WatchItem.NEEDS_ACTION },
                         guests = guests.take(WatchItem.GUESTS_MAX).map { g -> g.name?.takeIf { it.isNotBlank() } ?: g.email },
                         guestCount = guests.size,
-                        label = when (a.label) {
-                            DayLabels.Kind.CALENDAR -> WatchItem.CALENDAR
-                            DayLabels.Kind.LOCATION -> WatchItem.LOCATION
-                            DayLabels.Kind.AWAY -> WatchItem.AWAY
-                            null -> null
-                        },
-                        labelIcon = a.labelIcon?.takeIf { a.label == DayLabels.Kind.CALENDAR },
-                        labelKey = a.label?.let { k -> e?.let { DayLabels.entryKey(it.calendarId, k) } },
-                        labelRank = a.label?.let { k -> e?.let { rank(DayLabels.entryKey(it.calendarId, k)) } } ?: 0,
-                        labelColor = a.labelColor.takeIf { a.label != null },
                         canTime = e != null && eventTimeProject(e, a.slot, a.tasks, settings) != null,
                     ).let { item ->
                         // A planned routine: its own colour, icon and state, as on the phone (TickMarks.moment).

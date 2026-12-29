@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clickUpDetails, markdownBody } from './clickupDetails.js';
+import { taskPlaceName } from './clickup.js';
 
 test('markdown description becomes plain lines of every kind', () => {
   const md = '# Plan\n\nSome **bold** [link](https://x.y) text\n- item\n- [x] done\n- [ ] open\n1. first\n2. second\n> quote\n---\n```\ncode line\n```';
@@ -60,4 +61,12 @@ test('details: checklists count, subtasks, attachments, start and estimate', () 
 test('details of a bare task are empty', () => {
   const d = clickUpDetails({ id: 'x' }, 'UTC');
   assert.deepEqual(d, { body: null, checklists: [], subtasks: [], attachments: [], start: null, estimateMin: null });
+});
+
+test("a ClickUp task names its project and its list, once when they are the same (Wim, 2026-12-29)", () => {
+  const project = { name: 'Website' };
+  assert.equal(taskPlaceName({ src: 'clickup', listName: 'Sprint' }, project), 'Website · Sprint');
+  assert.equal(taskPlaceName({ src: 'clickup', listName: 'Website' }, project), 'Website');
+  assert.equal(taskPlaceName({ src: 'clickup', listName: 'Sprint' }, null), 'Sprint');
+  assert.equal(taskPlaceName({ src: 'gtasks', listName: 'Work' }, project), 'Website');
 });

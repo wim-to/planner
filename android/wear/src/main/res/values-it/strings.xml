@@ -101,8 +101,6 @@
         <item quantity="other">%d attività</item>
     </plurals>
     <!-- The day line's words for an out of office or working location without a title. -->
-    <string name="kind_away">Fuori sede</string>
-    <string name="kind_location">Luogo di lavoro</string>
     <!-- An appointment's place, tapped on its screen. -->
     <string name="open_maps">Apri in Google Maps</string>
     <!-- The watch's own Filter: which calendars and projects it shows. -->

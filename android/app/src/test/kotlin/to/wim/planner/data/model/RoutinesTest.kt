@@ -245,16 +245,55 @@ class RoutinesTest {
         assertEquals(listOf("08:00 planned -", "20:00 open -"), states(7, plan(null)))
     }
 
-    @Test fun `the status on the routine's screen is about today, never about a moment planned later`() {
+    @Test fun `the next occurrence is the first still to do, today or later, planned or not`() {
         fun plan(d: Int, time: String) = RoutineLog("ev:c|$d$time", "r1", "2026-12-$d", time, "planned", 1)
-        fun m(now: java.time.LocalDateTime, vararg logs: RoutineLog, r: Routine = pills) =
-            Routines.panelMoment(r, null, logs.toList(), now)?.let { "${it.day.drop(8)} ${it.time} ${it.state}" }
-        assertEquals("14 08:00 open", m(at(14, 8, 10), plan(15, "08:00")))
-        assertEquals("14 20:00 done", m(at(14, 21), done("r1", 14, "08:00"), done("r1", 14, "20:00"), plan(15, "08:00")))
-        assertEquals("14 21:00 planned", m(at(14, 21, 5), plan(14, "21:00")))
+        fun next(now: java.time.LocalDateTime, vararg logs: RoutineLog, r: Routine = pills) =
+            Routines.nextOccurrence(r, logs.toList(), now)?.let { "${it.day.drop(8)} ${it.time} ${it.state}" }
+        assertEquals("14 08:00 open", next(at(14, 8, 10), plan(15, "08:00")))
+        assertEquals("14 20:00 open", next(at(14, 8, 10), done("r1", 14, "08:00")))
+        // 08:00 is missed by now: it is in the history, not the next one.
+        assertEquals("14 20:00 open", next(at(14, 12)))
+        assertEquals("15 08:00 open", next(at(14, 21), done("r1", 14, "08:00"), done("r1", 14, "20:00")))
+        assertEquals("15 20:00 open", next(at(14, 21), done("r1", 14, "20:00"), done("r1", 15, "08:00", state = "skipped")))
+        assertEquals("14 21:00 planned", next(at(14, 21, 5), plan(14, "21:00")))
+        // Mondays only: a moment planned on another day comes first.
         val mondays = Routines.normalize(Routine(id = "r1", name = "Pillen", repeat = "days", days = listOf(1), times = listOf("08:00")))
-        assertNull(m(at(16, 8), plan(17, "08:00"), r = mondays))
-        assertEquals("16 09:00 planned", m(at(16, 8), plan(16, "09:00"), r = mondays))
+        assertEquals("16 09:00 planned", next(at(16, 8), plan(16, "09:00"), r = mondays))
+        assertEquals("21 08:00 open", next(at(16, 8), r = mondays))
+        assertNull(next(at(16, 8), r = mondays.copy(paused = true)))
+        assertNull(next(at(16, 8), r = Routine(id = "r1", name = "Water", repeat = "count", count = 6)))
+    }
+
+    @Test fun `the history lists every past occurrence with its own status, a missed one too`() {
+        fun past(now: java.time.LocalDateTime, logs: List<RoutineLog>, r: Routine = pills, from: Int = 1, max: Int = 8) =
+            Routines.pastOccurrences(r, logs, now, day(from), max).map { "${it.day.drop(8)} ${it.time} ${it.state}" }
+        val logs = listOf(done("r1", 14, "08:00"), done("r1", 13, "20:00", state = "skipped"), done("r1", 12, "08:00"), done("r1", 12, "20:00"))
+        assertEquals(listOf("14 08:00 done", "13 20:00 skipped", "13 08:00 missed", "12 20:00 done"), past(at(14, 12), logs, max = 4))
+        // Days whose log isn't loaded are left out, nothing before the routine was made is missed.
+        assertEquals(listOf("14 08:00 done", "13 20:00 skipped", "13 08:00 missed"), past(at(14, 12), logs, from = 13))
+        assertEquals(listOf("14 08:00 missed", "13 20:00 missed", "13 08:00 missed"), past(at(14, 12), emptyList(), pills.copy(created = "2026-12-13")))
+        // Ticked off or planned outside the schedule counts as well.
+        val mondays = Routines.normalize(Routine(id = "r1", name = "Pillen", repeat = "days", days = listOf(1), times = listOf("08:00")))
+        val extra = listOf(done("r1", 15, "10:00"), RoutineLog("p", "r1", "2026-12-16", "09:00", "planned", 1))
+        assertEquals(listOf("16 09:00 missed", "15 10:00 done", "14 08:00 missed"), past(at(17, 12), extra, mondays, from = 14))
+    }
+
+    @Test fun `an occurrence opened from the calendar follows its status`() {
+        val m = CalMoment("rt:x", "2026-12-13", pills, "20:00", "missed", null)
+        val log = done("r1", 13, "20:00")
+        assertEquals("missed", Routines.momentNow(m, emptyList(), at(14, 7)).state)
+        val done = Routines.momentNow(m, listOf(log), at(14, 7))
+        assertEquals("done" to log, done.state to done.log)
+        assertEquals("missed", Routines.untickedState(done, listOf(log), at(14, 7)))
+        // Of today and not late yet: without its tick it is still to do.
+        val today = done("r1", 14, "20:00")
+        val t = Routines.momentNow(CalMoment("rt:y", "2026-12-14", pills, "20:00", "open", null), listOf(today), at(14, 19))
+        assertEquals("done", t.state)
+        assertEquals("open", Routines.untickedState(t, listOf(today), at(14, 19)))
+        // Moved in the calendar meanwhile.
+        val plan = RoutineLog("ev:1", "r1", "2026-12-14", "20:00", "planned", 1)
+        val moved = Routines.momentNow(CalMoment("rt:ev:1", "2026-12-14", pills, "20:00", "planned", plan), listOf(plan.copy(day = "2026-12-15", time = "21:00")), at(14, 19))
+        assertEquals("2026-12-15 21:00 planned", "${moved.day} ${moved.time} ${moved.state}")
     }
 
     @Test fun `nothing was missed before a routine was made`() {
@@ -879,18 +918,6 @@ class RoutinesTest {
         assertEquals(listOf("d", "c", "a"), Routines.history(pills, logs).map { it.id })
         assertEquals(listOf("d"), Routines.history(pills, logs, 1).map { it.id })
         assertEquals(listOf(true, false, true), Routines.history(pills, logs).map(Routines::canDelete))
-    }
-
-    @Test
-    fun `a status whose entry was deleted from the history is to do again`() {
-        val log = RoutineLog("tmp-1", "r1", "2026-12-27", "08:00")
-        val m = CalMoment("rt:1", "2026-12-27", pills, "08:00", "done", log)
-        assertFalse(Routines.entryGone(m, "done", listOf(log)))
-        // Its page got its real id meanwhile: still there.
-        assertFalse(Routines.entryGone(m, "done", listOf(log.copy(id = "page"))))
-        assertTrue(Routines.entryGone(m, "done", emptyList()))
-        assertFalse(Routines.entryGone(m.copy(log = null), "open", emptyList()))
-        assertFalse(Routines.entryGone(null, "open", emptyList()))
     }
 
     @Test
