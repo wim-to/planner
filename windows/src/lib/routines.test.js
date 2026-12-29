@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, entryGone, routineHistory } from './routines.js';
+import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, panelMoment, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, entryGone, routineHistory, parseHistory, formatHistory, historyAfter, mergeRoutine } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -730,4 +730,87 @@ test('a status whose entry was deleted from the history is to do again (Wim, 202
   assert.equal(entryGone(m, 'done', []), true);
   assert.equal(entryGone({ ...m, log: null }, 'open', []), false);
   assert.equal(entryGone(null, 'open', []), false);
+});
+
+// The figures of a routine's past, by the schedules it had then (Wim, 2026-12-29).
+const both = (...days) => days.flatMap((d) => [done('r1', d, '08:00'), done('r1', d, '20:00')]);
+const changed = (r, patch, when, logs = []) => {
+  const next = normalizeRoutine({ ...r, ...patch });
+  return { ...next, history: historyAfter(r, next, logs, at(when)) };
+};
+
+test('past schedules survive the trip to their column and back; other text in it is left out', () => {
+  const text = ['< 2026-12-01: daily 08:00 20:00', '< 2026-12-05: days 1,3 08:00', '< 2026-12-08: every 3 2026-11-01 09:30 paused', '< 2026-12-10: count 3 week', '< 2026-12-11: daily paused'].join('\n');
+  assert.equal(formatHistory(parseHistory(text)), text);
+  assert.deepEqual(parseHistory('hello\n< 2026-12-01: sometimes\n\n< 2026-12-02: daily'), [{ until: '2026-12-02', repeat: 'daily', times: [], paused: false }]);
+  assert.deepEqual(parseHistory(''), []);
+});
+
+test('a schedule is kept for the days before a change, a pause or the end of one, once a day', () => {
+  const lines = (r) => formatHistory(r.history).split('\n').filter(Boolean);
+  assert.deepEqual(lines(changed(pills, { name: 'Pil', remind: false }, '14T10:00')), []);
+  const more = changed(pills, { times: ['08:00', '12:00', '20:00'] }, '14T10:00');
+  assert.deepEqual(lines(more), ['< 2026-12-14: daily 08:00 20:00']);
+  const again = changed(more, { times: ['09:00'] }, '14T12:00');
+  assert.deepEqual(lines(again), ['< 2026-12-14: daily 08:00 20:00']);
+  assert.deepEqual(lines(changed(again, { times: ['08:00', '20:00'] }, '14T13:00')), []);
+  const paused = changed(more, { paused: true }, '16T10:00');
+  assert.deepEqual(lines(changed(paused, { paused: false }, '20T10:00')), ['< 2026-12-14: daily 08:00 20:00', '< 2026-12-16: daily 08:00 12:00 20:00', '< 2026-12-20: daily 08:00 12:00 20:00 paused']);
+  // Made today: there is no past yet.
+  assert.deepEqual(lines(changed({ ...pills, created: '2026-12-14' }, { times: [] }, '14T10:00')), []);
+  // Paused by an app that didn't keep it: it ran up to the last time.
+  assert.deepEqual(lines(changed({ ...pills, paused: true }, { paused: false }, '20T10:00', both(12))), ['< 2026-12-13: daily 08:00 20:00', '< 2026-12-20: daily 08:00 20:00 paused']);
+  // Never more than a Notion text holds.
+  let r = pills;
+  for (let i = 0; i < 80; i++) r = { ...normalizeRoutine({ ...r, times: [i % 2 ? '08:00' : '09:00'] }), history: historyAfter(r, { ...r, times: [i % 2 ? '08:00' : '09:00'] }, [], new Date(2026, 5, i, 12)) };
+  assert.ok(formatHistory(r.history).length <= 2000);
+  assert.ok(r.history.length > 50);
+});
+
+test('a pause neither breaks the streak nor counts as missed', () => {
+  const logs = [...both(10, 11, 12), ...both(21, 22)];
+  const paused = changed(pills, { paused: true }, '13T09:00', logs);
+  const on = changed(paused, { paused: false }, '20T22:30', logs);
+  assert.equal(streak(paused, logs, at('18T10:00')), 3);
+  assert.equal(streak(on, logs, at('23T07:00')), 5);
+  assert.deepEqual(rate(on, logs, at('23T07:00'), 13), { done: 10, total: 10 });
+  assert.deepEqual(grid(on, logs, at('23T07:00')).slice(-13).map((x) => x.state), ['done', 'done', ...Array(8).fill('none'), 'done', 'done', 'open']);
+  // Paused after the morning's: that one counts, the evening's wasn't missed.
+  const half = [...logs, done('r1', 13, '08:00')];
+  assert.equal(streak(on, half, at('23T07:00')), 6);
+  // Without the past schedules (an older app): as before, the pause breaks it.
+  assert.equal(streak({ ...on, history: [] }, logs, at('23T07:00')), 2);
+});
+
+test('another schedule leaves the days before it as they were', () => {
+  const logs = both(10, 11, 12, 13);
+  const more = changed(pills, { times: ['08:00', '12:00', '20:00'] }, '13T21:00', logs);
+  // The evening it changed counts by the old times: 12:00 wasn't missed.
+  assert.equal(streak(more, logs, at('14T07:00')), 4);
+  assert.deepEqual(rate(more, logs, at('14T07:00'), 4), { done: 8, total: 8 });
+  // Not finished that day by the old times either: the new ones count.
+  assert.equal(streak(more, logs.slice(0, -1), at('14T07:00')), 0);
+  const days = changed(pills, { repeat: 'days', days: [1] }, '13T21:00', logs);
+  assert.equal(streak(days, logs, at('14T07:00')), 4);
+});
+
+test('count routines: a pause and another target leave the weeks before as they were', () => {
+  const logs = [done('r3', 1, null, 3), done('r3', 8, null, 3), done('r3', 15, null, 1), done('r3', 22, null, 5)];
+  const paused = changed(sport, { paused: true }, '16T10:00', logs);
+  const on = changed(paused, { paused: false }, '21T10:00', logs);
+  assert.equal(streak(on, logs, at('28T10:00')), 3);
+  assert.deepEqual(rate(on, logs, at('28T10:00'), 28), { done: 3, total: 3 });
+  const five = changed(sport, { count: 5 }, '16T10:00', logs);
+  assert.equal(streak(five, logs, at('28T10:00')), 1);
+  assert.equal(streak(five, [...logs, done('r3', 17, null, 2)], at('28T10:00')), 4);
+  // Counted another way before: judged by today's, so days and weeks don't mix.
+  const weekly = changed(normalizeRoutine({ id: 'r3', name: 'Sporten' }), { repeat: 'count', count: 3, period: 'week' }, '21T10:00');
+  assert.equal(streak(weekly, [done('r3', 15, null, 3), done('r3', 22, null, 3)], at('28T10:00')), 2);
+});
+
+test('a form opened earlier never puts back older past schedules', () => {
+  const now = changed(pills, { times: ['09:00'] }, '14T10:00');
+  const out = mergeRoutine(pills, { ...pills, name: 'Pil' }, now);
+  assert.deepEqual(out.history, now.history);
+  assert.equal('history' in mergeRoutine(now, { ...now, name: 'Pil' }, pills), false);
 });

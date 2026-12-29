@@ -902,4 +902,90 @@ class RoutinesTest {
         assertEquals("20:00", Routines.nextToday(pills, listOf(done("r1", 14, "08:00")), noon)?.time)
         assertNull(Routines.nextToday(water, emptyList(), noon))
     }
+
+    // The figures of a routine's past, by the schedules it had then (Wim, 2026-12-29).
+    private fun both(vararg days: Int) = days.flatMap { d -> listOf(done("r1", d, "08:00"), done("r1", d, "20:00")) }
+    private fun changed(r: Routine, on: LocalDate, logs: List<RoutineLog> = emptyList(), change: (Routine) -> Routine): Routine {
+        val next = Routines.normalize(change(r))
+        return next.copy(history = Routines.historyAfter(r, next, logs, on))
+    }
+
+    private fun lines(r: Routine) = Routines.formatHistory(r.history).split('\n').filter { it.isNotEmpty() }
+
+    @Test fun `past schedules survive the trip to their column and back - other text in it is left out`() {
+        val text = listOf("< 2026-12-01: daily 08:00 20:00", "< 2026-12-05: days 1,3 08:00", "< 2026-12-08: every 3 2026-11-01 09:30 paused", "< 2026-12-10: count 3 week", "< 2026-12-11: daily paused").joinToString("\n")
+        assertEquals(text, Routines.formatHistory(Routines.parseHistory(text)))
+        assertEquals(listOf(PastSchedule("2026-12-02")), Routines.parseHistory("hello\n< 2026-12-01: sometimes\n\n< 2026-12-02: daily"))
+        assertEquals(emptyList<PastSchedule>(), Routines.parseHistory(""))
+    }
+
+    @Test fun `a schedule is kept for the days before a change, a pause or the end of one, once a day`() {
+        assertEquals(emptyList<String>(), lines(changed(pills, day(14)) { it.copy(name = "Pil", remind = false) }))
+        val more = changed(pills, day(14)) { it.copy(times = listOf("08:00", "12:00", "20:00")) }
+        assertEquals(listOf("< 2026-12-14: daily 08:00 20:00"), lines(more))
+        val again = changed(more, day(14)) { it.copy(times = listOf("09:00")) }
+        assertEquals(listOf("< 2026-12-14: daily 08:00 20:00"), lines(again))
+        assertEquals(emptyList<String>(), lines(changed(again, day(14)) { it.copy(times = listOf("08:00", "20:00")) }))
+        val paused = changed(more, day(16)) { it.copy(paused = true) }
+        assertEquals(
+            listOf("< 2026-12-14: daily 08:00 20:00", "< 2026-12-16: daily 08:00 12:00 20:00", "< 2026-12-20: daily 08:00 12:00 20:00 paused"),
+            lines(changed(paused, day(20)) { it.copy(paused = false) }),
+        )
+        // Made today: there is no past yet.
+        assertEquals(emptyList<String>(), lines(changed(pills.copy(created = "2026-12-14"), day(14)) { it.copy(times = emptyList()) }))
+        // Paused by an app that didn't keep it: it ran up to the last time.
+        assertEquals(
+            listOf("< 2026-12-13: daily 08:00 20:00", "< 2026-12-20: daily 08:00 20:00 paused"),
+            lines(changed(pills.copy(paused = true), day(20), both(12)) { it.copy(paused = false) }),
+        )
+        // Never more than a Notion text holds.
+        val many = (0L until 80L).fold(pills) { r, i -> changed(r, LocalDate.of(2026, 6, 1).plusDays(i)) { it.copy(times = listOf(if (i % 2 == 0L) "09:00" else "08:00")) } }
+        assertTrue(Routines.formatHistory(many.history).length <= 2000)
+        assertTrue(many.history.size > 50)
+    }
+
+    @Test fun `a pause neither breaks the streak nor counts as missed`() {
+        val logs = both(10, 11, 12, 21, 22)
+        val paused = changed(pills, day(13), logs) { it.copy(paused = true) }
+        val on = changed(paused, day(20), logs) { it.copy(paused = false) }
+        assertEquals(3, Routines.streak(paused, logs, at(18, 10)))
+        assertEquals(5, Routines.streak(on, logs, at(23, 7)))
+        assertEquals(10 to 10, Routines.rate(on, logs, at(23, 7), 13))
+        assertEquals(listOf("done", "done") + List(8) { "none" } + listOf("done", "done", "open"), Routines.grid(on, logs, at(23, 7)).takeLast(13).map { it.state })
+        // Paused after the morning's: that one counts, the evening's wasn't missed.
+        assertEquals(6, Routines.streak(on, logs + done("r1", 13, "08:00"), at(23, 7)))
+        // Without the past schedules (an older app): as before, the pause breaks it.
+        assertEquals(2, Routines.streak(on.copy(history = emptyList()), logs, at(23, 7)))
+    }
+
+    @Test fun `another schedule leaves the days before it as they were`() {
+        val logs = both(10, 11, 12, 13)
+        val more = changed(pills, day(13), logs) { it.copy(times = listOf("08:00", "12:00", "20:00")) }
+        // The evening it changed counts by the old times: 12:00 wasn't missed.
+        assertEquals(4, Routines.streak(more, logs, at(14, 7)))
+        assertEquals(8 to 8, Routines.rate(more, logs, at(14, 7), 4))
+        // Not finished that day by the old times either: the new ones count.
+        assertEquals(0, Routines.streak(more, logs.dropLast(1), at(14, 7)))
+        assertEquals(4, Routines.streak(changed(pills, day(13), logs) { it.copy(repeat = "days", days = listOf(1)) }, logs, at(14, 7)))
+    }
+
+    @Test fun `count routines - a pause and another target leave the weeks before as they were`() {
+        val logs = listOf(done("r3", 1, count = 3), done("r3", 8, count = 3), done("r3", 15, count = 1), done("r3", 22, count = 5))
+        val paused = changed(sport, day(16), logs) { it.copy(paused = true) }
+        val on = changed(paused, day(21), logs) { it.copy(paused = false) }
+        assertEquals(3, Routines.streak(on, logs, at(28, 10)))
+        assertEquals(3 to 3, Routines.rate(on, logs, at(28, 10), 28))
+        val five = changed(sport, day(16), logs) { it.copy(count = 5) }
+        assertEquals(1, Routines.streak(five, logs, at(28, 10)))
+        assertEquals(4, Routines.streak(five, logs + done("r3", 17, count = 2), at(28, 10)))
+        // Counted another way before: judged by today's, so days and weeks don't mix.
+        val weekly = changed(Routines.normalize(Routine(id = "r3", name = "Sporten")), day(21)) { it.copy(repeat = "count", count = 3, period = "week") }
+        assertEquals(2, Routines.streak(weekly, listOf(done("r3", 15, count = 3), done("r3", 22, count = 3)), at(28, 10)))
+    }
+
+    @Test fun `a form opened earlier never puts back older past schedules`() {
+        val now = changed(pills, day(14)) { it.copy(times = listOf("09:00")) }
+        assertEquals(now.history, Routines.merge(pills, pills.copy(name = "Pil"), now).history)
+        assertEquals(emptyList<PastSchedule>(), Routines.merge(now, now.copy(name = "Pil"), pills).history)
+    }
 }

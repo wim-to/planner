@@ -1118,8 +1118,16 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   done in a row; today counts once done and never breaks it, also not with a moment that is late; skipped days
   neither break nor add, and a skipped moment leaves the day to its other moments),
   the share done in the last 30 days (today left out), a 4-week grid (an amount per day or a few of the
-  day's moments: half filled) and the last entries; a paused routine is counted up to its last entry, so a pause
-  never reads as missed days; with
+  day's moments: half filled) and the last entries. All of them judge each day by the schedule the
+  routine had then (Wim, 2026-12-29): a pause neither breaks nor adds, and another time, day or
+  amount only counts from the day it was changed. That day counts by the old schedule when that one was
+  finished; on the day of a pause or its end nothing is missed; a week or month that is over counts with the lowest
+  amount it had. A routine that was counted another way before (moments, now times per week) is judged
+  by today's way. The schedules before are kept in Notion in the optional text column
+  **Eerdere schema's** (in the database's language, added at the first change; a line per schedule,
+  "< 2026-12-29: daily 08:00 20:00 paused" is what held on every day before that one, 400 days
+  back). Without that column, or changed in Notion itself or by an older app: today's schedule counts for
+  every day, and a paused routine up to its last entry. The panel has
   Pauzeren / Hervatten (Pauzeren keeps the history). Its fields are not on that screen (Wim,
   2026-12-14: "the main screen is only planning and history"): **Bewerken** (the pencil in the
   phone's top bar, a button in the PC/web panel) opens them on a page of their own with Opslaan,
@@ -1168,7 +1176,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   same date filter; a ClickUp or Google task counts on the day it was done, whatever its dates, a Notion one at its
   deadline or planning, without one at its last edit), "n te laat" in red (a deadline before today), bar per
   project, "a ingepland · b nog niet". **Routines**: the share of the period's past moments done
-  ("87 %"; skipped ones and the ones still ahead today left out; paused routines don't count; a
+  ("87 %"; skipped ones and the ones still ahead today left out; paused routines don't count, and each day by the schedule it had then; a
   count routine counts per finished period; Alle starts at the first logged day), "a van b
   momenten", "n gemist" in red, bar per category in its colour (primary without one) with "a van b"
   per category, and a red line naming the routines running low on supply. A part's tap shows only

@@ -16,9 +16,9 @@ const pageOf = (id, name) => ({
         [P.repeat]: { select: { name: "Elke dag" } },
     },
 });
-function world() {
+function world(lacks = [P.category]) {
     const pages = [pageOf("aaaa-1", "Pil"), pageOf("bbbb-2", "Lopen")];
-    const cols = Object.values(P).filter((c) => c !== P.category);
+    const cols = Object.values(P).filter((c) => !lacks.includes(c));
     const n = {
         columns: async () => [...cols],
         queryAll: async (db) => (db === "db" ? structuredClone(pages) : []),
@@ -206,4 +206,29 @@ test("an expired Notion sign-in keeps the routines that were loaded, and says so
     assert.equal(s.routinesReady(), false);
     await d.get().loadRoutines();
     assert.deepEqual(d.get().routines.list, []);
+});
+
+test("pausing and resuming keeps the schedule before it in a column of its own, made when first needed", async () => {
+    const w = world([P.history]);
+    const a = device(w.n);
+    await a.get().loadRoutines();
+    const pil = () => a.get().routines.list.find((r) => r.name === "Pil");
+    await a.get().saveRoutine({ ...pil(), remind: false }, pil());
+    assert.equal(P.history in w.pages[0].properties, false);
+    await a.get().setRoutinePaused(pil(), true);
+    assert.match(w.pages[0].properties[P.history].rich_text[0].text.content, /^< \d{4}-\d{2}-\d{2}: daily 08:00$/);
+    assert.equal(pil().history.length, 1);
+});
+test("without the right to add the column a routine still pauses", async () => {
+    const w = world([P.history]);
+    w.n.addProps = async () => {
+        throw new Error("no");
+    };
+    const a = device(w.n);
+    await a.get().loadRoutines();
+    const pil = a.get().routines.list.find((r) => r.name === "Pil");
+    const saved = await a.get().setRoutinePaused(pil, true);
+    assert.equal(saved.paused, true);
+    assert.equal(P.history in w.pages[0].properties, false);
+    assert.equal(w.pages[0].properties[P.paused].checkbox, true);
 });
