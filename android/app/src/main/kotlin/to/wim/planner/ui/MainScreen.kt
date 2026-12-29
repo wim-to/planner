@@ -402,6 +402,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val settings by vm.settings.collectAsState()
     val state by vm.state.collectAsState()
     val refreshShown by vm.refreshShown.collectAsState()
+    // After a pull the list shows the refresh, else the button in the bar: never both.
+    val oneRefresh = remember { OneRefresh() }
+    LaunchedEffect(refreshShown) { if (!refreshShown) oneRefresh.reset() }
     val view by vm.view.collectAsState()
     // The minute, not the running timer's seconds: only the timer's own clock redraws every second.
     val now by vm.minute.collectAsState()
@@ -415,6 +418,9 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val routinesNow by vm.routines.collectAsState()
+    // Routines loads its own list on a pull; loads by the button or in the background don't show in the list.
+    val routinesRefresh = remember { OneRefresh() }
+    LaunchedEffect(routinesNow.loading) { if (!routinesNow.loading) routinesRefresh.reset() }
     // Routine moments show only when the routines are set up (planned moments are in Notion).
     val routineList = if (vm.routinesReady()) routinesNow.list else emptyList()
     val routinesReady = vm.routinesReady()
@@ -842,8 +848,15 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             val syncErrors = state.errors.values.toList() + listOfNotNull(state.syncError)
             // Tijd's own list is loaded beside the rest.
             val refresh = { vm.pullToRefresh(); if (main == MainTab.TIME) vm.loadTimeBoard(force = true, pulled = true) }
+            val pullRefresh = { oneRefresh.pull(); refresh() }
             val syncButton: @Composable () -> Unit = {
-                SyncButton(refreshShown, offline, waiting, state.data.onlineAt ?: state.data.updatedAt, syncErrors, onSignIn, refresh)
+                SyncButton(oneRefresh.inBar(refreshShown), offline, waiting, state.data.onlineAt ?: state.data.updatedAt, syncErrors, onSignIn) {
+                    // A pull is still busy: a second refresh would add nothing.
+                    if (!refreshShown) {
+                        oneRefresh.reset()
+                        refresh()
+                    }
+                }
             }
             // Tasks, Routines and Time: the place's name, then offline, search and settings (as the calendar's bar).
             val listBar: @Composable () -> Unit = {
@@ -997,8 +1010,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                                 zoom = view.gridZoom,
                                 onZoom = vm::setGridZoom,
                                 phone = !wide,
-                                refreshing = refreshShown && !state.initial,
-                                onRefresh = vm::pullToRefresh,
+                                refreshing = oneRefresh.inList(refreshShown),
+                                onRefresh = pullRefresh,
                                 toNow = view.todayRequest,
                                 bottomRoom = if (wide) 0.dp else ToolbarPlacement.ROOM.dp,
                             )
@@ -1058,7 +1071,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Taken opened over the whole screen: the task list, with its own filter (on the list's row) and new task ("+").
             val tasksTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
-                    RefreshBox(refreshShown && !state.initial, refresh, Modifier.weight(1f)) {
+                    RefreshBox(oneRefresh.inList(refreshShown), pullRefresh, Modifier.weight(1f)) {
                         // The tab's top (the list's row and the summary) slides away with the list
                         // and comes back on the first scroll up, the same on Taken, Routines and Tijd.
                         // The period row stays; the summary is the list's first row and scrolls with it (Wim, 2026-12-16).
@@ -1083,7 +1096,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Tijd opened over the whole screen: the chosen period per project, with its own filter (on the list's row) and a new timer ("+").
             val timeTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
-                    RefreshBox(refreshShown && !state.initial, refresh, Modifier.weight(1f)) {
+                    RefreshBox(oneRefresh.inList(refreshShown), pullRefresh, Modifier.weight(1f)) {
                         TimeBoard(model, vm, view, onOpenEntry = openEntry, onSetup = { showSettings = true }, onStatsFilter = { panelFilter = 6 }, showTimer = !timerBar, modifier = Modifier.fillMaxHeight().readableWidth(), listState = timeList)
                     }
                     if (timerBar) TimerBar(model, vm, onOpen = openEntry, besideFab = fabBesideBar)
@@ -1092,7 +1105,7 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
             // Routines opened over the whole screen: today's routines, the counted ones and the paused ones (docs/planner-spec.md, "Routines").
             val routinesTab: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
-                    RefreshBox(routinesNow.loading && routinesNow.loaded, vm::loadRoutines, Modifier.weight(1f)) {
+                    RefreshBox(routinesRefresh.inList(routinesNow.loading), { routinesRefresh.pull(); vm.loadRoutines() }, Modifier.weight(1f)) {
                         RoutinesBoard(
                             vm, settings,
                             onSetup = { settingsStart = SettingsPage.ROUTINES; showSettings = true },
