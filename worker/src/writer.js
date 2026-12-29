@@ -9,7 +9,7 @@
 //   {op: 'get', key}              -> {value}
 //   {op: 'set', key, value}       value null: deletes
 //   {op: 'tokens', sub, ...}      a request for the sign-ins (tokens.js, tokensRoute)
-//   {op: 'places', sub}           -> 200, or 429 after PLACES_PER_MINUTE in this minute (counted in memory, never kept)
+//   {op: 'places', sub}           -> 200, or 429 after PLACES_PER_MINUTE in this minute or PLACES_PER_DAY today (counted in memory, never kept)
 //   {op: 'serviceAccounts' | 'serviceToken' | 'removeTokens', sub, ...}  the same functions of tokens.js
 
 import { AccountStore, isAccountKey } from './accountstore.js';
@@ -23,6 +23,8 @@ const json = (status, body) =>
 
 /** More than anyone types: the place suggestions one account may ask per minute. */
 export const PLACES_PER_MINUTE = 100;
+/** And per day, so one account can't run up the bill of the Maps key. */
+export const PLACES_PER_DAY = 2000;
 
 export class AccountWriter {
   /** Cloudflare passes `ctx` and `env`; the rest is for the tests. */
@@ -31,7 +33,7 @@ export class AccountWriter {
     this.fetchImpl = fetchImpl;
     this.wait = wait;
     this.queues = new Map();
-    this.places = { minute: 0, count: 0 };
+    this.places = { minute: 0, count: 0, day: 0, today: 0 };
     // What the rest of the worker's code sees: this storage in place of KV, and no writer to ask.
     this.env = { ...env, SYNC: this.store, WRITER: undefined, lock: (name, work) => this.lock(name, work) };
   }
@@ -70,9 +72,12 @@ export class AccountWriter {
     if (typeof sub !== 'string' || !sub) return null;
     if (op === 'places') {
       const minute = Math.floor(this.store.clock() / 60_000);
-      if (this.places.minute !== minute) this.places = { minute, count: 0 };
+      const day = Math.floor(minute / 1440);
+      if (this.places.minute !== minute) Object.assign(this.places, { minute, count: 0 });
+      if (this.places.day !== day) Object.assign(this.places, { day, today: 0 });
       this.places.count += 1;
-      return this.places.count > PLACES_PER_MINUTE ? json(429, { error: 'busy' }) : json(200, {});
+      this.places.today += 1;
+      return this.places.count > PLACES_PER_MINUTE || this.places.today > PLACES_PER_DAY ? json(429, { error: 'busy' }) : json(200, {});
     }
     if (op === 'tokens') return tokensRoute(this.env, sub, message, this.fetchImpl, message.now, this.wait);
     if (op === 'serviceAccounts') return json(200, { accounts: await serviceAccounts(this.env, sub, message.service) });

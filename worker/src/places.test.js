@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { handleRequest } from './index.js';
 import { placeLabel, toSuggestions } from './places.js';
 import { memoryWriters } from './testkit.js';
-import { PLACES_PER_MINUTE } from './writer.js';
+import { PLACES_PER_DAY, PLACES_PER_MINUTE } from './writer.js';
 
 const SESSION = '3519edfe-0f75-4a30-bfe4-7cbd89340b2c';
 const env = (extra = {}) => ({ GOOGLE_CLIENT_ID: 'gid', PLACES_API_KEY: 'maps-key', ...extra });
@@ -134,4 +134,20 @@ test('one account may ask so many suggestions a minute, others are not held up (
   assert.equal(await ask('good-2'), 200);
   now += 60_000;
   assert.equal(await ask('good-1'), 200);
+});
+
+test('and so many a day (audit 2026-12-29)', async () => {
+  let now = 1_800_000_000_000;
+  const e = env({ SYNC: { get: async () => null, put: async () => {}, delete: async () => {} } });
+  e.WRITER = memoryWriters(e, { clock: () => now });
+  const { fetchImpl } = google();
+  const ask = async () => (await handleRequest(post('autocomplete', { input: 'Kerk', session: SESSION }, 'good-1'), e, fetchImpl)).status;
+  for (let i = 0; i < PLACES_PER_DAY; i += 1) {
+    if (i % PLACES_PER_MINUTE === 0) now += 60_000;
+    assert.equal(await ask(), 200);
+  }
+  now += 60_000;
+  assert.equal(await ask(), 429);
+  now += 24 * 60 * 60_000;
+  assert.equal(await ask(), 200);
 });

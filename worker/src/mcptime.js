@@ -227,6 +227,8 @@ export function timeTools(h) {
         if (pg.archived || pg.in_trash) continue;
         const e = notionEntryOut(pg, cfg, project, tz);
         if (!e.start) continue;
+        // A colleague's running timer in a shared database isn't this person's time (as in the apps).
+        if (e.running && !h.ownTimer(pg, cfg)) continue;
         const s = Date.parse(e.start);
         const end = e.running ? ctx.now : Date.parse(e.end || e.start);
         const status = pg.properties?.[cfg.status]?.status?.name ?? pg.properties?.[cfg.status]?.select?.name ?? '';

@@ -1179,6 +1179,9 @@ test("another person's running timer in a shared database is neither shown nor s
   });
   const running = await callTool(env, token, fake.fetchImpl, 'get_running_timers');
   assert.deepEqual(running.data.running.map((e) => e.entry_id), ['mine']);
+  // Nor does it count as this person's time (audit 2026-12-29).
+  const list = await callTool(env, token, fake.fetchImpl, 'list_time_entries', { start: '2026-12-08' });
+  assert.deepEqual(list.data.entries.map((e) => e.entry_id ?? e.id), ['mine']);
 });
 
 test('respond_to_invite answers an invitation whose other guests are hidden, not an event of your own', async () => {

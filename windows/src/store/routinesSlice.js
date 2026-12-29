@@ -11,7 +11,7 @@ import { isEventLog, legacyPlanned, momentEvent, pastCopies, routinePlace, routi
 import { isNetworkError } from '../lib/google.js';
 import { nearestEventColor } from '../lib/planning.js';
 import { isTempId } from '../lib/outbox.js';
-import { canDeleteLog, hasSeriesColumns, LOG_DAYS, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, countedMoment, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
+import { canDeleteLog, hasSeriesColumns, LOG_DAYS, LOG_PAGES, SUPPLY_KEYS, heldPages, keepWaitingLogs, keepWritten, packRoutinesCache, unpackRoutinesCache, hasHcColumn, restocked, stockDelta, supplyDbProps, routineLogQuery, countProgress, countedMoment, dayEntry, logDbProps, logFromPage, logProps, logQuery, mergeRoutine, momentStates, nextMoment, normalizeRoutine, plannedAhead, routineFromPage, routineProps, routinesDbProps, zoneOffset } from '../lib/routines.js';
 import { formatTime } from '../lib/format.js';
 import { oneAtATimePer } from '../lib/oneAtATime.js';
 
@@ -558,7 +558,7 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
           if (!signedIn(c)) throw new Error(t('account.expired'));
           const n = N(c.acct);
           const v = await names(n, c);
-          const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(since, v.log))]);
+          const [pages, logPages] = await Promise.all([n.queryAll(c.db, {}), n.queryAll(c.log, logQuery(since, v.log), LOG_PAGES)]);
           metaOf(c).hc = { db: pages.some((p) => hasHcColumn(p, v.db)), log: logPages.some((p) => hasHcColumn(p, v.log)) };
           const list = [];
           for (const page of pages) {

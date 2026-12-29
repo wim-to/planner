@@ -500,7 +500,9 @@ async function withLock(env, sub, now, work) {
   try {
     return await work();
   } finally {
-    await env.SYNC.delete(lockKey(sub));
+    // Workers KV takes one write per second for a key, so a very short run can be refused here: its
+    // outcome still counts, and the lock ends by itself.
+    await Promise.resolve(env.SYNC.delete(lockKey(sub))).catch(() => {});
   }
 }
 
@@ -625,7 +627,8 @@ export async function scheduledCalsync(env, fetchImpl = fetch, now = Date.now())
       });
     } catch {
       budget -= 1;
-      await saveRun(env, sub, now, { ok: false, error: 'service_error' });
+      // The accounts after this one get their turn, also when this can't be written.
+      await saveRun(env, sub, now, { ok: false, error: 'service_error' }).catch(() => {});
       continue;
     }
     if (!result) continue;

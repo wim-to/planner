@@ -98,7 +98,14 @@ function listenForCallback({ locale = () => 'en', timeoutMs = SIGN_IN_TIMEOUT_MS
   let done = false;
   let timer;
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1');
+    let url;
+    try {
+      url = new URL(req.url, 'http://127.0.0.1');
+    } catch {
+      // Not an address (such as "//"): not Planner's own page that comes back.
+      res.writeHead(400).end();
+      return;
+    }
     if (req.method !== 'GET' || url.pathname !== '/callback' || done) {
       res.writeHead(404).end();
       return;

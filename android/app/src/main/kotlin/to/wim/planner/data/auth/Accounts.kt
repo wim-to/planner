@@ -191,6 +191,9 @@ class Accounts(
     /** Google: the main account is signed in; the others: at least one account is connected. */
     fun isConnected(service: Service): Boolean = state(service).status == AccountStatus.CONNECTED
 
+    /** Signed in, or its sign-in expired: what was loaded then stays, on the screen and for the reminders. */
+    fun keepsData(service: Service): Boolean = state(service).status != AccountStatus.DISCONNECTED
+
     fun isConnected(service: Service, acct: String?): Boolean = status(service, acct) == AccountStatus.CONNECTED
 
     /** One account's status; DISCONNECTED when this phone doesn't have it (any more). */

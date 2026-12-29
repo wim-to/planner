@@ -663,3 +663,20 @@ test('a copy that is over is left alone when nothing changed', async () => {
   const run = await runAccount(settings, 'good-1', google.fetchImpl, { now: Date.parse('2026-12-01T08:00:00Z') });
   assert.deepEqual([run.created, run.updated, run.deleted, cals.dest.length], [0, 0, 0, 1]);
 });
+
+test('a lock Workers KV refuses to remove (one write a second for a key) does not undo a run that went well', async () => {
+  for (const start of ['cron', 'manual']) {
+    const e = env();
+    e.SYNC.map.set(storageKey('1', 'settings'), JSON.stringify({ updatedAt: 1, data: { calsync: settings } }));
+    const google = fakeGoogle({ dest: [], work: [timed('a', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z')] });
+    assert.equal((await handleRequest(call('/calsync/token', 'PUT', 'good-1', { refresh_token: 'rt-1' }), e, google.fetchImpl)).status, 200);
+    const remove = e.SYNC.delete.bind(e.SYNC);
+    e.SYNC.delete = async (key) => {
+      if (key.includes('lock')) throw new Error('KV DELETE failed: 429 Too Many Requests');
+      return remove(key);
+    };
+    if (start === 'cron') assert.deepEqual(await scheduledCalsync(e, google.fetchImpl, NOW), { ran: 1 });
+    else assert.equal((await handleRequest(call('/calsync/run', 'POST', 'good-1'), e, google.fetchImpl)).status, 200);
+    assert.equal(kept(e, '1').result.ok, true);
+  }
+});

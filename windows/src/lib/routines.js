@@ -32,6 +32,8 @@ export const DAY_NAMES = NL.days;
 export const MISSED_AFTER_MIN = 60;
 /** How far back the log is read: enough for the 4-week grid, the 30-day rate and a streak of months. */
 export const LOG_DAYS = 120;
+/** Pages (of 100) of the log read for it, as on the phone (RoutineStore.kt). */
+export const LOG_PAGES = 20;
 
 const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
 const isoDay = (d) => ((d.getDay() + 6) % 7) + 1;

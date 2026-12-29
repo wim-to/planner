@@ -209,7 +209,7 @@ class NotionClient(
     /** The pages of a related database that are not complete (id to title), for an extra field of type relation. */
     suspend fun relationPages(databaseId: String): List<Pair<String, String>> {
         val sc = schema(databaseId)
-        return query(databaseId, null, maxPages = 5).mapNotNull { pg ->
+        return query(databaseId, openFilter(sc)).mapNotNull { pg ->
             if (pg["archived"] == JsonPrimitive(true)) return@mapNotNull null
             if (isComplete(pg, sc)) return@mapNotNull null
             val id = pg.s("id") ?: return@mapNotNull null

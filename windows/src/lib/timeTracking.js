@@ -581,6 +581,26 @@ export function totalsByDay(entries, now, dayKey) {
   return Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, Math.round(v / MIN)]));
 }
 
+/**
+ * The bars of `day` in the calendar: each entry that touches it with its minutes on that day, so one
+ * over midnight shows on both days (as totalsByDay counts it). A running one lasts until `now`.
+ */
+export function barsOfDay(entries, day, now) {
+  const from = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+  const minutes = (d) => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  const out = [];
+  for (const entry of entries) {
+    if (!entry.start) continue;
+    const end = new Date(Math.max(entry.end || (entry.running ? now : entry.start), entry.start));
+    if (entry.start >= next || (entry.start < from && end <= from)) continue;
+    const start = entry.start < from ? 0 : minutes(entry.start);
+    // The hour a clock change repeats: never a bar that ends before it starts.
+    out.push({ entry, from: start, to: Math.max(start, end >= next ? 1440 : minutes(end)) });
+  }
+  return out;
+}
+
 /** The confirmation for deleting an entry, as translation keys. Deleting a running timer cancels
  *  it, whatever its required fields say. */
 export function deleteConfirmKeys(entry) {

@@ -623,3 +623,15 @@ test('a renewal that answers after signing out does not sign in again', async ()
   assert.equal(await asked, null);
   assert.equal(auth.accounts().google.connected, false);
 });
+
+test('a request that is no address gets an answer instead of stopping the app', async () => {
+  const listener = listenForCallback({ timeoutMs: 5000 });
+  const port = await listener.ready;
+  const answer = await new Promise((resolve, reject) => {
+    const socket = require('node:net').connect(port, '127.0.0.1', () => socket.write('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'));
+    socket.once('data', (d) => resolve(String(d))).once('error', reject);
+  });
+  assert.match(answer, /^HTTP\/1\.1 400/);
+  listener.cancel();
+  await assert.rejects(listener.result, /SIGN_IN_CANCELLED/);
+});
