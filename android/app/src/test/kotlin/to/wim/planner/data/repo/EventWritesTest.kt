@@ -436,7 +436,7 @@ class EventWritesTest {
 
     @Test
     fun `an invitation is answered and a guest added offline, from the guests shown (audit 2026-12-29, round 3)`() = runBlocking {
-        val people = listOf(Attendee("boss@x.be", "Boss", organizer = true, response = "accepted"), Attendee("me@x.be", self = true, response = "needsAction"))
+        val people = listOf(Attendee("boss@x.be", "Boss", organizer = true, response = "accepted", comment = "Later", extra = 1), Attendee("me@x.be", self = true, response = "needsAction"))
         val e = CalEvent("work", "e5", "Review", start = ms(12, 7, 10), end = ms(12, 7, 11), attendees = people)
         val r = repo()
         shownEvent(r, e)
@@ -456,6 +456,7 @@ class EventWritesTest {
         r.flushOutbox()
         val guests = sent.last { it.first == "PATCH work/events/e5" }.second.a("attendees").map { it.jsonObject }
         assertEquals(listOf("boss@x.be", "me@x.be", "new@x.be"), guests.map { it.s("email") })
+        assertEquals("their note and extra guest stay", listOf("Later", "1"), listOf(guests[0].s("comment"), guests[0].s("additionalGuests")))
         scope.cancel()
     }
 }

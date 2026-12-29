@@ -593,7 +593,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
         const shown = get().routines;
         const written = others ? new Set() : new Set([...writtenSince(from), ...heldPages([...queuedBefore, ...queued()], [...shown.list, ...shown.logs])]);
         const list = keepWritten([...parts.flatMap((x) => x.list), ...stays], get().routines.list, written);
-        const loaded = keepWritten([...justSent.keep(parts.flatMap((x) => x.logs), others ? [] : get().routines.logs), ...old.logs.filter((l) => theirs.has(l.routine) && !waits(l.id))], get().routines.logs, written);
+        // A pair that wasn't read keeps all its logs below, the just sent ones too.
+        const read = justSent.keep(parts.flatMap((x) => x.logs), others ? [] : old.logs.filter((l) => !theirs.has(l.routine)));
+        const loaded = keepWritten([...read, ...old.logs.filter((l) => theirs.has(l.routine) && !waits(l.id))], get().routines.logs, written);
         // A tick-off that waits in the offline queue stays until it is sent.
         const logs = keepWaitingLogs(loaded, get().routines.logs, waits);
         fresh = true;

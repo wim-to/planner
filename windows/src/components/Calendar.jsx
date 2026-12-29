@@ -3,7 +3,7 @@
 import { eventColor } from "../lib/eventStyle.js";
 import { dateTap } from "../lib/dateTap.js";
 import { placeName, statusKind } from "../lib/statusEvents.js";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
     Add16Regular,
     Airplane16Regular,
@@ -2635,7 +2635,10 @@ function MiniMonth() {
             (s.device.view ||
                 defaultView(s.settings.view, window.innerWidth)) !== "month",
     );
-    const anchor = useStore((s) => s.device.anchor);
+    const chosen = useStore((s) => s.device.anchor);
+    // In Planning the day on top of the list, as the title above it (null in another view).
+    const top = useSyncExternalStore(scheduleFollow.subscribe, scheduleFollow.shown);
+    const anchor = top || chosen;
     // Mounted fresh each time it opens, so it starts at the chosen day's month.
     return open ? <MiniMonthBody key={anchor} anchor={anchor} /> : null;
 }

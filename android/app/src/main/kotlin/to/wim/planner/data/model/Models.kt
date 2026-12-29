@@ -37,6 +37,9 @@ data class Attendee(
     val response: String? = null,
     /** Needn't come. */
     val optional: Boolean = false,
+    /** The note with the answer and the extra people they bring: kept when the guests are written from here. */
+    val comment: String? = null,
+    val extra: Int = 0,
 )
 
 /** One event from `calendars/{id}/events` (singleEvents=true). */

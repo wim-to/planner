@@ -555,6 +555,8 @@ class GoogleCalendarClient(
                     organizer = x.b("organizer") ?: false,
                     response = x.s("responseStatus"),
                     optional = x.b("optional") ?: false,
+                    comment = x.s("comment"),
+                    extra = x.i("additionalGuests") ?: 0,
                 )
             }
             val organizer = o.o("organizer")
@@ -660,6 +662,8 @@ class GoogleCalendarClient(
                         if (a.organizer) x["organizer"] = JsonPrimitive(true)
                         if (a.optional) x["optional"] = JsonPrimitive(true)
                         a.response?.let { x["responseStatus"] = JsonPrimitive(it) }
+                        a.comment?.let { x["comment"] = JsonPrimitive(it) }
+                        if (a.extra > 0) x["additionalGuests"] = JsonPrimitive(a.extra)
                         JsonObject(x)
                     },
                 )

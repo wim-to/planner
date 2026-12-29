@@ -666,3 +666,30 @@ test('a tick stays while Notion\'s list does not have its page yet, and comes on
   await s.get().loadRoutines();
   assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1'], 'once');
 });
+
+test('a tick stays once when only its own databases could not be read (audit 2026-12-29, round 3)', async () => {
+  let down = false;
+  const second = { ...page, id: 'cccc-dddd', properties: { ...page.properties, [P.category]: { select: { name: 'Sport' } } } };
+  const s = store({
+    columns: async (db) => Object.values(db.startsWith('db') ? P : VOCABS.nl.log),
+    queryAll: async (db) => {
+      if (down && db.endsWith('2')) throw new Error('503');
+      return { db: [page], db2: [second] }[db] || [];
+    },
+    create: async (_, properties) => ({ id: 'new-1', created_time: new Date().toISOString(), properties }),
+  });
+  s.get().pushUndo = () => {};
+  s.get().settings = {
+    lang: 'nl',
+    routines: { db: 'db', log: 'log', acct: '0', cats: {} },
+    projects: [
+      { id: 'home', name: 'Home', routineSources: [{ acct: '0', db: 'db', log: 'log' }] },
+      { id: 'work', name: 'Work', routineSources: [{ acct: '0', db: 'db2', log: 'log2', cats: ['Sport'] }] },
+    ],
+  };
+  await s.get().loadRoutines();
+  await s.get().tickRoutine(s.get().routines.list.find((r) => r.projectId === 'work'), { time: '08:00' });
+  down = true;
+  await s.get().loadRoutines();
+  assert.deepEqual(s.get().routines.logs.map((l) => l.id), ['new-1']);
+});
