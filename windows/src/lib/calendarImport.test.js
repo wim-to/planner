@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeEid, findLink, isIcsName, parseIcs, parseLink } from './calendarImport.js';
+import { MAX_EVENTS, decodeEid, findLink, isIcsName, parseIcs, parseLink } from './calendarImport.js';
 
 const ics = (...lines) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...lines, 'END:VCALENDAR'].join('\r\n');
 const eid = (text) => btoa(text).replace(/=+$/, '');
@@ -238,4 +238,10 @@ test('a cancellation whose file starts with a byte-order mark is one too (audit 
   const file = (first) => `${first}BEGIN:VCALENDAR\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Weg\r\nDTSTART:20261216T090000Z\r\nDTEND:20261216T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR`;
   assert.deepEqual(parseIcs(file('')), []);
   assert.deepEqual(parseIcs(file('\uFEFF')), []);
+});
+
+test('a file with more events than the list holds stops at the limit asked for', () => {
+  const many = ics(...Array.from({ length: MAX_EVENTS + 5 }, () => ['BEGIN:VEVENT', 'DTSTART:20261208T100000', 'END:VEVENT']).flat());
+  assert.equal(parseIcs(many).length, MAX_EVENTS);
+  assert.equal(parseIcs(many, MAX_EVENTS + 1).length, MAX_EVENTS + 1);
 });

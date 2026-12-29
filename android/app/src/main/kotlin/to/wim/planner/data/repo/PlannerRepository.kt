@@ -3924,7 +3924,12 @@ class PlannerRepository(
     }
 
     suspend fun deleteEntry(entry: TimeEntry): Boolean = try {
-        notion.account(_settings.value.project(entry.projectId)?.time?.acct).archivePage(entry.id)
+        try {
+            notion.account(_settings.value.project(entry.projectId)?.time?.acct).archivePage(entry.id)
+        } catch (e: ApiException) {
+            // Already gone in Notion: it leaves the list all the same, as on the PC.
+            if (!e.notFound) throw e
+        }
         replaceEntries { list -> list.filter { it.id != entry.id } }
         clock().let { at -> entryEdits.deleted(at, entry, until = at + TimeTracking.RECENT_MS) }
         _state.update { st -> st.copy(data = st.data.copy(recent = st.data.recent.filter { it.id != entry.id })) }

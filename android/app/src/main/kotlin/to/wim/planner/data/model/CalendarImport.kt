@@ -219,7 +219,7 @@ object CalendarImport {
      * The events in an iCalendar text. A cancellation (METHOD:CANCEL, STATUS:CANCELLED) and a changed
      * occurrence of a series in the same file are left out.
      */
-    fun parseIcs(text: String?, zone: ZoneId): List<ImportedEvent> {
+    fun parseIcs(text: String?, zone: ZoneId, max: Int = MAX_EVENTS): List<ImportedEvent> {
         if (text == null || text.length > MAX_BYTES) return emptyList()
         val lines = text.removePrefix("\uFEFF").replace(Regex("\\r?\\n[ \\t]"), "").split(Regex("\\r?\\n"))
         val described = describedZones(lines, zone)
@@ -280,7 +280,7 @@ object CalendarImport {
                 recurrence = e.recurrence.toList(),
                 timeZone = repeatZone(e.recurrence, ds.value, ds.params["TZID"], start.allDay),
             )
-            if (out.size >= MAX_EVENTS) break
+            if (out.size >= max) break
         }
         return out
     }

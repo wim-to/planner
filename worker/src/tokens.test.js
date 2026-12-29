@@ -404,6 +404,16 @@ test('disconnecting deletes the sign-in for every device', async () => {
   assert.deepEqual(got.body.expired, []);
 });
 
+test('disconnecting an extra Google account also forgets its Google Tasks times sign-in, the others stay', async () => {
+  const e = env();
+  const s = services();
+  const added = await call(e, s, '/tokens/google', { method: 'POST', body: { access_token: 'good-x2', refresh_token: 'g-refresh', expires_in: 3600 } });
+  const accounts = ['X2@example.com', 'main@example.com'].map((email) => ({ email, master: 'm', device: 'd' }));
+  await e.SYNC.put('gtt:a1', await seal(JSON.stringify({ accounts }), SECRET));
+  assert.equal((await call(e, s, `/tokens/google/${added.body.acct}`, { method: 'DELETE' })).status, 200);
+  assert.deepEqual(JSON.parse(await unseal(e.SYNC.map.get('gtt:a1'), SECRET)).accounts.map((a) => a.email), ['main@example.com']);
+});
+
 test('a GET makes at most one tokeninfo call and one renewal', async () => {
   const e = env();
   const s = services([[200, { access_token: 'n2', refresh_token: 'r2', expires_in: 3600 }]]);

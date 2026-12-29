@@ -145,7 +145,7 @@ function byParts({ STANDARD: std, DAYLIGHT: dst }) {
  * timeZone}] (timeZone: only for a repeating event with a zone of its own), start and end as Dates; an all-day end is the day after the last (as Google has it). A cancellation
  * (METHOD:CANCEL, STATUS:CANCELLED) and a changed occurrence of a series in the same file are left out.
  */
-export function parseIcs(text) {
+export function parseIcs(text, max = MAX_EVENTS) {
   if (typeof text !== 'string' || text.length > MAX_BYTES) return [];
   const lines = text.replace(/^\uFEFF/, '').replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
   const described = describedZones(lines);
@@ -208,7 +208,7 @@ export function parseIcs(text) {
       recurrence: e.recurrence,
       ...repeatZone(e.recurrence, ds.value, ds.params.TZID, start.allDay),
     });
-    if (events.length >= MAX_EVENTS) break;
+    if (events.length >= max) break;
   }
   return events;
 }

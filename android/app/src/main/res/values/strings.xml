@@ -203,6 +203,7 @@
     <string name="notice_read_only">This calendar is read-only.</string>
     <string name="notice_responded">Answer sent</string>
     <string name="notice_import_none">No events found</string>
+    <string name="notice_import_more">Only the first %1$d events are shown</string>
     <string name="notice_event_not_found">Event not found</string>
     <string name="event_repeats">Repeats</string>
     <string name="event_repeat_none">Does not repeat</string>

@@ -630,6 +630,16 @@ export async function forgetGtaskTimes(env, sub) {
   await accountKv(env, key).delete(key);
 }
 
+/** Forgets the Google Tasks times sign-in of one Google account, when that account is disconnected (tokens.js). */
+export async function forgetGtaskAccount(env, sub, email) {
+  const key = storeKey(sub);
+  const list = await loadAccounts(env, key);
+  const keep = list.filter((a) => !sameEmail(a.email, email));
+  if (keep.length === list.length) return;
+  accessCache.delete(cacheKey(sub, email));
+  await saveAccounts(env, key, keep);
+}
+
 export async function handleGtaskTimes(request, env, fetchImpl = fetch, { socketImpl, now = Date.now() } = {}) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/gtasktimes\//, '');

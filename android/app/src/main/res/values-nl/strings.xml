@@ -203,6 +203,7 @@
     <string name="notice_read_only">Deze agenda is alleen-lezen.</string>
     <string name="notice_responded">Antwoord verstuurd</string>
     <string name="notice_import_none">Geen afspraken gevonden</string>
+    <string name="notice_import_more">Alleen de eerste %1$d afspraken worden getoond</string>
     <string name="notice_event_not_found">Afspraak niet gevonden</string>
     <string name="event_repeats">Herhaalt</string>
     <string name="event_repeat_none">Herhaalt niet</string>

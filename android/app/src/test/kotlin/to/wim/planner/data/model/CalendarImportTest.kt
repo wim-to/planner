@@ -242,4 +242,10 @@ class CalendarImportTest {
         assertEquals(utc("2026-10-25T18:00:00Z"), end("DTSTART:20261024T180000Z", "DURATION:P1D"))
         assertEquals(utc("2026-10-25T18:00:00Z"), end("DTSTART;TZID=Europe/Brussels:20261024T200000", "DURATION:PT24H"))
     }
+
+    @Test fun `a file with more events than the list holds stops at the limit asked for`() {
+        val many = ics(*Array(CalendarImport.MAX_EVENTS + 5) { listOf("BEGIN:VEVENT", "DTSTART:20261208T100000", "END:VEVENT") }.flatMap { it }.toTypedArray())
+        assertEquals(CalendarImport.MAX_EVENTS, CalendarImport.parseIcs(many, zone).size)
+        assertEquals(CalendarImport.MAX_EVENTS + 1, CalendarImport.parseIcs(many, zone, CalendarImport.MAX_EVENTS + 1).size)
+    }
 }

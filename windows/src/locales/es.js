@@ -218,6 +218,7 @@ export default {
   'import.title': 'Añadir eventos',
   'import.add': 'Añadir {n}',
   'import.none': 'No se han encontrado eventos',
+  'import.more': 'Solo se muestran los primeros {n} eventos',
   'import.notFound': 'Evento no encontrado',
   'import.added': 'Eventos añadidos: {n}',
   'event.openGoogle': 'Abrir en Google Calendar',

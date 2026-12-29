@@ -218,6 +218,7 @@ export default {
   'import.title': 'Afspraken toevoegen',
   'import.add': '{n} toevoegen',
   'import.none': 'Geen afspraken gevonden',
+  'import.more': 'Alleen de eerste {n} afspraken worden getoond',
   'import.notFound': 'Afspraak niet gevonden',
   'import.added': 'Afspraken toegevoegd: {n}',
   'event.openGoogle': 'Openen in Google Agenda',

@@ -58,6 +58,9 @@ sealed interface Notice {
     /** A calendar file or link held no event to add. */
     data object ImportNone : Notice
 
+    /** The calendar file has more events than the list to add holds ([n]). */
+    data class ImportMore(val n: Int) : Notice
+
     /** A Google Calendar event link pointed to an event none of the calendars has. */
     data object EventNotFound : Notice
 

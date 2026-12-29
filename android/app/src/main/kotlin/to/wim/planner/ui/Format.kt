@@ -238,6 +238,7 @@ object Format {
         Notice.TaskDeleted -> res.getString(R.string.notice_task_deleted)
         Notice.Responded -> res.getString(R.string.notice_responded)
         Notice.ImportNone -> res.getString(R.string.notice_import_none)
+        is Notice.ImportMore -> res.getString(R.string.notice_import_more, n.n)
         Notice.EventNotFound -> res.getString(R.string.notice_event_not_found)
         is Notice.EventsAdded -> res.getQuantityString(R.plurals.notice_events_added, n.count, n.count)
         is Notice.TimerStopped -> res.getString(R.string.notice_timer_stopped)
