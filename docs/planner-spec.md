@@ -1764,9 +1764,12 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   Logic: `windows/src/lib/wholeDay.js`, `android/.../data/model/WholeDay.kt`.
 - **How many show**: the all-day row shows 6 lines, or fewer in a low window (at most two fifths of its height,
   never under 3), before it folds into "+N" (Wim, 2026-12-29). Phone and the narrow website; a wide window shows
-  them all and scrolls the row past two fifths. In the **widgets** the all-day events of a day share one line: the
-  first, with how many more there are ("Kerstvakantie +3"); a tap opens that day. So they leave the room to what has
-  a time (Wim, 2026-12-29); tasks and routines keep their own line. The Week widget names them last.
+  them all and scrolls the row past two fifths. **Where there is too little room, all-day events fold first** (Wim, 2026-12-29), one line less at a time until
+  the rest fits, down to one; only then do timed events, tasks and routines. Everything shows while it fits. In **Maand**
+  (every platform) "+N" counts all that is left out, and an event of several days goes on all its days. In the **Planning** and
+  **Agenda en taken** widgets, which scroll, only all-day events fold, by the height in view (the font size counts):
+  today and the next day first, then each day still in view; the last line has "+N" and opens the day. Below that nothing
+  folds. The Month widget folds them too; the Week widget names them last.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the
   watch, the PC and the website. The outline says most: solid is an appointment or a time slot, dashed (Android: an
   outline without a fill) is a task or a routine. The icon tells the two of each pair apart: an appointment has none, a

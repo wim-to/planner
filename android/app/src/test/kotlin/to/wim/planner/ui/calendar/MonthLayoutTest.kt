@@ -144,4 +144,28 @@ class MonthLayoutTest {
         assertEquals(3, w.bars.size)
         assertArrayEquals(IntArray(3), w.hidden)
     }
+
+    /** All-day items start with "a". */
+    private fun folding(days: List<List<String>>, fit: Int) = MonthLayout.week(days, fit, { it }, natural, { it.startsWith("a") }) { it.startsWith("a") }
+
+    @Test
+    fun `all-day events make room first, one line at a time (Wim, 2026-12-29)`() {
+        val day = listOf(listOf("a1", "a2", "a3", "a4", "m1", "m2"))
+        fun shown(fit: Int) = folding(day, fit).let { w -> w.bars.map { it.item } to w.hidden[0] }
+        assertEquals(listOf("a1", "a2", "a3", "a4", "m1", "m2") to 0, shown(6))
+        assertEquals(listOf("a1", "a2", "m1", "m2") to 2, shown(5))
+        assertEquals(listOf("a1", "m1", "m2") to 3, shown(4))
+        // One all-day event left: only now the others fold.
+        assertEquals(listOf("a1", "m1") to 4, shown(3))
+        // Without anything with a time they fold as before.
+        assertEquals(listOf("a1", "a2") to 2, folding(listOf(listOf("a1", "a2", "a3", "a4")), 3).let { w -> w.bars.map { it.item } to w.hidden[0] })
+    }
+
+    @Test
+    fun `an all-day event of several days that makes room goes on all its days`() {
+        val w = folding(listOf(listOf("a1", "a2", "m1", "m2"), listOf("a2")), 3)
+        assertEquals(listOf("a1", "m1"), w.bars.map { it.item })
+        assertEquals(listOf(2, 1), w.hidden.toList())
+        assertEquals(listOf(2, 0), w.moreLine.toList())
+    }
 }

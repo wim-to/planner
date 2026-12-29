@@ -4630,7 +4630,8 @@ in `docs/planner-spec.md` ("All-day events", "Icons", "Week row", "A status per 
 - **Logged time left the calendar** (2026-12-03): it took too much room and Tijd shows it.
 - **An icon only where it tells things apart**: solid without an icon is an appointment, solid with the list icon a time slot, dashed a task
   or, with its own icon, a routine. Four looks from two signs, so the many appointments stay quiet.
-- **In a widget the all-day events of a day share one line**: four of them pushed every appointment off a small widget.
+- **All-day events make room first**, a line at a time by the space there is, in Maand and the widgets: four of them pushed every appointment
+  off a small widget. A fixed single line was built first and dropped: a tall widget has the room.
 - **A routine has no status, each occurrence has.** The next one is on top with Gedaan and Overslaan, past ones have their status in the history, missed ones too. Missed is still not stored.
 - **Views run Maand, Week, 3 dagen, Dag, Planning** everywhere (2026-12-16 had Planning first). On the phone the week row is in Dag and
   Planning only, and is the fold-out month folded to one line.

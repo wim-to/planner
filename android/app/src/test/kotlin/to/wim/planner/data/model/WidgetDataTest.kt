@@ -126,6 +126,24 @@ class WidgetDataTest {
     }
 
     @Test
+    fun `all-day events fold one line at a time until what has a time is in view (Wim, 2026-12-29)`() {
+        fun whole(id: String) = item(id, "00:00", "23:59").copy(allDay = true, event = CalEvent("c", id, id, start = 0, end = 1, allDay = true))
+        val today = listOf(whole("a"), whole("b"), whole("c"), whole("d"), item("meeting", "09:00", "10:00"))
+        val next = listOf(whole("e"), whole("f"), item("call", "09:00", "10:00"))
+        // Every line 10 high, a heading 5 above every day but today.
+        fun fold(room: Float, days: List<List<AgendaItem>> = listOf(today, next)) =
+            WidgetData.foldToFit(days, room, { if (it == 0) 0f else 5f }) { 10f }.map { d -> d.joinToString(" ") { it.title + if (it.more > 0) "+${it.more}" else "" } }
+        assertEquals(listOf("a b c d meeting", "e f call"), fold(85f))
+        assertEquals(listOf("a b c+1 meeting", "e f call"), fold(84f))
+        assertEquals(listOf("a b+2 meeting", "e f call"), fold(65f))
+        assertEquals(listOf("a+3 meeting", "e+1 call"), fold(45f))
+        // Never less than one, and a day below what is in view keeps all its lines.
+        assertEquals(listOf("a+3 meeting", "e+1 call", "a b c d meeting"), fold(20f, listOf(today, next, today)))
+        // A day that comes into view after the first two folds on its own.
+        assertEquals(listOf("e f call", "e f call", "a b+2 meeting"), fold(100f, listOf(next, next, today)))
+    }
+
+    @Test
     fun `the week number follows the week start`() {
         assertEquals(49, WidgetData.weekNumber(LocalDate.parse("2026-12-06"), 1))
         assertEquals(50, WidgetData.weekNumber(LocalDate.parse("2026-12-07"), 1))

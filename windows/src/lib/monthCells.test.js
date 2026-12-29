@@ -85,3 +85,22 @@ test('one line more than asked has nothing to fold', () => {
   assert.deepEqual([row.bars.length, row.lines, row.hidden[0]], [4, 4, 0]);
   assert.equal(allDayRow([[], []], 3, (x) => x).lines, 0);
 });
+
+test('all-day events make room first, one line at a time (Wim, 2026-12-29)', () => {
+  const allDay = (x) => x.startsWith('a');
+  const fold = (days, fit) => weekLayout(days, fit, (x) => x, { compare: (x, y) => x.localeCompare(y), whole: allDay, folds: allDay });
+  const shown = (fit) => {
+    const w = fold([['a1', 'a2', 'a3', 'a4', 'm1', 'm2']], fit);
+    return [w.bars.map((b) => b.item).join(' '), w.hidden[0]];
+  };
+  assert.deepEqual(shown(6), ['a1 a2 a3 a4 m1 m2', 0]);
+  assert.deepEqual(shown(5), ['a1 a2 m1 m2', 2]);
+  assert.deepEqual(shown(4), ['a1 m1 m2', 3]);
+  // One all-day event left: only now the others fold.
+  assert.deepEqual(shown(3), ['a1 m1', 4]);
+  // One of several days goes on all of them.
+  const w = fold([['a1', 'a2', 'm1', 'm2'], ['a2']], 3);
+  assert.deepEqual(w.bars.map((b) => b.item), ['a1', 'm1']);
+  assert.deepEqual(w.hidden, [2, 1]);
+  assert.deepEqual(w.moreLine, [2, 0]);
+});

@@ -57,7 +57,7 @@ import {
     inSlotWindow,
 } from "../lib/planning.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
-import { itemKind, markOf } from "../lib/itemKind.js";
+import { isAllDayEvent, itemKind, markOf } from "../lib/itemKind.js";
 import { calendarRank, compareBlocks, isLocation, isWhole } from "../lib/wholeDay.js";
 import { isDragging, retarget, startDrag, useDropTarget } from "../dnd.js";
 import { afterTouch, swallowTouchEnd } from "../lib/dragHold.js";
@@ -1856,7 +1856,7 @@ const MonthWeek = memo(function MonthWeek({ week, top, height, away, fit, sizes,
         [days],
     );
     const layout = useMemo(
-        () => weekLayout(items, fit, (b) => b.id, ORDER),
+        () => weekLayout(items, fit, (b) => b.id, { ...ORDER, folds: isAllDayEvent }),
         [items, fit],
     );
     return (

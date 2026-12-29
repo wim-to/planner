@@ -356,6 +356,8 @@ class AgendaTest {
         assertEquals("a" to 2, folded.first { it.event?.allDay == true }.let { it.title to it.more })
         // What has a time and what is still to do keep their own line, and one all-day event stays as it is.
         assertEquals(items.filter { it.event?.allDay != true }, folded.filter { it.event?.allDay != true })
+        assertEquals(listOf("a" to 0, "b" to 1), Agenda.foldAllDay(items, 2).filter { it.allDayEvent }.map { it.title to it.more })
+        assertEquals(items, Agenda.foldAllDay(items, 3))
         val one = items.filter { it.title != "b" && it.title != "c" }
         assertEquals(one, Agenda.foldAllDay(one))
     }

@@ -457,8 +457,10 @@ if [ -n "$row" ]; then
   Y=${row#* }
   hswipe 850 250 200
   check_text swiped "$(label "$(days_on 7)")"
-  check_tap day-tapped "$(label "$(days_on 7)")" --contains
-  check_pref day-shown anchor "$(days_on 7)"
+  # Another day than the one shown, whose name stands above the hours too: a tap there makes something new.
+  other=$(days_on 6); [ "$(date -d "$now" +%u)" = 1 ] && other=$(days_on 8)
+  check_tap day-tapped "$(label "$other")" --contains
+  check_pref day-shown anchor "$other"
 else
   shot "$FLOW-missing"
   result FAIL row "no week row in Dag" "$FLOW-missing.png"

@@ -360,9 +360,9 @@ private const val DEVICE_READ_MS = 5_000L
 /** How far Planning and Agenda en taken look ahead. */
 private const val PLANNING_DAYS = 14
 
-/** [days] as the widgets list them: without working locations ([Agenda.withoutLocation]) and the days left empty by that, the all-day events of a day on one line ([Agenda.foldAllDay]). */
+/** [days] as the widgets list them: without working locations ([Agenda.withoutLocation]) and the days left empty by that. */
 private fun listed(days: List<Pair<LocalDate, List<AgendaItem>>>): List<Pair<LocalDate, List<AgendaItem>>> =
-    days.mapNotNull { (d, items) -> Agenda.withoutLocation(items).takeIf { it.isNotEmpty() }?.let { d to Agenda.foldAllDay(it) } }
+    days.mapNotNull { (d, items) -> Agenda.withoutLocation(items).takeIf { it.isNotEmpty() }?.let { d to it } }
 
 private fun targetOf(a: AgendaItem): String = a.event?.let { "event:${it.key}" } ?: a.task?.let { "task:${it.id}" } ?: a.routine?.let { Routines.openTarget(it.routine, it) } ?: ""
 
@@ -647,11 +647,34 @@ private fun InnerTasks(a: AgendaItem, settings: PlannerSettings) {
     }
 }
 
-/** Days with their items under a heading each (today without one), or a line saying nothing is planned. */
+/** The space above a list of days: the frame's padding, the title row and the gap under it, in dp. */
+private const val LIST_TOP = 2 * 12f + 48f + 6f
+
+/** About how high an [AgendaLine] is, in dp, with the phone's font size [scale]: enough to tell how much is in view. */
+private fun lineHeight(a: AgendaItem, now: Long, scale: Float): Float {
+    fun text(sp: Float) = sp * 1.2f * scale
+    val inner = a.tasks.size * 17f
+    return when (WidgetLine.of(a)) {
+        WidgetLine.Kind.TASK -> maxOf(24f, text(13f))
+        WidgetLine.Kind.ALL_DAY -> 6f + maxOf(18f, text(14f) + inner)
+        WidgetLine.Kind.EVENT -> (if (WidgetData.ongoing(a, now)) 12f else 6f) + maxOf(32f, text(14f) + text(12f) + inner)
+    }
+}
+
+/**
+ * Days with their items under a heading each (today without one), or a line saying nothing is planned. The
+ * all-day events fold as far as the visible height asks ([WidgetData.foldToFit]).
+ */
 @Composable
-private fun DayList(days: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, modifier: GlanceModifier = GlanceModifier, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
+private fun DayList(all: List<Pair<LocalDate, List<AgendaItem>>>, today: LocalDate, now: Long, settings: PlannerSettings, modifier: GlanceModifier = GlanceModifier, tail: (androidx.glance.appwidget.lazy.LazyListScope.(WidgetData.ListIds) -> Unit)? = null) {
     val ctx = LocalContext.current
     val ids = WidgetData.ListIds()
+    val scale = ctx.resources.configuration.fontScale
+    val days = WidgetData.foldToFit(
+        all.map { it.second }, LocalSize.current.height.value - LIST_TOP,
+        head = { i -> if (all[i].first == today) 0f else 12f + 12f * 1.2f * scale },
+        height = { lineHeight(it, now, scale) },
+    ).mapIndexed { i, items -> all[i].first to items }
     LazyColumn(modifier) {
         if (days.isEmpty()) item(ids.id("empty")) { Muted(ctx.getString(R.string.widget_planning_empty)) }
         days.forEachIndexed { i, (d, items) ->
@@ -1469,8 +1492,8 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
                             MonthDay(d, today, (due[d] ?: 0) > 0, d.month == today.month)
                             val all = agenda[d].orEmpty()
                             val fit = if (large) ((rowHeight - 24f) / 14f).toInt().coerceIn(0, 3) else 3
-                            // Too much for the day: one all-day event, so what has a time still shows.
-                            val items = if (all.size > fit) Agenda.foldAllDay(all) else all
+                            // Too much for the day: its all-day events make room for what has a time.
+                            val items = if (all.size > fit) Agenda.foldAllDay(all, fit - all.count { !it.allDayEvent }) else all
                             if (large) {
                                 items.take(fit).forEach { a ->
                                     Box(GlanceModifier.fillMaxWidth().height(13.dp).padding(horizontal = 1.dp)) {

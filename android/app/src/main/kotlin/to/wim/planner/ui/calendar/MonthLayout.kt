@@ -21,9 +21,11 @@ object MonthLayout {
      * [days]: the items of each day of the week; an item on several days is the same [key] on each.
      * [order]: which goes first. [whole]: an item for the whole day; of the others the ones that run over
      * midnight go before those of one day, or they would leave empty lines on their second day.
-     * [fit]: the lines a day has room for.
+     * [fit]: the lines a day has room for. [folds]: what makes room first on a day with too much (all-day
+     * events; Wim, 2026-12-29): one line less at a time, the last in the order first, until the rest fits or one is left. Only then
+     * do the others fold.
      */
-    fun <T> week(days: List<List<T>>, fit: Int, key: (T) -> String, order: Comparator<T>, whole: (T) -> Boolean = { true }): Week<T> {
+    fun <T> week(days: List<List<T>>, fit: Int, key: (T) -> String, order: Comparator<T>, whole: (T) -> Boolean = { true }, folds: (T) -> Boolean = { false }): Week<T> {
         val n = days.size
         data class Span(val item: T, val first: Int, val last: Int)
         val spans = LinkedHashMap<String, Span>()
@@ -34,26 +36,37 @@ object MonthLayout {
                 spans[k] = if (s == null) Span(item, col, col) else s.copy(last = col)
             }
         }
-        val used = IntArray(n)
-        val placed = spans.values.sortedWith(compareBy<Span>({ !whole(it.item) }, { !whole(it.item) && it.first == it.last }).thenComparing({ it.item }, order)).map { s ->
-            val line = (s.first..s.last).maxOf { used[it] }
-            (s.first..s.last).forEach { used[it] = line + 1 }
-            Bar(s.item, s.first, s.last, line)
+        val left = spans.values.sortedWith(compareBy<Span>({ !whole(it.item) }, { !whole(it.item) && it.first == it.last }).thenComparing({ it.item }, order)).toMutableList()
+        val folded = IntArray(n)
+        while (true) {
+            val used = IntArray(n)
+            val placed = left.map { s ->
+                val line = (s.first..s.last).maxOf { used[it] }
+                (s.first..s.last).forEach { used[it] = line + 1 }
+                Bar(s.item, s.first, s.last, line)
+            }
+            // A day with too much (its "+N more" takes a line too) that still has more than one to fold.
+            val drop = (0 until n).firstNotNullOfOrNull { c ->
+                if (used[c] + (if (folded[c] > 0) 1 else 0) <= fit) null
+                else left.filter { c in it.first..it.last && folds(it.item) }.takeIf { it.size > 1 }?.last()
+            } ?: return cap(placed, n, fit, folded)
+            left -= drop
+            (drop.first..drop.last).forEach { folded[it]++ }
         }
-        return cap(placed, n, fit)
     }
 
     /**
      * [placed] bars, each already on its line, over [n] columns, cut to [fit] lines a day: a day whose
      * items need more shows one line less and "+N more" on the last line, and a bar left out for one of
      * its days is left out on all of them. The day views' all-day row folds this way (audit S-4).
+     * [folded]: how many of each day's items were left out before, which "+N more" counts too.
      */
-    fun <T> cap(placed: List<Bar<T>>, n: Int, fit: Int): Week<T> {
+    fun <T> cap(placed: List<Bar<T>>, n: Int, fit: Int, folded: IntArray = IntArray(n)): Week<T> {
         val taken = Array(n) { HashSet<Int>() }
         placed.forEach { b -> (b.first..b.last).forEach { if (it in 0 until n) taken[it] += b.line } }
         // Per day: all lines fit, or one line less and the last for "+N more".
         val short = (fit - 1).coerceAtLeast(0)
-        val limit = IntArray(n) { c -> if (taken[c].isEmpty() || taken[c].max() < fit) fit else short }
+        val limit = IntArray(n) { c -> if (folded[c] == 0 && (taken[c].isEmpty() || taken[c].max() < fit)) fit else short }
         // A bar left out for one of its days is left out on all of them: those days need "+N more" too.
         var shown: List<Bar<T>>
         do {
@@ -61,7 +74,7 @@ object MonthLayout {
             var changed = false
             (placed - shown.toSet()).forEach { b -> (b.first..b.last).forEach { if (limit[it] != short) { limit[it] = short; changed = true } } }
         } while (changed)
-        val hidden = IntArray(n) { c -> placed.count { c in it.first..it.last } - shown.count { c in it.first..it.last } }
+        val hidden = IntArray(n) { c -> folded[c] + placed.count { c in it.first..it.last } - shown.count { c in it.first..it.last } }
         val moreLine = IntArray(n) { c -> if (hidden[c] > 0) shown.filter { c in it.first..it.last }.maxOfOrNull { it.line + 1 } ?: 0 else 0 }
         return Week(shown, hidden, moreLine)
     }

@@ -34,6 +34,9 @@ data class AgendaItem(
      */
     val barKey: String get() = if (overdue) "$key@today" else key
 
+    /** An all-day event, which makes room first where there is too little ([Agenda.foldAllDay], Maand); not a task, a routine or a time slot. */
+    val allDayEvent: Boolean get() = allDay && event != null && !slot
+
     /** A working location ([WholeDay.isLocation]). */
     val location: Boolean get() = WholeDay.isLocation(event)
 }
@@ -153,18 +156,17 @@ object Agenda {
     /** [items] without working locations, for Maand, the widgets and the watch ([WholeDay.isLocation]). */
     fun withoutLocation(items: List<AgendaItem>): List<AgendaItem> = items.filter { !it.location }
 
-    /** An all-day event without tasks in it: what [foldAllDay] takes together. */
-    private fun note(a: AgendaItem) = a.allDay && a.event != null && !a.slot && a.tasks.isEmpty()
-
     /**
-     * [items] of one day as the widgets list them: the all-day events take one line together, the first in
-     * calendar order with how many more there are ([AgendaItem.more]), so they leave room for what has a
-     * time (Wim, 2026-12-29). Tasks, routines and time slots keep their own line.
+     * [items] of one day with at most [lines] (one or more) for its all-day events: the first in calendar order, the last
+     * line with how many more there are ([AgendaItem.more]), so they leave room for what has a time (Wim,
+     * 2026-12-29). Tasks, routines and time slots keep their own line.
      */
-    fun foldAllDay(items: List<AgendaItem>): List<AgendaItem> {
-        val notes = items.filter(::note)
-        if (notes.size < 2) return items
-        return items.mapNotNull { a -> if (!note(a)) a else if (a === notes.first()) a.copy(more = notes.size - 1) else null }
+    fun foldAllDay(items: List<AgendaItem>, lines: Int = 1): List<AgendaItem> {
+        val all = items.filter { it.allDayEvent }
+        val keep = lines.coerceAtLeast(1)
+        if (all.size <= keep) return items
+        val gone = all.drop(keep).toSet()
+        return items.filter { it !in gone }.map { if (it == all[keep - 1]) it.copy(more = gone.size) else it }
     }
 
     /** The next thing that has not ended yet (timed items only), for the "Volgende" widget. */

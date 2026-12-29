@@ -44,10 +44,12 @@ export function itemsShown(count, fit) {
  * than [fit] shows one line less and "+N more" on the line after its last shown item.
  * [days]: per day its items; the same item on several days has the same [key]. [compare]: which goes
  * first. [whole]: an item for the whole day; of the others the ones that run over midnight go before
- * those of one day, or they would leave empty lines on their second day.
+ * those of one day, or they would leave empty lines on their second day. [folds]: what makes room first
+ * on a day with too much (all-day events; Wim, 2026-12-29): one line less at a time, the last in the order
+ * first, until the rest fits or one is left. Only then do the others fold.
  * Returns { bars: [{ item, first, last, line }], hidden: [n per day], moreLine: [line per day] }.
  */
-export function weekLayout(days, fit, key, { compare = () => 0, whole = () => true } = {}) {
+export function weekLayout(days, fit, key, { compare = () => 0, whole = () => true, folds = () => false } = {}) {
   const n = days.length;
   const spans = new Map();
   days.forEach((items, col) =>
@@ -60,15 +62,29 @@ export function weekLayout(days, fit, key, { compare = () => 0, whole = () => tr
   );
   const group = (s) => (whole(s.item) ? 0 : s.first < s.last ? 1 : 2);
   const sorted = [...spans.values()].sort((a, b) => group(a) - group(b) || compare(a.item, b.item));
-  const used = Array(n).fill(0);
   const cols = (b) => Array.from({ length: b.last - b.first + 1 }, (_, i) => b.first + i);
-  const placed = sorted.map((s) => {
-    const line = Math.max(...cols(s).map((c) => used[c]));
-    cols(s).forEach((c) => { used[c] = line + 1; });
-    return { ...s, line };
-  });
+  const on = (list, c) => list.filter((b) => c >= b.first && c <= b.last);
+  const folded = Array(n).fill(0);
+  let used;
+  let placed;
+  for (let left = sorted; ;) {
+    const lines = Array(n).fill(0);
+    placed = left.map((s) => {
+      const line = Math.max(...cols(s).map((c) => lines[c]));
+      cols(s).forEach((c) => { lines[c] = line + 1; });
+      return { ...s, line };
+    });
+    used = lines;
+    // A day with too much (its "+N more" takes a line too) that still has more than one to fold.
+    const drop = lines
+      .map((need, c) => (need + (folded[c] ? 1 : 0) > fit ? on(left, c).filter((s) => folds(s.item)) : []))
+      .find((list) => list.length > 1)?.at(-1);
+    if (!drop) break;
+    left = left.filter((s) => s !== drop);
+    cols(drop).forEach((c) => { folded[c] += 1; });
+  }
   const short = Math.max(0, fit - 1);
-  const limit = used.map((lines) => (lines <= fit ? fit : short));
+  const limit = used.map((lines, c) => (lines <= fit && !folded[c] ? fit : short));
   let shown;
   for (;;) {
     shown = placed.filter((b) => cols(b).every((c) => b.line < limit[c]));
@@ -78,8 +94,7 @@ export function weekLayout(days, fit, key, { compare = () => 0, whole = () => tr
     }));
     if (!changed) break;
   }
-  const on = (list, c) => list.filter((b) => c >= b.first && c <= b.last);
-  const hidden = Array.from({ length: n }, (_, c) => on(placed, c).length - on(shown, c).length);
+  const hidden = Array.from({ length: n }, (_, c) => folded[c] + on(placed, c).length - on(shown, c).length);
   const moreLine = Array.from({ length: n }, (_, c) => (hidden[c] ? Math.max(0, ...on(shown, c).map((b) => b.line + 1)) : 0));
   return { bars: shown, hidden, moreLine };
 }
