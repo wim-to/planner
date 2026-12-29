@@ -41,12 +41,12 @@ object EventMove {
     }
 
     /**
-     * Which of its days [t] is picked up on ([grabDays]). 0 for one with hours, and for one whose planning is over: that one
-     * shows on today, not on its own days, and goes to the day it is dropped on.
+     * Which of its days [t] is picked up on ([grabDays]). 0 for one whose planning is over: that one shows on
+     * today, not on its own days, and goes to the day it is dropped on.
      */
     fun grabDays(t: Task, today: LocalDate, barFirst: LocalDate, x: Float, dayPx: Float, span: Int, zone: ZoneId): Long {
         val plan = Planning.planOf(t, zone) ?: return 0
-        if (Planning.plannedPast(t, today, zone) || !(plan.allDay || WholeDay.long(plan.start, plan.end))) return 0
+        if (Planning.plannedPast(t, today, zone)) return 0
         return grabDays(plan.start, barFirst, x, dayPx, span, zone)
     }
 

@@ -104,3 +104,15 @@ test('the shown weeks touch the coming days: one question for both', async () =>
   assert.equal(new Set(asked.map(String)).size, 1);
   assert.ok(s().loadedRange.to >= addDays(today, 15));
 });
+
+test('days that could not be loaded are not known as empty ones (audit 2026-12-29, round 7)', async () => {
+  await reset();
+  const before = s().loadedRange;
+  down = true;
+  await jump(300);
+  assert.deepEqual(s().loadedRange, before);
+  assert.deepEqual(ids(), ['soon', 'tomorrow']);
+  down = false;
+  await jump(300);
+  assert.ok(s().loadedRange.from <= addDays(today, 300) && s().loadedRange.to > addDays(today, 300));
+});

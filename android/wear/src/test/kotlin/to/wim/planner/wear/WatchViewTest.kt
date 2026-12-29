@@ -171,6 +171,8 @@ class WatchViewTest {
         assertEquals(day.minusDays(2), WatchView.overdueSince(moved, late, zone, day))
         assertNull(WatchView.overdueSince(item("task:u", "10:00", "11:00", taskId = "u"), todays, zone, day))
         assertNull(WatchView.overdueSince(item("ev", "10:00", "11:00"), late, zone, day))
+        // Planned over several days and not over yet (audit 2026-12-29, round 7).
+        assertNull(WatchView.overdueSince(moved, late.copy(planEnd = at("11:00")), zone, day))
     }
 
     @Test

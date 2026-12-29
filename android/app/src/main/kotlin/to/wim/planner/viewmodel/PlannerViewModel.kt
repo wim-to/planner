@@ -1347,6 +1347,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
         if (v.view == CalView.SCHEDULE && day in v.plan.days(v.anchor)) {
             _planTop.value = day
             _view.value = v.copy(plan = v.plan.copy(day = day), dayRequest = v.dayRequest + 1)
+            // A refresh may have let go of its weeks since.
+            reloadIfNeeded()
             return
         }
         _view.update { it.copy(dayRequest = it.dayRequest + 1) }

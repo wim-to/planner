@@ -1532,7 +1532,9 @@ export const useStore = create((set, get) => {
           events.push(...get().events.filter((ev) => ev.calId === res.id));
         } else events.push(...res.list);
       }
-      const span = spanAfter(from, to, fresh);
+      // Nothing answered (offline): these days are not loaded, so they don't show as free ones.
+      const known = get().loadedRange;
+      const span = known && results.every((res) => res.error) ? known : spanAfter(from, to, fresh);
       const key = (e) => `${e.calId}|${e.id}`;
       let all = mergeLoaded(get().events, withBusyTitles(events, calendars, t('event.busy')), from, to, span, { key });
       if (soon) {

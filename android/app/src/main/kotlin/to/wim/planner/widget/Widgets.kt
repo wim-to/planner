@@ -389,6 +389,9 @@ private fun stopAction(ctx: Context, run: TimeEntry) =
  */
 internal val MIN_TAP = 48.dp
 
+/** How high [Header] is, with a + in it. */
+private val HEADER = MIN_TAP.value
+
 /**
  * The running timer's stop: a filled rounded square (M3 Expressive: the shape says "running",
  * where play is round).
@@ -1099,11 +1102,11 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
     val allDayHeight = textLine(22f, 11f)
     val blocks = WidgetData.blocks(items, today, zone)
     val size = LocalSize.current
-    // The frame's padding (24), the header (40), the all-day row and the space under them.
-    val height = size.height.value - 24f - 40f - (if (allDay.isEmpty()) 4f else allDayHeight + 8f)
+    // The frame's padding (24), the header, the all-day row and the space under them.
+    val height = size.height.value - 24f - HEADER - (if (allDay.isEmpty()) 4f else allDayHeight + 8f)
     val width = size.width.value - 24f
     val nowHour = java.time.Instant.ofEpochMilli(now).atZone(zone).hour
-    val (from, to) = WidgetData.fitWindow(WidgetData.window(blocks, settings.hoursFrom, settings.hoursTo), nowHour, (height / MIN_HOUR_DP).toInt())
+    val (from, to) = WidgetData.fitWindow(WidgetData.window(blocks, settings.hoursFrom, settings.hoursTo), nowHour, (height / textLine(MIN_HOUR_DP, 10f)).toInt())
     val perMin = height / ((to - from) * 60f)
     fun y(minute: Int) = ((minute - from * 60) * perMin).coerceIn(0f, height)
     val shown = blocks.filter { it.to > from * 60 && it.from < to * 60 }
@@ -1225,11 +1228,11 @@ internal fun WeekContent(st: PlannerState, settings: PlannerSettings, now: Long,
             Header(title, Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), sub = Format.monthTitle(today, today, short = true), titleAction = Widgets.open(ctx, PlaceTargets.CALENDAR))
             Spacer(GlanceModifier.height(4.dp))
             // A row a day where seven fit, with the day and its date under each other where there is room.
-            val row = (size.height.value - 68f) / 7f / ctx.resources.configuration.fontScale
+            val row = (size.height.value - 24f - HEADER - 4f) / 7f / ctx.resources.configuration.fontScale
             if (row >= 25f) {
                 WeekRows(days, agenda, due, today, settings, size.width.value - 24f, stacked = row >= 35f)
             } else {
-                WeekColumns(days, agenda, due, today, settings, size.width.value - 24f, size.height.value - 24f - 44f)
+                WeekColumns(days, agenda, due, today, settings, size.width.value - 24f, size.height.value - 24f - HEADER - 4f)
             }
         }
     }
@@ -1361,9 +1364,9 @@ internal fun TimeContent(st: PlannerState, settings: PlannerSettings, now: Long,
     val left = if (wide) (size.width.value - 24f) * 0.55f else size.width.value - 24f
     // This week against the projects' weekly goals, as a last row under the legend (it comes first when room is short).
     val goal = WidgetData.weekGoal(settings, entries, today, now, zone, st.data.entriesFrom, st.data.entriesTo, hiddenProjects)
-    // Room for the legend: the frame (24), title (40), total (32), bar (16) and the timer line (40).
+    // Room for the legend: the frame (24), title (40), total (32 or more), bar (16) and the timer line (40).
     val line = textLine(18f, 12f)
-    val rows = ((size.height.value - 24f - 40f - 32f - 16f - 40f) / line).toInt().coerceIn(0, 4)
+    val rows = ((size.height.value - 24f - 40f - textLine(32f, 24f) - 16f - 40f) / line).toInt().coerceIn(0, 4)
     val goalShown = goal != null && rows > 0
     val legendRows = if (goalShown) rows - 1 else rows
     Frame {
@@ -1479,13 +1482,14 @@ internal fun MonthContent(st: PlannerState, settings: PlannerSettings, now: Long
     val due = WidgetData.deadlines(st.data.tasks, all, zone)
     val size = LocalSize.current
     val large = size.width >= 360.dp && size.height >= 330.dp
-    // The frame (24), the header (40) and the weekday row (16).
+    // The frame (24), the header and the weekday row.
+    val names = textLine(16f, 10f)
     val chip = textLine(13f, 9f)
-    val rowHeight = ((size.height.value - 24f - 40f - 16f) / rows.size).coerceAtLeast(20f)
+    val rowHeight = ((size.height.value - 24f - HEADER - names) / rows.size).coerceAtLeast(20f)
     Frame {
         Column(GlanceModifier.fillMaxSize()) {
             Header(Format.monthTitle(today, today), Widgets.open(ctx, "new:${NewKinds.CHOOSE}"), ctx.getString(R.string.action_new), titleAction = Widgets.open(ctx, PlaceTargets.CALENDAR))
-            Row(GlanceModifier.fillMaxWidth().height(16.dp)) {
+            Row(GlanceModifier.fillMaxWidth().height(names.dp)) {
                 rows.first().forEach { d ->
                     Text(Format.dayShort(d).take(2), GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp, textAlign = androidx.glance.text.TextAlign.Center), maxLines = 1)
                 }

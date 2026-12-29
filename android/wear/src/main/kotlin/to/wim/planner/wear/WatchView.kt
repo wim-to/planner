@@ -211,6 +211,8 @@ object WatchView {
     fun overdueSince(item: WatchItem, task: WatchTask?, zone: ZoneId, today: LocalDate): LocalDate? {
         if (item.taskId == null) return null
         val start = task?.planStart ?: return null
+        // One over several days that still runs isn't late.
+        if ((task.planEnd ?: start) > today.atStartOfDay(zone).toInstant().toEpochMilli()) return null
         return Instant.ofEpochMilli(start).atZone(zone).toLocalDate().takeIf { it < today }
     }
 

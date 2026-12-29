@@ -77,4 +77,8 @@ test('the calendar has nothing to show when every calendar failed for the days o
   assert.equal(is({ a: 'x', b: 'x' }, [now, june]), false);
   assert.equal(is({ a: 'x' }, []), false);
   assert.equal(is({}, [], []), true);
+  // The first half of the month was loaded before, the rest never: its days are not free.
+  const half = (loaded) => calendarEmpty({ calendars, eventErrors: { a: 'x', b: 'x' }, events: [june], range, loaded });
+  assert.equal(half({ from: new Date(2027, 4, 1), to: new Date(2027, 5, 15) }), true);
+  assert.equal(half({ from: new Date(2027, 4, 1), to: new Date(2027, 6, 1) }), false);
 });

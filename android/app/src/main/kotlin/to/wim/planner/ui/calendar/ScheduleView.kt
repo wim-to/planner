@@ -264,8 +264,10 @@ class PlanRows(val list: List<PlanRow>, private val from: LocalDate?, private va
             val shown = days.filter(model::eventsLoaded)
             var before: LocalDate? = null
             val rows = shown.chunked(28).flatMap { part ->
-                Agenda.schedule(part, today, input, model.state.membership, model.viewSettings, model.zone).map { (d, items) ->
-                    PlanRow(d, items, model.routineMoments(d), before?.let { it.month != d.month } ?: true).also { before = d }
+                // A day with only a planned routine shows too.
+                val moments = part.associateWith(model::routineMoments).filterValues { it.isNotEmpty() }
+                Agenda.schedule(part, today, input, model.state.membership, model.viewSettings, model.zone, also = moments.keys).map { (d, items) ->
+                    PlanRow(d, items, moments[d].orEmpty(), before?.let { it.month != d.month } ?: true).also { before = d }
                 }
             }
             return PlanRows(rows, shown.firstOrNull(), shown.lastOrNull(), today)
@@ -399,8 +401,8 @@ private fun ScheduleItem(a: AgendaItem, day: LocalDate, model: CalendarModel, on
             .then(
                 if (!movable) Modifier
                 else if (a.task != null) Modifier.dragSource(drag!!, grabDay = { _ -> EventMove.grabDays(a.task, Dates.dayOf(model.now, model.zone), day, 0f, 1f, 1, model.zone) }) { DragItem.TaskItem(a.task, null) }
-                // An all-day event of several days keeps how far into it it was picked up (the day of this row).
-                else Modifier.dragSource(drag!!, { _ -> if (EventMove.byDays(e!!)) EventMove.grabMinutes(e, day, 0f, 1f, 1, model.zone) else 0.0 }) { DragItem.EventItem(e!!) },
+                // Over several days, also one night: it keeps on which of them it was picked up (the day of this row).
+                else Modifier.dragSource(drag!!, grabDay = { _ -> EventMove.grabDays(e!!.start, day, 0f, 1f, 1, model.zone) }) { DragItem.EventItem(e!!) },
             )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,

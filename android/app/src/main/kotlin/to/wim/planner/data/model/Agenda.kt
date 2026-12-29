@@ -137,7 +137,7 @@ object Agenda {
 
     /**
      * The Planning view (as Google Calendar's schedule): [days] that have something on them, each
-     * with its agenda; [today] always shows, even when empty.
+     * with its agenda; [today] and the days [also] holds always show, even when empty.
      */
     fun schedule(
         days: List<LocalDate>,
@@ -146,9 +146,10 @@ object Agenda {
         membership: Membership,
         settings: PlannerSettings,
         zone: ZoneId,
+        also: Set<LocalDate> = emptySet(),
     ): List<Pair<LocalDate, List<AgendaItem>>> {
         val all = days(days, input, membership, settings, zone, today)
-        return days.mapNotNull { d -> all.getValue(d).let { if (it.isEmpty() && d != today) null else d to it } }
+        return days.mapNotNull { d -> all.getValue(d).let { if (it.isEmpty() && d != today && d !in also) null else d to it } }
     }
 
     /** The order of a day's items: for the whole day first ([WholeDay.Place]; routine moments after them), then by start. */
@@ -198,8 +199,11 @@ object Agenda {
         val today = Dates.dayOf(now, zone)
         return (0 until days).mapNotNull { i ->
             val d = today.plusDays(i.toLong())
-            // A multi-day item shows once, on the first day it is still on.
-            val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= Dates.startOfDay(d, zone) || it.allDay) }
+            val from = Dates.startOfDay(d, zone)
+            // A multi-day item shows once, on the first day it is still on; one that stood for the whole day before (out of
+            // office) shows its last hours too.
+            val lastPart = { a: AgendaItem -> a.event?.let { !it.allDay && WholeDay.covers(it, Dates.startOfDay(d.minusDays(1), zone), from) } == true }
+            val items = day(d, input, membership, settings, zone, today).filter { stillShown(it, now) && (i == 0 || it.start >= from || it.allDay || lastPart(it)) }
             if (items.isEmpty()) null else d to items
         }
     }

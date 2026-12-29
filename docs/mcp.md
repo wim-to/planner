@@ -50,7 +50,7 @@ ask you to sign in again too.
 | `stop_timer` | Stops the running timer, Notion rounded as the project rounds (and invoiced at once when the project says so), optionally with a description and an end time; a Toggl timer is stopped in Toggl |
 | `list_time_entries` | The time tracked in a period (Notion and Toggl), with each project's total, its weekly goal and, for Notion, whether an entry is invoiced. `problems` says what couldn't be read |
 | `list_routines` | The routines (medication, habits) of every project's routine databases, each with its project, today's moments and states, progress of "X keer per …", planned in the current period, streak, 30-day rate and supply. `problems` says when a database couldn't be read; the others are still answered (also with `mark_routine` and `routine_history`) |
-| `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine (`amount` for several at once); uses up or gives back supply as the apps do |
+| `mark_routine` | Gedaan, Overslaan or open again (undo) on today's next moment, or +1/−1 for a counted routine (`amount` for several at once); uses up or gives back supply as the apps do. What Health Connect ticked off can't be skipped or taken back |
 | `plan_routine` | Plans a routine on a day and time as an event in its project's Projecttijd calendar (else its category's), or takes it out again |
 | `restock_routine` | Adds one pack (Aangevuld) or a specific amount to a routine's stock |
 | `routine_history` | A routine's log of the last days with its streak and rate; each tick-off with `checked_off_at` (when its log page was made) |

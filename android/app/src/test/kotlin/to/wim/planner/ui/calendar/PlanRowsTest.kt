@@ -8,6 +8,8 @@ import to.wim.planner.data.model.CalEvent
 import to.wim.planner.data.model.CalendarInfo
 import to.wim.planner.data.model.Dates
 import to.wim.planner.data.model.PlannerSettings
+import to.wim.planner.data.model.Routine
+import to.wim.planner.data.model.RoutineLog
 import to.wim.planner.data.repo.PlannerData
 import to.wim.planner.data.repo.PlannerState
 import java.time.LocalDate
@@ -66,5 +68,20 @@ class PlanRowsTest {
         assertEquals(listOf(true, false, true, false), r.list.map { it.month })
         assertTrue(r.holds(far.plusDays(9)))
         assertFalse(r.holds(far.plusDays(10)))
+    }
+
+    @Test
+    fun `a day with only a planned routine has its row (audit 2026-12-29, round 7)`() {
+        val days = (0L until 30L).map { today.plusDays(it) }
+        val planned = today.plusDays(9)
+        val pills = Routine(id = "r1", name = "Pillen", times = listOf("08:00"))
+        val data = PlannerData(rangeFrom = Dates.startOfDay(today, zone), rangeTo = Dates.startOfDay(today.plusDays(30), zone))
+        val model = CalendarModel(
+            PlannerState(data = data), PlannerSettings(), Dates.startOfDay(today, zone), zone,
+            routines = listOf(pills), routineLogs = listOf(RoutineLog("l1", pills.key, planned.toString(), "08:00", "planned", 1)),
+        )
+        val r = PlanRows.of(days, model, today)
+        assertEquals(listOf(today, planned), r.list.map { it.day })
+        assertEquals(1, r.list.last().moments.size)
     }
 }

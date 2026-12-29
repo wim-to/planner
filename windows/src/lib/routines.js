@@ -587,9 +587,9 @@ export function momentStates(routine, day, logs, now = new Date()) {
     const log = picked[i];
     if (log && (log.state === 'done' || log.state === 'skipped')) return { time, state: log.state, log };
     let late = key < today;
-    if (key === today && log?.state === 'planned' && log.time) {
-      // Planned at its own time (later than the moment, say): late an hour after that time.
-      late = nowMin >= minutes(log.time) + MISSED_AFTER_MIN;
+    if (key === today && log?.state === 'planned') {
+      // Planned at its own time (later than the moment, say): late an hour after that time; for the whole day: only after it.
+      late = !!log.time && nowMin >= minutes(log.time) + MISSED_AFTER_MIN;
     } else if (key === today && time) {
       const next = moments[i + 1];
       late = nowMin >= minutes(time) + MISSED_AFTER_MIN || (!!next && nowMin >= minutes(next));
@@ -1345,7 +1345,8 @@ function momentsOf(r, day, states, logs, today) {
   const key = ymd(day);
   const used = new Set(states.map((s) => s.log?.id).filter(Boolean));
   const own = states.map((s) => {
-    const time = (s.log && s.log.time) || s.time || null;
+    // Planned for the whole day: it has no time, also not the routine's own.
+    const time = s.log?.state === 'planned' || s.log?.event ? s.log.time || null : (s.log && s.log.time) || s.time || null;
     return { id: `rt:${s.log?.id || `${r.id}|${key}|${s.time || ''}`}`, day: key, routine: r, time, state: s.state, log: s.log || null };
   });
   const extra = logs

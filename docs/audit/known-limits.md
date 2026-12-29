@@ -279,3 +279,8 @@ Small:
 - Server: a request's body is read before its size is checked; the website sends no HSTS header (suspected).
 - PC, website: the outline of a planned item is faint in light colors, and very light calendar colors look pale in the dark theme.
 - Phone: 33 texts in the language files are no longer used; a very fast swipe in Planning can hitch while weeks are added (suspected).
+
+## Found on 2026-12-29 (round 7)
+
+- Calendars or items with the same place in the order can stand differently on the phone and the PC when their names have accents or capitals.
+- Taken can show numbers that are too low for a moment while a second source still loads.

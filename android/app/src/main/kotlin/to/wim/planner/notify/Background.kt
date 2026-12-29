@@ -211,7 +211,8 @@ object Background {
         }
         if (!app.foreground) {
             val (from, to) = app.repository.aheadWindow()
-            app.repository.refresh(from, to, manual = toggl)
+            // Everything kept: Planning can hold a long stretch when the app comes back.
+            app.repository.refresh(from, to, manual = toggl, keepAll = true)
         } else {
             app.repository.refreshAhead()
         }

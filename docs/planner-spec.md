@@ -1113,7 +1113,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   no log page: choosing it deletes the page, undo brings the same one back. A counted routine's
   history has a line per day with its count and a delete button instead, so there is no −1 button. What Health
   Connect ticked off can't be changed. A supply gets today's dose back. The Google event of a planned moment stays. Missed moments are never stored: a moment is missed on a
-  past day, or 60 minutes after its time, or once the next moment of the day has come.
+  past day, or 60 minutes after its time, or once the next moment of the day has come. One planned for a whole day has no
+  time: it is missed only after that day.
   The Routines tab: **Vandaag** (today's routines with fixed moments, by first time; each moment a
   small label with its state; **Gedaan** and **Overslaan** act on the moment whose time has come or
   comes within the hour, else on the last one missed (08:00 ticked at 09:10 is 08:00, not 20:00),
@@ -1460,7 +1461,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   keeps its number of days (also over a clock change). It stays all-day: the hour grid takes no
   all-day event. A timed event dropped on the all-day row keeps its times on that day. Guests are
   asked about as for any move, and the toast offers Ongedaan maken. Rules: `lib/eventMove.js`,
-  Android `EventMove.kt`, tested alike. Maand and Planning keep events in place.
+  Android `EventMove.kt`, tested alike. Planning and Maand (PC, website) move them by days too, also one that runs past midnight
+  and is held on its second day.
   **Changing an end by dragging** (Wim, 2026-12-03): the bottom edge of an event or slot you may
   change (writable calendar, you organise it) drags to a new end in quarter hours, at least a
   quarter after its start; it keeps its start, and guests are asked about as for a move. PC: drag

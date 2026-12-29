@@ -1,5 +1,15 @@
 # Technical decisions
 
+## 2026-12-29: What isn't loaded is never shown as empty or counted
+
+Found in the second audit round of the evening.
+
+- **This week's tracked time always comes along** with a load on the phone (`LoadedSpan.withNow`), whatever weeks the calendar shows: Tijd, the
+  widgets and the watch count it. Before, a refresh far away in Planning left them without it.
+- **A stretch where every calendar failed doesn't count as loaded** on the PC and the website, so its days don't look free; the message on top says why.
+- **A routine planned for a whole day has no time**, so it is missed only when that day is over. A reminder still comes at the routine's own time.
+- **The assistant's connector leaves alone what Health Connect ticked off**, as the apps do; one more of a counted routine can be added.
+
 ## 2026-12-29: Items for several days move by the day they are held at
 
 Found in the audit after long events became bars above the hours. An all-day event already kept the day it was picked up on; a task did not.

@@ -266,3 +266,20 @@ test('plan_routine is marked as able to delete: with `remove` it takes the event
   const tool = routineTools({ ToolError: Error }).find((t) => t.name === 'plan_routine');
   assert.equal(tool.annotations.destructiveHint, true);
 });
+
+test('mark_routine: what Health Connect ticked off is not taken back or skipped', async () => {
+  const log = {
+    id: 'log-1',
+    created_time: '2026-12-14T06:00:00.000Z',
+    properties: { Naam: title('Wandelen'), Routine: { relation: [{ id: 'aaaa-1111' }] }, Moment: { date: { start: '2026-12-14' } }, Status: { select: { name: 'Gedaan' } }, Aantal: { number: 1 }, 'Health Connect': text('session-1') },
+  };
+  const daily = fakeCtx({ routines: [walk], logs: [log] });
+  await assert.rejects(tools.mark_routine.run({ routine: 'Wandelen', state: 'open' }, daily.ctx), /Health Connect/);
+  const counted = { ...walk, properties: { ...walk.properties, Herhalen: { select: { name: 'X keer per periode' } }, Aantal: { number: 3 }, Periode: { select: { name: 'Dag' } } } };
+  const count = fakeCtx({ routines: [counted], logs: [log] });
+  await assert.rejects(tools.mark_routine.run({ routine: 'Wandelen', state: 'open' }, count.ctx), /Health Connect/);
+  assert.equal(daily.writes.length + count.writes.length, 0);
+  // One more on top of it is the person's own, as in the apps.
+  await tools.mark_routine.run({ routine: 'Wandelen' }, count.ctx);
+  assert.equal(count.writes[0].body.properties.Aantal.number, 2);
+});

@@ -86,7 +86,7 @@ class EventMoveTest {
     }
 
     @Test
-    fun `a task for several days is held on one of them, an overdue or timed one is not`() {
+    fun `a task over several days or past midnight is held on one of them, an overdue one is not`() {
         fun task(ps: String, pe: String?) = Task(id = "t", kind = SourceKind.NOTION, url = "u", projectId = "p", sourceKey = "s", title = "t", statusGroup = "to_do", ps = ps, pe = pe)
         val monday = day(2026, 12, 14)
         fun grab(t: Task, today: LocalDate) = EventMove.grabDays(t, today, monday, x = 150f, dayPx = 100f, span = 3, zone = zone)
@@ -94,6 +94,11 @@ class EventMoveTest {
         assertEquals(1L, grab(days, monday))
         assertEquals(1L, grab(task("2026-12-14T19:30:00+01:00", "2026-12-17T19:00:00+01:00"), monday))
         assertEquals(0L, grab(days, day(2026, 12, 20)))
-        assertEquals(0L, grab(task("2026-12-14T09:00:00+01:00", "2026-12-14T10:00:00+01:00"), monday))
+        // One night, picked up in its second day's row (audit 2026-12-29, round 7).
+        val night = task("2026-12-14T23:00:00+01:00", "2026-12-15T01:00:00+01:00")
+        fun row(t: Task, day: LocalDate) = EventMove.grabDays(t, monday, day, 0f, 1f, 1, zone)
+        assertEquals(1L, row(night, monday.plusDays(1)))
+        assertEquals(0L, row(night, monday))
+        assertEquals(0L, row(task("2026-12-14T09:00:00+01:00", "2026-12-14T10:00:00+01:00"), monday))
     }
 }

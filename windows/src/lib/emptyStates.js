@@ -38,10 +38,12 @@ export function timeBoardState({ tracking, loading, filtersOn, settingsPending =
 
 /**
  * Whether the calendar has nothing to show where a load failed: no calendars at all, or every one of them
- * failed and none of their events lies in the days on screen ({start, end}).
+ * failed and the days on screen ({start, end}) were not all loaded before (`loaded`), or hold none of their events.
  */
-export const calendarEmpty = ({ calendars, eventErrors, events, range }) =>
-  !calendars.length || (calendars.every((c) => eventErrors?.[c.id]) && !events.some((e) => e.start < range.end && e.end > range.start));
+export const calendarEmpty = ({ calendars, eventErrors, events, range, loaded }) =>
+  !calendars.length ||
+  (calendars.every((c) => eventErrors?.[c.id]) &&
+    ((!!loaded && (range.start < loaded.from || range.end > loaded.to)) || !events.some((e) => e.start < range.end && e.end > range.start)));
 
 /**
  * Whether a load error gets its own line. Offline the Offline button on top says it once (Wim,

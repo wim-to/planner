@@ -668,7 +668,9 @@ fun EventDialog(target: EventTarget, model: CalendarModel, vm: PlannerViewModel,
             val from = Dates.startOfDay(first, zone)
             val to = Dates.startOfDay(first.plusDays(7), zone)
             val tracked = TimePeriods.columns((model.data.entries + model.state.toggl).distinctBy { it.id }, model.settings.projects, emptySet(), from, to, model.now).columns.firstOrNull { it.project?.id == p?.id }?.minutes ?: 0
-            val bar = WeekGoal.slotBar(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
+            // Without the week's time the bar would leave it out.
+            val timeKnown = from >= model.data.entriesFrom && minOf(to, model.now) <= model.data.entriesTo
+            val bar = if (!timeKnown) null else WeekGoal.slotBar(p, model.settings, tracked, model.data.events, startMs, endMs, from, to, model.now, model.data.rangeFrom, model.data.rangeTo)
             // A bar of the goal with what this slot adds, padded clear of the tile's edges (Wim, 2026-12-16).
             if (bar != null) {
                 Tile(padding = PaddingValues(start = FormIndent, end = 16.dp, top = 12.dp, bottom = 16.dp)) {

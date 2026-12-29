@@ -1012,6 +1012,11 @@ select.input {
 .cal-grid .grid-head {
     border-bottom: 0;
 }
+/* A drag over it makes something: without this it selects the text, which then stops the next one. */
+.cal-grid {
+    user-select: none;
+    -webkit-user-select: none;
+}
 .cal-grid .scroller {
     border-top: 1px solid var(--border);
 }

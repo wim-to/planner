@@ -303,6 +303,7 @@ function LoadBanner() {
             eventErrors: s.eventErrors,
             events: s.events,
             range: viewRange(s.device.view || defaultView(s.settings.view, window.innerWidth), parseYMD(s.device.anchor), s.settings.weekStart),
+            loaded: s.loadedRange,
         }),
     );
     const [busy, setBusy] = useState(false);

@@ -7,6 +7,7 @@ import {
   LOG_DAYS,
   countProgress,
   countedMoment,
+  canDeleteLog,
   dayEntry,
   daysLeft,
   LOG_PAGES,
@@ -370,6 +371,8 @@ export function routineTools({ ToolError }) {
         after = { ...(before || { routine: id0, day: today, time: m.time, count: 1 }), state };
       }
     }
+    // The apps never take back what Health Connect ticked off either.
+    if (state !== 'done' && before && !canDeleteLog(before)) throw new ToolError(`Health Connect ticked off "${r.name}": that can't be taken back here.`);
     const { id, left, note: stockNote } = await writeLog(d, r, before, after);
     let note = [stockNote, more].filter(Boolean).join(' ');
     if (planned && r.period === 'day') {

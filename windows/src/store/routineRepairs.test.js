@@ -253,3 +253,20 @@ test('a fixed moment planned for a whole day has no time in the calendar (audit 
   await w.s().tickMoment(m, 'done');
   assert.deepEqual(moments(), [[null, 'done']]);
 });
+
+test('a moment ticked off before and still open in a panel moves its page to another day too (audit 2026-12-29, round 7)', async () => {
+  const today = new Date();
+  const at = (h, n = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n, h);
+  const event = { id: 'e1', calId: 'cal@x', title: 'Pil', start: at(8), end: at(9), allDay: false, transparency: 'opaque', routineId: 'aaaabbbb', routineAt: null, recurringEventId: null };
+  // A routine counted per week: its planned moment has a page of its own, as one with fixed times.
+  const week = { [P.repeat]: { select: { name: V.repeat.count } }, [P.count]: { number: 3 }, [P.period]: { select: { name: V.period.week } }, [P.times]: { rich_text: [] } };
+  for (const props of [{}, week]) {
+    const w = await world({ props: { [P.always]: { checkbox: false }, ...props } });
+    w.set({ events: [event] });
+    const [opened] = calendarMoments(w.s().routines.list, w.s().routineLogs(), today, today);
+    if (props === week) await w.s().tickRoutine(w.s().routines.list[0]);
+    else await w.s().tickMoment(opened, 'done');
+    assert.equal(await w.s().moveRoutineMoment(opened, at(0, 1), '10:00'), true);
+    assert.deepEqual(w.s().routines.logs.map((l) => [l.day, l.time, l.state]), [[ymd(at(0, 1)), '10:00', 'done']]);
+  }
+});

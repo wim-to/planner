@@ -156,6 +156,15 @@ class RoutinesTest {
         assertEquals(listOf("missed", "open"), states(pills, 14, later, at(14, 12, 1)))
     }
 
+    @Test fun `planned for the whole day - missed only after that day, never at its usual time (audit 2026-12-29, round 7)`() {
+        val whole = listOf(done("r1", 14, null, state = "planned"))
+        assertEquals(listOf("planned", "open"), states(pills, 14, whole, at(14, 19)))
+        assertEquals(listOf("missed", "missed"), states(pills, 14, whole, at(15, 7)))
+        val next = Routines.nextOccurrence(pills, whole, at(14, 19))!!
+        assertEquals(null to "planned", next.time to next.state)
+        assertEquals(listOf("20:00" to "missed", null to "missed"), Routines.pastOccurrences(pills, whole, at(15, 7), day(14)).map { it.time to it.state })
+    }
+
     @Test fun `count routines - progress in the period, the day page a +1 adds to`() {
         val logs = listOf(done("r3", 14), done("r3", 16), done("r3", 13, count = 2), done("r2", 14, count = 5))
         assertEquals(CountProgress(2, 3, "2026-12-14", "2026-12-21"), Routines.countProgress(sport, day(16), logs, 1))

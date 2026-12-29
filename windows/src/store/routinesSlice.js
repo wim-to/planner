@@ -489,7 +489,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
    * The page moment [m] is ticked on by now: a panel keeps the moment it opened with, while it may have
    * been ticked in the list or on another device since (audit 2026-12-22, round 17). Null: none known.
    */
-  const tickedNow = (m, r) => (r.repeat === 'count' ? null : (get().routines.logs || []).find((l) => l.state !== 'planned' && l.routine === r.id.replace(/-/g, '') && l.day === m.day && (l.time || null) === (m.time || null)) || null);
+  const pageOf = (m, r) => (get().routines.logs || []).find((l) => l.state !== 'planned' && l.routine === r.id.replace(/-/g, '') && l.day === m.day && (l.time || null) === (m.time || null)) || null;
+  // A counted routine's page of a day is about all of that day's times, not about one moment.
+  const tickedNow = (m, r) => (r.repeat === 'count' ? null : pageOf(m, r));
   const allLogs = () => {
     const { routines, events } = get();
     if (merged.logs !== routines.logs || merged.events !== events) merged = { logs: routines.logs, events, out: withEventLogs(routines.logs, events) };
@@ -832,8 +834,9 @@ export function routinesSlice(set, get, { N, toast, t, errText, google, waits = 
     async moveRoutineMoment(opened, day, time, { minutes, free, tell = get().pushUndo } = {}) {
       const r = opened.routine;
       // Ticked off since the panel opened: its page moves along with the event.
-      const page0 = tickedNow(opened, r);
-      const m = page0 && isEventLog(opened.log) ? { ...opened, log: { ...page0, event: opened.log.event } } : opened;
+      const page0 = r.repeat === 'count' && r.period === 'day' ? null : pageOf(opened, r);
+      const event = opened.log?.event;
+      const m = page0 && event && page0.id !== opened.log.id ? { ...opened, log: { ...page0, event } } : opened;
       const ev = evOf(m);
       const dayKey = ymd(day);
       if (ev) {

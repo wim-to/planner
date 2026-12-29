@@ -180,8 +180,10 @@ private fun WeekPager(selected: LocalDate, today: LocalDate, weekStart: Int, dra
     LaunchedEffect(pager) { pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) follow.touched() } }
     LaunchedEffect(pager, at) {
         snapshotFlow { pager.isScrollInProgress }.first { !it }
-        follow.to(at, moves = pager.settledPage != at)
-        if (pager.settledPage != at) pager.animateScrollToPage(at)
+        // Also when it stopped between two weeks: a new day while it was moving ends the move.
+        val away = pager.settledPage != at || pager.currentPageOffsetFraction != 0f
+        follow.to(at, moves = away)
+        if (away) pager.animateScrollToPage(at)
     }
     LaunchedEffect(pager, weekStart) {
         snapshotFlow { pager.settledPage }.collect { page -> if (follow.picks(page, MonthGrid.indexOf(day, weekStart))) pick(StripPages.day(page, day, weekStart)) }
