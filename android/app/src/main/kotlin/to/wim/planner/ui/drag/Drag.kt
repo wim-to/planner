@@ -120,11 +120,15 @@ class DragController {
     var grabMinutes = 0.0
         private set
 
-    /** Which day of an item for whole days the finger holds, counted from its own first day; 0 for an item with hours. */
-    private var grabDays = 0L
+    /** Which of its days the finger holds, counted from the item's own first day; null when its source only tells minutes. */
+    private var grabDays: Long? = null
 
     /** The day the item starts on when the finger is over [day]: as far from the finger as where it was picked up. */
-    fun startDay(day: LocalDate): LocalDate = EventMove.startDay(day, grabMinutes).minusDays(grabDays)
+    fun startDay(day: LocalDate): LocalDate = grabDays?.let(day::minusDays) ?: EventMove.startDay(day, grabMinutes)
+
+    /** [startDay] on a place for whole days: a task with hours becomes a whole day there, the one under the finger. */
+    fun wholeDay(day: LocalDate, zone: ZoneId): LocalDate =
+        if ((item as? DragItem.TaskItem)?.let { EventMove.byDays(it.task, zone) } == false) day else startDay(day)
 
     /** Whether the finger holds the item at a spot of its own block (moved in the grid); else the block hangs above the finger ([DropLift]). */
     var held by mutableStateOf(false)
@@ -167,7 +171,7 @@ class DragController {
     private var owner: Any? = null
 
     /** Lifts [i] for [source]; false when another drag already runs. */
-    fun start(i: DragItem, at: Offset, source: Any = Unit, grab: Double? = null, days: Long = 0): Boolean {
+    fun start(i: DragItem, at: Offset, source: Any = Unit, grab: Double? = null, days: Long? = null): Boolean {
         if (item != null) return false
         owner = source
         grabMinutes = grab ?: 0.0
@@ -228,7 +232,7 @@ class DragController {
         hit = null
         owner = null
         grabMinutes = 0.0
-        grabDays = 0
+        grabDays = null
         held = false
     }
 
@@ -278,7 +282,7 @@ fun Modifier.dragSource(controller: DragController, grab: ((Offset) -> Double)? 
                     val i = currentItem.value()
                     val at = c?.localToWindow(local) ?: local
                     travel.start(at.x, at.y)
-                    if (c != null && i != null && !controller.shielded && controller.start(i, at, token, currentGrab.value?.invoke(local), currentDay.value?.invoke(local) ?: 0)) {
+                    if (c != null && i != null && !controller.shielded && controller.start(i, at, token, currentGrab.value?.invoke(local), currentDay.value?.invoke(local))) {
                         if (pin[0] == null) pin[0] = pinnable?.pin()
                         buzz(Buzz.LIFT)
                     }

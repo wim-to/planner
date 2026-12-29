@@ -533,7 +533,7 @@ fun TimeGrid(
             val reach = if (allDayOnDates[0] || phone) 0f else reachPx
             if (local.x < gutterPx || local.x > c.size.width || local.y < -reach || local.y > c.size.height) return@register null
             val col = ((local.x - gutterPx) / ((c.size.width - gutterPx) / days.size)).toInt().coerceIn(0, days.size - 1)
-            DropHit.AllDay(drag.startDay(days[col]))
+            DropHit.AllDay(drag.wholeDay(days[col], zone))
         }
         onDispose {
             drag.unregister("grid")

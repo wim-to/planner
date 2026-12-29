@@ -59,6 +59,7 @@ import to.wim.planner.ui.theme.Motion
 import to.wim.planner.viewmodel.CalView
 import to.wim.planner.viewmodel.CalendarRange
 import java.time.LocalDate
+import java.time.ZoneId
 
 /** One line of days in the week row and the fold-out month. */
 internal val DAY_LINE: Dp @Composable get() = textHeight(44.dp)
@@ -196,7 +197,7 @@ private fun WeekPager(selected: LocalDate, today: LocalDate, weekStart: Int, dra
             val local = c.windowToLocal(p)
             if (local.y < 0f || local.y > c.size.height) return@register null
             val to = WeekDays.at(local.x, c.size.width.toFloat(), MonthGrid.week(pager.currentPage, weekStart)) ?: return@register null
-            DropHit.AllDay(drag.startDay(to))
+            DropHit.AllDay(drag.wholeDay(to, ZoneId.systemDefault()))
         }
         onDispose { drag.unregister("weekrow") }
     }

@@ -162,6 +162,9 @@ class RoutinesTest {
         assertEquals(listOf("missed", "missed"), states(pills, 14, whole, at(15, 7)))
         val next = Routines.nextOccurrence(pills, whole, at(14, 19))!!
         assertEquals(null to "planned", next.time to next.state)
+        // A tick-off is about the moment whose time it is, else about the whole-day one.
+        fun tick(h: Int, m: Int) = Routines.nextMoment(Routines.momentStates(pills, day(14), whole, at(14, h, m)), at(14, h, m))?.time
+        assertEquals(listOf("08:00", "08:00", "20:00", "20:00"), listOf(tick(6, 0), tick(12, 0), tick(19, 30), tick(21, 30)))
         assertEquals(listOf("20:00" to "missed", null to "missed"), Routines.pastOccurrences(pills, whole, at(15, 7), day(14)).map { it.time to it.state })
     }
 

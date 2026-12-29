@@ -7,7 +7,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import to.wim.planner.data.model.CalEvent
+import to.wim.planner.data.model.SourceKind
+import to.wim.planner.data.model.Task
 import java.time.LocalDate
+import java.time.ZoneId
 
 class DragControllerTest {
     private val event = CalEvent(id = "e1", calendarId = "c", title = "Overleg", start = 0L, end = 3_600_000L)
@@ -129,5 +132,25 @@ class DragControllerTest {
         drag.cancel()
         drag.start(DragItem.EventItem(event), Offset.Zero, grab = 90.0)
         assertEquals(friday, drag.startDay(friday))
+        drag.cancel()
+        // The days win: a time slot of days is held in minutes and on a day.
+        drag.start(DragItem.EventItem(event), Offset.Zero, grab = 2820.0, days = 2)
+        assertEquals(LocalDate.of(2026, 12, 16), drag.startDay(friday))
+    }
+
+    @Test
+    fun `on a place for whole days a night's task gets the day under the finger (audit 2026-12-29, round 7)`() {
+        val drag = DragController()
+        val zone = ZoneId.of("Europe/Brussels")
+        val friday = LocalDate.of(2026, 12, 18)
+        fun day(ps: String, pe: String): LocalDate {
+            val task = Task(id = "t", kind = SourceKind.NOTION, url = "u", projectId = "p", sourceKey = "s", title = "t", statusGroup = "to_do", ps = ps, pe = pe)
+            drag.start(DragItem.TaskItem(task, null), Offset.Zero, days = 1)
+            return drag.wholeDay(friday, zone).also { drag.cancel() }
+        }
+        assertEquals(friday, day("2026-12-14T23:00:00+01:00", "2026-12-15T01:00:00+01:00"))
+        // It keeps its days or its times there, so it goes by the day it is held at.
+        assertEquals(friday.minusDays(1), day("2026-12-14", "2026-12-16"))
+        assertEquals(friday.minusDays(1), day("2026-12-14T19:30:00+01:00", "2026-12-17T19:00:00+01:00"))
     }
 }

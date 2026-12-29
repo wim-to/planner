@@ -283,4 +283,5 @@ Small:
 ## Found on 2026-12-29 (round 7)
 
 - Calendars or items with the same place in the order can stand differently on the phone and the PC when their names have accents or capitals.
+- Phone, offline: after a jump to months that were never loaded, their days look free, and past days of the weeks before stay empty until there is network.
 - Taken can show numbers that are too low for a moment while a second source still loads.

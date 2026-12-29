@@ -1103,7 +1103,7 @@ internal fun DayContent(st: PlannerState, settings: PlannerSettings, now: Long, 
     val blocks = WidgetData.blocks(items, today, zone)
     val size = LocalSize.current
     // The frame's padding (24), the header, the all-day row and the space under them.
-    val height = size.height.value - 24f - HEADER - (if (allDay.isEmpty()) 4f else allDayHeight + 8f)
+    val height = (size.height.value - 24f - HEADER - (if (allDay.isEmpty()) 4f else allDayHeight + 8f)).coerceAtLeast(1f)
     val width = size.width.value - 24f
     val nowHour = java.time.Instant.ofEpochMilli(now).atZone(zone).hour
     val (from, to) = WidgetData.fitWindow(WidgetData.window(blocks, settings.hoursFrom, settings.hoursTo), nowHour, (height / textLine(MIN_HOUR_DP, 10f)).toInt())

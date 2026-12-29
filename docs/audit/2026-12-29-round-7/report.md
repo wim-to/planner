@@ -23,6 +23,12 @@ the platforms.
 | Medium | Widgets | The bottom of Dag, Week and Maand was cut by some pixels. `Widgets.kt` |
 | Low | Phone | Undo of "Nog te doen" lost when a routine was ticked off; the last hours of an out of office were missing in the Planning widget; a slot's weekly goal showed for weeks without loaded time; the week row could stop between two weeks; a load in the background shortened Planning; widget texts were cut at large sizes. |
 
+## Checked once more
+
+Two new reviewers read these repairs. Nothing Critical or High; corrected as well: tracked time and planned tasks that left the calendar on the PC
+while Google didn't answer, a task past midnight that landed a day too early on a whole day, a tick-off that went to a whole-day moment
+in place of the evening's, and one more of a counted routine that couldn't be taken back through the assistant's connector.
+
 ## Open
 
 The small points are in `docs/audit/known-limits.md`.

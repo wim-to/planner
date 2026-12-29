@@ -21,6 +21,9 @@ object EventMove {
     /** Whether [e] is picked up on one of its days instead of at a time: all day, or a day or longer ([WholeDay.long]). */
     fun byDays(e: CalEvent): Boolean = e.allDay || WholeDay.long(e)
 
+    /** The same for a task; one without a planning has no days yet. */
+    fun byDays(t: Task, zone: ZoneId): Boolean = Planning.planOf(t, zone)?.let { it.allDay || WholeDay.long(it.start, it.end) } ?: false
+
     /** An all-day event that now starts on [day]. */
     fun startOn(e: CalEvent, day: LocalDate, zone: ZoneId): Pair<Long, Long> =
         shiftDays(e, ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), day), zone)

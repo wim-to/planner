@@ -6,7 +6,8 @@ Found in the second audit round of the evening.
 
 - **This week's tracked time always comes along** with a load on the phone (`LoadedSpan.withNow`), whatever weeks the calendar shows: Tijd, the
   widgets and the watch count it. Before, a refresh far away in Planning left them without it.
-- **A stretch where every calendar failed doesn't count as loaded** on the PC and the website, so its days don't look free; the message on top says why.
+- **Days that no calendar has answered for are remembered** on the PC and the website (`eventsKnown`): the message on top says that they could not be
+  loaded, and they are asked for again when shown. Tasks planned there still show, as the app has those itself.
 - **A routine planned for a whole day has no time**, so it is missed only when that day is over. A reminder still comes at the routine's own time.
 - **The assistant's connector leaves alone what Health Connect ticked off**, as the apps do; one more of a counted routine can be added.
 

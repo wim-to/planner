@@ -274,7 +274,7 @@ object Background {
             // timer is called gone, and its notification stays when that can't be told now.
             val told = kotlinx.coroutines.withTimeoutOrNull(ASK_MS) {
                 val (from, to) = repo.aheadWindow()
-                repo.refresh(from, to)
+                repo.refresh(from, to, keepAll = true)
                 repo.state.value.errors.isEmpty()
             }
             known = running()

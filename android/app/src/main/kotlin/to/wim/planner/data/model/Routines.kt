@@ -1697,14 +1697,15 @@ object Routines {
     /**
      * The moment of today a tick-off [now] is about, or null when all are done: the one whose time
      * has come (or without a time), else one that comes within [MISSED_AFTER_MIN], else the last one
-     * missed (the pill of 08:00 ticked at 09:10 is not the one of 20:00), else the first still to
-     * come. A planned moment counts at its time in the calendar. Windows: nextMoment.
+     * missed (the pill of 08:00 ticked at 09:10 is not the one of 20:00), else one planned for the whole
+     * day, else the first still to come. A planned moment counts at its time in the calendar. Windows: nextMoment.
      */
     fun nextMoment(states: List<MomentState>, now: LocalDateTime): MomentState? {
         fun at(s: MomentState): Int = (s.log?.time?.takeIf { s.state == "planned" } ?: s.time)?.let { minutes(it) } ?: 0
-        val first = states.filter { it.state == "open" || it.state == "planned" }.minByOrNull { at(it) }
+        val (whole, timed) = states.filter { it.state == "open" || it.state == "planned" }.partition { it.time != null && it.state == "planned" && it.log?.time == null }
+        val first = timed.minByOrNull { at(it) }
         if (first != null && at(first) <= now.hour * 60 + now.minute + MISSED_AFTER_MIN) return first
-        return states.lastOrNull { it.state == "missed" } ?: first
+        return states.lastOrNull { it.state == "missed" } ?: whole.firstOrNull() ?: first
     }
 
     /** Whether the moment at [time] among [states] is done or skipped already. */

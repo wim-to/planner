@@ -282,4 +282,12 @@ test('mark_routine: what Health Connect ticked off is not taken back or skipped'
   // One more on top of it is the person's own, as in the apps.
   await tools.mark_routine.run({ routine: 'Wandelen' }, count.ctx);
   assert.equal(count.writes[0].body.properties.Aantal.number, 2);
+  // And only that one can go again; a page of the person's own goes before it.
+  const two = fakeCtx({ routines: [counted], logs: [{ ...log, properties: { ...log.properties, Aantal: { number: 2 } } }] });
+  await tools.mark_routine.run({ routine: 'Wandelen', state: 'open' }, two.ctx);
+  assert.equal(two.writes[0].body.properties.Aantal.number, 1);
+  const own = { ...log, id: 'log-2', properties: { ...log.properties, 'Health Connect': text(''), Moment: { date: { start: '2026-12-14T08:00:00+01:00' } } } };
+  const both = fakeCtx({ routines: [counted], logs: [log, own] });
+  await tools.mark_routine.run({ routine: 'Wandelen', state: 'open' }, both.ctx);
+  assert.match(both.writes[0].url, /log-2$/);
 });

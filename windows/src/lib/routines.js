@@ -1030,8 +1030,8 @@ export function planSections(routines, logs, group = 'period', now = new Date(),
 /**
  * The moment of today a tick-off [now] is about, or null when all are done: the one whose time has
  * come (or without a time), else one that comes within MISSED_AFTER_MIN, else the last one missed (the
- * pill of 08:00 ticked at 09:10 is not the one of 20:00), else the first still to come. A planned
- * moment counts at its time in the calendar. Android: Routines.nextMoment.
+ * pill of 08:00 ticked at 09:10 is not the one of 20:00), else one planned for the whole day, else the
+ * first still to come. A planned moment counts at its time in the calendar. Android: Routines.nextMoment.
  */
 export function nextMoment(states, now = new Date()) {
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -1039,9 +1039,10 @@ export function nextMoment(states, now = new Date()) {
     const time = (s.state === 'planned' && s.log?.time) || s.time;
     return time ? minutes(time) : 0;
   };
-  const left = states.filter((s) => s.state === 'open' || s.state === 'planned').sort((a, b) => at(a) - at(b));
+  const isWhole = (s) => !!s.time && s.state === 'planned' && !s.log?.time;
+  const left = states.filter((s) => (s.state === 'open' || s.state === 'planned') && !isWhole(s)).sort((a, b) => at(a) - at(b));
   if (left.length && at(left[0]) <= nowMin + MISSED_AFTER_MIN) return left[0];
-  return states.findLast((s) => s.state === 'missed') || left[0] || null;
+  return states.findLast((s) => s.state === 'missed') || states.find(isWhole) || left[0] || null;
 }
 
 /** "+01:00" for [date] in this device's time zone. */
