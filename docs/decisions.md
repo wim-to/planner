@@ -1,5 +1,18 @@
 # Technical decisions
 
+## 2026-12-29: Beschikbaar without a sign, and the desktop after the phone's round
+
+Wim had the phone's changes of 27 to 29 December checked against the PC and website, and agreed to these.
+
+- **An event shown as free looks like any other**, on every platform. This replaces the dashed border of 2026-12-09: a dashed
+  outline now means a planned task or routine, and whether an event leaves the time free matters to others more than in your own calendar.
+  Its details still say it.
+- **Planning's title is the month** of the day on top, as on the phone. A range suggested an end that the list doesn't have.
+- **Offline is told once**, by the button on top. Before, a red line per list said the same. A list with nothing in it still says why.
+- **The refresh button turns into a spinner** while it loads, on every tab. The calendar's own spinner stays away meanwhile.
+- **Status menus are ordinary drop-downs with a colored dot** on the PC and website, not the phone's round pills: the desktop stays Fluent.
+- **Planning's color strip is solid** for planned items too, as in the hours, and **P** opens Planning.
+
 ## 2026-12-29: A calmer calendar: today, the past, long events and weekends
 
 Wim's asks of one evening, on every platform.

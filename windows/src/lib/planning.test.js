@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
 import { fromGoogle } from './google.js';
 import { gtasksApiId, isLate, checkMeetingLink, meetingLinkStep, planRange, taskTimes, dayBlocks, deadlineBuckets, hostsTasks, dropIntoList, eventsLoadedOn, scheduleDays, insertIndex, orderMeeting, placeInMeeting, keyFromUrl, layoutColumns, linkToMeeting, meetingTasks, minutesAt, dropStart, overMidnight, moveItem, snapTarget, taskMinutes, slotAfterLeave, nearestEventColor, parseSlot, stepItem, slotDescription, snapStart, taskKey, unlinkFromMeeting } from './planning.js';
-import { dayPart, withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, showsFree, eventShown } from './planning.js';
+import { dayPart, withSlotNotes, keepTimeOnDay, openFirst, planDays, restoreLinks, slotTaskOpen, noEnd, plannedLabel, resizeEnd, scheduleItemHeight, isSlot, slotCalendars, projectSlotCal, slotTransparency, eventShown } from './planning.js';
 
 const SLOT_PROJECTS = [{ id: 'pw', name: 'Werk', slotCal: 'planner' }];
 
@@ -730,13 +730,6 @@ test('a past planned task with a deadline stays on its own day and does not come
   const old = dayBlocks({ day: new Date(2026, 11, 7), ...data });
   assert.deepEqual(old.timed.map((b) => b.kind || b.task.title), ['Offerte', 'Factuur', 'Aangifte', 'slot']);
   assert.deepEqual(old.timed[3].tasks.map((x) => x.title), ['Logo']);
-});
-
-test('only an event or time slot shown as free gets the dashed border', () => {
-  assert.equal(showsFree({ transparency: 'transparent' }), true);
-  assert.equal(showsFree({ transparency: 'opaque' }), false);
-  assert.equal(showsFree({}), false);
-  assert.equal(showsFree(null), false);
 });
 
 test('eventShown hides cancelled events and events you declined', () => {

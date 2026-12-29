@@ -27,7 +27,7 @@ import { useStore } from '../store/useStore.js';
 import { RoutinePlanChip } from './DateChips.jsx';
 import { WeatherTag } from './WeatherLine.jsx';
 import { categoryHasWeather, momentItem } from '../lib/weather.js';
-import { setupState } from '../lib/emptyStates.js';
+import { loadErrorShown, setupState } from '../lib/emptyStates.js';
 import { Field, FoldHeading, IconButton, ProjectLine, Segmented, PanelActions, PanelForm, SidePanel, TimeInput, DateInput, TitleInput, fmtDate, timeText, useBusy, useFocusPlan, useFolded, useLeaveGuard, useLocale, useT } from './ui.jsx';
 import { categoryFoldKey, sectionFoldKey } from '../lib/fold.js';
 import { Select } from './Select.jsx';
@@ -385,6 +385,7 @@ export function RoutinesBoard() {
   const order = useRoutineOrder();
   const ov = useMemo(() => overview(shown, logs, new Date(now), weekStart, order), [shown, logs, now, weekStart, order]);
   const none = !state.list.length;
+  const online = useStore((s) => s.online);
   const filteredOut = !none && !shown.length;
   const summary = ready && !none ? <RoutinesOverview routines={state.list} /> : null;
   const row = ({ kind, item }) =>
@@ -397,7 +398,7 @@ export function RoutinesBoard() {
           <RoutinesSetup />
         ) : (
           <>
-            {state.error && (
+            {state.error && loadErrorShown({ online, empty: none }) && (
               <div className="error-line load-errors" role="alert">
                 <ErrorCircle16Regular aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
                 <span className="grow">{t('routines.loadFailed', { error: state.error })}</span>

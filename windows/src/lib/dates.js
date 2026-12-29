@@ -105,13 +105,14 @@ export function periodTitle(view, anchor, days, locale, short = false, now = new
   // Short (a phone's top bar): no year when it is this year, and a short day name and month.
   const year = (d) => (short && d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' });
   // A month is always written out ("december"), also short: it is the whole title.
-  if (view === 'month') return dayStart(anchor).toLocaleDateString(locale, { month: 'long', ...year(dayStart(anchor)) });
+  // Planning too, by the day on top of the list (Wim, 2026-12-29; Android the same): it runs on, so it has no end to name.
+  if (view === 'month' || view === 'schedule') return dayStart(anchor).toLocaleDateString(locale, { month: 'long', ...year(dayStart(anchor)) });
   const first = days[0];
   const last = days[days.length - 1];
   if (days.length === 1) return first.toLocaleDateString(locale, short ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });
   const end = last.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...year(last) });
   if (first.getMonth() === last.getMonth()) return `${first.getDate()} – ${end}`;
-  // Across New Year only the end has its year ("28 dec – 3 jan 2027"): Planning's four weeks fit beside the view buttons.
+  // Across New Year only the end has its year ("28 dec – 3 jan 2027"), so it fits beside the view buttons.
   return `${first.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} – ${end}`;
 }
 

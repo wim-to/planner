@@ -90,7 +90,7 @@ import { PERSON_PREFIX, personFacetText } from "../lib/people.js";
 import { bucketTasks } from "../lib/taskDates.js";
 import { datesOn, passesDates } from "../lib/taskRange.js";
 import { taskScopeSplit } from "../lib/stats.js";
-import { mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
+import { loadErrorShown, mergeLoadErrors, taskListState } from "../lib/emptyStates.js";
 import { isKeyboardClick } from "../lib/uiHelpers.js";
 import { DeadlineChip, PlanChip } from "./DateChips.jsx";
 import { GoalBar, goalText, useGoalRows } from "./Time.jsx";
@@ -411,7 +411,9 @@ function SourceErrors() {
     const tasks = useStore((s) => s.tasks);
     const settings = useStore((s) => s.settings);
     const accounts = useStore((s) => s.accounts);
+    const online = useStore((s) => s.online);
     const [busy, run] = useBusy();
+    const empty = !Object.values(tasks).some((v) => v.list && v.list.length);
     const errors = [];
     const off = [];
     const notes = [];
@@ -426,7 +428,7 @@ function SourceErrors() {
             }
             connected += 1;
             if (v && v.note) notes.push(v.note);
-            if (v && v.error)
+            if (v && v.error && loadErrorShown({ online, empty, reauth: v.reauth }))
                 errors.push({
                     text: v.reauth
                         ? v.error
@@ -610,7 +612,10 @@ export function TaskList({ board = false, routines = !board, drawer = null, onSh
             (s.accounts.google.connected && !s.loadParts.tasks && !Object.keys(s.tasks).length),
     );
     // A source that failed to load: its error is shown (SourceErrors), not "no open tasks".
-    const failed = useStore((s) => Object.values(s.tasks).some((v) => v.error));
+    const failed = useStore((s) => {
+        const sources = Object.values(s.tasks);
+        return sources.some((v) => v.error && loadErrorShown({ online: s.online, empty: sources.every((x) => !x.list?.length), reauth: v.reauth }));
+    });
     const ref = useDropTarget({
         accepts: (p) =>
             (p.type === "task" &&

@@ -270,7 +270,7 @@ calendar (Wim, 2026-12-29: "neemt te veel plek in, je ziet dit bij Tijd"): no ti
 not in the calendar widgets; Tijd and its widget keep it. With no all-day row, a task dragged over the dates plans it for that whole day (only the date or
 all-day cell under the pointer lights up; PC/web: no dashed frames on every day, Wim 2026-12-17). On
 the PC and the website the views are buttons side by side too (Wim, 2026-12-17, instead of a
-dropdown). The views read Planning, Maand, Week, 3 dagen, Dag everywhere.
+dropdown). The views read Maand, Week, 3 dagen, Dag, Planning everywhere.
 **On a phone (Android) they are icons in a Material 3 floating toolbar at the bottom, with + beside it** (Wim, 2026-12-28), together in the
 middle of the screen. There is no Vandaag button on a phone (Wim, 2026-12-29): tapping the chosen view again, or Kalender in the
 bottom bar while the calendar shows, goes to today and to the current hour. Both leave while the calendar
@@ -823,7 +823,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
 - **Vandaag in Planning** (Wim, 2026-12-05): the list starts at today again and scrolls back to it,
   also when it already started at today and was only scrolled away.
 - **The day Planning is on** (Android, 2026-12-29; the PC and website too since audit round 3 of that day, J and K included): the day on top of the list, not where the loaded list begins. The title names its
-  month and another view opens on it.
+  month only ("januari 2027"; the PC and website too, Wim, 2026-12-29), never a range of dates, and another view opens on it.
 
 - **Planned tasks that are not done stay in sight** (Wim, 2026-12-08, every platform and widget;
   mockups approved): an open task whose planning ended before today (the same rule as Taken's
@@ -988,7 +988,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   filtered: "Filters wissen"); Android's Tijd shows "Nog geen tijdregistratie" with "Naar
   instellingen". **Load errors**: when every source failed (offline, a service down) one message
   shows instead of one per source, always with one "Opnieuw proberen"; a source that needs a new
-  sign-in keeps its own line. Android shows what went wrong with a retry button where a list or
+  sign-in keeps its own line. Offline is not told here (Wim, 2026-12-29): the Offline button on top says it, so these lines
+  stay away then, unless the list has nothing to show or a sign-in expired (`loadErrorShown`). Android shows what went wrong with a retry button where a list or
   form failed to load.
 - **Four places** (Wim, 2026-12-16; replaces the one screen with a drawer of 2026-12-15): Kalender,
   Taken, Routines and Tijd, in this order everywhere: the phone's bottom bar (a rail on a tablet),
@@ -1770,8 +1771,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   watch) only until it starts. Logic: `dayPart` in `windows/src/lib/planning.js`, `android/shared/.../watch/DayPart.kt`.
   In **Dag, 3 dagen and Week** one of 24 hours or longer is a single bar above the hours, over all its days and in the order
   of the all-day events; shorter ones past midnight stay in the hours. It stays an event with times: opening it shows them, and
-  dragging the bar moves it whole days and keeps them. It can't be dropped on the hours. Shown as free it has the
-  dashed border. A time slot always stays in the hours, as its tasks need the room; a task linked to an event in a bar
+  dragging the bar moves it whole days and keeps them. It can't be dropped on the hours.
+  A time slot always stays in the hours, as its tasks need the room; a task linked to an event in a bar
   shows at its own time. Logic: `isLong` in `windows/src/lib/planning.js`, `WholeDay.long` on Android.
 - **How many show**: the all-day row shows 6 lines, or fewer in a low window (at most two fifths of its height,
   never under 3), before it folds into "+N" (Wim, 2026-12-29). Phone and the narrow website; a wide window shows
@@ -1782,6 +1783,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   only as far as that brings more appointments, tasks or routines into view; with none in reach (today's are over, the
   next too far down) every all-day event keeps its line. The last line has "+N" and opens the day. Days below what is
   in view don't fold. The Month widget folds them too; the Week widget names them last.
+- **Beschikbaar has no sign in the calendar** (Wim, 2026-12-29, every platform): an event or time slot shown as free looks
+  like any other; only its details say it.
 - **Icons: only what must be told apart** (Wim, 2026-12-29), the same in every calendar view, the widgets, the
   watch, the PC and the website. The outline says most: solid is an appointment or a time slot, dashed (Android: an
   outline without a fill) is a task or a routine. The icon tells the two of each pair apart: an appointment has none, a
@@ -2291,7 +2294,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
 - **Also in this release** (Wim, 2026-11-28: all except the Android tile/shortcuts; shortcuts added 2026-12-05):
   1. Search tasks and events (desktop Ctrl+K / Cmd+K or / opens Zoeken in the side panel; Android search bar in the top app bar).
      Events of the same title show the nearest first: upcoming and running ones from the soonest, then past ones from the latest (2026-12-11, both apps).
-  2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M views, T today, J/K or arrows
+  2. Desktop keyboard shortcuts like Google Calendar: D/X/W/M/P views, T today, J/K or arrows
      prev/next, N new appointment, / or Ctrl+K search, Esc closes the panel, ? shows the list.
   3. Recurring events: editing or deleting asks "Deze afspraak / Deze en volgende / Alle afspraken"
      (instance id vs recurringEventId). "This and following" (2026-12-03, every platform): the new
@@ -2554,6 +2557,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
     counts once: a load keeps a temporary one only while it is still in the queue. A timer started offline reaches the phones once it has its real id. A load never
     undoes a waiting change: items with a waiting write keep their local version.
   - **Showing it:** offline, or while changes wait, the refresh button becomes a cloud icon
+    (while it loads, a spinner on the PC and website; one sign at a time, so the calendar's own spinner stays away then)
     (Windows/web: "Offline" and the number of waiting changes; Android: the icon with a badge);
     its label says when the data was last updated and how many changes wait, and pressing it tries
     again. On Android the refresh button stands in the top bar of every tab (Wim, 2026-12-29): it shows a moving shape while refreshing
