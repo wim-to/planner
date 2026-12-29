@@ -675,6 +675,13 @@ test('plan_task and list_tasks follow the planning and deadline chosen for the s
   const refused = await callTool(env, token, taskServices().fetchImpl, 'plan_task', { task_id: 'gtasks:t1', date: '2026-12-11' });
   assert.equal(refused.isError, true);
   assert.match(refused.text, /no planning/);
+
+  await use({ type: 'gtasks', id: 'list1', title: 'Taken', planFrom: 'deadline', dueFrom: 'date' });
+  const services = taskServices();
+  const readOnly = await callTool(env, token, services.fetchImpl, 'plan_task', { task_id: 'gtasks:t1', date: '2026-12-11' });
+  assert.equal(readOnly.isError, true);
+  assert.match(readOnly.text, /own deadline/);
+  assert.ok(!services.calls.some((c) => c.method === 'PATCH'), "Google's date is the deadline then, never written as the planning");
 });
 
 // ---------------------------------------------------------------------------------------------

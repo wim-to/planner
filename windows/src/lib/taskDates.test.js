@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { offsetISO } from './dates.js';
-import { NONE, PLANNER, bucketTasks, choiceField, dateOptions, datesPatch, fieldChoice, sourceDateModel, sourceDates, withDateModel } from './taskDates.js';
+import { NONE, PLANNER, bucketTasks, choiceField, dateOptions, datesPatch, fieldChoice, sourceDateModel, sourceDates, withDateModel, pickDate } from './taskDates.js';
 
 process.env.TZ = 'Europe/Brussels';
 const f = fieldChoice;
@@ -58,23 +58,35 @@ test('settings that would show the tasks nowhere, or one field twice, read as so
   assert.deepEqual(sourceDates({ type: 'gtasks', planFrom: 'none', dueFrom: 'none' }), { planning: NONE, deadline: PLANNER });
   assert.deepEqual(sourceDates({ type: 'gtasks', planFrom: 'planner', dueFrom: 'none' }), { planning: PLANNER, deadline: PLANNER });
   assert.deepEqual(sourceDates({ type: 'gtasks', planFrom: 'date', dueFrom: 'date' }), { planning: f('date'), deadline: NONE });
-  assert.deepEqual(sourceDates({ type: 'gtasks', planFrom: 'deadline', dueFrom: 'x' }), { planning: f('date'), deadline: f('deadline') });
+  assert.deepEqual(sourceDates({ type: 'gtasks', planFrom: 'x', dueFrom: 'x' }), { planning: f('date'), deadline: f('deadline') });
 });
 
-test('the drop-downs grey what the other one uses and what would leave the tasks nowhere', () => {
+test("picking a field the other one uses swaps the two, so Google's deadline can be the planning", () => {
+  const google = { planning: f('date'), deadline: f('deadline') };
+  assert.deepEqual(pickDate(google, 'planning', f('deadline')), { planning: f('deadline'), deadline: f('date') });
+  assert.deepEqual(pickDate(google, 'deadline', f('date')), { planning: f('deadline'), deadline: f('date') });
+  assert.deepEqual(pickDate(google, 'deadline', PLANNER), { planning: f('date'), deadline: PLANNER });
+  assert.deepEqual(pickDate({ planning: PLANNER, deadline: PLANNER }, 'planning', NONE), { planning: NONE, deadline: PLANNER });
+  const src = { type: 'gtasks', ...datesPatch({ type: 'gtasks' }, pickDate(google, 'planning', f('deadline'))) };
+  assert.deepEqual([src.planFrom, src.dueFrom], ['deadline', 'date']);
+  const t = withDateModel({ id: 'x', src: 'gtasks', deadline: '2026-12-10', gDeadline: '2026-12-12' }, sourceDateModel(src));
+  assert.deepEqual([t.ps, t.pe, t.deadline], ['2026-12-12', null, '2026-12-10']);
+});
+
+test('the drop-downs grey what would leave the tasks nowhere', () => {
   const grey = (src, dates, props) => {
     const o = dateOptions(src, dates, props);
     return [o.planning, o.deadline].map((list) => list.filter((x) => x.disabled).map((x) => x.value));
   };
   const cu = { type: 'clickup' };
   assert.deepEqual(dateOptions(cu, { planning: PLANNER, deadline: f('due_date') }).planning.map((x) => x.value), [NONE, PLANNER, f('start_date'), f('due_date')]);
-  assert.deepEqual(grey(cu, { planning: PLANNER, deadline: f('due_date') }), [[f('due_date')], [NONE]]);
-  assert.deepEqual(grey(cu, { planning: f('start_date'), deadline: f('due_date') }), [[f('due_date')], [f('start_date')]]);
-  assert.deepEqual(grey(cu, { planning: f('due_date'), deadline: NONE }), [[NONE, PLANNER], [f('due_date')]]);
+  assert.deepEqual(grey(cu, { planning: PLANNER, deadline: f('due_date') }), [[], [NONE]]);
+  assert.deepEqual(grey(cu, { planning: f('start_date'), deadline: f('due_date') }), [[], []]);
+  assert.deepEqual(grey(cu, { planning: f('due_date'), deadline: NONE }), [[NONE, PLANNER], []]);
   assert.deepEqual(grey(cu, { planning: NONE, deadline: PLANNER }), [[], [NONE]]);
   const google = dateOptions({ type: 'gtasks' }, { planning: f('date'), deadline: f('deadline') });
-  assert.deepEqual(google.planning.map((x) => x.field), [null, null, 'date']);
-  assert.deepEqual(google.deadline.map((x) => [x.field, x.disabled]), [[null, false], [null, false], ['date', true], ['deadline', false]]);
+  assert.deepEqual(google.planning.map((x) => x.field), [null, null, 'date', 'deadline']);
+  assert.deepEqual(google.deadline.map((x) => [x.field, x.disabled]), [[null, false], [null, false], ['date', false], ['deadline', false]]);
   // A chosen property the database lost stays in its own list.
   const lost = dateOptions({ type: 'notion' }, { planning: f('Weg'), deadline: PLANNER }, ['Datum']);
   assert.deepEqual([lost.planning.map((x) => x.field), lost.deadline.map((x) => x.field)], [[null, null, 'Weg', 'Datum'], [null, null, 'Datum']]);

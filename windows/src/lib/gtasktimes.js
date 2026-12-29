@@ -118,7 +118,7 @@ export function askAgain(ids, asked) {
  * A Google Tasks task with what only Google's sync service knows: the time of its date, while the
  * days agree, on the planning (shown without an end, the block an hour long) or the deadline,
  * whichever uses Google's date (taskDates.js), and Google's own deadline (a day; Google keeps no
- * time for it) where that is the deadline. `gRecurring` says the task
+ * time for it) where that is the deadline or the planning. `gRecurring` says the task
  * repeats: Planner can't write its date or time to Google, so they are read-only.
  */
 export function withGoogleTime(task, index) {
@@ -128,7 +128,8 @@ export function withGoogleTime(task, index) {
   if (!entry) return task;
   // A task from an older cache has no fields yet: Google's date as the planning, its deadline as the deadline.
   const { planField = 'date', dueField = 'deadline' } = task;
-  const out = { ...task, gRecurring: !!entry.recurring, ...(dueField === 'deadline' && { deadline: entry.deadline || task.gDeadline || null }) };
+  const own = entry.deadline || task.gDeadline || null;
+  const out = { ...task, gRecurring: !!entry.recurring, ...(dueField === 'deadline' && { deadline: own }), ...(planField === 'deadline' && { ps: own, pe: null }) };
   if (!day || entry.date !== day || !entry.time || entry.at == null) return out;
   const at = new Date(entry.at * 1000);
   return { ...out, ...(planField === 'date' && { ps: offsetISO(at), pe: offsetISO(addMinutes(at, 60)) }), ...(dueField === 'date' && { deadline: offsetISO(at) }), gTime: entry.time };
@@ -155,12 +156,14 @@ export const googleTimeWritable = (task, connected, index) => !!(connected && in
  * - No planning (the source's choice): none.
  * - Google Tasks' date as the planning: a repeating task none (the Tasks API can't change it); a
  *   time only where Google Tasks times can write it, else the day.
+ * - Google's own deadline as the planning: as deadlineAccess, a day through Google Tasks times.
  */
 export function planAccess(task, { timesConnected = false, index = null } = {}) {
   if (!task || task.planWhere === 'none') return 'none';
   if (task.src === 'notion' && task.planWhere !== 'planner' && !task.planningProp) return 'none';
   if (task.src !== 'gtasks' || task.planWhere !== 'service') return 'all';
   if (task.gOnly || task.gRecurring) return 'none';
+  if (task.planField === 'deadline') return googleTimeWritable(task, timesConnected, index) ? 'day' : 'none';
   return googleTimeWritable(task, timesConnected, index) ? 'all' : 'day';
 }
 

@@ -108,12 +108,14 @@ object GtaskTimes {
      * - No planning (the source's choice): nothing.
      * - Google Tasks' date as the planning: a repeating task nothing (the Tasks API can't change
      *   it); a time only where Google Tasks times can write it, else the day.
+     * - Google's own deadline as the planning: as [deadlineAccess], the day through Google Tasks times.
      */
     fun planAccess(task: Task?, connected: Boolean = false, index: GttIndex? = null): Access = when {
         task == null || task.planIn == TaskDates.NONE -> Access.NONE
         task.kind == SourceKind.NOTION && task.planIn == TaskDates.NOTION && task.planProp == null -> Access.NONE
         task.kind != SourceKind.GTASKS || task.planIn != TaskDates.SERVICE -> Access.ALL
         task.gOnly || task.gRecurring -> Access.NONE
+        task.planField == TaskDates.DEADLINE_FIELD -> if (timeWritable(task, connected, index)) Access.DAY else Access.NONE
         timeWritable(task, connected, index) -> Access.ALL
         else -> Access.DAY
     }
@@ -268,7 +270,7 @@ object GtaskTimes {
      * A Google Tasks task with what only Google's sync service knows: the time of its date, while
      * the days agree, on the planning (shown without an end, the block an hour long) or the
      * deadline, whichever uses Google's date ([TaskDates]), and Google's own deadline (a day;
-     * Google keeps no time for it) where that is the deadline.
+     * Google keeps no time for it) where that is the deadline or the planning.
      * [Task.gRecurring]: the task repeats, so its date and time are read-only in Planner.
      * The same rules as Windows' withGoogleTime.
      */
@@ -278,6 +280,7 @@ object GtaskTimes {
         val entry = googleEntry(index, task, day) ?: return task
         var out = task.copy(gRecurring = entry.recurring)
         if (ownDeadline(task)) out = TaskDates.dueOn(out, entry.deadline ?: task.gDeadline)
+        if (task.planField == TaskDates.DEADLINE_FIELD) out = out.copy(ps = entry.deadline ?: task.gDeadline, pe = null)
         if (day == null || entry.date != day || entry.time == null || entry.at == null) return out
         val at = entry.at * 1000
         val start = Dates.offsetIso(at, zone)
@@ -299,7 +302,7 @@ object GtaskTimes {
     fun reapply(task: Task, index: GttIndex?, zone: ZoneId): Task {
         if (task.kind != SourceKind.GTASKS) return task
         var base = task.copy(gRecurring = false, gTime = null)
-        if (planOnDate(task)) base = base.copy(ps = task.serviceDate, pe = null)
+        if (planOnDate(task)) base = base.copy(ps = task.serviceDate, pe = null) else if (task.planField == TaskDates.DEADLINE_FIELD) base = base.copy(ps = task.gDeadline, pe = null)
         if (ownDeadline(task)) base = TaskDates.dueOn(base, task.gDeadline) else if (task.dueField == TaskDates.DATE) base = TaskDates.dueOn(base, task.serviceDate)
         return withGoogleTime(base, index, zone)
     }

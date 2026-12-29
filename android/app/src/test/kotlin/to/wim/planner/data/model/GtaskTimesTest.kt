@@ -126,6 +126,9 @@ class GtaskTimesTest {
         assertEquals(day, GtaskTimes.planAccess(task("unknown", "X", planWhere = TaskDates.SERVICE), true, index))
         assertEquals(none, GtaskTimes.planAccess(service.copy(gRecurring = true), true, index))
         assertEquals(none, GtaskTimes.planAccess(service.copy(gOnly = true), true, index))
+        // Google's own deadline as the planning: a day, only through Google Tasks times.
+        assertEquals(none, GtaskTimes.planAccess(service.copy(planField = TaskDates.DEADLINE_FIELD)))
+        assertEquals(day, GtaskTimes.planAccess(service.copy(planField = TaskDates.DEADLINE_FIELD), true, index))
         assertEquals(none, GtaskTimes.planAccess(null))
         assertEquals(all, GtaskTimes.deadlineAccess(task("c", "C", SourceKind.CLICKUP)))
         // Google's deadline is written (a day) only through Google Tasks times.
@@ -162,6 +165,10 @@ class GtaskTimesTest {
         val t = TaskDates.withModel(task("x1", "Bellen", deadline = "2026-12-05"), DateModel(TaskDates.PLANNER, null, TaskDates.SERVICE, "date"), own)
         val timed = GtaskTimes.withGoogleTime(t, index, zone)
         assertEquals(listOf("2026-12-01", "2026-12-05", "2026-12-05T14:30:00+01:00", "14:30"), listOf(timed.ps, timed.deadline, timed.deadlineFull, timed.gTime))
+        // The two the other way round: Google's own deadline is the planning, a day.
+        val swapped = GtaskTimes.withGoogleTime(TaskDates.withModel(task("x1", "Bellen", deadline = "2026-12-05"), DateModel(TaskDates.SERVICE, "deadline", TaskDates.SERVICE, "date"), own), index, zone)
+        assertEquals(listOf("2026-12-20", null, "2026-12-05"), listOf(swapped.ps, swapped.pe, swapped.deadline))
+        assertNull(GtaskTimes.reapply(swapped, null, zone).ps)
         val back = GtaskTimes.reapply(timed, null, zone)
         assertEquals(listOf("2026-12-01", "2026-12-05", null), listOf(back.ps, back.deadlineFull, back.gTime))
     }

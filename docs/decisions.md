@@ -1,5 +1,20 @@
 # Technical decisions
 
+## 2026-12-29: A widget keeps its picture whatever the connection does
+
+Wim saw a widget disappear on a bad connection (issue 519). Reading the code found four ways: the Routines widget waited for Notion before it
+drew and ran out of time; when a drawing failed, Glance replaced the widget by its error layout; the widgets were drawn after the
+reminders were sent to the watch, through Google Play services, without a time limit; and only two of the four widgets with a list were drawn again at
+unlock, where some Android versions drop the list. All four are closed. It could not be reproduced on a phone here.
+
+## 2026-12-29: Google's deadline can be the planning, and a used date swaps
+
+Wim couldn't choose Deadline as the planning of a Google Tasks source (issue 510): it wasn't in the list, and it would have been
+grey, because the deadline used it already. It is in the list now, and picking a date the other drop-down uses swaps the two,
+for every source on every platform. Google takes its own deadline only through Google Tasks (advanced); without that connection such a
+planning shows in the calendar but can't be moved in Planner. The stored settings keep their format: `planFrom` can now also hold `deadline`.
+An older version of the app reads that as Google's date.
+
 ## 2026-12-29: The phone's calendar after a day of use
 
 Wim used v3.29 and asked for these changes (issues 506 to 518). They change parts of the entry of 2026-12-28 about the floating toolbar.

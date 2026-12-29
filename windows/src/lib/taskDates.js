@@ -2,7 +2,7 @@
 // The user says per source which date is the planning (it shows in the calendar) and which one the
 // deadline (it shows in Taken), with no guessing. Each of the two is:
 // - a date field of the service: a Notion date property, ClickUp's start or due date, Google
-//   Tasks' date or (deadline only) its deadline;
+//   Tasks' date or its deadline;
 // - Planner itself: kept in the synced `planning` document (`plans`, `deadlines`);
 // - nothing: the source's tasks never show there.
 // The same rules as Android's data/model/TaskDates.kt.
@@ -20,7 +20,7 @@ export const choiceField = (choice) => (typeof choice === 'string' && choice.sta
 /** The date fields of ClickUp and Google Tasks the planning and the deadline can use. */
 const SERVICE_FIELDS = {
   clickup: { planning: ['start_date', 'due_date'], deadline: ['start_date', 'due_date'] },
-  gtasks: { planning: ['date'], deadline: ['date', 'deadline'] },
+  gtasks: { planning: ['date', 'deadline'], deadline: ['date', 'deadline'] },
 };
 
 /**
@@ -61,6 +61,16 @@ export function sourceDates(src, fields = {}) {
 /** What a source stores about where its dates are, as text to compare. */
 export const dateChoice = (src) => JSON.stringify([src.type, src.db || src.id, src.manual, src.planning, src.deadline, src.planFrom, src.dueFrom, src.dateIs].map((x) => x ?? null));
 
+/**
+ * The choices after `value` was picked for `which` ('planning' or 'deadline'). A field the other one
+ * uses swaps the two (Wim, 2026-12-29: Google's deadline could not be picked as the planning).
+ */
+export function pickDate(dates, which, value) {
+  const other = which === 'planning' ? 'deadline' : 'planning';
+  const swap = choiceField(value) !== null && dates[other] === value;
+  return { ...dates, [which]: value, ...(swap && { [other]: dates[which] }) };
+}
+
 /** What to store of a source for these choices: also the keys older versions of the app read. */
 export function datesPatch(src, { planning, deadline }) {
   const pair = possible(planning, deadline);
@@ -72,23 +82,23 @@ export function datesPatch(src, { planning, deadline }) {
 
 /**
  * The options of the two drop-downs: {planning, deadline}, each a list of {value, field, disabled}.
- * What would leave the tasks nowhere, or use a field twice, can't be picked. `dateProps`: the date
- * properties of a Notion source; `gone`: a chosen one its database lost stays in the list.
+ * What would leave the tasks nowhere can't be picked. `dateProps`: the date properties of a Notion
+ * source; `gone`: a chosen one its database lost stays in the list.
  */
 export function dateOptions(src, dates, dateProps = []) {
   const names = SERVICE_FIELDS[src.type] || { planning: dateProps, deadline: dateProps };
-  const list = (own, other, fields, ownBlocked, noneBlocked) => {
+  const list = (own, fields, ownBlocked, noneBlocked) => {
     const mine = choiceField(own);
     return [
       { value: NONE, field: null, disabled: noneBlocked },
       { value: PLANNER, field: null, disabled: ownBlocked },
-      ...(mine && !fields.includes(mine) ? [mine, ...fields] : fields).map((f) => ({ value: fieldChoice(f), field: f, disabled: fieldChoice(f) === other })),
+      ...(mine && !fields.includes(mine) ? [mine, ...fields] : fields).map((f) => ({ value: fieldChoice(f), field: f, disabled: false })),
     ];
   };
   const noDeadline = dates.deadline === NONE;
   return {
-    planning: list(dates.planning, dates.deadline, names.planning, noDeadline, noDeadline),
-    deadline: list(dates.deadline, dates.planning, names.deadline, false, !choiceField(dates.planning)),
+    planning: list(dates.planning, names.planning, noDeadline, noDeadline),
+    deadline: list(dates.deadline, names.deadline, false, !choiceField(dates.planning)),
   };
 }
 

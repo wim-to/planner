@@ -47,7 +47,7 @@ import { weekGoalFromField } from '../lib/weekGoal.js';
 import { sourceColor, withSourceColor } from '../lib/sourceColor.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountRowAction } from '../lib/accountRow.js';
-import { NONE, PLANNER, dateOptions, datesPatch, sourceDates } from '../lib/taskDates.js';
+import { NONE, PLANNER, dateOptions, datesPatch, pickDate, sourceDates } from '../lib/taskDates.js';
 import { ROUNDING, VIEWS, acctOf, exportSettings, googleAcctOf, importSettings, sourceFields, missingDateProp } from '../lib/settings.js';
 import { DATE_FORMATS } from '../lib/format.js';
 import { popPage, pushPage } from '../lib/settingsNav.js';
@@ -1269,7 +1269,7 @@ function DateFields({ project, index, src, fields, props }) {
     <Field label={t(label)} hint={t(dates[key] === NONE ? `${hint}None` : hint)}>
       <Select
         value={dates[key]}
-        onChange={(v) => updateSource(project.id, index, datesPatch(src, { ...dates, [key]: v }))}
+        onChange={(v) => updateSource(project.id, index, datesPatch(src, pickDate(dates, key, v)))}
         options={lists[key].map((o) => ({ value: o.value, label: name(o), disabled: o.disabled }))}
       />
     </Field>

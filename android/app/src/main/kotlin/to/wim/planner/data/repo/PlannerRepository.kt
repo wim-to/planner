@@ -1774,7 +1774,7 @@ class PlannerRepository(
     /** Refused: back to what the service has, unless the task was planned again since. */
     private fun planBack(asked: Task, turn: PlanTurn) {
         val shown = _state.value.data.tasks.firstOrNull { it.id == asked.id } ?: return
-        if (shown.ps == asked.ps && shown.pe == asked.pe) replaceTask(shown.copy(ps = turn.saved.ps, pe = turn.saved.pe, serviceDate = turn.saved.serviceDate, gTime = turn.saved.gTime))
+        if (shown.ps == asked.ps && shown.pe == asked.pe) replaceTask(shown.copy(ps = turn.saved.ps, pe = turn.saved.pe, serviceDate = turn.saved.serviceDate, gDeadline = turn.saved.gDeadline, gTime = turn.saved.gTime))
     }
 
     /**
@@ -1788,7 +1788,12 @@ class PlannerRepository(
             TaskDates.NOTION -> notionFor(task).updatePage(task.id, JsonObject(mapOf(task.planProp!! to NotionClient.dateValue(values.ps, values.pe))))
             // A date field of the service is the planning: a day, or the start moment.
             TaskDates.SERVICE -> when (task.kind) {
-                SourceKind.GTASKS -> {
+                SourceKind.GTASKS -> if (task.planField == TaskDates.DEADLINE_FIELD) {
+                    // Google's own deadline goes only through Google Tasks times: the Tasks API ignores it.
+                    if (!writeGoogleDeadline(task, values.ps)) return@inTurn false
+                    saved = updated.copy(gDeadline = values.ps)
+                    if (turn.waiting == 1) replaceTask(saved)
+                } else {
                     // Google's API keeps the day; the time goes to Google through Google Tasks
                     // times (planAccess ALL), which writes day and time together (also a day that
                     // drops a time), or not at all. A plan left from before goes.
@@ -2933,7 +2938,7 @@ class PlannerRepository(
                     // follow through Google Tasks times.
                     val model = TaskDates.model(src)
                     val date = if (model.planField == TaskDates.DATE) values.ps else if (model.dueField == TaskDates.DATE) due(z) else null
-                    val ownDeadline = deadline?.toString()?.takeIf { model.dueField == TaskDates.DEADLINE_FIELD }
+                    val ownDeadline = if (model.planField == TaskDates.DEADLINE_FIELD) values.ps?.let { GtaskTimes.dayAndTime(it, z)?.first } else deadline?.toString()?.takeIf { model.dueField == TaskDates.DEADLINE_FIELD }
                     val created = gtasks.account(src.acct).create(src.id, title, GoogleTasks.newNotes(notes, link), GoogleTasks.dueFor(date, z))
                     val id = created.s("id").orEmpty()
                     // What the Tasks API can't hold goes to Google through Google Tasks times, never into Planner's plans.
@@ -2955,8 +2960,7 @@ class PlannerRepository(
                     }
                     GoogleTasks.parseTask(created, src.id, src, p.id, null)
                         ?.also { keepOwn(it, model) }
-                        ?.let { TaskDates.withModel(it, model, _planning.value) }
-                        ?.let { t -> savedDeadline?.let { TaskDates.dueOn(t, it).copy(gDeadline = it) } ?: t }
+                        ?.let { t -> TaskDates.withModel(savedDeadline?.let { t.copy(gDeadline = it) } ?: t, model, _planning.value) }
                         ?.let { GtaskTimes.withGoogleTime(it, gttIndex, z) }
                 }
             }
@@ -4428,12 +4432,12 @@ class PlannerRepository(
     fun deadlineAccess(task: Task?): GtaskTimes.Access = GtaskTimes.deadlineAccess(task, _gtaskTimes.value?.connected == true, gttIndex)
 
     /**
-     * Writes a Google Tasks task's deadline ([day] `YYYY-MM-DD`, null removes it) to Google through
+     * Writes a Google Tasks task's own deadline ([day] `YYYY-MM-DD`, null removes it) to Google through
      * the Planner server (Google Tasks times). True when Google now holds it; a failure is shown.
      */
     private suspend fun writeGoogleDeadline(task: Task, day: String?): Boolean {
         val client = gtaskTimesClient
-        if (client == null || deadlineAccess(task) != GtaskTimes.Access.DAY) {
+        if (client == null || !GtaskTimes.timeWritable(task, _gtaskTimes.value?.connected == true, gttIndex)) {
             refuse(Notice.ReadOnlyPlanning)
             return false
         }

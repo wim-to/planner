@@ -153,6 +153,8 @@ test("withGoogleTime: Google's time goes to the deadline where Google's date is 
   const timed = withGoogleTime({ ...base, planWhere: 'service', planField: 'date', dueField: 'deadline' }, index);
   const due = withGoogleTime(base, index);
   assert.deepEqual([due.ps, due.pe, due.deadline, due.gTime], ['2026-12-04', null, timed.ps, timed.gTime]);
+  const swapped = withGoogleTime({ ...base, planWhere: 'service', planField: 'deadline', gDeadline: '2026-12-08', ps: '2026-12-08' }, timesIndex({ pub1: { ...TIMES.pub1, deadline: '2026-12-09' } }));
+  assert.deepEqual([swapped.ps, swapped.pe, swapped.deadline], ['2026-12-09', null, timed.ps], "Google's own deadline as the planning");
   const own = withGoogleTime({ ...base, dueWhere: 'planner', dueField: null, deadline: '2026-12-31' }, index);
   assert.deepEqual([own.ps, own.deadline], ['2026-12-04', '2026-12-31'], 'what Planner keeps stays');
 });
@@ -174,6 +176,9 @@ test('planAccess and deadlineAccess: what the service can\'t hold is read-only',
   assert.equal(planAccess(g({ planWhere: 'service', id: 'unknown' }), on), 'day');
   assert.equal(planAccess(g({ planWhere: 'service', gRecurring: true }), on), 'none');
   assert.equal(planAccess(g({ planWhere: 'service', gOnly: true }), on), 'none');
+  // Google's own deadline as the planning: a day, only through Google Tasks times.
+  assert.equal(planAccess(g({ planWhere: 'service', planField: 'deadline' })), 'none');
+  assert.equal(planAccess(g({ planWhere: 'service', planField: 'deadline' }), on), 'day');
   assert.equal(planAccess(null), 'none');
   assert.equal(deadlineAccess({ src: 'clickup' }), 'all');
   assert.equal(deadlineAccess({ src: 'notion' }), 'all');

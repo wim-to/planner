@@ -735,10 +735,10 @@ private fun SourceDates(src: TaskSource, fields: DateFields = DateFields(null, n
         )
     }
     field(R.string.field_planning_property, choices.planning, options.planning, R.string.source_date_planning_shows, R.string.source_date_planning_none) {
-        onChange(TaskDates.withChoices(src, it, choices.deadline))
+        onChange(TaskDates.withChoices(src, TaskDates.pickPlanning(choices, it)))
     }
     field(R.string.field_deadline_property, choices.deadline, options.deadline, R.string.source_date_deadline_shows, R.string.source_date_deadline_none) {
-        onChange(TaskDates.withChoices(src, choices.planning, it))
+        onChange(TaskDates.withChoices(src, TaskDates.pickDeadline(choices, it)))
     }
 }
 

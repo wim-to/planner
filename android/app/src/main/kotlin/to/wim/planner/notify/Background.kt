@@ -146,6 +146,27 @@ object Background {
             NotifyRestore.lateRoutines(past, coming, fired, now, since) { r -> NotifyRestore.stillOpen(NotifyRestore.momentState(r, it.list, it.all, local)) }
         }.orEmpty()
         Alarms.schedule(app, oneEach(reminders + coming + late))
+        Restore.clearDone(app)
+        val run = d.running
+        Alarms.widgetHour(app, run?.start)
+        if (run != null) {
+            Notifications.showTimer(
+                app,
+                run,
+                settings.project(run.projectId)?.name,
+                problem?.takeIf { it.first == run.id }?.second,
+                stopOpensApp = TimeTracking.stopNeedsApp(settings.project(run.projectId)?.time, run),
+                color = settings.project(run.projectId)?.color?.let { hexColor(it).toArgb() },
+            )
+        } else {
+            problem = null
+            Notifications.hideTimer(app)
+        }
+        // Long press on the app icon: Timer starten or stoppen follows the timer.
+        val canTime = NewKinds.canTrackTime(settings.projects, { app.accounts.isConnected(Service.NOTION, it) }, { app.accounts.isConnected(Service.TOGGL, it) })
+        Shortcuts.update(app, running = run != null, canTime = canTime)
+        // Before the watch: Google Play services can take long to answer, and the widgets don't wait for that (Wim, 2026-12-29).
+        Widgets.updateAll(app)
         // The watch gets the coming days' reminders for its own alarms, so they also come while the
         // phone is out of reach (Wim, 2026-12-12).
         val ahead = if (app.accounts.keepsData(Service.GOOGLE) && Notifications.canShow(app)) {
@@ -167,26 +188,6 @@ object Background {
                 { Alarms.encode(it) },
             ),
         )
-        Restore.clearDone(app)
-        val run = d.running
-        Alarms.widgetHour(app, run?.start)
-        if (run != null) {
-            Notifications.showTimer(
-                app,
-                run,
-                settings.project(run.projectId)?.name,
-                problem?.takeIf { it.first == run.id }?.second,
-                stopOpensApp = TimeTracking.stopNeedsApp(settings.project(run.projectId)?.time, run),
-                color = settings.project(run.projectId)?.color?.let { hexColor(it).toArgb() },
-            )
-        } else {
-            problem = null
-            Notifications.hideTimer(app)
-        }
-        // Long press on the app icon: Timer starten or stoppen follows the timer.
-        val canTime = NewKinds.canTrackTime(settings.projects, { app.accounts.isConnected(Service.NOTION, it) }, { app.accounts.isConnected(Service.TOGGL, it) })
-        Shortcuts.update(app, running = run != null, canTime = canTime)
-        Widgets.updateAll(app)
         WatchSync.push(app)
     }
 

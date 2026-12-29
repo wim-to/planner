@@ -85,11 +85,26 @@ class TaskDatesTest {
         assertEquals(DateChoices(TaskDates.NONE, TaskDates.PLANNER), read("none", "none"))
         assertEquals(DateChoices(TaskDates.PLANNER, TaskDates.PLANNER), read("planner", "none"))
         assertEquals(DateChoices(date, TaskDates.NONE), read("date", "date"))
-        assertEquals(DateChoices(date, TaskDates.fieldChoice("deadline")), read("deadline", "x"))
+        assertEquals(DateChoices(date, TaskDates.fieldChoice("deadline")), read("x", "x"))
     }
 
     @Test
-    fun `the drop-downs grey what the other one uses and what would leave the tasks nowhere`() {
+    fun `picking a field the other one uses swaps the two, so Google's deadline can be the planning`() {
+        val date = TaskDates.fieldChoice("date")
+        val deadline = TaskDates.fieldChoice("deadline")
+        val google = DateChoices(date, deadline)
+        assertEquals(DateChoices(deadline, date), TaskDates.pickPlanning(google, deadline))
+        assertEquals(DateChoices(deadline, date), TaskDates.pickDeadline(google, date))
+        assertEquals(DateChoices(date, TaskDates.PLANNER), TaskDates.pickDeadline(google, TaskDates.PLANNER))
+        assertEquals(DateChoices(TaskDates.NONE, TaskDates.PLANNER), TaskDates.pickPlanning(DateChoices(TaskDates.PLANNER, TaskDates.PLANNER), TaskDates.NONE))
+        val src = TaskDates.withChoices(gtasks, TaskDates.pickPlanning(google, deadline)) as GoogleTasksSource
+        assertEquals(listOf("deadline", "date"), listOf(src.planFrom, src.dueFrom))
+        val t = TaskDates.withModel(task(id = "g:x", kind = SourceKind.GTASKS, deadline = "2026-12-10").copy(gDeadline = "2026-12-12"), TaskDates.model(src), PlanningDoc())
+        assertEquals(listOf("2026-12-12", null, "2026-12-10"), listOf(t.ps, t.pe, t.deadline))
+    }
+
+    @Test
+    fun `the drop-downs grey what would leave the tasks nowhere`() {
         val none = TaskDates.NONE
         val p = TaskDates.PLANNER
         val start = TaskDates.fieldChoice("start_date")
@@ -97,9 +112,9 @@ class TaskDatesTest {
         fun grey(planning: String, deadline: String) =
             TaskDates.options(clickup, DateChoices(planning, deadline)).let { o -> listOf(o.planning, o.deadline).map { l -> l.filter { !it.enabled }.map { it.value } } }
         assertEquals(listOf(none, p, start, due), TaskDates.options(clickup, DateChoices(p, due)).planning.map { it.value })
-        assertEquals(listOf(listOf(due), listOf(none)), grey(p, due))
-        assertEquals(listOf(listOf(due), listOf(start)), grey(start, due))
-        assertEquals(listOf(listOf(none, p), listOf(due)), grey(due, none))
+        assertEquals(listOf(emptyList(), listOf(none)), grey(p, due))
+        assertEquals(listOf(emptyList<String>(), emptyList()), grey(start, due))
+        assertEquals(listOf(listOf(none, p), emptyList()), grey(due, none))
         // A chosen property the database lost stays in the list.
         assertEquals(listOf(none, p, TaskDates.fieldChoice("Weg"), TaskDates.fieldChoice("Plan")), TaskDates.options(notion, DateChoices(TaskDates.fieldChoice("Weg"), p), listOf("Plan")).planning.map { it.value })
     }
