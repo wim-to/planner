@@ -316,8 +316,6 @@ private fun MonthDay(
         hovered -> scheme.primary.copy(alpha = 0.16f)
         isToday -> scheme.secondaryContainer
         !inMonth -> tones.outside
-        // The weekend a shade darker, so the weeks can be told apart.
-        d.dayOfWeek.value >= 6 -> tones.weekend
         else -> tones.day
     }
     Column(
@@ -377,16 +375,11 @@ internal fun monthText(): TextStyle = MaterialTheme.typography.labelSmall.copy(f
 @Composable
 private fun MonthChip(a: AgendaItem, model: CalendarModel, narrow: Boolean, modifier: Modifier) {
     val color = hexColor(a.color)
-    // A past event fades as in the other views (issue #229; Wim, 2026-12-09); an open task never does.
-    val past = Agenda.past(a, model.now, model.zone)
     val task = a.task != null
     // Its colour mixed into the surface, as in the other views (Wim, 2026-12-28).
-    val fill = if (task) pastColor(color, past) else blockFill(color, if (past) PAST_FILL else 1f)
+    val fill = if (task) color else blockFill(color)
     val shape = RoundedCornerShape(4.dp)
-    val text = when {
-        past -> pastText(true)
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val text = MaterialTheme.colorScheme.onSurface
     val look = if (task) Modifier.plannedLook(fill, calendarTones().panel, shape) else Modifier.clip(shape).background(fill)
     Row(
         modifier.then(look)
@@ -399,7 +392,7 @@ private fun MonthChip(a: AgendaItem, model: CalendarModel, narrow: Boolean, modi
             Box(Modifier.size(9.dp).border(1.dp, text, CircleShape).padding(1.dp).background(MaterialTheme.colorScheme.error, CircleShape))
             Spacer(Modifier.width(3.dp))
         } else ItemMark.icon(ItemKind.of(a), narrow)?.let {
-            Icon(it, if (a.slot) stringResource(R.string.kind_slot) else null, tint = if (past || !task) text else blockAccent(fill), modifier = Modifier.size(11.dp))
+            Icon(it, if (a.slot) stringResource(R.string.kind_slot) else null, tint = if (!task) text else blockAccent(fill), modifier = Modifier.size(11.dp))
             Spacer(Modifier.width(2.dp))
         }
         Text(

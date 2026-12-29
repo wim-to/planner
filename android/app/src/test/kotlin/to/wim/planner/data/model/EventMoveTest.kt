@@ -41,6 +41,19 @@ class EventMoveTest {
     }
 
     @Test
+    fun `an event with times over several days moves by its bar and keeps its times (Wim, 2026-12-29)`() {
+        // Monday 19:30 to Thursday 19:00, picked up on Wednesday and let go on Friday.
+        val e = CalEvent("cal", "t", "Trip", start = Dates.at(day(2026, 12, 14), 19 * 60 + 30, zone), end = Dates.at(day(2026, 12, 17), 19 * 60, zone))
+        assertTrue(EventMove.byDays(e))
+        assertFalse(EventMove.byDays(e.copy(end = e.start + 3 * Dates.HOUR)))
+        val grab = EventMove.grabMinutes(e, day(2026, 12, 14), x = 250f, dayPx = 100f, span = 4, zone = zone)
+        val start = EventMove.startDay(day(2026, 12, 18), grab)
+        assertEquals(day(2026, 12, 16), start)
+        val moved = EventMove.shiftDays(e, 2, zone)
+        assertEquals(Dates.at(day(2026, 12, 16), 19 * 60 + 30, zone) to Dates.at(day(2026, 12, 19), 19 * 60, zone), moved)
+    }
+
+    @Test
     fun `a move over a clock change stays on whole days`() {
         val e = allDay(day(2026, 3, 27), day(2026, 3, 28))
         assertEquals(midnight(2026, 3, 31) to midnight(2026, 4, 1), EventMove.startOn(e, day(2026, 3, 31), zone))

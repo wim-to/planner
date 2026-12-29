@@ -1,5 +1,20 @@
 # Technical decisions
 
+## 2026-12-29: A calmer calendar: today, the past, long events and weekends
+
+Wim's asks of one evening, on every platform.
+
+- **Today is a filled circle, the chosen day a soft one**, everywhere a date is marked, as Google Calendar does. Before, the phone's
+  week row had it the other way round (chosen filled, today a ring) and Week and 3 dagen only colored the number. Material's date picker on
+  Android draws today as a ring while another day is chosen, and has no setting for it; rebuilding the picker for that wasn't worth it.
+- **Nothing gets lighter because it is over.** This ends the fading of issue #229 and the rules about when an open task fades. A missed
+  routine no longer fades either (it did since 2026-12-20); done and skipped ones still do, since that says something else than "past".
+- **An event of 24 hours or longer is one bar above the hours** in Dag, 3 dagen and Week. It filled every column of the hour grid.
+  Only the drawing changed: it stays an event with times, and dragging the bar moves whole days.
+  Time slots stay in the hours, because their tasks are drawn inside them.
+- **The free room beside a date makes a whole-day item**; a tap on the chosen day in the week row no longer does.
+- **Weekend days have no shade of their own** in Maand on the phone (the only place that had one). Days of another month keep theirs.
+
 ## 2026-12-29: A finger pulls a block's edge only after holding it
 
 On the website by touch, a swipe that began on the bottom edge of a block made it longer or shorter instead of scrolling. The edge now waits
@@ -4334,7 +4349,7 @@ calendar view on the phone, PC or website (Dag, 3 dagen, Week, Maand, Planning, 
 it fades as a past item, like a done or skipped moment, without a symbol; a screen reader still says
 "Gemist". The Routines tab, its 4-week grid, the stats strip and the Routines widget keep showing
 missed in red: there it is a record of how the routine went, not a calendar item. One rule in both
-apps: `calendarPast` (windows `lib/routines.js`) and `Routines.calendarPast` (Android).
+apps (in the calendar the fading ended on 2026-12-29, see there).
 
 ## 2026-12-20: Notification audit after a snoozed reminder vanished
 

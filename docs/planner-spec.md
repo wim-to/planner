@@ -808,7 +808,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   Week a tap opens that day in Dag (with Back, as a tapped day below); holding the date starts a new
   whole-day item, as holding a day in the month. On the PC and the website a small "+" appears beside
   the date on hover or keyboard focus (not on a touch screen) and a right-click on the date does the
-  same. A free spot in the all-day row, when it shows, still starts one too.
+  same. **The free room beside the date** (Wim, 2026-12-29, "I want to tap here to create a new all day event"; every
+  platform) starts a new whole-day item for that column's day in Dag, 3 dagen and Week. A free spot in the all-day row, when
+  it shows, still starts one too. A tap on the chosen day in the phone's week row makes nothing.
 - **A tapped day** (Wim, 2026-12-05, every platform, as Google Calendar): a day tapped or clicked in
   the week, 3-day or month view (its date, or anywhere on the day in the month that is not an
   item: Windows/web too since 2026-12-10, Wim) or a date in Planning always opens in Dag (Wim,
@@ -832,12 +834,8 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   earlier today stays at its time.
   **Only tasks without a deadline carry over** (Wim, 2026-12-12): a task with a planning and a
   deadline (even a deadline that has passed) stays on its own day only and is found in Taken; it
-  also gets no daily "Gepland op" notification, its deadline notice is enough. **Active until the
-  end of their day, then faded**: an open task does not fade when its time is over, and a time
-  slot or meeting that holds open tasks stays active until the end of the day it ends on; after
-  that day they fade there like past events (a task brought to today never fades).
-  Windows/web: `carriesOver`, `eventFadeAt` and `blockPast`; Android: `Planning.carriesOver`,
-  `Planning.fadeAt`, `CalendarModel.taskPast` and `Agenda.past`. The cue is its old
+  also gets no daily "Gepland op" notification, its deadline notice is enough.
+  Windows/web: `carriesOver`; Android: `Planning.carriesOver`. The cue is its old
   day in the error colour where the time would be ("ma 7 dec", lowercase like every date in a row or chip; in Planning with its start time; no
   time slot name or icon, Wim 2026-12-12). In the widgets' lists (Planning, Agenda en taken) an
   open task of today whose time has passed stays too, at its time and not in red (red only from
@@ -856,10 +854,7 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   side panel keeps it too. Windows/web: `lib/startView.js`; Android: `StartView`.
 - **Calendar**: Day / 3 days / Week / Month, today button, prev/next, 15-min snap, now line,
   overlapping events side by side, an all-day row that is the one place to drop a task for a whole
-  day (Wim, 2026-12-03); on the PC, the website and a tablet day headers with the weekday and date on one line, past items
-  with strongly faded fill, border and icon, and their title and time lighter too (Wim, issue #229: a
-  muted text colour that still keeps 4.5:1 contrast; an open task never
-  fades, it keeps its colour until it is ticked off: Wim, 2026-12-08; the month's chips and the Planning list fade the same way on every platform, Wim 2026-12-09 and 2026-12-10), slot events in project colour with their task list. **Completed
+  day (Wim, 2026-12-03); on the PC, the website and a tablet day headers with the weekday and date on one line, slot events in project colour with their task list. **Completed
   tasks leave a time slot** (Wim, 2026-12-11, every view and platform, widgets and watch too): a slot
   draws only its open tasks. A ticked-off task (or one Planner no longer has among the open tasks,
   which is how a done task looks after a reload) stays in the slot's description, after the open
@@ -868,7 +863,13 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   the end, so a drop counts only the open rows; a slot that still holds completed tasks is not turned
   back into a task; splitting or fitting a slot uses only its open tasks. Planned
   tasks of a day only show once that day's events are loaded, so a task in a slot or linked to a
-  meeting never shows as a loose block first. A timed event that runs past midnight is drawn on
+  meeting never shows as a loose block first. **What is past looks like the rest** (Wim, 2026-12-29, "Don't put past events and
+  items lighter anymore"): nothing gets lighter because its time is over, in no view, widget or platform. Only what is
+  done looks different: a ticked-off task, a done or skipped routine. **Weekend days look like the other days** in every
+  view (Wim, 2026-12-29, "it's calmer"); in Maand the days of another month keep their own shade. **Today and the
+  chosen day** (Wim, 2026-12-29, as Google Calendar): wherever a date is marked, today is a filled circle in the
+  strong primary colour and the chosen day one in its soft container colour; today chosen keeps the strong one.
+  A timed event shorter than a day that runs past midnight is drawn on
   each of its days, on the last one from 00:00 to its end (at least a quarter high). **Events from midnight to midnight** (Wim, 2026-12-07, every platform): a timed event that
   starts and ends at 0:00 in the device's zone (one day or several) is shown as an all-day event,
   everywhere all-day events show. Only how it is shown: Google keeps its times, also when it is
@@ -1212,8 +1213,8 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   (Routines, the drawer, calendar, widgets, watch; Wim, 2026-12-14; since 2026-12-16 inside the tick circle, in its project's colour when its routine databases belong to a project); a symbol beside the name says done (check) or skipped (cross);
   a missed one has no symbol (Wim, 2026-12-14: no "!", also not in the widget, on the watch or in
   the 4-week grid, where a missed day has the error fill and border). In the calendar a missed moment
-  is no overdue item: it is never drawn in the overdue colour and fades as done and skipped ones do
-  (Wim, 2026-12-20). A planned page on a past day is missed. Planning: the drawer lists the active routines with the tasks (see "Four places");
+  is no overdue item: it is never drawn in the overdue colour (Wim, 2026-12-20), and looks like any other moment
+  (Wim, 2026-12-29); done and skipped ones are lighter. A planned page on a past day is missed. Planning: the drawer lists the active routines with the tasks (see "Four places");
   a routine dragged from there onto the grid is planned at that time (a new event, see below), onto a day (the all-day row, a month day, a Planning day) for that day without a
   time (a moment moved to another Planning day keeps its time). A moment in the calendar drags to another time or day, and back onto the Routines side to
   leave the calendar. **Routines work as tasks** (Wim, 2026-12-14): a click or tap on a routine,
@@ -1767,6 +1768,11 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
   says "vanaf 19:30", the last "tot 19:00", a day between them the dates it runs ("9 jan – 12 jan"). One shorter than a
   day (22:00–02:00) stays an ordinary item with both times on its first day. One of a day or longer is "Volgende" (widget,
   watch) only until it starts. Logic: `dayPart` in `windows/src/lib/planning.js`, `android/shared/.../watch/DayPart.kt`.
+  In **Dag, 3 dagen and Week** one of 24 hours or longer is a single bar above the hours, over all its days and in the order
+  of the all-day events; shorter ones past midnight stay in the hours. It stays an event with times: opening it shows them, and
+  dragging the bar moves it whole days and keeps them. It can't be dropped on the hours. Shown as free it has the
+  dashed border. A time slot always stays in the hours, as its tasks need the room; a task linked to an event in a bar
+  shows at its own time. Logic: `isLong` in `windows/src/lib/planning.js`, `WholeDay.long` on Android.
 - **How many show**: the all-day row shows 6 lines, or fewer in a low window (at most two fifths of its height,
   never under 3), before it folds into "+N" (Wim, 2026-12-29). Phone and the narrow website; a wide window shows
   them all and scrolls the row past two fifths. **Where there is too little room, all-day events fold first** (Wim, 2026-12-29), one line less at a time until
@@ -2007,7 +2013,7 @@ Wim 2026-12-14); a low supply shows "Bijna op: nog N" in red under the
 - **Android main screen and forms** (Wim, 2026-11-28: "fewer words, more icons, like Google
   Calendar"):
   - **Week row** on a phone, in Dag and Planning (Wim, 2026-12-29; 3 dagen and Week name their days above the
-    columns already): the days of one week, a letter and a number each, the chosen day in a circle, today in a ring. It is the fold-out month
+    columns already): the days of one week, a letter and a number each, today in a strong circle, the chosen day in a soft one. It is the fold-out month
     folded to one line: a tap on the month in the bar folds the rest out in the same letters, numbers and columns, and a
     swipe moves a whole week (folded) or month (open); the title follows, no arrows. A tap opens that day, holding it
     starts a whole-day item, and a task dropped on it is planned for that whole day. It always starts on the first

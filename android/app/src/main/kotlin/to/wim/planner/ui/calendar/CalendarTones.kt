@@ -16,15 +16,14 @@ internal data class CalendarTones(
     val backdrop: Color,
     /** Under the hours and Planning. */
     val panel: Color,
-    /** Maand: a weekday of the chosen month, a weekend day of it, and a day of another month. */
+    /** Maand: a day of the chosen month, and one of another month. Weekend days look like the others (Wim, 2026-12-29). */
     val day: Color,
-    val weekend: Color,
     val outside: Color,
 )
 
 internal fun calendarTones(s: ColorScheme): CalendarTones =
-    if (s.surface.luminance() < 0.5f) CalendarTones(s.surface, s.surfaceContainer, s.surfaceContainerHighest, s.surfaceContainerHigh, s.surfaceContainerLow)
-    else CalendarTones(s.surfaceContainer, s.surfaceContainerLowest, s.surfaceContainerLowest, s.surface, s.surfaceContainerLow)
+    if (s.surface.luminance() < 0.5f) CalendarTones(s.surface, s.surfaceContainer, s.surfaceContainerHighest, s.surfaceContainerLow)
+    else CalendarTones(s.surfaceContainer, s.surfaceContainerLowest, s.surfaceContainerLowest, s.surfaceContainerLow)
 
 @Composable
 internal fun calendarTones(): CalendarTones = calendarTones(MaterialTheme.colorScheme)

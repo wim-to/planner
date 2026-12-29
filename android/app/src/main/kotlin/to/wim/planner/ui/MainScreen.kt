@@ -712,10 +712,12 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
         when (item) {
             is DragItem.TaskItem -> when (hit) {
                 is DropHit.Time -> vm.dropTask(item.task, hit.start, hit.hostKey, hit.index, hit.snapKey)
-                is DropHit.AllDay -> vm.planAllDay(item.task, hit.day)
-                is DropHit.Day -> {
-                    val at = if (vm.repo.planAccess(item.task) == to.wim.planner.data.model.GtaskTimes.Access.ALL) Planning.keepTimeOnDay(item.task, hit.day, zone) else null
-                    if (at != null) vm.dropTask(item.task, at, null, null) else vm.planAllDay(item.task, hit.day)
+                is DropHit.AllDay, is DropHit.Day -> {
+                    val day = if (hit is DropHit.AllDay) hit.day else (hit as DropHit.Day).day
+                    // On a whole day it gets that day, but one with times of a day or longer stands there already and keeps them.
+                    val keeps = hit is DropHit.Day || Planning.planOf(item.task, zone)?.let { !it.allDay && WholeDay.long(it.start, it.end) } == true
+                    val at = if (keeps && vm.repo.planAccess(item.task) == to.wim.planner.data.model.GtaskTimes.Access.ALL) Planning.keepTimeOnDay(item.task, day, zone) else null
+                    if (at != null) vm.dropTask(item.task, at, null, null) else vm.planAllDay(item.task, day)
                 }
                 DropHit.Taken -> if (item.task.ps != null) vm.unplan(item.task)
                 DropHit.Routines, DropHit.Cancel, null -> {}
@@ -967,11 +969,8 @@ fun MainScreen(vm: PlannerViewModel, onSignIn: (Service) -> Unit) {
                     val newOnDay = { day: LocalDate -> newAt = Dates.startOfDay(day, zone); newEnd = Dates.startOfDay(day.plusDays(1), zone); newAllDay = true }
                     if (view.view != CalView.MONTH) CalendarMonth(
                         model, drag, view, planTop, today, monthOpen, wide, monthMax,
-                        onPick = { day ->
-                            // The day Dag shows already has no other job: something new for that whole day.
-                            if (!monthOpen && view.view == CalView.DAY && day == view.anchor) newOnDay(day) else vm.setAnchor(day)
-                            monthOpen = false
-                        },
+                        // The day Dag shows already does nothing: the free room above the hours makes something new (Wim, 2026-12-29).
+                        onPick = { day -> vm.setAnchor(day); monthOpen = false },
                         onHold = newOnDay, onMonth = { monthShown = it },
                     )
                     Box(Modifier.weight(1f)) {

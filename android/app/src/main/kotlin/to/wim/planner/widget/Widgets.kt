@@ -531,9 +531,6 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
     val ctx = LocalContext.current
     // Several all-day events on one line open their day, which lists them all.
     val target = if (a.more > 0) "day:$day" else targetOf(a)
-    // Only an event that is over fades: an open task stays as it is, and a time slot holding open
-    // tasks until the end of its day (Wim, 2026-12-12; Agenda.past).
-    val faded = if (!a.allDay && Agenda.past(a, now, zone)) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
     val title = a.title.ifBlank { ctx.getString(R.string.no_title) }
     val muted = GlanceTheme.colors.onSurfaceVariant
     when (WidgetLine.of(a, day, zone)) {
@@ -550,8 +547,7 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
                 Text(Format.range(ctx.resources, a, day), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(6.dp))
             }
-            // An open task stays solid: only what is over and done with fades.
-            Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = if (a.task != null) GlanceTheme.colors.onSurface else faded, fontSize = 13.sp), maxLines = 1)
+            Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp), maxLines = 1)
         }
         WidgetLine.Kind.ALL_DAY -> Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(Widgets.open(ctx, target)), verticalAlignment = Alignment.Top) {
             Box(GlanceModifier.width(4.dp).height(18.dp).cornerRadius(2.dp).background(tint(a.color, WidgetLine.alpha(a, 1f)))) {}
@@ -559,7 +555,7 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
             Column(GlanceModifier.defaultWeight()) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     KindMark(a)
-                    Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = faded, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                    Text(title, GlanceModifier.defaultWeight(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                     if (!a.allDay) Text(Format.range(ctx.resources, a, day), GlanceModifier.padding(start = 6.dp), style = TextStyle(color = muted, fontSize = 12.sp), maxLines = 1)
                     if (a.more > 0) Text(ctx.getString(R.string.all_day_more, a.more), GlanceModifier.padding(start = 6.dp), style = TextStyle(color = muted, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 }
@@ -568,7 +564,7 @@ private fun AgendaLine(a: AgendaItem, day: LocalDate, now: Long, settings: Plann
         }
         WidgetLine.Kind.EVENT -> {
             val ongoing = WidgetData.ongoing(a, now)
-            val text = if (ongoing) GlanceTheme.colors.onSecondaryContainer else faded
+            val text = if (ongoing) GlanceTheme.colors.onSecondaryContainer else GlanceTheme.colors.onSurface
             val sub = if (ongoing) GlanceTheme.colors.onSecondaryContainer else muted
             val base = GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, target))
             val outer = if (ongoing) base.padding(vertical = 2.dp) else base.padding(vertical = 3.dp)
@@ -1254,10 +1250,14 @@ private fun WeekRows(days: List<LocalDate>, agenda: Map<LocalDate, List<AgendaIt
     Column(GlanceModifier.fillMaxSize()) {
         days.forEach { d ->
             val items = agenda[d].orEmpty()
-            val past = d < today
             Row(GlanceModifier.fillMaxWidth().defaultWeight().clickable(Widgets.open(ctx, "day:$d")), verticalAlignment = Alignment.CenterVertically) {
                 val name = @Composable { Text(Format.dayShort(d), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = dateText(11f), fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal), maxLines = 1) }
-                val date = @Composable { Text(d.dayOfMonth.toString(), style = TextStyle(color = if (d == today) GlanceTheme.colors.primary else GlanceTheme.colors.onSurface, fontSize = dateText(15f), fontWeight = FontWeight.Bold), maxLines = 1) }
+                // Today in a filled circle, as everywhere (Wim, 2026-12-29).
+                val date = @Composable {
+                    if (d == today) Box(GlanceModifier.size(22.dp).cornerRadius(11.dp).background(GlanceTheme.colors.primary), contentAlignment = Alignment.Center) {
+                        Text(d.dayOfMonth.toString(), style = TextStyle(color = GlanceTheme.colors.onPrimary, fontSize = dateText(12f), fontWeight = FontWeight.Bold), maxLines = 1)
+                    } else Text(d.dayOfMonth.toString(), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = dateText(15f), fontWeight = FontWeight.Bold), maxLines = 1)
+                }
                 if (stacked) Column(GlanceModifier.width(head.dp)) { name(); date() }
                 else Row(GlanceModifier.width(head.dp), verticalAlignment = Alignment.CenterVertically) {
                     name()
@@ -1272,7 +1272,7 @@ private fun WeekRows(days: List<LocalDate>, agenda: Map<LocalDate, List<AgendaIt
                     }
                     val (titles, more) = WidgetData.firstTitles(items)
                     if (titles.isNotEmpty()) {
-                        Text(titles.joinToString(" · ") + (if (more > 0) " +$more" else ""), style = TextStyle(color = if (past) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 12.sp), maxLines = 1)
+                        Text(titles.joinToString(" · ") + (if (more > 0) " +$more" else ""), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp), maxLines = 1)
                     }
                 }
                 val n = due[d] ?: 0

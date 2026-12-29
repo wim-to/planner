@@ -955,8 +955,16 @@ select.input {
     font-weight: 600;
     line-height: 1.2;
 }
+/* Today: a filled circle, as in Maand and on the phone (Wim, 2026-12-29). The margin keeps the row as high as on the other days. */
 .day-head.today .dnum {
-    color: var(--accent-text);
+    min-width: 28px;
+    height: 28px;
+    margin: -3px 0;
+    border-radius: 50%;
+    text-align: center;
+    line-height: 28px;
+    background: var(--accent-strong);
+    color: var(--on-accent);
 }
 .day-head {
     position: relative;
@@ -1139,14 +1147,15 @@ select.input {
     z-index: 3;
     box-shadow: var(--shadow);
 }
-.block.past {
+/* A routine moment that is done or skipped (lib/routines.js calendarSettled); nothing fades for being past (Wim, 2026-12-29). */
+.block.settled {
     background: color-mix(in srgb, var(--c) 4%, var(--surface));
     border-color: color-mix(in srgb, var(--c) 12%, var(--surface));
     border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface));
 }
-.block.past .bt {
+.block.settled .bt {
     font-weight: 500;
-    /* Title and icon fade with the block (issue #229); --text-2 keeps 4.5:1 on the faded fill. */
+    /* --text-2 keeps 4.5:1 on the lighter fill. */
     color: var(--text-2);
 }
 .block {
@@ -1205,7 +1214,7 @@ select.input {
     color: color-mix(in srgb, var(--text) 85%, var(--surface));
     font-variant-numeric: tabular-nums;
 }
-.block.past .bm {
+.block.settled .bm {
     color: var(--text-2);
 }
 .block-open,
@@ -1356,13 +1365,6 @@ select.input {
         -45deg,
         color-mix(in srgb, var(--c) 22%, var(--surface)) 0 6px,
         color-mix(in srgb, var(--c) 10%, var(--surface)) 6px 12px
-    );
-}
-.block.away.past {
-    background: repeating-linear-gradient(
-        -45deg,
-        color-mix(in srgb, var(--c) 6%, var(--surface)) 0 6px,
-        var(--surface) 6px 12px
     );
 }
 .block.drop-target {
@@ -1621,13 +1623,16 @@ select.input {
     display: flex;
     min-width: 0;
 }
-.chip-ev.past {
-    /* A past event in the month fades like a past block (issue #229). */
+.chip-ev.settled {
     background: color-mix(in srgb, var(--c) 4%, var(--surface));
     border-color: color-mix(in srgb, var(--c) 12%, var(--surface));
     color: var(--text-2);
 }
-.allday .chip-ev.past {
+.allday .chip-ev.free {
+    border-style: dashed;
+    border-left-style: solid;
+}
+.allday .chip-ev.settled {
     border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface));
     background: color-mix(in srgb, var(--c) 4%, var(--surface));
     font-weight: 500;
@@ -1672,6 +1677,9 @@ select.input {
     border-radius: 10px;
 }
 .mcell.today .mnum {
+    min-width: 20px;
+    padding: 0;
+    text-align: center;
     background: var(--accent-strong);
     color: var(--on-accent);
 }
@@ -1753,8 +1761,8 @@ body.dragging-task .block.takes-tasks.drop-target {
     padding: 4px 0;
     text-transform: uppercase;
 }
-/* The number sits in a circle with up to three event-colour dots under it. Selected day: filled
-   circle; today: accent number with a ring (filled too when it is also selected). */
+/* The number sits in a circle with up to three event-colour dots under it. Today: a filled
+   circle; the selected day: a soft one (Wim, 2026-12-29: as Google Calendar); today selected keeps its own. */
 .mini-day {
     position: relative;
     isolation: isolate;
@@ -1786,11 +1794,6 @@ body.dragging-task .block.takes-tasks.drop-target {
     display: grid;
     place-items: center;
 }
-.mini-day.today .mini-num {
-    color: var(--accent-text);
-    font-weight: 700;
-    box-shadow: inset 0 0 0 1.5px var(--accent-strong);
-}
 /* The days the calendar shows lie on a band behind their circles, rounded where it ends. */
 .mini-day.band::before {
     content: "";
@@ -1813,9 +1816,13 @@ body.dragging-task .block.takes-tasks.drop-target {
     border-bottom-right-radius: 14px;
 }
 .mini-day.sel .mini-num {
+    background: color-mix(in srgb, var(--accent) 34%, var(--surface));
+    font-weight: 600;
+}
+.mini-day.today .mini-num {
     background: var(--accent-strong);
     color: var(--on-accent);
-    font-weight: 600;
+    font-weight: 700;
 }
 .mini-dots {
     display: flex;
@@ -1920,14 +1927,13 @@ body.dragging-task .block.takes-tasks.drop-target {
     align-content: center;
     padding: 6px 12px;
 }
-/* A past event in the Planning list fades like a past block (Android: ScheduleView's past). */
-.sched-item.past {
+.sched-item.settled {
     background: color-mix(in srgb, var(--c) 4%, var(--surface));
     border-color: color-mix(in srgb, var(--c) 12%, var(--surface));
     border-left-color: color-mix(in srgb, var(--c) 40%, var(--surface));
     color: var(--text-2);
 }
-.sched-item.past .sched-when {
+.sched-item.settled .sched-when {
     color: var(--text-2);
 }
 .sched-title {

@@ -1052,11 +1052,11 @@ export function zoneOffset(date = new Date()) {
 }
 
 /**
- * Whether a planned routine moment in the calendar looks past (faded): done, skipped or missed. A
- * missed moment is no overdue item: it fades as a past one and is never drawn in red (Wim,
- * 2026-12-20: "planned routines should not be treated as overdue tasks"). Android: Routines.calendarPast.
+ * Whether a planned routine moment in the calendar is drawn lighter: done or skipped. A missed one looks
+ * as one to come: it is no overdue item, never in red (Wim, 2026-12-20: "planned routines should not be
+ * treated as overdue tasks"), and nothing fades for being past (Wim, 2026-12-29). Android: Routines.calendarSettled.
  */
-export const calendarPast = (state) => state === 'done' || state === 'skipped' || state === 'missed';
+export const calendarSettled = (state) => state === 'done' || state === 'skipped';
 
 /**
  * What the calendar shows of routines on [day] (docs/planner-spec.md, "Routines"): only planned

@@ -1042,7 +1042,7 @@ fun DatePickerDialogFor(day: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss:
             }) { Text(stringResource(R.string.action_ok)) }
         },
         dismissButton = { ClearAndCancel(onClear, onDismiss) },
-    ) { DatePicker(state) }
+    ) { DatePicker(state, colors = dayMarkColors(state)) }
 }
 
 /** Tighter than Material's icon-button padding so date, start and end fit on one line on a small phone. */

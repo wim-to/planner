@@ -129,14 +129,6 @@ object Planning {
     fun carriesOver(task: Task, today: LocalDate, zone: ZoneId): Boolean =
         plannedPast(task, today, zone) && task.deadline.isNullOrBlank()
 
-    /**
-     * When an event fades: at its [end], or for an open task's planning or a time slot or meeting that
-     * holds open tasks ([holdsOpen]) at the end of the day it ends on (Wim, 2026-12-12). Windows:
-     * lib/planning.js eventFadeAt.
-     */
-    fun fadeAt(end: Long, holdsOpen: Boolean, zone: ZoneId): Long =
-        if (!holdsOpen) end else Dates.startOfDay(Dates.dayOf(end - 1, zone).plusDays(1), zone)
-
     /** A task belongs in Taken when it is not planned, or its planning is over before today. */
     fun inTaken(task: Task, now: Long, zone: ZoneId): Boolean {
         val plan = planOf(task, zone) ?: return true

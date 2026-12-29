@@ -18,6 +18,9 @@ object EventMove {
         Dates.moveToDay(e.start, Dates.dayOf(e.start, zone).plusDays(days), zone) to
             Dates.moveToDay(e.end, Dates.dayOf(e.end, zone).plusDays(days), zone)
 
+    /** Whether [e] is picked up on one of its days instead of at a time: all day, or a day or longer ([WholeDay.long]). */
+    fun byDays(e: CalEvent): Boolean = e.allDay || WholeDay.long(e)
+
     /** An all-day event that now starts on [day]. */
     fun startOn(e: CalEvent, day: LocalDate, zone: ZoneId): Pair<Long, Long> =
         shiftDays(e, ChronoUnit.DAYS.between(Dates.dayOf(e.start, zone), day), zone)

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarPast, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, nextOccurrence, pastOccurrences, momentNow, untickedState, routineHistory, parseHistory, formatHistory, historyAfter, mergeRoutine, pastStates } from './routines.js';
+import { PROPS, LOG_PROPS, categorySections, categoryRank, moveInGroups, orderGroups, routineRank, sortRoutines, withCategoryOrder, withRoutineOrder, planSections, plannedNow, countDue, countDueNow, nextDue, filterRoutines, normalizeRoutinesFilter, routineCategories, routinesFilterOn, parseTimes, normalizeRoutine, routineFromPage, routineProps, logFromPage, logProps, doneTime, missingProps, routinesDbProps, logDbProps, isDue, momentsOn, periodRange, momentStates, countProgress, countedMoment, dayEntry, dayState, streak, rate, grid, overview, nextMoment, calendarSettled, zoneOffset, calendarMoments, routineReminders, countBehind, countLeft, COUNT_REMIND_AT, planChanges, plannedAhead, finishedNow, reminderState, withRepeat, FIRST_TIME, clearPlanRow, normalizeSupply, stockDelta, usesPerDay, daysLeft, supplyLow, restocked, formatStock, supplyProps, supplyDbProps, hasSupplyColumns, SUPPLY_REMIND_AT, packRoutinesCache, unpackRoutinesCache, keepWaitingLogs, canDeleteLog, nextOccurrence, pastOccurrences, momentNow, untickedState, routineHistory, parseHistory, formatHistory, historyAfter, mergeRoutine, pastStates } from './routines.js';
 
 process.env.TZ = 'Europe/Brussels';
 
@@ -681,16 +681,16 @@ test('Blijven herinneren: a moment keeps reminding after it counts as missed, un
   assert.deepEqual(routineReminders([twice], [], at('14T21:10'), 3 * 3600000).map((r) => `${r.time} ${new Date(r.at).toTimeString().slice(0, 5)}`), ['20:00 21:30', '20:00 22:00', '20:00 22:30', '20:00 23:00', '20:00 23:30']);
 });
 
-// Wim, 2026-12-20: a planned routine whose moment passed undone is no overdue item: no red, it fades.
-test('calendar: a missed planned moment fades as a past one, it is not overdue', () => {
+// Wim, 2026-12-20: a planned routine whose moment passed undone is no overdue item: no red. Being past fades nothing (Wim, 2026-12-29).
+test('calendar: only a done or skipped moment is lighter, a missed one is not', () => {
   const planned = { id: 'p1', routine: 'r3', day: '2026-12-18', time: '10:00', state: 'planned', count: 1 };
   const [m] = calendarMoments([sport], [planned], day(18), at('20T09:00'));
   assert.equal(m.state, 'missed');
-  assert.equal(calendarPast(m.state), true);
-  assert.equal(calendarPast('done'), true);
-  assert.equal(calendarPast('skipped'), true);
-  assert.equal(calendarPast('planned'), false);
-  assert.equal(calendarPast('open'), false);
+  assert.equal(calendarSettled(m.state), false);
+  assert.equal(calendarSettled('done'), true);
+  assert.equal(calendarSettled('skipped'), true);
+  assert.equal(calendarSettled('planned'), false);
+  assert.equal(calendarSettled('open'), false);
 });
 
 test('a moment ticked on two devices leaves the next one open (audit 2026-12-22, round 14)', () => {
