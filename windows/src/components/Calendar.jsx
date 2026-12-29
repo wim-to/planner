@@ -64,7 +64,7 @@ import {
     slotOwnTime,
     inSlotWindow,
 } from "../lib/planning.js";
-import { totalsByDay } from "../lib/timeTracking.js";
+import { barsOfDay, totalsByDay } from "../lib/timeTracking.js";
 import { dotColorsByDay } from "../lib/dayDots.js";
 import {
     calIcon,
@@ -1385,9 +1385,8 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
         });
     };
 
-    const dayEntries = entries.filter(
-        (en) => en.start && sameDay(en.start, day),
-    );
+    // An entry over midnight shows its own part on each day, as the totals count it.
+    const dayEntries = barsOfDay(entries, day, now);
     return (
         <div
             className={`col ${today ? "today" : ""}`}
@@ -1424,10 +1423,9 @@ function DayColumn({ day, blocks, hourH, today, now, entries }) {
                 ),
             )}
             <div className="time-lane" aria-label={t("time.lane")}>
-                {dayEntries.map((en) => {
-                    const end = en.end || (en.running ? now : en.start);
-                    const top = (minutesOfDay(en.start) / 60) * hourH;
-                    const h = Math.max(4, ((end - en.start) / 3600000) * hourH);
+                {dayEntries.map(({ entry: en, from, to }) => {
+                    const top = (from / 60) * hourH;
+                    const h = Math.max(4, ((to - from) / 60) * hourH);
                     return (
                         <button
                             key={en.id}

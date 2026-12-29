@@ -121,7 +121,8 @@ object Background {
         val now = System.currentTimeMillis()
         // The ids shown lately, and since when: what didn't show while the phone was off comes late.
         val (fired, since) = Alarms.fired(app, now)
-        val reminders = if (app.accounts.isConnected(Service.GOOGLE)) {
+        // An expired sign-in keeps its reminders too: nobody would notice they stopped until the app is opened.
+        val reminders = if (app.accounts.keepsData(Service.GOOGLE)) {
             Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries + withAhead.toggl), settings, now, zone, fired = fired, since = since, gap = Alarms.gap(app, looked(repo.state.value), now))
         } else {
             emptyList()
@@ -147,7 +148,7 @@ object Background {
         Alarms.schedule(app, oneEach(reminders + coming + late))
         // The watch gets the coming days' reminders for its own alarms, so they also come while the
         // phone is out of reach (Wim, 2026-12-12).
-        val ahead = if (app.accounts.isConnected(Service.GOOGLE) && Notifications.canShow(app)) {
+        val ahead = if (app.accounts.keepsData(Service.GOOGLE) && Notifications.canShow(app)) {
             Reminders.build(ScheduleInput(d.calendars, d.events, d.tasks, d.entries + withAhead.toggl), settings, now, zone, horizon = ReminderRules.HORIZON_MS)
         } else {
             emptyList()
@@ -196,7 +197,11 @@ object Background {
     suspend fun refresh(app: PlannerApp, toggl: Boolean = false) {
         app.ensureStarted()
         if (app.accounts.signInUnknown) app.accounts.reopen()
-        if (!app.accounts.isConnected(Service.GOOGLE)) return
+        if (!app.accounts.isConnected(Service.GOOGLE)) {
+            // Nothing can be loaded while it is expired; the alarms of the coming days still move on.
+            if (app.accounts.keepsData(Service.GOOGLE)) update(app)
+            return
+        }
         app.repository.syncDocs()
         if (!app.foreground && app.routines.ready()) {
             app.routines.load()

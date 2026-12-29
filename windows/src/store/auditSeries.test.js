@@ -121,3 +121,13 @@ test('deleting this and following removes the added later day', async () => {
   await s().deleteEvent(fromGoogle(ONE, 'work')); master = M;
   assert.ok(!sent[0][2].recurrence.some((l) => l.includes('20261211')), JSON.stringify(sent[0][2].recurrence));
 });
+
+for (const scope of ['all', 'following']) test(`a linked task keeps its own time in the meeting when a series moves (${scope}, audit 2026-12-29, round 2)`, async () => {
+  const task = { key: 'notion:t1', id: 't1', done: false, ps: '2026-11-30T10:30:00+01:00', pe: '2026-11-30T10:45:00+01:00' };
+  const planned = [];
+  const { setPlanning, tasks, planning } = s();
+  useStore.setState({ tasks: { 'p#0': { list: [task] } }, planning: { ...planning, meetings: { 'notion:t1': { cal: 'work', ev: OID } } }, setPlanning: async (t, ps, pe) => planned.push([t.key, Date.parse(ps), Date.parse(pe)]) });
+  await save(fromGoogle(ONE, 'work'), scope, { start: new Date(2026, 11, 2, 14), end: new Date(2026, 11, 2, 15), allDay: false });
+  useStore.setState({ setPlanning, tasks, planning });
+  assert.deepEqual(planned, [['notion:t1', +new Date(2026, 11, 2, 14, 30), +new Date(2026, 11, 2, 14, 45)]]);
+});

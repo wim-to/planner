@@ -435,7 +435,6 @@ export function TimeBoard() {
   const showInvoiced = useStore((s) => s.device.timeInvoiced !== false);
   const notionErrors = useStore((s) => s.timeErrors);
   const group = useStore((s) => s.device.timeGroup);
-  const collapsed = useStore((s) => s.device.timeCollapsed) || [];
   const listAll = useStore((s) => normalizeListPeriod(s.device.timePeriod).kind === 'all');
   const loadOlderTime = useStore((s) => s.loadOlderTime);
   // Per project or by date (this device, Wim 2026-12-07, #170).
@@ -506,25 +505,9 @@ export function TimeBoard() {
             {shown.map((c) => {
               const name = c.bucket ? t(`timeBucket.${c.bucket}`) : c.project ? c.project.name : t('slot.noProject');
               const key = columnKey(c);
-              const shut = collapsed.includes(key);
               // By date a block mixes projects: each entry keeps its own project's colour.
               const colorOf = (e) => (c.bucket ? projects.find((p) => p.id === e.projectId)?.color : c.project ? c.project.color : undefined);
-              return (
-                <section key={key} className={`bucket${shut ? ' collapsed' : ''}`} aria-label={`${name}, ${dur(c.minutes)}`}>
-                  {/* A tap on the heading folds the block shut or open (this device, #170), as in Taken and Routines. */}
-                  <FoldHeading list="time" foldKey={key} shut={shut}>
-                    {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
-                    <span className="grow ellipsis">{name}</span>
-                    <span className="count" aria-hidden="true">
-                      {c.entries.length}
-                    </span>
-                    <span className="col-total">{dur(c.minutes)}</span>
-                  </FoldHeading>
-                  {!shut && c.entries.map((e) => (
-                    <TimeCard key={e.id} e={e} color={colorOf(e)} showDay={c.bucket !== 'today' && c.bucket !== 'yesterday'} />
-                  ))}
-                </section>
-              );
+              return <TimeColumn key={key} c={c} name={name} foldKey={key} colorOf={colorOf} />;
             })}
           </div>
         )}
@@ -536,6 +519,28 @@ export function TimeBoard() {
         )}
       </div>
     </div>
+  );
+}
+
+/** One block of Tijd's list: a bucket of days or a project. Its fold counts in a narrow window only, as in Taken and Routines. */
+function TimeColumn({ c, name, foldKey, colorOf }) {
+  const dur = useDuration();
+  const shut = useFolded('time', foldKey);
+  return (
+    <section className={`bucket${shut ? ' collapsed' : ''}`} aria-label={`${name}, ${dur(c.minutes)}`}>
+      {/* A tap on the heading folds the block shut or open (this device, #170), as in Taken and Routines. */}
+      <FoldHeading list="time" foldKey={foldKey} shut={shut}>
+        {!c.bucket && <span className="sq" style={{ '--c': c.project ? c.project.color : undefined }} aria-hidden="true" />}
+        <span className="grow ellipsis">{name}</span>
+        <span className="count" aria-hidden="true">
+          {c.entries.length}
+        </span>
+        <span className="col-total">{dur(c.minutes)}</span>
+      </FoldHeading>
+      {!shut && c.entries.map((e) => (
+        <TimeCard key={e.id} e={e} color={colorOf(e)} showDay={c.bucket !== 'today' && c.bucket !== 'yesterday'} />
+      ))}
+    </section>
   );
 }
 

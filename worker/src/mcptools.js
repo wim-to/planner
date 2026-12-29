@@ -1301,6 +1301,7 @@ const HELPERS = {
   isDay: (v) => isDay(v),
   nextDay: (d) => nextDay(d),
   timeSetup: (project, ctx) => timeSetup(project, ctx),
+  ownTimer: (page, cfg) => ownTimer(page, cfg),
   notionEntryOut: (page, cfg, project, tz) => entryOut(page, cfg, project, tz),
   dayLater,
 };

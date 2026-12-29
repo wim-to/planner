@@ -134,7 +134,8 @@ export function RoutineTick({ routine: r, tick }) {
       label={tick.count ? t('routines.plusOneLabel', { name: r.name }) : t('routines.doneFor', { name: r.name })}
       state={t(tick.skipped ? 'routines.state.skipped' : tick.done ? 'routines.state.done' : 'routines.state.open')}
       disabled={busy}
-      onClick={tick.canTick ? () => run(() => useStore.getState().tickRoutine(r)) : null}
+      // The second click of a double click would land on the row that moved up, and tick another routine. A counted one stays put.
+      onClick={tick.canTick ? (e) => (tick.count || e.detail < 2) && run(() => useStore.getState().tickRoutine(r)) : null}
       inner={<RoutineIcon name={r.icon} size={16} routine={r} />}
     />
   );

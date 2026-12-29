@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, handoverEnd, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart, ownTimer, losesTimer, createEntryEdits, overOld, RECENT_MS } from './timeTracking.js';
+import { deleteConfirmKeys, startAt, stopAt, detectTimeConfig, editProperties, timeFieldOptions, withStatus, withInvoicing, withTaskLink, invoicingChoices, entryFromPage, pickOpdracht, resumeProperties, roundEntry, startProperties, stopBlocker, stopProperties, stoppedStatus, invoicingUsed, withoutInvoiced, taskMissing, sameTimer, handoverEnd, totalsByDay, linkedTasks, entriesOfTask, startedPanel, panelAfterStart, editedTimes, shownRunning, startedBy, pickedStart, ownTimer, losesTimer, createEntryEdits, overOld, RECENT_MS, barsOfDay } from './timeTracking.js';
 
 process.env.TZ = 'Europe/Brussels';
 const at = (h, m) => new Date(2026, 10, 28, h, m);
@@ -543,4 +543,14 @@ test('a timer another one takes over from ends at that one\'s earlier start, onl
   assert.deepEqual(handoverEnd(run, at(9, 30), at(10, 0)), at(9, 30));
   for (const start of [null, undefined, at(8, 0), at(9, 0), at(10, 0), at(11, 0)]) assert.equal(handoverEnd(run, start, at(10, 0)), null);
   assert.equal(handoverEnd(null, at(9, 30), at(10, 0)), null);
+});
+
+test('barsOfDay: an entry over midnight has its part on each day, a running one lasts until now', () => {
+  const at = (d, h, m = 0) => new Date(2026, 11, d, h, m);
+  const night = { id: 'n', start: at(8, 22, 30), end: at(9, 2) };
+  const list = [night, { id: 'r', start: at(9, 9), running: true }, { id: 'zero', start: at(9, 12), end: at(9, 12) }, { id: 'other', start: at(7, 9), end: at(7, 10) }];
+  const bars = (d) => barsOfDay(list, at(d, 0), at(9, 10)).map((b) => [b.entry.id, b.from, b.to]);
+  assert.deepEqual(bars(8), [['n', 1350, 1440]]);
+  assert.deepEqual(bars(9), [['n', 0, 120], ['r', 540, 600], ['zero', 720, 720]]);
+  assert.deepEqual(barsOfDay([{ id: 'm', start: at(8, 22), end: at(9, 0) }], at(9, 0), at(9, 10)), []);
 });

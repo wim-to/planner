@@ -191,6 +191,11 @@ export function taskFilter(source, schema, status, meId, now = new Date()) {
   return and.length ? { and } : undefined;
 }
 
+/** Pages (of 100) read for the choices of a relation field; the filter below leaves out what is done. */
+const OPTION_PAGES = 10;
+/** The filter for pages with none of the done statuses, or null without such a status. */
+const notDone = (status) => (status && status.done.length ? { and: status.done.map((name) => ({ property: status.name, status: { does_not_equal: name } })) } : null);
+
 /**
  * The query filter for a source's done tasks since [since] (the summary strip, lib/stats.js): done,
  * with the deadline from that day on, or without a deadline and changed since then. Notion has no
@@ -314,7 +319,8 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
     async activeOptions(dbId) {
       const schema = parseSchema(await n({ path: `databases/${dbId}` }));
       const status = statusInfo(schema);
-      const pages = await queryAll(dbId, {}, 5);
+      const filter = notDone(status);
+      const pages = await queryAll(dbId, filter ? { filter } : {}, OPTION_PAGES);
       return pages
         .filter((pg) => !pg.archived)
         .filter((pg) => !status || !status.done.includes(pg.properties?.[status.name]?.status?.name))
@@ -324,7 +330,8 @@ export function createNotion(request, { now = Date.now, cache = viewCache } = {}
     async relationPages(dbId) {
       const schema = parseSchema(await n({ path: `databases/${dbId}` }));
       const status = statusInfo(schema);
-      const pages = await queryAll(dbId, {}, 5);
+      const filter = notDone(status);
+      const pages = await queryAll(dbId, filter ? { filter } : {}, OPTION_PAGES);
       return pages
         .filter((pg) => !pg.archived)
         .filter((pg) => !status || !status.done.includes(pg.properties?.[status.name]?.status?.name))

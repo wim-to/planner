@@ -263,7 +263,7 @@ function routineShare(r, logs, fromDay, toDay, now, weekStart) {
   return { done, total, missed: total - done };
 }
 
-const pct = (d, t) => (t ? Math.round((d / t) * 100) : null);
+const pct = (d, t) => (t ? Math.round((d * 100) / t) : null);
 
 /**
  * Routines: the share done in the period (percent, null when nothing was due yet), the same for the

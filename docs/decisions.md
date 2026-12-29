@@ -1,5 +1,16 @@
 # Technical decisions
 
+## 2026-12-29: Repairs of the audit of 2026-12-29
+
+- **An expired Google sign-in keeps its reminders** on the phone and the watch, as it keeps what it shows (2026-12-23). Until then the
+  background refresh took every alarm away without a word.
+- **A large account's offline copy** on the PC and the website holds the weeks around today (two back, six ahead) when all of it
+  doesn't fit in the browser's storage (about 5 million characters). Until then nothing was kept. The phone keeps a file and isn't limited.
+- **Place suggestions** are limited to 2000 a day per account, beside 100 a minute, counted in memory. The quota in Google Cloud stays
+  the only limit over all accounts together (`docs/sign-in-setup.md`).
+- **Not done, it changes stored data:** a routine's streak and percentage judge the past by today's schedule. After a pause ends, or a time is
+  added, the days before count as missed. Keeping it right needs the pauses and schedule changes to be stored.
+
 ## 2026-12-28: The phone's views in a floating toolbar, a week row on top, the timer on Tijd
 
 Wim asked for Material 3's floating toolbar for the views, with "+" beside it, and approved the fourth mockup. It was rejected on

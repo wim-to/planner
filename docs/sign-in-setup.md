@@ -157,7 +157,7 @@ Optional: without it the location field is plain text.
 3. **APIs & Services → Credentials → Create credentials → API key**. Edit it: name "Planner places",
    **API restrictions → Restrict key → Places API (New)**, save. (No application restriction: only
    the worker uses it, from Cloudflare's addresses.)
-4. Optional, as a cap: **APIs & Services → Places API (New) → Quotas**, lower
+4. Recommended, as a cap over all accounts together: **APIs & Services → Places API (New) → Quotas**, lower
    "Autocomplete requests per day" and "Place details requests per day", e.g. to 300.
 5. In Cloudflare, worker **planner → Settings → Variables and Secrets → Add**, type **Secret**, name
    `PLACES_API_KEY`, the key as the value, deploy.

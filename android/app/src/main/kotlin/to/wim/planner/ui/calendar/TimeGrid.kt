@@ -104,6 +104,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1301,7 +1302,9 @@ private fun DayItems(
                 Text(Format.duration(total, stringResource(R.string.hour_short)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
-        if (items.isNotEmpty() || routines.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Many of them (open tasks of earlier days) scroll, so the hours keep their room (the PC: two fifths of the window).
+        val most = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.4f
+        if (items.isNotEmpty() || routines.isNotEmpty()) FlowRow(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items.forEach { AllDayChip(it.event, it.task, day, model, drag, onOpenEvent, onOpenTask, day, 1, colW, Modifier.widthIn(min = 40.dp)) }
             routines.forEach { RoutineChip(it, drag, Modifier.height(ALL_DAY_LINE - 2.dp)) }
         }

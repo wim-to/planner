@@ -29,6 +29,7 @@ import { clickUpDetails } from '../lib/clickupDetails.js';
 import { createSyncDoc, emptyPlanning, syncKey } from '../lib/syncDoc.js';
 import { slotCalOf } from '../lib/slotCal.js';
 import { accountConnected, accountExpired, accountGone, acctOf, defaultSettings, defaultView, googleAcctOf, newProject, normalizeSettings, sourceAccount, sourceConnected, sourceFields, missingDateProp } from '../lib/settings.js';
+import { nearCache } from '../lib/nearCache.js';
 import { addDays, addMinutes, dayStart, hm, isDateOnly, loadWindow, offsetISO, parseAny, parseYMD, rangeInside, viewRange, ymd } from '../lib/dates.js';
 import { currentZone, followZone } from '../lib/allDayZone.js';
 import { monthSpan } from '../lib/monthScroll.js';
@@ -346,19 +347,21 @@ export const useStore = create((set, get) => {
     const s = get();
     s.platform?.storage.set(DEVICE_KEY, { main: s.device.main, side: s.device.side, calFilter: s.device.calFilter, view: s.viewBefore ? s.viewBefore.view : s.device.view, anchor: s.device.anchor, dockOpen: s.device.dockOpen, tasksHidden: s.device.tasksHidden, timeHidden: s.device.timeHidden, calHidden: s.device.calHidden, listTasks: s.device.listTasks, listRoutines: s.device.listRoutines, timeGroup: s.device.timeGroup, timeCollapsed: s.device.timeCollapsed, tasksCollapsed: s.device.tasksCollapsed, routinesCollapsed: s.device.routinesCollapsed, timePeriod: s.device.timePeriod, timeStatsPeriod: s.device.timeStatsPeriod, tasksStatsPeriod: s.device.tasksStatsPeriod, tasksFilter: s.device.tasksFilter, timeFilter: s.device.timeFilter, tasksGroup: s.device.tasksGroup, tasksDates: s.device.tasksDates, tasksScope: s.device.tasksScope, timeInvoiced: s.device.timeInvoiced, routinesFilter: s.device.routinesFilter, routinesGroup: s.device.routinesGroup, routinesScope: s.device.routinesScope, routinesPeriod: s.device.routinesPeriod, tasksStats: s.device.tasksStats, timeStats: s.device.timeStats, routinesStats: s.device.routinesStats, gridZoom: s.device.gridZoom, notify: s.device.notify });
   };
+  // The whole offline copy didn't fit in this session: it isn't tried again every minute.
+  let cacheTooBig = false;
   // The offline copy: everything needed to open and work without a connection.
   const saveCache = () => {
     clearTimeout(cacheTimer);
     cacheTimer = null;
     const s = get();
-    s.platform?.storage.set(
-      CACHE_KEY,
+    if (!s.platform) return;
+    const copy = (events, loadedRange) =>
       packDates({
         calendars: s.calendars,
         tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { list: v.list }])),
         cu: s.cu,
-        events: s.events,
-        loadedRange: s.loadedRange,
+        events,
+        loadedRange,
         entries: s.entries,
         recent: s.recent.list,
         togglEntries: s.togglEntries,
@@ -370,8 +373,12 @@ export const useStore = create((set, get) => {
         zone: eventsZone,
         // Google's times as read last, so the next start shows Google tasks with their time at once.
         gtaskTimes: s.gtaskTimes && s.gtaskTimes.connected ? { connected: true, email: s.gtaskTimes.email || null, ...(s.gtaskTimes.accounts ? { accounts: s.gtaskTimes.accounts } : {}), tasks: s.gtaskTimes.tasks || {} } : null,
-      }),
-    );
+      });
+    // A browser holds about 5 million characters: with a large account the weeks around today stay readable offline.
+    if (!cacheTooBig && s.platform.storage.set(CACHE_KEY, copy(s.events, s.loadedRange)) !== false) return;
+    cacheTooBig = true;
+    const near = nearCache(s.events, s.loadedRange);
+    s.platform.storage.set(CACHE_KEY, copy(near.events, near.loadedRange));
   };
   const saveCacheSoon = () => {
     if (!cacheTimer) cacheTimer = setTimeout(saveCache, 1000);
@@ -1724,6 +1731,13 @@ export const useStore = create((set, get) => {
           // Another time zone: worked out at the same clock times in the series' own, then written in the new one.
           const was = seriesZone(series) || ownZone();
           const rezoned = !!zone && zone !== was;
+          // Its tasks go along with this occurrence, as with a single event (Android does the same); before `rename`, which gives their links another id.
+          const there = changes.start ? { ...ev, start: changes.start, end: changes.end, allDay } : null;
+          const takeTasks = async () => {
+            if (!there) return;
+            if (parseSlot(ev.description).keys.length && get().isSlotEvent(ev)) await get().planSlotTasks(ev, there, changes.went);
+            else if (!allDay) await get().planEventTasks(ev, there, changes.went);
+          };
           if (rezoned) changes = { ...changes, ...changeZone({ start: changes.start, end: changes.end }, zone, was) };
           if (scope === 'all' || isFirst(series, ev)) {
             if (attendees) body.attendees = attendees;
@@ -1760,6 +1774,7 @@ export const useStore = create((set, get) => {
                 throw e;
               });
             }
+            await takeTasks();
             await rename(calId, { from: place, to: { id: series.id, start: goes, asDays: days, zone: rezoned ? zone : null } }, stops ? series.id : instanceId(series.id, rezoned ? rezone(open, was, zone) : open, days));
           } else {
             // Where the instance stood in the series, also when it was moved on its own before.
@@ -1781,6 +1796,7 @@ export const useStore = create((set, get) => {
               await api.google.remove(made.calId, made.id, sendUpdates).catch(() => {});
               throw e;
             }
+            await takeTasks();
             await rename(made.calId, { from: splitAt, after: splitAt, to: { id: made.id, start: times.start, asDays, zone: rezoned ? zone : null } }, recurrence ? instanceId(made.id, rezoned ? rezone(start, was, zone) : start, asDays) : made.id);
           }
           await get().loadEvents({ quiet: true });

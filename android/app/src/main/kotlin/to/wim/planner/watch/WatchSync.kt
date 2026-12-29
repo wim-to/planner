@@ -40,7 +40,7 @@ object WatchSync {
             filter = PanelFilter.tasks(device::get),
             now = System.currentTimeMillis(),
             zone = ZoneId.systemDefault(),
-            signedIn = app.accounts.isConnected(Service.GOOGLE),
+            signedIn = app.accounts.keepsData(Service.GOOGLE),
             canComplete = repo::canComplete,
             lang = AppLanguage.locale(repo.settings.value.lang, Locale.getDefault()).toLanguageTag(),
             scope = scope,

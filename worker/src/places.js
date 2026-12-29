@@ -11,7 +11,7 @@
 // shares one `session` token: Google bills the suggestions of a session that ends with a pick as one
 // Place Details call, and asks only for the address (an Essentials field). Without the secret
 // PLACES_API_KEY the answer is 503 not_configured, and the apps simply show no suggestions. Every
-// question costs the owner of that key money, so an account may ask PLACES_PER_MINUTE (writer.js).
+// question costs the owner of that key money, so an account may ask PLACES_PER_MINUTE and PLACES_PER_DAY (writer.js).
 // Nothing is stored.
 
 import { googleUser } from './sync.js';
