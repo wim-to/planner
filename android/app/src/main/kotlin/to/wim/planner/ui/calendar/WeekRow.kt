@@ -4,11 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import to.wim.planner.R
 import to.wim.planner.ui.Buzz
@@ -73,29 +75,45 @@ internal fun Modifier.dayGestures(day: LocalDate, chosen: Boolean, onTap: () -> 
         }
 }
 
+/** How high a [DateStack] is, before the text size. */
+internal val DATE_STACK = 52.dp
+
 /**
- * The date over a column on a phone, "ma 28", the same in Dag, 3 dagen and Week (Wim, 2026-12-29). [narrow]: Week's columns, the date in
- * the middle. Today is in a filled circle (Wim, 2026-12-29).
- * A tap on the free room beside the date makes something for that whole day, as in the all-day row under it (Wim, 2026-12-29).
+ * A date with its day over the number, today in a filled circle (Wim, 2026-12-29): above the columns of 3 dagen and
+ * Week, and in the hour column of Dag. [most]: the widest it may get with a large text size.
  */
 @Composable
-internal fun ColumnDate(day: LocalDate, isToday: Boolean, narrow: Boolean, onTap: () -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
-    val color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    val new by rememberUpdatedState(onNew)
-    Row(modifier.height(textHeight(36.dp)).pointerInput(Unit) { detectTapGestures { new() } }) {
-        Row(
-            (if (narrow) Modifier.weight(1f) else Modifier).height(textHeight(36.dp)).clip(RoundedCornerShape(10.dp)).dayGestures(day, false, onTap, onNew).padding(horizontal = if (narrow) 0.dp else 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (narrow) Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(3.dp),
-        ) {
-            Text(Format.dayShort(day), style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = if (isToday) color else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-            val number = @Composable { c: Color -> Text(day.dayOfMonth.toString(), style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, color = c, maxLines = 1, softWrap = false) }
-            if (isToday) Box(Modifier.requiredSize(textHeight(if (narrow) 24.dp else 28.dp)).background(color, CircleShape), contentAlignment = Alignment.Center) { number(MaterialTheme.colorScheme.onPrimary) }
-            else number(color)
+internal fun DateStack(day: LocalDate, isToday: Boolean, onTap: () -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier, most: Dp = 48.dp) {
+    val scheme = MaterialTheme.colorScheme
+    val circle = textHeight(30.dp).coerceAtMost(most - 4.dp)
+    // Past the widest the text no longer fits its circle, so it stops growing there too.
+    val fit = (circle / 30.dp / LocalDensity.current.fontScale).coerceAtMost(1f)
+    val number = MaterialTheme.typography.titleMedium.let { it.copy(fontSize = it.fontSize * fit) }
+    val name = MaterialTheme.typography.labelMedium.let { it.copy(fontSize = it.fontSize * fit) }
+    Column(
+        modifier.widthIn(min = minOf(most, 48.dp)).height(textHeight(DATE_STACK)).clip(RoundedCornerShape(12.dp)).dayGestures(day, false, onTap, onHold),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(Format.dayShort(day), style = name, color = if (isToday) scheme.primary else scheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+        Box(Modifier.size(circle).background(if (isToday) scheme.primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+            Text(day.dayOfMonth.toString(), style = number, color = if (isToday) scheme.onPrimary else scheme.onSurface, maxLines = 1, softWrap = false)
         }
     }
 }
 
-/** The panel the calendar lies on under the tinted top of a phone, round at its top corners (Wim, 2026-12-28). */
+/**
+ * The date over a column of 3 dagen and Week on a phone. [narrow]: Week's columns, where the date takes the whole width.
+ * A tap on the free room beside the date makes something for that whole day, as in the all-day row under it (Wim, 2026-12-29).
+ */
+@Composable
+internal fun ColumnDate(day: LocalDate, isToday: Boolean, narrow: Boolean, onTap: () -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
+    val new by rememberUpdatedState(onNew)
+    Box(modifier.pointerInput(Unit) { detectTapGestures { new() } }, contentAlignment = Alignment.TopCenter) {
+        DateStack(day, isToday, onTap, onNew, if (narrow) Modifier.fillMaxWidth() else Modifier)
+    }
+}
+
+/** The panel Planning's list lies on under the tinted top of a phone, round at its top corners (Wim, 2026-12-28). */
 @Composable
 internal fun Modifier.calendarPanel(): Modifier =
     this.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(calendarTones().panel)

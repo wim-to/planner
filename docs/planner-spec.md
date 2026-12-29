@@ -803,6 +803,9 @@ and actions are in section 6 (Tijd, the timer panel, notifications).
   whole day, as a tap on the all-day row: the choice of what to make (Afspraak or Taak for a whole
   day) with the day above, then that form. Android gives a short vibration; screen readers get it
   as the day's long-press action ("New").
+- **Where the date stands** (Wim, 2026-12-29, as Google Calendar): in Dag in the hour column, the day over the number, beside the all-day
+  items and without a row of its own (phone, PC, website; a tablet keeps it above the hours). The row beside it is always there, at least as
+  high as the date. In 3 dagen and Week the dates stand above their columns, on a phone with the day over the number.
 - **A date above the hours** (Wim, 2026-12-18, every platform): in Dag a tap or click on the date
   starts a new item for that whole day, as the date has nothing else to open there. In 3 dagen and
   Week a tap opens that day in Dag (with Back, as a tapped day below); holding the date starts a new

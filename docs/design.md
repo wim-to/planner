@@ -141,6 +141,8 @@ Windows app and website (one React UI, `windows/src/`) follow Fluent 2:
   the planning `--plan-bg`/`--plan-text` with the calendar-check icon. Android has the same
   (`ui/components/DateChips.kt`: errorContainer, the same fixed orange, outlined; the planning on
   secondaryContainer).
+- The hour grid on the PC and the website is one surface (Wim, 2026-12-29, "Keep desktop Fluent"): softer lines between hours and days
+  (`--grid-line`), one border above the hours, none between or beside the dates and no tint on today's column. No blocks as on Android.
 - A day's tracked time in the calendar's day header is left out when the column is too narrow for
   it (three days on a phone) rather than cut off; the bar beside the day still shows it.
 - On a phone a board column (Taken, Tijd) is the screen's width less a strip of the next column.
@@ -255,7 +257,9 @@ switch on Android 12+ (device-only, off by default).
   - The views are a standard floating toolbar (64dp, icons with their name as label and tooltip, the chosen one a round primary fill: Wim, 2026-12-29) with
     the FAB 8dp beside it, centered as one group (`ViewToolbar.kt`, `ToolbarPlacement`). They leave after 40dp of scrolling
     down and return after 24dp up, and ride on the edge of the Taken sheet while fading between 20% and 80% of its way up.
-  - The top is tinted (surfaceContainer), with the hours, Planning or Maand on a surface panel with rounded top corners. Dark turns this
+  - The background is tinted (surfaceContainer). Dates and all-day items lie straight on it, and each hour of a day is a soft block in the
+    panel colour, 3dp apart with 7dp corners (5dp in Week), in place of lines (Wim, 2026-12-29); Maand's tiles have the same gaps and corners.
+    Only Planning lies on a panel with rounded top corners. Dark turns the colours
     around, as light has the brightest panel (`CalendarTones.kt`, Wim, 2026-12-29): backdrop surface, panel surfaceContainer, days one step lighter. The toolbar is surfaceContainerHighest there, so it has an edge over the hours.
   - The week row (Dag and Planning) and the fold-out month are one design (`MonthStrip.kt`, Wim, 2026-12-29): the row is the month
     folded to one line, 48dp cells, a letter and a number. No arrows: a swipe moves it.
@@ -281,7 +285,7 @@ switch on Android 12+ (device-only, off by default).
   primary circle with onPrimary text and the chosen day a primaryContainer one, wherever a date is marked (Wim, 2026-12-29, as Google
   Calendar); today chosen stays primary. Material's date picker can't fill today while another day is chosen, so it has a
   primary ring there. Weekend days have no colour of their own. The current time is an error-coloured line with a dot.
-- Month (Android): every day is a tile, joined with its neighbours, and each month's own corners are rounded; on the PC weeks are separated by a hairline; the chosen day is a
+- Month (Android): every day is a tile, and each month's own corners are rounded (16dp); today's tile has no tint, only the circle; on the PC weeks are separated by a hairline; the chosen day is a
   secondaryContainer tile with 8dp corners. On a phone (and the website under 600 px) the chips are low, 14dp with 1dp
   between them and 11sp text, and the grid runs down to the Taken sheet, so a day shows about five items
   with five weeks on screen (Wim, 2026-12-24). On Android the weeks scroll on up and down, so the last week can be moved clear of
